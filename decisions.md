@@ -12557,6 +12557,213 @@ beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the 
   leave the dealership's terminal's list. **Not yet**: the building's windows breaking; doors
   that shut; anyone living in the flats.
 
+## D-132 — A monster truck: tyres 1.68 m tall on long springs, so wide that no turn tried rolls it; its tyres stand on cars and a parked sedan's roof tears off under it; it waits on the race track's grass inside the north gate (2026-11-08)
+
+The owner said "sure" to the monster truck among the sandbox plan's three vehicles (D-124, item 7),
+and the plan has it: "Monster truck: Tyres about 1.7 m, long springs, light body up high; drives over
+cars and flattens their roofs. A normal Jolt car with huge wheels and long travel, wide enough not to
+tip. Ties in with the derby and the crash yard." Built on dev (D-122). Generic, as every new vehicle
+is: no name, no badge, no maker's grille.
+
+- **The truck** (`vehicles/monster.toml`): a tube frame (the chassis, 4,150 kg in its file: the
+  frame, two planetary axles, the four wheels and tyres, the engine and gearbox, since Jolt's wheels
+  weigh nothing) between four tyres 1.68 m tall and 0.86 m wide (66 by 34 inches), 2.9 m apart
+  across and 3.4 m apart along; long-travel springs, 0.1 to 0.85 m in its file (the game adds 0.05 to
+  every car's longest), soft (1.1 Hz on the chassis alone), damped, no anti-roll bar (Jolt hands a
+  bar's push to the springs as a speed, D-111's addition); all four driven; a V8 of 620 N·m in its
+  file (1,116 N·m as the game drives it, every car pulling 1.8 times its file) idling at 900 rpm and
+  red-lined at 7,500, Jolt's own torque curve, through three gears (2.4, 1.5, 1.0) and a final drive
+  of 18 (the differentials and the planetary hubs together); brakes of 6,000 N·m a wheel in its file.
+  On the frame, on four posts, a light body in the shape of a pickup, high over the tyres: a bonnet,
+  wings and a grille, a cab for two (the driver on the left, a passenger beside) with doors that
+  latch and swing, glass in them and front and back, a roll cage's hoops for pillars, and an open bed
+  with a tailgate hung at its foot; steel tube bumpers across the frame's ends; purple. Its frame is
+  drawn as its tubes, with a coil-over from the frame toward each hub (`crates/play/src/monster.rs`).
+  Its file passes `gmat check`: 34 panels, 4,541 kg as built.
+- **Its tyres stand on cars** (`[wheels] over_panels`, `gmat::vehicle`). Every vehicle's wheels find
+  the ground with a cast that passes through panels ("a wheel would otherwise rest its suspension on
+  its own fender" [file:vehicles/README.md]), so a wheel driven at a car sinks through its body to
+  its floor. This truck's casts are on a layer of their own (`vehicle::OVER_CAST`, the world's sixth;
+  no body is on it) that meets every panel as well, a car's roof, bonnet and doors among them, and
+  never flesh, as no wheel's does (D-93): its tyres stand on a car's body, and the weight on a tyre
+  bears on the panel under it, which tears off as any panel does past its rating. Nothing is
+  scripted: the welds, their ratings (times 1.5 in the game, `PANELS_HOLD`) and the weight are the
+  sedan's and the truck's own. Jolt's tester skips its vehicle's chassis but not its panels, so none
+  of the truck's own panels reaches into a wheel's sweep (the cylinder from each attachment point
+  down its longest suspension and 0.1 m more, a front wheel's turned either way to its lock): the
+  body's floor stands over the tyres' tops, the bumpers beyond them, the seats and posts between
+  them; `gmat check` names a panel that reaches in (gmat's
+  `a_monster_trucks_tyres_stand_on_panels_and_are_felt`: the file clean, its left wing lowered into
+  wheel 0's sweep named; standing with its front left tyre over a plank of a panel's layer, that
+  wheel's cast stood on the plank, on every other car's layer it stood on the floor through it, and
+  on a plank of flesh's layer it stood on the floor either way). Measured against the same truck with
+  every other car's casts (`MONSTER_CASTS=0`), below.
+- **Its tyres are felt** (`[chassis] parts`): Jolt's wheels are casts, not bodies, so a zombie or a
+  thrown thing would pass through a tyre. A plate in each tyre's outer face, 0.2 m thick, 1.2 m long,
+  from 0.28 m under its middle to 0.57 m over it where the tyre stands at rest, is part of the chassis's
+  own body (a compound, its centre of mass put where the file has it), which its own casts never
+  meet; it carries the tyres' share of the chassis's weight out at their sides. In gmat's test, a box
+  on flesh's layer slid at a front tyre from beside it stopped with its middle at x 2.05 (the tyre's
+  outer face is at 1.88); without the plates it went on in under the truck to x −0.70.
+- **Standing** (play's `monster_weight`, `monster_springs`, a floor of its own, as the game tunes it):
+  its springs 0.562 to 0.566 m long (0.1 to 0.9), none on its stops; the frame's middle 1.105 m over
+  the floor, the whole truck's centre of mass 0.884 m up; 4,541 kg, 0.501 of it on the front wheels.
+  Straight at 60 km/h for 3 s the shortest spring 0.543 m, none touching its stops; the whole lock
+  held at 60 km/h for 6 s, the shortest 0.419 m, none on its stops, leaning 4.9 degrees.
+- **Over a parked sedan** (play's `monster_crush`: a sedan as the game tunes it parked 18 m ahead, its
+  hand brake on, the truck driven at it by the keys holding the speed asked, 10 s): broadside, nose on
+  with the sedan between its tyres, and nose on with the sedan under its left tyres; the second a
+  piece of the sedan tore off, counted from the truck's start; its roof's middle's height over the
+  floor; the truck's most tilt; whether it got past.
+
+  | | 10 km/h | 15 km/h | 20 km/h | 30 km/h | 40 km/h |
+  |---|---|---|---|---|---|
+  | broadside | roof at 5.52 s, 13 pieces off, roof's middle 1.23 to 0.02 m, tilt 12.1°, past | roof at 3.85 s, 15 pieces, 1.23 to 0.02 m, 14.6°, past | roof at 3.07 s, 15 pieces, 1.23 to −0.01 m, 12.9°, past | roof at 2.42 s, 15 pieces, 1.23 to 0.01 m, 14.8°, past | roof at 2.20 s, 13 pieces, 1.23 to 1.03 m, 12.7°, past |
+  | nose on, between its tyres | roof and windscreen at 5.52 s, 3 pieces, to 0.03 m, 3.6°, past | 3.85 s, 3, to 0.02 m, 4.2°, past | 3.07 s, 3, to 0.02 m, 4.3°, past | 2.42 s, 3, to −0.02 m, 4.3°, past | 2.20 s, 3, to −0.02 m, 4.3°, past |
+  | nose on, under its left tyres | roof at 6.65 s, 11 pieces, to 0.00 m, 10.2°, past | roof at 5.00 s, 11 pieces, to 0.01 m, 7.5°, past | roof at 3.38 s, 8 pieces, to 0.03 m, 7.6°, past | roof at 2.53 s, 12 pieces, to 0.03 m, 7.0°, past | roof at 2.25 s, 8 pieces, to 0.00 m, 9.6°, past |
+
+  Broadside at 15 km/h the roof went first (3.85 s), then the side glass, the back glass, a wing, a
+  back pillar, a rear quarter, the bonnet's back half, the other back pillar, the left door, the left
+  side, the boot lid's front half, the tail and the last side glass; the truck's frame rose to 1.46 m
+  (from 1.105) and the sedan slid 0.38 m. Nose on with the sedan between its tyres, its tyres never
+  touch it: its frame, 0.905 m over the road, takes the roof and the windscreen off and it straddles
+  the car. The sedan's fastest piece in each run moved at 5.1 to 13.8 m/s, though the truck's tyres
+  stood on its pieces: not flung as D-93's flesh was. With every other car's casts, broadside at 15
+  km/h, the roof still went (the frame and the tyre plates meet the cabin) and 7 pieces in all, the
+  tyres down through the doors to the sedan's floor and the truck tilting 17.1°; nose on under its
+  left tyres at 15 km/h the truck pushed the sedan 25.36 m ahead of it and tore nothing off; at 30,
+  5 pieces. **What the eye sees**: a torn roof drops through its own car to the road, as every torn
+  piece does ("A bonnet let go drops through its own car (torn pieces never meet it)"
+  [file:vehicles/README.md]), so the roof does not lie crushed on the seats: the cabin is opened
+  down to the doors and the roof lies under the car (the picture `sedan-after-sun.png`).
+- **Wide enough not to tip** (play's `monster_tip`, the speeds 20 to 100 km/h every 10; busroll's
+  watch: "rolled" is past 45° from upright): the whole lock held 6 s with the speed held; W held flat
+  with the whole lock for 6 s; a swerve of the whole lock 0.6 s each way; the hand brake pulled with
+  the whole lock 1.5 s; slid sideways into a town kerb (15 cm, `kerb_strike`) and into a sedan parked
+  along its way, nobody's foot on anything. No turn, swerve, kerb or car tried rolled it, at any
+  speed: with the whole lock it pulled 0.38 g at 20 km/h, 0.88 g at 60 and 1.09 g at 100, leaning
+  5.2 degrees at most and no wheel leaving the road; W flat round the lock, 1.06 g at most; the hand
+  brake turned it 25 to 65 degrees, 1.16 g at most; a kerb tilted it 9.6 degrees at most (at 60); a
+  sedan slid into at 90 km/h lifted a wheel 0.32 s and tilted it 11.7 degrees, at 100 km/h 17.0
+  degrees, and it came down on its wheels. Its tyres slide before it leans far: its centre of mass is
+  0.884 m up between tyres 2.9 m apart, so it would roll only past about 1.6 g across, and they hold
+  about 1.1. So it does not go over in hard turns at any speed tried up to 100 km/h.
+- **Pace and the rest** (play's `monster_pace`, each alone on the fishtail pad, driven through player
+  0's keys, a paddle up by the dash's revs, as D-117 measured; the town about it):
+
+  | | 0-60 / 0-100 km/h | top | stopped from 50 / 100 km/h | turning circle, kerb to kerb / wall to wall (at 8 km/h, A held) |
+  |---|---|---|---|---|
+  | monster truck | 2.72 / 6.67 s | 126.9 km/h | 12.1 / 38.9 m | 19.8 / 20.8 m |
+  | dually | 5.90 / 22.87 s | 107.7 km/h | 11.9 / 44.1 m | 18.6 / 23.4 m |
+  | pickup | 4.72 / 20.55 s | 110.1 km/h | 11.7 / 37.8 m | 13.3 / 14.5 m |
+  | sedan | 4.27 / 8.42 s | 153.2 km/h | 11.7 / 38.2 m | 13.1 / 14.0 m |
+
+  Its slip on the way to 100 km/h, 0.5 degrees. Its turning circle is wide because it steers its
+  front wheels only, 32 degrees, on a long wheelbase (a real one steers its back wheels too).
+- **Specifications**, as an enthusiast magazine prints them (on its wiki page too): length 5.90 m
+  over its bumpers, 5.08 m over its tyres; width 3.76 m over its tyres, its body 2.40 m; height 3.54 m
+  to its roof standing; wheelbase 3.40 m; track 2.90 m; tyres 1.68 m by 0.86 m; ground clearance 0.905
+  m under its frame, 2.27 m under its body; suspension travel 0.80 m in the game; mass 4,541 kg, 50.1%
+  on the front wheels; engine a V8 of 1,116 N·m as the game drives it, red line 7,500 rpm, on Jolt's
+  curve (all of it at two thirds of the red line, 0.8 of it at the red line) 701 kW (940 hp) at 7,500
+  rpm, from its file; three gears, all four wheels driven; 0-100 km/h 6.67 s, top speed 126.9 km/h,
+  100-0 km/h 38.9 m, turning circle 19.8 m kerb to kerb, rollover speed none found up to 100 km/h
+  (measured above). The length, width, height, clearances and power are its file's as the game tunes
+  it and the frame's height measured standing; the rest measured.
+- **Where it lives**: on the race track's grass inside the north gate (`city::HomeKind::Monster`,
+  `city/homes.rs`), 34 m along the north straight from its middle the way the race runs and 6 m
+  short of the track's inner edge, the grass's middle: between the gate's road (whose mouth ends 27.4
+  m along) and the start's grid, facing the way the race runs, ready for the track. In seed 1987's
+  town at (−34.0, 304.3). From where you start: up your street, across the highway, through the gate
+  (E opens it, D-129). Nothing else uses the spot: no body but its own stands in its footprint and
+  half a metre more all round, from 0.2 m over the grass to over its roof (play's
+  `the_monster_truck_waits_by_the_track_and_comes_home`). Its home is a place, no parts, chosen after
+  the other homes so none of theirs moved, and the town's print is as it was (below). It is made at
+  the first step after the race track (`Game::make_track_homes`), on the track's ground, so every body
+  made before it is made as it was; parked and asleep, off, in first, its hand brake on, as the lot's
+  cars are. It comes home as the showroom's two do (`Kind::Car`, D-113, D-131): driven 11.2 m off and
+  left, a fresh one at home 57.22 s after the drive ended (a minute after it first went 5 m off), 0.00
+  m from its place, two in the world. `PLAY_NO_MONSTER=1` leaves it out, as `PLAY_NO_TRACK=1` does.
+  The dealership's terminal does not build it: whether that list should be dealer cars only is the
+  owner's to say. The derby and the crash yard (the plan's tie-in) are not built; the track is where
+  a derby would be raced.
+- **What every vehicle has**: the key (D-96); in by its driver's door by the look (D-115), from the
+  ground: standing beside its cab, settled on its springs, the door's point 2.70 m over the ground and
+  1.42 m from the eyes, within E's
+  2.0 m, E got the player in to drive and a second rode shotgun by the other door (D-82); out by the
+  door, the feet on the ground 1.60 m from its middle, between its tyres under the cab's side
+  (`the_monster_truck_by_the_look`); its dash (D-81, a cluster of its own, cell 19 of the atlas, its
+  rev counter to 7,500 and a speedometer to 100 mph, high in its cab), its engine (a big V8 at rpm/15
+  with a deep lope fading as it revs), its rumble, headlamps in the grille and tail lamps on the
+  tailgate, glass zombies beat on (`windows::CLOSED`; its side glass stands over their heads), the
+  wand and the sword as on every Jolt car, run-overs: at 10 km/h over a zombie lying in its way, a
+  tyre's weight (7,964 N on its chest) killed it (`the_monster_truck_kills_a_zombie_under_its_tyre`;
+  D-93's tyre press, its casts never meeting flesh).
+- **The town as it was.** The town's print (`the_props_come_out_as_they_were`) passes as it was, all
+  seven seeds: the home is a place, not a part or a thing, and the generator draws no random number
+  for it. The step measure (`step_time`) with the truck left out (`PLAY_NO_MONSTER=1`) has master's
+  6,471 bodies and 2,851 objects; with it, 6,506 and 2,890 (its chassis, 34 panels and four wheels).
+- **What it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200 steps, nobody
+  driving) and a driving measure, `drive_step` (the town and its horde about it, a vehicle on the
+  fishtail pad, W held flat and the wheel swung lock to lock every 4 s, 1,200 steps), master's commit
+  (de71a5e, with `drive_step` copied in and nothing else) and this branch in turn, three rounds, the
+  machine shared (its load 12.6 to 14.3 on 12 cores):
+
+  | | master (de71a5e) | this branch |
+  |---|---|---|
+  | `step_time`, wall clock | 4.52, 4.58, 4.53 ms | 4.63, 4.61, 4.63 ms |
+  | its process's CPU (all threads) | 6.70, 6.67, 6.67 ms | 6.76, 6.73, 6.79 ms |
+  | objects; bodies; awake on average | 2,851; 6,471; 993 | 2,890; 6,506; 994 |
+  | a full snapshot; then | 89.8 kB; 142.1 kB/s | 91.0 kB; 148.4 kB/s |
+  | the dually driven, wall clock (CPU) | 4.54 (6.76), 4.53 (6.73), 4.58 (6.81) ms | 4.62 (6.90), 4.57 (6.86), 4.58 (6.88) ms |
+  | the monster truck driven, wall clock (CPU) | | 4.55 (6.77), 4.46 (6.75), 4.55 (6.76) ms |
+
+  Driving it costs the step what driving the dually does. Parked it is asleep; the step's CPU with it
+  standing came out 0.06 to 0.12 ms more in each round, within the spread of earlier rounds this
+  session (master 6.12 to 6.52 ms, this branch 6.20 to 6.46 at a load of 6). The snapshot's rate is
+  not the truck's: this branch's binary sends 148.4 kB/s with the truck left out (`PLAY_NO_MONSTER=1`)
+  as with it, and the same sources built in master's checkout sent 142.8 with it and 142.1 without;
+  two checkouts of one source differ there, so something in the horde's run depends on the checkout,
+  not on this change (not looked into further).
+- **Tests** (play's `tests/monster.rs`, gmat's `vehicle.rs`) that assert:
+  `the_monster_truck_waits_by_the_track_and_comes_home`, `the_monster_truck_flattens_a_parked_sedans_roof`
+  (at 15 km/h broadside and nose on under its left tyres: the roof off and down more than 0.8 m, past
+  it, tilted under 30°), `the_monster_truck_keeps_its_wheels_down_in_hard_turns` (the whole lock at 60,
+  a swerve at 80: no roll, no wheel up, leaning under 15°), `the_monster_truck_stands_on_its_springs`,
+  `the_monster_truck_by_the_look`, `the_monster_truck_kills_a_zombie_under_its_tyre`, and gmat's
+  `a_monster_trucks_tyres_stand_on_panels_and_are_felt`; the eyes', wheels', hands' and heads' lists
+  take it. The measures, ignored: `monster_weight`, `monster_springs`, `monster_pace`, `monster_tip`,
+  `monster_crush` (`MONSTER_KMH`, `MONSTER_CASTS=0`, `MONSTER_TRACE`), `drive_step` (`STEP_MODEL`).
+  busroll's watch and look are open to them. The picture hook: `PLAY_MONSTER_DEMO=at,kmh[,ahead]` (a
+  sedan parked broadside ahead of the town's monster truck and the truck driven over it through the
+  game's own drive, nobody in it). gmat: 47 passed, 0 failed, 8 ignored. The wiki's check: 7 passed,
+  and 0 problems over 221 pages. The page check (`pageerr.js`) against a test server of this build on
+  127.0.0.1:8242: 40 snaps, no errors. Play's full suite is run on the commit that carries this
+  record, and its numbers go with the branch's report.
+- **Pictures** (`train/runs/monster/`, gitignored, `monster.js` and `after.js`, headless Chromium on
+  this machine's GPU against test servers of this branch on 127.0.0.1:8240 and 8241, the horde and the
+  spiders left out): `home-night.png` and `home-sun.png`, the truck at its home from the track's side;
+  `gate-night.png` and `gate-sun.png`, from the gate's road behind it; `above-night.png` and
+  `above-sun.png`, from above; `monster-over-sedan.mp4`, the truck driven at 15 km/h over a sedan
+  parked broadside 16 m ahead of its home, from a chase view behind it and to its left, 13.6 s at 15
+  frames a second (204 frames, one a snapshot); `monster-over-sedan-side.mp4`, the same from level
+  with it on the track's side; `sedan-after-sun.png`, the sedan after. The page's own render time a
+  frame at its home at night, median: from the track's side 5.2 ms (210 draw calls, 470,642
+  triangles), from the gate's road 4.6 (128, 463,100), from above 5.3 (150, 463,372); master's page
+  was not measured there.
+- **For the owner to judge, by eye and by driving**: its size and look (purple, the pickup's shape
+  high on posts); its pace (nearly as quick to 100 km/h as the sports saloon, D-117) and its wide
+  turning circle
+  (should its back wheels steer, as a real one's do); that no turn rolls it (it slides first); a
+  sedan's roof torn off and dropping through the car rather than lying crushed on the seats, and the
+  rest of the cabin that tears with it; whether it should crush cars more gently or not at all at a
+  crawl; its home by the grid, and whether the dealership's terminal should build it. **Not yet**:
+  steering on the back wheels; the derby and the crash yard; a body that crumples (its panels tear
+  off as any car's do).
+- **Tests on the committed code** (7b3d2f8): the full play suite passed 469, failed 0, ignored
+  209; gmat 47 passed; the wiki check 7 passed, 221 pages and no problems; the page check no errors;
+  the town's prints unchanged on all seven seeds.
+
 ## D-133 — The dump truck: a medium-duty dump truck whose bed tips on a powered hinge, raised and lowered with L while you drive; what is in it rides on friction alone and slides out over a tailgate that drops; it waits in the freight yard between the sheds by the north gate (2026-11-08)
 
 The owner said "sure" to the dump truck among the sandbox plan's vehicles (D-124, item 7). The
@@ -12627,8 +12834,8 @@ under the bed; the load rides on friction. Ties in with dawn cleanup and the con
   the north gate, at (−3, −180.5) facing south into the yard, its tailgate 6.6 m short of the fence:
   where a yard keeps its works truck; the plow keeps its place inside the gate (D-131). Its home is
   added after every other home, so none of theirs moves, and it adds no part and no thing. It is made
-  at the first step after the race track, last of all (`dump::make_dump`, after `make_track`), so
-  every body made before it is made as it was; `PLAY_NO_DUMP=1` leaves it out, for a scene whose dice
+  at the first step after the race track and the monster truck by it (D-132), last of all
+  (`dump::make_dump`, after `make_track_homes`), so every body made before it is made as it was; `PLAY_NO_DUMP=1` leaves it out, for a scene whose dice
   it turns. It comes home as the plow does (`comeback::Kind::Car`): driven or pushed more than 5 m
   off, or wrecked, for 60 s, a fresh one at home, at most two. It is not on the dealership's
   terminal's list: the owner has not said whether that list is a dealer's cars only.
@@ -12717,6 +12924,21 @@ under the bed; the load rides on friction. Ties in with dawn cleanup and the con
   `dump-tip-night.mp4`, the truck set down along the warehouse's north wall, eight of the dead dropped
   in its bed, tipped out and lowered, filmed from the side and above (`film.js`, the server's
   `PLAY_DUMP_DEMO=x,z,heading,load,tip,lower[,again[,n]]`); `measures.txt`, the measures' lines.
+- **Merged with the monster truck (D-132, master's 9d38a09).** Both are homes made after the race
+  track: the monster truck's first (`make_track_homes`), then the dump truck's, last of all; the late
+  homes skip both; the closed cars' list takes both (16); each its own dash cell (the monster
+  truck's 19, the dump truck's 22); the dump truck has no layer of its own, so D-132's wheels' layer
+  (`OVER_CAST`) is the only new one. The measures again on the merged code: its size, weight,
+  springs empty and with six tonnes, tip, lift (9,029 kg up, not 9,070), turning circle, empty pace
+  and empty turns read as above to the digit. Those with ragdolls or a sliding load moved a little,
+  every body made before the truck's being one more vehicle's: eight of the dead tipped, the first
+  out at 7.50 s (37.6°), all out at 9.50 s, the furthest 0.85 m behind; the crate of a tonne out at
+  45.0°, 9.02 s, 6.21 m behind; the springs carrying 67.4 kN of the 66.8 with the dead (D-93's scale
+  put back, 62.0); with the dead 0 to 30 and 60 km/h in 2.73 and 11.07 s, 75.4 km/h at most, stopped
+  from 45.9 in 10.28 m; with six tonnes 0 to 30 in 4.15 s; at 0.6 of the lock six tonnes rolled it
+  again (103.1°), three crates still in, two after; the dead stayed in, leaning 4.4°; D held, six
+  tonnes rolled it at 30 and 40 km/h (0.82 and 0.92 g) and the dead at 30 and 40 (1.01 and 1.06 g),
+  the wheel at 0.3 rising rolled it with six tonnes at 0.67 g, and with the dead it stayed up (0.72 g).
 - **For the owner to judge**: how it drives (slow to 80, 84.9 km/h at most, a heavy truck's feel);
   that loaded it rolls when the keys turn it hard at 30 km/h, as a loaded truck does (empty it does
   not); whether L suits the bed, and whether the hoist should need the engine running, as a truck's

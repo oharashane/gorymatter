@@ -163,7 +163,7 @@ pub(super) struct Look {
     kmh: f32,
     pull: f32,
     lean: f32,
-    tilt: f32,
+    pub tilt: f32,
     off: usize,
     inside: usize,
     spin: Vec3,
@@ -223,7 +223,7 @@ pub(super) struct Run {
 
 #[derive(Default)]
 pub(super) struct Watch {
-    pub(super) run: Run,
+    pub run: Run,
     pulls: std::collections::VecDeque<f32>,
     one: u32,
     all: u32,

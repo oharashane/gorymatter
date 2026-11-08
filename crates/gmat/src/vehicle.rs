@@ -37,6 +37,10 @@ use lab::world::{DT, solver_steps};
 pub const PANEL: ObjectLayer = ObjectLayer::new(2);
 pub const WHEEL_CAST: ObjectLayer = ObjectLayer::new(3);
 pub const FLESH: ObjectLayer = ObjectLayer::new(4);
+/// The casts of a vehicle whose wheels stand on panels too (D-132, `Wheels::over_panels`, the
+/// monster truck): they meet what every wheel's cast meets and the panels, never flesh. No body is
+/// on it.
+pub const OVER_CAST: ObjectLayer = ObjectLayer::new(5);
 
 /// A world for scenarios: `lab::world::new_world`'s settings with the vehicle layers.
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
@@ -46,7 +50,11 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
     let panel = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let cast = layers.add_object_layer(BroadPhaseLayer::MOVING);
     let flesh = layers.add_object_layer(BroadPhaseLayer::MOVING);
-    debug_assert_eq!((panel, cast, flesh), (PANEL, WHEEL_CAST, FLESH));
+    let over = layers.add_object_layer(BroadPhaseLayer::MOVING);
+    debug_assert_eq!(
+        (panel, cast, flesh, over),
+        (PANEL, WHEEL_CAST, FLESH, OVER_CAST)
+    );
     layers
         .enable_collision(moving, non_moving)
         .enable_collision(moving, moving)
@@ -58,7 +66,10 @@ pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
         .enable_collision(flesh, non_moving)
         .enable_collision(flesh, moving)
         .enable_collision(flesh, panel)
-        .enable_collision(flesh, flesh);
+        .enable_collision(flesh, flesh)
+        .enable_collision(over, non_moving)
+        .enable_collision(over, moving)
+        .enable_collision(over, panel);
     let (velocity_steps, position_steps) = solver_steps();
     PhysicsWorld::new(
         lab::world::with_workers(WorldSettings::default(), workers)
@@ -312,6 +323,22 @@ pub struct Chassis {
     /// driver's input, so whatever drives it wakes it.
     #[serde(default)]
     pub sleeps: bool,
+    /// Boxes added to the chassis's own body, a compound of its box and these (D-132, the monster
+    /// truck's tyres): everything else meets them, its own wheels' casts never do (Jolt's tester
+    /// skips its vehicle's chassis), and they turn and weigh with the chassis (its `mass`, its
+    /// centre of mass where `centre_of_mass` puts it). Jolt's wheels are casts, not bodies: a car
+    /// or a zombie passes through a tyre that has nothing in it. None by default.
+    #[serde(default)]
+    pub parts: Vec<ChassisPart>,
+}
+
+/// A box of the chassis's own body (`Chassis::parts`): its middle against the chassis's centre
+/// and its full size, metres, as a panel's `at` and `size`.
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct ChassisPart {
+    pub at: [f32; 3],
+    pub size: [f32; 3],
 }
 
 /// The middle of a side view's outline (`Chassis::hull`), `[along, up]`: where a body of that
@@ -376,6 +403,10 @@ pub const ELECTRIC_FADE: f32 = 0.96;
 /// the wheels through one anyway; this makes it stiff, kg·m²/s (Jolt's 10 by default, at
 /// which the motor turned some 1,000 rpm ahead of its wheels pulling away).
 pub const ELECTRIC_CLUTCH: f32 = 50.0;
+
+/// What a wheel's sweep is reckoned to reach further down than its file's longest suspension (m,
+/// `VehicleFile::panels_in_sweeps`): the game lengthens every car's by 0.05 (play's `tune`).
+pub const SWEEP_SPARE: f32 = 0.1;
 
 /// Four wheels, two axles (a bike's two, one behind the other, have no `track`; a dually's
 /// rear axle has two each side, six in all). `track` is centre to centre across (the rear's
@@ -487,6 +518,14 @@ pub struct Wheels {
     /// default, shares on the file's own tyre.
     #[serde(default)]
     pub shared_tyre: Option<SharedTyre>,
+    /// Its wheels stand on other vehicles' panels as on their chassis (D-132, the monster
+    /// truck): its casts are on a layer of their own (`OVER_CAST`) that meets every panel, where
+    /// every other vehicle's (`WHEEL_CAST`) passes through panels to the chassis or the road; as
+    /// theirs, never flesh (D-93). Jolt's tester skips its own chassis but not its own panels, so
+    /// none of its panels may reach into a wheel's sweep (`gmat check` says if one does). False by
+    /// default.
+    #[serde(default)]
+    pub over_panels: bool,
 }
 
 /// A tyre of a car's kind, for when its grip is shared (`Wheels::shared_tyre`).
@@ -825,6 +864,64 @@ impl VehicleFile {
         self.kind == "car" && self.wheels.front_wheels == 1
     }
 
+    /// A four-wheeled car's panels that reach into a wheel's sweep (D-132's `over_panels`), each
+    /// with the wheel's Jolt index: the box a wheel's cylinder sweeps from its attachment point
+    /// down its suspension's longest (and the game's `SWEEP_SPARE` more), a front wheel's turned
+    /// either way to its lock, against each panel's box as it stands (tilted).
+    pub fn panels_in_sweeps(&self) -> Vec<(String, usize)> {
+        let w = &self.wheels;
+        let (r, hw) = (w.radius, w.width / 2.0);
+        let (xf, xr) = (w.track / 2.0, w.rear_track.unwrap_or(w.track) / 2.0);
+        let (zf, zr) = (w.wheelbase / 2.0 + w.offset, -w.wheelbase / 2.0 + w.offset);
+        let lock = w.steer.to_radians();
+        // (a cylinder across x turned about y by up to `lock`: its half extents across and along)
+        let (fx, fz) = (
+            (0..=8)
+                .map(|k| {
+                    let a = lock * k as f32 / 8.0;
+                    hw * a.cos() + r * a.sin()
+                })
+                .fold(hw, f32::max),
+            (0..=8)
+                .map(|k| {
+                    let a = lock * k as f32 / 8.0;
+                    r * a.cos() + hw * a.sin()
+                })
+                .fold(r, f32::max),
+        );
+        let wheels = [
+            (Vec3::new(xf, 0.0, zf), fx, fz),
+            (Vec3::new(-xf, 0.0, zf), fx, fz),
+            (Vec3::new(xr, 0.0, zr), hw, r),
+            (Vec3::new(-xr, 0.0, zr), hw, r),
+        ];
+        let (top, bottom) = (w.attach + r, w.attach - w.suspension[1] - SWEEP_SPARE - r);
+        let mut hits = Vec::new();
+        for p in &self.panels {
+            let [tx, ty, tz] = p.tilt.map(f32::to_radians);
+            let m = glam::Mat3::from_quat(Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz));
+            let half = Vec3::from(p.size) / 2.0;
+            let ext = Vec3::new(
+                m.row(0).abs().dot(half),
+                m.row(1).abs().dot(half),
+                m.row(2).abs().dot(half),
+            );
+            let (lo, hi) = (Vec3::from(p.at) - ext, Vec3::from(p.at) + ext);
+            for (i, (c, ax, az)) in wheels.iter().enumerate() {
+                if lo.x < c.x + ax
+                    && hi.x > c.x - ax
+                    && lo.z < c.z + az
+                    && hi.z > c.z - az
+                    && lo.y < top
+                    && hi.y > bottom
+                {
+                    hits.push((p.id.clone(), i));
+                }
+            }
+        }
+        hits
+    }
+
     /// The wheels its engine drives, by Jolt's index: the front pair 0 and 1, the rear 2 and
     /// 3, a dually's outer rear 4 and 5 (D-53), a tandem's 6 to 9 (D-112); a bike's rear wheel
     /// is 1; a three-wheeler's front wheel 0 and its rear pair 1 and 2 (D-109); none for a
@@ -1048,6 +1145,28 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     if let Some(d) = v.chassis.drag {
         if !(d >= 0.0 && d <= 1.0) {
             errors.push("chassis.drag: a linear damping per second, 0 to 1".into());
+        }
+    }
+    if !v.chassis.parts.is_empty() && v.chassis.hull.is_some() {
+        errors.push("chassis.parts: a box chassis's, not a hull's".into());
+    }
+    for (i, p) in v.chassis.parts.iter().enumerate() {
+        for (k, s) in p.size.iter().enumerate() {
+            positive(&format!("chassis.parts[{i}].size[{k}]"), *s, &mut errors);
+        }
+        if p.at.iter().any(|a| !a.is_finite()) {
+            errors.push(format!("chassis.parts[{i}].at must be numbers"));
+        }
+    }
+    if w.over_panels {
+        if v.kind != "car" || w.dual != 0.0 || w.tandem != 0.0 || v.single_front() {
+            errors.push("wheels.over_panels: a four-wheeled car's".into());
+        } else {
+            for (id, wheel) in v.panels_in_sweeps() {
+                errors.push(format!(
+                    "panel {id} reaches into wheel {wheel}'s sweep: with wheels.over_panels its own wheel would stand on it"
+                ));
+            }
         }
     }
     if !(v.weld_window >= 0.0 && v.weld_window <= 1.0) {
@@ -1717,6 +1836,41 @@ pub fn spawn(
             let ([cz, cy], _) = outline_centroid(outline);
             Shape::new_offset_center_of_mass(&hull, (com - Vec3::new(0.0, cy, cz)).into())?
         }
+        // its box and its parts, one compound (D-132); Jolt puts a compound's centre of mass at
+        // its children's middle by volume, moved from there to where the file has it
+        None if !file.chassis.parts.is_empty() => {
+            let mut shapes = vec![(Shape::new_box(half.into())?, Vec3::ZERO)];
+            for p in &file.chassis.parts {
+                shapes.push((
+                    Shape::new_box((Vec3::from(p.size) / 2.0).into())?,
+                    Vec3::from(p.at),
+                ));
+            }
+            let volume = |s: Vec3| s.x * s.y * s.z;
+            let mut mid = half * 0.0;
+            let mut all = 0.0;
+            for (k, (_, at)) in shapes.iter().enumerate() {
+                let size = if k == 0 {
+                    half * 2.0
+                } else {
+                    Vec3::from(file.chassis.parts[k - 1].size)
+                };
+                mid += *at * volume(size);
+                all += volume(size);
+            }
+            let mid = mid / all;
+            let children: Vec<oxijolt::CompoundChild> = shapes
+                .iter()
+                .map(|(s, at)| oxijolt::CompoundChild {
+                    shape: s,
+                    position: (*at).into(),
+                    rotation: Quat::IDENTITY.into(),
+                    user_data: 0,
+                })
+                .collect();
+            let compound = Shape::new_compound(&children)?;
+            Shape::new_offset_center_of_mass(&compound, (com - mid).into())?
+        }
         None => Shape::new_offset_center_of_mass(&Shape::new_box(half.into())?, com.into())?,
     };
     let chassis = world.create_body(
@@ -1895,8 +2049,10 @@ pub fn spawn(
         // A bike's tyres are round across, as a real one's are: Jolt's cylinder with its
         // edge rounded by half the width. A square edge would be a stand of its own, holding
         // the bike up at small leans with nobody on it.
+        // (the monster truck's stand on other vehicles' panels too, D-132: its casts meet every
+        // panel, its own among them, which its file keeps out of its sweeps, and never flesh)
         VehicleCollisionTester::CastCylinder {
-            object_layer: WHEEL_CAST,
+            object_layer: if w.over_panels { OVER_CAST } else { WHEEL_CAST },
             convex_radius_fraction: if bike { 1.0 } else { 0.1 },
         },
     )
@@ -3710,6 +3866,119 @@ mod tests {
             torque.iter().all(|t| *t > 0.2 * most),
             "every wheel driven: {torque:?}"
         );
+    }
+
+    #[test]
+    fn a_monster_trucks_tyres_stand_on_panels_and_are_felt() {
+        // (D-132) its file checks; a panel of its own lowered into a wheel's sweep is a problem
+        let root = lab::motion::repo_root();
+        let file = load(&root.join(model_path("monster"))).expect("the file");
+        assert!(file.wheels.over_panels && file.chassis.parts.len() == 4);
+        assert!(file.panels_in_sweeps().is_empty());
+        let mut low = load(&root.join(model_path("monster"))).expect("the file");
+        let wing = low.panels.iter_mut().find(|p| p.id == "wing_l").unwrap();
+        wing.at[1] = 1.0;
+        assert_eq!(low.panels_in_sweeps(), vec![("wing_l".to_string(), 0)]);
+        // standing on a plank of a panel's layer under its front left tyre (and the floor), its
+        // wheel's cast meets the plank; with every other car's casts it passes through to the floor,
+        // and through a plank of flesh's layer either way (D-93)
+        for (over, layer) in [(true, PANEL), (false, PANEL), (true, FLESH)] {
+            let mut file = load(&root.join(model_path("monster"))).expect("the file");
+            file.wheels.over_panels = over;
+            let mut world = new_world(1).expect("a world");
+            let floor = world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 50.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, -1.0, 0.0))
+                        .friction(0.9),
+                )
+                .unwrap();
+            let plank = world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(0.6, 0.15, 0.6)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(1.45, 0.15, 1.7))
+                        .object_layer(layer),
+                )
+                .unwrap();
+            let mut rec = Recorder::new(DT, 0.002);
+            let mut b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, true).unwrap();
+            for _ in 0..120 {
+                b.set_input(&mut world, DriverInput::default());
+                let _ = world.step(DT).unwrap();
+                b.break_welds(&mut world);
+            }
+            let Ride::Car(id) = b.vehicle else {
+                panic!("a car")
+            };
+            let under: Vec<Option<BodyId>> = world
+                .vehicle(id)
+                .unwrap()
+                .wheels()
+                .iter()
+                .map(|w| w.contact.as_ref().map(|c| c.body))
+                .collect();
+            let on_plank = over && layer == PANEL;
+            println!(
+                "MONSTER over panels {over}, the plank on layer {}: its front left wheel on the plank {}",
+                layer.get(),
+                under[0] == Some(plank)
+            );
+            assert_eq!(
+                under[0],
+                Some(if on_plank { plank } else { floor }),
+                "over {over}"
+            );
+            assert!(under[1..].iter().all(|u| *u == Some(floor)), "over {over}");
+        }
+        // its tyres are felt: flesh (a zombie's layer, which no wheel's cast meets) slid at its front
+        // left tyre from beside it stops at the tyre's outer face, where without its parts it slides
+        // on in under the truck to its frame
+        for parts in [true, false] {
+            let mut file = load(&root.join(model_path("monster"))).expect("the file");
+            if !parts {
+                file.chassis.parts.clear();
+            }
+            let mut world = new_world(1).expect("a world");
+            world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(50.0, 1.0, 50.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, -1.0, 0.0))
+                        .friction(0.0),
+                )
+                .unwrap();
+            let mut rec = Recorder::new(DT, 0.002);
+            let mut b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, true).unwrap();
+            for _ in 0..90 {
+                b.set_input(&mut world, DriverInput::default());
+                let _ = world.step(DT).unwrap();
+            }
+            // (floating at the tyre's middle's height)
+            let crate_ = world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(0.2, 0.2, 0.2)).unwrap(),
+                    &BodySettings::new_dynamic()
+                        .object_layer(FLESH)
+                        .position(RVec3::new(4.0, 1.0, 1.7))
+                        .linear_velocity(oxijolt::Vec3::new(-4.0, 0.0, 0.0))
+                        .gravity_factor(0.0)
+                        .friction(0.0)
+                        .mass(20.0),
+                )
+                .unwrap();
+            let mut least = f32::MAX;
+            for _ in 0..90 {
+                b.set_input(&mut world, DriverInput::default());
+                let _ = world.step(DT).unwrap();
+                least = least.min(world.body(crate_).unwrap().position().x as f32);
+            }
+            println!(
+                "MONSTER flesh slid at its tyre, its parts {parts}: its middle as near as x {least:.2}"
+            );
+            assert_eq!(least > 1.88, parts, "parts {parts}: {least:.2}");
+        }
     }
 
     #[test]

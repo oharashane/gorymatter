@@ -19,11 +19,14 @@
 //!   cars, wrecks, crates, ramps and raised places already there, of the bus, of the street you
 //!   start in and of the manholes. The first is made in the turn the lot's police car was made in
 //!   (`Home::late` false), the rest at the first step after everything else.
-//!
+//! - **The monster truck** (D-132) on the race track's grass inside its north gate, between the
+//!   gate's road and the start's grid, facing the way the race runs: made at the first step after
+//!   the track (`Game::make_track_homes`), on its grass.
 //! - **The dump truck** (D-133) in the freight yard between its two sheds by the north gate, nosed
 //!   south into the yard, its bed to the fence: where a yard keeps its works truck. It is no lot
-//!   car: it is made at the first step after the race track, last of all (`Home::late`, and
-//!   `HomeKind::Dump` waits for `dump::make_dump`), so every body made before it is made as it was.
+//!   car: it is made at the first step after the race track and the monster truck, last of all
+//!   (`Home::late`, and `HomeKind::Dump` waits for `dump::make_dump`), so every body made before it
+//!   is made as it was.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
@@ -37,6 +40,8 @@ pub enum HomeKind {
     Bus,
     Plow,
     Police,
+    /// The monster truck's by the race track's grid (D-132), made after the track.
+    Monster,
     /// The dump truck (D-133).
     Dump,
 }
@@ -105,6 +110,13 @@ const POLICE_END: f32 = 3.5;
 const FROM_START: f32 = 20.0;
 const FROM_RAMP: f32 = 10.0;
 const FROM_SOURCE: f32 = 8.0;
+/// The monster truck's place (D-132): how far along the north straight from its middle the race's
+/// way (west), between the north gate's road (its mouth's west edge 27.4 m along) and the grid's
+/// last box (its back 39.5 m along); and how far short of the track's inner edge, the middle of the
+/// grass between the sound wall and the track. Its half length and width, bumpers and tyres.
+const MONSTER_ALONG: f32 = 34.0;
+const MONSTER_IN: f32 = 6.0;
+const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -247,6 +259,7 @@ impl Gen {
         }
         self.bus_home();
         self.police_homes(blocks);
+        self.monster_home();
         // the dump truck in the freight yard, after every other home so none of theirs moves
         // (D-133)
         if self.c.outskirts.is_some() {
@@ -260,6 +273,22 @@ impl Gen {
                 late: true,
             });
         }
+    }
+
+    /// The monster truck on the race track's grass by the grid (see the module's note): the north
+    /// straight's (side 1, its way along the race's, west).
+    fn monster_home(&mut self) {
+        let h0 = self.c.half + HW_VERGE;
+        let (n, t) = side(1);
+        let at = n * (h0 + track::TRACK_IN - MONSTER_IN) + t * MONSTER_ALONG;
+        self.c.homes.push(Home {
+            model: "monster",
+            name: "monster truck",
+            kind: HomeKind::Monster,
+            at: [at.x, 0.0, at.z],
+            heading: t.x.atan2(t.z).to_degrees(),
+            late: true,
+        });
     }
 
     /// The bus at the first clear bus stop (see the module's note).
@@ -428,6 +457,7 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
             at - way(h.heading) * ((BUS_BEHIND - BUS_AHEAD) / 2.0),
         ),
         HomeKind::Plow => ([4.6, 1.6], at),
+        HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
         _ => (CAR_HALF, at),
     }

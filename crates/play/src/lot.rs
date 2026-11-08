@@ -147,8 +147,32 @@ impl Game {
             return Ok(());
         }
         for i in 0..self.city.homes.len() {
-            // (the dump truck later still, after the race track, D-133: `dump::make_dump`)
-            if self.city.homes[i].late && self.city.homes[i].kind != city::HomeKind::Dump {
+            // (the monster truck's after the track it stands by, `make_track_homes`, D-132; the dump
+            // truck's after that, last of all, D-133: `dump::make_dump`)
+            if self.city.homes[i].late
+                && !matches!(
+                    self.city.homes[i].kind,
+                    city::HomeKind::Monster | city::HomeKind::Dump
+                )
+            {
+                self.make_home_car(i)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The homes' vehicles that stand by the race track (the monster truck, D-132), at the first
+    /// step after the track, on its ground; with the track left out (`PLAY_NO_TRACK=1`), none, and
+    /// none with `PLAY_NO_MONSTER=1` (master's world, for a scene whose dice it turns).
+    pub(crate) fn make_track_homes(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if std::env::var_os("PLAY_NO_TRACK").is_some()
+            || std::env::var_os("PLAY_NO_MONSTER").is_some()
+            || self.city.track.is_none()
+        {
+            return Ok(());
+        }
+        for i in 0..self.city.homes.len() {
+            if self.city.homes[i].kind == city::HomeKind::Monster {
                 self.make_home_car(i)?;
             }
         }

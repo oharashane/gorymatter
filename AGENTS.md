@@ -372,12 +372,21 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_NO_TRACK=1` leaves all of it out (master's world, physically) for a dice comparison. The
   world's edge is its closing wall (`city::EDGE_IN`), not the sound wall. Its static bodies are made a
   48 m square of ground at a time: compounds made in the list's order spanned a side and cost the step.
+- The monster truck (D-132, `vehicles/monster.toml`) has two things no other file has: `[wheels]
+  over_panels`, its wheels' casts on a layer of their own (`vehicle::OVER_CAST`) that meets panels
+  and never flesh, so its tyres stand on a car's body; and `[chassis] parts`, boxes in its
+  chassis's own body (its tyres, felt). Its own panels must stay out of its wheels' sweeps or its
+  wheels stand on its own body: `gmat check` names one that reaches in. Its home is on the race
+  track's grass (`city::HomeKind::Monster`), made at the first step after the track
+  (`Game::make_track_homes`), so every body made before is made as it was; `PLAY_NO_MONSTER=1`
+  leaves it out, and `PLAY_NO_TRACK=1` too.
 - The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle:
-  made at the first step after the race track (`make_dump`; `PLAY_NO_DUMP=1` leaves it out, for a dice
-  comparison), at its home in the freight yard (`city::HomeKind::Dump`, after every other home so no
-  home's index moves). Its bed tips on a powered hinge (`crates/gmat/src/powered.rs`, a vehicle
-  file's `hinge.motor`, tended before each step by `Built::tend_motors`), the piece the contraption
-  kit's hinges are meant to reuse. Its bed's panels meet flesh as any body does (`dump::carries`), not
-  as D-93 has a vehicle meet it, or the dead in it weigh a fifth of themselves on it;
-  `DUMP_BED_SCALED=1` puts D-93's scale back for a comparison.
+  made at the first step after the race track and the monster truck by it (`make_dump`;
+  `PLAY_NO_DUMP=1` leaves it out, for a dice comparison), at its home in the freight yard
+  (`city::HomeKind::Dump`, after every other home so no home's index moves). Its bed tips on a
+  powered hinge (`crates/gmat/src/powered.rs`, a vehicle file's `hinge.motor`, tended before each
+  step by `Built::tend_motors`), the piece the contraption kit's hinges are meant to reuse. Its bed's
+  panels meet flesh as any body does (`dump::carries`), not as D-93 has a vehicle meet it, or the dead
+  in it weigh a fifth of themselves on it; `DUMP_BED_SCALED=1` puts D-93's scale back for a
+  comparison.
 - `cargo fmt` before committing.

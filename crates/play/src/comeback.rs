@@ -7,8 +7,9 @@
 //! Each has a home: the track car's the floor of its lock-up garage (D-110), the rig's its place
 //! in the freight yard (D-112), the bus's its bay in the car lot (D-111) and its bus stop since
 //! D-131; and since D-131 the plow's in the freight yard and the showroom's two cars' on its floor
-//! (`Kind::Car`, a home each), and since D-133 the dump truck's in the freight yard between its
-//! sheds (`Kind::Car`, made last of all, `dump::make_dump`). The one at home driven
+//! (`Kind::Car`, a home each), since D-132 the monster truck's on the race track's grass, and since
+//! D-133 the dump truck's in the freight yard between its sheds (`Kind::Car`, made last of all,
+//! `dump::make_dump`). The one at home driven
 //! or pushed more than `AWAY` m from it (along the ground), or wrecked, for `AFTER` s, a fresh one
 //! is made there, parked: off, in first, its hand brake on, the rig's trailer hitched, the bus's
 //! doors shut. Not into anything: while anything that moves (a car, a zombie, a crate, a player)
@@ -51,7 +52,7 @@ pub(crate) enum Kind {
     /// The school bus (one vehicle, its home a bus stop's kerb since D-131).
     Bus,
     /// A single car with a home of its own (D-131: the plow in the freight yard, the showroom's
-    /// two), a home each.
+    /// two; D-132: the monster truck by the race track's grid), a home each.
     Car,
     /// An e-bike, its home a rack (D-119): `ebike::RACK_AFTER` s, `ebike::RACK_MOST` of a rack's.
     Ebike,
