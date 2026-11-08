@@ -591,7 +591,7 @@ impl Game {
         }
         h.injury = Some(Injury { until, cause, bite });
         println!(
-            "play: player {id} injured ({}{}): {secs} s unless healed at the hospital or on a helipad",
+            "play: player {id} injured ({}{}): {secs} s unless healed at the hospital or landed on its roof",
             cause.word(),
             if bite { ", bitten" } else { "" }
         );
@@ -770,8 +770,12 @@ impl Game {
                 self.pvp.entry(id).or_default().injury = None;
             } else if self.in_lobby(j) || self.driven_in(j) {
                 healed.push((j, "at the hospital"));
-            } else if let Some(pad) = self.landed_aboard(j) {
-                // (landed on a helipad in the helicopter, its pilot and its passenger, D-138)
+            } else if let Some(pad) = self
+                .landed_aboard(j)
+                .filter(|&p| self.city.helipads[p].heals)
+            {
+                // (landed on the hospital's roof in the helicopter, its pilot and its passenger,
+                // D-138; the other pads heal nobody)
                 healed.push((j, self.city.helipads[pad].name));
             } else if tick >= injury.until {
                 ended.push((j, injury));

@@ -13740,6 +13740,21 @@ land, and helicopter should allow one passenger". Built on dev (D-122).
   light at the paint's middle (the page lights a drawn thing by what reaches its middle).
   `PLAY_NO_HELI=1` leaves the pads' paint out but not their lights (the town's).
 
+- **Addition (2026-11-08): only the hospital's pad heals.** The owner, after the change above: "landing
+  only on hospital pad is healing, not others". A landing on the hospital's roof heals who is aboard
+  as before; a landing on the helicopter's own pad north of the town or on the corner building's roof
+  heals nobody (`city::Helipad::heals`, true for the hospital's alone; the heal in `wounds.rs` asks
+  it). The three pads, their paint and their lights are as they were, and the town's prints did not
+  change. Measured (`only_the_hospital_pad_heals_its_pilot_and_passenger`): the helicopter made on
+  each pad, down on it, the pilot shot and the passenger bitten: on the hospital's roof both healed
+  the first tick; on its own pad and on the corner building's roof, neither healed in 60 ticks; on
+  open ground neither. And (`a_landing_on_the_hospital_roof_heals_and_on_its_own_pad_does_not`):
+  taken off from the hospital's roof and injured 3.2 m over it, still injured through 60 ticks of
+  hovering, on its skids 1.85 s after S and both healed 2.13 s after; the same from its own pad, on
+  its skids 2.43 s after S, never healed, and both dead when the injury's 10 s ran out. The page's
+  help says the hospital's roof heals and the other two do not. `heli2-landing-heals.mp4` (a healing
+  on its own pad) shows the rule as it was before this addition.
+
 ## D-139 — Bitten, you turn in 20 s, the view reddening and warping more and more until you do; P takes a screenshot the browser saves (2026-11-08)
 
 The owner, after playing D-130's fade: "time to become a zombie should be extended to 20s with
