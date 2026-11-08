@@ -53,9 +53,9 @@ impl Gen {
         Bay {
             model: "dually",
             name: "dually",
-            at: [cx, 0.15, back + into * (DEEP / 2.0 - AHEAD)],
+            at: [cx, lot::BASE, back + into * (DEEP / 2.0 - AHEAD)],
             heading: 180.0,
-            spot: [px, 0.15, pz],
+            spot: [px, lot::BASE, pz],
             lines: Some([west, front.min(back), east, front.max(back)]),
         }
     }

@@ -89,8 +89,9 @@ The menu is written in Rust (`crates/gmat/src/thing.rs`, `Behaviour`); a file pi
 `roof-box` and `debris` are what D-102 made move and break, and `billboard` the screen
 downtown (D-126); `lamp-post`, `highway-lamp`, `lot-lamp` and `yard-lamp` are the lamps' posts
 (D-29); `barrel` the fire barrels (D-29); `crate` the town's crates; `pallet`, `yard-crate`,
-`carton` and `drum` the freight yard's loose things (D-54). Each file's header says what it is
-and where its numbers came from.
+`carton` and `drum` the freight yard's loose things (D-54); `flag-pole` and `pylon-sign` the car
+dealership's flags and its sign (D-128), the flag's colour swapped by its placer. Each file's
+header says what it is and where its numbers came from.
 
 ## Checks
 

@@ -858,7 +858,7 @@ fn the_sports_cars_by_the_look() {
     }
 }
 
-/// The auto shop's terminal builds both (D-113's rule for the lot's cars).
+/// The dealership's terminal (the auto shop's until D-128) builds both (D-113's rule for the lot's cars).
 #[test]
 fn the_shop_builds_the_sports_cars() {
     for model in ["saloon", "rally"] {
@@ -868,12 +868,12 @@ fn the_shop_builds_the_sports_cars() {
         std::mem::forget(_rx);
         g.join(tx);
         let id = g.players[0].id;
-        let shop = g.city.shop.clone().expect("an auto shop");
+        let dealer = g.city.dealer.clone().expect("a dealership");
         let cid = g.players[0].character.unwrap();
         g.world
             .character_mut(cid)
             .unwrap()
-            .set_position(v3(Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0)))
+            .set_position(v3(Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0)))
             .unwrap();
         g.step();
         let n0 = g.vehs.len();
@@ -892,7 +892,7 @@ fn the_shop_builds_the_sports_cars() {
             .find(|&s| g.vehs[s].model == model)
             .unwrap_or_else(|| panic!("no {model} built"));
         let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("its chassis");
-        let off = (p - Vec3::from(shop.pad)).with_y(0.0).length();
+        let off = (p - Vec3::from(dealer.pad)).with_y(0.0).length();
         println!(
             "SHOP {model}: {off:.2} m from the pad, upright {:.3}",
             (r * Vec3::Y).y

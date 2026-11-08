@@ -437,8 +437,25 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>()
         );
         assert!(!zombies.iter().any(|p| out(*p)) && !spiders.iter().any(|p| out(*p)));
-        let outside: Vec<&str> = vehicles.iter().filter(|v| out(v.1)).map(|v| v.0).collect();
+        // (and the car lot's, at the dealership on the outskirts since D-128: on its ground, each
+        // in its bay; the rest of its cars are made at the first step)
+        let d = g.city.dealer.as_ref().expect("the dealership").ground;
+        let dealer = |p: Vec3| p.x > d[0] && p.x < d[2] && p.z > d[1] && p.z < d[3];
+        let outside: Vec<&str> = vehicles
+            .iter()
+            .filter(|v| out(v.1) && !dealer(v.1))
+            .map(|v| v.0)
+            .collect();
         assert_eq!(outside, ["jeep", "semi", "trailer"]);
+        let bays = g.city.lot.as_ref().expect("the car lot").bays.clone();
+        for (model, p) in vehicles.iter().filter(|v| dealer(v.1)) {
+            assert!(
+                bays.iter().any(
+                    |b| b.model == *model && (Vec3::from(b.at) - *p).with_y(0.0).length() < 1.5
+                ),
+                "a {model} at the dealership out of its bay at {p}"
+            );
+        }
     }
 
     #[test]

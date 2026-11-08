@@ -59,9 +59,9 @@ impl Gen {
         Bay {
             model: "saloon",
             name: "sports saloon",
-            at: [cx, 0.15, back + into * DEPTH / 2.0],
+            at: [cx, lot::BASE, back + into * DEPTH / 2.0],
             heading: 180.0,
-            spot: [px, 0.15, pz],
+            spot: [px, lot::BASE, pz],
             lines: Some([west, front.min(back), east, front.max(back)]),
         }
     }

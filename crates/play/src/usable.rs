@@ -65,6 +65,8 @@ pub(crate) enum Use {
     Sword(usize),
     /// The auto shop's terminal.
     Kiosk,
+    /// The dealership's terminal (D-128).
+    Dealer,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
     Spot(usize),
     /// The garage door opened or shut.
@@ -267,6 +269,7 @@ impl Game {
             Use::Gun(i) => self.take_gun(k, i),
             Use::Sword(i) => self.take_sword(k, i),
             Use::Kiosk => self.open_kiosk(k),
+            Use::Dealer => self.open_dealer(k),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
@@ -632,11 +635,16 @@ impl Game {
         }
     }
 
-    /// The terminal, the lot's painted squares, the range's boards, the garage door.
+    /// The terminals, the lot's painted squares, the range's boards, the garage door.
     fn places_seen(&self, s: &Sight, pick: &mut Pick) {
-        if let Some(shop) = &self.city.shop {
-            // (its post from the floor and its head over it, tilted back: D-36's terminal)
-            let k = Vec3::from(shop.kiosk);
+        // (each its post from the floor and its head over it, tilted back: D-36's terminal, and
+        // the dealership's like it, D-128)
+        let kiosks = [
+            self.city.shop.as_ref().map(|t| (t.kiosk, Use::Kiosk)),
+            self.city.dealer.as_ref().map(|t| (t.kiosk, Use::Dealer)),
+        ];
+        for (kiosk, what) in kiosks.into_iter().flatten() {
+            let k = Vec3::from(kiosk);
             let (bottom, top) = (k.y - 1.07, k.y + 0.26);
             let mid = k.with_y((bottom + top) / 2.0);
             let half = Vec3::new(0.36, (top - bottom) / 2.0, 0.18);
@@ -644,7 +652,7 @@ impl Game {
                 s,
                 Form::Block(mid, Quat::IDENTITY, half),
                 Owner::Ground,
-                Use::Kiosk,
+                what,
                 pick,
             );
         }
@@ -791,6 +799,7 @@ impl Game {
             Use::Gun(i) => json!({"k": "thing", "obj": self.guns[i].0}),
             Use::Sword(i) => json!({"k": "thing", "obj": self.thrown[i].obj}),
             Use::Kiosk => json!({"k": "screen"}),
+            Use::Dealer => json!({"k": "dealer"}),
             Use::Spot(i) => self
                 .city
                 .lot
@@ -1590,6 +1599,7 @@ mod tests {
             Use::VanDoor(van, crate::van::VanDoor::Back),
             Use::Gun(0),
             Use::Kiosk,
+            Use::Dealer,
             Use::Spot(0),
             Use::Garage,
             Use::Lane(0),

@@ -341,7 +341,7 @@ impl Gen {
     }
 
     /// Flat ground `s` at `y` over the rectangle `r` (x0, z0, x1, z1) but for the `holes`.
-    fn flat_but(&mut self, r: [f32; 4], holes: &[[f32; 4]], y: f32, s: &str) {
+    pub(super) fn flat_but(&mut self, r: [f32; 4], holes: &[[f32; 4]], y: f32, s: &str) {
         let mut xs = vec![r[0], r[2]];
         let mut zs = vec![r[1], r[3]];
         for h in holes {

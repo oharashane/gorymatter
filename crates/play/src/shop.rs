@@ -1,4 +1,4 @@
-//! The auto shop and the burger place at work (D-36).
+//! The auto shop and the burger place at work (D-36), and the dealership's terminal (D-128).
 //!
 //! The owner, 2026-11-02: "an auto shop building, where we can drive in a car to get fixed,
 //! and also have a little computer or buttons or something to just have it build a new car /
@@ -8,11 +8,18 @@
 //!
 //! The one at the window is drawn, not a body: nothing hits him, nothing he does is physics,
 //! and nothing can hurt him (he is not a target).
+//!
+//! Since D-128 (the owner, 2026-11-07: "autoshop should change to fix and color only, dealership
+//! can create on demand though") the auto shop's terminal paints the car standing in its paint
+//! bay (the pad it built on, until then) or its repair bay, and nothing more; the terminal that
+//! builds a car stands in the dealership's showroom on the outskirts (`city::Dealer`), with its
+//! own pad facing out of its door, the same list and the same limits.
 
 use super::*;
 use std::collections::HashSet;
 
-/// What the terminal builds: the model and what the menu calls it.
+/// What the dealership's terminal builds (D-128; the auto shop's, until then): the model and what
+/// the menu calls it.
 /// (The owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and jeep4". And
 /// D-113, 2026-11-05: "the garage needs to be able to create the tuktuk, challenger, honda,
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
@@ -58,13 +65,13 @@ const WORN_FOLD: f32 = 5.0;
 pub(crate) const WORN_BENT: f32 = 0.01;
 /// Beam car `c` is `BEAM_KEY + c` in `repairing`, apart from the vehicles' slots.
 const BEAM_KEY: usize = 1 << 20;
-/// The most cars the terminal's built that are kept: building another takes away the oldest
-/// nobody is in.
+/// The most cars the dealership's terminal has built that are kept: building another takes away
+/// the oldest nobody is in.
 const BUILT_MOST: usize = 6;
 /// The most beam cars (D-39) the terminal's built that are kept: building another uses again
 /// the oldest nobody is in.
 const BUILT_BEAMS_MOST: usize = 2;
-/// The terminal answers within this far of it (m).
+/// A terminal (the auto shop's, the dealership's) answers within this far of it (m).
 pub(crate) const KIOSK_REACH: f32 = 2.2;
 /// A vehicle in the serving stretch slower than this (m/s) is served.
 const SERVE_SLOW: f32 = 4.0;
@@ -394,28 +401,59 @@ impl Game {
         Ok(())
     }
 
-    // ------------------------------------------------------------ the terminal
-    /// E looking at the terminal (`usable`, D-115): its menu, to you alone.
+    // ------------------------------------------------------------ the terminals
+    /// E looking at the auto shop's terminal (`usable`, D-115): its menu, to you alone: the
+    /// paints, and what stands in its bays (D-128: it paints and fixes, and builds nothing).
     pub(crate) fn open_kiosk(&mut self, k: usize) {
         if self.city.shop.is_none() {
+            return;
+        }
+        let bay = self.in_bay().map(|(s, b)| json!([self.vehs[s].model, b]));
+        let msg = json!({"t": "shop", "kind": "paint", "bay": bay}).to_string();
+        let _ = self.players[k].tx.send(Out::Text(msg));
+    }
+
+    /// E looking at the dealership's terminal (D-128): its menu, to you alone: the models it
+    /// builds and the paints.
+    pub(crate) fn open_dealer(&mut self, k: usize) {
+        if self.city.dealer.is_none() {
             return;
         }
         let models: Vec<Value> = SHOP_MODELS
             .iter()
             .map(|(m, name)| json!([m, name]))
             .collect();
-        let bay = self.in_bay().map(|s| self.vehs[s].model);
-        let msg = json!({"t": "shop", "models": models, "bay": bay}).to_string();
+        let msg = json!({"t": "shop", "kind": "build", "models": models}).to_string();
         let _ = self.players[k].tx.send(Out::Text(msg));
     }
 
-    /// The vehicle in the repair bay, if one is.
-    fn in_bay(&self) -> Option<usize> {
+    /// The vehicle the auto shop's terminal paints, and which bay it stands in: the one in the
+    /// paint bay, else the one in the repair bay (D-128).
+    fn in_bay(&self) -> Option<(usize, &'static str)> {
         let shop = self.city.shop.as_ref()?;
-        self.vehs.iter().position(|v| {
-            pose(&self.world, v.built.chassis)
-                .is_some_and(|(p, _)| Self::inside(shop.repair, p) && p.y < 2.5)
-        })
+        for (r, name) in [(shop.paint, "paint"), (shop.repair, "repair")] {
+            let found = self.vehs.iter().position(|v| {
+                pose(&self.world, v.built.chassis)
+                    .is_some_and(|(p, _)| Self::inside(r, p) && p.y < 2.5)
+            });
+            if let Some(s) = found {
+                return Some((s, name));
+            }
+        }
+        None
+    }
+
+    /// Whether player `k` stands within reach of the terminal whose screen is at `kiosk`.
+    fn near_kiosk(&self, k: usize, kiosk: [f32; 3]) -> bool {
+        self.players[k]
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .is_some_and(|c| {
+                (Vec3::from(c.position()) - Vec3::from(kiosk))
+                    .with_y(0.0)
+                    .length()
+                    < KIOSK_REACH + 1.0
+            })
     }
 
     /// Says `text` to player `id` alone.
@@ -426,31 +464,26 @@ impl Game {
         }
     }
 
-    /// An order at the terminal: build a car on the pad, or paint the one in the bay.
+    /// An order at a terminal: paint the car in the auto shop's bay (its terminal), or build a
+    /// car on the dealership's pad (its terminal, D-128).
     pub(crate) fn order(&mut self, id: u32, o: Order) {
-        let Some(shop) = self.city.shop.clone() else {
-            return;
-        };
         let Some(k) = self.players.iter().position(|p| p.id == id) else {
             return;
         };
-        let near = self.players[k]
-            .character
-            .and_then(|c| self.world.character(c).ok())
-            .is_some_and(|c| {
-                (Vec3::from(c.position()) - Vec3::from(shop.kiosk))
-                    .with_y(0.0)
-                    .length()
-                    < KIOSK_REACH + 1.0
-            });
-        if !near {
-            return self.tell(id, "Walk up to the terminal first.");
-        }
         let paint = o.paint.as_deref().and_then(clean_paint);
         match o.order.as_str() {
             "paint" => {
-                let Some(slot) = self.in_bay() else {
-                    return self.tell(id, "Drive a car into the repair bay to paint it.");
+                let Some(shop) = self.city.shop.clone() else {
+                    return;
+                };
+                if !self.near_kiosk(k, shop.kiosk) {
+                    return self.tell(id, "Walk up to the auto shop's terminal first.");
+                }
+                let Some((slot, _)) = self.in_bay() else {
+                    return self.tell(
+                        id,
+                        "Drive a car into the paint bay or the repair bay to paint it.",
+                    );
                 };
                 let Some(paint) = paint else {
                     return self.tell(id, "Pick a colour first.");
@@ -465,6 +498,12 @@ impl Game {
                 }
             }
             "build" => {
+                let Some(dealer) = self.city.dealer.clone() else {
+                    return;
+                };
+                if !self.near_kiosk(k, dealer.kiosk) {
+                    return self.tell(id, "Walk up to the dealership's terminal first.");
+                }
                 let Some(&(model, name)) = SHOP_MODELS
                     .iter()
                     .find(|(m, _)| Some(*m) == o.model.as_deref())
@@ -472,9 +511,9 @@ impl Game {
                     return;
                 };
                 if crate::beamcar::BEAM_MODELS.contains(&model) {
-                    return self.build_beam(id, model, name, &shop);
+                    return self.build_beam(id, model, name, &dealer);
                 }
-                let pad = Vec3::from(shop.pad);
+                let pad = Vec3::from(dealer.pad);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
                 if self
                     .beams
@@ -529,7 +568,7 @@ impl Game {
                     file,
                     slot as u32 + 1,
                     Vec3::new(pad.x, floor, pad.z),
-                    shop.heading,
+                    dealer.heading,
                     false,
                     paint,
                 ) {
@@ -538,7 +577,9 @@ impl Game {
                             self.vehs[slot].siren = false;
                         }
                         self.built.push((slot, self.tick));
-                        println!("play: player {id} built a {model} at the shop (slot {slot})");
+                        println!(
+                            "play: player {id} built a {model} at the dealership (slot {slot})"
+                        );
                         self.event("built", pad, json!({"veh": slot, "model": model}));
                         self.tell(id, &format!("Your {name} is on the pad."));
                     }
@@ -555,8 +596,8 @@ impl Game {
     /// there waits. It comes in its own colours.
     /// A beam car of `model` on the pad: one the terminal built of the same model is used
     /// again (each its own slot, `BUILT_BEAMS_MOST` of each model kept).
-    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, shop: &city::AutoShop) {
-        let pad = Vec3::from(shop.pad);
+    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, dealer: &city::Dealer) {
+        let pad = Vec3::from(dealer.pad);
         let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
         let driven =
             |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
@@ -606,7 +647,7 @@ impl Game {
         }
         let floor = self.floor_at(pad.x, pad.z, 3.0);
         let at = Vec3::new(pad.x, floor + 0.02, pad.z);
-        let heading = shop.heading.to_radians();
+        let heading = dealer.heading.to_radians();
         let car = match again {
             Some(c) => {
                 self.reset_beam(c, at, heading);
@@ -616,7 +657,7 @@ impl Game {
             None => self.spawn_beam(model, at, heading),
         };
         self.built_beams.push((car, self.tick));
-        println!("play: player {id} built a {model} at the shop (beam car {car})");
+        println!("play: player {id} built a {model} at the dealership (beam car {car})");
         self.event("built", pad, json!({"beam": car, "model": model}));
         self.tell(
             id,
@@ -1001,8 +1042,8 @@ impl Game {
     }
 }
 
-/// An order at the terminal, from the page: `{"order": "build", "model": "jeep2", "paint":
-/// "#c0392b"}` or `{"order": "paint", "paint": "#c0392b"}`.
+/// An order at a terminal, from the page: `{"order": "build", "model": "jeep2", "paint":
+/// "#c0392b"}` at the dealership's, or `{"order": "paint", "paint": "#c0392b"}` at the auto shop's.
 #[derive(Deserialize)]
 pub(crate) struct Order {
     pub order: String,

@@ -112,10 +112,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label">PUT AWAY (3, then G) · CONTRAPTIONS KEPT (4, then G: taking one out builds a copy)</div><div class="inv-grid" id="inv-grid"></div>
 </div></div>
 <div class="inv" id="shop" hidden><div class="inv-box">
-  <div class="inv-head"><b>AUTO SHOP</b><span>E or Esc closes</span></div>
-  <div class="inv-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
-  <div class="inv-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
-  <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint the car in the repair bay</button></div>
+  <div class="inv-head"><b id="shop-title">AUTO SHOP</b><span>E or Esc closes</span></div>
+  <div class="inv-label" id="shop-models-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
+  <div class="inv-label" id="shop-paints-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
+  <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint it</button></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
 <!-- The pause screen (Esc, and the start): the logo, the play prompt, your name and colour, the
@@ -333,6 +333,10 @@ defSlot('paper', '#b9b2a0', '#c4bca6', '#e2d8be');
 defSlot('hospital', '#9a988f', '#8e9894', '#cdd3ca');
 defSlot('lino', '#6a6964', '#5e6a66', '#9fb2a6');
 defSlot('guide', '#5f6a62', '#3f7a5c', '#3fae78');
+// the car dealership's flags (D-128)
+defSlot('flagred', '#6a4440', '#9a2a26', '#d0342c');
+defSlot('flagyellow', '#8a8262', '#a88a2a', '#e8c228');
+defSlot('flagblue', '#44505e', '#2a4a8a', '#2f5fc0');
 const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
 const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
 const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
@@ -4640,7 +4644,7 @@ function connect() {
       for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
       for (const o of m.objs) addObj(o);
       build = m.build || '';
-      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null;
+      shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null;
       // (the seed and the build, once over the screen, are the dot's title, D-103)
       connWhy = `connected · seed ${m.city.seed}` + (build ? ` · build ${build}` : '');
     } else if (m.t === 'newer') {
@@ -4811,15 +4815,21 @@ function renderInventory() {
   $('inv-grid').innerHTML = grid;
   for (const el of document.querySelectorAll('#inv-grid .thing')) el.addEventListener('click', () => { take = Number(el.dataset.i); takes++; });
 }
-// The auto shop's terminal (D-36): F at it opens this; pick a model and a paint, build it on
-// the pad, or paint the car standing in the repair bay. Driving into the bay and stopping
-// fixes the car by itself.
+// The terminals (D-36, D-128): E at one opens this. The dealership's (kind 'build'): pick a model
+// and a paint, build it on the pad by its door. The auto shop's (kind 'paint'): pick a paint and
+// paint the car standing in its paint bay or its repair bay; driving into the repair bay and
+// stopping fixes the car by itself. Each shows only what it does.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
-let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null;
+let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null, dealerAt = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
+  const build = m.kind === 'build';
+  $('shop-title').textContent = build ? 'AUTO SALES' : 'AUTO SHOP';
+  for (const id of ['shop-models-label', 'shop-models', 'shop-build']) $(id).hidden = !build;
+  $('shop-paints-label').textContent = build ? 'ITS PAINT' : 'A NEW PAINT';
+  $('shop-paint').hidden = build; $('shop-bay').hidden = build;
   const models = m.models || [];
   if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
   $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel ? 'on' : ''}">${name}</button>`).join('');
@@ -4830,8 +4840,11 @@ function openShop(m) {
   for (const i of document.querySelectorAll('#shop-paints i')) i.addEventListener('click', () => { shopPaint = i.dataset.c || null; mark(); });
   $('shop-own').addEventListener('input', (e) => { shopPaint = e.target.value; mark(); });
   mark();
-  $('shop-paint').disabled = !m.bay;
-  $('shop-bay').textContent = m.bay ? `IN THE REPAIR BAY: THE ${String(m.bay).toUpperCase()}` : 'NOTHING IN THE REPAIR BAY: DRIVE IN AND STOP TO HAVE IT FIXED';
+  // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
+  const bay = !build && Array.isArray(m.bay) ? m.bay : null;
+  $('shop-paint').disabled = !bay;
+  $('shop-paint').textContent = bay ? `Paint the car in the ${bay[1]} bay` : 'Paint it';
+  $('shop-bay').textContent = bay ? `IN THE ${String(bay[1]).toUpperCase()} BAY: THE ${String(bay[0]).toUpperCase()}` : 'NOTHING IN THE BAYS: DRIVE INTO THE PAINT BAY TO PAINT IT, INTO THE REPAIR BAY AND STOP TO HAVE IT FIXED';
 }
 function closeShop() {
   shopOpen = false; $('shop').hidden = true;
@@ -4872,6 +4885,7 @@ function sayHere(text) {
     if (d < best) { best = d; at = over; }
   };
   if (shopAt) near(shopAt.kiosk, [shopAt.kiosk[0], shopAt.kiosk[1] + 0.6, shopAt.kiosk[2]]);
+  if (dealerAt) near(dealerAt.kiosk, [dealerAt.kiosk[0], dealerAt.kiosk[1] + 0.6, dealerAt.kiosk[2]]);
   if (lotAt) for (const b of lotAt.bays) near(b.spot, [b.at[0], b.at[1] + 2.0, b.at[2]]);
   if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
   say(text, at);
@@ -7414,6 +7428,8 @@ function eFrom(u) {
   if (u.k === 'wheel' || u.k === 'rear') return { kind: u.k, v };
   if (u.k === 'thing') { const o = objs.get(u.obj); return o && o.group.visible ? { kind: 'thing', o } : null; }
   if (u.k === 'screen') return shopAt ? { kind: 'screen' } : null;
+  // (the dealership's terminal, D-128)
+  if (u.k === 'dealer') return dealerAt ? { kind: 'dealer' } : null;
   if (u.k === 'spot' || u.k === 'door') return { kind: u.k, at: u.at };
   if (u.k === 'board') return { kind: 'board', at: u.at, size: u.size };
   // (the sun switch's lever, D-125)
@@ -7466,9 +7482,11 @@ function showE(t, now) {
     if (!cg) { eShown = null; return; }
     cg.group.updateMatrixWorld(true);
     eHalo.position.set(-0.3, 1.0, -6.9).applyMatrix4(cg.group.matrixWorld); eHalo.scale.setScalar(0.22); eHalo.visible = true;
-  } else if (t.kind === 'screen') {
-    // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's)
-    eFrame.position.set(shopAt.kiosk[0], shopAt.kiosk[1], shopAt.kiosk[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
+  } else if (t.kind === 'screen' || t.kind === 'dealer') {
+    // round the terminal's screen (the city's terminal, D-36: its middle 0.07 m out from the head's;
+    // the dealership's the same, D-128)
+    const k = (t.kind === 'dealer' ? dealerAt : shopAt).kiosk;
+    eFrame.position.set(k[0], k[1], k[2]).addScaledVector(SCREEN_OUT, 0.08); eFrame.visible = true;
   } else if (t.kind === 'spot') {
     eSquare.position.set(t.at[0], t.at[1] + 0.03, t.at[2]); eSquare.visible = true;
   } else if (t.kind === 'board') {
@@ -8068,6 +8086,7 @@ window.__play.dashAngle = dialAngle;
 // (for checks, D-103: what E would act on, glowing; a car's handle glowing for a picture)
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
+window.__play.dealer = () => dealerAt;
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);

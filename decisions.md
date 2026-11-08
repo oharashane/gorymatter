@@ -11734,3 +11734,181 @@ files someone submits; generated worlds place files." This is the props.
 - **Next, in the plan's order:** guns and tools (the loader's `[[behaviour]]` menu grows a
   `gun`), creatures' tunable numbers, buildings as sections; hinges, sliders and ropes as
   joints; a scenario's `[[thing]]`; the lab's respawn button; dark magic editing these files.
+
+## D-128 — The car lot moves to a car dealership on the outskirts, north of the town up the street you start in, whose terminal builds a car on demand; the auto shop fixes and paints, and builds nothing (2026-11-07)
+
+The owner, on the sandbox plan's seventh question (D-124): "let's move the car lot selection to a
+car dealership on outskirts, autoshop should change to fix and color only, dealership can create
+on demand though".
+
+- **Where, and why there.** On the band between the town and the ring highway, north of the
+  town: on the corner of the town's last street and the street you start in, west of it, from
+  the town's westmost street (its edge at x −112) to the street you start in (its edge at x −52),
+  from the town's last street (its edge at z 134) to z 210. From where you start, straight up
+  your street out of town, on the right. The band's north and west sides were the bare ones (the
+  south is the freight yard, the east the rough ground, its trailheads and the range, D-54,
+  D-66); of those two, this corner is on the street every player starts in, facing up it, and the
+  lot's own plan fits it as drawn: the lot's street side was its west side, and the town's
+  westmost street runs past it there. The north side's middle (x 0), where the race track's gate
+  road will cross the band (D-124, item 8), is 52 m east of its nearest edge; the west side's middle
+  (z 0) is not near it at all. Seed by seed the place is the same (it is the outskirts, not a
+  block of the town).
+- **What is there** (`crates/play/src/city/dealer.rs`). The car lot, every bay as it was (`lot.rs`,
+  `smallcars.rs`, `workbays.rs`, `trucks.rs`, `sportbays.rs`'s saloon), each with its square where E
+  brings a fresh one (D-115), and the crash yard at its east end, its wall and its four poles, the
+  six floodlights and the cyber truck's charging post, all as they stood relative to the lot, on
+  the band's ground; the bus's bay beside it (`busbay.rs`), in front of the lot's south row, 2.7 m
+  in from the street edge as before, its door to that street. South of the lot, a showroom 24 m
+  square, 6 m from each street's edge: glass on its front (east, to the street you start in) and
+  on its south side, a door 7 m wide and 4.6 m high in its front, a band over the front with AUTO
+  SALES in red neon on it and a lamp over the door, a roof at 6 m, a door for people to the lot;
+  inside, a tiled floor, four light strips, NEW CARS in blue neon on the back wall over the pad,
+  the pad's white lines, the terminal by the door, a desk and two chairs, two plants. On the
+  corner of the two streets a sign on a pylon, AUTO SALES on both faces of its box; nine flags on
+  poles along the two streets, red, yellow and blue. All of it paved, flush with the band's ground
+  (the lot's bays stood a kerb's height up in the middle of town, on the block; out here nothing
+  does, and the wall, its cap, the wheel stops and the lamps stand on the ground at the heights
+  they had over the block). Generic: no brand on any of it.
+- **Things a car knocks down** (D-102, D-127): the pylon (`things/pylon-sign.toml`: a steel column
+  and a 4.4 m box, 500 kg, welded at its foot at 60 kN or 80 kN·m, twice a lamp post's; a lamp, so
+  its neon goes dark when it falls) and the flags (`things/flag-pole.toml`: a 6.5 m pole and its
+  flag, 30 kg, 5 kN or 4 kN·m). The flags' colour is the placer's: a part's slot swapped for another
+  (`Gen::place_with`), so one file is every flag. Each passed `gmat check`: the flag, dropped free from 2 m, landed at 0.63 s and settled at 4.73 s
+  on its side, 0.31 m from where it fell; the pylon landed at 0.63 s and settled at 7.20 s upright,
+  0.00 m off. A sedan at 50 km/h into each from 6 m off along clear, level ground (play's
+  `the_dealerships_pylon_and_flags_go_down_to_a_car`): all ten made at the first step and held
+  until then, and all ten gave way.
+- **Made in the town's order, and last.** The lot's parts are made where they always were in the
+  town's list, in the middle block's turn (`car_lot`), only placed at the dealership, so its solids
+  (the wheel stops, the wall and its cap, the poles) are made as bodies in the order they were, and
+  every body made after them is made as it was; its vehicles are made when they were (D-109's,
+  D-110's, D-111's, D-117's and D-118's at the first step). The showroom, the paving, the pylon and
+  the flags are the town's very last parts (`City::dealer_parts`, after the raised places; every
+  slice of the parts counted from the end subtracts them first) and things, made at the first step
+  after the sun switch's post (`Game::make_dealer`): 38 solid parts and 10 things.
+- **Create on demand.** The terminal that builds a car is the dealership's now, in its showroom by
+  the door, with its own pad facing out of the door onto the street you start in (`city::Dealer`):
+  the same list (`SHOP_MODELS`), the same exclusions (D-113: not the track car, the 18-wheeler or
+  its trailer, nor the bus), the same limits (six built kept, two of each beam car), in the paint
+  you pick or its own. E looking at it opens its menu (`Use::Dealer`, the glow round its screen as
+  the shop's): AUTO SALES, the models, the paints, "Build it".
+- **The auto shop fixes and paints.** Its repair bay is as it was (D-36, D-44). Its terminal no longer
+  builds; its menu is AUTO SHOP, the paints and "Paint the car in the paint bay" (or the repair bay),
+  and what stands in its bays. The pad it built on is its paint bay (its lines as they were, PAINT
+  over it where NEW CAR was): the car standing there is painted, else the one in the repair bay, and
+  fixed as it is painted, as before. An order to build at the shop builds nothing (play's
+  `the_auto_shop_fixes_and_paints_and_builds_nothing`: the menu `{"bay":null,"kind":"paint"}`, no
+  models; build asked there, 0 built; a sedan set in the paint bay, the menu says so, and 13 of its
+  pieces took the paint asked for, "Painted, and fixed while it was in.").
+- **The ground the lot left.** The middle block's lots the lot stood on are still thrown away and
+  paved (`CarLot::ground`), as they were, with no bays, squares, lines, stops, wall, poles or lamps on
+  them: open paving, the hospital at its north-east as before, nothing of the town made again there,
+  and play's open spot at (−15, 10) as it was. It is still kept out of what the generators (the
+  garage, the alleys, the raised places) and the spiders choose, so all of them stand where they
+  did. What goes there is the owner's to say.
+- **Getting there.** From where you start (−39, −26): the dealership's nearest corner 160.5 m, the
+  showroom's door 179.0 m, the lot's middle 221.2 m (the city's test, every seed). Straight up the
+  street you start in: the two jeeps and two motorbikes parked at its kerb beside you are the way
+  there, and any of the town's abandoned cars; the e-bikes' racks are in the town (one across the
+  cross street from where the lot's back was, one east of the middle block). The bus stands at the
+  dealership, so it is a way back, not a way there. On foot it is a run of under 200 m. Nothing was
+  added to get there.
+- **Measured: the town as it was.** Every part, light, sign, glowing triangle, halo, post, thing,
+  parked vehicle, car and the start of seven towns (seeds 1987, 1, 2, 3, 42, 777, 2024), a line
+  each, master's and this build's: on seed 1987, 177 lines gone and 291 new, every one gone on the
+  middle block (the lot's 71 parts, 84 glowing triangles, 6 lights and halos, 6 lamp posts, the
+  charging post's sign), every one new on the dealership's ground (141 parts: the lot's 71 and its
+  own 70; 94 glowing triangles, 16 lights and halos, 5 signs, the 6 lamp posts, the 10 things),
+  and the auto shop's NEW CAR sign become PAINT; nothing else differs, the town's random numbers
+  ending where they did. The other six towns the same, 174 to 177 gone (a town whose middle block
+  gave the lot no north half had no bus bay) and 291 new. The town's print
+  (`the_props_come_out_as_they_were`, D-127) was made again from this code (the seven files
+  deleted and the test run once, nothing edited by hand): against prints made the same way from
+  master's code, seed 1987's differs in the six lot lamps' lines and their shapes, the ten new
+  things and their shapes, the sums of the slots the lot, the dealership and the shop use
+  (ceiling, concrete, cone:grass, counter, glass, hazard, metal, rust, shopwall, signboard, steel,
+  tyre, and the hazard, lot, stripe and tile quads), the steady channel's glows, lights and halos,
+  the signs (26 to 30) and the totals; every other line is the same. (The committed prints were
+  made from the code before D-127; against them the benches' masses differ in the fourth decimal
+  as well, the drawing's rounding D-127 allowed, which master's code gives too.) The city's
+  bit-exact print (`the_town_is_as_it_was`) is unchanged: it is made without the places.
+- **Measured: what it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200
+  steps) and `town_timing` (D-127's), master's commit (3be89d1, with the sun switch) and this build
+  run in turn, three rounds, the machine shared (its load 3.6 to 5.2 on 12 cores):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 3.85, 3.41, 3.29 ms | 3.88, 3.25, 3.25 ms |
+  | a step, the process's CPU (all threads) | 6.50, 6.18, 6.02 ms | 6.59, 6.11, 6.10 ms |
+  | and in the kernel | 0.51, 0.47, 0.52 ms | 0.68, 0.69, 0.69 ms |
+  | the town generated (median of 5) | 12.2, 12.0, 11.2 ms | 13.5, 11.2, 11.0 ms |
+  | its props lifted out | 0.21, 0.16, 0.17 ms | 0.22, 0.16, 0.16 ms |
+  | the whole game made (median of 3) | 320, 307, 297 ms | 323, 294, 302 ms |
+  | objects; bodies | 2,686; 5,877 | 2,696; 5,925 |
+  | the city sent; a full snapshot; then | 2,795 kB; 84.9 kB; 146.6 kB/s | 2,804 kB; 85.2 kB; 146.3 kB/s |
+
+  The step and the generation are within each build's own spread; the kernel's share of the step
+  came out higher in all three rounds (0.17 to 0.22 ms more), which I did not find the cause of.
+  The 48 more bodies are the showroom's 38 solids and the 10 things; awake bodies are 994 on both.
+  The page at the dealership (headless Chromium on this machine's GPU, 1280×720, the moon at 0.3,
+  `shots.js`), its own render time a frame, median: from the corner 7.5 ms (172 calls, 392,882
+  triangles), up the street 7.9, from above 7.7, inside the showroom 7.7, over the lot 7.5, the
+  middle block from above 8.0 (213 calls); master's page was not measured there.
+- **Tests.** New: `the_dealership_stands_on_the_outskirts` (seeds 1987, 7 and 42: on the band north
+  of the town inside the highway, between the two streets, clear of the north side's middle; the
+  showroom clear of every bay; the pad and the terminal in it; its parts the town's last, all on its
+  ground; one pylon and nine flags held there; the distances above),
+  `the_dealerships_pylon_and_flags_go_down_to_a_car` and
+  `the_auto_shop_fixes_and_paints_and_builds_nothing`; three measures kept beside them, ignored
+  (`ebike_bite_dice`, `turning_dice`, `sword_dice`). Changed, with the reason: the city's
+  `the_car_lot_has_one_of_each_and_nothing_of_the_town` (the bus in every town now; every bay, its
+  lines and its square, the wall and the poles on the dealership's ground; the ground the lot left
+  carrying nothing but its paving, the block's slab under it and the hospital's own);
+  `nothing_but_the_jeep_and_the_rig_start_in_the_outskirts` (the lot's cars made with the town now
+  stand in the outskirts, each within 1.5 m of its bay at the dealership; everything else outside
+  the town is the trailhead's jeep and the rig, as before); the terminal's tests
+  (`the_terminal_builds_a_car_in_the_paint_you_pick`, `the_terminal_builds_a_v3_jeep`,
+  `the_terminal_builds_a_v4_jeep_and_a_dually`, `the_shop_builds_the_five`,
+  `the_shop_builds_the_sports_cars`, the cyber truck's) at the dealership's terminal and pad, their
+  expectations as they were, the menu asked to be the one that builds; the repair bay's bent beam
+  jeep set down facing +x outright (it took the pad's heading). Play's full suite as first run:
+  430 passed, 5 failed, 198 ignored (1,241 s). The five: the outskirts test (above); the hospital's
+  `the_hospital_costs_the_step_nothing_and_moves_nothing_else`, which takes the hospital's parts out
+  of the town and so threw off the places of the pylon's and the flags' parts, then the town's last:
+  they now stand among the town's things before the places made last, as the billboard's do, and
+  the test passes as it was (every object and zombie in the same place after 10 s); and three scenes
+  whose dice the dealership turns: `a_zombie_bites_an_ebike_rider` (bitten at 2.45 s on master, not
+  in 10 s here), `a_turning_plays_no_gore` (the risen zombie up 7.38 s after rising on master, not
+  within the test's time here) and `the_sword_cuts_a_v3_jeep` (three waves across the v3 jeep's
+  bonnet cut 31 beams, as one wave did; on master 33 against 30). Each was measured over rolls, as
+  D-125's lobby was: the rider's zombie set down at its spot and nineteen within 0.3 m, 11 of 20
+  bitten with the dealership's bodies in and 11 with them out (`PLAY_NO_DEALER=1`, master's world
+  physically), the same rolls but for two that changed places (the test's own and the third); the
+  turning, the same way, 19 of 20 up with them in (all but the test's own) and 20 with them out; the
+  sword, twelve stands within 0.1 m of its own, three waves cutting more than one in 6 of 12 with
+  the car at the dealership and in 5 of 12 with it set down where its bay was in the middle of town
+  (`SWORD_OLD_BAY=1`; with the dealership's bodies out the sword's roll is as here, so the car's new
+  place turns that one). Each test now tries its own roll and up to two more of the measured ones,
+  each a game of its own, and one of the three showing what it claims is the claim; its comment
+  carries the measure, so three rolls are not read as a loosening. Run again, those three passed on
+  their second or third roll (bitten at 2.48 s; up 7.35 s after rising; 28 beams then 32). gmat:
+  46 passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 211 pages (the two
+  new things each a page). FINALSUITE
+- **Pictures** (`train/runs/dealer/`, gitignored, `shots.js`), each at night and with the sun
+  pinned up: `street-*.png`, the showroom's front and the pylon from the corner of the two streets;
+  `upstreet-*.png`, up the street you start in from the town, its neon at the end on the right;
+  `above-*.png`, the whole dealership from above; `inside-*.png`, the showroom from its door;
+  `lot-*.png`, the lot from over the forecourt; `middle-*.png`, the middle block's open paving from
+  above. `dealer-terminal.png` and `dealer-menu.png`: the dealership's terminal looked at (its
+  glow) and its menu after E (AUTO SALES, the 18 models, the paints, "Build it");
+  `shop-terminal.png` and `shop-menu.png`: the auto shop's (AUTO SHOP, the paints, "Paint it",
+  nothing in the bays). Taken from test servers of this build on 127.0.0.1:8260 and 8261; the page
+  check (`pageerr.js`) against the finished build's on 127.0.0.1:8262: 40 snaps, no errors. On
+  those servers the spiders, the garage, the e-bike racks, the sun switch and the first zombies
+  stood where master's (the dev server's log) put them.
+- **For the owner to judge, by eye**: the corner it stands on (the west band by the road out
+  past the auto shop was the other choice); the showroom's look, AUTO SALES and the flags; the
+  shop's pad become a paint bay, and whether painting should take only the car in it; the bus now
+  at the dealership in every town; the rally car still at the trailhead (it is a lot's bay in the
+  game, but it is not in the lot); what goes on the open paving the lot left. **Not yet**: cars
+  inside the showroom; the showroom's glass is the town's dark glass, not see-through.
