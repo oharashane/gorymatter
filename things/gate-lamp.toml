@@ -1,0 +1,49 @@
+# A gate lamp at the race track's gates (D-136; the owner: "a new brighter lamp on each side of
+# the gate, marking the entrance and keeping things symmetrical"): an 11.6 m pole on the highway's
+# verge either side of a gate's opening, its arm in toward the opening (the placer's yaw, degrees
+# about the vertical) and a broad lamp at its end, lit cool white and brighter than the sodium
+# lamps along the road. Held at its foot (its origin) as the highway's lamps are. A thing file
+# (D-127).
+name = "gate-lamp"
+about = "A gate lamp: an 11.6 m pole with a 2.2 m arm and a broad lamp, 220 kg, welded at its foot as a highway lamp is; it marks a race track's gate, cool white and brighter than the road's lamps."
+material = "metal"
+friction = 0.6
+mass = 220
+
+[dimensions]
+reach = 2.2
+yaw = 0
+
+[[part]]
+id = "pole"
+size = [0.3, 11.6, 0.3]
+at = [0, 5.8, 0]
+colour = "metal"
+
+[[part]]
+id = "arm"
+size = [0.14, 0.16, "reach"]
+at = [0, 11.5, 0]
+offset = [0, 0, "reach / 2"]
+turn = [0, "yaw", 0]
+colour = "metal"
+
+[[part]]
+id = "head"
+size = [0.9, 0.18, 0.9]
+at = [0, 11.5, 0]
+offset = [0, 0, "reach"]
+turn = [0, "yaw", 0]
+colour = "metal"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 30000
+twist = 40000
+
+[[behaviour]]
+kind = "lamp"
+part = "head"

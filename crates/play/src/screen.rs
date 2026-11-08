@@ -59,6 +59,16 @@ pub(crate) mod ink {
 pub(crate) enum Feed {
     /// The deaths board and tonight's numbers.
     Deaths,
+    /// The race track's fastest laps and each vehicle's record (D-135, the leaderboard).
+    Laps,
+    /// The race track's laps under way, the last lap set and the record (D-135, the timing
+    /// tower).
+    Timing,
+    /// The race's start lights (D-136, the gantry over the line), looked at every tick.
+    Lights,
+    /// The photo finish from above and from the side (D-136, the board before race control).
+    PhotoTop,
+    PhotoSide,
 }
 
 /// A row: its colour (`ink`) and its text, at most `cols` characters.
@@ -83,7 +93,7 @@ pub(crate) struct Screen {
 }
 
 /// `s` cut to `n` characters.
-fn fit(s: String, n: usize) -> String {
+pub(crate) fn fit(s: String, n: usize) -> String {
     if s.chars().count() <= n {
         s
     } else {
@@ -102,61 +112,75 @@ impl Game {
     pub(crate) fn make_billboard(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         for t in std::mem::take(&mut self.billboard) {
             let i = self.build_thing(&t, None)?;
-            let body = self.things[i].body;
-            // (its screen's size is its file's, D-127: `things/billboard.toml`'s `screen`)
-            let (cols, lines) = gmat::thing::library()
-                .get(t.kind.file())?
-                .screen()
-                .ok_or_else(|| format!("things/{}.toml: no screen behaviour", t.kind.file()))?;
-            // (held at its anchor: the body's origin is the anchor, unturned)
-            let origin = t.anchor.unwrap_or(Vec3::ZERO);
-            for s in t.signs.iter().filter(|s| s.screen.is_some()) {
-                let k = s.screen.unwrap_or(0);
-                if k != self.screens.len() {
-                    return Err(format!(
-                        "screen {k} made out of turn ({} made)",
-                        self.screens.len()
-                    )
-                    .into());
-                }
-                let at = Vec3::new(s.x, s.y, s.z);
-                self.screens.push(Screen {
-                    feed: Feed::Deaths,
-                    cols,
-                    lines,
-                    at,
-                    rows: Vec::new(),
-                    page: usize::MAX,
-                    dead: false,
-                    glass: Some((
-                        body,
-                        at - origin,
-                        Quat::from_rotation_y(s.nx.atan2(s.nz)),
-                        s.w / 2.0,
-                        s.h / 2.0,
-                    )),
-                });
-            }
-            println!(
-                "play: the billboard at ({:.1}, {:.1}), {} screen(s)",
-                origin.x,
-                origin.z,
-                self.screens.len()
-            );
+            self.hang_screens(&t, self.things[i].body, Feed::Deaths)?;
         }
+        Ok(())
+    }
+
+    /// A screen on `feed` for each sign of state `screen` on thing `t`, made as `body`, held at
+    /// its anchor (the billboard, D-126; the race track's boards, D-135).
+    pub(crate) fn hang_screens(
+        &mut self,
+        t: &city::ThingProp,
+        body: BodyId,
+        feed: Feed,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        // (its screen's size is its file's, D-127: its `screen` behaviour)
+        let (cols, lines) = gmat::thing::library()
+            .get(t.kind.file())?
+            .screen()
+            .ok_or_else(|| format!("things/{}.toml: no screen behaviour", t.kind.file()))?;
+        // (held at its anchor: the body's origin is the anchor, unturned)
+        let origin = t.anchor.unwrap_or(Vec3::ZERO);
+        for s in t.signs.iter().filter(|s| s.screen.is_some()) {
+            let k = s.screen.unwrap_or(0);
+            if k != self.screens.len() {
+                return Err(
+                    format!("screen {k} made out of turn ({} made)", self.screens.len()).into(),
+                );
+            }
+            let at = Vec3::new(s.x, s.y, s.z);
+            self.screens.push(Screen {
+                feed,
+                cols,
+                lines,
+                at,
+                rows: Vec::new(),
+                page: usize::MAX,
+                dead: false,
+                glass: Some((
+                    body,
+                    at - origin,
+                    Quat::from_rotation_y(s.nx.atan2(s.nz)),
+                    s.w / 2.0,
+                    s.h / 2.0,
+                )),
+            });
+        }
+        println!(
+            "play: the {} at ({:.1}, {:.1}), {} screen(s)",
+            t.kind.name(),
+            origin.x,
+            origin.z,
+            self.screens.len()
+        );
         Ok(())
     }
 
     /// Each tick: once a second every live screen's rows are made again and, changed, sent to
     /// everyone as a `screen` event.
     pub(crate) fn tend_screens(&mut self) {
-        if self.screens.is_empty() || self.tick % LOOK_EVERY != 0 {
+        // (the start lights are looked at every tick, so each lamp lights on its tick, D-136)
+        let every = self.tick % LOOK_EVERY == 0;
+        if self.screens.is_empty()
+            || !(every || self.screens.iter().any(|s| s.feed == Feed::Lights))
+        {
             return;
         }
         let online: Vec<String> = self.players.iter().map(|p| p.name.clone()).collect();
         let online: Vec<&str> = online.iter().map(String::as_str).collect();
         for i in 0..self.screens.len() {
-            if self.screens[i].dead {
+            if self.screens[i].dead || !(every || self.screens[i].feed == Feed::Lights) {
                 continue;
             }
             // (knocked down, its light is out and the page draws it dark: nothing more to say)
@@ -228,11 +252,16 @@ impl Game {
     fn pages(&self, feed: Feed, online: &[&str]) -> Vec<Vec<Row>> {
         match feed {
             Feed::Deaths => self.deaths_pages(online),
+            Feed::Laps => self.laps_pages(),
+            Feed::Timing => self.timing_pages(),
+            Feed::Lights => self.lights_pages(),
+            Feed::PhotoTop => self.photo_pages(false),
+            Feed::PhotoSide => self.photo_pages(true),
         }
     }
 
     /// The deaths board, `NAMES_A_PAGE` names a page, then tonight's numbers.
-    fn deaths_pages(&self, online: &[&str]) -> Vec<Vec<Row>> {
+    pub(crate) fn deaths_pages(&self, online: &[&str]) -> Vec<Vec<Row>> {
         use ink::*;
         let board = self.stats.board(online);
         let n = board.len().div_ceil(NAMES_A_PAGE).max(1);
@@ -242,6 +271,9 @@ impl Game {
             format!(" {:<16}{:>4}{:>4}{:>4}{:>4}{:>5}", a, b, c, d, e, f)
         };
         let world = self.world_row();
+        // (the lap record in the row over the standing numbers, which the names never reach,
+        // D-135)
+        let record = self.lap_record_row();
         let mut pages = Vec::with_capacity(total);
         for p in 0..n {
             let mut rows: Vec<Row> = Vec::with_capacity(LINES);
@@ -271,9 +303,10 @@ impl Game {
                     ),
                 ));
             }
-            while rows.len() < LINES - 2 {
+            while rows.len() < LINES - 3 {
                 rows.push((BLACK, String::new()));
             }
+            rows.push(record.clone().unwrap_or((BLACK, String::new())));
             rows.push((BRIGHT_GREEN, world.clone()));
             rows.push(self.footer_row(p + 1, total));
             pages.push(rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect());
@@ -389,10 +422,12 @@ mod tests {
         g.players.iter().position(|p| p.id == id).expect("joined")
     }
 
+    /// The billboard's `screen` events (its screen is the first; the race track's leaderboard
+    /// and timing tower are the next two, D-135).
     fn screen_events(g: &Game) -> Vec<Value> {
         g.events
             .iter()
-            .filter(|e| e["k"] == "screen")
+            .filter(|e| e["k"] == "screen" && e["i"] == 0)
             .cloned()
             .collect()
     }
@@ -407,7 +442,20 @@ mod tests {
         let k = joined(&mut g, "Ann");
         assert!(g.screens.is_empty(), "no screen before the first step");
         g.step();
-        assert_eq!(g.screens.len(), 1);
+        // (the billboard's, then the race track's leaderboard and timing tower, D-135, its start
+        // lights and its photo board's two, D-136)
+        let feeds: Vec<Feed> = g.screens.iter().map(|s| s.feed).collect();
+        assert_eq!(
+            feeds,
+            [
+                Feed::Deaths,
+                Feed::Laps,
+                Feed::Timing,
+                Feed::Lights,
+                Feed::PhotoTop,
+                Feed::PhotoSide
+            ]
+        );
         let f = g
             .things
             .iter()

@@ -742,7 +742,12 @@ impl Game {
                 "µs a tick",
             ),
         ];
-        json!({"health": health, "stats": self.stats.lab(&online)})
+        let mut stats = self.stats.lab(&online);
+        // (and the race track's records, D-135)
+        if let Some(boards) = stats["boards"].as_array_mut() {
+            boards.extend(self.laps_lab());
+        }
+        json!({"health": health, "stats": stats})
     }
 }
 
