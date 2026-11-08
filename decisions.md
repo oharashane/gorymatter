@@ -13651,11 +13651,19 @@ with the plow, but maybe L key can lower and raise the plow?"
   stops, it clears 30 of the 33 or more and a wheel stands on a car in 1 at most, each one short of
   the worst of the three draws over the three towns (31 and 0). The point test keeps the town of
   1987, its bar one short of its worst draw: 6 of 11 (it was 7).
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; master's 617f572
+  and this branch merged with it, 8a69690, in turn, three rounds, the machine's load 11 to 12 on 12
+  cores): master 4.94, 3.90, 4.87 ms a step (7.17, 6.59, 6.92 ms of the process's CPU), this branch
+  4.21, 4.65, 5.22 ms (7.20, 7.20, 7.45). The bodies and objects are master's (6,577; 2,990), but 1,044
+  are awake on average against 991: the parked dually's 53 stay awake, its plow's motor holding the
+  push frame on its stop at the end of its long arm. A quarter-degree deadband in the motor did not let
+  it sleep (and let the plow come down 2 cm off), and the motor switched off at its stop would meet a
+  car under the blade otherwise than the record just taken, so it stays; for the owner to judge.
 - **For the owner to feel**: the wheelie (a second and a bit, the nose about 23° up) and whether the
   rest of the monster truck feels as it did (quicker to 100, and it stops shorter); the dump truck's
   height on its new tyres and its pace (70 km/h at most empty), and whether it should slide or tip
   when loaded and turned hard (it slides now); the plow's lift; the police lights flashing all night
-  round the tower. **Not yet**: the plow is not raised by anyone but its driver.
+  round the tower; whether the race track's pit garage (D-136, its own list) should still build the police car and the 18-wheeler, as the owner's words were the dealership's. **Not yet**: the plow is not raised by anyone but its driver; the parked dually does not sleep (above).
 
 ## D-138 — The helicopter's searchlight on L; its pad lit from the ground, and two more pads on the corner building's roof and the hospital's; landing on any of them heals who is aboard; a passenger rides in its second seat (2026-11-08)
 
