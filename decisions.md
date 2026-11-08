@@ -12222,7 +12222,9 @@ beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the 
   print, made again as said; no scene's dice turned (the switch `PLAY_NO_CORNER=1` was not needed).
   Run again, those and the city's: 28 passed, 0 failed. gmat: 46 passed, 0 failed, 8 ignored. The
   wiki's check: 0 problems over 218 pages. The page check (`pageerr.js`) against a test server of
-  this build on 127.0.0.1:8260: 40 snaps, no errors. FINALSUITE
+  this build on 127.0.0.1:8260: 40 snaps, no errors. Play's full suite on the committed code
+  (15e0dec, on master's 2104dab): 450 passed, 0 failed, 201 ignored (2,100 s on the shared
+  machine).
 - **Pictures** (`train/runs/dealer2/`, gitignored, `shots.js`), each at night and with the sun
   pinned up: `corner-*.png`, the corner building from the crossing behind where you start;
   `cornerup-*.png`, from up the street you start in; `store-*.png` and `restaurant-*.png`, inside
