@@ -1,6 +1,6 @@
 //! The helipads (D-138; the owner, 2026-11-08: "the pad should be lit from the ground, and another
 //! pad on top of a building in town, and also on the hospital, and it should heal people who
-//! land").
+//! land"; then: "landing only on hospital pad is healing, not others").
 //!
 //! - **Where**: the helicopter's own on the open ground north of the town (D-134, `heli::PAD`);
 //!   one on the corner building's walk-out roof (D-131), the one roof in the town you can walk up
@@ -29,6 +29,9 @@ pub struct Helipad {
     pub half: f32,
     pub heading: f32,
     pub name: &'static str,
+    /// Whether a landing on it heals who is aboard: the hospital's alone (the owner, 2026-11-08:
+    /// "landing only on hospital pad is healing, not others").
+    pub heals: bool,
 }
 
 /// The hospital roof's pad: its middle over the roof's own (x 17 to 29, z 7 to 25), its nose
@@ -61,6 +64,7 @@ impl Gen {
                 half: crate::heli::PAD_HALF,
                 heading: crate::heli::HEADING,
                 name: "on the helicopter's pad",
+                heals: false,
             });
         }
         if self.c.hospital.is_some() {
@@ -70,6 +74,7 @@ impl Gen {
                 half: ROOF_HALF,
                 heading: 0.0,
                 name: "on the hospital's roof",
+                heals: true,
             });
         }
         if self.c.corner_parts > 0 {
@@ -79,6 +84,7 @@ impl Gen {
                 half: ROOF_HALF,
                 heading: 90.0,
                 name: "on the corner building's roof",
+                heals: false,
             });
         }
     }
