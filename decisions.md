@@ -12129,3 +12129,7 @@ slowly (like into the ground, and into translucency) so they arent jarring".
   meshes go into the table the welcome carries only when the first one is made, and a page that came
   before has none of them; seen on three fresh servers, the pile invisible from its first round), so
   the pages that measured and filmed joined after the first pile.
+- **Tests on the committed code** (1a3b8fe): play's full suite 450 passed, 0 failed, 201 ignored
+  (1,755 s on the shared machine), the tidying's 14 of them; gmat 46 passed, 0 failed, 8 ignored;
+  the wiki's 7 passed and 0 problems over 212 pages; the page check against a server of it, 40
+  snaps, no errors.
