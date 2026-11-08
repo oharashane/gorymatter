@@ -143,8 +143,11 @@ pub(crate) enum K {
     EbikeBattery,
     // (D-125: the sun switch)
     SunSecs,
+    // (D-130: wrecks and the dead clear out)
+    WrecksClear,
+    DeadClear,
 }
-pub(crate) const COUNT: usize = 75;
+pub(crate) const COUNT: usize = 77;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -401,6 +404,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::SunSecs, "sun_secs", "World", "the sun switch's sun lasts", "s", Num, (sun::SUN_SECS, 10.0, 3600.0, 10.0),
         "How long the sun stays up once the switch downtown is turned on (the owner: \"on means 5min sun\"); E again puts it out early. Then the night comes back with its moon where its clock has it. A sun already up keeps to the new time.",
         "D-125", Now),
+    // (D-130: wrecks and the dead clear out)
+    row(K::WrecksClear, "wrecks_clear", "World", "a wreck left untouched clears after", "min", Num, (tidy::WRECKS_MIN, 0.0, 480.0, 1.0),
+        "A wrecked vehicle (blown up, its engine dead, or two in five of its panels off) that nobody has driven, pushed, held or hit for this long goes, with the panels it shed, once no player is near it and none looks its way; it waits for that as long as it takes (0: never). Someone in it, it stays. A restart clears every one.",
+        "D-130", Now),
+    row(K::DeadClear, "dead_clear", "World", "the dead left untouched clear after", "min", Num, (tidy::DEAD_MIN, 0.0, 480.0, 1.0),
+        "A zombie's remains, a dead player's body and every severed part that nobody has moved, held or hit for this long go, once no player is near and none looks their way; they wait for that as long as it takes (0: never). A restart clears them all.",
+        "D-130", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -1456,6 +1466,10 @@ mod tests {
         // (the sun switch's "5min", D-125)
         assert_eq!(d.0[K::SunSecs as usize], sun::SUN_SECS);
         assert_eq!(sun::SUN_SECS, 300.0);
+        // (wrecks and the dead clear after half an hour untouched, D-130)
+        assert_eq!(d.0[K::WrecksClear as usize], tidy::WRECKS_MIN);
+        assert_eq!(d.0[K::DeadClear as usize], tidy::DEAD_MIN);
+        assert_eq!((tidy::WRECKS_MIN, tidy::DEAD_MIN), (30.0, 30.0));
         // the wand's strength never down to what its lift holds up (`heft` divides by it)
         assert!(SPECS[K::BeamForce as usize].min * 1000.0 > BEAM_MOST * GRAVITY);
         assert_eq!(SPECS[K::Jump as usize].clamp(99.0), Some(12.0));

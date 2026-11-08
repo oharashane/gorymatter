@@ -626,6 +626,10 @@ impl Game {
     /// pushed by each round where it struck.
     pub(crate) fn round_hits(&mut self, hits: &[(BodyId, Vec3, Vec3)], by: u32, kind: Kind) {
         let spec = kind.spec();
+        // (a wreck's or one of the dead's clock starts again, D-130)
+        for &(body, _, _) in hits {
+            self.tidy.hit(body);
+        }
         let mut seen: Vec<BodyId> = Vec::new();
         let mut burst: Vec<BodyId> = Vec::new();
         let mut struck: Vec<(usize, Vec<(usize, Vec3, Vec3)>)> = Vec::new();
