@@ -401,4 +401,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   than a blade's root carries. A test that turns its assist off sets the world's `heli_assist`
   (`settings.set_for_test`), never `HELI_ASSIST` (an environment variable is the process's, and the
   tests run side by side).
+- Lap times (D-135, `crates/play/src/laps.rs`): a lap is west over the race track's start line, past
+  the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
+  ring from the sound wall to the closing wall), and over it again, timed in ticks; a crossing higher
+  than `laps::AIR_MOST` over the track does not count. The records are `laps.json` in the state
+  folder (`laps::Records`, written as `stats.json` is); a test's game keeps them in memory, and only
+  `GORYMATTER_LAPS` names a file in a test, so a test that wants one sets `g.records =
+  Records::open(...)` on a scratch folder. The leaderboard and the timing tower (`city/laps.rs`) are
+  things generated with the dealership's and made at the first step after the helicopter
+  (`make_lap_boards`), the last bodies of all; their screens are 1 and 2 after the billboard's, on
+  `Feed::Laps` and `Feed::Timing`. A test that makes bodies after the first step meets them a
+  number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
+  dually's plow street turned with them, D-135).
 - `cargo fmt` before committing.
