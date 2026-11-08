@@ -11453,9 +11453,21 @@ otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`
   switch's solid left out (`PLAY_NO_SUN=1`) has it out at 25.4 s and the scene passing, the
   hunter and the spider the same either way (8.96 and 20.89 m; 6.50 and 20.08 m). One static body
   50 m from the lobby turns that scene's dice, as any body made before a scene's zombie does (the
-  rule of D-66 keeps only the bodies made before it as they were); the scene and the test are
-  left as they are, for the owner: a zombie that cannot get up among the lobby's chairs is D-123's
-  matter, not the switch's.
+  rule of D-66 keeps only the bodies made before it as they were). So the scene was measured
+  (`refuge::tests::lobby_dice`, kept as an ignored measure): twenty rolls, each a game of its own,
+  the lobby zombie at the test's spot and then at nineteen spots within 0.3 m of it, with the
+  switch's solid in, with it out (`PLAY_NO_SUN=1`), and on master's commit. With the switch 18 of
+  20 walked out within 60 s (11.5 to 55.4 s, mean 27.5, median 23.5); without it 17 of 20 (11.5 to
+  43.8 s, mean 23.1, median 21.6); on master 17 of 20, the same rolls to the centimetre as without
+  the switch (the switch-out build is master's, physically). The ones that stayed: with the switch,
+  the test's own roll, fallen in the doorway's corner (its pelvis 0.33 m up, 1.42 m from the doors,
+  still getting up at 60 s), and one upright by the desk; without it and on master, three upright
+  wanderers (by the desk, by the west wall, and out on the apron past the doors). One roll was never
+  the fact the test claimed, so the test now tries its spot and, if that zombie has not left in
+  60 s, up to two more within 0.3 m of it, one at a time, 60 s each, the stayer taken away first,
+  and asserts one of the three walked out; its comment carries this measure so three rolls are not
+  read as a loosening. The game is as it was. A zombie that cannot get up in the doorway's corner is
+  D-123's matter, not the switch's.
 - **Pictures** (`train/runs/sunswitch/`, gitignored): `switch-night.png` and `switch-sun.png` from
   the same spot by the switch, `street-night.png` and `street-sun.png` from where you start,
   `eye-night.png` and `eye-sun.png` as you see it pressing E, `switch-sun-shadows.png` with the

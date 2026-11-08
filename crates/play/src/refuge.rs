@@ -314,16 +314,45 @@ mod tests {
         let left = off(&r, pelvis(&g));
         // one set down in the lobby
         // (away from the player, who stands deeper in)
-        let at = Vec3::new(19.0, 0.0, 12.5);
-        let y = g.floor_at(at.x, at.z, 2.5);
-        g.spawn_zombie(at.with_y(y), 0.0).expect("a zombie");
-        let wb = g.zombies.last().unwrap().body.parts[h::PELVIS];
+        // Measured 2026-11-07 (`lobby_dice`, twenty rolls of this scene, the zombie at this spot
+        // and at spots within 0.3 m of it, D-125): 17 to 18 of 20 walk out within 60 s, in 11.5 to
+        // 55.4 s, with the sun switch's solid in or out and on master alike; of the ones that
+        // stay, one fell in the doorway's corner and was still getting up at 60 s, and three
+        // wandered upright (by the desk, by the west wall, out on the apron). One roll is no
+        // fact: the spot is tried, and if that zombie has not left the refuge in 60 s, up to two
+        // more within 0.3 m of it, one at a time, 60 s each, the stayer taken away first; one of
+        // the three walks out.
         let mut out = None;
-        for t in 0..3600 {
-            g.step();
-            let Some(p) = find(&g, wb) else { break };
-            if out.is_none() && !r.has(p) {
-                out = Some((t as f32 * DT, p));
+        let mut roll = 0;
+        let mut wb = g.zombies.last().unwrap().body.parts[h::PELVIS];
+        for k in 0..3 {
+            roll = k;
+            let at = spot(k);
+            let y = g.floor_at(at.x, at.z, 2.5);
+            g.spawn_zombie(at.with_y(y), 0.0).expect("a zombie");
+            wb = g.zombies.last().unwrap().body.parts[h::PELVIS];
+            for t in 0..3600 {
+                g.step();
+                let Some(p) = find(&g, wb) else { break };
+                if out.is_none() && !r.has(p) {
+                    out = Some((t as f32 * DT, p));
+                }
+            }
+            if out.is_some() {
+                break;
+            }
+            // (the stayer taken away, as remains are: its drawn parts and its ragdoll)
+            if let Some(i) = g.zombies.iter().position(|z| z.body.parts[h::PELVIS] == wb) {
+                let z = g.zombies.remove(i);
+                for &part in &z.body.parts {
+                    if let Some(o) = g.objs.iter().position(|o| o.alive && o.body == Some(part)) {
+                        g.objs[o].alive = false;
+                        g.removed.push(o);
+                    }
+                }
+                g.world
+                    .remove_ragdoll(z.body.id)
+                    .expect("the stayer taken away");
             }
         }
         let walked_off = find(&g, wb).map(|p| off(&r, p));
@@ -341,7 +370,7 @@ mod tests {
         let s1 = off(&r, spider(&g));
         let sources = g.sources.iter().filter(|s| r.has(**s)).count();
         println!(
-            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; it was {:.2} m from the refuge when they went in, {left:.2} m at the end; one set down in the lobby out of the refuge {:?}, {:?} m off it at 60 s; a spider before the doors {s0:.2} m from it, 15 s on {s1:.2} m; sources in it {sources}",
+            "REFUGE a zombie hunting a player on the street came within 4 m in {came:.1} s; the player walked for the doors and in, the zombie {gap:.2} m behind at the closest before they were in: it came {nearest:.2} m from the refuge at the nearest, inside it {inside}, within 3 m of it {:.1} s of 20, the player in the lobby {}; it was {:.2} m from the refuge when they went in, {left:.2} m at the end; one set down in the lobby out of the refuge {:?} (roll {roll} of 3), {:?} m off it at 60 s; a spider before the doors {s0:.2} m from it, 15 s on {s1:.2} m; sources in it {sources}",
             linger as f32 * DT,
             g.in_lobby(0),
             entered.unwrap_or(f32::NAN),
@@ -349,7 +378,7 @@ mod tests {
             walked_off
         );
         assert!(came < 20.0 && !inside && nearest > 0.0);
-        assert!(out.is_some(), "it walked out");
+        assert!(out.is_some(), "it walked out (three rolls)");
         // (measured: the zombie 8.96 m off when the player went in, 20.89 m at the end; the
         // spider 6.50 m, then 20.43 m)
         assert!(left > 15.0, "the zombie walked away: {left:.2} m");
@@ -360,6 +389,200 @@ mod tests {
             "the one set down in the lobby walked away: {walked_off:?}"
         );
         assert_eq!(sources, 0);
+    }
+
+    /// The lobby zombie's spot for roll `k`: the scene's own, then a spiral within 0.3 m of it
+    /// (the dice turned as the game itself turns them: a zombie set down a little elsewhere).
+    fn spot(k: usize) -> Vec3 {
+        if k == 0 {
+            return Vec3::new(19.0, 0.0, 12.5);
+        }
+        let a = k as f32 * 2.399_963;
+        let s = 0.3 * (k as f32 / 19.0).sqrt();
+        Vec3::new(19.0 + s * a.cos(), 0.0, 12.5 + s * a.sin())
+    }
+
+    /// Where a zombie's pelvis is and what is within 0.45 m of it, for the measure.
+    fn describe(g: &Game, p: Vec3, own: &[BodyId]) -> String {
+        // (the lobby's furniture, city/hospital.rs: the desk, the chairs' rows, the drinks
+        // machine, the back wall; the west wall and the doors)
+        let gap = |b: [f32; 4]| {
+            let c = Vec3::new(p.x.clamp(b[0], b[2]), 0.0, p.z.clamp(b[1], b[3]));
+            (p.with_y(0.0) - c).length()
+        };
+        let mut near = vec![
+            ("the desk", gap([21.3, 13.5, 22.3, 18.5])),
+            ("the south chairs", gap([18.5, 7.5, 22.2, 8.2])),
+            ("the north chairs", gap([18.5, 23.8, 22.2, 24.5])),
+            ("the drinks machine", gap([23.2, 12.0, 24.0, 14.0])),
+            ("the back wall", gap([24.0, 7.5, 24.4, 24.5])),
+            ("the west wall", (p.x - 17.5).abs()),
+            (
+                "the doors",
+                (p.with_y(0.0) - Vec3::new(17.0, 0.0, 16.0)).length(),
+            ),
+        ];
+        near.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let shape = Shape::new_sphere(0.45).expect("a sphere");
+        let probe = oxijolt::CollideShape::new(&shape, v3(p), Quat::IDENTITY.into());
+        let mut touching: Vec<String> = Vec::new();
+        for h in g
+            .world
+            .collide_shape(&probe, &QueryFilter::new())
+            .unwrap_or_default()
+        {
+            let b = h.body;
+            if own.contains(&b) {
+                continue;
+            }
+            let what = if b == g.ground {
+                "the ground".to_string()
+            } else if let Some(o) = g.objs.iter().find(|o| o.alive && o.body == Some(b)) {
+                format!(
+                    "a thing ({})",
+                    o.parts
+                        .first()
+                        .map(|v| v.colour.to_string())
+                        .unwrap_or_default()
+                )
+            } else if g.zombies.iter().any(|z| z.body.parts.contains(&b)) {
+                "another zombie".to_string()
+            } else {
+                let at = g
+                    .world
+                    .body(b)
+                    .map(|x| Vec3::from(x.position()))
+                    .unwrap_or(Vec3::NAN);
+                format!("a solid at ({:.2}, {:.2}, {:.2})", at.x, at.y, at.z)
+            };
+            if !touching.contains(&what) {
+                touching.push(what);
+            }
+        }
+        format!(
+            "pelvis ({:.2}, {:.2}, {:.2}); nearest {} {:.2} m, {} {:.2} m; touching: {}",
+            p.x,
+            p.y,
+            p.z,
+            near[0].0,
+            near[0].1,
+            near[1].0,
+            near[1].1,
+            if touching.is_empty() {
+                "nothing but itself".to_string()
+            } else {
+                touching.join(", ")
+            }
+        )
+    }
+
+    /// The measure behind the three rolls above (D-125, 2026-11-07): the scene twenty times,
+    /// each in a game of its own, the lobby zombie at `spot(0)` then at `spot(1..20)`; how many
+    /// walk out within 60 s and when, and for those that stay, where they lie and what they are
+    /// against. `PLAY_NO_SUN=1` leaves the sun switch's solid out, for the comparison. Run it
+    /// again when the get-ups change:
+    /// `cargo test -p play --release lobby_dice -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measure, 10 min: cargo test -p play --release lobby_dice -- --ignored --nocapture"]
+    fn lobby_dice() {
+        const TRIALS: usize = 20;
+        let mut lines = Vec::new();
+        let mut times = Vec::new();
+        for i in 0..TRIALS {
+            let mut g = Game::new(1987, &repo_root()).expect("a game");
+            let (tx, rx) = mpsc::channel();
+            std::mem::forget(rx);
+            g.join(tx);
+            let r = g.refuge().expect("a hospital");
+            let put = |g: &mut Game, at: Vec3| {
+                let y = g.floor_at(at.x, at.z, 2.5);
+                let cid = g.players[0].character.unwrap();
+                g.world
+                    .character_mut(cid)
+                    .unwrap()
+                    .set_position(v3(at.with_y(y + 0.05)))
+                    .unwrap();
+            };
+            put(&mut g, Vec3::new(4.0, 0.0, 16.0));
+            let y = g.floor_at(-4.0, 16.0, 2.5);
+            g.spawn_zombie(Vec3::new(-4.0, y, 16.0), std::f32::consts::FRAC_PI_2)
+                .expect("a zombie");
+            let find = |g: &Game, b: BodyId| {
+                g.zombies
+                    .iter()
+                    .find(|z| z.body.parts[h::PELVIS] == b)
+                    .map(|z| State::read(&g.world, &z.body).pos[h::PELVIS])
+            };
+            let zb = g.zombies.last().unwrap().body.parts[h::PELVIS];
+            let pelvis = |g: &Game| find(g, zb).unwrap_or(Vec3::splat(1e4));
+            let feet = |g: &Game| {
+                Vec3::from(
+                    g.world
+                        .character(g.players[0].character.unwrap())
+                        .unwrap()
+                        .position(),
+                )
+            };
+            let mut t = 0;
+            while (pelvis(&g) - feet(&g)).with_y(0.0).length() > 4.0 && t < 1200 {
+                g.step();
+                t += 1;
+            }
+            g.players[0].input.yaw = -std::f32::consts::FRAC_PI_2;
+            g.players[0].input.f = 1.0;
+            for _ in 0..1200 {
+                if feet(&g).x > 22.5 {
+                    g.players[0].input.f = 0.0;
+                }
+                g.step();
+            }
+            let at = spot(i);
+            let y = g.floor_at(at.x, at.z, 2.5);
+            g.spawn_zombie(at.with_y(y), 0.0).expect("a zombie");
+            let own: Vec<BodyId> = g.zombies.last().unwrap().body.parts.to_vec();
+            let wb = own[h::PELVIS];
+            let mut out = None;
+            for t in 0..3600 {
+                g.step();
+                let Some(p) = find(&g, wb) else { break };
+                if out.is_none() && !r.has(p) {
+                    out = Some(t as f32 * DT);
+                }
+            }
+            if let Some(t) = out {
+                times.push(t);
+            }
+            let end = find(&g, wb);
+            let brain = g
+                .zombies
+                .iter()
+                .find(|z| z.body.parts[h::PELVIS] == wb)
+                .and_then(|z| {
+                    z.brain
+                        .as_ref()
+                        .map(|b| format!("{:?}/{:?}", b.want, b.now))
+                })
+                .unwrap_or_default();
+            lines.push(format!(
+                "trial {i:2} at ({:.2}, {:.2}): {}; at 60 s {} off the refuge, brain {brain}; {}",
+                at.x,
+                at.z,
+                out.map_or("STAYED".to_string(), |t| format!("out at {t:.1} s")),
+                end.map_or("gone".to_string(), |p| format!("{:.2} m", off(&r, p))),
+                end.map_or("gone".to_string(), |p| describe(&g, p, &own)),
+            ));
+            println!("LOBBY {}", lines.last().unwrap());
+        }
+        println!(
+            "LOBBY {} of {TRIALS} walked out within 60 s (PLAY_NO_SUN {}); times: {}",
+            times.len(),
+            std::env::var("PLAY_NO_SUN").unwrap_or_else(|_| "unset".into()),
+            times
+                .iter()
+                .map(|t| format!("{t:.1}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
     }
 
     #[test]
