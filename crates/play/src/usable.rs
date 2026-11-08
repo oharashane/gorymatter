@@ -752,6 +752,14 @@ impl Game {
                 if v.model == "ebike" {
                     return (look.abs() > ignition::DOOR_FROM).then_some(Use::Out);
                 }
+                // (the helicopter's mouse is its cyclic and never looks, D-134: E stops its
+                // engine, and with it stopped gets you out, wherever you look; getting in starts it)
+                if v.model == crate::heli::MODEL {
+                    return Some(match v.ign.run {
+                        Run::On | Run::Cranking { .. } => Use::Key,
+                        Run::Off | Run::Stalled => Use::Out,
+                    });
+                }
                 // (the bus's driver looking right, at its folding door, works the door, the
                 // engine on or off; the owner: "school bus should use E for the door, always E
                 // for all doors")

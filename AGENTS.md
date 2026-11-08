@@ -380,8 +380,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   track's grass (`city::HomeKind::Monster`), made at the first step after the track
   (`Game::make_track_homes`), so every body made before is made as it was; `PLAY_NO_MONSTER=1`
   leaves it out, and `PLAY_NO_TRACK=1` too.
-- The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle:
-  made at the first step after the race track and the monster truck by it (`make_dump`;
+- The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle
+  but the helicopter: made at the first step after the race track and the monster truck by it (`make_dump`;
   `PLAY_NO_DUMP=1` leaves it out, for a dice comparison), at its home in the freight yard
   (`city::HomeKind::Dump`, after every other home so no home's index moves). Its bed tips on a
   powered hinge (`crates/gmat/src/powered.rs`, a vehicle file's `hinge.motor`, tended before each
@@ -389,4 +389,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   panels meet flesh as any body does (`dump::carries`), not as D-93 has a vehicle meet it, or the dead
   in it weigh a fifth of themselves on it; `DUMP_BED_SCALED=1` puts D-93's scale back for a
   comparison.
+- The helicopter (D-134, `vehicles/heli.toml`, `gmat::heli`, `crates/play/src/heli.rs`) is the town's
+  last vehicle: made at the first step after the dump truck (`make_heli`; `PLAY_NO_HELI=1` leaves it
+  and its pad out), its home the last home (`city::HomeKind::Heli`) on a pad north of the town that
+  is paint, drawn and never a body. Its rotor is one panel (both blades and the hub in one body: a
+  blade welded to a hub turning 40 degrees a tick leaves its weld every tick) on a hinge with no
+  limits, spun by the hinge's motor in `powered.rs`'s `spin`; its lift, its tail rotor and its drag
+  are forces each tick (`Built::fly`, before the motors are tended), and `Built::after_flight` after
+  the step judges what the rotor struck. The rotor's layer (`vehicle::BLADE`) meets nothing in Jolt:
+  its blades' sweep strikes what they meet, flesh by play's `rotor_flesh`, and a strike gives no more
+  than a blade's root carries. A test that turns its assist off sets the world's `heli_assist`
+  (`settings.set_for_test`), never `HELI_ASSIST` (an environment variable is the process's, and the
+  tests run side by side).
 - `cargo fmt` before committing.

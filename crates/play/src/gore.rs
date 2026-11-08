@@ -203,7 +203,7 @@ pub(crate) fn lean(want: &mut [Quat], s: &State, spot: Vec3, share: f32) {
 
 impl Game {
     /// What a part takes before it comes off (`limb_takes`, a thin part `THIN` of it).
-    fn limb_takes(&self, part: usize) -> f32 {
+    pub(crate) fn limb_takes(&self, part: usize) -> f32 {
         let all = self.settings.get(settings::K::LimbTakes);
         if thin(part) { all * THIN } else { all }
     }

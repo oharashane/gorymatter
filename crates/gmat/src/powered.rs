@@ -11,6 +11,10 @@
 //! its valve shuts on, up to its pressure. Past its `torque` it gives: a load too heavy is not
 //! lifted, and one dropped onto it pushes it down. Nothing is moved without force (D-03): what it
 //! carries rides on it by contact and friction, and slides off when it tips far enough.
+//!
+//! A hinge with no limits can also be asked to spin (D-134, the helicopter's rotor): `spin` asks
+//! Jolt's motor for a speed outright with a torque, as an engine through a governor holds its
+//! revs, and gives what the load needs up to that torque; past it the rotor slows.
 
 use oxijolt::{ConstraintId, HingeConstraint, MotorSettings, MotorState, PhysicsWorld};
 use serde::Deserialize;
@@ -48,6 +52,9 @@ pub struct PoweredHinge {
     /// The angle asked for (rad, as the hinge measures it, clamped by Jolt to its limits), or
     /// none: free on its hinge, turned only by what pushes it (the hinge's friction aside).
     target: Option<f32>,
+    /// A speed asked for outright (rad/s, the second body against the first about the hinge's
+    /// axis) with the most torque to hold it with (N·m), in place of an angle (D-134).
+    spinning: Option<(f32, f32)>,
     asked: Option<(f32, f32)>,
 }
 
@@ -58,6 +65,7 @@ impl PoweredHinge {
             joint,
             motor,
             target: Some(0.0),
+            spinning: None,
             asked: None,
         }
     }
@@ -65,11 +73,25 @@ impl PoweredHinge {
     /// Turn to `angle` (rad) and hold it there.
     pub fn aim(&mut self, angle: f32) {
         self.target = Some(angle);
+        self.spinning = None;
     }
 
     /// Let it swing free: the motor off.
     pub fn free(&mut self) {
         self.target = None;
+        self.spinning = None;
+    }
+
+    /// Turn at `speed` (rad/s) with at most `torque` (N·m), whatever the angle (D-134: a rotor on
+    /// a hinge with no limits); a speed of 0 with a torque is a brake.
+    pub fn spin(&mut self, speed: f32, torque: f32) {
+        self.target = None;
+        self.spinning = Some((speed, torque.max(0.0)));
+    }
+
+    /// The speed and torque asked for, if it is asked to spin.
+    pub fn spinning(&self) -> Option<(f32, f32)> {
+        self.spinning
     }
 
     /// The angle asked for, or none if free.
@@ -104,9 +126,10 @@ impl PoweredHinge {
             return;
         };
         let speed = self.motor.speed.to_radians();
-        let want = match self.target {
-            Some(t) => (((t - angle) * GAIN).clamp(-speed, speed), self.motor.torque),
-            None => (0.0, 0.0),
+        let want = match (self.spinning, self.target) {
+            (Some(s), _) => s,
+            (None, Some(t)) => (((t - angle) * GAIN).clamp(-speed, speed), self.motor.torque),
+            (None, None) => (0.0, 0.0),
         };
         if self.asked.is_some_and(|(v, t)| {
             (v - want.0).abs() <= ASK_SPEED && (t - want.1).abs() <= ASK_TORQUE

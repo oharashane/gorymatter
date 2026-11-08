@@ -30,6 +30,7 @@ mod grapple;
 mod grow;
 mod guns;
 mod hear;
+mod heli;
 mod hospital;
 mod ignition;
 mod instagib;
@@ -545,6 +546,10 @@ struct Input {
     /// positive, rad): E with the engine off looking at your door gets you out (D-96).
     #[serde(default)]
     look: [f32; 2],
+    /// Flying the helicopter, where the mouse holds its cyclic (right, forward), each −1 to 1
+    /// (D-134): it stays where the mouse leaves it, as a car's mouse steering does (D-22).
+    #[serde(default)]
+    stick: [f32; 2],
 }
 
 enum Out {
@@ -4730,10 +4735,13 @@ impl Game {
                 });
             // (the monster truck's frame is drawn as its tubes, D-132)
             let frame = model == "monster" && t.body == Some(built.chassis);
+            // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134)
+            let skid = model == heli::MODEL && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
                 || bar
                 || frame
+                || skid
             {
                 json!({"hidden": true})
             } else if ebike_teal {
@@ -4789,7 +4797,11 @@ impl Game {
                 }
             });
             if let Some((name, at)) = part {
-                vis.extend(dress(model, name, at, slot));
+                // (the helicopter's skids, hub, rotor disc and tail rotor, D-134)
+                match heli::dress(model, name, at, slot, &file) {
+                    Some(v) => vis.extend(v),
+                    None => vis.extend(dress(model, name, at, slot)),
+                }
             }
             // (a paint of its own on the cyber truck's steel)
             if let (Some(h), true) = (&own, unibody) {
@@ -4838,8 +4850,9 @@ impl Game {
             lean: 0.0,
             last_vel: Vec3::ZERO,
             steer: 0.0,
-            gear: 1,
-            want: 1,
+            // (the helicopter's hidden wheels in neutral, D-134)
+            gear: if model == heli::MODEL { 0 } else { 1 },
+            want: if model == heli::MODEL { 0 } else { 1 },
             missed: None,
             bang_cool: 0,
             wheels0,
@@ -4928,6 +4941,18 @@ impl Game {
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning, "run": v.ign.code(),
                        "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
+                // (the helicopter's rotor and tail rotor, which the page turns and hears by the
+                // rotor's own turning, D-134)
+                if let Some(h) = v.built.heli.as_ref() {
+                    let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
+                    let tail = h.tail.and_then(|t| {
+                        let p = &v.built.panels[t];
+                        p.weld.is_some().then(|| v.by_body.get(&p.body)).flatten()
+                    });
+                    e["rotor"] = json!(rotor);
+                    e["tail"] = json!(tail);
+                    e["rotor_on"] = json!(v.built.panels[h.rotor].weld.is_some());
+                }
                 if full {
                     let wheels: Vec<Option<usize>> = v
                         .built
@@ -5436,9 +5461,13 @@ impl Game {
             if let Err(e) = self.make_track_homes() {
                 eprintln!("play: the monster truck: {e}");
             }
-            // (and the dump truck in the freight yard after it, last of all, D-133)
+            // (and the dump truck in the freight yard after it, D-133)
             if let Err(e) = self.make_dump() {
                 eprintln!("play: the dump truck: {e}");
+            }
+            // (and the helicopter on its pad north of the town after that, last of all, D-134)
+            if let Err(e) = self.make_heli() {
+                eprintln!("play: the helicopter: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5449,6 +5478,8 @@ impl Game {
         self.fade_demo();
         // (for pictures, the dump truck tipping out a load of the dead, D-133)
         self.dump_demo();
+        // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
+        self.heli_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -5587,6 +5618,8 @@ impl Game {
             self.event("snap", at, json!({}));
             self.send_links(at);
         }
+        // (each helicopter's rotor: what it struck, a blade or its mast off, D-134)
+        self.heli_after();
         for slot in 0..self.vehs.len() {
             let torn = self.vehs[slot].built.break_welds(&mut self.world);
             for (panel, why) in torn {
@@ -7695,6 +7728,11 @@ impl Game {
         if self.vehs[slot].model == "ebike" {
             return self.drive_ebike(k, slot, input);
         }
+        // (the helicopter: its rotor's lift, the tail rotor's push, D-134)
+        if self.vehs[slot].model == heli::MODEL {
+            self.rouse(slot);
+            return self.fly_heli(k, slot, input);
+        }
         // (one of the lot's, asleep while it stood parked, awake from now on, D-41's addition)
         self.rouse(slot);
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
@@ -8207,6 +8245,8 @@ impl Game {
         if self.vehs[slot].model == "police" {
             self.vehs[slot].siren = true;
         }
+        // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
+        self.heli_seated(k, slot);
         Ok(())
     }
 
@@ -8268,6 +8308,9 @@ impl Game {
             beside
         };
         self.unseat(slot);
+        // (the helicopter's engine stops as you get out, its rotor running down, D-134)
+        let id = self.players[k].id;
+        self.heli_left(slot, Some(id));
         // (left as it is, its engine running or not, in its gear: nobody pressing anything
         // drives it from the next tick, D-96)
         let v = &mut self.vehs[slot];
@@ -9171,6 +9214,11 @@ fn tune(file: &mut VehicleFile) {
     for p in &mut file.panels {
         p.breaks *= PANELS_HOLD;
     }
+    // (a helicopter's wheels, engine and gearbox are Jolt's alone and its centre of mass is its
+    // file's: its panels as every car's, nothing else, D-134)
+    if file.kind == "heli" {
+        return;
+    }
     // brakes biased to the front, as a car's are (D-26)
     file.wheels.rear_brake = REAR_BRAKE;
     // and the rear tyres gripping a little more than the front, so a turn ends in the front
@@ -9437,6 +9485,7 @@ mod tests {
     mod fastcars;
     mod fishtail;
     mod grip;
+    mod heli;
     mod hospital;
     mod lamps;
     mod lotbays;
