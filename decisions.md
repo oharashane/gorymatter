@@ -12676,17 +12676,21 @@ under the bed; the load rides on friction. Ties in with dawn cleanup and the con
 - **What it costs** (play's `step_time`, the town as the game runs it with one player standing, and
   `dump_step_time`, the same with the player at the wheel of the dump truck at its home, eight of the
   dead in its bed, driven 10 s at 25 km/h, stopped and tipping 9 s; 1,200 steps each, master's code
-  (de71a5e) and this branch's in turn, three rounds, the machine's load 6 to 7 on 12 cores):
+  (de71a5e) and the committed code (7e6de94) in turn, three rounds, the machine's load 13 to 14 on 12
+  cores):
 
   | | master | this branch | this branch, the truck driven and tipping |
   |---|---|---|---|
-  | a step, wall clock | 3.53, 3.53, 3.49 ms | 3.57, 3.54, 3.58 ms | 3.88, 3.88, 3.86 ms |
-  | the process's CPU (all threads) | 6.15, 6.19, 6.17 ms | 6.20, 6.24, 6.22 ms | 7.23, 7.25, 7.19 ms |
+  | a step, wall clock | 4.62, 4.59, 4.70 ms | 4.63, 4.55, 4.46 ms | 5.02, 5.13, 5.09 ms |
+  | the process's CPU (all threads) | 6.75, 6.67, 6.73 ms | 6.75, 6.78, 6.67 ms | 7.78, 7.76, 7.83 ms |
   | bodies; objects | 6,471; 2,851 | 6,522; 2,908 | 6,635 |
   | a full snapshot; then | 89.8 kB; 148.4 kB/s | 91.5 kB; 149.4 kB/s | |
 
   51 more bodies (its chassis and 50 panels), asleep at home: the step within master's spread. Driving
-  it with eight ragdolls in its bed and tipping them out costs 0.3 ms of the step's wall clock.
+  it with eight ragdolls in its bed and tipping them out costs about half a millisecond of the step's
+  wall clock and one of its CPU. An earlier run, on the build before its back mudguards and steps were
+  trimmed to its tyres (the machine's load 6 to 7): master 3.53, 3.53, 3.49 ms; this branch 3.57, 3.54,
+  3.58 ms; the truck driven and tipping 3.88, 3.88, 3.86 ms.
 - **The town's prints** are as they were: `the_props_come_out_as_they_were` and the city's
   `the_town_is_as_it_was` pass unchanged (a home is a place, not a part or a thing). No test's dice
   turned.
@@ -12703,7 +12707,11 @@ under the bed; the load rides on friction. Ties in with dawn cleanup and the con
   ignored: `dump_weight`, `dump_specs`, `dump_tip`, `dump_lifts`, `dump_dead`, `dump_crate`,
   `dump_rider`, `dump_pace`, `dump_circle`, `dump_load_rides`, `dump_turns`, `dump_step_time`; the probe
   `dump_probe` and the trace `dump_run_trace`.
-- **Pictures** (`train/runs/dump/`, gitignored): `home-*.png` (from the yard in front of it),
+- **Tests on the committed code** (7e6de94): play's full suite 467 passed, 0 failed, 216 ignored
+  (1,625 s on the shared machine); gmat 47 passed, 0 failed, 8 ignored; the wiki's 7 passed and 0
+  problems over 221 pages; the page check (`pageerr.js`) against a test server of this build, 40
+  snaps, no errors.
+- **Pictures** (`train/runs/dump/`, gitignored, taken on 7e6de94's build): `home-*.png` (from the yard in front of it),
   `homeabove-*.png` (from above, south-west) and `homeback-*.png` (from over the north fence behind
   it), each at night and with the sun pinned up (`shots.js`); `dump-tip-sun.mp4` and
   `dump-tip-night.mp4`, the truck set down along the warehouse's north wall, eight of the dead dropped
