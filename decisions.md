@@ -12760,3 +12760,6 @@ is: no name, no badge, no maker's grille.
   crawl; its home by the grid, and whether the dealership's terminal should build it. **Not yet**:
   steering on the back wheels; the derby and the crash yard; a body that crumples (its panels tear
   off as any car's do).
+- **Tests on the committed code** (7b3d2f8): the full play suite passed 469, failed 0, ignored
+  209; gmat 47 passed; the wiki check 7 passed, 221 pages and no problems; the page check no errors;
+  the town's prints unchanged on all seven seeds.
