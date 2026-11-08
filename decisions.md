@@ -11594,7 +11594,12 @@ files someone submits; generated worlds place files." This is the props.
   the loader's seven (expressions over dimensions, a turned part about its pivot, every
   problem named, unknown keys and behaviours refused, every file loading and a crate landing
   flat, a changed file read again). The wiki's 7 passed, 204 pages, 0 problems; a `things` page, each file its own
-  page as a vehicle's is, and a line on the world's.
+  page as a vehicle's is, and a line on the world's. With master merged (D-124, D-126, the
+  billboard now a file too): the town's, the screen's, the stats', the hospital's, the
+  breakables', the step-up's, the print's, the lamps', the hub's, the grapple's and the guns'
+  groups 76 passed, 0 failed, 23 ignored; the wiki's 7 passed, 207 pages, 0 problems; the page
+  check against a test server of this build on 127.0.0.1:8281, `snaps 40 errors []`; play's
+  whole suite 430 passed, 0 failed, 196 ignored.
 - **Left in code, and why.** The glows, lights, halos and neon a thing carries (drawn by the
   generator with the town's channels and colours; a thing file says only that it is a lamp);
   which kinds smart zombies see by the foot while they stand (`Fixture::foot`, the four tall
