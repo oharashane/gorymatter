@@ -13343,3 +13343,8 @@ screenshot key that takes a snapshot and downloads the image to the browser".
   says so. Pressed from a headless Chromium, the browser was handed
   `gorymatter-2026-11-08-105557.png`, 422,879 bytes, a picture of the street the player stood in
   (kept in `train/runs/tidy3/turn/`).
+- **Tests** (with D-130's second addition; on 8e9eeec, this work merged with master's 56eba72): play's
+  full suite 481 passed, 0 failed, 232 ignored (3,070 s on the shared machine); before the merge, on
+  195b753, 476 passed, 0 failed, 232 ignored, after the deaths test (`each_death_is_counted_under_its_cause`),
+  which waited 15 s for a bite to turn, was given 30 s; gmat 49 passed, 0 failed, 11 ignored; the wiki's
+  7 passed and 0 problems over 227 pages; the page check against a server of it, 40 snaps, no errors.
