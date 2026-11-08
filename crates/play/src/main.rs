@@ -56,6 +56,7 @@ mod sportcars;
 mod stats;
 mod stepup;
 mod stuck;
+mod sun;
 mod swing;
 mod throw;
 mod usable;
@@ -1212,6 +1213,8 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// The sun switch downtown (D-125), if the town had room for it.
+    sun: Option<sun::Switch>,
     /// The garage the track car hides in (D-110), made at the first step after the alleys.
     garage: Option<fastcars::Garage>,
     /// The track car's and the 18-wheeler's homes, a fresh one made there a minute after the one
@@ -1853,6 +1856,7 @@ impl Game {
             homes: Vec::new(),
             hitches: Vec::new(),
             alleys_made: false,
+            sun: None,
             garage: None,
             comebacks: Vec::new(),
             racks: Vec::new(),
@@ -2349,6 +2353,10 @@ impl Game {
             .partition(|t| t.kind == city::Thing::Billboard);
         game.make_things(things)?;
         game.billboard = billboard;
+        // where the sun switch stands (D-125), its board in the town the pages are sent; its
+        // solid is made at the first step, last of all, after the billboard's
+        game.place_sun_switch();
+        game.city_json = serde_json::to_string(&game.city)?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
         // town, filmed for D-89)
@@ -5323,6 +5331,10 @@ impl Game {
             if let Err(e) = self.make_racks() {
                 eprintln!("play: the e-bike racks: {e}");
             }
+            // (and the sun switch's post, last of all, D-125)
+            if let Err(e) = self.make_sun_switch() {
+                eprintln!("play: the sun switch: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5335,6 +5347,8 @@ impl Game {
         self.racks_tick();
         self.tick += 1;
         self.settings_tick();
+        // (the sun switch's sun setting when its time is up, D-125)
+        self.sun_tick();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -8480,6 +8494,9 @@ impl Game {
             // the hands (D-104): the look's pitch, what they are doing and how far through it
             out.extend(p.hands.bytes());
         }
+        // the sun switch's sun: seconds left, tenths (D-125; here, in the snapshot's fixed part,
+        // because the sections after the sheets are read from the end by their lengths)
+        out.extend(self.sun_sent());
         // the sheets of metal (D-32): each moved since last sent (a point 3 mm), its points in
         // its object's frame, millimetres
         let mut sheets = Vec::new();
@@ -9301,6 +9318,7 @@ mod tests {
     mod smarter;
     mod sportcars;
     pub(crate) mod stepup;
+    mod sun;
     mod trackbend;
     mod trucks2;
     mod workcars;

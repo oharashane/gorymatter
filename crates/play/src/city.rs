@@ -112,6 +112,10 @@ pub const HW_BARRIER: (f32, f32) = (0.4, 1.0);
 pub const RAMP: [f32; 3] = [7.0, 4.0, 1.3];
 /// How far under the banked road's surface its solid fill's top is, metres.
 pub const SOLID_UNDER: f32 = 0.04;
+/// A street's width kerb line to kerb line, and the sidewalk's width along each block's side
+/// (the generator's `ST` and `SW`; `streets` are the streets' middles).
+pub const STREET: f32 = 22.0;
+pub const SIDEWALK: f32 = 3.0;
 
 /// The ring `d` m out from the highway's inner edge (`h0` m from the middle), round
 /// anticlockwise seen from above from the +x side: each side's straight, then the corner
@@ -3217,8 +3221,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     };
     const N: i32 = 3;
     const B: f32 = 60.0;
-    const ST: f32 = 22.0;
-    const SW: f32 = 3.0;
+    const ST: f32 = STREET;
+    const SW: f32 = SIDEWALK;
     let p = B + ST;
     let total = N as f32 * B + (N + 1) as f32 * ST;
     let half = total / 2.0;

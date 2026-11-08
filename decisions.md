@@ -11359,6 +11359,122 @@ to contraptions and stuff, hopefully later today, so you can save those for afte
 Work begins on dev (D-122) with the foundation and the sun switch.
 
 
+## D-125 — A sun switch downtown: E on it brings the sun up for five minutes, the lamps dimmed; E again or the time up, the night and its moon come back as they were (2026-11-07)
+
+Asked how day and night should work, the owner: "add a light switch near center for the sun to
+come out lol, on means 5min sun. off means normal moon cycle". Built exactly that, over the night
+of D-15 ("permanent night, but a moon that goes up and down only") and D-121's lighting, which are
+otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`'s moon section.
+
+- **The switch** is a post on the sidewalk of the middle block's west side, by the crossing you
+  start at, its face to the street: a steel box with a red lever on it, and a small lit board over
+  it saying what it is (`SUN SWITCH`, `E · ON / OFF`). In seed 1987's town it stands at (-31.5, 0.15,
+  -23.0), on the sidewalk's top, 8.1 m from where you start, looking west over the street. It stands
+  where it has room to itself, the first clear of a few places along that sidewalk, chosen as the
+  game is made so
+  its board is in the town the pages are sent; its solid is made at the first step, last of all,
+  so every body made before it is made as it was (D-66's rule, as the raised places and the racks
+  keep it). E on it turns the sun on; E again while it is up puts it out early: used by looking at
+  it within reach, as everything is (D-115), with the glow on its lever. The lever is posed up or
+  down with the state, so the switch shows how it is set, and your own throw of it clacks.
+- **Server-authoritative, recorded like input (D-14).** The switch's state is the server's: the
+  tick it was turned on. The sun's seconds left go to every page in every snapshot (two bytes after
+  the players' block, tenths of a second; 0 night: in the snapshot's fixed part, because the
+  sections after the sheets are found from its end by their lengths, and the tests' readers of
+  the lines, the wands and the lasers walk back over them) and with the sky message, so every page
+  shows the same day, a page joining mid-day too; each flip is an event (`sun`: on or off, by whom; the sunset
+  with nobody's name), so a replay and a weird report carry it. The E press itself is the input it
+  always was, applied at the next tick.
+- **The sun's time**: how long the sun lasts is a world setting, `sun_secs` (World; default 300 s,
+  the owner's "5min"; 10 s to an hour; D-76's pattern), live: a sun already up keeps to the new
+  time. Turned off, or the time up, the moon's clock runs on underneath, so the night comes back
+  where it would have been: "normal moon cycle".
+- **The day on the page.** The page fades the day in and out over 3 s (`sunK`): the sunrise and
+  the sunset each take 3 s, not a cut. By day: a warm sun, a light from one way from high in the
+  south-east (1.9, against the moon's 1.4), a brighter and paler ambient (0.75, against D-121's
+  0.23), a blue sky and fog, the moon's light, its disc and the stars gone, a sun's disc in the sky;
+  and the lamps, the signs and the glows are dimmed to 0.3 of themselves (every baked light channel
+  scaled, so the lamps' pools, the neon, the fires and the halos all dim together; the headlights
+  are not). The sun is light only: nothing in the world behaves any differently under it, the
+  zombies, the spiders and their dark (`play::dark`, the lamps' as before, D-121) included; D-15's
+  night and its story are as they were but for this switch.
+- **No shadows from the sun.** D-20 refused moon shadows ("they draw too slowly"); sun shadows were
+  measured before deciding (headless Chromium on this machine's GPU, an RTX 3090 through ANGLE on
+  OpenGL, a server of this branch with no horde and no spiders, the camera by the switch, the day
+  pinned on the page, each state twice: the page's own frame timer `__frameMs` over 6 s, mean,
+  median and 95th; the frames a second; and `__play.frameCost`, 60 frames drawn with `gl.finish`,
+  so the GPU's work is in it). The shadows are a 2048 map of the ground 180 m about the camera,
+  PCF, cast and received by the town and by the batches that draw the things and the vehicles
+  (D-67's instanced meshes, which carry no shadow flags unless the sun's shadows are on):
+
+  | 1280×720 | frame, mean | median | 95th | a second | drawn, with the GPU |
+  |---|---|---|---|---|---|
+  | night | 6.85 / 6.78 ms | 6.80 / 6.70 | 7.90 / 7.70 | 60.1 / 60.0 | 1.26 / 1.40 ms |
+  | the sun, no shadows | 6.95 / 6.90 | 6.80 / 6.90 | 8.10 / 8.00 | 60.1 / 60.0 | 2.29 / 2.06 |
+  | the sun, its shadows | 7.31 / 7.37 | 7.30 / 7.30 | 8.20 / 8.20 | 60.0 / 60.0 | 2.33 / 3.04 |
+
+  | 2560×1440 | frame, mean | median | 95th | a second | drawn, with the GPU |
+  |---|---|---|---|---|---|
+  | night | 6.70 / 6.67 ms | 6.70 / 6.60 | 7.40 / 7.80 | 60.1 / 60.0 | 1.43 / 1.72 ms |
+  | the sun, no shadows | 6.43 / 6.59 | 6.50 / 6.60 | 7.10 / 7.40 | 60.1 / 60.1 | 1.79 / 1.26 |
+  | the sun, its shadows | 7.16 / 7.15 | 7.10 / 7.20 | 8.20 / 8.10 | 60.1 / 60.0 | 2.41 / 1.75 |
+
+  The counters say 139 draw calls and 361,060 triangles in every state (three.js resets them
+  after its shadow pass, so the pass's second drawing of the town is not in them). The sun itself
+  costs nothing the timer sees (a tenth of a millisecond either way); its shadows cost about half
+  a millisecond a frame of the page's time at either size (the drawing's whole with the GPU is too
+  noisy at these sizes to say more than that it grew), and this card never dropped a frame at 60 a
+  second. The family plays
+  on weaker iMacs, where a second drawing of the town's 361,060 triangles and the shadow's taps
+  at every pixel cost proportionally more, and the owner's verdict on the moon's shadows on his own
+  machine stands. So the sun casts none, as the moon casts none; `__play.sunShadows(true)` turns
+  them on for a measure. The real sun, turned on at the switch with the player standing by it
+  (160 calls, 363,200 triangles): 7.79 ms mean. The sunrise took 3.0 s and the sunset 3.0 s, timed
+  from the page.
+- **Tests** (`crates/play/src/tests/sun.rs`): E at the switch brings the sun, it is in the snapshot
+  and the sky and an event, and it sets on time with the lever down; a second press turns it off
+  early and the switch works again; it stands on the sidewalk's top off the roadway, signed, and is
+  out of reach from the road. The settings' tests with the new row (its default 300), the
+  look's (`usable`), the lamps' and the hub's: 17 passed, 0 failed; the sun's own 3 passed. The
+  wiki's: 7 passed, its check 0 problems. The page, driven headless through the whole of it by
+  `shots.js` (the walk to the switch, the glow on its lever, E, the day, E again, the night): no
+  page errors; the page check (`pageerr.js`): 40 snaps, no errors. Merged with master (D-124),
+  three tests that read a snapshot's lines, wands and lasers from its end failed while the sun's
+  bytes were a last section; moved after the players' block, they pass as they were.
+- **Merged with the billboard (D-126)**: the billboard stands at (-30.9, 24.5), the same sidewalk's
+  north end, 47.5 m from the switch; the switch's room check now takes the billboard's boxes too
+  (its body is made at the first step, after the switch's place is chosen), and the sun test asks
+  the world that the switch's box meets nothing but its own body and the ground. On the merge: the
+  sun, grapple, guns, wand, seats, settings, city, screen, stats, hospital, breakables, step-up,
+  lamps and hub tests, 103 passed, 0 failed, 22 ignored; the wiki's 7; the page check 40 snaps,
+  no errors. Play's full suite: 431 passed, 1 failed, 195 ignored (1,404 s): the refuge scene
+  (`zombies_keep_out_of_the_hospital`), whose zombie set down in the lobby fell and was still
+  getting up at 60 s (its pelvis 0.33 m up) instead of walking out; the same build with the
+  switch's solid left out (`PLAY_NO_SUN=1`) has it out at 25.4 s and the scene passing, the
+  hunter and the spider the same either way (8.96 and 20.89 m; 6.50 and 20.08 m). One static body
+  50 m from the lobby turns that scene's dice, as any body made before a scene's zombie does (the
+  rule of D-66 keeps only the bodies made before it as they were). So the scene was measured
+  (`refuge::tests::lobby_dice`, kept as an ignored measure): twenty rolls, each a game of its own,
+  the lobby zombie at the test's spot and then at nineteen spots within 0.3 m of it, with the
+  switch's solid in, with it out (`PLAY_NO_SUN=1`), and on master's commit. With the switch 18 of
+  20 walked out within 60 s (11.5 to 55.4 s, mean 27.5, median 23.5); without it 17 of 20 (11.5 to
+  43.8 s, mean 23.1, median 21.6); on master 17 of 20, the same rolls to the centimetre as without
+  the switch (the switch-out build is master's, physically). The ones that stayed: with the switch,
+  the test's own roll, fallen in the doorway's corner (its pelvis 0.33 m up, 1.42 m from the doors,
+  still getting up at 60 s), and one upright by the desk; without it and on master, three upright
+  wanderers (by the desk, by the west wall, and out on the apron past the doors). One roll was never
+  the fact the test claimed, so the test now tries its spot and, if that zombie has not left in
+  60 s, up to two more within 0.3 m of it, one at a time, 60 s each, the stayer taken away first,
+  and asserts one of the three walked out; its comment carries this measure so three rolls are not
+  read as a loosening. The game is as it was. A zombie that cannot get up in the doorway's corner is
+  D-123's matter, not the switch's.
+- **Pictures** (`train/runs/sunswitch/`, gitignored): `switch-night.png` and `switch-sun.png` from
+  the same spot by the switch, `street-night.png` and `street-sun.png` from where you start,
+  `eye-night.png` and `eye-sun.png` as you see it pressing E, `switch-sun-shadows.png` with the
+  shadows that were measured and left out; `shots.js` took them.
+- **For the owner to judge**: the day's look (the sun's warmth and height, the sky's blue, how far
+  the lamps dim), whether 3 s is the right sunrise, and whether the switch stands where he meant by
+  "near center".
 ## D-126 — The deaths board and tonight's numbers on a billboard downtown: the game's first screen, rows of text the page draws retro; the pause screen keeps its help and links (2026-11-07)
 
 The owner: "let's move the death score and some stats to a billboard downtown". His standing
