@@ -1254,17 +1254,28 @@ fn a_passenger_flies_in_the_helicopter() {
 }
 
 #[test]
-fn every_helipad_heals_its_pilot_and_passenger_and_nowhere_else() {
-    // (D-138: "it should heal people who land") on each of the three pads, the pilot shot in the
-    // arm and the passenger bitten are healed; on open ground, nobody is
+fn only_the_hospital_pad_heals_its_pilot_and_passenger() {
+    // (D-138: "it should heal people who land"; then "landing only on hospital pad is healing, not
+    // others") on the hospital's roof the pilot shot in the arm and the passenger bitten are
+    // healed; on the helicopter's own pad and the corner building's roof, nobody; on open ground,
+    // nobody
     let (mut g, _) = heli_two(None);
     let pads = g.city.helipads.clone();
     assert_eq!(pads.len(), 3, "three pads");
+    assert_eq!(
+        pads.iter()
+            .filter(|p| p.heals)
+            .map(|p| p.name)
+            .collect::<Vec<_>>(),
+        ["on the hospital's roof"],
+        "the hospital's alone heals"
+    );
     drop(g);
     for (i, pad) in pads.iter().enumerate() {
         let (mut g, slot) = heli_two(Some(i));
         let (p, r) = g.car_pose(crate::seats::Car::Jolt(slot)).unwrap();
         let floor = g.floor_at(pad.at[0], pad.at[2], pad.at[1] + 1.5);
+        let landed = g.landed_on(slot) == Some(i);
         g.injure(0, Cause::Gun, false);
         g.injure(1, Cause::Creature, true);
         let hurt = (g.injured(0), g.injured(1));
@@ -1276,7 +1287,7 @@ fn every_helipad_heals_its_pilot_and_passenger_and_nowhere_else() {
             }
         }
         println!(
-            "PAD {} at ({:.1}, {floor:.2}, {:.1}): the helicopter {:.2} m over its floor, {:.2} m from its middle, upright {:.4}; injured {hurt:?}, both healed {healed:?} ticks on",
+            "PAD {} at ({:.1}, {floor:.2}, {:.1}): the helicopter {:.2} m over its floor, {:.2} m from its middle, upright {:.4}, landed on it {landed}; injured {hurt:?}, both healed {healed:?} ticks on",
             pad.name,
             pad.at[0],
             pad.at[2],
@@ -1284,7 +1295,8 @@ fn every_helipad_heals_its_pilot_and_passenger_and_nowhere_else() {
             p.with_y(0.0).distance(Vec3::new(pad.at[0], 0.0, pad.at[2])),
             (r * Vec3::Y).y
         );
-        assert!(hurt.0 && hurt.1 && healed.is_some(), "healed {}", pad.name);
+        assert!(landed && hurt.0 && hurt.1, "down on {}", pad.name);
+        assert_eq!(healed.is_some(), pad.heals, "healed {}", pad.name);
     }
     // on open ground, a long way from any pad
     let (mut g, slot) = heli_floor();
@@ -1297,11 +1309,11 @@ fn every_helipad_heals_its_pilot_and_passenger_and_nowhere_else() {
     assert!(g.injured(0), "no pad, no healing");
 }
 
-#[test]
-fn a_landing_on_its_pad_heals() {
-    // (D-138) taken off from its own pad and injured in the air: not healed while it flies over
-    // the pad; landed on it, healed, its passenger too
-    let (mut g, slot) = heli_two(None);
+/// Taken off from helipad `pad`, its pilot shot and its passenger bitten in the air, hovered 1 s
+/// and landed back on it by S (at most 9 s, the injury's 10 s running out at its end): (ticks of the hover still injured, its skids' most
+/// clearance in it, seconds to its skids, seconds to both healed, both alive).
+fn land_hurt(pad: usize) -> (usize, f32, Option<f32>, Option<f32>, [bool; 2]) {
+    let (mut g, slot) = heli_two(Some(pad));
     let mut t = 0.0;
     while t < 60.0 && rpm(&g, slot) < 399.0 {
         g.step();
@@ -1327,18 +1339,46 @@ fn a_landing_on_its_pad_heals() {
         if down.is_none() && heli_state(&g, slot).3.clearance.is_some_and(|c| c < 0.05) {
             down = Some(t);
         }
-        if !g.injured(0) && !g.injured(1) {
+        let alive = [0, 1].map(|k| !matches!(g.players[k].mode, Mode::Dead { .. }));
+        // (healed, not dead: an injury ends either way)
+        if !g.injured(0) && !g.injured(1) && alive == [true, true] {
             healed = Some(t);
         }
     }
     let alive = [0, 1].map(|k| !matches!(g.players[k].mode, Mode::Dead { .. }));
+    (aloft, top, down, healed, alive)
+}
+
+#[test]
+fn a_landing_on_the_hospital_roof_heals_and_on_its_own_pad_does_not() {
+    // (D-138) taken off from the hospital's roof and injured in the air: not healed while it
+    // hovers over it; landed back on it, healed, its passenger too. The same from its own pad
+    // north of the town: landed, still injured
+    let pads = city::generate_with(1987, 0.0, true).helipads;
+    let hospital = pads
+        .iter()
+        .position(|p| p.heals)
+        .expect("the hospital's pad");
+    let own = pads
+        .iter()
+        .position(|p| p.name == "on the helicopter's pad")
+        .expect("its own pad");
+    let (aloft, top, down, healed, alive) = land_hurt(hospital);
     println!(
-        "LANDING: injured {top:.1} m over the pad, still injured {aloft}/60 ticks hovering; S: on its skids {down:?} s, both healed {healed:?} s; alive {alive:?}",
+        "LANDING on the hospital's roof: injured {top:.1} m over it, still injured {aloft}/60 ticks hovering; S: on its skids {down:?} s, both healed {healed:?} s; alive {alive:?}",
     );
     assert_eq!(aloft, 60, "not healed in the air");
     assert!(
-        healed.is_some() && alive == [true, true],
-        "healed by landing"
+        down.is_some() && healed.is_some() && alive == [true, true],
+        "healed by landing on the hospital's roof"
+    );
+    let (aloft, top, down, healed, alive) = land_hurt(own);
+    println!(
+        "LANDING on its own pad: injured {top:.1} m over it, still injured {aloft}/60 ticks hovering; S: on its skids {down:?} s, both healed {healed:?}; alive {alive:?}",
+    );
+    assert!(
+        down.is_some() && healed.is_none(),
+        "landed on its own pad, not healed"
     );
 }
 

@@ -228,7 +228,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["L", "the searchlight on, off: forward and down from under its nose"],
    ["wheel", "the view nearer, farther; nearest is the pilot's seat"],
    ["E", "beside it while someone flies it, by its right door: in as the passenger"],
-   ["", "Land on a helipad (its own north of the town, the hospital's roof, the corner building's roof) and everyone aboard who is hurt or bitten is healed."],
+   ["", "Helipads: its own north of the town, the corner building's roof, the hospital's roof. Land on the hospital's roof and everyone aboard who is hurt or bitten is healed; the other two heal nobody."],
    ["", "Its rotor cuts what it meets and breaks on walls. With the assist off (the world's settings): W S the collective, the mouse the cyclic, A D the pedals."]]}
  ]
 ]
@@ -2062,7 +2062,7 @@ const SOUNDS = {
   bolt: (out, t, e) => boltInto(out, t, e.hull),
   // the helicopter's searchlight switched (D-138): a heavy switch's clack, and the lamp's hum coming on
   search: (out, t, e) => { noise(out, t, 0.04, 'highpass', 2200, 2, 0.35); tone(out, t + 0.01, 0.06, 'square', 140, 90, 0.07); if (e.on) tone(out, t + 0.03, 0.35, 'sine', 120, 120, 0.03); },
-  // healed at the hospital or on a helipad (D-84, D-138): three notes rising
+  // healed at the hospital or landed on its roof (D-84, D-138): three notes rising
   healed: (out, t) => { for (const [dt, f] of [[0, 784], [0.14, 1046.5], [0.28, 1568]]) { tone(out, t + dt, 0.9, 'sine', f, 0, 0.14); tone(out, t + dt, 0.5, 'triangle', f * 2, 0, 0.02); } },
   // the hospital's doors as the dead come back through them (D-80): a slide, a two-note chime
   reborn: (out, t) => { noise(out, t, 0.5, 'bandpass', 900, 1.5, 0.05, 400); for (const [dt, f] of [[0.08, 1318.5], [0.45, 1046.5]]) { tone(out, t + dt, 1.4, 'sine', f, 0, 0.16); tone(out, t + dt, 0.8, 'triangle', f * 2, 0, 0.025); } },
