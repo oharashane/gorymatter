@@ -801,9 +801,10 @@ fn the_sports_cars_into_a_wall() {
     }
 }
 
-/// E by the look (D-115): the lot's saloon and the rally car at the trailhead, each got into by
-/// looking at its driver's door from beside it; E at each one's painted square brings a fresh
-/// one into its place.
+/// E by the look (D-115): the saloon (in the dealership's showroom since D-131, its home) and the
+/// rally car at the trailhead, each got into by looking at its driver's door from beside it; E at
+/// the rally car's painted square brings a fresh one into its place (the saloon has no square
+/// since D-131: a fresh one comes home a minute after it is taken, `tests::corner`).
 #[test]
 fn the_sports_cars_by_the_look() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -813,13 +814,21 @@ fn the_sports_cars_by_the_look() {
     g.step();
     let lot = g.city.lot.clone().expect("the car lot");
     for model in ["saloon", "rally"] {
-        let i = lot
-            .bays
-            .iter()
-            .position(|b| b.model == model)
-            .expect("a bay");
-        let Some(lot::LotCar::Veh(slot)) = g.lot[i] else {
-            panic!("no {model} in its bay");
+        let bay = lot.bays.iter().position(|b| b.model == model);
+        let slot = match bay {
+            Some(i) => match g.lot[i] {
+                Some(lot::LotCar::Veh(s)) => s,
+                _ => panic!("no {model} in its bay"),
+            },
+            None => {
+                let h = g
+                    .city
+                    .homes
+                    .iter()
+                    .position(|h| h.model == model)
+                    .expect("a bay or a home");
+                g.home_cars[h].expect("its car")
+            }
         };
         assert_eq!(g.vehs[slot].model, model);
         // beside its driver's door, outside, looking at it
@@ -841,7 +850,10 @@ fn the_sports_cars_by_the_look() {
             g.step();
         }
         assert!(matches!(g.players[0].mode, Mode::Walk), "{model}: out");
-        // a fresh one in its place
+        // a fresh one in its place, a bay's
+        let Some(i) = bay else {
+            continue;
+        };
         let name = g.fresh_bay(i).expect("a fresh one");
         for _ in 0..30 {
             g.step();

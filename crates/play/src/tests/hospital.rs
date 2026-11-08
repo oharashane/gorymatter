@@ -236,7 +236,7 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     let with = Game::new(1987, &repo_root()).expect("a game");
     let mut c = city::generate(1987);
     let end = c.parts.len()
-        - c.dealer_parts
+        - c.last_parts
         - c.raised_parts
         - c.alley_parts
         - c.range_parts
@@ -292,7 +292,7 @@ fn the_charging_posts_stand_clear_of_the_hospital() {
     for seed in [1987, 7] {
         let c = city::generate(seed);
         let end = c.parts.len()
-            - c.dealer_parts
+            - c.last_parts
             - c.raised_parts
             - c.alley_parts
             - c.range_parts

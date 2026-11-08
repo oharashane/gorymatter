@@ -621,16 +621,18 @@ fn bus_crashes() {
     }
 }
 
-/// The lot's bus after 2 s: in its bay, level, whole, its door shut.
+/// The bus after 2 s: at its place (its bay in the car lot until D-131, a bus stop's kerb since,
+/// its home, `city::Home`), level, whole, its door shut.
 #[test]
 fn the_bus_stands_in_its_bay() {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
-    let lot = g.city.lot.clone().expect("the car lot");
-    let bay = lot
-        .bays
+    let bay = g
+        .city
+        .homes
         .iter()
-        .find(|b| b.model == "bus")
-        .expect("the bus's bay");
+        .find(|h| h.model == "bus")
+        .expect("the bus's home")
+        .bay();
     // (the lot's bus is made at the first step, D-110's way)
     g.step();
     let slot = g

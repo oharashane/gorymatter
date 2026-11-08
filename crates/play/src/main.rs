@@ -1152,6 +1152,9 @@ struct Game {
     built_beams: Vec<(usize, u64)>,
     /// What stands in each of the car lot's bays.
     lot: Vec<Option<lot::LotCar>>,
+    /// The vehicle made at each of the city's homes (D-131: the showroom's two, the bus, the plow,
+    /// the police round the building), its slot.
+    home_cars: Vec<Option<usize>>,
     /// The spiders (D-38), and what they know of the town: how lit it is, their alleys (D-100).
     spiders: Vec<spider::Hunter>,
     den: prowl::Den,
@@ -1169,8 +1172,8 @@ struct Game {
     /// step, when it is made after the raised places (`make_billboard`); then its screens.
     billboard: Vec<city::ThingProp>,
     /// The dealership's pylon and flags (D-128), made at the first step after everything else
-    /// (`make_dealer`), with its solids.
-    dealer_things: Vec<city::ThingProp>,
+    /// (`make_last`), with its solids.
+    last_things: Vec<city::ThingProp>,
     screens: Vec<screen::Screen>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
@@ -1724,7 +1727,7 @@ impl Game {
         // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
         // them, `make_raised`, D-116)
         for p in &city.parts[..city.parts.len()
-            - city.dealer_parts
+            - city.last_parts
             - city.raised_parts
             - city.alley_parts
             - city.range_parts
@@ -1862,6 +1865,7 @@ impl Game {
             balls: Vec::new(),
             gone: Vec::new(),
             homes: Vec::new(),
+            home_cars: Vec::new(),
             hitches: Vec::new(),
             alleys_made: false,
             sun: None,
@@ -1870,7 +1874,7 @@ impl Game {
             racks: Vec::new(),
             tidy: tidy::Tidy::default(),
             billboard: Vec::new(),
-            dealer_things: Vec::new(),
+            last_things: Vec::new(),
             screens: Vec::new(),
         };
         // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
@@ -2362,11 +2366,10 @@ impl Game {
             .into_iter()
             .partition(|t| t.kind == city::Thing::Billboard);
         // (and the dealership's pylon and flags at the first step, last of all, D-128)
-        let (dealers, things): (Vec<_>, Vec<_>) =
-            things.into_iter().partition(|t| t.kind.dealers());
+        let (dealers, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| t.last);
         game.make_things(things)?;
         game.billboard = billboard;
-        game.dealer_things = dealers;
+        game.last_things = dealers;
         // where the sun switch stands (D-125), its board in the town the pages are sent; its
         // solid is made at the first step, last of all, after the billboard's
         game.place_sun_switch();
@@ -3532,9 +3535,9 @@ impl Game {
         }
     }
 
-    /// A police car wrecked and left (`COP_AGAIN`) is replaced by a new one in the middle of
-    /// the town, in the slot of the wreck before it if there is one (so two at most: the car
-    /// and its last wreck).
+    /// A police car wrecked and left (`COP_AGAIN`) is replaced by a new one where it stood (D-131;
+    /// in the middle of the town until then, D-31), in the slot of the wreck before it from the
+    /// same place if there is one (so two at most a place: the car and its last wreck).
     fn police_again(&mut self) {
         let tick = self.tick;
         let cop_again = self.settings.ticks(settings::K::CopAgain);
@@ -3571,13 +3574,33 @@ impl Game {
         let Some(wreck) = again else {
             return;
         };
+        // (where it stood: each police car comes back to its own place, D-131, the one at the
+        // crossing to the crossing and the ones round the building each to its own; one with no
+        // place of its own to the middle of town, as D-31 had every one)
+        let home = self.homes.get(wreck).copied().flatten();
+        let near = |p: Vec3| home.is_some_and(|(h, _)| h.with_y(0.0).distance(p.with_y(0.0)) < 0.5);
         let old = self
             .vehs
             .iter()
             .enumerate()
-            .find(|(i, v)| *i != wreck && v.model == "police" && v.replaced && !lot.contains(i))
+            .find(|(i, v)| {
+                *i != wreck
+                    && v.model == "police"
+                    && v.replaced
+                    && !lot.contains(i)
+                    && (home.is_none()
+                        || self
+                            .homes
+                            .get(*i)
+                            .copied()
+                            .flatten()
+                            .is_some_and(|(p, _)| near(p)))
+            })
             .map(|(i, _)| i);
-        let at = self.car_spot(Vec3::ZERO);
+        let (at, heading) = match home {
+            Some((h, heading)) => (self.car_spot(h.with_y(0.0)), heading),
+            None => (self.car_spot(Vec3::ZERO), 0.0),
+        };
         let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("police"))) else {
             return;
         };
@@ -3587,10 +3610,21 @@ impl Game {
             self.despawn_vehicle(slot);
         }
         let paint = Some("copblack".to_string());
-        if let Ok(slot) = self.spawn_vehicle("police", file, slot as u32 + 1, at, 0.0, false, paint)
+        if let Ok(slot) =
+            self.spawn_vehicle("police", file, slot as u32 + 1, at, heading, false, paint)
         {
             self.vehs[slot].siren = false;
-            println!("play: a new police car in the middle of town (slot {slot})");
+            // (its place the wreck's, for the next time)
+            if let Some(h) = home {
+                if self.homes.len() <= slot {
+                    self.homes.resize(slot + 1, None);
+                }
+                self.homes[slot] = Some(h);
+            }
+            println!(
+                "play: a new police car at ({:.1}, {:.1}) (slot {slot})",
+                at.x, at.z
+            );
             self.event("police", at, json!({"slot": slot}));
         }
     }
@@ -5349,9 +5383,13 @@ impl Game {
             if let Err(e) = self.make_sun_switch() {
                 eprintln!("play: the sun switch: {e}");
             }
-            // (and the dealership's solids, its pylon and its flags, last of all, D-128)
-            if let Err(e) = self.make_dealer() {
+            // (and the dealership's solids, its pylon and its flags, D-128)
+            if let Err(e) = self.make_last() {
                 eprintln!("play: the dealership: {e}");
+            }
+            // (and the police round the building but the first, last of all, D-131)
+            if let Err(e) = self.make_homes_late() {
+                eprintln!("play: the homes' late cars: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -9319,6 +9357,7 @@ mod tests {
     mod bus;
     mod busroll;
     mod comeback;
+    mod corner;
     mod dealer;
     mod driving;
     mod dually;
@@ -13121,29 +13160,40 @@ mod tests {
         assert!(two.contains("player 2"));
     }
 
+    /// D-31: the town's police car (the one at the crossing, D-29) wrecked and left is replaced; since
+    /// D-131 where it stood (the nearest clear spot to its place, the wreck still there), no longer
+    /// in the middle of town, where the corner building stands, and with other police cars about (the
+    /// ones round the tower), so it is counted by its place.
     #[test]
-    fn a_wrecked_police_car_is_replaced_in_the_middle() {
+    fn a_wrecked_police_car_is_replaced_where_it_stood() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        // (the car lot's police car stays the lot's, apart from this)
-        let cops = |g: &Game| -> Vec<usize> {
-            let lot = g.lot_slots();
+        g.step();
+        let first = (0..g.vehs.len())
+            .find(|&i| g.vehs[i].model == "police" && !g.lot_slots().contains(&i))
+            .expect("the town's police car");
+        let (home, _) = g.homes[first].expect("its place");
+        // (the police cars standing within 10 m of its place)
+        let here = |g: &Game| -> Vec<usize> {
             (0..g.vehs.len())
-                .filter(|&i| g.vehs[i].model == "police" && !lot.contains(&i))
+                .filter(|&i| {
+                    g.vehs[i].model == "police"
+                        && pose(&g.world, g.vehs[i].built.chassis)
+                            .is_some_and(|(p, _)| (p - home).with_y(0.0).length() < 10.0)
+                })
                 .collect()
         };
-        let first = cops(&g)[0];
         g.blow_up_vehicle(first, None);
         for _ in 0..(COP_AGAIN as usize - 60) {
             g.step();
         }
-        assert_eq!(cops(&g).len(), 1, "replaced too soon");
+        assert_eq!(here(&g).len(), 1, "replaced too soon");
         for _ in 0..240 {
             g.step();
         }
-        let now = cops(&g);
+        let now = here(&g);
         assert_eq!(now.len(), 2, "no new police car");
         let new = *now.iter().find(|&&i| i != first).unwrap();
         let (at, rot) = pose(&g.world, g.vehs[new].built.chassis).unwrap();
@@ -13156,11 +13206,11 @@ mod tests {
         )
         .length();
         eprintln!(
-            "POLICE: a new one at ({:.1}, {:.2}, {:.1}), {:.0} m from the middle, upright {up:.3}, moving {speed:.2} m/s, {} panels on, siren {}",
+            "POLICE: a new one at ({:.1}, {:.2}, {:.1}), {:.1} m from where the wrecked one stood, upright {up:.3}, moving {speed:.2} m/s, {} panels on, siren {}",
             at.x,
             at.y,
             at.z,
-            at.with_y(0.0).length(),
+            (at - home).with_y(0.0).length(),
             g.vehs[new]
                 .built
                 .panels
@@ -13171,14 +13221,16 @@ mod tests {
         );
         assert!(!g.vehs[new].burning && g.vehs[new].engine > 0.9);
         assert!(up > 0.99 && speed < 0.3, "it did not stand still");
-        assert!(at.with_y(0.0).length() < 80.0);
+        assert!((at - home).with_y(0.0).length() < 8.0);
         // the new one wrecked too: the next takes the first wreck's slot, two at most
         g.blow_up_vehicle(new, None);
         for _ in 0..(COP_AGAIN as usize + 60) {
             g.step();
         }
-        let after = cops(&g);
-        eprintln!("POLICE: after the second, police slots {after:?} (first {first}, second {new})");
+        let after = here(&g);
+        eprintln!(
+            "POLICE: after the second, police slots there {after:?} (first {first}, second {new})"
+        );
         assert_eq!(after.len(), 2);
         assert!(
             !g.vehs[first].burning,

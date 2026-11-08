@@ -288,7 +288,7 @@ fn settle(
     // (the raised places, after the alleys' walls, stand clear of the free things and are not
     // here, so the rubble settles as it did, D-116)
     // (nor the dealership's, the very last, out on the band, D-128)
-    let n = city.parts.len() - city.dealer_parts - city.raised_parts;
+    let n = city.parts.len() - city.last_parts - city.raised_parts;
     let town = n - city.alley_parts - city.range_parts - city.charger_parts - city.hospital_parts;
     for p in city.parts[..town]
         .iter()

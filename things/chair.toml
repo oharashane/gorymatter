@@ -1,0 +1,26 @@
+# A chair (D-131): a wooden seat on a box of legs and a back on its -z side, free on the floor
+# (its origin its foot's middle), facing +z. In the corner building's restaurant and flats. A
+# thing file (D-127).
+name = "chair"
+about = "A wooden chair, its seat 0.46 m up and its back 0.9 m, 6 kg, free on the floor."
+material = "wood"
+friction = 0.6
+mass = 6
+
+[[part]]
+id = "seat"
+size = [0.44, 0.05, 0.44]
+at = [0, 0.455, 0]
+colour = "counter"
+
+[[part]]
+id = "base"
+size = [0.36, 0.43, 0.36]
+at = [0, 0.215, 0]
+colour = "metal"
+
+[[part]]
+id = "back"
+size = [0.44, 0.44, 0.05]
+at = [0, 0.7, -0.195]
+colour = "counter"

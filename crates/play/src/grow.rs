@@ -438,22 +438,33 @@ pub(crate) mod tests {
         );
         assert!(!zombies.iter().any(|p| out(*p)) && !spiders.iter().any(|p| out(*p)));
         // (and the car lot's, at the dealership on the outskirts since D-128: on its ground, each
-        // in its bay; the rest of its cars are made at the first step)
+        // in its bay or, the showroom's two, at its home, D-131; the rest of its cars are made at
+        // the first step; and the plow in the freight yard at its home, D-131)
         let d = g.city.dealer.as_ref().expect("the dealership").ground;
         let dealer = |p: Vec3| p.x > d[0] && p.x < d[2] && p.z > d[1] && p.z < d[3];
-        let outside: Vec<&str> = vehicles
+        let mut outside: Vec<&str> = vehicles
             .iter()
             .filter(|v| out(v.1) && !dealer(v.1))
             .map(|v| v.0)
             .collect();
-        assert_eq!(outside, ["jeep", "semi", "trailer"]);
-        let bays = g.city.lot.as_ref().expect("the car lot").bays.clone();
-        for (model, p) in vehicles.iter().filter(|v| dealer(v.1)) {
+        outside.sort();
+        assert_eq!(outside, ["dually", "jeep", "semi", "trailer"]);
+        let places: Vec<(&str, Vec3)> = g
+            .city
+            .lot
+            .as_ref()
+            .expect("the car lot")
+            .bays
+            .iter()
+            .map(|b| (b.model, Vec3::from(b.at)))
+            .chain(g.city.homes.iter().map(|h| (h.model, Vec3::from(h.at))))
+            .collect();
+        for (model, p) in vehicles.iter().filter(|v| dealer(v.1) || v.0 == "dually") {
             assert!(
-                bays.iter().any(
-                    |b| b.model == *model && (Vec3::from(b.at) - *p).with_y(0.0).length() < 1.5
-                ),
-                "a {model} at the dealership out of its bay at {p}"
+                places
+                    .iter()
+                    .any(|(m, at)| m == model && (*at - *p).with_y(0.0).length() < 1.5),
+                "a {model} away from its bay or home at {p}"
             );
         }
     }

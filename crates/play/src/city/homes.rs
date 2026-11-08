@@ -1,0 +1,407 @@
+//! Where the vehicles that left the car lot stand (D-131; the owner, 2026-11-07: "let's move the
+//! school bus and plow and police car out of the dealership lot, only cars that you might find at
+//! a dealership / they can be placed around town, one bus, one plow, some police cars surrounding
+//! a bldg / yeah let's put the beamer and the challenger in the show room for now").
+//!
+//! - **The showroom's two**: the sports saloon (his "beamer") and the muscle car (his
+//!   "challenger") on the dealership's showroom floor (`dealer.rs`), either side of the pad, each
+//!   turned toward the door to drive out of it.
+//! - **The bus** at a bus stop's kerb (D-116's stops), facing the way the kerb's traffic goes, its
+//!   door to the stop: the first of the town's stops whose kerb is clear of everything parked or
+//!   left in the road, the ramps, the place you start and the open spot's ground north of the
+//!   middle block where play's tests build; none clear, the kerb of the cross street behind the
+//!   corner building.
+//! - **The plow** (the dually, D-53) in the freight yard inside its north gate, facing out of it,
+//!   where a yard would keep it for the winter roads.
+//! - **The police**: up to four cars pulled up at angles in the kerb lane along the street fronts of
+//!   the town's tallest building round the middle block (seed 1987's is the 79 m tower across the
+//!   cross street north of the hospital), as if something were going on inside; each clear of the
+//!   cars, wrecks, crates, ramps and raised places already there, of the bus, of the street you
+//!   start in and of the manholes. The first is made in the turn the lot's police car was made in
+//!   (`Home::late` false), the rest at the first step after everything else.
+//!
+//! None of these draws from the town's random numbers or adds a part: a home is a place, and the
+//! game makes the vehicle there (`lot.rs`, `comeback.rs`).
+
+use super::*;
+
+/// What a home is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HomeKind {
+    Showroom,
+    Bus,
+    Plow,
+    Police,
+}
+
+/// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
+/// ground) and which way it faces (degrees, 0 along +Z, 90 along +X), and whether it is made at
+/// the first step after everything else (`late`) or in the turn its model had in the lot.
+#[derive(Clone, Debug)]
+pub struct Home {
+    pub model: &'static str,
+    pub name: &'static str,
+    pub kind: HomeKind,
+    pub at: [f32; 3],
+    pub heading: f32,
+    pub late: bool,
+}
+
+impl Home {
+    /// As a bay with no lines and no square, for the game to make its vehicle as a lot's car is
+    /// made (parked, asleep until driven) and to make a fresh one there (`comeback`).
+    pub fn bay(&self) -> Bay {
+        Bay {
+            model: self.model,
+            name: self.name,
+            at: self.at,
+            heading: self.heading,
+            spot: self.at,
+            lines: None,
+        }
+    }
+}
+
+/// The showroom's two: model, name, place against the showroom's south-west corner (x, z), heading.
+/// (behind the front's two windows, 6 m in from the glass under the showroom's lights, each
+/// pointed at the door's middle so it drives straight out, clear of the pad and the terminal)
+const SHOWROOM_CARS: [(&str, &str, f32, f32, f32); 2] = [
+    ("muscle", "muscle car", 17.0, 5.0, 45.0),
+    ("saloon", "sports saloon", 17.0, 19.0, 135.0),
+];
+/// The plow's place in the freight yard, inside its north gate (x −50 to −32 on z −170), facing
+/// north out of it.
+const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
+/// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
+/// and how far its side keeps from the kerb's edge.
+const BUS_AHEAD: f32 = 4.75;
+const BUS_BEHIND: f32 = 7.1;
+const BUS_HALF: f32 = 1.25;
+const KERB_GAP: f32 = 0.4;
+/// A car's footprint as the generator reckons it (`cars_touch`): half its length and width.
+const CAR_HALF: [f32; 2] = [2.4, 1.0];
+/// The police: how many at most, how far apart (m), how far out from the kerb's edge into the road
+/// each one's middle stands, how far it is turned toward the building off the kerb's line (degrees),
+/// and how far along a front from its ends.
+const POLICE: usize = 4;
+const POLICE_APART: f32 = 7.5;
+const POLICE_OUT: f32 = 2.5;
+const POLICE_SKEW: f32 = 25.0;
+const POLICE_END: f32 = 3.5;
+/// Kept this far from where you start, from a ramp's middle and from a manhole (m).
+const FROM_START: f32 = 20.0;
+const FROM_RAMP: f32 = 10.0;
+const FROM_SOURCE: f32 = 8.0;
+/// The ground north of the middle block where play's tests build (round the open spot at (−15,
+/// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
+const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
+
+/// Whether two rectangles overlap: each a middle, its long axis (unit, on the ground) and half its
+/// length and width.
+fn boxes_touch(a: Vec3, au: Vec3, ah: [f32; 2], b: Vec3, bu: Vec3, bh: [f32; 2]) -> bool {
+    let side = |u: Vec3| Vec3::new(-u.z, 0.0, u.x);
+    let (av, bv) = (side(au), side(bu));
+    let d = (b - a).with_y(0.0);
+    [au, av, bu, bv].iter().all(|n| {
+        let r = |u: Vec3, v: Vec3, h: [f32; 2]| h[0] * u.dot(*n).abs() + h[1] * v.dot(*n).abs();
+        d.dot(*n).abs() < r(au, av, ah) + r(bu, bv, bh)
+    })
+}
+
+/// A heading's way along the ground.
+fn way(heading: f32) -> Vec3 {
+    let h = heading.to_radians();
+    Vec3::new(h.sin(), 0.0, h.cos())
+}
+
+impl Gen {
+    /// Whether a footprint (its middle, long axis, half length and width, `margin` more all round)
+    /// is clear of what the town has left in its streets and on its kerbs: the abandoned cars and
+    /// wrecks, the vehicles parked where you start, the crates, the ramps, the raised places, the
+    /// homes already chosen, the place you start, the manholes, the street you start in and the
+    /// open spot's ground.
+    fn street_clear(&self, at: Vec3, u: Vec3, h: [f32; 2], margin: f32) -> bool {
+        let hm = [h[0] + margin, h[1] + margin];
+        let car_axis = |yaw: f32| Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        if self
+            .c
+            .cars
+            .iter()
+            .any(|k| boxes_touch(at, u, hm, k.at, car_axis(k.yaw), CAR_HALF))
+            || self
+                .c
+                .wrecks
+                .iter()
+                .any(|(w, y)| boxes_touch(at, u, hm, *w, car_axis(*y), CAR_HALF))
+            || self
+                .c
+                .parked
+                .iter()
+                .any(|p| boxes_touch(at, u, hm, p.at, way(p.heading), CAR_HALF))
+        {
+            return false;
+        }
+        if self
+            .c
+            .crates
+            .iter()
+            .any(|k| boxes_touch(at, u, hm, *k, Vec3::X, [0.6, 0.6]))
+        {
+            return false;
+        }
+        let [rl, rw, _] = RAMP;
+        if self.c.ramps.iter().any(|(m, w)| {
+            boxes_touch(at, u, hm, *m, *w, [rl / 2.0, rw / 2.0])
+                || m.with_y(0.0).distance(at.with_y(0.0)) < FROM_RAMP
+        }) {
+            return false;
+        }
+        if self.c.raised.iter().any(|r| {
+            let m = Vec3::new(
+                (r.rect[0] + r.rect[2]) / 2.0,
+                0.0,
+                (r.rect[1] + r.rect[3]) / 2.0,
+            );
+            let half = [(r.rect[2] - r.rect[0]) / 2.0, (r.rect[3] - r.rect[1]) / 2.0];
+            boxes_touch(at, u, hm, m, Vec3::X, half)
+        }) {
+            return false;
+        }
+        if self.c.homes.iter().any(|o| {
+            let (half, mid) = footprint(o);
+            boxes_touch(at, u, hm, mid, way(o.heading), half)
+        }) {
+            return false;
+        }
+        let spawn = Vec3::from(self.c.spawn).with_y(0.0);
+        if spawn.distance(at.with_y(0.0)) < FROM_START {
+            return false;
+        }
+        // (the manholes the risen come out of: up the street you start in 100 m, and down the
+        // cross street west of the start, as the server puts them)
+        let (sx, sz) = (self.c.streets[1], self.c.streets[1]);
+        for s in [
+            Vec3::new(sx, 0.0, sz + 100.0),
+            Vec3::new(sx - 41.0, 0.0, sz),
+        ] {
+            if s.distance(at.with_y(0.0)) < FROM_SOURCE {
+                return false;
+            }
+        }
+        // (the street you start in, where the horde starts, north of the start)
+        if (at.x - sx).abs() < STREET / 2.0 && at.z > sz {
+            return false;
+        }
+        let t = TESTS_GROUND;
+        let m = Vec3::new((t[0] + t[2]) / 2.0, 0.0, (t[1] + t[3]) / 2.0);
+        !boxes_touch(
+            at,
+            u,
+            hm,
+            m,
+            Vec3::X,
+            [(t[2] - t[0]) / 2.0, (t[3] - t[1]) / 2.0],
+        )
+    }
+
+    /// The homes (see the module's note), after the town's raised places and the dealership.
+    pub(super) fn homes(&mut self, blocks: &[[f32; 4]]) {
+        // the showroom's two
+        if self.c.dealer.is_some() {
+            let [sx0, sz0, _, _] = SHOWROOM;
+            for (model, name, dx, dz, heading) in SHOWROOM_CARS {
+                self.c.homes.push(Home {
+                    model,
+                    name,
+                    kind: HomeKind::Showroom,
+                    at: [sx0 + dx, lot::BASE, sz0 + dz],
+                    heading,
+                    late: false,
+                });
+            }
+        }
+        // the plow in the freight yard
+        if self.c.outskirts.is_some() {
+            let ([x, z], heading) = PLOW_AT;
+            self.c.homes.push(Home {
+                model: "dually",
+                name: "dually",
+                kind: HomeKind::Plow,
+                at: [x, 0.0, z],
+                heading,
+                late: false,
+            });
+        }
+        self.bus_home();
+        self.police_homes(blocks);
+    }
+
+    /// The bus at the first clear bus stop (see the module's note).
+    fn bus_home(&mut self) {
+        let stops: Vec<RaisedMark> = self
+            .c
+            .raised
+            .iter()
+            .filter(|r| r.kind == RaisedKind::BusStop)
+            .cloned()
+            .collect();
+        // (its box's middle on the stop's middle: the frame's middle that far ahead of it)
+        let mid_ahead = (BUS_BEHIND - BUS_AHEAD) / 2.0;
+        let half = [(BUS_AHEAD + BUS_BEHIND) / 2.0, BUS_HALF];
+        let mut pick = None;
+        for s in &stops {
+            // (facing so its right side, the door's, is to the kerb: the traffic's way there)
+            let heading = (-s.out.z).atan2(s.out.x).to_degrees();
+            let u = way(heading);
+            let mid = s.face.with_y(0.0) + s.out * (KERB_GAP + BUS_HALF);
+            // (a margin under the kerb's gap: the stop's own platform reaches the road's edge)
+            if self.street_clear(mid, u, half, 0.3) {
+                pick = Some((mid + u * mid_ahead, heading));
+                break;
+            }
+        }
+        // (none clear: the cross street's kerb in front of the corner building, facing east, its
+        // door to the kerb)
+        let (at, heading) = pick.unwrap_or_else(|| {
+            let z = self.c.streets[1] + STREET / 2.0 - SIDEWALK - KERB_GAP - BUS_HALF;
+            (Vec3::new(-10.0, 0.0, z), 90.0)
+        });
+        self.c.homes.push(Home {
+            model: "bus",
+            name: "school bus",
+            kind: HomeKind::Bus,
+            at: [at.x, 0.0, at.z],
+            heading,
+            late: false,
+        });
+    }
+
+    /// The police round the town's tallest building near the middle (see the module's note).
+    fn police_homes(&mut self, blocks: &[[f32; 4]]) {
+        let n = (blocks.len() as f64).sqrt().round() as usize;
+        let middle = |k: usize| (k / n, k % n) == (n / 2, n / 2);
+        let shop = |b: &[f32; 4]| {
+            (b[0] - PLACES_BLOCK[0]).abs() < 0.01 && (b[1] - PLACES_BLOCK[1]).abs() < 0.01
+        };
+        // the tallest: each footprint's highest box
+        let town = if self.c.town_parts == 0 {
+            self.c.parts.len()
+        } else {
+            self.c.town_parts
+        };
+        let mut tall: Vec<(f32, [f32; 4], [f32; 4])> = Vec::new();
+        for f in &self.c.foot {
+            let Some(b) = blocks.iter().enumerate().find_map(|(k, b)| {
+                (f[0] >= b[0] - 0.01
+                    && f[2] <= b[2] + 0.01
+                    && f[1] >= b[1] - 0.01
+                    && f[3] <= b[3] + 0.01
+                    && !middle(k)
+                    && !shop(b))
+                .then_some(*b)
+            }) else {
+                continue;
+            };
+            let top = self.c.parts[..town]
+                .iter()
+                .filter_map(|p| match p {
+                    Part::Box { b: x, .. }
+                        if x[0] >= f[0] - 0.01
+                            && x[3] <= f[2] + 0.01
+                            && x[2] >= f[1] - 0.01
+                            && x[5] <= f[3] + 0.01 =>
+                    {
+                        Some(x[4])
+                    }
+                    _ => None,
+                })
+                .fold(0.0f32, f32::max);
+            tall.push((top, *f, b));
+        }
+        // (the tallest whose fronts have room for three or more, else the one with the most)
+        tall.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut best: Vec<Home> = Vec::new();
+        for (_, f, b) in tall {
+            let got = self.police_round(f, b);
+            if got.len() > best.len() {
+                best = got;
+            }
+            if best.len() >= 3 {
+                break;
+            }
+        }
+        self.c.homes.extend(best);
+    }
+
+    /// Where the police would stand round footprint `f` on block `b`: up to `POLICE` homes.
+    fn police_round(&self, f: [f32; 4], b: [f32; 4]) -> Vec<Home> {
+        // its fronts on a street: each side within 1.5 m of its block's edge, the kerb lane
+        // `POLICE_OUT` m out from the kerb's edge into the road
+        let mut fronts: Vec<(Vec3, Vec3, f32)> = Vec::new();
+        let kerb = SIDEWALK + POLICE_OUT;
+        if (f[1] - b[1]).abs() < 1.5 {
+            fronts.push((Vec3::new(f[0], 0.0, b[1] - kerb), Vec3::X, f[2] - f[0]));
+        }
+        if (b[3] - f[3]).abs() < 1.5 {
+            fronts.push((Vec3::new(f[0], 0.0, b[3] + kerb), Vec3::X, f[2] - f[0]));
+        }
+        if (f[0] - b[0]).abs() < 1.5 {
+            fronts.push((Vec3::new(b[0] - kerb, 0.0, f[1]), Vec3::Z, f[3] - f[1]));
+        }
+        if (b[2] - f[2]).abs() < 1.5 {
+            fronts.push((Vec3::new(b[2] + kerb, 0.0, f[1]), Vec3::Z, f[3] - f[1]));
+        }
+        let centre = Vec3::new((f[0] + f[2]) / 2.0, 0.0, (f[1] + f[3]) / 2.0);
+        let mut chosen: Vec<Vec3> = Vec::new();
+        let mut homes: Vec<Home> = Vec::new();
+        let mut k = 0usize;
+        'fronts: for (from, along, len) in fronts {
+            let mut a = POLICE_END;
+            while a <= len - POLICE_END {
+                let at = from + along * a;
+                // (nosed in toward the building off the kerb's line, every other one the other way)
+                let toward = (centre - at).with_y(0.0);
+                let inward = toward - along * toward.dot(along);
+                let inward = inward.normalize_or_zero();
+                let base = if k % 2 == 0 { along } else { -along };
+                let s = POLICE_SKEW.to_radians();
+                let u = (base * s.cos() + inward * s.sin()).normalize();
+                let heading = u.x.atan2(u.z).to_degrees();
+                if chosen.iter().all(|c| c.distance(at) >= POLICE_APART)
+                    && self.street_clear(at, u, CAR_HALF, 0.6)
+                {
+                    homes.push(Home {
+                        model: "police",
+                        name: "police car",
+                        kind: HomeKind::Police,
+                        at: [at.x, 0.0, at.z],
+                        heading,
+                        late: !chosen.is_empty(),
+                    });
+                    chosen.push(at);
+                    k += 1;
+                    if chosen.len() >= POLICE {
+                        break 'fronts;
+                    }
+                    a += POLICE_APART;
+                    continue;
+                }
+                a += 0.5;
+            }
+        }
+        homes
+    }
+}
+
+/// A home's footprint for keeping others off it: half its length and width, and its middle.
+fn footprint(h: &Home) -> ([f32; 2], Vec3) {
+    let at = Vec3::from(h.at);
+    match h.kind {
+        HomeKind::Bus => (
+            [(BUS_AHEAD + BUS_BEHIND) / 2.0, BUS_HALF],
+            at - way(h.heading) * ((BUS_BEHIND - BUS_AHEAD) / 2.0),
+        ),
+        HomeKind::Plow => ([4.6, 1.6], at),
+        _ => (CAR_HALF, at),
+    }
+}

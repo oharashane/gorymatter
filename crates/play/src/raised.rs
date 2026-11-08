@@ -11,7 +11,7 @@ impl Game {
     pub(crate) fn make_raised(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let n = self.city.raised_parts;
         // (the dealership's come after them, D-128)
-        let len = self.city.parts.len() - self.city.dealer_parts;
+        let len = self.city.parts.len() - self.city.last_parts;
         for p in &self.city.parts[len - n..len] {
             if let Some((shape, c, q)) = breakables::static_shape(p)? {
                 self.world.create_body(

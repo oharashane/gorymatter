@@ -12040,3 +12040,199 @@ runs they age out after a long time. `crates/play/src/tidy.rs`.
   demand); the beam jeeps' wrecks, left; a living spider's cut legs, left until it dies; D-24's
   limit, which with all 30 remains near someone still clears the oldest in sight; walls not hiding
   a thing (one behind a building you face waits).
+
+## D-131 — The dealership's lot keeps a dealer's cars; the bus waits at a bus stop, the plow in the freight yard, police cars round the tallest building; the saloon and the muscle car in the showroom behind clear glass; a corner building where the lot stood: a store and a restaurant, two floors of flats, a walk-out roof (2026-11-07)
+
+The owner, on D-128 played: "let's move the school bus and plow and police car out of the
+dealership lot, only cars that you might find at a dealership / they can be placed around town,
+one bus, one plow, some police cars surrounding a bldg / yeah let's put the beamer and the
+challenger in the show room for now / in the place of the old lot should be a new bldg: corner
+store and restaurant on first floor, small apts upstairs, walk out roof on top". His names: the
+beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the plow the dually
+(D-53).
+
+- **The lot keeps a dealer's cars** (`city/lot.rs`): the four jeeps, the sedan, the motorbike, the
+  cyber truck, the cargo van, the pickup, the wagon, the hatch, the mini and the tuk tuk, each in
+  its bay with its square. The school bus's bay, the dually's truck bay, the police car's bay, and
+  the muscle car's and the saloon's left with their lines and squares, and the north row closed up:
+  the sedan, the motorbike, the cyber truck, the van and the pickup in five bays of 6 m from the
+  street side (the van and the pickup had 5 m bays), leaving the aisle's east half to the crash
+  yard. Eight wheel stops as before (the police car's went to the van), and the six lamps in their
+  turn, the north row's three on its lines, so the lot's solids and posts are made as before.
+  `trucks.rs`, `workbays.rs` and `busbay.rs` are gone; the rally car keeps its place at the
+  trailhead. The dealership's terminal builds what it built (`SHOP_MODELS`, the police car and the
+  dually among them, unchanged until the owner says).
+- **Where each went** (`city/homes.rs`, a home: a model, a place and a heading, no parts):
+  - *The showroom's two*: the muscle car and the saloon on the showroom's floor behind its front's
+    two windows, 6 m in from the glass under its lights, each pointed at the door's middle so it
+    drives straight out: the muscle car at (−65, 145) facing 45°, the saloon at (−65, 159) facing
+    135°, either side of the pad, clear of the terminal. Parked and asleep, the hand brake on, as
+    the lot's.
+  - *The bus* at a bus stop's kerb (D-116's stops), facing the way that kerb's traffic goes, its
+    folding door to the stop, its box's middle on the stop's: the first of the town's stops whose
+    kerb is clear of the parked and abandoned cars, the wrecks, the crates, the ramps (and 10 m
+    from a ramp's middle), the raised places, the place you start, the manholes, the street you
+    start in north of the start and the open spot's ground. In seed 1987's town it is the stop on the
+    north kerb of the east block, on the cross street north of the middle (the bus at (75.3, 34.7)
+    facing west, 129.4 m from where you start): the stop on the street you start in, south of the
+    start, is 8.4 m from a ramp's middle, and the one north of the middle block is on the ground
+    play's tests build on. Every town the tests build has its bus at a stop.
+  - *The plow* in the freight yard inside its north gate (x −50 to −32 on z −170), at (−36, −181)
+    facing north out of it, east of the warehouse's north-east corner: where a yard would keep its
+    plow for the winter roads, 155.0 m from where you start, down the street you start in and across
+    Dock Road.
+  - *The police*: up to four cars pulled up at angles in the kerb lane (2.5 m out from the kerb's
+    edge, turned 25° toward the building off the kerb's line, every other one the other way, 7.5 m
+    apart) along the street fronts of the town's tallest building round the middle block, the
+    first such building with room for three, each clear as the bus is. In seed 1987's town that is
+    the 79 m tower on the block north of the middle, across the cross street from the hospital:
+    two cars before its south front at (3.8, 46.5) and (11.3, 46.5), nosed in 65° either way, and
+    one at its east front on the main street at (35.5, 66.0), 84.2, 88.3 and 118.4 m from where you
+    start; two abandoned cars there, at (22.7, 44.6) and (34.1, 60.2), leave room for no fourth. The
+    seven other towns the tests build have four each. Why that building: it is the tallest of the
+    town, the one seen from everywhere downtown, across the
+    cross street from the middle block and the hospital, and the street there is open for a
+    scene; the corner building's own streets are the street you start in and the cross street
+    behind the start, where the jeeps and motorbikes you start beside and the sun switch stand. Their
+    lights are off, as every parked police car's are (D-30: the lights and the siren come on
+    together when one is driven).
+- **Coming back** (D-113's homes): the bus's home is its stop now (`Kind::Bus`); the plow and the
+  showroom's two have one each (`Kind::Car`, a home each as the e-bikes' racks have): driven more
+  than 5 m off, or wrecked, for 60 s, a fresh one at home, at most two of each. The police come
+  back by D-31's rule, generalised: each police car, the one at the crossing (D-29) among them,
+  keeps the place it was made at (`Game::homes`); wrecked (D-130's `Game::wrecked`) and left
+  `cop_again` with nobody in it, a new one stands at the nearest clear spot to that place
+  (`car_spot`) facing as it did, in the slot of that place's last wreck if there is one (two at
+  most a place). Until now every new police car stood in the middle of town, where the corner
+  building stands now. An erased one comes back where it stood, as every vehicle does (D-95).
+- **Made in the lot's turn.** Each vehicle that left the lot is made where it stands now in the
+  turn its model had in the lot (`lot::FIRST`, `lot::LAST`, the muscle car in `make_fastcars`), so
+  every body made after them is made as it was; the police cars beyond the first are new bodies,
+  made at the first step after everything else (`Home::late`, `make_homes_late`).
+- **The showroom's glass is clear**: its panes are a colour slot of their own (`clearglass`) that
+  the page leaves out of the town's baked mesh and draws in one mesh of its own, see-through (a
+  faint tint, 0.16 opaque, both faces, nothing hidden behind it): the two cars and the pad are seen
+  from the street. One more draw call; the town's other glass is its dark glass as it was. The page's
+  own render time a frame there (headless Chromium on this machine's GPU, 1280×720, the moon at
+  0.3, `shots.js`): 8.0 ms median, 172 draw calls, 406,704 triangles; master's page was not
+  measured there.
+- **The corner building** (`city/corner.rs`) on the middle block's south half, where the car lot
+  stood until D-128: 30 m along the cross street and 14 m deep (x −29 to 1, z −29 to −15), a metre
+  in from the block's edges as the town's buildings stand, brick, a band at each floor. The block's
+  north half stays open paving: play's open spot at (−15, 10) is its forecourt, 25 m off its back,
+  and the hospital stands at the block's north-east as before.
+  - *The ground floor*: the corner store on the corner, its door on the street you start in (10.1 m
+    from where you start) between its windows, more windows on the cross street, two rows of
+    shelves of goods, a till by the door, the fridges' lit fronts along its back, two lights,
+    CORNER STORE in green neon on both streets; the restaurant beside it on the cross street, its
+    door between two windows, a counter across its back under a lit menu, four tables with a chair
+    either side of each, two lights, RESTAURANT in orange neon. Behind them the back rooms, shut,
+    as D-37's shops have them.
+  - *The stair*: its own door on the building's east side to the open paving, APARTMENTS over it;
+    a stair hall at the building's east end, two flights a storey of 0.18 m risers on 0.28 m
+    treads (the steps play's footing test climbs), a landing at each floor and halfway, a light
+    over each landing, up to the roof. The floors are 3.75 m, 6.99 m and 10.23 m up (the roof's
+    top), their slabs 0.3 m thick, open over the flights.
+  - *The flats*: two floors of four off a corridor from the stair's landing, each a doorway, a
+    bedroom behind a partition with its own doorway, windows to its street (the corner flats one
+    more round the corner), a bed in the bedroom, a table, two chairs and a sofa in the room, a
+    light (one on each floor long dark).
+  - *The roof*: walked out onto from the stair's head through its door, a parapet 1.1 m high round
+    it, two benches and the plant's box on it, a lamp over the door.
+  - *Furniture as things* (D-127): `things/shelf.toml`, `table.toml`, `chair.toml`, `bed.toml` and
+    `sofa.toml`, free where they stand, made asleep, knocked about by whatever touches them; the
+    roof's benches and box are the town's own files. Each passed `gmat check`: dropped free from 2 m,
+    each landed at 0.63 s and settled at 1.13 s, upright, 0.00 m from where it fell (the table 22
+    kg, the chair 6, the bed 55, the sofa 40, the shelf 70). 59 things in all: four shelves, twelve
+    tables, twenty-four chairs, eight beds, eight sofas, two benches and the box.
+  - *Departures*: its windows are the town's dark glass, static as every building's window is (none
+    of the town's breaks yet, so neither do these), and its doors are open doorways, as the shops'
+    are. Its
+    parts are made last (`City::last_parts`, after the dealership's; `corner_parts` of them its own)
+    and its things are marked to be made at the first step (`ThingMark::last`), so every body made
+    before them is made as it was; `PLAY_NO_CORNER=1` leaves them and the late police out, for a
+    scene whose dice they turn.
+- **Measured: the town as it was.** Every part, light, sign, glowing triangle, halo, post, thing,
+  parked vehicle, car and the start of the seven towns (seeds 1987, 1, 2, 3, 42, 777, 2024), a line
+  each, master's (2104dab, with D-130) and this build's: on seed 1987, 55 lines gone and 703 new,
+  every one on the dealership's ground or the middle block: at the dealership the lot's moved bays'
+  lines and squares, the cyber truck's charging post one bay west with its bay (its glow, light and
+  sign), one lamp post onto the pickup's line and the showroom's clear panes (23 parts gone, 12 new,
+  24 glowing triangles gone and 24 new); on the middle block three of the old paving's quads cut
+  round the building and the building itself (523 parts, 40 glowing triangles, 18 lights and halos,
+  4 signs) and its 59 things. Nothing else differs, the town's random numbers ending where they
+  did; the six other towns the same (52 to 54 gone, 700 or 701 new). The town's print
+  (`the_props_come_out_as_they_were`) was made again from this code (the seven files deleted and
+  the test run once, nothing edited by hand): against prints made the same way from master's code,
+  seed 1987's differs in the lamp post that moved (its line and its three shapes), the 59 new
+  things and their shapes (the kinds bed, chair, shelf, sofa and table new, the bench's and the
+  roof box's sums with two and one more), the sums of the colour slots the lot, the dealership and
+  the corner building use (brick, ceiling, clearglass, concrete, counter, glass, metal, roof,
+  shopwall, signboard, steel, trim2, tyre, and the hazard, lino, lot, roof, shopfloor, stripe and
+  tile quads), the steady channel's glows, lights and halos, the signs (30 to 38), the glowing
+  boxes (58 to 60) and the totals: 31 lines out, 308 in; every other line is the same. The six
+  other seeds' prints the same way, 26 or 27 lines out and 34 in. The city's bit-exact print
+  (`the_town_is_as_it_was`) is unchanged (it is made without the places).
+- **Measured: what it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200
+  steps) and `town_timing`, master's commit (2104dab) and this build run in turn, four rounds, the
+  machine shared (its load 16 to 31 on 12 cores; in the third round master's run met a spike):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 5.92, 5.81, 12.40, 5.56 ms | 5.63, 5.61, 7.93, 5.62 ms |
+  | a step, the process's CPU (all threads) | 7.38, 7.34, 7.54, 7.21 ms | 7.30, 7.28, 7.53, 7.28 ms |
+  | and in the kernel | 0.65, 0.59, 0.73, 0.62 ms | 0.44, 0.42, 0.53, 0.47 ms |
+  | the town generated (median of 5) | 15.2, 12.6, 84.3, 14.8 ms | 15.6, 14.7, 15.3, 16.4 ms |
+  | its props lifted out | 0.29, 0.22, 0.35, 0.29 ms | 0.36, 0.31, 0.35, 0.35 ms |
+  | the whole game made (median of 3) | 376, 410, 908, 402 ms | 379, 418, 404, 373 ms |
+  | objects; bodies; awake on average | 2,696; 5,925; 994 | 2,839; 6,351; 994 |
+  | the city sent; a full snapshot; then | 2,804 kB; 85.2 kB; 146.3 kB/s | 2,841 kB; 89.5 kB; 147.6 kB/s |
+
+  426 more bodies (the building's 291 solids, its 59 things, the two police cars made late), none
+  of them awake: the step's CPU is within either build's own spread, and so are the town's
+  generation and the game's making outside the spike. A full snapshot is 4.3 kB larger (the
+  things are objects every joining page is sent).
+- **Tests.** New: `the_vehicles_that_left_the_lot_have_homes` (eight towns: the showroom's two in the
+  showroom, one bus at a bus stop, the plow in the yard, three or more police, the first made in the
+  lot's turn; the distances above); `the_corner_building_is_walked_through` (a player walked by keys
+  in at the store's door and down its aisle, in at the restaurant's to its counter, in at the
+  stair's door and up a floor, 3.60 m over the street, along the corridor into a flat, back and up
+  two floors and out of the stair's head onto the roof, 10.08 m over the street: every point
+  reached); `the_showroom_cars_drive_out_of_its_door_and_come_home` (each in the showroom 0.00 m
+  from its place, parked and asleep; driven out of the door onto the street in 6.98 s and 6.65 s;
+  a fresh one at home 0.00 m from its place, 55.47 s and 55.80 s after the drive ended, a minute
+  after it first went 5 m off); `the_police_stand_round_the_tower_and_each_comes_back_where_it_stood`
+  (three, each 0.0 m and 0.0° from its place, lights off; one blown up and left: a new one 10.47 s
+  later, 2.00 m from where it stood, the wreck still there; the blast shoved the nearest other
+  0.93 m, the last 0.01 m). Changed, with the reason: the city's lot test (no bus, dually, police
+  car, muscle car or saloon in the lot, each with a home; the north row's new order; the corner
+  building's parts and things not counted against the ground the lot left); the dealership's test
+  (the places made last are the corner building's too); the outskirts test (the plow outside the
+  town too, and the showroom's cars at their homes); `the_bus_stands_in_its_bay` (its place its
+  home: 0.002 m from it, 0.00° off, its door shut) and `the_bus_comes_home_a_minute_after` (its
+  fresh one its home's: 60.50 s, 0.00 m from its place at (75.3, 34.7)); `the_sports_cars_by_the_look`
+  (the saloon got into by its door from its home; the rally car's square as before);
+  `a_wrecked_police_car_is_replaced_where_it_stood` (was `…_in_the_middle`: the town's police car
+  blown up, a new one 2.0 m from where it stood, upright, still; the next wreck's replacement in
+  the first wreck's slot, two at most a place, counted by the place since other police cars stand
+  about); `the_kinds_weigh_what_they_should` (a chair is 6 kg, the only kind under 20);
+  `the_hospital_costs_the_step_nothing…` and `without_raised` take the places made last as the
+  last parts; the ignored lot finding uses the pickup and the van. Play's full suite as first run:
+  442 passed, 7 failed, 205 ignored (2,276 s, the machine's load 16 to 34): the six above and the
+  print, made again as said; no scene's dice turned (the switch `PLAY_NO_CORNER=1` was not needed).
+  Run again, those and the city's: 28 passed, 0 failed. gmat: 46 passed, 0 failed, 8 ignored. The
+  wiki's check: 0 problems over 218 pages. The page check (`pageerr.js`) against a test server of
+  this build on 127.0.0.1:8260: 40 snaps, no errors. FINALSUITE
+- **Pictures** (`train/runs/dealer2/`, gitignored, `shots.js`), each at night and with the sun
+  pinned up: `corner-*.png`, the corner building from the crossing behind where you start;
+  `cornerup-*.png`, from up the street you start in; `store-*.png` and `restaurant-*.png`, inside
+  each from its door; `stair-*.png`, the stair hall; `flat-*.png`, a flat on the first floor;
+  `roof-*.png`, on the roof, and `roofabove-*.png`, from above it; `showroom-*.png`, the showroom
+  from the street you start in, its two cars behind the glass; `bus-*.png`, the bus at its stop;
+  `plow-*.png`, the plow in the yard through its gate; `police-*.png`, the police at the tower.
+- **For the owner to judge, by eye**: the bus at that stop; the plow at the yard's gate; the
+  tower's three police cars, and whether they should flash their lights without the siren for a
+  scene; the showroom's two through the glass; the corner building: its size, its brick, the store
+  and the restaurant, the flats' plan, the roof; whether the police car and the dually should
+  leave the dealership's terminal's list. **Not yet**: the building's windows breaking; doors
+  that shut; anyone living in the flats.

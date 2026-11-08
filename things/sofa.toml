@@ -1,0 +1,31 @@
+# A sofa (D-131): a seat, a back on its -z side and two arms, free on the floor (its origin its
+# foot's middle), facing +z. In the corner building's flats. A thing file (D-127).
+name = "sofa"
+about = "A sofa, 1.9 m long, its seat 0.45 m up, 40 kg, free on the floor."
+material = "wood"
+friction = 0.7
+mass = 40
+
+[[part]]
+id = "seat"
+size = [1.9, 0.45, 0.85]
+at = [0, 0.225, 0]
+colour = "sofa"
+
+[[part]]
+id = "back"
+size = [1.9, 0.4, 0.2]
+at = [0, 0.65, -0.325]
+colour = "sofa"
+
+[[part]]
+id = "arm_l"
+size = [0.18, 0.2, 0.65]
+at = [-0.86, 0.55, 0.1]
+colour = "sofa"
+
+[[part]]
+id = "arm_r"
+size = [0.18, 0.2, 0.65]
+at = [0.86, 0.55, 0.1]
+colour = "sofa"

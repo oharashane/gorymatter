@@ -16,6 +16,22 @@ const MADE_LAST: [&str; 9] = [
     "wagon", "hatch", "mini", "tuktuk", "bus", "saloon", "rally", "pickup", "van",
 ];
 
+/// The order the lot's vehicles were made in until D-131, which they and the ones that left the lot
+/// (`city::Home`, made where they stand now) keep, so every body made after them is made as it
+/// was: with the town's others (beam cars apart, `make_lot_beams`), then at the first step.
+const FIRST: [&str; 7] = [
+    "jeep",
+    "jeep2",
+    "sedan",
+    "police",
+    "motorbike",
+    "cyber",
+    "dually",
+];
+const LAST: [&str; 9] = [
+    "wagon", "hatch", "mini", "tuktuk", "bus", "saloon", "van", "pickup", "rally",
+];
+
 /// What stands in a bay: a vehicle's slot, or a beam car's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum LotCar {
@@ -24,19 +40,25 @@ pub(crate) enum LotCar {
 }
 
 impl Game {
-    /// The vehicles of the lot's bays, Jolt's: made with the town's others, before the barrels
-    /// and the zombies find their places round them.
+    /// The vehicles of the lot's bays, Jolt's, and the homes' made in the lot's turn (`FIRST`):
+    /// made with the town's others, before the barrels and the zombies find their places round
+    /// them.
     pub(crate) fn make_lot_vehicles(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let Some(lot) = self.city.lot.clone() else {
             return Ok(());
         };
         self.lot = vec![None; lot.bays.len()];
+        self.home_cars = vec![None; self.city.homes.len()];
+        for model in FIRST {
+            self.make_in_turn(model)?;
+        }
+        // (any other bay's, with them: none since D-131; the beam cars later; the muscle car and
+        // then the small cars and the bus at the first step, D-110, D-109, D-111)
         for (i, b) in lot.bays.iter().enumerate() {
-            // (the beam cars later; the muscle car and then the small cars and the bus at the
-            // first step, D-110, D-109, D-111)
             if BEAM_MODELS.contains(&b.model)
                 || crate::fastcars::LATE.contains(&b.model)
                 || MADE_LAST.contains(&b.model)
+                || self.lot[i].is_some()
             {
                 continue;
             }
@@ -46,26 +68,87 @@ impl Game {
         Ok(())
     }
 
-    /// The bays' vehicles made last (`MADE_LAST`), at the first step.
-    pub(crate) fn make_lot_vehicles_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+    /// The one of `model` made in its turn: a bay's, else a home's (not one made late), if not
+    /// made yet; a home's is watched from then (`comeback`, D-113, D-131).
+    pub(crate) fn make_in_turn(&mut self, model: &str) -> Result<(), Box<dyn std::error::Error>> {
         let Some(lot) = self.city.lot.clone() else {
             return Ok(());
         };
-        for (i, b) in lot.bays.iter().enumerate() {
-            if MADE_LAST.contains(&b.model) && self.lot.get(i).is_some_and(|c| c.is_none()) {
-                let slot = self.lot_vehicle(b, self.vehs.len())?;
+        if let Some(i) = lot.bays.iter().position(|b| b.model == model) {
+            if self.lot.get(i).is_some_and(|c| c.is_none()) {
+                let slot = self.lot_vehicle(&lot.bays[i], self.vehs.len())?;
                 self.lot[i] = Some(LotCar::Veh(slot));
-                // (the bus's home, D-113: a fresh one a minute after it is taken)
-                if b.model == "bus" {
-                    let at = Vec3::from(b.at);
-                    let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-                    self.watch_home(
-                        crate::comeback::Kind::Bus,
-                        vec![slot],
-                        at.with_y(floor),
-                        b.heading,
-                    );
+            }
+            return Ok(());
+        }
+        let homes = self.city.homes.clone();
+        if let Some(i) = homes.iter().position(|h| h.model == model && !h.late) {
+            self.make_home_car(i)?;
+        }
+        Ok(())
+    }
+
+    /// Home `i`'s vehicle (D-131), if not made yet, parked and asleep as the lot's are, and its home
+    /// watched: the bus's as the bus's (`Kind::Bus`), the police cars' by their wrecks
+    /// (`police_again`), the rest as single cars (`Kind::Car`).
+    pub(crate) fn make_home_car(&mut self, i: usize) -> Result<(), Box<dyn std::error::Error>> {
+        if self.home_cars.len() < self.city.homes.len() {
+            self.home_cars.resize(self.city.homes.len(), None);
+        }
+        if self.home_cars[i].is_some() {
+            return Ok(());
+        }
+        let h = self.city.homes[i].clone();
+        let bay = h.bay();
+        let slot = self.lot_vehicle(&bay, self.vehs.len())?;
+        self.home_cars[i] = Some(slot);
+        let at = Vec3::from(h.at);
+        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+        match h.kind {
+            city::HomeKind::Bus => self.watch_home(
+                crate::comeback::Kind::Bus,
+                vec![slot],
+                at.with_y(floor),
+                h.heading,
+            ),
+            // (a police car's place, where a new one stands when it is wrecked, `police_again`)
+            city::HomeKind::Police => {
+                if self.homes.len() <= slot {
+                    self.homes.resize(slot + 1, None);
                 }
+                self.homes[slot] = Some((at.with_y(floor), h.heading));
+            }
+            _ => self.watch_home(
+                crate::comeback::Kind::Car,
+                vec![slot],
+                at.with_y(floor),
+                h.heading,
+            ),
+        }
+        Ok(())
+    }
+
+    /// The bays' vehicles and the homes' made last (`LAST`), at the first step.
+    pub(crate) fn make_lot_vehicles_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.city.lot.is_none() {
+            return Ok(());
+        }
+        for model in LAST {
+            self.make_in_turn(model)?;
+        }
+        Ok(())
+    }
+
+    /// The homes' vehicles made late (the police round the building but the first, D-131), at the
+    /// first step after everything else.
+    pub(crate) fn make_homes_late(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        // (`PLAY_NO_CORNER=1` leaves them out with the corner building's bodies, `make_last`)
+        if std::env::var_os("PLAY_NO_CORNER").is_some() {
+            return Ok(());
+        }
+        for i in 0..self.city.homes.len() {
+            if self.city.homes[i].late {
+                self.make_home_car(i)?;
             }
         }
         Ok(())
