@@ -630,7 +630,10 @@ impl Game {
                 // (the race track's timing tower's column, D-135)
                 (Thing::TimingTower, Some(a)) => vec![a],
                 // (the billboard's posts, each where it stands, D-126; the leaderboard's, D-135)
-                (Thing::Billboard | Thing::LapBoard, Some(a)) => t
+                (
+                    Thing::Billboard | Thing::LapBoard | Thing::StartGantry | Thing::PhotoBoard,
+                    Some(a),
+                ) => t
                     .shapes
                     .iter()
                     .filter(|s| !s.cyl && s.half.x < 0.2 && s.half.z < 0.2)

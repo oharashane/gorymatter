@@ -23,7 +23,7 @@
 //! was. Nothing here draws from the town's random numbers.
 
 use super::billboard::SCREEN_COLOR;
-use super::track::{EDGE_IN, START_ALONG, TRACK_IN, WALL_OUT};
+use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_WIDTH, WALL_OUT};
 use super::*;
 
 /// The leaderboard's place past the line, the race's way (m), and its frame's numbers (as
@@ -38,6 +38,19 @@ const TOWER_PAST: f32 = 11.4;
 const TOWER_OUT: f32 = 11.2;
 const TOWER_FRAME: [f32; 3] = [0.6, 6.0, 4.0];
 const TOWER_SCREEN: [f32; 2] = [4.8, 3.6];
+/// The start lights' gantry (D-136): its place past the line (m), its board's frame and screen
+/// (as `things/start-gantry.toml`'s).
+const GANTRY_PAST: f32 = 2.0;
+const GANTRY_FRAME: [f32; 3] = [0.5, 6.8, 4.0];
+const GANTRY_SCREEN: [f32; 2] = [4.8, 3.6];
+/// The photo finish's board before race control (D-136): its place past the line and out past the
+/// closing wall's line (m), its frame, each screen, how far apart their middles are (as
+/// `things/photo-board.toml`'s).
+const PHOTO_PAST: f32 = 1.0;
+const PHOTO_OUT: f32 = 7.9;
+const PHOTO_FRAME: [f32; 3] = [0.5, 3.0, 4.0];
+const PHOTO_SCREEN: [f32; 2] = [4.8, 3.6];
+const PHOTO_APART: f32 = 5.3;
 /// A screen's face stands this far off its frame's.
 const GLASS: f32 = 0.02;
 
@@ -77,18 +90,79 @@ impl Gen {
                 3.0,
             ),
         ];
-        for (kind, anchor, out, [depth, y0, high], [w, h], halo) in boards {
-            let start = self.mark();
-            self.place(
-                kind.file(),
+        for (kind, anchor, out, frame, screen, halo) in boards {
+            let made = self.screen_board(kind, anchor, out, frame, screen, halo, &[0.0]);
+            let (face, number) = made[0];
+            self.c.lap_boards.push(LapBoard {
+                kind,
                 anchor,
-                Quat::from_rotation_y(out.x.atan2(out.z)),
-                &[],
-                None,
-                None,
-            );
+                screen: face,
+                out,
+                number,
+            });
+        }
+        // the race's (D-136): the start lights' gantry over the line, its board to the grid; the
+        // photo finish's board before race control, its two screens to the track
+        let gantry = n * (h0 + TRACK_IN + TRACK_WIDTH / 2.0) + way * (START_ALONG + GANTRY_PAST);
+        let photo = n * (h0 + EDGE_IN + PHOTO_OUT) + way * (START_ALONG + PHOTO_PAST);
+        let race = [
+            (
+                Thing::StartGantry,
+                gantry,
+                -way,
+                GANTRY_FRAME,
+                GANTRY_SCREEN,
+                2.0,
+                vec![0.0],
+            ),
+            (
+                Thing::PhotoBoard,
+                photo,
+                -n,
+                PHOTO_FRAME,
+                PHOTO_SCREEN,
+                2.5,
+                vec![-PHOTO_APART / 2.0, PHOTO_APART / 2.0],
+            ),
+        ];
+        for (kind, anchor, out, frame, screen, halo, across) in race {
+            for (face, number) in self.screen_board(kind, anchor, out, frame, screen, halo, &across)
+            {
+                self.c.race_boards.push(LapBoard {
+                    kind,
+                    anchor,
+                    screen: face,
+                    out,
+                    number,
+                });
+            }
+        }
+    }
+
+    /// A thing of `kind` held at `anchor` facing `out`, with a screen for each of `across` (m to
+    /// its right, looking at it, of its frame's middle; `frame` its depth, its bottom's height and
+    /// its height; `screen` each one's width and height), its glow and its light: each screen's
+    /// face and number.
+    #[allow(clippy::too_many_arguments)]
+    fn screen_board(
+        &mut self,
+        kind: Thing,
+        anchor: Vec3,
+        out: Vec3,
+        [depth, y0, high]: [f32; 3],
+        [w, h]: [f32; 2],
+        halo: f32,
+        across: &[f32],
+    ) -> Vec<(Vec3, usize)> {
+        let turn = Quat::from_rotation_y(out.x.atan2(out.z));
+        let start = self.mark();
+        self.place(kind.file(), anchor, turn, &[], None, None);
+        let side = turn * Vec3::X;
+        let mut made = Vec::new();
+        for &a in across {
             // the screen, a sign the page draws from the server's rows, its face off the frame's
-            let face = anchor + out * (depth / 2.0 + GLASS) + Vec3::Y * (y0 + high / 2.0);
+            let face =
+                anchor + side * a + out * (depth / 2.0 + GLASS) + Vec3::Y * (y0 + high / 2.0);
             let number = self.c.signs.iter().filter(|s| s.screen.is_some()).count();
             self.c.signs.push(Sign {
                 x: face.x,
@@ -105,38 +179,34 @@ impl Gen {
                 sub: String::new(),
                 screen: Some(number),
             });
-            // its glow off its face and its light out in front of it, down onto the ground before
-            // it, as the billboard's (D-126)
-            let dim = rgb(SCREEN_COLOR).map(|c| c * 0.45);
-            let hp = face + out * 0.5;
-            self.halo(hp.x, hp.y, hp.z, dim, halo, STEADY);
-            let l = face + out * 1.6 - Vec3::Y * 0.6;
-            let dir = (out - Vec3::Y * 0.7).normalize();
-            self.light(
-                l.x,
-                l.y,
-                l.z,
-                SCREEN_COLOR,
-                1.6,
-                16.0,
-                STEADY,
-                Lo {
-                    dir: Some(dir.into()),
-                    co: 0.1,
-                    ci: 0.6,
-                    halo: Some(0.0),
-                    ..Lo::default()
-                },
-            );
-            self.thing(start, kind, Some(anchor));
-            self.c.lap_boards.push(LapBoard {
-                kind,
-                anchor,
-                screen: face,
-                out,
-                number,
-            });
+            made.push((face, number));
         }
+        // its glow off its face and its light out in front of it, down onto the ground before
+        // it, as the billboard's (D-126)
+        let mid = anchor + out * (depth / 2.0 + GLASS) + Vec3::Y * (y0 + high / 2.0);
+        let dim = rgb(SCREEN_COLOR).map(|c| c * 0.45);
+        let hp = mid + out * 0.5;
+        self.halo(hp.x, hp.y, hp.z, dim, halo, STEADY);
+        let l = mid + out * 1.6 - Vec3::Y * 0.6;
+        let dir = (out - Vec3::Y * 0.7).normalize();
+        self.light(
+            l.x,
+            l.y,
+            l.z,
+            SCREEN_COLOR,
+            1.6,
+            16.0,
+            STEADY,
+            Lo {
+                dir: Some(dir.into()),
+                co: 0.1,
+                ci: 0.6,
+                halo: Some(0.0),
+                ..Lo::default()
+            },
+        );
+        self.thing(start, kind, Some(anchor));
+        made
     }
 }
 

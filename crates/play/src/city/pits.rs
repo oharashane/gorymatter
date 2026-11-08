@@ -44,6 +44,8 @@ pub struct Pits {
     pub kiosk: [f32; 3],
     pub bridge: [f32; 4],
     pub deck: f32,
+    /// Race control's base (x0, z0, x1, z1), for the switch on its wall (D-136).
+    pub control: [f32; 4],
 }
 
 /// The pit wall: how far out of the track's outer edge it starts, its thickness and height, and
@@ -201,6 +203,12 @@ impl Gen {
             kiosk,
             bridge: deck,
             deck: DECK,
+            control: [
+                CONTROL[0],
+                e + BOXES[1] + 0.3,
+                CONTROL[1],
+                e + BOXES[1] + 10.3,
+            ],
         });
     }
 

@@ -55,7 +55,7 @@ pub use range::{
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
     Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
-    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing,
+    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing, in_bay,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -567,6 +567,9 @@ pub struct City {
     /// `things`, generated with the dealership's and made at the first step after everything else.
     #[serde(skip)]
     pub lap_boards: Vec<LapBoard>,
+    /// The race's screens (D-136): the start lights' gantry's, then the photo finish board's two.
+    #[serde(skip)]
+    pub race_boards: Vec<LapBoard>,
     #[serde(skip)]
     pub track_solids: Vec<Vec<[f32; 3]>>,
 }
@@ -665,12 +668,16 @@ pub enum Thing {
     LapBoard,
     /// The race track's timing tower across from it (D-135): a column and its screen.
     TimingTower,
+    /// The start lights' gantry over the line (D-136): two posts, a beam and its board.
+    StartGantry,
+    /// The photo finish's board before race control (D-136): two posts and a frame with two screens.
+    PhotoBoard,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 22] = [
+    pub const ALL: [Thing; 24] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -693,6 +700,8 @@ impl Thing {
         Thing::Sofa,
         Thing::LapBoard,
         Thing::TimingTower,
+        Thing::StartGantry,
+        Thing::PhotoBoard,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -719,6 +728,8 @@ impl Thing {
             Thing::Sofa => "sofa",
             Thing::LapBoard => "leaderboard",
             Thing::TimingTower => "timing-tower",
+            Thing::StartGantry => "start-gantry",
+            Thing::PhotoBoard => "photo-board",
         }
     }
     pub fn name(self) -> &'static str {
@@ -745,6 +756,8 @@ impl Thing {
             Thing::Sofa => "sofa",
             Thing::LapBoard => "leaderboard",
             Thing::TimingTower => "timing tower",
+            Thing::StartGantry => "start gantry",
+            Thing::PhotoBoard => "photo board",
         }
     }
 }

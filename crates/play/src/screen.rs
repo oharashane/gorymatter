@@ -64,6 +64,11 @@ pub(crate) enum Feed {
     /// The race track's laps under way, the last lap set and the record (D-135, the timing
     /// tower).
     Timing,
+    /// The race's start lights (D-136, the gantry over the line), looked at every tick.
+    Lights,
+    /// The photo finish from above and from the side (D-136, the board before race control).
+    PhotoTop,
+    PhotoSide,
 }
 
 /// A row: its colour (`ink`) and its text, at most `cols` characters.
@@ -165,13 +170,17 @@ impl Game {
     /// Each tick: once a second every live screen's rows are made again and, changed, sent to
     /// everyone as a `screen` event.
     pub(crate) fn tend_screens(&mut self) {
-        if self.screens.is_empty() || self.tick % LOOK_EVERY != 0 {
+        // (the start lights are looked at every tick, so each lamp lights on its tick, D-136)
+        let every = self.tick % LOOK_EVERY == 0;
+        if self.screens.is_empty()
+            || !(every || self.screens.iter().any(|s| s.feed == Feed::Lights))
+        {
             return;
         }
         let online: Vec<String> = self.players.iter().map(|p| p.name.clone()).collect();
         let online: Vec<&str> = online.iter().map(String::as_str).collect();
         for i in 0..self.screens.len() {
-            if self.screens[i].dead {
+            if self.screens[i].dead || !(every || self.screens[i].feed == Feed::Lights) {
                 continue;
             }
             // (knocked down, its light is out and the page draws it dark: nothing more to say)
@@ -245,6 +254,9 @@ impl Game {
             Feed::Deaths => self.deaths_pages(online),
             Feed::Laps => self.laps_pages(),
             Feed::Timing => self.timing_pages(),
+            Feed::Lights => self.lights_pages(),
+            Feed::PhotoTop => self.photo_pages(false),
+            Feed::PhotoSide => self.photo_pages(true),
         }
     }
 
@@ -430,9 +442,20 @@ mod tests {
         let k = joined(&mut g, "Ann");
         assert!(g.screens.is_empty(), "no screen before the first step");
         g.step();
-        // (the billboard's, then the race track's leaderboard and timing tower, D-135)
+        // (the billboard's, then the race track's leaderboard and timing tower, D-135, its start
+        // lights and its photo board's two, D-136)
         let feeds: Vec<Feed> = g.screens.iter().map(|s| s.feed).collect();
-        assert_eq!(feeds, [Feed::Deaths, Feed::Laps, Feed::Timing]);
+        assert_eq!(
+            feeds,
+            [
+                Feed::Deaths,
+                Feed::Laps,
+                Feed::Timing,
+                Feed::Lights,
+                Feed::PhotoTop,
+                Feed::PhotoSide
+            ]
+        );
         let f = g
             .things
             .iter()

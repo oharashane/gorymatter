@@ -41,6 +41,7 @@ mod pickup;
 mod prowl;
 mod pulse;
 mod pvp;
+mod race;
 mod raised;
 mod range;
 mod refuge;
@@ -1218,6 +1219,8 @@ struct Game {
     /// The race track's lap records (D-135), and each player's lap under way, by id.
     records: laps::Records,
     lap_runs: std::collections::BTreeMap<u32, laps::Run>,
+    /// The race track's races and their switches (D-136).
+    race: race::Race,
     /// The colour each name last had (D-78), given back when the name comes again.
     colour_by_name: HashMap<String, String>,
     /// The world's settings and the night's clock (D-75).
@@ -1906,6 +1909,7 @@ impl Game {
             stats: stats::Stats::default(),
             records: laps::Records::default(),
             lap_runs: Default::default(),
+            race: Default::default(),
             colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
@@ -2426,9 +2430,15 @@ impl Game {
             .into_iter()
             .partition(|t| t.kind == city::Thing::Billboard);
         // (and the race track's leaderboard and timing tower after everything, D-135)
-        let (lap_things, things): (Vec<_>, Vec<_>) = things
-            .into_iter()
-            .partition(|t| matches!(t.kind, city::Thing::LapBoard | city::Thing::TimingTower));
+        let (lap_things, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| {
+            matches!(
+                t.kind,
+                city::Thing::LapBoard
+                    | city::Thing::TimingTower
+                    | city::Thing::StartGantry
+                    | city::Thing::PhotoBoard
+            )
+        });
         game.lap_things = lap_things;
         // (and the dealership's pylon and flags at the first step, last of all, D-128)
         let (dealers, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| t.last);
@@ -2438,6 +2448,8 @@ impl Game {
         // where the sun switch stands (D-125), its board in the town the pages are sent; its
         // solid is made at the first step, last of all, after the billboard's
         game.place_sun_switch();
+        // (and the race track's two switches, D-136)
+        game.place_race_switches();
         game.city_json = serde_json::to_string(&game.city)?;
         // (`PLAY_WALL=x,z,half`, for a scene: a wall 3 m tall and half a metre thick across the
         // way, `half` m either side of (x, z) along x, made last; D-61's walled-off zombie in the
@@ -5507,6 +5519,8 @@ impl Game {
         self.dump_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
         self.heli_demo();
+        // (for pictures, a race's count started or a finish staged, D-136)
+        self.race_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -9529,6 +9543,7 @@ mod tests {
     mod pits;
     mod print;
     mod prowl;
+    mod race;
     mod risers;
     mod roadkill;
     mod semi;
@@ -12941,9 +12956,11 @@ mod tests {
         let (c, t) = (at_r(8.0), at_r(city::TRACK_IN + 8.0));
         let ti = city::TRACK_IN;
         for (what, at, heading, bound) in [
+            // (at a lamp's place on the east side, as D-25's ran at the one at its middle: since
+            // D-136 the east gate is there)
             (
                 "straight at the wall",
-                Vec3::new(h0 + 8.0, 0.0, 0.0),
+                Vec3::new(h0 + 8.0, 0.0, -2.0 * city::HW_CORNER / 8.0),
                 90.0,
                 face,
             ),

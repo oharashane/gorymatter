@@ -8359,6 +8359,7 @@ window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((
 window.__play.shop = () => shopAt;
 window.__play.dealer = () => dealerAt;
 window.__play.pits = () => pitsAt;
+window.__play.screenRows = (i) => { const s = screens.get(i); return s ? s.rows : null; };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);

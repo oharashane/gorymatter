@@ -201,6 +201,13 @@ pub(crate) struct Run {
     pub at: Vec3,
     pub start: Option<u64>,
     pub next: usize,
+    /// Where it was before this tick's move, and whether this tick's move crossed the line
+    /// (forward, and at what share of the move): what the race reads (D-136).
+    pub prev: Vec3,
+    pub crossed: Option<(bool, f32)>,
+    /// In a race from the grid (D-136): its lap began at the go, and its next crossing forward is
+    /// its start, not a lap.
+    pub grid: bool,
 }
 
 impl Run {
@@ -211,6 +218,9 @@ impl Run {
             at,
             start: None,
             next: 0,
+            prev: at,
+            crossed: None,
+            grid: false,
         }
     }
 
@@ -234,6 +244,8 @@ impl Run {
     /// The move from where it was to `to` at tick `tick`, against the checkpoints and the line.
     pub(crate) fn advance(&mut self, c: &city::City, to: Vec3, tick: u64) -> Option<u64> {
         let from = std::mem::replace(&mut self.at, to);
+        self.prev = from;
+        self.crossed = None;
         let track = c.track.as_ref()?;
         let n = track.checkpoints.len();
         for (i, cp) in track.checkpoints.iter().enumerate() {
@@ -252,7 +264,15 @@ impl Run {
                 self.next = i;
             }
         }
-        let (fwd, _) = track.crossed_at(from, to)?;
+        let (fwd, at) = track.crossed_at(from, to)?;
+        let share = ((at - from).length() / (to - from).length().max(1e-6)).clamp(0.0, 1.0);
+        self.crossed = Some((fwd, share));
+        // (off the grid in a race: this crossing is its start, its lap begun at the go, D-136)
+        if fwd && self.grid {
+            self.grid = false;
+            return None;
+        }
+        self.grid = false;
         if !fwd {
             self.start = None;
             self.next = 0;
@@ -525,13 +545,23 @@ impl Game {
         }
         for t in things {
             let i = self.build_thing(&t, None)?;
-            let feed = if t.kind == city::Thing::LapBoard {
-                screen::Feed::Laps
-            } else {
-                screen::Feed::Timing
+            let feed = match t.kind {
+                city::Thing::LapBoard => screen::Feed::Laps,
+                city::Thing::TimingTower => screen::Feed::Timing,
+                city::Thing::StartGantry => screen::Feed::Lights,
+                _ => screen::Feed::PhotoTop,
             };
+            let first = self.screens.len();
             self.hang_screens(&t, self.things[i].body, feed)?;
+            // (the photo board's second screen is the finish from the side, D-136)
+            if t.kind == city::Thing::PhotoBoard {
+                if let Some(s) = self.screens.get_mut(first + 1) {
+                    s.feed = screen::Feed::PhotoSide;
+                }
+            }
         }
+        // (and the race's two switches after them, D-136)
+        self.make_race_switches()?;
         Ok(())
     }
 
@@ -585,9 +615,11 @@ impl Game {
             }
         }
         self.lap_runs.retain(|id, _| here.contains(id));
-        for (id, model, ticks) in done {
+        for &(id, model, ticks) in &done {
             self.lap_done(id, model, ticks);
         }
+        // (and the race, D-136)
+        self.race_tick(&done);
     }
 
     /// The player with id `id` finished a lap in `model` in `ticks`: kept under their name.
@@ -751,9 +783,11 @@ impl Game {
                 ),
             ));
         }
-        while rows.len() < 12 {
+        while rows.len() < 11 {
             rows.push((BLACK, String::new()));
         }
+        // (the race, if one is on or just over, D-136)
+        rows.push(self.race_line().unwrap_or((ink::BLACK, String::new())));
         let record = self.records.bests().into_iter().next();
         let line = |l: &Lap| {
             format!(
@@ -1333,7 +1367,10 @@ pub(crate) mod tests {
             [
                 screen::Feed::Deaths,
                 screen::Feed::Laps,
-                screen::Feed::Timing
+                screen::Feed::Timing,
+                screen::Feed::Lights,
+                screen::Feed::PhotoTop,
+                screen::Feed::PhotoSide
             ]
         );
         // twelve bests, two of them Ann's in two models
@@ -1355,11 +1392,9 @@ pub(crate) mod tests {
         g.lap_runs.insert(
             bo,
             Run {
-                ride: Ride::Foot,
-                model: "sedan",
-                at,
                 start: Some(g.tick),
                 next: 2,
+                ..Run::new(Ride::Foot, "sedan", at)
             },
         );
         g.lap_runs.insert(ann, Run::new(Ride::Foot, FOOT, at));

@@ -46,11 +46,20 @@ const SMALL: f32 = 0.15;
 pub(crate) enum Use {
     /// Into Jolt vehicle `slot`'s driver's seat, by its driver's door (`door` none) or, nobody
     /// driving, by passenger seat `n`'s (`Some(n)`).
-    Drive { slot: usize, door: Option<usize> },
+    Drive {
+        slot: usize,
+        door: Option<usize>,
+    },
     /// Into beam car `car`'s driver's seat, the same.
-    Beam { car: usize, door: Option<usize> },
+    Beam {
+        car: usize,
+        door: Option<usize>,
+    },
     /// Into passenger seat `n` of a car someone drives (D-82).
-    Shotgun { car: Car, n: usize },
+    Shotgun {
+        car: Car,
+        n: usize,
+    },
     /// A bus's folding door opened or shut, on foot or from its seat.
     BusDoor(usize),
     /// A bus's wheel taken.
@@ -69,6 +78,9 @@ pub(crate) enum Use {
     Dealer,
     /// The race track's pit garage's terminal (D-136).
     Pits,
+    /// The race track's switches (D-136): clearing the track, starting a race.
+    RaceClear,
+    RaceStart,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
     Spot(usize),
     /// The garage door opened or shut.
@@ -275,6 +287,8 @@ impl Game {
             Use::Kiosk => self.open_kiosk(k),
             Use::Dealer => self.open_dealer(k),
             Use::Pits => self.open_pits(k),
+            Use::RaceClear => self.race_clear(k),
+            Use::RaceStart => self.race_start(k),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
@@ -739,6 +753,18 @@ impl Game {
         {
             self.see(s, sw.form(), Owner::Body(body), Use::Sun, pick);
         }
+        // (the race track's two switches, D-136)
+        for (sw, what) in [
+            (&self.race.clear, Use::RaceClear),
+            (&self.race.start, Use::RaceStart),
+        ] {
+            if let Some(sw) = sw
+                && let Some(body) = sw.body
+                && sw.at.distance(s.eye) <= USE_REACH + 2.0
+            {
+                self.see(s, sw.form(), Owner::Body(body), what, pick);
+            }
+        }
     }
 
     /// Seated: D-96's looking rules, the bus's door from its seat (D-111), a passenger's door.
@@ -746,6 +772,10 @@ impl Game {
         let p = &self.players[k];
         let look = p.input.look[0];
         match p.mode {
+            // (in the pole box's car looking right, at the race's start switch, D-136)
+            Mode::Drive { .. } | Mode::Beam { .. } if self.pole_seat_sees_start(k) => {
+                Some(Use::RaceStart)
+            }
             Mode::Drive { veh } => {
                 let v = &self.vehs[veh];
                 if v.file.kind == "bike" && v.built.lean(&self.world).0.abs() > FALLEN_LEAN {
@@ -860,6 +890,17 @@ impl Game {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
             }),
+            Use::RaceClear | Use::RaceStart => {
+                let sw = if u == Use::RaceClear {
+                    &self.race.clear
+                } else {
+                    &self.race.start
+                };
+                sw.as_ref().map_or(Value::Null, |sw| {
+                    let p = sw.pivot();
+                    json!({"k": "switch", "at": [p.x, p.y, p.z]})
+                })
+            }
             Use::Key | Use::StandBike => Value::Null,
             Use::Out => match self.players[k].mode {
                 Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {
@@ -1646,6 +1687,8 @@ mod tests {
             Use::Garage,
             Use::Lane(0),
             Use::Sun,
+            Use::RaceClear,
+            Use::RaceStart,
             Use::Out,
             Use::Leave,
         ] {
