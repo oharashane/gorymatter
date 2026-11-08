@@ -237,7 +237,7 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
     let mut c = city::generate(1987);
     let end = c.parts.len()
         - c.track_parts
-        - c.dealer_parts
+        - c.last_parts
         - c.raised_parts
         - c.alley_parts
         - c.range_parts
@@ -294,7 +294,7 @@ fn the_charging_posts_stand_clear_of_the_hospital() {
         let c = city::generate(seed);
         let end = c.parts.len()
             - c.track_parts
-            - c.dealer_parts
+            - c.last_parts
             - c.raised_parts
             - c.alley_parts
             - c.range_parts

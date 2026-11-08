@@ -15,10 +15,10 @@
 //!   door, the terminal by the door, a desk. A sign on a pylon on the corner and flags along the
 //!   two streets, both things a car knocks down (`things/pylon-sign.toml`,
 //!   `things/flag-pole.toml`, D-127). All of it paved, flush with the band's ground.
-//! - **Made last**: these parts are the town's last (`City::dealer_parts`, after the raised
+//! - **Made last**: these parts are the town's last (`City::last_parts`, after the raised
 //!   places), but for the pylon's and the flags', which stand among the town's things before the
 //!   places made last as the billboard's do (D-126); the game makes its solids, the pylon and the
-//!   flags at the first step after everything else (`Game::make_dealer`), so every body made
+//!   flags at the first step after everything else (`Game::make_last`), so every body made
 //!   before them is made as it was.
 //!
 //! Nothing here draws from the town's random numbers.
@@ -54,6 +54,8 @@ const DOOR_HIGH: f32 = 4.6;
 const SILL: f32 = 0.5;
 /// Its floor, drawn a little over the paving (`lot::PAVE`).
 const FLOOR: f32 = 0.05;
+/// The showroom's glass's colour slot: clear, which the page draws see-through (D-131).
+pub(super) const CLEAR_GLASS: &str = "clearglass";
 /// The pylon on the corner (its foot), and the flags: along the town's street (z) and along the
 /// street you start in (x), each its place along it and its flag's colour.
 const PYLON: [f32; 2] = [-55.0, 137.0];
@@ -73,32 +75,65 @@ impl Gen {
         let door = [zm - DOOR / 2.0, zm + DOOR / 2.0];
         // (the walls along z between the two along x, as the auto shop's: over the corners their
         // faces fought, D-94)
-        // its front, to the street you start in: glass either side of the door
+        // its front, to the street you start in: glass either side of the door; its south side,
+        // to the town: three panes. The glass is clear (D-131: its two cars seen from the street),
+        // a slot of its own the page draws see-through, set in the walls' openings as the town's
+        // dark glass is (`wall`'s, 6 cm in the middle of the wall)
+        let front = [
+            [sz0 + 1.2, door[0] - 1.0, SILL, DOOR_HIGH],
+            [door[1] + 1.0, sz1 - 1.2, SILL, DOOR_HIGH],
+        ];
+        let side = [
+            [sx0 + 1.5, sx0 + 8.5, SILL, DOOR_HIGH],
+            [sx0 + 9.5, sx1 - 8.5, SILL, DOOR_HIGH],
+            [sx1 - 7.5, sx1 - 1.2, SILL, DOOR_HIGH],
+        ];
         self.wall(
             false,
             [sz0 + WALL, sz1 - WALL],
             [sx1 - WALL, sx1],
             [0.0, HIGH],
             &[
-                ([sz0 + 1.2, door[0] - 1.0, SILL, DOOR_HIGH], true),
+                (front[0], false),
                 ([door[0], door[1], 0.0, DOOR_HIGH], false),
-                ([door[1] + 1.0, sz1 - 1.2, SILL, DOOR_HIGH], true),
+                (front[1], false),
             ],
             "shopwall",
         );
-        // its south side, to the town: three panes
         self.wall(
             true,
             [sx0, sx1],
             [sz0, sz0 + WALL],
             [0.0, HIGH],
-            &[
-                ([sx0 + 1.5, sx0 + 8.5, SILL, DOOR_HIGH], true),
-                ([sx0 + 9.5, sx1 - 8.5, SILL, DOOR_HIGH], true),
-                ([sx1 - 7.5, sx1 - 1.2, SILL, DOOR_HIGH], true),
-            ],
+            &side.map(|h| (h, false)),
             "shopwall",
         );
+        let mid_x = sx1 - WALL / 2.0;
+        for h in front {
+            self.bx(
+                mid_x - 0.03,
+                h[2],
+                h[0],
+                mid_x + 0.03,
+                h[3],
+                h[1],
+                CLEAR_GLASS,
+                3.0,
+            );
+        }
+        let mid_z = sz0 + WALL / 2.0;
+        for h in side {
+            self.bx(
+                h[0],
+                h[2],
+                mid_z - 0.03,
+                h[1],
+                h[3],
+                mid_z + 0.03,
+                CLEAR_GLASS,
+                3.0,
+            );
+        }
         // its north side, to the lot: a door for people
         self.wall(
             true,
@@ -300,7 +335,7 @@ impl Gen {
     /// The dealership's things (see the module's note): the pylon on the corner and the flags.
     /// Made among the town's things before the places made last (as the billboard is, D-126), so
     /// the parts counted from the end stay right when a test takes a place's out; lifted out
-    /// with the other things and made at the first step (`Game::make_dealer`).
+    /// with the other things and made at the first step (`Game::make_last`).
     pub(super) fn dealer_things(&mut self) {
         // the pylon on the corner, its words on both faces of its box, to the town's street and
         // to the lot

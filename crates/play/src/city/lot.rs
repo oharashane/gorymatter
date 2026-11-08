@@ -49,19 +49,24 @@ pub struct CarLot {
     pub poles: Vec<[f32; 3]>,
 }
 
-/// Each bay: the model and the hint's name.
-const BAYS: [(&str, &str); 9] = [
-    ("jeep", "jeep v1"),
-    ("jeep2", "jeep v2"),
-    ("jeep3", "jeep v3"),
-    ("jeep4", "jeep v4"),
-    ("sedan", "sedan"),
-    ("police", "police car"),
-    ("motorbike", "motorbike"),
-    // (D-52: the north row's fourth, beside the motorbike)
-    ("cyber", "cyber truck"),
-    // (D-110: the north row's fifth, beside the cyber truck)
-    ("muscle", "muscle car"),
+/// Each bay: the model, the hint's name, and how far the car's box's middle stands from its
+/// frame's (to its left, ahead) so it stands in the middle of its bay: the cargo van's side step
+/// and sliding door's rail on its right, the pickup's bull bar ahead (D-118). The jeeps along the
+/// south row, the rest along the north row (D-131: only cars a dealership would have; the police
+/// car, the dually, the bus, the muscle car and the sports saloon left the lot for the town and the
+/// showroom, `homes.rs`, and the north row closed up, every bay 6 m across).
+const BAYS: [(&str, &str, f32, f32); 9] = [
+    ("jeep", "jeep v1", 0.0, 0.0),
+    ("jeep2", "jeep v2", 0.0, 0.0),
+    ("jeep3", "jeep v3", 0.0, 0.0),
+    ("jeep4", "jeep v4", 0.0, 0.0),
+    ("sedan", "sedan", 0.0, 0.0),
+    ("motorbike", "motorbike", 0.0, 0.0),
+    // (D-52)
+    ("cyber", "cyber truck", 0.0, 0.0),
+    // (D-118)
+    ("van", "cargo van", -0.105, -0.025),
+    ("pickup", "pickup", 0.0, 0.065),
 ];
 
 /// How far apart the bays are, how deep, and how far in from the street the first begins.
@@ -80,30 +85,6 @@ pub(super) const BASE: f32 = 0.0;
 pub(super) const PAVE: f32 = 0.03;
 /// The paving of the ground the lot stood on in the middle of town (D-41's addition).
 const TOWN_PAVE: f32 = 0.171;
-
-/// The north row past the muscle car's bay (D-41's addition; the owner, 2026-11-06: "some of the
-/// cars in the lot are bunched up and not in their lines/spots"), west to east: the cargo van's
-/// bay, the truck bay, the pickup's and the sports saloon's, each by its lines' distances from the
-/// lot's east edge (west, east). The van and the pickup had stood in the 3.5 m and 3 m gaps either
-/// side of the truck bay between lines that were not theirs; now each bay is 5 m across, the truck
-/// bay 7 m (D-53), so every car has lines of its own with 1.3 m or more beside it, and the
-/// saloon's east line stands a metre short of the crash yard's poles.
-const EAST_ROW: [(&str, f32, f32); 4] = [
-    ("van", 27.0, 22.0),
-    ("dually", 22.0, 15.0),
-    ("pickup", 15.0, 10.0),
-    ("saloon", 10.0, 5.0),
-];
-
-/// Bay `model`'s lines in the north row past the muscle car (`EAST_ROW`), as x (west, east), in
-/// a lot whose east edge is `x1`.
-pub(super) fn east_row(model: &str, x1: f32) -> (f32, f32) {
-    let (_, w, e) = EAST_ROW
-        .iter()
-        .find(|r| r.0 == model)
-        .expect("a bay past the muscle car");
-    (x1 - w, x1 - e)
-}
 
 /// How far in from each side (x0, z0, x1, z1) paving `r` stops: half a metre, as on any of the
 /// town's lots, but none on a side the lot's other ground meets along its whole length. The
@@ -144,17 +125,17 @@ impl Gen {
     /// block), each paved as it was, and nothing more on them.
     pub(super) fn car_lot(&mut self, lot: [f32; 4], ground: Vec<[f32; 4]>) {
         let [x0, z0, x1, z1] = lot;
+        // (but under the corner building that stands on it since D-131, whose floors are its own)
         for r in &ground {
             let i = insets(*r, &ground);
-            self.flat(
-                r[0] + i[0],
-                r[1] + i[1],
-                r[2] - i[2],
-                r[3] - i[3],
-                TOWN_PAVE,
-                "lot",
-                3.0,
-            );
+            let paved = [r[0] + i[0], r[1] + i[1], r[2] - i[2], r[3] - i[3]];
+            if self.insides {
+                self.flat_but(paved, &[corner::CORNER], TOWN_PAVE, "lot");
+            } else {
+                self.flat(
+                    paved[0], paved[1], paved[2], paved[3], TOWN_PAVE, "lot", 3.0,
+                );
+            }
         }
         // (the bays' lines and squares over the dealership's paving, `PAVE`; what stands in them
         // on the band's ground, `BASE`)
@@ -164,7 +145,7 @@ impl Gen {
         let south = (z0 + 0.5, 0.0f32);
         let north = (z1 - 0.5, 180.0f32);
         let mut bays = Vec::new();
-        for (k, (model, name)) in BAYS.iter().enumerate() {
+        for (k, &(model, name, left, ahead)) in BAYS.iter().enumerate() {
             let (row, i) = if k < 4 { (south, k) } else { (north, k - 4) };
             let (back, heading) = row;
             let into = if heading == 0.0 { 1.0 } else { -1.0 };
@@ -186,8 +167,9 @@ impl Gen {
                     9.0,
                 );
             }
-            // a stop for its wheels at the back (not the muscle car's, D-110: a solid made in the
-            // middle of the town moves every body made after it along)
+            // a stop for its wheels at the back, the first eight bays' (a solid more or fewer here
+            // moves every body made after it along: eight, as before D-131, the police car's going
+            // to the van)
             let stop = back + into * 0.9;
             if k < 8 {
                 self.bx(
@@ -213,25 +195,19 @@ impl Gen {
                 "hazard",
                 9.0,
             );
+            // (its box's middle on the bay's: `left` to its left and `ahead` along its heading;
+            // facing south, as the north row does, its left is -x and its front -z, D-118)
             bays.push(Bay {
                 model,
                 name,
-                at: [cx, BASE, cz],
+                at: [cx + left, BASE, cz + ahead],
                 heading,
                 spot: [px, BASE, pz],
                 lines: Some([sides[0], back.min(front), sides[1], back.max(front)]),
             });
         }
-        // (and the dually's, D-53, a bay of its own past the others)
-        bays.push(self.truck_bay(lot, y));
         // (and the small cars', D-109, along the south row past the jeeps)
         bays.extend(self.small_bays(lot, y));
-        // (and the school bus's, D-111, beside the lot at the dealership, D-128)
-        bays.push(self.bus_bay(lot, y));
-        // (and the sports saloon's, D-117, in the north row past the truck bay)
-        bays.push(self.saloon_bay(lot, y));
-        // (and the work trucks', D-118, in the north row's gaps either side of the truck bay)
-        bays.extend(self.work_bays(lot, y));
         // the cyber truck's charging post (D-74): at the back of its bay, on the side away
         // from its painted spot, facing the aisle
         if let Some(b) = bays.iter().find(|b| b.model == "cyber") {
@@ -242,15 +218,16 @@ impl Gen {
         }
         // the lights: tall poles along both edges, between the bays and over the yard; posts a
         // car knocks down, as the town's (D-29; the owner, 2026-11-03: "some of the lamps by
-        // the car lot weren't breakable either"). The north row's two past the muscle car stand
-        // on its lines (`EAST_ROW`): the muscle car's east line and the truck bay's east line.
+        // the car lot weren't breakable either"). The north row's three stand on its lines: the
+        // sedan's east line, the cyber truck's and the pickup's (six posts, made in their turn
+        // as before D-131).
         for (lx, lz, dz) in [
             (x0 + FRONT + PITCH * 2.0, z0 + 0.4, 1.0f32),
             (x0 + FRONT + PITCH * 4.5, z0 + 0.4, 1.0),
             (x1 - 12.0, z0 + 0.4, 1.0),
             (x0 + FRONT + PITCH, z1 - 0.9, -1.0),
-            (east_row("van", x1).0, z1 - 0.9, -1.0),
-            (east_row("dually", x1).1, z1 - 0.9, -1.0),
+            (x0 + FRONT + PITCH * 3.0, z1 - 0.9, -1.0),
+            (x0 + FRONT + PITCH * 5.0, z1 - 0.9, -1.0),
         ] {
             let start = self.mark();
             let hz = lz + dz * 1.2;

@@ -19,7 +19,6 @@
 //!   back corner where E brought one, D-110, is gone: the owner, "not the track car").
 
 use super::*;
-use crate::lot::LotCar;
 use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
 
 /// The car lot's models whose cars are made at the first step (see the module's note).
@@ -186,13 +185,9 @@ impl Game {
     /// At the first step, after the alleys' walls: the car lot's late bays' cars, and the garage
     /// with the track car in it.
     pub(crate) fn make_fastcars(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        if let Some(lot) = self.city.lot.clone() {
-            for (i, b) in lot.bays.iter().enumerate() {
-                if LATE.contains(&b.model) && self.lot.get(i).is_some_and(|c| c.is_none()) {
-                    let slot = self.lot_vehicle(b, self.vehs.len())?;
-                    self.lot[i] = Some(LotCar::Veh(slot));
-                }
-            }
+        // (the muscle car's, a bay's until D-131, the showroom's now: made in its turn)
+        for model in LATE {
+            self.make_in_turn(model)?;
         }
         if self.garage.is_none() {
             if let Some((door_at, out)) = self.garage_spot() {

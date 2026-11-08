@@ -842,7 +842,7 @@ impl Game {
         // (the raised places come after them, D-116)
         let len = self.city.parts.len()
             - self.city.track_parts
-            - self.city.dealer_parts
+            - self.city.last_parts
             - self.city.raised_parts;
         for p in &self.city.parts[len - n..len] {
             if let city::Part::Box { b, .. } = p {

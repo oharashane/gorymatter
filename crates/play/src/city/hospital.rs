@@ -702,6 +702,7 @@ mod tests {
             tvs: 0,
             park: None,
             insides: true,
+            last: false,
         };
         g.hospital(Vec::new());
         let c = &g.c;

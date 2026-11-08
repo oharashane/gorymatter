@@ -7,22 +7,30 @@
 use super::*;
 
 impl Game {
-    /// The dealership's solid parts (`city::City::dealer_parts`, the town's last), static, and
-    /// its pylon and flags, held where they stand: made at the first step after everything else,
-    /// the sun switch's post included, so every body made before them is made as it was (the
-    /// rule of D-66, D-100 and D-116).
-    pub(crate) fn make_dealer(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        // (`PLAY_NO_DEALER=1` leaves its bodies out, for comparing a scene whose dice they turn,
-        // as `PLAY_NO_SUN` does the sun switch's, D-125: the e-bike rider's zombie, D-128)
+    /// The places made last of all (`city::City::last_parts`, the town's last: the dealership's,
+    /// D-128, and the corner building's, D-131), static, and their things (the dealership's pylon
+    /// and flags, held where they stand; the corner building's furniture, free where it stands):
+    /// made at the first step after everything else, the sun switch's post included, so every
+    /// body made before them is made as it was (the rule of D-66, D-100 and D-116).
+    pub(crate) fn make_last(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        // (`PLAY_NO_DEALER=1` leaves all their bodies out, for comparing a scene whose dice they
+        // turn, as `PLAY_NO_SUN` does the sun switch's, D-125: the e-bike rider's zombie, D-128;
+        // `PLAY_NO_CORNER=1` the corner building's alone and the police made late, D-131)
         if std::env::var_os("PLAY_NO_DEALER").is_some() {
-            self.dealer_things.clear();
+            self.last_things.clear();
             return Ok(());
         }
-        let n = self.city.dealer_parts;
+        let no_corner = std::env::var_os("PLAY_NO_CORNER").is_some();
+        let n = self.city.last_parts;
         // (the race track's come after them, D-129)
         let len = self.city.parts.len() - self.city.track_parts;
+        let end = if no_corner {
+            len - self.city.corner_parts
+        } else {
+            len
+        };
         let mut solids = 0;
-        for p in &self.city.parts[len - n..len] {
+        for p in &self.city.parts[len - n..end] {
             if let Some((shape, c, q)) = breakables::static_shape(p)? {
                 self.world.create_body(
                     &shape,
@@ -34,17 +42,15 @@ impl Game {
                 solids += 1;
             }
         }
-        let things = std::mem::take(&mut self.dealer_things);
+        let mut things = std::mem::take(&mut self.last_things);
+        if no_corner {
+            things.retain(|t| matches!(t.kind, city::Thing::Flag | city::Thing::Pylon));
+        }
         let held = things.len();
         for t in things {
             self.build_thing(&t, None)?;
         }
-        if let Some(d) = &self.city.dealer {
-            println!(
-                "play: the dealership at ({:.1}, {:.1}) to ({:.1}, {:.1}): {solids} solid parts, {held} things",
-                d.ground[0], d.ground[1], d.ground[2], d.ground[3]
-            );
-        }
+        println!("play: the places made last: {solids} solid parts, {held} things");
         Ok(())
     }
 }

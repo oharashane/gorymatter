@@ -5,7 +5,9 @@
 //! 18wheeler and track car").
 //!
 //! Each has a home: the track car's the floor of its lock-up garage (D-110), the rig's its place
-//! in the freight yard (D-112), the bus's its bay in the car lot (D-111). The one at home driven
+//! in the freight yard (D-112), the bus's its bay in the car lot (D-111) and its bus stop since
+//! D-131; and since D-131 the plow's in the freight yard and the showroom's two cars' on its floor
+//! (`Kind::Car`, a home each). The one at home driven
 //! or pushed more than `AWAY` m from it (along the ground), or wrecked, for `AFTER` s, a fresh one
 //! is made there, parked: off, in first, its hand brake on, the rig's trailer hitched, the bus's
 //! doors shut. Not into anything: while anything that moves (a car, a zombie, a crate, a player)
@@ -45,8 +47,11 @@ pub(crate) enum Kind {
     Track,
     /// The 18-wheeler: the tractor and its trailer.
     Rig,
-    /// The school bus (one vehicle, its home a bay of the car lot).
+    /// The school bus (one vehicle, its home a bus stop's kerb since D-131).
     Bus,
+    /// A single car with a home of its own (D-131: the plow in the freight yard, the showroom's
+    /// two), a home each.
+    Car,
     /// An e-bike, its home a rack (D-119): `ebike::RACK_AFTER` s, `ebike::RACK_MOST` of a rack's.
     Ebike,
 }
@@ -86,7 +91,8 @@ pub(crate) struct Comeback {
     pub(crate) waited: u64,
     /// Half its footprint across and along (m), as made: what must be clear.
     foot: Vec<(Vec3, Vec3)>,
-    /// What a single one is made from (the track car's and the bus's: model, place, heading).
+    /// What a single one is made from (the track car's, the bus's and a car's: model, place,
+    /// heading).
     bay: Option<city::Bay>,
 }
 
@@ -130,9 +136,11 @@ impl Game {
             }
             self.homes[s] = Some((at, heading));
         }
-        // (one home of a kind, but the e-bikes' racks, each its own, D-119)
+        // (one home of a kind, but the e-bikes' racks and the single cars', each its own, D-119,
+        // D-131)
+        let each = matches!(kind, Kind::Ebike | Kind::Car);
         self.comebacks
-            .retain(|c| c.kind != kind || (kind == Kind::Ebike && c.at.distance(at) > 0.01));
+            .retain(|c| c.kind != kind || (each && c.at.distance(at) > 0.01));
         self.comebacks.push(Comeback {
             kind,
             at,
@@ -359,7 +367,7 @@ impl Game {
         let heading = self.comebacks[i].heading;
         let floor = self.floor_at(at.x, at.z, at.y + 2.0);
         let made = match kind {
-            Kind::Track | Kind::Bus => {
+            Kind::Track | Kind::Bus | Kind::Car => {
                 let bay = self.comebacks[i].bay.clone().expect("a single one's bay");
                 let slot = reuse.map_or(self.vehs.len(), |g| g[0]);
                 match self.lot_vehicle(&bay, slot) {
@@ -369,13 +377,17 @@ impl Game {
                                 g.car = Some(s);
                             }
                         } else {
-                            // (its doors shut; and its bay's spot, E there, D-41, takes it as the
-                            // bay's)
-                            self.bus_doors(s, false);
-                            let bays = self.city.lot.as_ref().map(|l| l.bays.clone());
-                            for (k, b) in bays.unwrap_or_default().iter().enumerate() {
-                                if b.model == "bus" && k < self.lot.len() {
-                                    self.lot[k] = Some(crate::lot::LotCar::Veh(s));
+                            if kind == Kind::Bus {
+                                // (its doors shut)
+                                self.bus_doors(s, false);
+                            }
+                            // (its home's, D-131)
+                            let homes = self.city.homes.clone();
+                            for (k, h) in homes.iter().enumerate() {
+                                if k < self.home_cars.len()
+                                    && Vec3::from(h.at).with_y(0.0).distance(at.with_y(0.0)) < 0.01
+                                {
+                                    self.home_cars[k] = Some(s);
                                 }
                             }
                         }
@@ -429,6 +441,7 @@ impl Game {
             Kind::Track => "trackcar",
             Kind::Rig => "semi",
             Kind::Bus => "bus",
+            Kind::Car => self.vehs[slots[0]].model,
             Kind::Ebike => "ebike",
         };
         println!(

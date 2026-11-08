@@ -27,7 +27,7 @@ impl Game {
         // D-100)
         let end = self.city.parts.len()
             - self.city.track_parts
-            - self.city.dealer_parts
+            - self.city.last_parts
             - self.city.raised_parts
             - self.city.alley_parts
             - self.city.range_parts

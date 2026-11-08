@@ -1,7 +1,7 @@
 title: The world
 nav: World
 order: 10
-summary: The town at permanent night, the highway round it, the race track round that, the shops, the hospital, the car dealership, the freight yard, the rough ground and the range.
+summary: The town at permanent night, the highway round it, the race track round that, the shops, the corner building, the hospital, the car dealership, the freight yard, the rough ground and the range.
 
 ## The setting
 
@@ -66,9 +66,20 @@ The owner: "let's move the car lot selection to a car dealership on outskirts, a
 
 - **The showroom.** "a showroom 24 m square" [D-128], with "glass on its front (east, to the street you start in) and on its south side" [D-128] and "a band over the front with AUTO SALES in red neon on it" [D-128]. Inside are the pad and the terminal that builds a car: "The terminal that builds a car is the dealership's now, in its showroom by the door, with its own pad facing out of the door onto the street you start in" [D-128], with "the same list (SHOP_MODELS), the same exclusions (D-113: not the track car, the 18-wheeler or its trailer, nor the bus)" [D-128]; once the owner had asked of the shop "the garage needs to be able to create the tuktuk, challenger, honda, station wagon" [D-113] and "garage should build the mini, but not the bus" [D-113].
 - **The sign and the flags.** "On the corner of the two streets a sign on a pylon, AUTO SALES on both faces of its box; nine flags on poles along the two streets, red, yellow and blue." [D-128] Both are things a car knocks down ([[things]]).
-- **The car lot.** The owner, first: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]. One of each vehicle stands in a bay, with "a square painted at each bay's front corner, where E brings a fresh one" [D-93]. Its signs are gone; the owner: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93]. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The bus waits "beside it" [D-128], "in front of the lot's south row" [D-128]. The cars themselves are on [[vehicles]].
+- **The showroom's two.** The owner: "yeah let's put the beamer and the challenger in the show room for now" [D-131]: the sports saloon and the muscle car stand "on the showroom's floor behind its front's two windows" [D-131], "each pointed at the door's middle so it drives straight out" [D-131]. "The showroom's glass is clear" [D-131], so they are seen from the street.
+- **The car lot.** The owner, first: "let's have a jeep car lot that has all of the models clearly marked for inspecting and trying" [D-41]; then "only cars that you might find at a dealership" [D-131], so "The lot keeps a dealer's cars" [D-131]. One of each vehicle stands in a bay, with "a square painted at each bay's front corner, where E brings a fresh one" [D-93]. Its signs are gone; the owner: "we need to remove the signs in the car lot, they arent destructible and get in the way" [D-93]. East of the bays is the crash yard: "a concrete wall 12 m across and 1.6 m high" [D-41] and "four poles, 10, 20, 30 and 50 cm across" [D-41]. The cars themselves are on [[vehicles]].
 - **Getting there.** "Straight up the street you start in: the two jeeps and two motorbikes parked at its kerb beside you are the way there, and any of the town's abandoned cars" [D-128]. "On foot it is a run of under 200 m." [D-128]
-- **Where it stood.** It stood on the middle block until then; "The middle block's lots the lot stood on are still thrown away and paved" [D-128], "open paving, the hospital at its north-east as before, nothing of the town made again there" [D-128]. "What goes there is the owner's to say." [D-128]
+- **Where it stood.** It stood on the middle block until then; "The middle block's lots the lot stood on are still thrown away and paved" [D-128], and the owner said what goes there: "in the place of the old lot should be a new bldg" [D-131], the corner building below.
+
+## The corner building
+
+The owner: "corner store and restaurant on first floor, small apts upstairs, walk out roof on top" [D-131]. It stands "on the middle block's south half, where the car lot stood until D-128" [D-131], on the corner of the street you start in and the cross street behind you; the block's north half "stays open paving" [D-131], the hospital at its north-east.
+
+- **The store and the restaurant.** "the corner store on the corner, its door on the street you start in (10.1 m from where you start) between its windows" [D-131], shelves of goods, a till and the fridges' lit fronts; "the restaurant beside it on the cross street" [D-131], "a counter across its back under a lit menu, four tables with a chair either side of each" [D-131]. Behind them "the back rooms, shut, as D-37's shops have them" [D-131].
+- **The stair.** "its own door on the building's east side to the open paving" [D-131], and "two flights a storey of 0.18 m risers on 0.28 m treads" [D-131] up to the roof.
+- **The flats.** "two floors of four off a corridor from the stair's landing" [D-131], each with "a bedroom behind a partition with its own doorway" [D-131], a bed, a table and chairs and a sofa ([[things]]).
+- **The roof.** "walked out onto from the stair's head through its door, a parapet 1.1 m high round it" [D-131], with benches on it.
+- **What it is not yet.** Its "windows are the town's dark glass, static as every building's window is" [D-131], and "its doors are open doorways" [D-131].
 
 Playing, the owner found "some of the cars in the lot are bunched up and not in their lines/spots" [D-41]. They had crept: "a parked car held nothing across and crept sideways a few millimetres a second with nothing touching it" [D-41], until they stood against each other. Now "The lot's cars sleep in Jolt while they stand parked" [D-41], the bays at the end of the north row were laid out again so the van, the dually, the pickup and the saloon each stand between "lines of its own" [D-41], the bus's lines were drawn round it, and "The block's lots under the lot are paved as one" [D-41].
 
@@ -78,7 +89,7 @@ The owner wanted the track car "hiding in a garage somewhere in town" [D-110]. A
 
 ## The e-bike racks
 
-The owner: "we don't need so many bikes, maybe two racks, one bike each, but they respawn when taken" [D-119]. "Two racks, one bike in each" [D-119], on the sidewalks: one across the cross street from where the car lot's back was, one across the main street east of the middle block. Each is "a post beside the bike's front wheel, its arm locking the bike's head tube" [D-119], and a car through it tears the bike out. A rack stands where "its bike and post meet nothing on the sidewalk and no part of the town" [D-119], clear of the raised places. Taken away, "a fresh one is locked in it" [D-119] after half a minute, and "The one taken stays where it is left" [D-119]. The bike in its rack sleeps in Jolt, so it costs next to nothing ([[vehicles]]).
+The owner: "we don't need so many bikes, maybe two racks, one bike each, but they respawn when taken" [D-119]. "Two racks, one bike in each" [D-119], on the sidewalks: one across the cross street from the corner building, one across the main street east of the middle block. Each is "a post beside the bike's front wheel, its arm locking the bike's head tube" [D-119], and a car through it tears the bike out. A rack stands where "its bike and post meet nothing on the sidewalk and no part of the town" [D-119], clear of the raised places. Taken away, "a fresh one is locked in it" [D-119] after half a minute, and "The one taken stays where it is left" [D-119]. The bike in its rack sleeps in Jolt, so it costs next to nothing ([[vehicles]]).
 
 ## The billboard
 
@@ -97,4 +108,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131}}

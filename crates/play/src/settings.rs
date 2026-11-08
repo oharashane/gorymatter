@@ -317,7 +317,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::GibSpeed, "gib_speed", "Vehicles", "a car gibs a zombie from", "km/h", Num, (GIB_SPEED * 3.6, 10.0, 120.0, 5.0),
         "A vehicle part meeting a zombie this fast takes it apart.", "D-21", Now),
     row(K::CopAgain, "cop_again", "Vehicles", "a wrecked police car is replaced after", "s", Num, (COP_AGAIN as f32 / 60.0, 5.0, 300.0, 5.0),
-        "Left wrecked and empty this long, a new one stands in the middle of town.", "D-31", Now),
+        "Left wrecked and empty this long, a new one stands where it stood.", "D-31", Now),
     row(K::BlastScale, "blast_scale", "Rules", "blasts reach", "×", Num, (1.0, 0.25, 2.0, 0.05),
         "A multiple of every blast's reach: a barrel's, a car's.", "D-30", Now),
     row(K::GunAgain, "gun_again", "Rules", "a pistol lies on the circle again after", "s", Num, (GUN_AGAIN, 2.0, 300.0, 1.0),

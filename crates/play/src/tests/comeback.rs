@@ -45,7 +45,7 @@ fn take_away(g: &mut Game, kind: Kind, n: usize) {
         g.despawn_vehicle(s);
     }
     match kind {
-        Kind::Track | Kind::Bus | Kind::Ebike => {
+        Kind::Track | Kind::Bus | Kind::Car | Kind::Ebike => {
             let model = g.vehs[home[0]].model;
             let bay = city::Bay {
                 model,
@@ -363,9 +363,10 @@ fn the_bus_comes_home_a_minute_after() {
         .length();
     let v = &g.vehs[fresh];
     let parked = v.ign.run == ignition::Run::Off && v.gear == 1;
-    let bay_s = g.lot_slots().contains(&fresh);
+    // (its home's car: the bay's until D-131, the bus stop's since)
+    let bay_s = g.home_cars.contains(&Some(fresh));
     println!(
-        "COMEBACK bus: taken, a fresh one {t:.2} s later, {off:.2} m from its bay at ({:.1}, {:.1}), parked {parked}, doors shut {}, the bay's {bay_s}; {} standing",
+        "COMEBACK bus: taken, a fresh one {t:.2} s later, {off:.2} m from its place at ({:.1}, {:.1}), parked {parked}, doors shut {}, its home's {bay_s}; {} standing",
         home.x,
         home.z,
         !v.doors_open,
