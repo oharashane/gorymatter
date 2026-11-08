@@ -1030,13 +1030,13 @@ mod tests {
             g.step();
         }
         let dead = |g: &Game, k: usize| matches!(g.players[k].mode, Mode::Dead { .. });
-        // the bite
+        // the bite (it turns them in the world's `turn_secs`, 20 s, D-139)
         let mut t = 0;
-        while !dead(&g, 2) && t < 900 {
+        while !dead(&g, 2) && t < 1800 {
             g.step();
             t += 1;
         }
-        assert!(dead(&g, 2), "Cy was not bitten in 15 s");
+        assert!(dead(&g, 2), "Cy was not bitten and turned in 30 s");
         // the car, with Bo at its wheel
         let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("one");
         g.enter_running(1, slot).expect("in the sedan");
