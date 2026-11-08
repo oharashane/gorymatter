@@ -103,6 +103,7 @@ impl Switch {
             state: "board".into(),
             ch: city::STEADY,
             sub: "E · ON / OFF".into(),
+            screen: None,
         }
     }
 
@@ -191,22 +192,46 @@ impl Game {
             return false;
         }
         let (lo, hi) = (centre - half, centre + half);
-        !self.city.parts.iter().any(|p| match p {
+        let meets = |a: Vec3, b: Vec3| {
+            a.x < hi.x && b.x > lo.x && a.y < hi.y && b.y > lo.y && a.z < hi.z && b.z > lo.z
+        };
+        if self.city.parts.iter().any(|p| match p {
             city::Part::Box { b, .. } => {
-                b[0] < hi.x
-                    && b[3] > lo.x
-                    && b[1] < hi.y
-                    && b[4] > lo.y
-                    && b[2] < hi.z
-                    && b[5] > lo.z
+                meets(Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]))
             }
             _ => false,
+        }) {
+            return false;
+        }
+        // (and the billboard, D-126, whose body is made at the first step after this is chosen:
+        // each of its shapes by the box round it)
+        !self.billboard.iter().any(|t| {
+            t.shapes.iter().any(|sh| {
+                let m = glam::Mat3::from_quat(sh.rot);
+                let reach = Vec3::new(
+                    m.x_axis.x.abs() * sh.half.x
+                        + m.y_axis.x.abs() * sh.half.y
+                        + m.z_axis.x.abs() * sh.half.z,
+                    m.x_axis.y.abs() * sh.half.x
+                        + m.y_axis.y.abs() * sh.half.y
+                        + m.z_axis.y.abs() * sh.half.z,
+                    m.x_axis.z.abs() * sh.half.x
+                        + m.y_axis.z.abs() * sh.half.y
+                        + m.z_axis.z.abs() * sh.half.z,
+                );
+                meets(sh.centre - reach, sh.centre + reach)
+            })
         })
     }
 
     /// The switch's solid and its drawn parts, made at the first step after everything else
     /// (every body made before it is made as it was), and its lever, down.
     pub(crate) fn make_sun_switch(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        // (`PLAY_NO_SUN=1` leaves the switch's solid out, for comparing a scene whose dice it turns:
+        // the refuge's lobby zombie, D-125)
+        if std::env::var_os("PLAY_NO_SUN").is_some() {
+            return Ok(());
+        }
         let Some(sw) = self.sun.as_ref() else {
             return Ok(());
         };

@@ -741,6 +741,7 @@ impl Gen {
             state: "board".into(),
             ch: STEADY,
             sub: "indoor 5 to 25 m · outdoor 10 to 100 m".into(),
+            screen: None,
         });
     }
 

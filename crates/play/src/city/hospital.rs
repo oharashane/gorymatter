@@ -402,6 +402,7 @@ impl Gen {
             state: "buzz".into(),
             ch: BUZZ,
             sub: String::new(),
+            screen: None,
         });
         self.light(
             fx - 1.2,

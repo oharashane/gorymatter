@@ -188,6 +188,30 @@ fn the_switch_stands_on_the_sidewalk_signed() {
             .body(body)
             .is_ok_and(|b| b.motion_type() == oxijolt::MotionType::Static)
     );
+    // it has its room to itself: its whole box meets nothing in the world but its own body and
+    // the ground (the billboard's, D-126, and every other body made before it included)
+    let half = Vec3::new(0.5, 1.05, 0.5);
+    let shape = Shape::new_box(half.into()).unwrap();
+    let probe = oxijolt::CollideShape::new(
+        &shape,
+        v3(at + Vec3::Y * (half.y + 0.1)),
+        Quat::IDENTITY.into(),
+    );
+    let others: Vec<BodyId> = g
+        .world
+        .collide_shape(&probe, &QueryFilter::new())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|h| h.body)
+        .filter(|&b| b != body && b != g.ground)
+        .collect();
+    assert!(others.is_empty(), "the switch's room is taken: {others:?}");
+    if let Some(bb) = g.screens.first() {
+        println!(
+            "SUN the billboard's screen at ({:.1}, {:.1})",
+            bb.at.x, bb.at.z
+        );
+    }
     let sign = g
         .city
         .signs
