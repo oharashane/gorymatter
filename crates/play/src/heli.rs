@@ -124,7 +124,8 @@ impl Game {
     /// The helipad helicopter `slot` stands on, if it is down on one: on its skids (their
     /// clearance under `LANDED`, as the assist judges it on the ground), still (under
     /// `LANDED_SPEED`), its middle over the pad's square and on its floor's level, not under a roof
-    /// pad in the street (D-138: "it should heal people who land").
+    /// pad in the street (D-138: "it should heal people who land"; only the hospital's heals,
+    /// `city::Helipad::heals`).
     pub(crate) fn landed_on(&self, slot: usize) -> Option<usize> {
         let v = self.vehs.get(slot)?;
         if v.model != MODEL {

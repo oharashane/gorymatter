@@ -430,5 +430,6 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
   and halos) are made after everything, the race track too, on the ends of the town's lists, and are
   in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
-  body. A landing on one heals who is aboard (`heli::landed_on`, in `wounds.rs`'s heal).
+  body. A landing on the hospital's (`Helipad::heals`, the owner's rule) heals who is aboard (`heli::landed_on`,
+  in `wounds.rs`'s heal); the other two heal nobody.
 - `cargo fmt` before committing.
