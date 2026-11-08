@@ -185,6 +185,7 @@ impl Game {
         let mut solids = Vec::new();
         // (its parts lie before the alleys' walls, the town's last, D-100)
         let end = self.city.parts.len()
+            - self.city.track_parts
             - self.city.last_parts
             - self.city.raised_parts
             - self.city.alley_parts;

@@ -24,6 +24,7 @@ mod range;
 mod smallcars;
 mod sportbays;
 mod surfaces;
+mod track;
 pub use alleys::AlleyMark;
 pub use billboard::BillboardMark;
 pub use charger::Charger;
@@ -46,6 +47,11 @@ pub use raised::{RaisedKind, RaisedMark};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use range::{
     Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
+};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use track::{
+    EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
+    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -175,13 +181,21 @@ pub fn out_of(p: Vec3, h0: f32) -> f32 {
 /// at a steady pitch and stop rising at the corner, a crest that jolted a car 42 m/s² at
 /// 100 km/h; 40 m on the straight alone, 12.9 m/s² at 120 km/h as a snapshot sees it).
 pub fn bank_at(p: Vec3, bank: f32) -> f32 {
+    bank_round(p, bank, HW_RADIUS)
+}
+
+/// The slant at `p` of a ring about the highway's corners whose inner edge goes round them at
+/// `radius` m (the highway's `HW_RADIUS`, the race track's `track::TRACK_RADIUS`, D-129), eased
+/// in as `bank_at` says: over the last `HW_EASE` m of each straight and the first `HW_EASE_IN` m
+/// round its own inner edge.
+pub fn bank_round(p: Vec3, bank: f32, radius: f32) -> f32 {
     use std::f32::consts::FRAC_PI_2;
     let c = HW_CORNER;
     let (x, z) = (p.x.abs(), p.z.abs());
     // how far round the corner from its nearer end (negative: short of it, on a straight)
     let past = if x > c && z > c {
         let b = (z - c).atan2(x - c);
-        b.min(FRAC_PI_2 - b) * HW_RADIUS
+        b.min(FRAC_PI_2 - b) * radius
     } else {
         x.min(z) - c
     };
@@ -429,10 +443,20 @@ pub struct City {
     pub town_parts: usize,
     #[serde(skip)]
     pub town_lights: usize,
-    /// Boxes that only collide, never drawn: the fence above the sound wall (centre, half
-    /// sizes, rotation).
+    /// Boxes that only collide, never drawn: the fence above the closing wall beyond the race
+    /// track (centre, half sizes, rotation), made at the first step with the track (D-129).
     #[serde(skip)]
     pub fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// The fence as it stood above the highway's sound wall until the race track moved the
+    /// world's edge out (D-129): the game makes it where it always made the fence, so every body
+    /// made after it is made as it was, and takes it away at the first step.
+    #[serde(skip)]
+    pub old_fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// Where the race track's gates cut the highway's barrier, its sound wall and its posts
+    /// (D-129): the parts as they stood (`Uncut::was`) are made in their place, so every body
+    /// keeps its number, and the cut ones replace them at the first step.
+    #[serde(skip)]
+    pub uncut: Vec<Uncut>,
     /// Solids that collide as drawn elsewhere (by `Surface`s): convex hulls of points in the
     /// world, the banked road and its shelf filled down to below the ground, and the ramps.
     #[serde(skip)]
@@ -514,9 +538,28 @@ pub struct City {
     /// first step after everything else (`Game::make_last`).
     #[serde(skip)]
     pub last_parts: usize,
-    /// How many of those are the corner building's, the very last (D-131).
+    /// How many of those are the corner building's, the last of them (D-131).
     #[serde(skip)]
     pub corner_parts: usize,
+    /// The race track round the outside of the highway (D-129): its gates, its start line and
+    /// its grid; how many of `parts` are its (the very last, after the dealership's) and the
+    /// hulls its banked corners collide as. The game makes them at the first step after the
+    /// dealership's (`Game::make_track`).
+    #[serde(skip)]
+    pub track: Option<Track>,
+    #[serde(skip)]
+    pub track_parts: usize,
+    #[serde(skip)]
+    pub track_solids: Vec<Vec<[f32; 3]>>,
+}
+
+/// Parts of the highway as they stood before the race track's gates were cut through them
+/// (D-129): `was` stood where `parts[at..at + now]` stand now.
+#[derive(Clone)]
+pub struct Uncut {
+    pub at: usize,
+    pub was: Vec<Part>,
+    pub now: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -903,7 +946,10 @@ pub fn take_props(c: &mut City) -> Props {
     // order)
     let n = c.parts.len();
     let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
-    // (and the dealership's after them all, D-128)
+    // (and the race track's after them all, D-129, the dealership's before it, D-128)
+    let track0 = n - c.track_parts;
+    let track_gone = gone_in(track0, n);
+    let n = track0;
     let dealer0 = n - c.last_parts;
     let dealer_gone = gone_in(dealer0, n);
     let n = dealer0;
@@ -919,8 +965,14 @@ pub fn take_props(c: &mut City) -> Props {
         gone_in(charger0, range0),
         gone_in(hospital0, charger0),
     );
+    c.track_parts -= track_gone;
     c.last_parts -= dealer_gone;
     c.raised_parts -= raised_gone;
+    // (the highway's parts the gates cut, D-129: where they stand after those lifted out before
+    // them)
+    for u in c.uncut.iter_mut() {
+        u.at -= gone_parts[..u.at].iter().filter(|g| **g).count();
+    }
     c.alley_parts -= alley_gone;
     c.range_parts -= range_gone;
     c.charger_parts -= charger_gone;
@@ -1772,14 +1824,33 @@ impl Gen {
             }
             mark(self, reach - 1.2, reach - 0.7, st / 2.0 - 1.0, "stripe");
         }
-        // the ground past the town's out beyond the wall, gravel behind the barrier
+        // gravel behind the barrier, along each straight out to where the banked corners' shelf
+        // ends past the wall, but for the race track's gate roads (D-129: the ground beyond is
+        // the track's, `track.rs`; round the corners the shelf covers it)
         let foot = HW_BARRIER.0;
         let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
-        let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 14.0);
-        self.flat(near, -far, far, far, 0.01, "dirt", 3.0);
-        self.flat(-far, -far, -near, far, 0.01, "dirt", 3.0);
-        self.flat(-near, near, near, far, 0.01, "dirt", 3.0);
-        self.flat(-near, -far, near, -near, 0.01, "dirt", 3.0);
+        let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 0.6);
+        for k in 0..4 {
+            let (n, t) = side(k);
+            let mut cuts = vec![-c];
+            for (_, s) in track::gates().into_iter().filter(|g| g.0 == k) {
+                cuts.push(s - track::GATE_MOUTH / 2.0);
+                cuts.push(s + track::GATE_MOUTH / 2.0);
+            }
+            cuts.push(c);
+            for pair in cuts.chunks(2) {
+                let (p, q) = (n * near + t * pair[0], n * far + t * pair[1]);
+                self.flat(
+                    p.x.min(q.x),
+                    p.z.min(q.z),
+                    p.x.max(q.x),
+                    p.z.max(q.z),
+                    0.01,
+                    "dirt",
+                    3.0,
+                );
+            }
+        }
         // the road along each straight, on the ground (round the corners and where the slant
         // comes in, the banked surface covers it; the town's ground stops short of it)
         for k in 0..4 {
@@ -1816,6 +1887,9 @@ impl Gen {
         }
         // the barrier on the outer edge, standing on it (raised round the corners): a plain
         // wall, its road side straight up
+        // (where a gate of the race track goes through (D-129), the barrier, the wall, its cap
+        // and its posts are cut: the parts as they stood are kept in `uncut`, and the game makes
+        // them in their place, so every body keeps its number, and the cut ones at the first step)
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
         for (i, (a, b)) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5)
             .into_iter()
@@ -1828,9 +1902,19 @@ impl Gen {
             } else {
                 [0.0; 3]
             };
+            let at = self.c.parts.len();
             self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
+            if let Some(rest) = track::gate_cut(a, b, track::GATE_MOUTH / 2.0) {
+                let was = self.c.parts.split_off(at);
+                for (p, q) in &rest {
+                    self.along3(*p, *q, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
+                }
+                let now = self.c.parts.len() - at;
+                self.c.uncut.push(Uncut { at, was, now });
+            }
         }
-        // the sound wall beyond it, capped, on posts; and the fence above it
+        // the sound wall beyond it, capped, on posts; and the fence that stood above it until
+        // the race track's closing wall took the world's edge out past the track (D-129)
         for (i, (a, b)) in ring_pieces(&self.c, wall_d, 4.0).into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
             // (every other wall a centimetre proud on its sides, and the cap on each of the
@@ -1840,20 +1924,39 @@ impl Gen {
             } else {
                 ([0.0; 3], [0.01; 3])
             };
-            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
-            self.along3(
-                a,
-                b,
-                0.6,
-                HW_WALL_HEIGHT,
-                HW_WALL_HEIGHT + 0.15,
-                0.06,
-                "concrete",
-                cap,
-            );
+            let at = self.c.parts.len();
+            let pieces = track::gate_cut(a, b, track::GATE_WIDE / 2.0);
+            // (a cut piece's cap a centimetre past its wall at both ends, so the two ends never
+            // share a place where the gate leaves them open)
+            let whole = std::iter::once((a, b, 0.06));
+            let cut = pieces
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(p, q)| (p, q, 0.07));
+            for (p, q, over) in whole.chain(cut) {
+                self.along3(p, q, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
+                self.along3(
+                    p,
+                    q,
+                    0.6,
+                    HW_WALL_HEIGHT,
+                    HW_WALL_HEIGHT + 0.15,
+                    over,
+                    "concrete",
+                    cap,
+                );
+            }
+            if pieces.is_some() {
+                let mut now = self.c.parts.split_off(at);
+                let was = now.drain(..2).collect();
+                let n = now.len();
+                self.c.parts.extend(now);
+                self.c.uncut.push(Uncut { at, was, now: n });
+            }
             let (_, q, up) = upright(a, b);
             let mid = (a + b) / 2.0 + up * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
-            self.c.fences.push((
+            self.c.old_fences.push((
                 mid.into(),
                 [
                     (b - a).length() / 2.0 + 0.06,
@@ -1865,6 +1968,7 @@ impl Gen {
         }
         for (a, _, _) in ring(h0, wall_d - 0.25, 12.0, 12.0) {
             let y = self.c.road_y(a);
+            let at = self.c.parts.len();
             self.bx(
                 a.x - 0.25,
                 y,
@@ -1875,6 +1979,10 @@ impl Gen {
                 "metal",
                 3.0,
             );
+            if track::in_gate(a, track::GATE_WIDE / 2.0 + 0.25) {
+                let was = self.c.parts.split_off(at);
+                self.c.uncut.push(Uncut { at, was, now: 0 });
+            }
         }
         // sodium lamps behind the barrier, their arms out over the road; posts a car knocks
         // down, as the town's (D-29)
@@ -3869,6 +3977,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         // (and where the vehicles that left the lot stand, D-131: places, no parts)
         g.homes(&blocks);
     }
+    // the race track round the outside of the highway, through its four gates, after everything
+    // (D-129)
+    let before = g.c.parts.len();
+    g.track();
+    g.c.track_parts = g.c.parts.len() - before;
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
     // (D-94)
@@ -4097,8 +4210,11 @@ mod tests {
         );
         assert!(wall.iter().all(|(a, _, _)| (r(*a) - want).abs() < 0.01));
         let wall_d = HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2;
-        assert_eq!(c.fences.len(), ring_pieces(&c, wall_d, 4.0).len());
-        // the ground the server lays reaches past the wall
+        // (the fence stood over it until the race track took the world's edge out past the
+        // track, D-129: the game makes it as it stood and takes it away at the first step; the
+        // fence over the track's closing wall and the ground past it are `track.rs`'s test's)
+        assert_eq!(c.old_fences.len(), ring_pieces(&c, wall_d, 4.0).len());
+        // the ground the server laid reaches past the wall
         assert!(c.half + GROUND_PAST > want + 0.4 + 10.0);
     }
 
@@ -4273,7 +4389,8 @@ mod tests {
                 .iter()
                 .flat_map(|t| t.made.parts.0..t.made.parts.1)
                 .collect();
-            let last = c.parts.len() - c.last_parts;
+            // (the places made last of all, before the race track's, D-129)
+            let last = c.parts.len() - c.track_parts - c.last_parts;
             for (i, p) in c.parts.iter().enumerate() {
                 if things.contains(&i) || i >= last {
                     continue;
@@ -4325,7 +4442,7 @@ mod tests {
                 .iter()
                 .filter(|t| t.last)
                 .flat_map(|t| t.made.parts.0..t.made.parts.1)
-                .chain(last..c.parts.len())
+                .chain(last..c.parts.len() - c.track_parts)
                 .collect();
             for (i, p) in c.parts.iter().enumerate() {
                 if late.contains(&i) {
@@ -4395,12 +4512,13 @@ mod tests {
                 (d.heading - 90.0).abs() < 0.01 && d.kiosk[0] > d.pad[0],
                 "seed {seed}"
             );
-            // its parts the town's last, all of them on its ground; its pylon and flags among
-            // the things, held there
-            let n = c.parts.len() - c.last_parts;
+            // its parts the town's last but the race track's (D-129), all of them on its ground or
+            // the corner building's (D-131); its pylon and flags among the things, held there
+            let end = c.parts.len() - c.track_parts;
+            let n = end - c.last_parts;
             assert!(c.last_parts > 0, "seed {seed}");
             let k = CORNER;
-            for p in &c.parts[n..] {
+            for p in &c.parts[n..end] {
                 let (x, z) = match p {
                     Part::Box { b, .. } => ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
                     Part::Quad { p0, u, v, .. } => {

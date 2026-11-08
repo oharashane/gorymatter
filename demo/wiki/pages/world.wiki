@@ -1,7 +1,7 @@
 title: The world
 nav: World
 order: 10
-summary: The town at permanent night, the highway round it, the shops, the corner building, the hospital, the car dealership, the freight yard, the rough ground and the range.
+summary: The town at permanent night, the highway round it, the race track round that, the shops, the corner building, the hospital, the car dealership, the freight yard, the rough ground and the range.
 
 ## The setting
 
@@ -30,7 +30,17 @@ The town is made from a seed by code, not drawn: the server's town is the first 
 
 ## The highway
 
-The owner closed the world: "a small highway loop that goes around the town and then maybe a concrete barrier around that" [D-25], built as a ring with "a Jersey barrier and a 6 m sound wall" [D-25]. He wanted the corners "more rounded at the corners, and maybe even on a slight slant (higher on the outsides, lower on the insides, like race car tracks)" [D-25], and then more: the "corners 110 m round (inner edge), banked 12 degrees" [D-26]. On the main streets, "Three jump ramps (7 m, 1.3 m at the lip)" [D-26].
+The owner closed the world: "a small highway loop that goes around the town and then maybe a concrete barrier around that" [D-25], built as a ring with "a Jersey barrier and a 6 m sound wall" [D-25]. He wanted the corners "more rounded at the corners, and maybe even on a slight slant (higher on the outsides, lower on the insides, like race car tracks)" [D-25], and then more: the "corners 110 m round (inner edge), banked 12 degrees" [D-26]. On the main streets, "Three jump ramps (7 m, 1.3 m at the lip)" [D-26]. Since the race track the sound wall is no longer the world's edge: "The sound wall keeps its height but loses its fence, so a thing thrown from the highway can land on the track's side." [D-129]
+
+## The race track
+
+The sandbox plan's first new place, in the owner's words: "race track, outside around the highway loop with gated entrances NSWE" [D-129]. It runs "Right round the highway beyond its sound wall, on the same rounded square" [D-129]: "from the sound wall's outer face 12 m of grass, then the track, 16 m wide, then 12 m of gravel, then the closing wall" [D-129]. "A race track, not a second highway" [D-129], with "raised kerbs in red and white round each corner's inside" [D-129] and "red and white blocks 1 m high and 0.8 m deep along each corner's outside in front of the closing wall" [D-129].
+
+- **Banked.** "The corners banked as the highway's, 12 degrees" [D-129]: "Banked it holds its line at 160 km/h, where level it went 7.1 m wide and off the track" [D-129]. Round the corners "The gravel rises on at the corners' slant to the closing wall" [D-129]; made level, a car run off the top of the banking "left the crest flying" [D-129].
+- **The gates.** "One in each side's sound wall, 20.4 m along from the side's middle the way the ring runs" [D-129], because "the highway's lamps stand one at every side's middle" [D-129]. In each opening hang "two steel leaves" [D-129]: "E looking at a leaf (D-115; the glow on its latch end) lifts the latches and swings both open, E again swings them shut, and each latches as it comes shut" [D-129]. What a car does to a shut gate is the physics': "So a car pushing at it at low speed is held" [D-129], and "rammed at 40 km/h or more its latches give" [D-129]. "Zombies go through an open gate like anyone" [D-129]. From where you start: "up your street, across the highway, through the gate" [D-129].
+- **The start.** "a chequered line across the north straight" [D-129] and "a grid of six boxes behind it" [D-129]. "No timing yet" [D-129]: records and a leader board are to come ([[stats]]).
+- **Lit** by "60 floodlights, cool white, on masts outside the closing wall" [D-129].
+- **The world's edge.** "The world's edge is the closing wall now." [D-129] Over it stands an unseen fence "that nothing thrown gets over" [D-129], and nothing gets under the track: "Nothing gets under the track" [D-129].
 
 ## The auto shop and the burger place
 
@@ -52,7 +62,7 @@ Where the dead come back. The owner: "respawning dead players should exit a smal
 
 ## The car dealership
 
-The owner: "let's move the car lot selection to a car dealership on outskirts, autoshop should change to fix and color only, dealership can create on demand though" [D-128]. It stands "On the band between the town and the ring highway, north of the town: on the corner of the town's last street and the street you start in, west of it" [D-128]: "From where you start, straight up your street out of town, on the right." [D-128] The race track's gate roads to come are kept clear of it: "The north side's middle (x 0), where the race track's gate road will cross the band (D-124, item 8), is 52 m east of its nearest edge" [D-128].
+The owner: "let's move the car lot selection to a car dealership on outskirts, autoshop should change to fix and color only, dealership can create on demand though" [D-128]. It stands "On the band between the town and the ring highway, north of the town: on the corner of the town's last street and the street you start in, west of it" [D-128]: "From where you start, straight up your street out of town, on the right." [D-128] The race track's north gate is out past the highway, nowhere near it: "the north gate's road outside the highway, the dealership inside it" [D-129].
 
 - **The showroom.** "a showroom 24 m square" [D-128], with "glass on its front (east, to the street you start in) and on its south side" [D-128] and "a band over the front with AUTO SALES in red neon on it" [D-128]. Inside are the pad and the terminal that builds a car: "The terminal that builds a car is the dealership's now, in its showroom by the door, with its own pad facing out of the door onto the street you start in" [D-128], with "the same list (SHOP_MODELS), the same exclusions (D-113: not the track car, the 18-wheeler or its trailer, nor the bus)" [D-128]; once the owner had asked of the shop "the garage needs to be able to create the tuktuk, challenger, honda, station wagon" [D-113] and "garage should build the mini, but not the bus" [D-113].
 - **The sign and the flags.** "On the corner of the two streets a sign on a pylon, AUTO SALES on both faces of its box; nine flags on poles along the two streets, red, yellow and blue." [D-128] Both are things a car knocks down ([[things]]).
@@ -98,4 +108,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-130 D-131}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131}}

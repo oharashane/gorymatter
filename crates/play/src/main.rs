@@ -61,6 +61,7 @@ mod sun;
 mod swing;
 mod throw;
 mod tidy;
+mod track;
 mod usable;
 mod van;
 mod wand;
@@ -1175,6 +1176,12 @@ struct Game {
     /// (`make_last`), with its solids.
     last_things: Vec<city::ThingProp>,
     screens: Vec<screen::Screen>,
+    /// The highway's parts as they stood where the race track's gates cut it, and the fence
+    /// that stood over its sound wall (D-129): made where they always were, taken away at the
+    /// first step (`make_track`).
+    uncut_bodies: Vec<BodyId>,
+    /// The race track's gates (D-129), hung at the first step.
+    gates: Vec<track::GateLeaves>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1725,26 +1732,49 @@ impl Game {
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
         // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, the
         // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
-        // them, `make_raised`, D-116)
-        for p in &city.parts[..city.parts.len()
+        // them, `make_raised`, D-116; the dealership's and the corner building's, D-128, D-131,
+        // and the race track's, D-129, at the first step after everything)
+        let statics = city.parts.len()
+            - city.track_parts
             - city.last_parts
             - city.raised_parts
             - city.alley_parts
             - city.range_parts
             - city.charger_parts
-            - city.hospital_parts]
-        {
-            let made = breakables::static_shape(p)?;
-            if let Some((shape, c, q)) = made {
-                world.create_body(
-                    &shape,
-                    &BodySettings::new_static()
-                        .position(v3(c))
-                        .rotation(q.into())
-                        .friction(0.8),
-                )?;
+            - city.hospital_parts;
+        // (where the race track's gates cut the highway, D-129: the parts as they stood are made
+        // in their place, so every body keeps its number, and the cut ones at the first step)
+        let mut uncut = city.uncut.iter().peekable();
+        let mut uncut_bodies = Vec::new();
+        let mut i = 0;
+        let make = |world: &mut PhysicsWorld,
+                    p: &city::Part|
+         -> Result<Option<BodyId>, Box<dyn std::error::Error>> {
+            Ok(match breakables::static_shape(p)? {
+                Some((shape, c, q)) => Some(
+                    world.create_body(
+                        &shape,
+                        &BodySettings::new_static()
+                            .position(v3(c))
+                            .rotation(q.into())
+                            .friction(0.8),
+                    )?,
+                ),
+                None => None,
+            })
+        };
+        while i < statics {
+            if let Some(u) = uncut.next_if(|u| u.at == i) {
+                for p in &u.was {
+                    uncut_bodies.extend(make(&mut world, p)?);
+                }
+                i += u.now;
+                continue;
+            }
+            if make(&mut world, &city.parts[i])?.is_some() {
                 solid += 1;
             }
+            i += 1;
         }
         // the banked road filled down to below the ground, and the ramps: convex hulls, 64 to
         // a static compound
@@ -1774,15 +1804,19 @@ impl Game {
             )?;
             solid += chunk.len();
         }
-        // the fence above the sound wall round the highway: it collides, and is never drawn
-        for (c, h, q) in &city.fences {
-            world.create_body(
-                &Shape::new_box(Vec3::from(*h).into())?,
-                &BodySettings::new_static()
-                    .position(v3(Vec3::from(*c)))
-                    .rotation(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize().into())
-                    .friction(0.8),
-            )?;
+        // the fence above the sound wall round the highway: it collides, and is never drawn;
+        // made as it stood and taken away at the first step, when the race track's closing wall
+        // and its fence take the world's edge out past the track (D-129)
+        for (c, h, q) in &city.old_fences {
+            uncut_bodies.push(
+                world.create_body(
+                    &Shape::new_box(Vec3::from(*h).into())?,
+                    &BodySettings::new_static()
+                        .position(v3(Vec3::from(*c)))
+                        .rotation(Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize().into())
+                        .friction(0.8),
+                )?,
+            );
         }
         let den = prowl::Den::new(&city);
         let mut game = Game {
@@ -1876,6 +1910,8 @@ impl Game {
             billboard: Vec::new(),
             last_things: Vec::new(),
             screens: Vec::new(),
+            uncut_bodies,
+            gates: Vec::new(),
         };
         // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
         // every loose thing made here: stepped tick by tick, a box the pistol's size dropped
@@ -5387,9 +5423,13 @@ impl Game {
             if let Err(e) = self.make_last() {
                 eprintln!("play: the dealership: {e}");
             }
-            // (and the police round the building but the first, last of all, D-131)
+            // (and the police round the building but the first, D-131)
             if let Err(e) = self.make_homes_late() {
                 eprintln!("play: the homes' late cars: {e}");
+            }
+            // (and the race track, its gates and the world's edge past it, last of all, D-129)
+            if let Err(e) = self.make_track() {
+                eprintln!("play: the race track: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5397,6 +5437,8 @@ impl Game {
         // (for pictures, "respawn the lot" at a set second, D-41's addition)
         self.test_respawn_lot();
         self.tend_garage();
+        // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
+        self.tend_gates();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
         // (an e-bike's rack lets it go to a hard knock, D-119)
@@ -9381,6 +9423,7 @@ mod tests {
     mod sportcars;
     pub(crate) mod stepup;
     mod sun;
+    mod track;
     mod trackbend;
     mod trucks2;
     mod workcars;
@@ -12108,10 +12151,19 @@ mod tests {
         g.city.half + city::HW_VERGE + city::HW_WIDTH + city::HW_BARRIER.0 + city::HW_WALL_GAP
     }
 
+    /// The world's edge: the closing wall's inner face beyond the race track, that far out
+    /// (D-129; the sound wall's until then).
+    fn edge_face(g: &Game) -> f32 {
+        g.city.half + city::HW_VERGE + city::EDGE_IN
+    }
+
     /// A sedan sent from `at` at `kmh` along `heading` (degrees, 90 is +x): the furthest out
     /// any piece of it got in 5 s (`ring_out`), and whether its chassis ended past the barrier.
     fn at_the_wall(at: Vec3, heading: f32, kmh: f32) -> (f32, bool) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
+        // (the race track is made at the first step, D-129: a car set on it before would stand
+        // inside its corners' solid fill)
+        g.step();
         let slot = g
             .vehs
             .iter()
@@ -12155,7 +12207,7 @@ mod tests {
     /// vertical speed changing in a tick), the most it rolled (degrees), how far it ran wide
     /// of its line and inside it (m), its slowest speed (km/h), and whether it stayed on the
     /// road (between the inner edge and the barrier) and upright.
-    struct Lap {
+    pub(crate) struct Lap {
         jolt: f32,
         /// The same over two ticks, as a snapshot sees it (30 a second): Jolt moves a
         /// climbing car up on every other tick.
@@ -12172,11 +12224,20 @@ mod tests {
     /// inner edge) at `kmh` in fourth by a steering controller (aiming at its line 0.8 s
     /// ahead) and a throttle that holds the speed, the corners banked `bank` degrees.
     fn round_the_corner(bank: f32, kmh: f32) -> Lap {
+        round_the_corner_on(bank, kmh, 13.5, (0.0, city::HW_WIDTH - 0.9))
+    }
+
+    /// The same round the ring's first corner `line` m out of the highway's inner edge, kept on
+    /// the road while it stays within `edges` (out of the inner edge, m): the highway's outer
+    /// lanes, or the race track's (D-129, made first, as the game makes it at its first step).
+    pub(crate) fn round_the_corner_on(bank: f32, kmh: f32, line: f32, edges: (f32, f32)) -> Lap {
         use std::f32::consts::FRAC_PI_2;
         let mut g =
             Game::with_city(1987, &repo_root(), city::generate_banked(1987, bank)).expect("a game");
+        if line > city::HW_WIDTH {
+            g.make_track().expect("the race track");
+        }
         let (c, h0) = (city::HW_CORNER, g.city.half + city::HW_VERGE);
-        let line = 13.5;
         let r = h0 - c + line;
         // the line, by distance along it: up side +x, round the corner, along side +z
         let path = |s: f32| -> Vec3 {
@@ -12299,7 +12360,7 @@ mod tests {
             lap.roll = lap
                 .roll
                 .max((rot * Vec3::Y).angle_between(Vec3::Y).to_degrees());
-            if d < 0.0 || d > city::HW_WIDTH - 0.9 || (rot * Vec3::Y).y < 0.5 {
+            if d < edges.0 || d > edges.1 || (rot * Vec3::Y).y < 0.5 {
                 lap.kept = false;
             }
         }
@@ -12752,38 +12813,86 @@ mod tests {
 
     #[test]
     fn a_car_does_not_leave_the_world() {
+        // the highway's sound wall stops a car where no gate is (D-25), and the race track's
+        // closing wall, the world's edge since D-129, stops one sent from the track
         let g = Game::new(1987, &repo_root()).expect("a game");
-        let (h0, face) = (g.city.half + city::HW_VERGE, wall_face(&g));
+        let (h0, face, edge) = (g.city.half + city::HW_VERGE, wall_face(&g), edge_face(&g));
         drop(g);
         let d = std::f32::consts::FRAC_1_SQRT_2;
-        let c = city::HW_CORNER + (h0 + 8.0 - city::HW_CORNER) * d;
+        let at_r = |r: f32| city::HW_CORNER + (h0 + r - city::HW_CORNER) * d;
         let road = city::generate(1987);
         let on_road = |p: Vec3| p + Vec3::Y * road.road_y(p);
-        for (what, at, heading) in [
-            ("straight at the wall", Vec3::new(h0 + 8.0, 0.0, 0.0), 90.0),
+        let on_track = |p: Vec3| p + Vec3::Y * road.track_y(p);
+        let (c, t) = (at_r(8.0), at_r(city::TRACK_IN + 8.0));
+        let ti = city::TRACK_IN;
+        for (what, at, heading, bound) in [
+            (
+                "straight at the wall",
+                Vec3::new(h0 + 8.0, 0.0, 0.0),
+                90.0,
+                face,
+            ),
+            // (scraping along the barrier away from the east gate)
             (
                 "10 degrees into the barrier",
                 Vec3::new(h0 + 12.0, 0.0, -40.0),
-                10.0,
+                170.0,
+                face,
             ),
-            ("into a corner", on_road(Vec3::new(c, 0.0, c)), 45.0),
+            ("into a corner", on_road(Vec3::new(c, 0.0, c)), 45.0, face),
+            (
+                "straight at the closing wall from the track",
+                Vec3::new(h0 + ti + 8.0, 0.0, -60.0),
+                90.0,
+                edge,
+            ),
+            (
+                "10 degrees into the closing wall",
+                Vec3::new(h0 + ti + 10.0, 0.0, -40.0),
+                170.0,
+                edge,
+            ),
+            (
+                "into a corner of the track",
+                on_track(Vec3::new(t, 0.0, t)),
+                45.0,
+                edge,
+            ),
         ] {
             let (most, over) = at_the_wall(at, heading, 100.0);
             eprintln!(
-                "WALL {what} at 100 km/h: furthest piece {most:.2} m out (wall face {face:.2}); chassis past the barrier {over}"
+                "WALL {what} at 100 km/h: furthest piece {most:.2} m out (its wall's face {bound:.2}); chassis past the barrier {over}"
             );
-            // (a piece resting on the wall's face may sit into it by Jolt's contact slop, 2 cm)
-            assert!(most < face + 0.02, "{what}: {most} past {face}");
+            // (on the highway the barrier takes the car before its sound wall, and a piece
+            // resting on the wall's face may sit into it by Jolt's contact slop, 2 cm; the
+            // closing wall has no barrier before it on the straights, and a crumpling car's
+            // piece driven into it at 100 km/h went 0.15 m into its 0.4 m for a moment: never
+            // through it)
+            let limit = if bound == face {
+                bound + 0.02
+            } else {
+                bound + city::EDGE_THICK
+            };
+            assert!(most < limit, "{what}: {most} past {limit}");
         }
     }
 
     #[test]
     fn a_crate_thrown_hard_stays_in() {
+        // thrown from the highway's outer lane (over its sound wall, which has no fence over it
+        // since D-129) and from the track's outer edge: never past the closing wall
         let mut g = Game::new(1987, &repo_root()).expect("a game");
-        let face = wall_face(&g);
-        let x = g.city.half + city::HW_VERGE + city::HW_WIDTH - 3.0;
+        let face = edge_face(&g);
+        let h0 = g.city.half + city::HW_VERGE;
         let mut throws = Vec::new();
-        for (up, out) in [(30.0, 30.0), (40.0, 10.0), (12.0, 45.0)] {
+        for (x, up, out) in [
+            (h0 + city::HW_WIDTH - 3.0, 30.0, 30.0),
+            (h0 + city::HW_WIDTH - 3.0, 40.0, 10.0),
+            (h0 + city::HW_WIDTH - 3.0, 12.0, 45.0),
+            (h0 + city::TRACK_OUT - 3.0, 30.0, 30.0),
+            (h0 + city::TRACK_OUT - 3.0, 40.0, 10.0),
+            (h0 + city::TRACK_OUT - 3.0, 12.0, 45.0),
+        ] {
             let body = g
                 .world
                 .create_body(
@@ -12820,8 +12929,9 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        let face = wall_face(&g);
-        let start = g.city.half + city::HW_VERGE + city::HW_WIDTH - 1.0;
+        // (at the world's edge, from the gravel beyond the race track, D-129)
+        let face = edge_face(&g);
+        let start = g.city.half + city::HW_VERGE + city::TRACK_OUT + 4.0;
         let cid = g.players[0].character.unwrap();
         g.world
             .character_mut(cid)

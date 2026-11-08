@@ -27,7 +27,8 @@ impl Game {
             )?;
         }
         let mut grounds = 0;
-        for p in &self.city.parts {
+        // (not the race track's grass and gravel, made at the first step with the track, D-129)
+        for p in &self.city.parts[..self.city.parts.len() - self.city.track_parts] {
             let city::Part::Surface { v, t, s, .. } = p else {
                 continue;
             };

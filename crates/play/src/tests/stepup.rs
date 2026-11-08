@@ -709,9 +709,9 @@ pub(crate) fn try_getups(g: &mut Game) {
 }
 
 /// The town `c` without its raised places (D-116): as it was made before them (the dealership's
-/// parts, after them, kept, D-128).
+/// parts and the race track's, after them, kept, D-128, D-129).
 pub(crate) fn without_raised(mut c: city::City) -> city::City {
-    let n = c.parts.len() - c.last_parts;
+    let n = c.parts.len() - c.track_parts - c.last_parts;
     let dealer: Vec<city::Part> = c.parts.drain(n..).collect();
     c.parts.truncate(n - c.raised_parts);
     c.parts.extend(dealer);

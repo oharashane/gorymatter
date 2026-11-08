@@ -22,7 +22,8 @@ impl Game {
         }
         let no_corner = std::env::var_os("PLAY_NO_CORNER").is_some();
         let n = self.city.last_parts;
-        let len = self.city.parts.len();
+        // (the race track's come after them, D-129)
+        let len = self.city.parts.len() - self.city.track_parts;
         let end = if no_corner {
             len - self.city.corner_parts
         } else {
