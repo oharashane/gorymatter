@@ -1,0 +1,387 @@
+# The monster truck (D-132; the owner said "sure" to it among the sandbox plan's three vehicles,
+# D-124, and the plan has it: "Tyres about 1.7 m, long springs, light body up high; drives over
+# cars and flattens their roofs. A normal Jolt car with huge wheels and long travel, wide enough
+# not to tip."). Generic: no name, no badge, no maker's grille.
+#
+# A tube frame (the chassis) between four tyres 1.68 m tall and 0.86 m wide on long-travel
+# springs, all four driven; a big V8 behind the cab's wall, its pull through three gears and
+# planetary hubs; a light fibreglass body in the shape of a pickup, high up over the tyres on
+# posts, with a cab for two (the driver on the left) and an open bed. Wide: its tyres' outer faces
+# 3.76 m apart, so it leans and slides before it rolls.
+#
+# **Its tyres stand on cars** (`over_panels`): every other vehicle's wheels pass through panels to
+# the chassis or the road (a wheel would rest its suspension on its own fender), so this one's
+# would sink through a car's roof to its floor. Its casts meet every panel, a car's roof, bonnet
+# and doors among them, and the weight on its tyres bears on what they stand on: a sedan's roof
+# under it tears off as any panel does past its rating, its pillars after it. None of its own
+# panels reaches into a wheel's sweep: the body sits above the tyres' tops at full bump, the
+# bumpers beyond them, the seats between them.
+#
+# **Its tyres are felt** (`chassis.parts`): Jolt's wheels are casts, not bodies, so a car or a
+# zombie would pass through a tyre. A plate in each tyre's outer face is part of the chassis's own
+# body (its own casts never meet the chassis), standing where the tyre stands at rest; it carries
+# the tyres' share of the chassis's weight out at their sides, as the tyres do.
+#
+# ## Specifications
+#
+# As the game tunes it; the frame's height, the weights and the performance measured (D-132), the
+# rest from this file.
+#
+# | | |
+# |---|---|
+# | Length | 5.90 m over its bumpers, 5.08 m over its tyres |
+# | Width | 3.76 m over its tyres, its body 2.40 m |
+# | Height | 3.54 m to its roof, standing |
+# | Wheelbase, track | 3.40 m, 2.90 m |
+# | Tyres | 1.68 m tall, 0.86 m wide (66 by 34 inches) |
+# | Ground clearance | 0.905 m under its frame, 2.27 m under its body |
+# | Suspension travel | 0.80 m, standing 0.56 m of it out |
+# | Mass | 4,541 kg, 50.1% on the front wheels |
+# | Engine | V8, 1,116 N·m, red line 7,500 rpm, 701 kW (940 hp) at the red line on Jolt's curve |
+# | Drive | all four wheels, three gears, final drive 18 |
+# | 0-60 / 0-100 km/h | 2.72 / 6.67 s |
+# | Top speed | 126.9 km/h |
+# | 100-0 km/h | 38.9 m |
+# | Turning circle | 19.8 m kerb to kerb, 20.8 m wall to wall |
+# | Rollover | none found to 100 km/h: the whole lock, a swerve, the hand brake, a kerb or a car slid into |
+name = "monster truck"
+about = "A monster truck: about 4,540 kg, tyres 1.68 m tall on long-travel springs, a V8 of 620 N·m to all four wheels through three gears, a light body high up; its tyres stand on cars and their weight tears a roof off."
+
+[chassis]
+size = [1.3, 0.4, 5.2]           # the tube frame, full extents, metres (its top at y = 0.2, its ends at z = ±2.6)
+mass = 4150
+# (the frame and all that hangs from it: two planetary axles, the four wheels and tyres, the
+# engine, the gearbox and the transfer case; Jolt's wheels weigh nothing, so the axles and tyres
+# are here, down at the wheels' height)
+centre_of_mass = [0, -0.15, 0.0]
+colour = "black"
+# (a plate in each tyre's outer face, where the tyre stands at rest: from about 0.3 m under its
+# middle to 0.6 m over it, the length of a square inside it)
+parts = [
+    { at = [1.78, -0.12, 1.7], size = [0.2, 0.85, 1.2] },
+    { at = [-1.78, -0.12, 1.7], size = [0.2, 0.85, 1.2] },
+    { at = [1.78, -0.12, -1.7], size = [0.2, 0.85, 1.2] },
+    { at = [-1.78, -0.12, -1.7], size = [0.2, 0.85, 1.2] },
+]
+
+[wheels]
+radius = 0.84                    # 66-inch tyres
+width = 0.86
+track = 2.9
+wheelbase = 3.4
+attach = 0.3
+suspension = [0.1, 0.85]         # long travel (the game adds 0.05 to the longest)
+frequency = 1.1                  # soft, on the chassis's weight: it stands well into its travel
+damping = 0.6
+steer = 32
+drive = "all"
+brake = 6000
+hand_brake = 7000
+anti_roll = 0                    # (none, as the work trucks: Jolt hands a bar's push to the springs as a speed)
+inertia = 100                    # each wheel and its tyre, kg·m²
+over_panels = true
+shared_tyre = { peak_along = 0.16 }  # (every car sharing its grip, D-110: a big soft bias-ply, gripping most slipping 16%)
+
+[engine]
+torque = 620                     # a big V8: 1,116 N·m as the game drives it (every car pulls 1.8 times its file)
+rpm = [900, 7500]
+inertia = 1.0
+shift = [6800, 3500]
+
+[gearbox]
+ratios = [2.4, 1.5, 1.0]
+reverse = [-2.4]
+final = 18.0                     # the differentials and the planetary hubs together
+clutch = 60
+
+# Panels: centres against the frame's centre (its top at y = 0.2, its ends at z = ±2.6; the ground
+# about 1.13 m below it standing), sizes full extents; +X is the truck's left. The body's floor is
+# at y = 1.16, over the tyres' sweep (the attachment point plus a tyre's radius, 1.14).
+
+# --- the posts the body stands on, over the frame between the wheels' sweeps ---
+[[panel]]
+id = "post_fl"
+at = [0.5, 0.68, 1.2]
+size = [0.08, 0.96, 0.08]
+mass = 6
+breaks = 200000
+colour = "steel"
+
+[[panel]]
+id = "post_fr"
+at = [-0.5, 0.68, 1.2]
+size = [0.08, 0.96, 0.08]
+mass = 6
+breaks = 200000
+colour = "steel"
+
+[[panel]]
+id = "post_rl"
+at = [0.5, 0.68, -1.6]
+size = [0.08, 0.96, 0.08]
+mass = 6
+breaks = 200000
+colour = "steel"
+
+[[panel]]
+id = "post_rr"
+at = [-0.5, 0.68, -1.6]
+size = [0.08, 0.96, 0.08]
+mass = 6
+breaks = 200000
+colour = "steel"
+
+# --- the cab ---
+[[panel]]
+id = "cab_floor"
+at = [0, 1.19, 0.15]
+size = [2.3, 0.06, 1.5]
+mass = 20
+breaks = 120000
+colour = "dark"
+
+[[panel]]
+id = "firewall"
+at = [0, 1.47, 0.92]
+size = [2.3, 0.5, 0.05]
+mass = 10
+breaks = 90000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [1.17, 1.5, 0.15]
+size = [0.06, 0.66, 1.3]
+mass = 16
+breaks = 40000
+hinge = { at = [1.17, 1.5, 0.8], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 12000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-1.17, 1.5, 0.15]
+size = [0.06, 0.66, 1.3]
+mass = 16
+breaks = 40000
+hinge = { at = [-1.17, 1.5, 0.8], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 12000 }
+colour = "maroon"
+
+[[panel]]
+id = "windscreen"
+at = [0, 2.1, 0.95]
+size = [2.2, 0.55, 0.04]
+tilt = [-20, 0, 0]
+mass = 10
+breaks = 6000
+colour = "steel"
+
+# (the cage's front and back hoops, strong: a roll lands on them)
+[[panel]]
+id = "pillar_fl"
+at = [1.13, 2.1, 0.95]
+size = [0.08, 0.55, 0.08]
+tilt = [-20, 0, 0]
+mass = 6
+breaks = 150000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-1.13, 2.1, 0.95]
+size = [0.08, 0.55, 0.08]
+tilt = [-20, 0, 0]
+mass = 6
+breaks = 150000
+colour = "black"
+
+[[panel]]
+id = "pillar_rl"
+at = [1.13, 2.1, -0.6]
+size = [0.08, 0.5, 0.08]
+mass = 6
+breaks = 150000
+colour = "black"
+
+[[panel]]
+id = "pillar_rr"
+at = [-1.13, 2.1, -0.6]
+size = [0.08, 0.5, 0.08]
+mass = 6
+breaks = 150000
+colour = "black"
+
+[[panel]]
+id = "roof"
+at = [0, 2.4, 0.15]
+size = [2.3, 0.06, 1.55]
+mass = 14
+breaks = 150000
+colour = "maroon"
+
+[[panel]]
+id = "cab_back"
+at = [0, 1.5, -0.62]
+size = [2.3, 0.66, 0.05]
+mass = 10
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 2.1, -0.62]
+size = [2.1, 0.48, 0.04]
+mass = 6
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "seat_l"
+at = [0.42, 1.3, -0.05]
+size = [0.55, 0.15, 0.55]
+mass = 10
+breaks = 40000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.42, 1.3, -0.05]
+size = [0.55, 0.15, 0.55]
+mass = 10
+breaks = 40000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.42, 1.62, -0.33]
+size = [0.55, 0.5, 0.08]
+mass = 5
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.42, 1.62, -0.33]
+size = [0.55, 0.5, 0.08]
+mass = 5
+breaks = 30000
+colour = "black"
+
+# --- the nose ---
+[[panel]]
+id = "bonnet"
+at = [0, 1.78, 1.72]
+size = [2.3, 0.06, 1.6]
+mass = 14
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "wing_l"
+at = [1.17, 1.46, 1.72]
+size = [0.06, 0.6, 1.6]
+mass = 8
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+at = [-1.17, 1.46, 1.72]
+size = [0.06, 0.6, 1.6]
+mass = 8
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "grille"
+at = [0, 1.46, 2.55]
+size = [2.0, 0.6, 0.06]
+mass = 6
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+at = [0.85, 1.55, 2.6]
+size = [0.3, 0.16, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+at = [-0.85, 1.55, 2.6]
+size = [0.3, 0.16, 0.04]
+mass = 1.5
+breaks = 1500
+colour = "steel"
+
+# (a steel tube across the frame's nose, beyond the front tyres' sweep at full lock, high enough to
+# pass over a car's roof)
+[[panel]]
+id = "front_bumper"
+at = [0, 0.3, 2.85]
+size = [2.7, 0.2, 0.2]
+mass = 60
+breaks = 400000
+colour = "steel"
+
+# --- the bed ---
+[[panel]]
+id = "bed_floor"
+at = [0, 1.19, -1.6]
+size = [2.3, 0.06, 2.0]
+mass = 16
+breaks = 90000
+colour = "dark"
+
+[[panel]]
+id = "bed_l"
+at = [1.17, 1.46, -1.6]
+size = [0.06, 0.6, 2.0]
+mass = 9
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "bed_r"
+at = [-1.17, 1.46, -1.6]
+size = [0.06, 0.6, 2.0]
+mass = 9
+breaks = 40000
+colour = "maroon"
+
+[[panel]]
+id = "tailgate"
+at = [0, 1.46, -2.6]
+size = [2.3, 0.6, 0.05]
+mass = 8
+breaks = 40000
+hinge = { at = [0, 1.18, -2.6], axis = [1, 0, 0], limits = [-95, 0], bends = 10, latch = 15000 }
+colour = "maroon"
+
+[[panel]]
+id = "rear_bumper"
+at = [0, 0.3, -2.85]
+size = [2.7, 0.2, 0.2]
+mass = 60
+breaks = 400000
+colour = "steel"
+
+# --- the side windows (D-101): glass on the doors ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [1.15, 2.09, 0.15]
+size = [0.03, 0.5, 1.2]
+mass = 5
+breaks = 6000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-1.15, 2.09, 0.15]
+size = [0.03, 0.5, 1.2]
+mass = 5
+breaks = 6000
+colour = "steel"

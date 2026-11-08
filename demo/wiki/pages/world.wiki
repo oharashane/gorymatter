@@ -40,6 +40,7 @@ The sandbox plan's first new place, in the owner's words: "race track, outside a
 - **The gates.** "One in each side's sound wall, 20.4 m along from the side's middle the way the ring runs" [D-129], because "the highway's lamps stand one at every side's middle" [D-129]. In each opening hang "two steel leaves" [D-129]: "E looking at a leaf (D-115; the glow on its latch end) lifts the latches and swings both open, E again swings them shut, and each latches as it comes shut" [D-129]. What a car does to a shut gate is the physics': "So a car pushing at it at low speed is held" [D-129], and "rammed at 40 km/h or more its latches give" [D-129]. "Zombies go through an open gate like anyone" [D-129]. From where you start: "up your street, across the highway, through the gate" [D-129].
 - **The start.** "a chequered line across the north straight" [D-129] and "a grid of six boxes behind it" [D-129]. "No timing yet" [D-129]: records and a leader board are to come ([[stats]]).
 - **Lit** by "60 floodlights, cool white, on masts outside the closing wall" [D-129].
+- **The monster truck** waits on its grass ([[vehicles]]): "between the gate's road (whose mouth ends 27.4 m along) and the start's grid, facing the way the race runs, ready for the track" [D-132].
 - **The world's edge.** "The world's edge is the closing wall now." [D-129] Over it stands an unseen fence "that nothing thrown gets over" [D-129], and nothing gets under the track: "Nothing gets under the track" [D-129].
 
 ## The auto shop and the burger place
@@ -108,4 +109,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131 D-132}}
