@@ -403,8 +403,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   tests run side by side).
 - Lap times (D-135, `crates/play/src/laps.rs`): a lap is west over the race track's start line, past
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
-  ring from the sound wall to the closing wall), and over it again, timed in ticks; a crossing higher
-  than `laps::AIR_MOST` over the track does not count. The records are `laps.json` in the state
+  ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps
+  nothing (D-136). The records are `laps.json` in the state
   folder (`laps::Records`, written as `stats.json` is); a test's game keeps them in memory, and only
   `GORYMATTER_LAPS` names a file in a test, so a test that wants one sets `g.records =
   Records::open(...)` on a scratch folder. The leaderboard and the timing tower (`city/laps.rs`) are
@@ -421,4 +421,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler) and the footbridge. The crowd is quads with twins, never
   bodies. The helicopter laps nothing (`laps::NO_LAPS`).
+- The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
+  roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
+  and halos) are made after everything, the race track too, on the ends of the town's lists, and are
+  in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
+  body. A landing on one heals who is aboard (`heli::landed_on`, in `wounds.rs`'s heal).
 - `cargo fmt` before committing.
