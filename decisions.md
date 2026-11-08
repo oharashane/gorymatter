@@ -12421,6 +12421,35 @@ beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the 
   this build on 127.0.0.1:8260: 40 snaps, no errors. Play's full suite on the committed code
   (15e0dec, on master's 2104dab): 450 passed, 0 failed, 201 ignored (2,100 s on the shared
   machine).
+- **Merged with the race track (D-129, master's 4aebbaa)**: the places made last (the dealership's
+  and the corner building's, `last_parts`) stand before the track's, the very last (`track_parts`);
+  every slice of the parts from the end subtracts the track's, then theirs, then the raised places';
+  the first step makes the dealership's and the corner building's bodies, then the police made late,
+  then the track (`make_last`, `make_homes_late`, `make_track`). The prints made again from the
+  merged code (the seven files deleted, the test run once); against master's own (which its code
+  makes again to the byte), seed 1987's differs as above in the same lines (the glowing boxes now 178
+  to 180, the track's among them), 31 out and 308 in, the others 26 or 27 out and 34 in. Every line
+  of the seven towns against master's: on seed 1987 55 gone and 703 new, all on the dealership's
+  ground or the middle block (the six others 54 or 56 gone, 700 to 704 new). Measured in turn with
+  master's, three rounds, the load 14 to 18 on 12 cores (`step_time`, `town_timing`):
+
+  | | master (4aebbaa) | this branch merged |
+  |---|---|---|
+  | a step, wall clock | 4.54, 4.57, 4.60 ms | 4.51, 4.60, 4.62 ms |
+  | a step, the process's CPU (all threads) | 6.64, 6.69, 6.71 ms | 6.62, 6.68, 6.66 ms |
+  | and in the kernel | 0.61, 0.62, 0.62 ms | 0.47, 0.47, 0.50 ms |
+  | the town generated (median of 5) | 14.8, 16.6, 14.0 ms | 14.0, 14.1, 14.9 ms |
+  | its props lifted out | 0.29, 0.28, 0.25 ms | 0.31, 0.35, 0.26 ms |
+  | the whole game made (median of 3) | 348, 372, 373 ms | 366, 368, 372 ms |
+  | objects; bodies; awake on average | 2,708; 6,045; 994 | 2,851; 6,471; 994 |
+  | the city sent; a full snapshot; then | 4,288 kB; 85.5 kB; 146.4 kB/s | 4,325 kB; 89.8 kB; 148.4 kB/s |
+
+  The same 426 bodies more, none awake; the step, the generation and the making within either's
+  spread. Play's full suite on the merge (810872a): 459 passed, 0 failed, 203 ignored (1,989 s).
+  gmat: 46 passed, 0 failed, 8 ignored. The wiki's check: 0 problems over 219 pages. The page check
+  against a test server of the merged build on 127.0.0.1:8261: 40 snaps, no errors; on it the
+  places made last made 329 solid parts and 69 things, then the track. The pictures were taken on
+  15e0dec's build; the merge moved nothing in them.
 - **Pictures** (`train/runs/dealer2/`, gitignored, `shots.js`), each at night and with the sun
   pinned up: `corner-*.png`, the corner building from the crossing behind where you start;
   `cornerup-*.png`, from up the street you start in; `store-*.png` and `restaurant-*.png`, inside
