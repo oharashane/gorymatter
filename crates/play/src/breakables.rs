@@ -287,7 +287,8 @@ fn settle(
     // and are made at the first step, so what settles there settles against them, D-100)
     // (the raised places, after the alleys' walls, stand clear of the free things and are not
     // here, so the rubble settles as it did, D-116)
-    let n = city.parts.len() - city.raised_parts;
+    // (nor the dealership's, the very last, out on the band, D-128)
+    let n = city.parts.len() - city.dealer_parts - city.raised_parts;
     let town = n - city.alley_parts - city.range_parts - city.charger_parts - city.hospital_parts;
     for p in city.parts[..town]
         .iter()
@@ -624,6 +625,8 @@ impl Game {
                 (Thing::Floodlight | Thing::Signal | Thing::Tree | Thing::Mast, Some(a)) => {
                     vec![a]
                 }
+                // (the dealership's flag poles and its pylon's column, D-128)
+                (Thing::Flag | Thing::Pylon, Some(a)) => vec![a],
                 // (the billboard's posts, each where it stands, D-126)
                 (Thing::Billboard, Some(a)) => t
                     .shapes

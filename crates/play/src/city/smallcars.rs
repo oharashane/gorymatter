@@ -61,9 +61,9 @@ impl Gen {
             bays.push(Bay {
                 model,
                 name,
-                at: [cx, 0.15, back + DEPTH / 2.0],
+                at: [cx, lot::BASE, back + DEPTH / 2.0],
                 heading: 0.0,
-                spot: [px, 0.15, pz],
+                spot: [px, lot::BASE, pz],
                 lines: Some([cx - PITCH / 2.0, back, cx + PITCH / 2.0, front]),
             });
         }

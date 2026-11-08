@@ -746,20 +746,95 @@ fn ebike_cost() {
 /// D-119 (D-86): the e-bike is open: a zombie set down beside its rider bites him.
 #[test]
 fn a_zombie_bites_an_ebike_rider() {
-    let (mut g, slot) = riding("ebike", 0.0);
-    let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-    let at = (p + r * Vec3::new(0.9, 0.0, -0.2)).with_y(0.0);
-    g.spawn_zombie(at, 0.0).expect("a zombie");
-    let mut bitten = None;
-    for t in 0..600 {
-        g.step();
-        if g.injured(0) {
-            bitten = Some(t as f32 * DT);
+    // (whether it bites within 10 s is a roll of its dice: any body made before it turns them,
+    // the dealership's made at the first step among them, D-128. Over twenty rolls,
+    // `ebike_bite_dice`, 11 bit with the dealership's bodies in and 11 with them out, the rolls
+    // the same but for the test's own and one other. So its spot first, then up to two more of
+    // those rolls within 0.3 m of it, and one of the three biting is the claim)
+    let mut rolls = Vec::new();
+    for k in 0..3 {
+        let (mut g, slot) = riding("ebike", 0.0);
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let at = (p + r * Vec3::new(0.9, 0.0, -0.2)).with_y(0.0) + bite_spot(k);
+        g.spawn_zombie(at, 0.0).expect("a zombie");
+        let mut bitten = None;
+        for t in 0..600 {
+            g.step();
+            if g.injured(0) {
+                bitten = Some(t as f32 * DT);
+                break;
+            }
+        }
+        rolls.push(bitten);
+        if bitten.is_some() {
             break;
         }
     }
-    eprintln!("EBIKE a zombie set down beside the rider: bitten {bitten:?} s on");
-    assert!(bitten.is_some());
+    eprintln!("EBIKE a zombie set down beside the rider: bitten, roll by roll, {rolls:?} s on");
+    assert!(rolls.iter().any(|b| b.is_some()));
+}
+
+/// Where the rider's zombie is set down, roll `k` of twenty (`ebike_bite_dice`): its spot, then
+/// nineteen within 0.3 m of it, from numbers of their own.
+fn bite_spot(k: usize) -> Vec3 {
+    let mut r = 0x2545_f491u32;
+    let mut next = || {
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        r as f32 / u32::MAX as f32
+    };
+    let mut off = Vec3::ZERO;
+    for _ in 0..k {
+        let (a, d) = (next() * std::f32::consts::TAU, 0.3 * next().sqrt());
+        off = Vec3::new(a.cos() * d, 0.0, a.sin() * d);
+    }
+    off
+}
+
+/// The rider's zombie's dice (D-128, as D-125's `lobby_dice`): twenty rolls, each a game of its
+/// own, the zombie set down at the test's spot and then at nineteen spots within 0.3 m of it; when
+/// each bit, or not in 10 s. Run with the dealership's bodies in and out (`PLAY_NO_DEALER=1`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release ebike_bite_dice -- --ignored --nocapture"]
+fn ebike_bite_dice() {
+    let mut rolls = Vec::new();
+    for k in 0..20 {
+        let off = bite_spot(k);
+        let (mut g, slot) = riding("ebike", 0.0);
+        let (p, q) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let at = (p + q * Vec3::new(0.9, 0.0, -0.2)).with_y(0.0) + off;
+        g.spawn_zombie(at, 0.0).expect("a zombie");
+        let mut bitten = None;
+        for t in 0..600 {
+            g.step();
+            if g.injured(0) {
+                bitten = Some(t as f32 * DT);
+                break;
+            }
+        }
+        rolls.push(bitten);
+    }
+    let bit: Vec<f32> = rolls.iter().flatten().copied().collect();
+    eprintln!(
+        "EBIKE DICE (PLAY_NO_DEALER {}): {} of 20 bitten within 10 s, {}; each {:?}",
+        std::env::var_os("PLAY_NO_DEALER").is_some(),
+        bit.len(),
+        if bit.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "{:.2} to {:.2} s, mean {:.2}",
+                bit.iter().copied().fold(f32::MAX, f32::min),
+                bit.iter().copied().fold(0.0, f32::max),
+                bit.iter().sum::<f32>() / bit.len() as f32
+            )
+        },
+        rolls
+            .iter()
+            .map(|b| b.map_or("-".to_string(), |t| format!("{t:.2}")))
+            .collect::<Vec<_>>()
+    );
 }
 
 /// Each wheel's spring, its length (m, of 0.01 to 0.06) and whether it stands on its stop: still

@@ -650,9 +650,9 @@ mod tests {
             .iter()
             .filter(|p| p.colour["s"] == STEEL)
             .count();
-        // the terminal
-        let shop = g.city.shop.clone().unwrap();
-        let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+        // the terminal (the dealership's since D-128)
+        let dealer = g.city.dealer.clone().unwrap();
+        let near = Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0);
         g.world
             .character_mut(cid)
             .unwrap()
@@ -682,7 +682,7 @@ mod tests {
                         .linear_velocity(),
                 );
                 Some((
-                    (p - Vec3::from(shop.pad)).with_y(0.0).length(),
+                    (p - Vec3::from(dealer.pad)).with_y(0.0).length(),
                     v.length(),
                     (r * Vec3::Y).y,
                 ))

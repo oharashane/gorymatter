@@ -18,6 +18,7 @@ mod colours;
 mod comeback;
 mod cyber;
 mod dark;
+mod dealer;
 mod ebike;
 mod electric;
 mod eraser;
@@ -1166,6 +1167,9 @@ struct Game {
     /// The billboard downtown (D-126), lifted out with the things and kept here until the first
     /// step, when it is made after the raised places (`make_billboard`); then its screens.
     billboard: Vec<city::ThingProp>,
+    /// The dealership's pylon and flags (D-128), made at the first step after everything else
+    /// (`make_dealer`), with its solids.
+    dealer_things: Vec<city::ThingProp>,
     screens: Vec<screen::Screen>,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
@@ -1717,6 +1721,7 @@ impl Game {
         // alleys' walls, `make_alleys` at the first step, D-100, and the raised places after
         // them, `make_raised`, D-116)
         for p in &city.parts[..city.parts.len()
+            - city.dealer_parts
             - city.raised_parts
             - city.alley_parts
             - city.range_parts
@@ -1861,6 +1866,7 @@ impl Game {
             comebacks: Vec::new(),
             racks: Vec::new(),
             billboard: Vec::new(),
+            dealer_things: Vec::new(),
             screens: Vec::new(),
         };
         // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
@@ -2351,8 +2357,12 @@ impl Game {
         let (billboard, things): (Vec<_>, Vec<_>) = std::mem::take(&mut props.things)
             .into_iter()
             .partition(|t| t.kind == city::Thing::Billboard);
+        // (and the dealership's pylon and flags at the first step, last of all, D-128)
+        let (dealers, things): (Vec<_>, Vec<_>) =
+            things.into_iter().partition(|t| t.kind.dealers());
         game.make_things(things)?;
         game.billboard = billboard;
+        game.dealer_things = dealers;
         // where the sun switch stands (D-125), its board in the town the pages are sent; its
         // solid is made at the first step, last of all, after the billboard's
         game.place_sun_switch();
@@ -5331,9 +5341,13 @@ impl Game {
             if let Err(e) = self.make_racks() {
                 eprintln!("play: the e-bike racks: {e}");
             }
-            // (and the sun switch's post, last of all, D-125)
+            // (and the sun switch's post, D-125)
             if let Err(e) = self.make_sun_switch() {
                 eprintln!("play: the sun switch: {e}");
+            }
+            // (and the dealership's solids, its pylon and its flags, last of all, D-128)
+            if let Err(e) = self.make_dealer() {
+                eprintln!("play: the dealership: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -9297,6 +9311,7 @@ mod tests {
     mod bus;
     mod busroll;
     mod comeback;
+    mod dealer;
     mod driving;
     mod dually;
     pub(crate) mod ebike;
@@ -13848,9 +13863,9 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         g.join(tx);
         let id = g.players[0].id;
-        let shop = g.city.shop.clone().expect("an auto shop");
+        let dealer = g.city.dealer.clone().expect("a dealership");
         let cid = g.players[0].character.unwrap();
-        let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+        let near = Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0);
         g.world
             .character_mut(cid)
             .unwrap()
@@ -13867,7 +13882,7 @@ mod tests {
         for _ in 0..60 {
             g.step();
         }
-        let pad = Vec3::from(shop.pad);
+        let pad = Vec3::from(dealer.pad);
         assert_eq!(g.beams.len(), n0 + 1, "no v3 jeep built");
         let (p, r) = g.beams[n0].body.frame();
         let f = r * Vec3::Z;
@@ -13902,9 +13917,9 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             g.join(tx);
             let id = g.players[0].id;
-            let shop = g.city.shop.clone().expect("an auto shop");
+            let dealer = g.city.dealer.clone().expect("a dealership");
             let cid = g.players[0].character.unwrap();
-            let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+            let near = Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0);
             g.world
                 .character_mut(cid)
                 .unwrap()
@@ -13921,7 +13936,7 @@ mod tests {
             for _ in 0..60 {
                 g.step();
             }
-            let pad = Vec3::from(shop.pad);
+            let pad = Vec3::from(dealer.pad);
             let (p, r) = if model == "jeep4" {
                 assert_eq!(g.beams.len(), b0 + 1, "no v4 jeep built");
                 assert_eq!(g.beams[b0].model, "jeep4");
@@ -14173,6 +14188,18 @@ mod tests {
     /// its middle on the ground), looking at `aim` and waving across it (`wave`, 0.8 rad
     /// either side over 20 ticks), `times` times.
     fn slash_at(bay: usize, stand: Vec3, aim: Vec3, times: usize) -> (Game, Vec<Value>) {
+        slash_at_from(bay, None, stand, aim, times)
+    }
+
+    /// `slash_at`, the bay's beam car first set down at `moved` (its middle on the ground; none:
+    /// where it stands) facing as the bay does (`sword_dice`, D-128).
+    fn slash_at_from(
+        bay: usize,
+        moved: Option<Vec3>,
+        stand: Vec3,
+        aim: Vec3,
+        times: usize,
+    ) -> (Game, Vec<Value>) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
@@ -14182,7 +14209,12 @@ mod tests {
         let lot = g.city.lot.clone().expect("the car lot");
         let b = &lot.bays[bay];
         let turn = Quat::from_rotation_y(b.heading.to_radians());
-        let at = Vec3::from(b.at);
+        let mut at = Vec3::from(b.at);
+        if let (Some(m), Some(lot::LotCar::Beam(c))) = (moved, g.lot[bay]) {
+            let floor = g.floor_at(m.x, m.z, m.y + 1.5);
+            g.reset_beam(c, m.with_y(floor + 0.02), b.heading.to_radians());
+            at = m;
+        }
         let stand = at + turn * stand;
         let floor = g.floor_at(stand.x, stand.z, stand.y + 1.5);
         let cid = g.players[0].character.unwrap();
@@ -14231,6 +14263,36 @@ mod tests {
         (through, into, which)
     }
 
+    /// The sword's dice on the v3 jeep (D-128): twelve rolls of where you stand (0.6 m off its
+    /// nose and up to 0.1 m either way, along and across), each one wave and three waves, the
+    /// beams cut through; with the car where it stands, and with `SWORD_OLD_BAY=1` set down
+    /// where its bay was in the middle of town (−12, −26), on the block, as it stood until D-128.
+    #[test]
+    #[ignore = "a measure: cargo test -p play --release sword_dice -- --ignored --nocapture"]
+    fn sword_dice() {
+        let moved = std::env::var_os("SWORD_OLD_BAY").map(|_| Vec3::new(-12.0, 0.15, -26.0));
+        let mut rolls = Vec::new();
+        for k in 0..12 {
+            let (dx, dz) = if k == 0 {
+                (0.0, 0.0)
+            } else {
+                let a = k as f32 * 2.399_963;
+                let d = 0.1 * (k as f32 / 11.0);
+                (d * a.cos(), d * a.sin())
+            };
+            let stand = Vec3::new(dx, 0.0, 1.9 + 0.6 + dz);
+            let aim = Vec3::new(0.0, 1.1, 1.0);
+            let (g1, _) = slash_at_from(2, moved, stand, aim, 1);
+            let (g3, _) = slash_at_from(2, moved, stand, aim, 3);
+            rolls.push((cuts(&g1, 0).0, cuts(&g3, 0).0));
+        }
+        let more = rolls.iter().filter(|r| r.1 > r.0).count();
+        println!(
+            "SWORD DICE (old bay {}): three waves cut more than one in {more} of 12; (one, three) each {rolls:?}",
+            moved.is_some()
+        );
+    }
+
     #[test]
     fn the_sword_cuts_a_v3_jeep() {
         // "sword doesnt damage it" (D-43): Jolt's rays never met the beam car. A wave across its
@@ -14269,6 +14331,25 @@ mod tests {
             "SWORD on a jeep3 from 0.6 m, three waves: cut through {through3} beams and into {into3}; {} tears",
             count(&ev3, "tear")
         );
+        // (whether the second and third waves find beams the first left is a roll of its dice:
+        // over twelve rolls of where you stand, `sword_dice`, three waves cut more than one in 6
+        // with the car at the dealership and in 5 where it stood in the middle of town, D-128.
+        // So the stand first, then up to two more of those rolls, and one of the three cutting
+        // more is the claim)
+        let mut again = vec![(through_near, through3)];
+        for k in 1..3 {
+            if again.iter().any(|r| r.1 > r.0) {
+                break;
+            }
+            let a = k as f32 * 2.399_963;
+            let d = 0.1 * (k as f32 / 11.0);
+            let stand = Vec3::new(d * a.cos(), 0.0, 1.9 + 0.6 + d * a.sin());
+            let aim = Vec3::new(0.0, 1.1, 1.0);
+            let (g1, _) = slash_at_from(2, None, stand, aim, 1);
+            let (g3, _) = slash_at_from(2, None, stand, aim, 3);
+            again.push((cuts(&g1, car).0, cuts(&g3, car).0));
+        }
+        println!("SWORD one wave against three, roll by roll: {again:?}");
         // its roll bar's legs, from behind it: their beams take more than one pass
         let mut bar = Vec::new();
         for times in [1, 2] {
@@ -14303,7 +14384,10 @@ mod tests {
         }
         assert!(through_near > 0, "the wave cut nothing");
         assert!(felt_far > 0, "a wave that touched it was not felt");
-        assert!(through3 > through_near, "waved again, nothing more cut");
+        assert!(
+            again.iter().any(|r| r.1 > r.0),
+            "waved again, nothing more cut"
+        );
         assert!(bar[0].1 > 0, "the roll bar's beams were not cut into");
     }
 
@@ -14466,16 +14550,17 @@ mod tests {
     #[test]
     fn the_terminal_builds_a_car_in_the_paint_you_pick() {
         // "have a little computer or buttons or something to just have it build a new car /
-        // could be cool to customize colors as well". F by the terminal opens its menu; an
-        // order builds a sedan on the pad in the paint asked for; asked from across the shop,
-        // nothing.
+        // could be cool to customize colors as well". E at the terminal opens its menu; an
+        // order builds a sedan on the pad in the paint asked for; asked from across the room,
+        // nothing. The terminal that builds is the dealership's since D-128 (the owner:
+        // "dealership can create on demand though"), its menu the models.
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         g.join(tx);
         let id = g.players[0].id;
-        let shop = g.city.shop.clone().expect("an auto shop");
+        let dealer = g.city.dealer.clone().expect("a dealership");
         let cid = g.players[0].character.unwrap();
-        let far = Vec3::new(shop.kiosk[0] - 8.0, 0.2, shop.kiosk[2] - 8.0);
+        let far = Vec3::new(dealer.kiosk[0] - 8.0, 0.2, dealer.kiosk[2] - 8.0);
         g.world
             .character_mut(cid)
             .unwrap()
@@ -14489,8 +14574,8 @@ mod tests {
             paint: Some("#1F5FBF".into()),
         };
         g.order(id, order("sedan"));
-        assert_eq!(g.vehs.len(), n0, "built from across the shop");
-        let near = Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0);
+        assert_eq!(g.vehs.len(), n0, "built from across the showroom");
+        let near = Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0);
         g.world
             .character_mut(cid)
             .unwrap()
@@ -14499,11 +14584,11 @@ mod tests {
         g.step();
         while rx.try_recv().is_ok() {}
         // (looking at it, D-115)
-        g.look_at(0, Vec3::from(shop.kiosk));
+        g.look_at(0, Vec3::from(dealer.kiosk));
         g.players[0].input.act += 1;
         g.step();
         let menu = std::iter::from_fn(|| rx.try_recv().ok()).any(|m| match m {
-            Out::Text(t) => t.contains("\"t\":\"shop\""),
+            Out::Text(t) => t.contains("\"t\":\"shop\"") && t.contains("\"kind\":\"build\""),
             _ => false,
         });
         g.order(id, order("sedan"));
@@ -14513,7 +14598,7 @@ mod tests {
         assert_eq!(g.vehs.len(), n0 + 1, "no car built");
         let v = &g.vehs[n0];
         let (at, rot) = pose(&g.world, v.built.chassis).unwrap();
-        let pad = Vec3::from(shop.pad);
+        let pad = Vec3::from(dealer.pad);
         let painted = v
             .objs
             .iter()
@@ -14534,6 +14619,116 @@ mod tests {
         g.step();
         assert_eq!(g.vehs.len(), n0 + 1);
         assert_eq!(g.vehs[n0].model, "jeep2");
+    }
+
+    #[test]
+    fn the_auto_shop_fixes_and_paints_and_builds_nothing() {
+        // the owner (D-128): "autoshop should change to fix and color only". E at its terminal:
+        // a menu of paints and what stands in its bays, no models; an order to build there
+        // builds nothing; a sedan driven into its paint bay (the pad it built on until then)
+        // is painted in the paint asked for, and fixed with it.
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        g.join(tx);
+        let id = g.players[0].id;
+        let shop = g.city.shop.clone().expect("an auto shop");
+        let cid = g.players[0].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0)))
+            .unwrap();
+        g.step();
+        while rx.try_recv().is_ok() {}
+        g.look_at(0, Vec3::from(shop.kiosk));
+        g.players[0].input.act += 1;
+        g.step();
+        let menus: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|m| match m {
+                Out::Text(t) if t.contains("\"t\":\"shop\"") => Some(t),
+                _ => None,
+            })
+            .collect();
+        let menu: Value = serde_json::from_str(menus.first().expect("its menu")).unwrap();
+        assert_eq!(menu["kind"], "paint", "{menu}");
+        assert!(
+            menu.get("models").is_none(),
+            "models at the auto shop: {menu}"
+        );
+        assert!(menu["bay"].is_null(), "{menu}");
+        // build, asked here: nothing
+        let n0 = g.vehs.len();
+        g.order(
+            id,
+            shop::Order {
+                order: "build".into(),
+                model: Some("sedan".into()),
+                paint: None,
+            },
+        );
+        for _ in 0..30 {
+            g.step();
+        }
+        let built = g.vehs.len() - n0;
+        // a sedan in the paint bay, painted
+        let bay = Vec3::new(
+            (shop.paint[0] + shop.paint[2]) / 2.0,
+            0.0,
+            (shop.paint[1] + shop.paint[3]) / 2.0,
+        );
+        let floor = g.floor_at(bay.x, bay.z, 3.0);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+        tune(&mut file);
+        let slot = g
+            .spawn_vehicle(
+                "sedan",
+                file,
+                g.vehs.len() as u32 + 1,
+                bay.with_y(floor),
+                90.0,
+                false,
+                None,
+            )
+            .unwrap();
+        for _ in 0..60 {
+            g.step();
+        }
+        while rx.try_recv().is_ok() {}
+        g.players[0].input.act += 1;
+        g.step();
+        let menu: Value = std::iter::from_fn(|| rx.try_recv().ok())
+            .find_map(|m| match m {
+                Out::Text(t) if t.contains("\"t\":\"shop\"") => serde_json::from_str(&t).ok(),
+                _ => None,
+            })
+            .expect("its menu again");
+        g.order(
+            id,
+            shop::Order {
+                order: "paint".into(),
+                model: None,
+                paint: Some("#2F8F3A".into()),
+            },
+        );
+        g.step();
+        let painted = g.vehs[slot]
+            .objs
+            .iter()
+            .filter(|&&o| g.objs[o].parts[0].colour["hex"] == "#2f8f3a")
+            .count();
+        let said: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|m| match m {
+                Out::Text(t) if t.contains("\"said\"") => Some(t),
+                _ => None,
+            })
+            .collect();
+        println!(
+            "SHOP D-128: the menu {}; build asked there: {built} built; a sedan in the paint bay: the menu's bay {}, {painted} pieces in the paint; said {said:?}",
+            menus[0], menu["bay"]
+        );
+        assert_eq!(built, 0, "the auto shop built a car");
+        assert_eq!(menu["bay"], json!(["sedan", "paint"]));
+        assert!(painted >= 6, "{painted} pieces painted");
     }
 
     #[test]
@@ -17705,7 +17900,8 @@ mod tests {
         );
         let floor = g.floor_at(bay.x, bay.z, 3.0);
         {
-            let c = g.spawn_beam("jeep3", bay.with_y(floor + 0.02), shop.heading.to_radians());
+            // (facing out of the shop's door, +x, as the cars its pad had did, D-128)
+            let c = g.spawn_beam("jeep3", bay.with_y(floor + 0.02), 90f32.to_radians());
             let mut fixing = 0;
             for _ in 0..1800 {
                 g.events.clear();

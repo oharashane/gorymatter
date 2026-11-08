@@ -1,0 +1,33 @@
+# The sign on a pylon on the car dealership's corner (D-128): a steel column 40 cm square and a
+# sign box 4.4 m across, 1.8 m tall and half a metre deep on it, its bottom 5.2 m up, held at its
+# foot (its origin) twice as hard as a lamp post. The generator hangs its neon words on both faces
+# of the box (-z and +z) and their light, so it is a lamp: knocked down, they go dark. A thing
+# file (D-127).
+name = "pylon-sign"
+about = "A sign on a pylon by the road: a steel column and a 4.4 m sign box, 500 kg, welded at its foot twice as hard as a lamp post; its neon goes dark when it falls."
+material = "metal"
+friction = 0.6
+mass = 500
+
+[[part]]
+id = "column"
+size = [0.4, 5.2, 0.4]
+at = [0, 2.6, 0]
+colour = "steel"
+
+[[part]]
+id = "box"
+size = [4.4, 1.8, 0.5]
+at = [0, 6.1, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "column"
+to = "world"
+at = [0, 0, 0]
+breaks = 60000
+twist = 80000
+
+[[behaviour]]
+kind = "lamp"

@@ -13,6 +13,7 @@ mod alleys;
 mod billboard;
 mod busbay;
 mod charger;
+mod dealer;
 mod grow;
 mod hospital;
 mod lot;
@@ -28,9 +29,13 @@ pub use alleys::AlleyMark;
 pub use billboard::BillboardMark;
 pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
+pub use dealer::{DEALER, Dealer, SHOWROOM};
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use lot::DEALER_LOT;
 use lot::east_row;
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
@@ -386,8 +391,11 @@ pub struct City {
     /// The auto shop and the burger place (D-36).
     pub shop: Option<AutoShop>,
     pub diner: Option<Diner>,
-    /// The car lot (the owner, 2026-11-02).
+    /// The car lot (the owner, 2026-11-02), at the dealership since D-128.
     pub lot: Option<CarLot>,
+    /// The car dealership on the outskirts (D-128): its showroom, the pad and the terminal that
+    /// builds a car.
+    pub dealer: Option<Dealer>,
     /// The charging posts for the cyber truck's battery (D-74).
     pub chargers: Vec<Charger>,
     /// The outskirts (D-54): the freight yard's warehouse and the off-road ground, for the
@@ -495,6 +503,10 @@ pub struct City {
     /// lifted out with the other things.
     #[serde(skip)]
     pub billboard: Option<BillboardMark>,
+    /// How many of `parts` are the dealership's (D-128), the very last, after the raised places:
+    /// the game makes their solids at the first step after everything else (`Game::make_dealer`).
+    #[serde(skip)]
+    pub dealer_parts: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -566,12 +578,16 @@ pub enum Thing {
     Debris,
     /// The billboard downtown (D-126): two posts, its frame and its screen, one body.
     Billboard,
+    /// A flag on its pole at the dealership (D-128).
+    Flag,
+    /// The sign on a pylon on the dealership's corner (D-128), its neon words on both faces.
+    Pylon,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 13] = [
+    pub const ALL: [Thing; 15] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -585,6 +601,8 @@ impl Thing {
         Thing::RoofBox,
         Thing::Debris,
         Thing::Billboard,
+        Thing::Flag,
+        Thing::Pylon,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -602,6 +620,8 @@ impl Thing {
             Thing::RoofBox => "roof-box",
             Thing::Debris => "debris",
             Thing::Billboard => "billboard",
+            Thing::Flag => "flag-pole",
+            Thing::Pylon => "pylon-sign",
         }
     }
     pub fn name(self) -> &'static str {
@@ -619,7 +639,13 @@ impl Thing {
             Thing::RoofBox => "roof box",
             Thing::Debris => "debris",
             Thing::Billboard => "billboard",
+            Thing::Flag => "flag",
+            Thing::Pylon => "pylon sign",
         }
+    }
+    /// Whether it is the dealership's (D-128), made at the first step after everything else.
+    pub fn dealers(self) -> bool {
+        matches!(self, Thing::Flag | Thing::Pylon)
     }
 }
 
@@ -844,6 +870,10 @@ pub fn take_props(c: &mut City) -> Props {
     // order)
     let n = c.parts.len();
     let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
+    // (and the dealership's after them all, D-128)
+    let dealer0 = n - c.dealer_parts;
+    let dealer_gone = gone_in(dealer0, n);
+    let n = dealer0;
     let raised0 = n - c.raised_parts;
     let alley0 = raised0 - c.alley_parts;
     let range0 = alley0 - c.range_parts;
@@ -856,6 +886,7 @@ pub fn take_props(c: &mut City) -> Props {
         gone_in(charger0, range0),
         gone_in(hospital0, charger0),
     );
+    c.dealer_parts -= dealer_gone;
     c.raised_parts -= raised_gone;
     c.alley_parts -= alley_gone;
     c.range_parts -= range_gone;
@@ -2093,6 +2124,21 @@ impl Gen {
         paint: Option<&str>,
         lit: Option<(u8, &str)>,
     ) {
+        self.place_with(name, origin, rot, dims, paint, &[], lit);
+    }
+    /// `place`, and a part whose file's colour slot is the first of a pair in `swap` painted the
+    /// second (a flag's colour, D-128).
+    #[allow(clippy::too_many_arguments)]
+    fn place_with(
+        &mut self,
+        name: &str,
+        origin: Vec3,
+        rot: Quat,
+        dims: &[(&str, f32)],
+        paint: Option<&str>,
+        swap: &[(&str, &str)],
+        lit: Option<(u8, &str)>,
+    ) {
         let file = thing::library()
             .get(name)
             .unwrap_or_else(|e| panic!("the town cannot place a {name}:\n{e}"));
@@ -2103,7 +2149,11 @@ impl Gen {
         for b in &built {
             let c = origin + rot * b.centre;
             let q = rot * b.rot;
-            let slot = paint.unwrap_or(&b.colour);
+            let slot = paint.unwrap_or_else(|| {
+                swap.iter()
+                    .find(|(from, _)| *from == b.colour)
+                    .map_or(b.colour.as_str(), |(_, to)| *to)
+            });
             if let (Some(lamp), Some((ch, colour))) = (lamp, lit) {
                 if b.id == lamp {
                     let (lo, hi) = (
@@ -3195,8 +3245,10 @@ pub fn generate_banked(seed: u32, bank: f32) -> City {
 #[cfg_attr(not(test), allow(dead_code))]
 pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 
-/// The car lot (the owner, 2026-11-02): the south half of the middle block, across the street
-/// from the auto shop: x0, z0, x1, z1. The lots of the block it touches are thrown away.
+/// Where the car lot stood until D-128 (the owner, 2026-11-02): the south half of the middle
+/// block, across the street from the auto shop: x0, z0, x1, z1. The lots of the block it touches
+/// are still thrown away and paved, open ground now (`CarLot::ground`); the lot itself is at the
+/// dealership (`DEALER_LOT`).
 pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
 
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
@@ -3386,9 +3438,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 g.auto_shop([bx0, bz0, bx1, zm - 2.0]);
                 g.diner([bx0, zm, bx1, bz1]);
             } else if places && (bi, bj) == (1, 1) {
-                // the car lot (the owner, 2026-11-02), across the street from the auto shop: the
-                // lots it covers are made into a city thrown away, as the auto shop's block's
-                // are, the rest for real; a park thrown away is not where the spell circle goes
+                // the car lot's ground (the owner, 2026-11-02), across the street from the auto
+                // shop: the lots it covers are made into a city thrown away, as the auto shop's
+                // block's are, the rest for real; a park thrown away is not where the spell circle
+                // goes. The lot itself is made here, in the town's order, at the dealership on the
+                // outskirts (D-128); this ground is left paved and open.
                 let touch = |l: &[f32; 4], r: &[f32; 4]| {
                     l[0] < r[2] && l[2] > r[0] && l[1] < r[3] && l[3] > r[1]
                 };
@@ -3420,7 +3474,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                         g.build_lot(lot, [bx0, bz0, bx1, bz1]);
                     }
                 }
-                g.car_lot(CAR_LOT, ground);
+                g.car_lot(DEALER_LOT, ground);
             } else {
                 for lot in lots {
                     g.build_lot(lot, [bx0, bz0, bx1, bz1]);
@@ -3725,6 +3779,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // among the town's, before the places made last (whose parts are counted from the end)
     if places {
         g.billboard(&blocks, SW);
+        // (and the dealership's pylon and flags, things too, D-128)
+        g.dealer_things();
     }
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
     // the charging posts and the range
@@ -3753,6 +3809,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         let before = g.c.parts.len();
         g.raised(&blocks, SW);
         g.c.raised_parts = g.c.parts.len() - before;
+    }
+    // the car dealership round the lot, on the outskirts, after everything (D-128)
+    if places {
+        let before = g.c.parts.len();
+        g.dealership();
+        g.c.dealer_parts = g.c.parts.len() - before;
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
@@ -4041,9 +4103,10 @@ mod tests {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let lot = c.lot.as_ref().expect("the car lot");
-            // (the bus's bay, D-111, where the lot has its north half: seed 1987's)
+            // (the bus's bay, D-111: where the lot had the middle block's north half, seed
+            // 1987's; at the dealership every town has it, D-128)
             let bus = lot.bays.iter().any(|b| b.model == "bus");
-            assert!(bus || seed != 1987, "seed {seed}: no bus");
+            assert!(bus, "seed {seed}: no bus");
             let models: Vec<&str> = lot
                 .bays
                 .iter()
@@ -4128,7 +4191,67 @@ mod tests {
                     b.model
                 );
             }
-            // none of the town's cars, wrecks, buildings, trees or rubble in it
+            // every bay at the dealership but the rally car's (at the trailhead, D-117), its
+            // lines and its square on the dealership's ground (D-128)
+            let d = c.dealer.as_ref().expect("the dealership").ground;
+            let on_d = |x: f32, z: f32| x > d[0] && x < d[2] && z > d[1] && z < d[3];
+            for b in lot.bays.iter().filter(|b| b.model != "rally") {
+                let l = b.lines.expect("its lines");
+                assert!(
+                    on_d(b.at[0], b.at[2])
+                        && on_d(b.spot[0], b.spot[2])
+                        && on_d(l[0], l[1])
+                        && on_d(l[2], l[3]),
+                    "seed {seed}: the {} bay off the dealership's ground",
+                    b.model
+                );
+            }
+            assert!(
+                on_d(lot.wall[0], lot.wall[1]) && on_d(lot.wall[2], lot.wall[3]),
+                "seed {seed}: the crash yard's wall"
+            );
+            assert!(lot.poles.iter().all(|p| on_d(p[0], p[1])), "seed {seed}");
+            // the ground it stood on in the middle of town (D-128): open paving, no bays, no
+            // squares, no lines, nothing standing; none of the town's cars, wrecks, buildings,
+            // trees or rubble in it
+            // (what stands wholly on it: a quad's or a box's corners, a cylinder's middle; not
+            // the town's things, the corners' signals among them, a metre inside the block)
+            let things: std::collections::HashSet<usize> = c
+                .things
+                .iter()
+                .flat_map(|t| t.made.parts.0..t.made.parts.1)
+                .collect();
+            for (i, p) in c.parts.iter().enumerate() {
+                if things.contains(&i) {
+                    continue;
+                }
+                let (x, z, s) = match p {
+                    Part::Quad { p0, u, v, s, .. }
+                        if inside(p0[0] + u[0] + v[0], p0[2] + u[2] + v[2]) =>
+                    {
+                        (p0[0], p0[2], s.as_str())
+                    }
+                    Part::Box { b, s, .. } if inside(b[3], b[5]) => (b[0], b[2], s.as_str()),
+                    Part::Cyl { x, z, s, .. } => (*x, *z, s.as_str()),
+                    _ => continue,
+                };
+                // (its paving; the block's own slab under it; the hospital's ground, which some of
+                // the same lots gave, D-80)
+                let ours = (matches!(p, Part::Quad { .. }) && s == "lot") || s == "sidewalk";
+                let sick = c.hospital.as_ref().is_some_and(|h| {
+                    h.ground
+                        .iter()
+                        .any(|r| x > r[0] && x < r[2] && z > r[1] && z < r[3])
+                });
+                assert!(
+                    !inside(x, z) || ours || sick,
+                    "seed {seed}: a {s} part at ({x:.1}, {z:.1}) on the ground the lot left"
+                );
+            }
+            assert!(
+                c.posts.iter().all(|p| !inside(p.base.x, p.base.z)),
+                "seed {seed}: a lamp on the ground the lot left"
+            );
             let cars: Vec<Vec3> = c
                 .cars
                 .iter()
@@ -4159,10 +4282,106 @@ mod tests {
                 "seed {seed}: the spell circle in the car lot"
             );
             println!(
-                "CAR LOT seed {seed}: on {:?}, {} bays, {} poles",
-                lot.ground,
+                "CAR LOT seed {seed}: at the dealership {d:?}, {} bays, {} poles; the ground it left {:?}",
                 lot.bays.len(),
-                lot.poles.len()
+                lot.poles.len(),
+                lot.ground,
+            );
+        }
+    }
+
+    #[test]
+    fn the_dealership_stands_on_the_outskirts() {
+        // "let's move the car lot selection to a car dealership on outskirts ... dealership can
+        // create on demand though" (D-128)
+        for seed in [1987, 7, 42] {
+            let c = generate(seed);
+            let d = c.dealer.as_ref().expect("the dealership");
+            let lot = c.lot.as_ref().expect("the car lot");
+            let g = d.ground;
+            let h0 = c.half + HW_VERGE;
+            // on the band north of the town, inside the highway, between the town's westmost
+            // street and the street you start in, clear of the side's middle where the race
+            // track's gate road will cross the band (D-124, item 8)
+            let (sw, se) = (c.streets[0] + 11.0, c.streets[1] - 11.0);
+            assert!(g[1] >= c.half && g[3] < h0, "seed {seed}: {g:?}");
+            assert!(g[0] >= sw - 0.01 && g[2] <= se + 0.01, "seed {seed}: {g:?}");
+            assert!(g[2] < -30.0, "seed {seed}: near the north side's middle");
+            // the showroom on it, clear of every bay's lines, the bus's and the crash yard's
+            let sr = d.showroom;
+            let within = |r: [f32; 4], o: [f32; 4]| {
+                r[0] >= o[0] && r[1] >= o[1] && r[2] <= o[2] && r[3] <= o[3]
+            };
+            let meets =
+                |a: [f32; 4], b: [f32; 4]| a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+            assert!(within(sr, g), "seed {seed}: the showroom off its ground");
+            for b in lot.bays.iter().filter(|b| b.model != "rally") {
+                let l = b.lines.expect("its lines");
+                assert!(
+                    !meets(sr, l),
+                    "seed {seed}: the showroom on the {} bay",
+                    b.model
+                );
+            }
+            assert!(!meets(sr, lot.wall), "seed {seed}");
+            // the pad and the terminal inside it, the pad facing out of its door (its front, +x)
+            let inside = |p: [f32; 3]| p[0] > sr[0] && p[0] < sr[2] && p[2] > sr[1] && p[2] < sr[3];
+            assert!(inside(d.pad) && inside(d.kiosk), "seed {seed}");
+            assert!(
+                (d.heading - 90.0).abs() < 0.01 && d.kiosk[0] > d.pad[0],
+                "seed {seed}"
+            );
+            // its parts the town's last, all of them on its ground; its pylon and flags among
+            // the things, held there
+            let n = c.parts.len() - c.dealer_parts;
+            assert!(c.dealer_parts > 0, "seed {seed}");
+            for p in &c.parts[n..] {
+                let (x, z) = match p {
+                    Part::Box { b, .. } => ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
+                    Part::Quad { p0, u, v, .. } => {
+                        (p0[0] + (u[0] + v[0]) / 2.0, p0[2] + (u[2] + v[2]) / 2.0)
+                    }
+                    Part::Cyl { x, z, .. } | Part::Cone { x, z, .. } => (*x, *z),
+                    Part::Rbox { c, .. } => (c[0], c[2]),
+                    _ => continue,
+                };
+                assert!(
+                    x >= g[0] && x <= g[2] && z >= g[1] && z <= g[3],
+                    "seed {seed}: a part of the dealership's off its ground at ({x:.1}, {z:.1})"
+                );
+            }
+            let held = |k: Thing| {
+                c.things
+                    .iter()
+                    .filter(|t| t.kind == k)
+                    .filter(|t| {
+                        t.anchor.is_some_and(|a| {
+                            a.x >= g[0] && a.x <= g[2] && a.z >= g[1] && a.z <= g[3]
+                        })
+                    })
+                    .count()
+            };
+            let (pylons, flags) = (held(Thing::Pylon), held(Thing::Flag));
+            assert!(
+                pylons == 1 && flags >= 6,
+                "seed {seed}: {pylons} pylons, {flags} flags"
+            );
+            // how far it is from where you start
+            let start = Vec3::from(c.spawn).with_y(0.0);
+            let door = Vec3::new(sr[2], 0.0, (sr[1] + sr[3]) / 2.0);
+            let near = Vec3::new(start.x.clamp(g[0], g[2]), 0.0, start.z.clamp(g[1], g[3]));
+            println!(
+                "DEALERSHIP seed {seed}: its ground {g:?}, the showroom {sr:?}; from the start ({:.1}, {:.1}): its nearest corner {:.1} m, the showroom's door {:.1} m, the lot's middle {:.1} m; {} parts of its own, {pylons} pylon, {flags} flags",
+                start.x,
+                start.z,
+                start.distance(near),
+                start.distance(door),
+                start.distance(Vec3::new(
+                    (DEALER_LOT[0] + DEALER_LOT[2]) / 2.0,
+                    0.0,
+                    (DEALER_LOT[1] + DEALER_LOT[3]) / 2.0
+                )),
+                c.dealer_parts
             );
         }
     }

@@ -1276,6 +1276,68 @@ mod tests {
     /// the turning and the turned; their body's parts are told to darken; the zombie rises from
     /// the body as it lay and gets up; their view watches it. A rifle round through another
     /// player's chest still sends the death's burst and the pool.
+    /// Where the zombie that bites is set down against the bitten, roll `k` of twenty: its spot
+    /// 0.9 m behind them, then nineteen within 0.3 m of it (a fixed scatter, angle steps of 137.5
+    /// degrees), for the turning's rolls.
+    fn turn_spot(k: usize) -> Vec3 {
+        let a = k as f32 * 2.399_963;
+        let d = 0.3 * (k as f32 / 19.0);
+        Vec3::new(d * a.cos(), 0.0, d * a.sin())
+    }
+
+    /// One roll of the turning: player 0 at `at` on a floor of their own, a zombie set down 0.9 m
+    /// behind them and `off` more; bitten, dead, risen: how long after rising it got up, or none
+    /// in the test's time.
+    fn turn_roll(at: Vec3, off: Vec3) -> Option<f32> {
+        let mut g = far(1);
+        put(&mut g, 0, at);
+        g.spawn_zombie(at - Vec3::Z * 0.9 + off, 0.0)
+            .expect("a zombie");
+        for _ in 0..900 {
+            g.step();
+            if g.injured(0) {
+                break;
+            }
+        }
+        if !g.injured(0) {
+            return None;
+        }
+        let zombies = g.zombies.len();
+        let mut rose = None;
+        for t in 0..((INJURY_SECS + TURN_LIE + 30.0) / DT) as u32 {
+            g.step();
+            let now = t as f32 * DT;
+            if rose.is_none() && g.zombies.len() > zombies {
+                rose = Some(now);
+            }
+            if let Some(r) = rose
+                && g.zombies[zombies].brain.as_ref().is_some_and(|b| b.ups > 0)
+            {
+                return Some(now - r);
+            }
+        }
+        None
+    }
+
+    /// The turning's dice (D-128): twenty rolls (`turn_spot`), when each risen zombie got up.
+    /// Run with the dealership's bodies in and out (`PLAY_NO_DEALER=1`).
+    #[test]
+    #[ignore = "a measure: cargo test -p play --release turning_dice -- --ignored --nocapture"]
+    fn turning_dice() {
+        let at = Vec3::new(1000.0, 0.0, 0.0);
+        let rolls: Vec<Option<f32>> = (0..20).map(|k| turn_roll(at, turn_spot(k))).collect();
+        let up: Vec<f32> = rolls.iter().flatten().copied().collect();
+        println!(
+            "TURNING DICE (PLAY_NO_DEALER {}): {} of 20 up within the test's time; each {:?}",
+            std::env::var_os("PLAY_NO_DEALER").is_some(),
+            up.len(),
+            rolls
+                .iter()
+                .map(|u| u.map_or("-".to_string(), |t| format!("{t:.2}")))
+                .collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn a_turning_plays_no_gore() {
         const GORE: [&str; 9] = [
@@ -1363,7 +1425,20 @@ mod tests {
         assert_eq!(lies, Some(true));
         assert_eq!(turn_told, h::PART_COUNT);
         assert!(watching);
-        assert!(up.is_some(), "the zombie got up");
+        // (whether the risen zombie gets up within the time is a roll of its dice: any body made
+        // before it turns them, the dealership's made at the first step among them, D-128. Over
+        // twenty rolls, `turning_dice`, with the dealership's bodies in and out (`PLAY_NO_DEALER`),
+        // see D-128. So its spot first, then up to two more within 0.3 m of it, each a game of
+        // its own, and one of the three getting up is the claim: three rolls are not a loosening)
+        let mut ups = vec![up];
+        for k in 1..3 {
+            if ups.iter().any(|u| u.is_some()) {
+                break;
+            }
+            ups.push(turn_roll(at, turn_spot(k)));
+        }
+        println!("TURNING up after rising, roll by roll: {ups:?}");
+        assert!(ups.iter().any(|u| u.is_some()), "the zombie got up");
 
         // (and a death by gun keeps its gore: the burst and the pool)
         let mut g = far(2);

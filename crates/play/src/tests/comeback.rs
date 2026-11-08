@@ -115,12 +115,12 @@ fn the_shop_builds_the_five() {
         std::mem::forget(_rx);
         g.join(tx);
         let id = g.players[0].id;
-        let shop = g.city.shop.clone().expect("an auto shop");
+        let dealer = g.city.dealer.clone().expect("a dealership");
         let cid = g.players[0].character.unwrap();
         g.world
             .character_mut(cid)
             .unwrap()
-            .set_position(v3(Vec3::new(shop.kiosk[0], 0.2, shop.kiosk[2] - 1.0)))
+            .set_position(v3(Vec3::new(dealer.kiosk[0], 0.2, dealer.kiosk[2] - 1.0)))
             .unwrap();
         g.step();
         let n0 = g.vehs.len();
@@ -135,7 +135,7 @@ fn the_shop_builds_the_five() {
         for _ in 0..90 {
             g.step();
         }
-        let pad = Vec3::from(shop.pad);
+        let pad = Vec3::from(dealer.pad);
         let slot = (n0..g.vehs.len())
             .find(|&s| g.vehs[s].model == model)
             .unwrap_or_else(|| panic!("no {model} built"));

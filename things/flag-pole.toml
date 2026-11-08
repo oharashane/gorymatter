@@ -1,0 +1,32 @@
+# A flag on a pole at the car dealership on the outskirts (D-128; the owner, 2026-11-07: "let's
+# move the car lot selection to a car dealership on outskirts"): a steel pole 6.5 m tall and
+# 10 cm across, held at its foot (its origin) as a mast is, its flag 1.4 m long and 0.9 m deep
+# off its top along +z. A car knocks it down. The placer paints the flag (its slot `flagred`,
+# swapped for `flagyellow` or `flagblue` along the row). A thing file (D-127).
+name = "flag-pole"
+about = "A dealership's flag on a 6.5 m steel pole, 30 kg, held at its foot until 5 kN or 4 kN·m."
+material = "metal"
+friction = 0.6
+mass = 30
+
+[[part]]
+id = "pole"
+shape = "cylinder"
+size = [0.1, 6.5, 0.1]
+at = [0, 3.25, 0]
+colour = "steel"
+sides = 8
+
+[[part]]
+id = "flag"
+size = [0.04, 0.9, 1.4]
+at = [0, 5.95, 0.75]
+colour = "flagred"
+
+[[joint]]
+kind = "weld"
+part = "pole"
+to = "world"
+at = [0, 0, 0]
+breaks = 5000
+twist = 4000

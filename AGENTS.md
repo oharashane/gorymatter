@@ -315,8 +315,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   zombie by default); while the smart ones do, their map takes such steps up to `smart::CLIMB`
   (`Nav::climb`), square along the grid, and a smart one does not step up for someone standing on
   the top within reach of its foot (`stepup::reach_from_foot`, `Tune::reach`, D-116's addition). The town's raised places to step up onto (D-116,
-  `city/raised.rs`, `city::RaisedMark`) are its last parts (`City::raised_parts`, after the alleys'
-  walls): code that slices `parts` by the places made last subtracts `raised_parts` first. The game
+  `city/raised.rs`, `city::RaisedMark`) are the last parts but the dealership's (`City::raised_parts`,
+  after the alleys' walls): code that slices `parts` by the places made last subtracts `dealer_parts`,
+  then `raised_parts`, first. The game
   makes them solid at the first step after the alleys' walls (`Game::make_raised`), before the
   garage looks for room, which keeps its way out clear of them. Their faces stand on the smart
   zombies' 0.5 m grid and their tops are a metre deep or more, or the map does not take them (a
@@ -347,4 +348,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at the first step after the raised places (`make_billboard`); a test that sizes anything by
   `things` before the first step is one short. A held thing's `feet` (two for the billboard) are
   what the smart zombies' map sees of it.
+- The car lot is at the dealership on the outskirts (D-128, `city/dealer.rs`): its parts are made where
+  they always were in the town's list (`car_lot`, the middle block's turn), only placed out there, so
+  its solids are made in the same order; the showroom, the paving, the pylon and the flags are the
+  town's very last parts (`City::dealer_parts`) and things (`Thing::dealers`), made at the first step
+  after the sun switch (`Game::make_dealer`). The middle block's lots the lot stood on are still thrown
+  away and paved (`CarLot::ground`), kept out of the generators' and the spiders' choices. The terminal
+  that builds a car is the dealership's (`Use::Dealer`, `open_dealer`, `city::Dealer`'s pad); the auto
+  shop's paints the car in its paint bay or its repair bay.
 - `cargo fmt` before committing.

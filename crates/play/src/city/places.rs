@@ -10,15 +10,14 @@
 use super::*;
 
 /// The auto shop: a car standing still in its repair bay is made new; the terminal by the door
-/// builds a new car on the pad beside it.
+/// paints the car in its paint bay or its repair bay (D-128: "fix and color only"; it built a
+/// new car on the pad beside the repair bay until then, which is the paint bay now).
 #[derive(Serialize, Clone, Debug)]
 pub struct AutoShop {
     /// The repair bay on the floor (x0, z0, x1, z1).
     pub repair: [f32; 4],
-    /// Where a new car is built (its middle on the floor), and the way it faces (degrees, 0
-    /// along +Z, 90 along +X).
-    pub pad: [f32; 3],
-    pub heading: f32,
+    /// The paint bay on the floor (x0, z0, x1, z1), the pad's white lines.
+    pub paint: [f32; 4],
     /// The terminal: its screen's middle.
     pub kiosk: [f32; 3],
 }
@@ -405,8 +404,8 @@ impl Gen {
             "hazard",
             3.0,
         );
-        // inside: the floor, the two bays (the repair bay striped yellow, the pad white),
-        // a lift's posts between them
+        // inside: the floor, the two bays (the repair bay striped yellow, the paint bay white: the
+        // pad until D-128), a lift's posts between them
         let (ix0, ix1, iz0, iz1) = (x0 + WALL, x1 - WALL, z0 + WALL, z1 - WALL);
         self.flat(ix0, iz0, ix1, iz1, FLOOR, "shopfloor", 2.0);
         let bay_x = [x0 + 3.5, x1 - 1.5];
@@ -580,7 +579,7 @@ impl Gen {
             0.0,
             3.2,
             0.8,
-            "NEW CAR",
+            "PAINT",
             "#4fd8ff",
         );
         self.named(
@@ -660,12 +659,7 @@ impl Gen {
         }
         self.c.shop = Some(AutoShop {
             repair: [bay_x[0], repair[0], bay_x[1], repair[1]],
-            pad: [
-                (bay_x[0] + bay_x[1]) / 2.0 + 1.0,
-                0.15,
-                (pad[0] + pad[1]) / 2.0,
-            ],
-            heading: 90.0,
+            paint: [bay_x[0], pad[0], bay_x[1], pad[1]],
             kiosk: [kx, 1.22, kz],
         });
     }

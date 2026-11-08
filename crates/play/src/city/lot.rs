@@ -1,11 +1,19 @@
 //! The car lot (the owner, 2026-11-02: "let's have a jeep car lot that has all of the models
-//! clearly marked for inspecting and trying"): the south half of the middle block, across the
-//! street from the auto shop. One of each model stands in its own bay (the v3 and v4 jeeps
-//! side by side, to crash one into the other; the cyber truck beside the motorbike, D-52), a
-//! square painted at each bay's front corner where E brings a fresh one into the bay. At the
-//! back, a crash yard: a concrete wall to drive into square or half on, and a row of poles of
-//! four thicknesses. No signs (the owner, 2026-11-04: "we need to remove the signs in the car
-//! lot, they arent destructible and get in the way", D-93).
+//! clearly marked for inspecting and trying"), at the dealership on the outskirts since D-128
+//! (the owner, 2026-11-07: "let's move the car lot selection to a car dealership on outskirts"):
+//! north of the town, west of the street you start in (`DEALER_LOT`). One of each model stands
+//! in its own bay (the v3 and v4 jeeps side by side, to crash one into the other; the cyber truck
+//! beside the motorbike, D-52), a square painted at each bay's front corner where E brings a
+//! fresh one into the bay. At the back, a crash yard: a concrete wall to drive into square or half
+//! on, and a row of poles of four thicknesses. No signs in the lot (the owner, 2026-11-04: "we
+//! need to remove the signs in the car lot, they arent destructible and get in the way", D-93).
+//!
+//! Until D-128 it stood on the south half of the middle block, across the street from the auto
+//! shop; the lots of the block it covered are still thrown away and paved (`CarLot::ground`), open
+//! ground now with no bays, squares or lines. Its parts are made where they were in the town's
+//! list, in the same order, only placed at the dealership: the solids among them (the wheel
+//! stops, the wall and its cap, the poles) are made as bodies in the order they were, so every
+//! body made after them is made as it was.
 //!
 //! Nothing here draws from the town's random numbers.
 
@@ -32,7 +40,9 @@ pub struct Bay {
 #[derive(Serialize, Clone, Debug)]
 pub struct CarLot {
     pub bays: Vec<Bay>,
-    /// The ground it covers: the lots of the block thrown away for it (x0, z0, x1, z1 each).
+    /// The ground it covered until D-128: the lots of the middle block thrown away for it (x0,
+    /// z0, x1, z1 each), open paving now, kept out of what the generators and the spiders choose
+    /// as it was.
     pub ground: Vec<[f32; 4]>,
     /// The crash yard's wall (x0, z0, x1, z1) and poles (x, z, radius).
     pub wall: [f32; 4],
@@ -58,6 +68,18 @@ const BAYS: [(&str, &str); 9] = [
 const PITCH: f32 = 6.0;
 const DEPTH: f32 = 7.0;
 const FRONT: f32 = 3.0;
+
+/// The lot at the dealership (D-128): x0, z0, x1, z1, the street on its -x side as it had in the
+/// middle of town (the town's westmost street, running north out of it), its east end by the
+/// street you start in. 60 m along x and 30 m across, as it was.
+pub const DEALER_LOT: [f32; 4] = [-112.0, 176.0, -52.0, 206.0];
+/// The ground under the lot's bays at the dealership: the band's own (the town's blocks stand a
+/// kerb's height up; the band does not), and the dealership's paving drawn over it, its lines a
+/// centimetre over that.
+pub(super) const BASE: f32 = 0.0;
+pub(super) const PAVE: f32 = 0.03;
+/// The paving of the ground the lot stood on in the middle of town (D-41's addition).
+const TOWN_PAVE: f32 = 0.171;
 
 /// The north row past the muscle car's bay (D-41's addition; the owner, 2026-11-06: "some of the
 /// cars in the lot are bunched up and not in their lines/spots"), west to east: the cargo van's
@@ -116,11 +138,12 @@ fn insets(r: [f32; 4], ground: &[[f32; 4]]) -> [f32; 4] {
 }
 
 impl Gen {
-    /// The car lot in `lot` (x0, z0, x1, z1), the street on its -x side, on `ground`: the
-    /// lots thrown away for it, each paved (they take in `lot`, and maybe more of the block).
+    /// The car lot in `lot` (x0, z0, x1, z1, `DEALER_LOT`), the street on its -x side, on the
+    /// band's ground at the dealership (D-128); and `ground`, the lots of the middle block thrown
+    /// away for it where it stood until then (they took in `CAR_LOT`, and maybe more of the
+    /// block), each paved as it was, and nothing more on them.
     pub(super) fn car_lot(&mut self, lot: [f32; 4], ground: Vec<[f32; 4]>) {
         let [x0, z0, x1, z1] = lot;
-        let y = 0.171;
         for r in &ground {
             let i = insets(*r, &ground);
             self.flat(
@@ -128,11 +151,14 @@ impl Gen {
                 r[1] + i[1],
                 r[2] - i[2],
                 r[3] - i[3],
-                y,
+                TOWN_PAVE,
                 "lot",
                 3.0,
             );
         }
+        // (the bays' lines and squares over the dealership's paving, `PAVE`; what stands in them
+        // on the band's ground, `BASE`)
+        let y = PAVE;
         // the two rows of bays: the jeeps along the south edge facing north across the aisle,
         // the others along the north edge facing south
         let south = (z0 + 0.5, 0.0f32);
@@ -166,10 +192,10 @@ impl Gen {
             if k < 8 {
                 self.bx(
                     cx - 0.9,
-                    0.15,
+                    BASE,
                     stop - 0.1,
                     cx + 0.9,
-                    0.27,
+                    BASE + 0.12,
                     stop + 0.1,
                     "concrete",
                     3.0,
@@ -190,9 +216,9 @@ impl Gen {
             bays.push(Bay {
                 model,
                 name,
-                at: [cx, 0.15, cz],
+                at: [cx, BASE, cz],
                 heading,
-                spot: [px, 0.15, pz],
+                spot: [px, BASE, pz],
                 lines: Some([sides[0], back.min(front), sides[1], back.max(front)]),
             });
         }
@@ -200,8 +226,8 @@ impl Gen {
         bays.push(self.truck_bay(lot, y));
         // (and the small cars', D-109, along the south row past the jeeps)
         bays.extend(self.small_bays(lot, y));
-        // (and the school bus's, D-111, in the lot's north half, where it has one)
-        bays.extend(self.bus_bay(&ground, y));
+        // (and the school bus's, D-111, beside the lot at the dealership, D-128)
+        bays.push(self.bus_bay(lot, y));
         // (and the sports saloon's, D-117, in the north row past the truck bay)
         bays.push(self.saloon_bay(lot, y));
         // (and the work trucks', D-118, in the north row's gaps either side of the truck bay)
@@ -212,7 +238,7 @@ impl Gen {
             let into = if b.heading == 0.0 { 1.0 } else { -1.0 };
             let back = b.at[2] - into * DEPTH / 2.0;
             let (px, pz) = (b.at[0] + PITCH / 2.0 - 0.6, back + into * 0.6);
-            self.charger(px, pz, 0.15, 0.0, into);
+            self.charger(px, pz, BASE, 0.0, into);
         }
         // the lights: tall poles along both edges, between the bays and over the yard; posts a
         // car knocks down, as the town's (D-29; the owner, 2026-11-03: "some of the lamps by
@@ -236,7 +262,7 @@ impl Gen {
             };
             self.place(
                 "lot-lamp",
-                Vec3::new(lx, 0.15, lz),
+                Vec3::new(lx, BASE, lz),
                 turn,
                 &[("reach", 1.2)],
                 None,
@@ -244,7 +270,7 @@ impl Gen {
             );
             self.light(
                 lx,
-                6.7,
+                BASE + 6.55,
                 hz,
                 "#e6eeff",
                 2.2,
@@ -261,8 +287,8 @@ impl Gen {
             let made = self.marked(start);
             self.c.posts.push(PostMark {
                 file: "lot-lamp",
-                base: Vec3::new(lx, 0.15, lz),
-                head: Vec3::new(lx, 6.86, hz),
+                base: Vec3::new(lx, BASE, lz),
+                head: Vec3::new(lx, BASE + 6.71, hz),
                 lit: Some(STEADY),
                 made,
             });
@@ -272,16 +298,24 @@ impl Gen {
         let yard = x1 - 30.0;
         let (a0, a1) = (z0 + 0.5 + DEPTH, z1 - 0.5 - DEPTH);
         self.flat(yard, a0, yard + 0.3, a1, y + 0.01, "hazard", 9.0);
+        // (1.6 m over the ground it stands on, its cap over that, as in the middle of town)
         let wall = [x1 - 3.2, z0 + 3.0, x1 - 2.0, z0 + 15.0];
         self.bx(
-            wall[0], 0.15, wall[1], wall[2], 1.6, wall[3], "concrete", 3.0,
+            wall[0],
+            BASE,
+            wall[1],
+            wall[2],
+            BASE + 1.45,
+            wall[3],
+            "concrete",
+            3.0,
         );
         self.bx(
             wall[0] - 0.01,
-            1.6,
+            BASE + 1.45,
             wall[1],
             wall[2] + 0.01,
-            1.75,
+            BASE + 1.6,
             wall[3],
             "hazard",
             3.0,
@@ -292,7 +326,7 @@ impl Gen {
             .map(|(k, r)| [x1 - 4.0, z0 + 17.5 + k as f32 * 3.5, *r])
             .collect();
         for p in &poles {
-            self.cyl(p[0], 0.15, p[1], p[2], 2.4, 14, "hazard", true);
+            self.cyl(p[0], BASE, p[1], p[2], 2.4, 14, "hazard", true);
         }
         self.c.lot = Some(CarLot {
             bays,
