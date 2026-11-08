@@ -160,3 +160,78 @@ impl Game {
         self.drive_with(None, slot, input, &mut shifted, &mut grind);
     }
 }
+
+impl Game {
+    /// For pictures, `PLAY_MONSTER_LAUNCH=at[,again]` (D-137): at `at` s (and every `again` s) the
+    /// monster truck is set down at its home, and from a second later driven as a driver holding W
+    /// in first for 4 s, then S for 3 s: its wheelie from a standstill.
+    pub(crate) fn monster_launch_demo(&mut self) {
+        let Ok(v) = std::env::var("PLAY_MONSTER_LAUNCH") else {
+            return;
+        };
+        let n: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        let Some(&at) = n.first() else {
+            return;
+        };
+        let again = n.get(1).copied().unwrap_or(0.0);
+        let Some(i) = self
+            .city
+            .homes
+            .iter()
+            .position(|h| h.kind == city::HomeKind::Monster)
+        else {
+            return;
+        };
+        let Some(slot) = self.home_cars.get(i).copied().flatten() else {
+            return;
+        };
+        let t0 = (at / DT).round() as u64;
+        if self.tick < t0 {
+            return;
+        }
+        let every = (again / DT).round() as u64;
+        let k = if every > 0 {
+            (self.tick - t0) % every
+        } else {
+            self.tick - t0
+        };
+        if k == 0 {
+            let h = self.city.homes[i].clone();
+            let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("monster")))
+            else {
+                return;
+            };
+            tune(&mut file);
+            let group = self.vehs[slot].group;
+            self.despawn_vehicle(slot);
+            let at = Vec3::from(h.at);
+            let at = at.with_y(self.floor_at(at.x, at.z, 3.0));
+            if self
+                .spawn_vehicle(
+                    "monster",
+                    file,
+                    group,
+                    at,
+                    h.heading,
+                    false,
+                    Some(PAINT.into()),
+                )
+                .is_err()
+            {
+                return;
+            }
+            self.vehs[slot].ign.run = ignition::Run::On;
+            println!("play: the monster launch: set down at home");
+        }
+        let secs = k as f32 * DT;
+        if !(1.0..8.0).contains(&secs) {
+            return;
+        }
+        let input = Input {
+            f: if secs < 5.0 { 1.0 } else { -1.0 },
+            ..Input::default()
+        };
+        let (mut shifted, mut grind) = (None, false);
+        self.drive_with(None, slot, input, &mut shifted, &mut grind);
+    }
+}

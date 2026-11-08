@@ -23,14 +23,14 @@ use std::collections::HashSet;
 /// (The owner, 2026-11-03: "i want to build the dualie in the auto shop too", "and jeep4". And
 /// D-113, 2026-11-05: "the garage needs to be able to create the tuktuk, challenger, honda,
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
-/// but not the bus".)
-pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
+/// but not the bus". And D-137, 2026-11-08: "dealership should stop producing police cars but not
+/// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership".)
+pub(crate) const SHOP_MODELS: [(&str, &str); 17] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
     ("jeep4", "jeep, v4 (beams)"),
     ("sedan", "sedan"),
-    ("police", "police car"),
     ("motorbike", "motorbike"),
     ("cyber", "cyber truck"),
     ("dually", "dually"),

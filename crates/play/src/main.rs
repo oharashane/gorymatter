@@ -38,6 +38,7 @@ mod laps;
 mod lot;
 mod monster;
 mod pickup;
+mod plow;
 mod prowl;
 mod pulse;
 mod pvp;
@@ -4971,12 +4972,16 @@ impl Game {
                     .iter()
                     .find(|p| p.id == "bars")
                     .and_then(|p| v.by_body.get(&p.body));
-                // (a police car's light bar flashing: on, and still on its roof)
-                let siren = v.siren
+                // (a police car's light bar flashing: its lights on, parked or driven, unless it
+                // burns, and the bar still on its roof (D-137: "police cars should leave their
+                // lights on"); its siren only while driven and on, D-30)
+                let bar = v.model == "police"
                     && v.built
                         .panels
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
+                let lights = bar && !v.burning;
+                let siren = v.siren && bar;
                 // (the helicopter's searchlight on, D-138: while its chin lamp is on it)
                 let search = v.model == heli::MODEL
                     && v.siren
@@ -4985,7 +4990,7 @@ impl Game {
                         .iter()
                         .any(|p| p.id == "headlight" && p.weld.is_some());
                 let mut e = json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
-                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
+                       "engine": (v.engine * 100.0).round() / 100.0, "siren": siren, "lights": lights,
                        "burning": v.burning, "run": v.ign.code(),
                        "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
                 // (the helicopter's rotor and tail rotor, which the page turns and hears by the
@@ -5586,6 +5591,9 @@ impl Game {
         self.engines_before();
         // (for pictures, the monster truck driven over a sedan, D-132)
         self.monster_demo();
+        // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
+        self.monster_launch_demo();
+        self.plow_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();
@@ -7747,6 +7755,10 @@ impl Game {
             if self.vehs[slot].model == dump::MODEL {
                 self.dump_key(k, slot);
             }
+            // (the dually's plow up or down, D-137)
+            if self.vehs[slot].model == plow::MODEL {
+                self.plow_key(k, slot);
+            }
         }
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
@@ -8308,7 +8320,8 @@ impl Game {
         self.vehs[slot].ign.parked = false;
         let gear = self.vehs[slot].gear;
         self.set_gear(slot, gear);
-        // a police car's lights and siren come on as you set off in it (D-30); L turns them off
+        // a police car's siren comes on as you set off in it (D-30); L turns it off and on; its
+        // lights are on whether anyone drives it or not (D-137)
         if self.vehs[slot].model == "police" {
             self.vehs[slot].siren = true;
         }
@@ -8397,7 +8410,7 @@ impl Game {
     fn unseat(&mut self, slot: usize) {
         // (its gear as the driver left it, D-96; the throttle shut)
         self.vehs[slot].built.cruise = None;
-        // the police car's lights off with nobody in it (D-30)
+        // the police car's siren off with nobody in it (D-30; its lights stay on, D-137)
         self.vehs[slot].siren = false;
         if let Some(seat) = self.vehs[slot].seat.take() {
             let _ = self.world.remove_constraint(seat.weld);
@@ -9215,17 +9228,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// The share of its engine's torque a vehicle's controller lets through in `gear` (D-112's
 /// 2026-11-06 addition, `[gearbox] axle_torque`): all of it unless the gear's ratio would put more
-/// than that at the drive axles from the engine's whole torque.
+/// than that at the drive axles from the engine's whole torque; and times the gear's own share,
+/// `[gearbox] gear_torque` (D-137), reverse the last forward gear's.
 fn axle_share(file: &VehicleFile, gear: i32) -> f32 {
+    let by_gear = file
+        .gearbox
+        .gear_torque
+        .as_ref()
+        .map_or(1.0, |g| match gear {
+            n if n > 0 => g.get((n - 1) as usize).copied().unwrap_or(1.0),
+            n if n < 0 => g.last().copied().unwrap_or(1.0),
+            _ => 1.0,
+        });
     let Some(most) = file.gearbox.axle_torque else {
-        return 1.0;
+        return by_gear;
     };
     let ratio = match gear {
         n if n > 0 => file.gearbox.ratios[(n - 1) as usize],
         n if n < 0 => file.gearbox.reverse.first().copied().unwrap_or(0.0).abs(),
         _ => return 1.0,
     } * file.gearbox.final_ratio;
-    (most / (file.engine.torque * ratio)).min(1.0)
+    (most / (file.engine.torque * ratio)).min(1.0) * by_gear
 }
 
 /// The game's own feel on a vehicle file: cars' engines stronger (the owner, 2026-10-31:
@@ -9351,7 +9374,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if model == "cyber" {
         return cyber::dress(part, veh);
     }
-    // the police car's light bar: a red lamp and a blue one, flashing while its siren is on
+    // the police car's light bar: a red lamp and a blue one, flashing while its lights are on
     // (D-29); otherwise it is dressed as the sedan it is built from
     if (model, part) == ("police", "lightbar") {
         return vec![
