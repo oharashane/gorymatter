@@ -372,8 +372,8 @@ impl Game {
     }
 
     /// For pictures and the page's measure, `PLAY_FADE_DEMO=x,z,n,die,fade[,again]` (D-130's
-    /// addition): `die` s in, `n` zombies stand in rows round (x, z), 1.6 m apart, and drop dead
-    /// where they stand; `fade` s in, every dead zombie and every piece of one starts fading; with
+    /// addition): `die` s in, `n` zombies stand in rows round (x, z), 1.6 m apart, and lose their
+    /// heads where they stand (D-130's second addition: so they bleed); `fade` s in, every dead zombie and every piece of one starts fading; with
     /// `again`, the same every `again` s.
     pub(crate) fn fade_demo(&mut self) {
         static DEMO: std::sync::OnceLock<Option<[f32; 6]>> = std::sync::OnceLock::new();
@@ -410,11 +410,18 @@ impl Game {
                     continue;
                 }
                 let z = self.zombies.len() - 1;
+                self.zombies[z].settle = 0;
+                // (its head off, so it bleeds as one killed does, D-130's second addition)
+                let head = self.zombies[z].body.parts[h::HEAD];
+                let at = self.body_at(head);
+                let e = self.cut_news(&self.zombies[z].body, h::HEAD, at, Vec3::X, None);
+                self.event("cut", at, e);
+                if let Err(e) = self.cut_zombie(z, h::HEAD) {
+                    eprintln!("play: PLAY_FADE_DEMO: {e}");
+                }
                 if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
                     r.stop_motors();
                 }
-                self.zombies[z].brain = None;
-                self.zombies[z].settle = 0;
             }
             println!("play: PLAY_FADE_DEMO: {n} zombies dropped dead round ({x:.0}, {z:.0})");
         }

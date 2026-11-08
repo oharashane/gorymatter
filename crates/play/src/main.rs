@@ -4339,7 +4339,7 @@ impl Game {
         for at in grabs {
             self.event("grab", at, json!({}));
         }
-        // (a bite injures, and turns them in `wounds::INJURY_SECS` unless healed, D-84)
+        // (a bite injures, and turns them in the world's `turn_secs` unless healed, D-84, D-139)
         for k in bitten {
             println!("play: player {} bitten", self.players[k].id);
             // (blood from where its head went in, D-88)
