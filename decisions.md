@@ -12088,8 +12088,9 @@ gates.
   the closing wall at 100 km/h may sit into its 0.4 m for a moment, so the track's cases are held at
   its outer face); the highway's test counts the fence as it stood (`old_fences`); the dealership's
   test and the slices of the parts counted from the end subtract the track's first. Play's full
-  suite: 445 passed, 0 failed, 202 ignored (2,024 s on the shared machine); no scene's dice turned.
-  gmat: 46 passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 212 pages.
+  suite: 445 passed, 0 failed, 202 ignored (2,024 s on the shared machine); no scene's dice turned;
+  on the committed code (9e78e67) again 445 passed, 0 failed, 202 ignored (1,903 s). gmat: 46
+  passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 212 pages.
 - **Departures from the brief, and why.** The gates are 20.4 m from each side's middle, not at it
   (the lamps, above). The corners' run-off rises with the banking instead of lying level (the crest
   above). The closing wall is the outer barrier, with the blocks and the concrete barrier in front
