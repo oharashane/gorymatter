@@ -209,7 +209,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["R, left click", "shift up, off the gas"],
    ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
-   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the helicopter: its searchlight"],
+   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the helicopter: its searchlight"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."]]},
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
@@ -1391,7 +1391,7 @@ function addObj(o) {
       continue;
     }
     if (p.c && p.c.flasher) {
-      // a police car's light bar lamp (D-29): red or blue, flashing while its siren is on
+      // a police car's light bar lamp (D-29): red or blue, flashing while its lights are on (D-137)
       const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0x111111 }));
       m.position.set(p.at[0], p.at[1], p.at[2]);
       group.add(m);
@@ -5977,7 +5977,8 @@ function updateProps(dt) {
     }
     for (const f of o.flashers) {
       const v = vehicles[f.veh];
-      const on = !!(v && v.siren);
+      // (its lights, parked or driven, D-137; its siren is heard apart from them, D-30)
+      const on = !!(v && (v.lights !== undefined ? v.lights : v.siren));
       const k = U.ch.value[f.kind === 'r' ? 4 : 5];
       f.mat.color.copy(on ? FLASH[f.kind] : FLASH_OFF);
       if (!on) continue;

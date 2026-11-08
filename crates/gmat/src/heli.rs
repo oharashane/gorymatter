@@ -157,6 +157,7 @@ impl RotorSpec {
         Motor {
             torque: self.power * 1000.0 / self.omega(),
             speed: self.rpm * 6.0,
+            steps: None,
         }
     }
 

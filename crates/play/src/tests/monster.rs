@@ -948,3 +948,120 @@ fn drive_step() {
         r.g.world.body_count()
     );
 }
+
+/// Full throttle from a standstill in first, held 6 s (D-137: "the monster truck should be
+/// incredibly over powered in first gear, enough to do a wheelie"): the most its nose rose (its
+/// pitch, degrees), how long both front wheels were off the ground together and the most their
+/// cast's gap under them, how high its front axle rose, and the speed and revs at the end, in first.
+pub(super) fn launch() -> (f32, f32, f32, f32, f32, f32) {
+    let (mut g, slot) = at_the_wheel();
+    let (p0, r0) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let front0 = (p0 + r0 * Vec3::new(0.0, 0.0, 1.7)).y;
+    let (mut pitch, mut up, mut rise) = (0.0f32, 0u32, 0.0f32);
+    let mut most_up = 0u32;
+    for _ in 0..(6.0 / DT) as usize {
+        g.players[0].input.f = 1.0;
+        g.step();
+        let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let fwd = r * Vec3::Z;
+        pitch = pitch.max(fwd.y.asin().to_degrees());
+        rise = rise.max((p + r * Vec3::new(0.0, 0.0, 1.7)).y - front0);
+        let mut off = 0;
+        if let Ride::Car(id) = g.vehs[slot].built.vehicle
+            && let Ok(c) = g.world.vehicle(id)
+        {
+            for i in 0..2 {
+                if c.wheel(i).is_some_and(|w| w.contact.is_none()) {
+                    off += 1;
+                }
+            }
+        }
+        up = if off == 2 { up + 1 } else { 0 };
+        most_up = most_up.max(up);
+    }
+    let kmh = forward(&g, slot) * 3.6;
+    (
+        pitch,
+        most_up as f32 * DT,
+        rise,
+        kmh,
+        g.vehs[slot].revs,
+        g.vehs[slot].gear as f32,
+    )
+}
+
+#[test]
+#[ignore = "a measure: cargo test -p play --release monster_launch -- --ignored --nocapture"]
+fn monster_launch() {
+    let (pitch, up, rise, kmh, revs, gear) = launch();
+    println!(
+        "LAUNCH monster: its nose up {pitch:.1}° at most, both front wheels off the ground {up:.2} s at the longest, its front axle {rise:.2} m up at most; after 6 s {kmh:.1} km/h at {revs:.0} rpm in gear {gear}"
+    );
+}
+
+/// A trace of the launch's first 2 s: each 0.1 s the speed, its gain over the 0.1 s (g), the
+/// revs, the pitch and each wheel's slip along and its spin.
+#[test]
+#[ignore = "a trace: cargo test -p play --release monster_launch_trace -- --ignored --nocapture"]
+fn monster_launch_trace() {
+    let (mut g, slot) = at_the_wheel();
+    let mut last = 0.0f32;
+    for t in 1..=120 {
+        g.players[0].input.f = 1.0;
+        g.step();
+        if t % 6 == 0 {
+            let v = forward(&g, slot);
+            let r = pose(&g.world, g.vehs[slot].built.chassis).unwrap().1;
+            let mut w = Vec::new();
+            if let Ride::Car(id) = g.vehs[slot].built.vehicle
+                && let Ok(c) = g.world.vehicle(id)
+            {
+                for i in 0..4 {
+                    if let Some(x) = c.wheel(i) {
+                        w.push(format!(
+                            "{:.0}rad/s {}",
+                            x.angular_velocity,
+                            if x.contact.is_some() { "on" } else { "off" }
+                        ));
+                    }
+                }
+            }
+            println!(
+                "TRACE {:.1}s: {:.1} km/h, {:.2} g, {:.0} rpm, pitch {:.1}°, wheels {:?}",
+                t as f32 * DT,
+                v * 3.6,
+                (v - last) / 0.1 / GRAVITY,
+                g.vehs[slot].revs,
+                (r * Vec3::Z).y.asin().to_degrees(),
+                w
+            );
+            last = v;
+        }
+    }
+}
+
+/// Where each home is (for pictures).
+#[test]
+#[ignore = "a print: cargo test -p play --release homes_print -- --ignored --nocapture"]
+fn homes_print() {
+    let g = Game::new(1987, &repo_root()).expect("a game");
+    for h in &g.city.homes {
+        println!(
+            "HOME {} {:?} at ({:.1}, {:.1}) heading {:.0}",
+            h.model, h.kind, h.at[0], h.at[2], h.heading
+        );
+    }
+}
+
+/// D-137 (the owner: "the monster truck should be incredibly over powered in first gear, enough to
+/// do a wheelie"): W held from a standstill in first lifts both its front wheels off the ground
+/// half a second or more, its nose up 15° or more, and it does not go over.
+#[test]
+fn the_monster_truck_wheelies_in_first() {
+    let (pitch, up, rise, kmh, _, gear) = launch();
+    println!(
+        "WHEELIE: its nose up {pitch:.1}°, both front wheels off {up:.2} s, its front axle {rise:.2} m up; {kmh:.1} km/h in gear {gear} after 6 s"
+    );
+    assert!(up >= 0.5 && pitch >= 15.0, "a wheelie");
+    assert!(pitch < 60.0, "not over backwards");
+}

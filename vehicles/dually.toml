@@ -77,16 +77,24 @@ clutch = 40                      # (Jolt's 10 slipped 950 rpm under the diesel's
 # Jolt takes the square root of the two), a car the point turned flush against a wing stayed
 # there and was carried, the next piled on, and three stopped the truck; swept 50 and at 0.1
 # (0.24 against a car's paint), a car slides off along the wing.
+# The plow raises and lowers (D-137, the owner: "maybe L key can lower and raise the plow?"): its
+# push frame stands on arms that pivot under the engine, 2.2 m behind it, a hinge whose motor
+# (`crates/gmat/src/powered.rs`) holds it down on its stop, where it always was, with up to
+# 200 kN·m, or lifts it 10 degrees with L at the wheel (play's `plow.rs`); the ram and the wings are
+# welded to the push frame and go with it. (Pivoted at the frame's nose, 15 degrees lifted the
+# wings' back corners, swept back almost to it, 0.07 m.)
 [[panel]]
 id = "plow_frame"
 at = [0, -0.32, 3.42]
 size = [1.4, 0.18, 0.45]
 mass = 60
 breaks = 1500000
+hinge = { at = [0, -0.32, 1.2], axis = [-1, 0, 0], limits = [0, 10], motor = { torque = 200000, speed = 6, steps = [100, 20] } }
 colour = "black"
 
 [[panel]]
 id = "plow_ram"
+on = "plow_frame"
 at = [0, -0.25, 4.384]
 size = [0.2, 0.22, 1.518]
 mass = 20
@@ -95,6 +103,7 @@ colour = "black"
 
 [[panel]]
 id = "plow_l"
+on = "plow_frame"
 at = [0.771, -0.188, 4.344]
 size = [2.374, 1.0, 0.05]
 tilt = [15.34, 48.97, -11.69]    # swept back 50 degrees, leaning forward 10
@@ -105,6 +114,7 @@ colour = "yellow"
 
 [[panel]]
 id = "plow_r"
+on = "plow_frame"
 at = [-0.771, -0.188, 4.344]
 size = [2.374, 1.0, 0.05]
 tilt = [15.34, -48.97, 11.69]

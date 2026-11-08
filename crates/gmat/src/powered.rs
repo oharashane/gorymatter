@@ -26,6 +26,11 @@ use serde::Deserialize;
 pub struct Motor {
     pub torque: f32,
     pub speed: f32,
+    /// The solver's velocity and position iterations its hinge's island asks Jolt for, at least
+    /// (none, the default: the world's): a hinge on a long arm carrying heavy pieces on welds (the
+    /// dually's plow, D-137) gives at the world's 20 and 4.
+    #[serde(default)]
+    pub steps: Option<[u32; 2]>,
 }
 
 impl Motor {
@@ -204,6 +209,7 @@ mod tests {
         let m = Motor {
             torque: 20_000.0,
             speed: 10.0,
+            steps: None,
         };
         let (mut world, mut hinge, _) = plank(1000.0, m);
         run(&mut world, &mut hinge, 1.0);
@@ -220,6 +226,7 @@ mod tests {
         let weak = Motor {
             torque: 10_000.0,
             speed: 10.0,
+            steps: None,
         };
         let (mut world, mut hinge, _) = plank(1000.0, weak);
         hinge.aim(45f32.to_radians());

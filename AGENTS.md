@@ -426,6 +426,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`laps::Run::crossed`, `prev`, `grid`). The start lights are a screen on `Feed::Lights`, looked at
   every tick; the photo finish two on `Feed::PhotoTop`/`PhotoSide`. `PLAY_RACE_DEMO=lights@secs` or
   `finish@secs` (pictures) starts a count or stages a finish.
+- D-137: a powered hinge on a long arm carrying heavy pieces on welds (the dually's plow) gives at the
+  world's 20 and 4 solver iterations and its motor throws it about; its `motor.steps` asks its island
+  for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first
+  only). Police cars' light bars flash by the vehicles' list's `lights`, apart from their `siren`.
 - The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
   roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
   and halos) are made after everything, the race track too, on the ends of the town's lists, and are

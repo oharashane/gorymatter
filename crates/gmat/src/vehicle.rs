@@ -641,6 +641,12 @@ pub struct Gearbox {
     /// from the engine's whole torque, the share that gives this much.
     #[serde(default)]
     pub axle_torque: Option<f32>,
+    /// The share of the engine's torque its controller lets through in each forward gear, first
+    /// first (none, the default: all of it in every gear): an engine map by gear, as a drag
+    /// racer's boost by gear (D-137: the monster truck's whole engine in first, a third of it
+    /// above). The game cuts the gas to it, as to `axle_torque`; reverse takes the last gear's.
+    #[serde(default)]
+    pub gear_torque: Option<Vec<f32>>,
 }
 
 /// A section left out of a file (a helicopter's, D-134): every number 0, which `load` names for
@@ -709,6 +715,7 @@ impl Default for Gearbox {
             pulls_away: two(),
             limited_slip: None,
             axle_torque: None,
+            gear_torque: None,
         }
     }
 }
@@ -1273,6 +1280,11 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
     if !(v.weld_window >= 0.0 && v.weld_window <= 1.0) {
         errors.push("weld_window: seconds, 0 to 1".into());
+    }
+    if let Some(g) = &v.gearbox.gear_torque
+        && (g.len() != v.gearbox.ratios.len() || g.iter().any(|s| !(*s > 0.0 && *s <= 1.0)))
+    {
+        errors.push("gearbox.gear_torque: a share above 0 and at most 1 for each gear".into());
     }
     if v.gearbox.axle_torque.is_some_and(|t| !(t > 0.0)) {
         errors.push("gearbox.axle_torque: N·m, more than 0".into());
@@ -2322,7 +2334,11 @@ pub fn spawn(
                         axis.any_orthonormal_vector().into(),
                     )
                     .limits(limits[0], limits[1])
-                    .max_friction_torque(h.bends),
+                    .max_friction_torque(h.bends)
+                    .solver_steps(
+                        h.motor.and_then(|m| m.steps).map_or(0, |s| s[0]),
+                        h.motor.and_then(|m| m.steps).map_or(0, |s| s[1]),
+                    ),
                 )?;
                 spring_open(world, id, limits, h.opens);
                 if let Some(m) = h.motor {

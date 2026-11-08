@@ -243,7 +243,8 @@ fn the_showroom_cars_drive_out_of_its_door_and_come_home() {
 #[test]
 fn the_police_stand_round_the_tower_and_each_comes_back_where_it_stood() {
     // "some police cars surrounding a bldg": three or more round the town's tallest building,
-    // their lights off; one wrecked and left, a new one stands where it stood (D-31's rule, now
+    // their lights flashing and their sirens off (D-137: "police cars should leave their lights
+    // on"); one wrecked and left, a new one stands where it stood (D-31's rule, now
     // each car's own place: the nearest clear spot to it, the wreck still there) and the others
     // stay at theirs (the blast shoves the nearest, 7.5 m off, a little)
     let mut g = game();
@@ -266,7 +267,11 @@ fn the_police_stand_round_the_tower_and_each_comes_back_where_it_stood() {
         placed.push((
             (p - Vec3::from(h.at)).with_y(0.0).length(),
             ((f.x.atan2(f.z).to_degrees() - h.heading + 540.0) % 360.0 - 180.0).abs(),
-            g.vehs[s].siren,
+            {
+                let list = g.vehicles_json(true);
+                let v = &list[s];
+                (v["lights"] == true, v["siren"] == true)
+            },
         ));
     }
     println!("POLICE: {} round the building: {placed:?}", homes.len());
@@ -274,7 +279,7 @@ fn the_police_stand_round_the_tower_and_each_comes_back_where_it_stood() {
     assert!(
         placed
             .iter()
-            .all(|(d, a, siren)| *d < 0.6 && *a < 5.0 && !siren)
+            .all(|(d, a, (lights, siren))| *d < 0.6 && *a < 5.0 && *lights && !siren)
     );
     // the second one wrecked (blown up), nobody in it
     let (_, h) = homes[1].clone();

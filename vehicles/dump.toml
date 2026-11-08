@@ -11,44 +11,51 @@
 # ## Specifications
 #
 # As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
-# game as it drives the truck (D-133; play's `tests/dump.rs`, its `dump_specs`, `dump_weight`,
-# `dump_pace`, `dump_circle`, `dump_tip` and `dump_lifts`):
+# game as it drives the truck (D-133; on its big tyres and low stance since D-137; play's
+# `tests/dump.rs`, its `dump_specs`, `dump_weight`, `dump_pace`, `dump_circle`, `dump_tip`,
+# `dump_lifts` and `dump_turns`):
 #
 # | | |
 # |---|---|
-# | Body | medium-duty conventional cab, steel tipping body on a ladder frame |
-# | Length, width, height | 7.62 m; 2.45 m (2.66 m over its mirrors); 2.73 m |
+# | Body | medium-duty conventional cab, steel tipping body on a ladder frame, on big off-road tyres |
+# | Length, width, height | 7.62 m; 2.80 m over its back tyres; 2.97 m |
 # | Wheelbase | 4.20 m |
-# | Track | 2.00 m in front; 1.60 m and 2.20 m behind, on duals |
-# | Mass | 6,112 kg empty; 12,112 kg with six tonnes in its bed |
-# | Tyres | six 10R22.5 truck radials, duals behind |
+# | Track | 2.10 m in front; 1.70 m and 2.46 m behind, on duals |
+# | Mass | 8,232 kg empty, its centre of mass 0.614 m up; 14,232 kg with six tonnes in its bed |
+# | Tyres | six, 1.4 m tall and 0.32 m wide, duals behind |
 # | Engine | straight-six turbo diesel, 600 N·m; 139 kW at 2,600 rpm along its curve (as the game drives it, 1,080 N·m and 250 kW) |
 # | Gearbox, drive | five speeds by hand, rear drive; governed at 100 km/h |
-# | 0 to 30 / 60 / 80 km/h | 2.50 / 9.02 / 28.38 s empty; 0 to 30 in 4.13 s with six tonnes |
+# | 0 to 30 / 60 km/h | 3.12 / 14.55 s empty; 0 to 30 in 4.82 s with six tonnes |
 # | 0 to 100 km/h | not reached on the flat |
-# | Top speed | 84.9 km/h empty; 57.0 km/h with six tonnes |
-# | Braking | from 46.5 km/h to a stop in 10.16 m empty; from 44.1 km/h in 15.30 m with six tonnes |
-# | Turning circle | 17.16 m kerb to kerb, 18.87 m wall to wall |
-# | Bed | 3.54 m by 2.30 m inside, sides 0.74 m high: 6.03 m³ level; floor 1.42 m up |
-# | Bed tip | 50° on its hinge (49.29° to the ground); up in 10.37 s, down in 10.33 s |
-# | Payload | six tonnes on its springs, none on its stops; its hoist lifts 9,029 kg spread over the floor to the top, not 9,070 kg |
+# | Top speed | 70.4 km/h empty; 57.1 km/h with six tonnes |
+# | Braking | from 45.6 km/h to a stop in 15.74 m empty |
+# | Turning circle | 17.42 m kerb to kerb, 18.96 m wall to wall |
+# | Stability | the keys' D held at 20, 30 and 40 km/h, empty, with six tonnes or with eight of the dead: no wheel off the ground; with six tonnes it slides at 0.65 g |
+# | Bed | 3.54 m by 2.30 m inside, sides 0.74 m high: 6.03 m³ level; floor 1.66 m up |
+# | Bed tip | 50° on its hinge (49.76° to the ground); up in 10.33 s, down in 10.32 s |
+# | Payload | six tonnes on its springs, none on its stops; its hoist lifts 9,070 kg spread over the floor to the top, not 9,111 kg |
 name = "dump truck"
-about = "A medium-duty dump truck: a ladder frame, a conventional cab, a 600 N·m straight-six diesel (1,080 in the game) red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six 22.5-inch tyres; a steel bed on a hinge at its back edge, tipped to 50 degrees by its motor, its tailgate dropping open as it tips."
+about = "A medium-duty dump truck: a ladder frame, a conventional cab, a 600 N·m straight-six diesel (1,080 in the game) red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six big off-road tyres 1.4 m tall, its weight low; a steel bed on a hinge at its back edge, tipped to 50 degrees by its motor, its tailgate dropping open as it tips."
 
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)
 # (the frame and all that hangs from it: two axles, six wheels, the gearbox and driveshaft, the
-# hoist's ram and pump; Jolt's wheels weigh nothing; the tyres' blocks and the tanks are panels)
-mass = 3380
-centre_of_mass = [0, -0.18, -0.1]
+# hoist's ram and pump; Jolt's wheels weigh nothing; the tyres' blocks and the tanks are panels.
+# D-137, the owner: "dump truck wheels need to be much bigger" and "dump trucks should be very
+# lowgrav and hard to tip": its six wheels and tyres are 1.4 m tall now, and with ballast in its
+# frame 2,120 kg more than it was; its chassis's weight sits a metre under the frame's middle, at
+# its axles' feet. It was 3,380 kg 0.18 m under it. With its weight at its axles (4,100 kg, 0.62 m
+# under) six tonnes of crates still rolled it, the keys' D held at 30 km/h)
+mass = 5500
+centre_of_mass = [0, -1.0, -0.1]
 colour = "black"
 
 [wheels]
-radius = 0.51                    # 10R22.5 truck tyres
-width = 0.25
-track = 2.0                      # the front, centre to centre
-rear_track = 1.6                 # the inner rear pair
-dual = 0.3                       # the outer pair, this far outside the inner (6 tyres)
+radius = 0.7                     # big off-road truck tyres, 1.4 m tall (D-137; 10R22.5's 0.51 until then)
+width = 0.32
+track = 2.1                      # the front, centre to centre
+rear_track = 1.7                 # the inner rear pair
+dual = 0.38                      # the outer pair, this far outside the inner (6 tyres)
 wheelbase = 4.2
 offset = 0.1                     # the front axle at z = 2.2, the rear at −2.0, under the bed's middle
 attach = -0.2
@@ -59,11 +66,12 @@ frequency = 3.4
 front_frequency = 3.0
 damping = 0.5
 steer = 40
+grip = 0.85                      # (truck tyres let go across before a car's: loaded, it slides before it tips, D-137)
 drive = "rear"
 brake = 3000                     # air brakes, each wheel, N·m
 hand_brake = 6000
 anti_roll = 0                    # (none, as the bus since D-111's addition: Jolt hands a bar's push to the springs as a speed)
-inertia = 12                     # each big wheel and tyre, kg·m²
+inertia = 25                     # each big wheel and tyre, kg·m²
 shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: a truck radial, gripping most slipping 12%)
 
 [engine]
@@ -78,7 +86,7 @@ governor = 100                   # its road speed held at 100 km/h, as a works f
 [gearbox]
 ratios = [6.4, 3.8, 2.3, 1.5, 1.0]
 reverse = [-6.0]
-final = 4.9
+final = 6.7                      # (4.9 on its old tyres: the same road speed for its revs on these, D-137)
 clutch = 50
 
 # Panels: centres against the frame's centre (its top at y = 0.14, its ends at z = ±3.5), sizes full
@@ -158,16 +166,16 @@ colour = "maroon"
 # (the front mudguards, out over the tyres either side of the bonnet)
 [[panel]]
 id = "fender_fl"
-at = [1.0, 0.3, 2.2]
-size = [0.42, 0.06, 1.25]
+at = [1.05, 0.3, 2.2]
+size = [0.45, 0.06, 1.5]
 mass = 12
 breaks = 30000
 colour = "maroon"
 
 [[panel]]
 id = "fender_fr"
-at = [-1.0, 0.3, 2.2]
-size = [0.42, 0.06, 1.25]
+at = [-1.05, 0.3, 2.2]
+size = [0.45, 0.06, 1.5]
 mass = 12
 breaks = 30000
 colour = "maroon"
@@ -399,8 +407,8 @@ colour = "black"
 
 [[panel]]
 id = "tyre_fl"
-at = [1.0, -0.45, 2.2]
-size = [0.22, 0.5, 0.7]
+at = [1.05, -0.5, 2.2]
+size = [0.26, 0.6, 0.95]
 mass = 20
 breaks = 200000
 friction = 0.15
@@ -408,8 +416,8 @@ colour = "black"
 
 [[panel]]
 id = "tyre_fr"
-at = [-1.0, -0.45, 2.2]
-size = [0.22, 0.5, 0.7]
+at = [-1.05, -0.5, 2.2]
+size = [0.26, 0.6, 0.95]
 mass = 20
 breaks = 200000
 friction = 0.15
@@ -417,8 +425,8 @@ colour = "black"
 
 [[panel]]
 id = "tyre_rl"
-at = [0.95, -0.45, -2.0]
-size = [0.55, 0.5, 0.7]
+at = [1.03, -0.5, -2.0]
+size = [0.7, 0.6, 0.95]
 mass = 40
 breaks = 200000
 friction = 0.15
@@ -426,8 +434,8 @@ colour = "black"
 
 [[panel]]
 id = "tyre_rr"
-at = [-0.95, -0.45, -2.0]
-size = [0.55, 0.5, 0.7]
+at = [-1.03, -0.5, -2.0]
+size = [0.7, 0.6, 0.95]
 mass = 40
 breaks = 200000
 friction = 0.15
@@ -436,16 +444,16 @@ colour = "black"
 # (the back mudguards over the duals, on the frame, so they stay as the bed tips)
 [[panel]]
 id = "fender_rl"
-at = [0.95, 0.2, -2.0]
-size = [0.55, 0.05, 1.25]
+at = [1.03, 0.22, -2.0]
+size = [0.74, 0.05, 1.5]
 mass = 15
 breaks = 30000
 colour = "black"
 
 [[panel]]
 id = "fender_rr"
-at = [-0.95, 0.2, -2.0]
-size = [0.55, 0.05, 1.25]
+at = [-1.03, 0.22, -2.0]
+size = [0.74, 0.05, 1.5]
 mass = 15
 breaks = 30000
 colour = "black"
