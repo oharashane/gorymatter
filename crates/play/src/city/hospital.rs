@@ -24,7 +24,7 @@ const NORTH: f32 = 25.0;
 const WALL: f32 = 0.5;
 /// The ground floor's ceiling, the roof, and the lobby's back (where the corridors begin).
 const CEIL: f32 = 3.4;
-const ROOF: f32 = 10.1;
+pub(super) const ROOF: f32 = 10.1;
 const LOBBY_BACK: f32 = 24.0;
 /// The doorway: its middle along the front, its half width, its height.
 const DOOR_Z: f32 = 16.0;

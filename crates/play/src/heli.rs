@@ -45,6 +45,10 @@ pub(crate) const ENGINE_RATIO: f32 = 6.75;
 pub(crate) const PAD: [f32; 2] = [84.0, 180.0];
 pub(crate) const PAD_HALF: f32 = 9.0;
 pub(crate) const HEADING: f32 = 180.0;
+/// Landed (D-138): its skids' clearance under this (m; the assist's own "on the ground"), and
+/// moving under this (m/s).
+const LANDED: f32 = 0.08;
+const LANDED_SPEED: f32 = 0.3;
 /// A body struck by the sweep is not struck again for this many ticks (one pass, one stroke).
 const AGAIN: u32 = 15;
 
@@ -58,7 +62,8 @@ fn assist(g: &Game) -> bool {
 impl Game {
     /// The helicopter at its pad north of the town (D-134), at the first step after the dump
     /// truck, last of all: a body added to a finished place moves every body made after it along
-    /// (AGENTS.md). The pad is paint, drawn and never a body. `PLAY_NO_HELI=1` leaves both out.
+    /// (AGENTS.md); and the paint of every helipad (D-138), drawn and never a body.
+    /// `PLAY_NO_HELI=1` leaves them all out.
     pub(crate) fn make_heli(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if std::env::var_os("PLAY_NO_HELI").is_some() {
             return Ok(());
@@ -66,17 +71,23 @@ impl Game {
         for i in 0..self.city.homes.len() {
             if self.city.homes[i].kind == city::HomeKind::Heli {
                 self.make_home_car(i)?;
-                let at = Vec3::from(self.city.homes[i].at);
-                self.make_pad(at);
             }
+        }
+        for i in 0..self.city.helipads.len() {
+            let pad = self.city.helipads[i];
+            self.make_pad(&pad);
         }
         Ok(())
     }
 
-    /// The helipad's paint where it stands (`at`, its middle): a square of concrete, a yellow ring
-    /// and a white H, a few centimetres over the ground (the band's ground is drawn a little proud
-    /// of where it collides), drawn only.
-    fn make_pad(&mut self, at: Vec3) {
+    /// A helipad's paint where it stands: a square of concrete, a yellow ring and a white H (its
+    /// bars along the pad's heading), a few centimetres over its floor (the north band's ground is
+    /// drawn a little proud of where it collides), drawn only. Scaled to the pad: the
+    /// helicopter's own 18 m across, the roofs' 9.
+    fn make_pad(&mut self, pad: &city::Helipad) {
+        let at = Vec3::from(pad.at);
+        let half = pad.half;
+        let k = half / PAD_HALF;
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
         let flat = |x: f32, z: f32, hx: f32, hz: f32, y: f32, colour: Value| Vis {
             kind: "box",
@@ -85,21 +96,14 @@ impl Game {
             rot: Quat::IDENTITY,
             colour,
         };
-        let mut parts = vec![flat(
-            0.0,
-            0.0,
-            PAD_HALF,
-            PAD_HALF,
-            0.04,
-            json!({"hex": "#55534f"}),
-        )];
-        // the ring: 24 bars round a circle 6 m across
+        let mut parts = vec![flat(0.0, 0.0, half, half, 0.04, json!({"hex": "#55534f"}))];
+        // the ring: 24 bars round a circle two thirds of the pad across
+        let r = half * 2.0 / 3.0;
         for i in 0..24 {
             let a = i as f32 / 24.0 * std::f32::consts::TAU;
-            let r = 6.0;
             parts.push(Vis {
                 kind: "box",
-                dims: [0.2, 0.01, 0.82],
+                dims: [0.2 * k.max(0.6), 0.01, 0.82 * k],
                 at: Vec3::new(a.cos() * r, 0.06, a.sin() * r),
                 rot: Quat::from_rotation_y(-a),
                 colour: json!({"hex": "#d6b02a"}),
@@ -107,12 +111,49 @@ impl Game {
         }
         // the H, its bars along the pad's length (the helicopter's nose)
         let white = json!({"hex": "#e4e2da"});
-        parts.push(flat(1.4, 0.0, 0.3, 2.4, 0.06, white.clone()));
-        parts.push(flat(-1.4, 0.0, 0.3, 2.4, 0.06, white.clone()));
-        parts.push(flat(0.0, 0.0, 1.1, 0.3, 0.06, white));
+        let h = k.max(0.6);
+        parts.push(flat(1.4 * h, 0.0, 0.3 * h, 2.4 * h, 0.06, white.clone()));
+        parts.push(flat(-1.4 * h, 0.0, 0.3 * h, 2.4 * h, 0.06, white.clone()));
+        parts.push(flat(0.0, 0.0, 1.1 * h, 0.3 * h, 0.06, white));
         let id = self.add_obj(None, None, parts);
-        self.objs[id].fixed = Some((at.with_y(floor), Quat::IDENTITY));
+        let turn = Quat::from_rotation_y(pad.heading.to_radians());
+        self.objs[id].fixed = Some((at.with_y(floor), turn));
         self.objs[id].mat = "concrete";
+    }
+
+    /// The helipad helicopter `slot` stands on, if it is down on one: on its skids (their
+    /// clearance under `LANDED`, as the assist judges it on the ground), still (under
+    /// `LANDED_SPEED`), its middle over the pad's square and on its floor's level, not under a roof
+    /// pad in the street (D-138: "it should heal people who land").
+    pub(crate) fn landed_on(&self, slot: usize) -> Option<usize> {
+        let v = self.vehs.get(slot)?;
+        if v.model != MODEL {
+            return None;
+        }
+        let (p, _) = pose(&self.world, v.built.chassis)?;
+        let speed = self
+            .world
+            .body(v.built.chassis)
+            .ok()
+            .map_or(f32::INFINITY, |b| Vec3::from(b.linear_velocity()).length());
+        let down = v
+            .built
+            .heli
+            .as_ref()
+            .and_then(|h| h.out.clearance)
+            .is_some_and(|c| c < LANDED);
+        if speed > LANDED_SPEED || !down {
+            return None;
+        }
+        self.city.helipads.iter().position(|pad| {
+            let floor = self.floor_at(pad.at[0], pad.at[2], pad.at[1] + 1.5);
+            let up = p.y - floor;
+            // (its floor where the pad is: a roof's, not the street under a roof left out)
+            (floor - pad.at[1]).abs() < 0.5
+                && (p.x - pad.at[0]).abs() <= pad.half
+                && (p.z - pad.at[2]).abs() <= pad.half
+                && (0.0..=1.5).contains(&up)
+        })
     }
 
     /// One tick of helicopter `slot` flown by player `k`'s keys and mouse, or with nobody in it
@@ -824,6 +865,24 @@ impl Game {
                 println!("play: PLAY_HELI_SEAT: player {id} in the helicopter");
             }
         }
+        // (`PLAY_HELI_HURT=1`, for a landing that heals, D-138: everyone aboard a helicopter
+        // whose skids are 2 m up, injured once, shot)
+        if std::env::var_os("PLAY_HELI_HURT").is_some() && !self.heli_hurt {
+            for k in 0..self.players.len() {
+                if let Some(seats::Car::Jolt(slot)) = self.aboard(k)
+                    && self.vehs[slot].model == MODEL
+                    && self.vehs[slot]
+                        .built
+                        .heli
+                        .as_ref()
+                        .and_then(|h| h.out.clearance)
+                        .is_some_and(|c| c > 2.0)
+                {
+                    self.injure(k, crate::stats::Cause::Gun, false);
+                    self.heli_hurt = true;
+                }
+            }
+        }
         let Some(d) = demo() else {
             return;
         };
@@ -835,6 +894,10 @@ impl Game {
             self.vehs[slot].ign.parked = false;
             self.crank(seats::Car::Jolt(slot), None);
             println!("play: PLAY_HELI_DEMO: its engine started");
+            // (`PLAY_HELI_SEARCH=1`: its searchlight on, D-138)
+            if std::env::var_os("PLAY_HELI_SEARCH").is_some() {
+                self.vehs[slot].siren = true;
+            }
         }
         // (`PLAY_HELI_WALL=x,z,half_x,half_z,height`: a wall standing there, for the rotor to strike)
         if let Some([x, z, hx, hz, high]) = std::env::var("PLAY_HELI_WALL").ok().and_then(|v| {

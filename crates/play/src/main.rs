@@ -1219,6 +1219,8 @@ struct Game {
     /// `PLAY_ZOMBIE_AT` has been seen to (D-84).
     pvp: std::collections::BTreeMap<u32, pvp::Harm>,
     zombie_hook: bool,
+    /// `PLAY_HELI_HURT` done (D-138: for pictures, those aboard a helicopter in the air injured once).
+    heli_hurt: bool,
     /// Who rides shotgun, and in which seat (D-82).
     riders: Vec<seats::Rider>,
     /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
@@ -1899,6 +1901,7 @@ impl Game {
             lab: report::Lab::open(report::dir_from_env()),
             pvp: Default::default(),
             zombie_hook: false,
+            heli_hurt: false,
             riders: Vec::new(),
             thrown: Vec::new(),
             no_arms: false,
@@ -4937,6 +4940,13 @@ impl Game {
                         .panels
                         .iter()
                         .any(|p| p.id == "lightbar" && p.weld.is_some());
+                // (the helicopter's searchlight on, D-138: while its chin lamp is on it)
+                let search = v.model == heli::MODEL
+                    && v.siren
+                    && v.built
+                        .panels
+                        .iter()
+                        .any(|p| p.id == "headlight" && p.weld.is_some());
                 let mut e = json!({"model": v.model, "chassis": v.by_body.get(&v.built.chassis), "bars": bars,
                        "engine": (v.engine * 100.0).round() / 100.0, "siren": siren,
                        "burning": v.burning, "run": v.ign.code(),
@@ -4952,6 +4962,7 @@ impl Game {
                     e["rotor"] = json!(rotor);
                     e["tail"] = json!(tail);
                     e["rotor_on"] = json!(v.built.panels[h.rotor].weld.is_some());
+                    e["search"] = json!(search);
                 }
                 if full {
                     let wheels: Vec<Option<usize>> = v
@@ -7673,8 +7684,17 @@ impl Game {
         let input = self.players[k].input;
         if input.siren != self.players[k].sirens {
             self.players[k].sirens = input.siren;
-            if self.vehs[slot].model == "police" {
+            // (and the helicopter's searchlight, D-138: the siren's flag, as nothing else on it
+            // has one)
+            if self.vehs[slot].model == "police" || self.vehs[slot].model == heli::MODEL {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
+            }
+            // (its switch heard, and the vehicles sent with it, so the page lights it at once)
+            if self.vehs[slot].model == heli::MODEL {
+                let at =
+                    pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
+                let on = self.vehs[slot].siren;
+                self.event("search", at, json!({"on": on}));
             }
             // (the dump truck's bed up or down, D-133: L is the key of the vehicle you drive)
             if self.vehs[slot].model == dump::MODEL {

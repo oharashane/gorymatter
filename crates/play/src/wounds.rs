@@ -591,7 +591,7 @@ impl Game {
         }
         h.injury = Some(Injury { until, cause, bite });
         println!(
-            "play: player {id} injured ({}{}): {secs} s unless healed at the hospital",
+            "play: player {id} injured ({}{}): {secs} s unless healed at the hospital or on a helipad",
             cause.word(),
             if bite { ", bitten" } else { "" }
         );
@@ -769,18 +769,21 @@ impl Game {
             if matches!(self.players[j].mode, Mode::Dead { .. }) {
                 self.pvp.entry(id).or_default().injury = None;
             } else if self.in_lobby(j) || self.driven_in(j) {
-                healed.push(j);
+                healed.push((j, "at the hospital"));
+            } else if let Some(pad) = self.landed_aboard(j) {
+                // (landed on a helipad in the helicopter, its pilot and its passenger, D-138)
+                healed.push((j, self.city.helipads[pad].name));
             } else if tick >= injury.until {
                 ended.push((j, injury));
             }
         }
-        for j in healed {
+        for (j, place) in healed {
             let id = self.players[j].id;
             self.pvp.entry(id).or_default().injury = None;
             // (and washed, D-88)
             self.clean(j);
             let at = self.body_at_feet(j);
-            println!("play: player {id} healed at the hospital");
+            println!("play: player {id} healed {place}");
             self.event("healed", at + Vec3::Y * 1.2, json!({"by": id}));
             let _ = self.players[j]
                 .tx
@@ -798,6 +801,15 @@ impl Game {
                 );
                 self.kill_aboard(j, injury.cause);
             }
+        }
+    }
+
+    /// The helipad the helicopter player `j` is aboard (flying it or riding in it) is down on
+    /// (`heli::landed_on`, D-138).
+    pub(crate) fn landed_aboard(&self, j: usize) -> Option<usize> {
+        match self.aboard(j)? {
+            Car::Jolt(slot) => self.landed_on(slot),
+            Car::Beam(_) => None,
         }
     }
 
