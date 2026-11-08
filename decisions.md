@@ -12025,7 +12025,8 @@ runs they age out after a long time. `crates/play/src/tidy.rs`.
   5 s), its wreck cleared; the new one blown up in the middle of town: one stands in the cleared
   wreck's slot 5.48 s on, 49 slots against 48 before the first. A world with a wreck and three dead
   bodies and pieces, and a new game: 0 wrecks, 0 pieces, 0 bodies. The settings' tests with the two
-  rows (their defaults 30): 6 passed.
+  rows (their defaults 30): 6 passed. The full play suite on the committed code (0fed3d1): 446
+  passed, 0 failed, 201 ignored; gmat 46 passed; the wiki check 7 passed; the page check no errors.
 - **What it costs** (`tidy_cost`, seed 1987's town, eight players, the median and the most of 200
   looks): a look with nothing to look at 4.9 µs (most 9.3); with 30 remains and pieces, the eight
   players' bodies, 12 wrecks 81.3 µs (most 137.5); the one look that cleared 24 bodies 986 µs. A
