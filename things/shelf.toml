@@ -1,0 +1,41 @@
+# A shop's shelf (D-131): a steel gondola, its two faces of shelves along x, goods on them, free on
+# the floor (its origin its foot's middle); heavy enough to stand, light enough to topple. In the
+# corner building's store. The placer sets its length. A thing file (D-127).
+name = "shelf"
+about = "A shop's shelf of goods: a 1.6 m steel gondola, 70 kg, free on the floor."
+material = "metal"
+friction = 0.6
+mass = 70
+
+[dimensions]
+length = 2.4
+
+[[part]]
+id = "spine"
+size = ["length", 1.6, 0.08]
+at = [0, 0.8, 0]
+colour = "steel"
+
+[[part]]
+id = "base"
+size = ["length", 0.12, 0.9]
+at = [0, 0.06, 0]
+colour = "steel"
+
+[[part]]
+id = "low"
+size = ["length - 0.1", 0.3, 0.7]
+at = [0, 0.3, 0]
+colour = "carton"
+
+[[part]]
+id = "mid"
+size = ["length - 0.2", 0.26, 0.6]
+at = [0, 0.82, 0]
+colour = "crate"
+
+[[part]]
+id = "high"
+size = ["length - 0.3", 0.22, 0.5]
+at = [0, 1.3, 0]
+colour = "paper"

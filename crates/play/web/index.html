@@ -333,10 +333,20 @@ defSlot('paper', '#b9b2a0', '#c4bca6', '#e2d8be');
 defSlot('hospital', '#9a988f', '#8e9894', '#cdd3ca');
 defSlot('lino', '#6a6964', '#5e6a66', '#9fb2a6');
 defSlot('guide', '#5f6a62', '#3f7a5c', '#3fae78');
+// the showroom's clear glass (D-131), drawn see-through on its own (`clearMat`)
+defSlot('clearglass', '#a8c4d4');
+// the corner building's furniture (D-131): the beds' covers, the sofas
+defSlot('bedding', '#6a6a70', '#5a6a8a', '#8aa0c8');
+defSlot('sofa', '#5a4a44', '#6a3a34', '#8a4a3a');
 // the car dealership's flags (D-128)
 defSlot('flagred', '#6a4440', '#9a2a26', '#d0342c');
 defSlot('flagyellow', '#8a8262', '#a88a2a', '#e8c228');
 defSlot('flagblue', '#44505e', '#2a4a8a', '#2f5fc0');
+// the race track (D-129): its fresher, darker surface, its kerbs and blocks, its gravel
+defSlot('track', '#2f2f32');
+defSlot('kerbred', '#6a3c38', '#8e2a24', '#c8302a');
+defSlot('kerbwhite', '#a09e96', '#a09e96', '#d6d3c8');
+defSlot('gravel', '#5a554b', '#5e5748', '#857b64');
 const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
 const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
 const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
@@ -579,6 +589,8 @@ scene.add(sun, sun.target);
 const U = { time: { value: 0 }, ch: { value: new Array(NCH).fill(1) } };
 
 const litMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.FrontSide });
+// clear glass (the showroom's, D-131): a faint tint, both faces, nothing hidden behind it
+const clearMat = new T.MeshLambertMaterial({ color: 0xa8c4d4, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide });
 litMat.onBeforeCompile = (sh) => {
   sh.uniforms.uCh = U.ch;
   const attrs = Array.from({ length: NCH }, (_, k) => `attribute vec3 b${k};`).join('\n');
@@ -989,7 +1001,10 @@ window.__boards = {};
 function buildCity(C) {
   clearCity();
   const token = ++bakeToken;
-  const parts = C.parts.map((p) => Object.assign({}, p, { s: S(p.s), q: p.q ? new T.Quaternion(p.q[0], p.q[1], p.q[2], p.q[3]) : null }));
+  const all = C.parts.map((p) => Object.assign({}, p, { s: S(p.s), q: p.q ? new T.Quaternion(p.q[0], p.q[1], p.q[2], p.q[3]) : null }));
+  // (the clear glass, the showroom's, D-131: not baked, drawn see-through after the rest)
+  const CLEAR = S('clearglass');
+  const parts = all.filter((p) => p.s !== CLEAR), clear = all.filter((p) => p.s === CLEAR);
   lights = C.lights.map((l, i) => { const c = hex(l.color); return { x: l.x, y: l.y, z: l.z, r: c[0], g: c[1], b: c[2], I: l.i * LIGHT_GAIN, R: l.r * 1.15, K: l.r * 0.62, ch: l.ch, dir: l.dir, co: l.co, ci: l.ci, occ: null, dead: deadLights.has(i) }; });
   bakeDone = false; killQueue.length = 0;
   // what casts the city lights' shadows: the walls and buildings
@@ -1011,6 +1026,14 @@ function buildCity(C) {
   const mesh = new T.Mesh(geo, litMat);
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
   scene.add(mesh); cityBuilt.push(mesh); cityMesh = mesh;
+  if (clear.length) {
+    const cg = emitStatic({ parts: clear, lights }, grid);
+    const g2 = new T.BufferGeometry();
+    g2.setAttribute('position', new T.BufferAttribute(cg.pos, 3));
+    g2.setAttribute('normal', new T.BufferAttribute(cg.nrm, 3));
+    const m2 = new T.Mesh(g2, clearMat); m2.frustumCulled = false; m2.renderOrder = 3;
+    scene.add(m2); cityBuilt.push(m2);
+  }
   C.emis.forEach((e, k) => {
     if (!e.p.length) return;
     const g = new T.BufferGeometry();
@@ -1945,6 +1968,13 @@ const SOUNDS = {
     tone(out, t, 1.4, 'sawtooth', 110, 140, 0.06);
     for (let i = 0; i < 9; i++) clank(out, t + i * 0.14 + Math.random() * 0.04, 0.12, 300 + Math.random() * 120);
     noise(out, t, 1.3, 'bandpass', 1400, 2, 0.08);
+  },
+  // a race track gate's leaves swinging (D-129): the latch's clack, the hinges' creak, the steel's rattle
+  gate: (out, t) => {
+    clank(out, t, 0.35, 420 + Math.random() * 60);
+    tone(out, t + 0.05, 1.6, 'sawtooth', 70, 95, 0.04);
+    for (let i = 0; i < 5; i++) clank(out, t + 0.25 + i * 0.3 + Math.random() * 0.05, 0.08, 240 + Math.random() * 80);
+    noise(out, t + 0.1, 1.4, 'bandpass', 900, 3, 0.05);
   },
   knock: (out, t) => { noise(out, t, 0.1, 'lowpass', 450, 1, 0.5); tone(out, t, 0.18, 'sine', 120, 70, 0.3); clank(out, t, 0.25, 520 + Math.random() * 80); },
   // a panel torn off: shrieking metal; a windscreen: shattering glass
@@ -4705,7 +4735,7 @@ function connect() {
     } else if (m.t === 'sky') {
       if (!moonPinned) moonT = m.moon;
       moonRate = m.rate;
-      scene.fog.density = m.fog;
+      if (fogPinned === null) scene.fog.density = m.fog;
       // how much gore to draw (D-88)
       if (Number.isFinite(m.gore)) goreK = m.gore;
       // the sun switch's sun, seconds left (D-125)
@@ -5532,6 +5562,7 @@ ambient.color.set(0x8fa0d0); ambient.intensity = AMBIENT;
 // glows dimmed to `LAMP_BY_DAY` of themselves. The moon's clock runs on underneath, so the night
 // comes back where it would have been. `__play.sunPin(k)` pins the day for filming and measuring.
 let sunLeft = 0, sunK = 0, sunPinned = null;
+let fogPinned = null;
 const SUN_FADE = 3, SUN_LIGHT = 1.9, DAY_AMBIENT = 0.75, LAMP_BY_DAY = 0.3;
 const daySky = new T.Color('#86b4e2'), dayAmb = new T.Color('#dbe4ee'), nightAmb = new T.Color(0x8fa0d0), sunDir = new T.Vector3(0.45, 0.78, 0.45).normalize();
 // Dynamic shadows from the sun, for a measure (`__play.sunShadows(true)`): the map over the
@@ -8160,6 +8191,9 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (for pictures from far off, the whole race track from above, D-129: the fog pinned thinner; null
+// gives it back to the sky)
+window.__play.fogPin = (d) => { fogPinned = d; if (d !== null) scene.fog.density = d; };
 window.__play.sunShadows = (on) => sunShadows(on);
 // a frame's whole cost on this machine, CPU and GPU (`gl.finish` waits for the GPU): the mean of
 // `n` frames rendered now, ms (for a measure, D-125)

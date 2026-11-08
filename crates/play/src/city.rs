@@ -11,10 +11,11 @@ use serde::Serialize;
 
 mod alleys;
 mod billboard;
-mod busbay;
 mod charger;
+mod corner;
 mod dealer;
 mod grow;
+mod homes;
 mod hospital;
 mod lot;
 mod places;
@@ -23,20 +24,22 @@ mod range;
 mod smallcars;
 mod sportbays;
 mod surfaces;
-mod trucks;
-mod workbays;
+mod track;
 pub use alleys::AlleyMark;
 pub use billboard::BillboardMark;
 pub use charger::Charger;
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, grip};
 #[cfg_attr(not(test), allow(unused_imports))]
+pub use homes::{Home, HomeKind};
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use lot::DEALER_LOT;
-use lot::east_row;
 pub use lot::{Bay, CarLot};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -44,6 +47,11 @@ pub use raised::{RaisedKind, RaisedMark};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use range::{
     Form, HALL as RANGE_HALL, Lane, Mount, Paper, Plate, RangeView, layout as range_layout,
+};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use track::{
+    EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
+    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -173,13 +181,21 @@ pub fn out_of(p: Vec3, h0: f32) -> f32 {
 /// at a steady pitch and stop rising at the corner, a crest that jolted a car 42 m/s² at
 /// 100 km/h; 40 m on the straight alone, 12.9 m/s² at 120 km/h as a snapshot sees it).
 pub fn bank_at(p: Vec3, bank: f32) -> f32 {
+    bank_round(p, bank, HW_RADIUS)
+}
+
+/// The slant at `p` of a ring about the highway's corners whose inner edge goes round them at
+/// `radius` m (the highway's `HW_RADIUS`, the race track's `track::TRACK_RADIUS`, D-129), eased
+/// in as `bank_at` says: over the last `HW_EASE` m of each straight and the first `HW_EASE_IN` m
+/// round its own inner edge.
+pub fn bank_round(p: Vec3, bank: f32, radius: f32) -> f32 {
     use std::f32::consts::FRAC_PI_2;
     let c = HW_CORNER;
     let (x, z) = (p.x.abs(), p.z.abs());
     // how far round the corner from its nearer end (negative: short of it, on a straight)
     let past = if x > c && z > c {
         let b = (z - c).atan2(x - c);
-        b.min(FRAC_PI_2 - b) * HW_RADIUS
+        b.min(FRAC_PI_2 - b) * radius
     } else {
         x.min(z) - c
     };
@@ -396,6 +412,10 @@ pub struct City {
     /// The car dealership on the outskirts (D-128): its showroom, the pad and the terminal that
     /// builds a car.
     pub dealer: Option<Dealer>,
+    /// Where the vehicles that left the car lot stand (D-131): the showroom's two, the bus, the
+    /// plow and the police round a building.
+    #[serde(skip)]
+    pub homes: Vec<Home>,
     /// The charging posts for the cyber truck's battery (D-74).
     pub chargers: Vec<Charger>,
     /// The outskirts (D-54): the freight yard's warehouse and the off-road ground, for the
@@ -423,10 +443,20 @@ pub struct City {
     pub town_parts: usize,
     #[serde(skip)]
     pub town_lights: usize,
-    /// Boxes that only collide, never drawn: the fence above the sound wall (centre, half
-    /// sizes, rotation).
+    /// Boxes that only collide, never drawn: the fence above the closing wall beyond the race
+    /// track (centre, half sizes, rotation), made at the first step with the track (D-129).
     #[serde(skip)]
     pub fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// The fence as it stood above the highway's sound wall until the race track moved the
+    /// world's edge out (D-129): the game makes it where it always made the fence, so every body
+    /// made after it is made as it was, and takes it away at the first step.
+    #[serde(skip)]
+    pub old_fences: Vec<([f32; 3], [f32; 3], [f32; 4])>,
+    /// Where the race track's gates cut the highway's barrier, its sound wall and its posts
+    /// (D-129): the parts as they stood (`Uncut::was`) are made in their place, so every body
+    /// keeps its number, and the cut ones replace them at the first step.
+    #[serde(skip)]
+    pub uncut: Vec<Uncut>,
     /// Solids that collide as drawn elsewhere (by `Surface`s): convex hulls of points in the
     /// world, the banked road and its shelf filled down to below the ground, and the ramps.
     #[serde(skip)]
@@ -503,10 +533,33 @@ pub struct City {
     /// lifted out with the other things.
     #[serde(skip)]
     pub billboard: Option<BillboardMark>,
-    /// How many of `parts` are the dealership's (D-128), the very last, after the raised places:
-    /// the game makes their solids at the first step after everything else (`Game::make_dealer`).
+    /// How many of `parts` are the places made last of all, after the raised places: the
+    /// dealership's (D-128) and the corner building's (D-131); the game makes their solids at the
+    /// first step after everything else (`Game::make_last`).
     #[serde(skip)]
-    pub dealer_parts: usize,
+    pub last_parts: usize,
+    /// How many of those are the corner building's, the last of them (D-131).
+    #[serde(skip)]
+    pub corner_parts: usize,
+    /// The race track round the outside of the highway (D-129): its gates, its start line and
+    /// its grid; how many of `parts` are its (the very last, after the dealership's) and the
+    /// hulls its banked corners collide as. The game makes them at the first step after the
+    /// dealership's (`Game::make_track`).
+    #[serde(skip)]
+    pub track: Option<Track>,
+    #[serde(skip)]
+    pub track_parts: usize,
+    #[serde(skip)]
+    pub track_solids: Vec<Vec<[f32; 3]>>,
+}
+
+/// Parts of the highway as they stood before the race track's gates were cut through them
+/// (D-129): `was` stood where `parts[at..at + now]` stand now.
+#[derive(Clone)]
+pub struct Uncut {
+    pub at: usize,
+    pub was: Vec<Part>,
+    pub now: usize,
 }
 
 /// The pieces of the city one prop added: its parts, each channel's emissive triangles and
@@ -582,12 +635,19 @@ pub enum Thing {
     Flag,
     /// The sign on a pylon on the dealership's corner (D-128), its neon words on both faces.
     Pylon,
+    /// The corner building's furniture (D-131): a shop's shelf of goods, a table, a chair, a bed,
+    /// a sofa.
+    Shelf,
+    Table,
+    Chair,
+    Bed,
+    Sofa,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 15] = [
+    pub const ALL: [Thing; 20] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -603,6 +663,11 @@ impl Thing {
         Thing::Billboard,
         Thing::Flag,
         Thing::Pylon,
+        Thing::Shelf,
+        Thing::Table,
+        Thing::Chair,
+        Thing::Bed,
+        Thing::Sofa,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -622,6 +687,11 @@ impl Thing {
             Thing::Billboard => "billboard",
             Thing::Flag => "flag-pole",
             Thing::Pylon => "pylon-sign",
+            Thing::Shelf => "shelf",
+            Thing::Table => "table",
+            Thing::Chair => "chair",
+            Thing::Bed => "bed",
+            Thing::Sofa => "sofa",
         }
     }
     pub fn name(self) -> &'static str {
@@ -641,11 +711,12 @@ impl Thing {
             Thing::Billboard => "billboard",
             Thing::Flag => "flag",
             Thing::Pylon => "pylon sign",
+            Thing::Shelf => "shelf",
+            Thing::Table => "table",
+            Thing::Chair => "chair",
+            Thing::Bed => "bed",
+            Thing::Sofa => "sofa",
         }
-    }
-    /// Whether it is the dealership's (D-128), made at the first step after everything else.
-    pub fn dealers(self) -> bool {
-        matches!(self, Thing::Flag | Thing::Pylon)
     }
 }
 
@@ -656,6 +727,9 @@ pub struct ThingMark {
     pub kind: Thing,
     pub made: Made,
     pub anchor: Option<Vec3>,
+    /// Made at the first step after everything else (the dealership's and the corner building's,
+    /// D-128, D-131: what stands on what is made then).
+    pub last: bool,
 }
 
 /// The props lifted out of the city (D-29): where each is and which of the city's lights
@@ -677,6 +751,8 @@ pub struct Props {
 pub struct ThingProp {
     pub kind: Thing,
     pub anchor: Option<Vec3>,
+    /// Made at the first step after everything else (`ThingMark::last`).
+    pub last: bool,
     pub shapes: Vec<Shaped>,
     /// Each glowing box (x0, y0, z0, x1, y1, z1), its channel and colour.
     pub glows: Vec<([f32; 6], u8, [f32; 3])>,
@@ -870,8 +946,11 @@ pub fn take_props(c: &mut City) -> Props {
     // order)
     let n = c.parts.len();
     let gone_in = |a: usize, b: usize| gone_parts[a..b].iter().filter(|g| **g).count();
-    // (and the dealership's after them all, D-128)
-    let dealer0 = n - c.dealer_parts;
+    // (and the race track's after them all, D-129, the dealership's before it, D-128)
+    let track0 = n - c.track_parts;
+    let track_gone = gone_in(track0, n);
+    let n = track0;
+    let dealer0 = n - c.last_parts;
     let dealer_gone = gone_in(dealer0, n);
     let n = dealer0;
     let raised0 = n - c.raised_parts;
@@ -886,8 +965,14 @@ pub fn take_props(c: &mut City) -> Props {
         gone_in(charger0, range0),
         gone_in(hospital0, charger0),
     );
-    c.dealer_parts -= dealer_gone;
+    c.track_parts -= track_gone;
+    c.last_parts -= dealer_gone;
     c.raised_parts -= raised_gone;
+    // (the highway's parts the gates cut, D-129: where they stand after those lifted out before
+    // them)
+    for u in c.uncut.iter_mut() {
+        u.at -= gone_parts[..u.at].iter().filter(|g| **g).count();
+    }
     c.alley_parts -= alley_gone;
     c.range_parts -= range_gone;
     c.charger_parts -= charger_gone;
@@ -984,6 +1069,7 @@ pub fn take_props(c: &mut City) -> Props {
             .map(|(t, (shapes, glows, halos, signs))| ThingProp {
                 kind: t.kind,
                 anchor: t.anchor,
+                last: t.last,
                 shapes,
                 glows,
                 halos,
@@ -1149,6 +1235,9 @@ struct Gen {
     /// The auto shop and the burger place (D-36), and the shops' insides (D-37); without
     /// them, the town as it was before.
     insides: bool,
+    /// The things marked now are made at the first step after everything else (`ThingMark::last`:
+    /// the dealership's and the corner building's, D-128, D-131).
+    last: bool,
 }
 
 impl Gen {
@@ -1735,14 +1824,33 @@ impl Gen {
             }
             mark(self, reach - 1.2, reach - 0.7, st / 2.0 - 1.0, "stripe");
         }
-        // the ground past the town's out beyond the wall, gravel behind the barrier
+        // gravel behind the barrier, along each straight out to where the banked corners' shelf
+        // ends past the wall, but for the race track's gate roads (D-129: the ground beyond is
+        // the track's, `track.rs`; round the corners the shelf covers it)
         let foot = HW_BARRIER.0;
         let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
-        let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 14.0);
-        self.flat(near, -far, far, far, 0.01, "dirt", 3.0);
-        self.flat(-far, -far, -near, far, 0.01, "dirt", 3.0);
-        self.flat(-near, near, near, far, 0.01, "dirt", 3.0);
-        self.flat(-near, -far, near, -near, 0.01, "dirt", 3.0);
+        let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 0.6);
+        for k in 0..4 {
+            let (n, t) = side(k);
+            let mut cuts = vec![-c];
+            for (_, s) in track::gates().into_iter().filter(|g| g.0 == k) {
+                cuts.push(s - track::GATE_MOUTH / 2.0);
+                cuts.push(s + track::GATE_MOUTH / 2.0);
+            }
+            cuts.push(c);
+            for pair in cuts.chunks(2) {
+                let (p, q) = (n * near + t * pair[0], n * far + t * pair[1]);
+                self.flat(
+                    p.x.min(q.x),
+                    p.z.min(q.z),
+                    p.x.max(q.x),
+                    p.z.max(q.z),
+                    0.01,
+                    "dirt",
+                    3.0,
+                );
+            }
+        }
         // the road along each straight, on the ground (round the corners and where the slant
         // comes in, the banked surface covers it; the town's ground stops short of it)
         for k in 0..4 {
@@ -1779,6 +1887,9 @@ impl Gen {
         }
         // the barrier on the outer edge, standing on it (raised round the corners): a plain
         // wall, its road side straight up
+        // (where a gate of the race track goes through (D-129), the barrier, the wall, its cap
+        // and its posts are cut: the parts as they stood are kept in `uncut`, and the game makes
+        // them in their place, so every body keeps its number, and the cut ones at the first step)
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.road_y(p);
         for (i, (a, b)) in ring_pieces(&self.c, HW_WIDTH + foot / 2.0, 3.5)
             .into_iter()
@@ -1791,9 +1902,19 @@ impl Gen {
             } else {
                 [0.0; 3]
             };
+            let at = self.c.parts.len();
             self.along3(a, b, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
+            if let Some(rest) = track::gate_cut(a, b, track::GATE_MOUTH / 2.0) {
+                let was = self.c.parts.split_off(at);
+                for (p, q) in &rest {
+                    self.along3(*p, *q, foot, -0.2, HW_BARRIER.1, 0.04, "concrete", skin);
+                }
+                let now = self.c.parts.len() - at;
+                self.c.uncut.push(Uncut { at, was, now });
+            }
         }
-        // the sound wall beyond it, capped, on posts; and the fence above it
+        // the sound wall beyond it, capped, on posts; and the fence that stood above it until
+        // the race track's closing wall took the world's edge out past the track (D-129)
         for (i, (a, b)) in ring_pieces(&self.c, wall_d, 4.0).into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
             // (every other wall a centimetre proud on its sides, and the cap on each of the
@@ -1803,20 +1924,39 @@ impl Gen {
             } else {
                 ([0.0; 3], [0.01; 3])
             };
-            self.along3(a, b, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
-            self.along3(
-                a,
-                b,
-                0.6,
-                HW_WALL_HEIGHT,
-                HW_WALL_HEIGHT + 0.15,
-                0.06,
-                "concrete",
-                cap,
-            );
+            let at = self.c.parts.len();
+            let pieces = track::gate_cut(a, b, track::GATE_WIDE / 2.0);
+            // (a cut piece's cap a centimetre past its wall at both ends, so the two ends never
+            // share a place where the gate leaves them open)
+            let whole = std::iter::once((a, b, 0.06));
+            let cut = pieces
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(p, q)| (p, q, 0.07));
+            for (p, q, over) in whole.chain(cut) {
+                self.along3(p, q, 0.4, 0.0, HW_WALL_HEIGHT, 0.06, "concrete", wall);
+                self.along3(
+                    p,
+                    q,
+                    0.6,
+                    HW_WALL_HEIGHT,
+                    HW_WALL_HEIGHT + 0.15,
+                    over,
+                    "concrete",
+                    cap,
+                );
+            }
+            if pieces.is_some() {
+                let mut now = self.c.parts.split_off(at);
+                let was = now.drain(..2).collect();
+                let n = now.len();
+                self.c.parts.extend(now);
+                self.c.uncut.push(Uncut { at, was, now: n });
+            }
             let (_, q, up) = upright(a, b);
             let mid = (a + b) / 2.0 + up * ((HW_WALL_HEIGHT + HW_FENCE) / 2.0);
-            self.c.fences.push((
+            self.c.old_fences.push((
                 mid.into(),
                 [
                     (b - a).length() / 2.0 + 0.06,
@@ -1828,6 +1968,7 @@ impl Gen {
         }
         for (a, _, _) in ring(h0, wall_d - 0.25, 12.0, 12.0) {
             let y = self.c.road_y(a);
+            let at = self.c.parts.len();
             self.bx(
                 a.x - 0.25,
                 y,
@@ -1838,6 +1979,10 @@ impl Gen {
                 "metal",
                 3.0,
             );
+            if track::in_gate(a, track::GATE_WIDE / 2.0 + 0.25) {
+                let was = self.c.parts.split_off(at);
+                self.c.uncut.push(Uncut { at, was, now: 0 });
+            }
         }
         // sodium lamps behind the barrier, their arms out over the road; posts a car knocks
         // down, as the town's (D-29)
@@ -2106,7 +2251,12 @@ impl Gen {
     /// `anchor` (or free). It changes nothing generated.
     fn thing(&mut self, start: Made, kind: Thing, anchor: Option<Vec3>) {
         let made = self.marked(start);
-        self.c.things.push(ThingMark { kind, made, anchor });
+        self.c.things.push(ThingMark {
+            kind,
+            made,
+            anchor,
+            last: self.last,
+        });
     }
     /// Places a thing from its file (D-127, `things/<name>.toml`): its parts drawn with their
     /// middles at `origin` turned `rot`, `dims` set over the file's own, every part painted
@@ -3270,6 +3420,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         tvs: 0,
         park: None,
         insides: places,
+        last: false,
     };
     const N: i32 = 3;
     const B: f32 = 60.0;
@@ -3779,8 +3930,12 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // among the town's, before the places made last (whose parts are counted from the end)
     if places {
         g.billboard(&blocks, SW);
-        // (and the dealership's pylon and flags, things too, D-128)
+        // (and the dealership's pylon and flags, things too, D-128, and the corner building's
+        // furniture, D-131: made at the first step, after what they stand on)
+        g.last = true;
         g.dealer_things();
+        g.corner_things();
+        g.last = false;
     }
     // the hospital (D-80), on the middle block's lots thrown away for it, after everything but
     // the charging posts and the range
@@ -3810,12 +3965,23 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.raised(&blocks, SW);
         g.c.raised_parts = g.c.parts.len() - before;
     }
-    // the car dealership round the lot, on the outskirts, after everything (D-128)
+    // the car dealership round the lot, on the outskirts, and the corner building on the ground
+    // the lot left, after everything (D-128, D-131)
     if places {
         let before = g.c.parts.len();
         g.dealership();
-        g.c.dealer_parts = g.c.parts.len() - before;
+        let corner = g.c.parts.len();
+        g.corner_building();
+        g.c.corner_parts = g.c.parts.len() - corner;
+        g.c.last_parts = g.c.parts.len() - before;
+        // (and where the vehicles that left the lot stand, D-131: places, no parts)
+        g.homes(&blocks);
     }
+    // the race track round the outside of the highway, through its four gates, after everything
+    // (D-129)
+    let before = g.c.parts.len();
+    g.track();
+    g.c.track_parts = g.c.parts.len() - before;
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
     // (D-94)
@@ -4044,8 +4210,11 @@ mod tests {
         );
         assert!(wall.iter().all(|(a, _, _)| (r(*a) - want).abs() < 0.01));
         let wall_d = HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2;
-        assert_eq!(c.fences.len(), ring_pieces(&c, wall_d, 4.0).len());
-        // the ground the server lays reaches past the wall
+        // (the fence stood over it until the race track took the world's edge out past the
+        // track, D-129: the game makes it as it stood and takes it away at the first step; the
+        // fence over the track's closing wall and the ground past it are `track.rs`'s test's)
+        assert_eq!(c.old_fences.len(), ring_pieces(&c, wall_d, 4.0).len());
+        // the ground the server laid reaches past the wall
         assert!(c.half + GROUND_PAST > want + 0.4 + 10.0);
     }
 
@@ -4103,16 +4272,19 @@ mod tests {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let lot = c.lot.as_ref().expect("the car lot");
-            // (the bus's bay, D-111: where the lot had the middle block's north half, seed
-            // 1987's; at the dealership every town has it, D-128)
-            let bus = lot.bays.iter().any(|b| b.model == "bus");
-            assert!(bus, "seed {seed}: no bus");
-            let models: Vec<&str> = lot
-                .bays
-                .iter()
-                .map(|b| b.model)
-                .filter(|m| *m != "bus")
-                .collect();
+            // (only cars a dealership would have, D-131: the bus, the plow, the police car, the
+            // muscle car and the saloon have homes of their own, `homes.rs`)
+            for gone in ["bus", "dually", "police", "muscle", "saloon"] {
+                assert!(
+                    !lot.bays.iter().any(|b| b.model == gone),
+                    "seed {seed}: the {gone} in the lot"
+                );
+                assert!(
+                    c.homes.iter().any(|h| h.model == gone),
+                    "seed {seed}: no home for the {gone}"
+                );
+            }
+            let models: Vec<&str> = lot.bays.iter().map(|b| b.model).collect();
             assert_eq!(
                 models,
                 [
@@ -4121,22 +4293,17 @@ mod tests {
                     "jeep3",
                     "jeep4",
                     "sedan",
-                    "police",
                     "motorbike",
                     "cyber",
-                    "muscle",
-                    "dually",
+                    // (D-118, the north row closed up since D-131)
+                    "van",
+                    "pickup",
                     // (D-109)
                     "wagon",
                     "hatch",
                     "mini",
                     "tuktuk",
-                    // (D-117: the saloon's bay in the north row, the rally car's at the
-                    // trailhead)
-                    "saloon",
-                    // (D-118: the van's gap, then the pickup's)
-                    "van",
-                    "pickup",
+                    // (D-117: the rally car's place at the trailhead)
                     "rally"
                 ]
             );
@@ -4213,7 +4380,8 @@ mod tests {
             assert!(lot.poles.iter().all(|p| on_d(p[0], p[1])), "seed {seed}");
             // the ground it stood on in the middle of town (D-128): open paving, no bays, no
             // squares, no lines, nothing standing; none of the town's cars, wrecks, buildings,
-            // trees or rubble in it
+            // trees or rubble in it; but the corner building on its south half since D-131 (its
+            // parts among the places made last, its things among the town's)
             // (what stands wholly on it: a quad's or a box's corners, a cylinder's middle; not
             // the town's things, the corners' signals among them, a metre inside the block)
             let things: std::collections::HashSet<usize> = c
@@ -4221,8 +4389,10 @@ mod tests {
                 .iter()
                 .flat_map(|t| t.made.parts.0..t.made.parts.1)
                 .collect();
+            // (the places made last of all, before the race track's, D-129)
+            let last = c.parts.len() - c.track_parts - c.last_parts;
             for (i, p) in c.parts.iter().enumerate() {
-                if things.contains(&i) {
+                if things.contains(&i) || i >= last {
                     continue;
                 }
                 let (x, z, s) = match p {
@@ -4266,7 +4436,18 @@ mod tests {
             let town = [
                 "facade", "roof", "rubble", "tree", "dirt", "char", "mech", "trim",
             ];
-            for p in &c.parts {
+            // (but the corner building's, D-131: its parts made last and its things)
+            let late: std::collections::HashSet<usize> = c
+                .things
+                .iter()
+                .filter(|t| t.last)
+                .flat_map(|t| t.made.parts.0..t.made.parts.1)
+                .chain(last..c.parts.len() - c.track_parts)
+                .collect();
+            for (i, p) in c.parts.iter().enumerate() {
+                if late.contains(&i) {
+                    continue;
+                }
                 if let Part::Box { b, s, .. } = p {
                     let (x, z) = ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0);
                     assert!(
@@ -4331,11 +4512,13 @@ mod tests {
                 (d.heading - 90.0).abs() < 0.01 && d.kiosk[0] > d.pad[0],
                 "seed {seed}"
             );
-            // its parts the town's last, all of them on its ground; its pylon and flags among
-            // the things, held there
-            let n = c.parts.len() - c.dealer_parts;
-            assert!(c.dealer_parts > 0, "seed {seed}");
-            for p in &c.parts[n..] {
+            // its parts the town's last but the race track's (D-129), all of them on its ground or
+            // the corner building's (D-131); its pylon and flags among the things, held there
+            let end = c.parts.len() - c.track_parts;
+            let n = end - c.last_parts;
+            assert!(c.last_parts > 0, "seed {seed}");
+            let k = CORNER;
+            for p in &c.parts[n..end] {
                 let (x, z) = match p {
                     Part::Box { b, .. } => ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
                     Part::Quad { p0, u, v, .. } => {
@@ -4345,8 +4528,11 @@ mod tests {
                     Part::Rbox { c, .. } => (c[0], c[2]),
                     _ => continue,
                 };
+                // (or the corner building's, made last with it since D-131)
+                let corner =
+                    x >= k[0] - 1.0 && x <= k[2] + 1.0 && z >= k[1] - 1.0 && z <= k[3] + 1.0;
                 assert!(
-                    x >= g[0] && x <= g[2] && z >= g[1] && z <= g[3],
+                    (x >= g[0] && x <= g[2] && z >= g[1] && z <= g[3]) || corner,
                     "seed {seed}: a part of the dealership's off its ground at ({x:.1}, {z:.1})"
                 );
             }
@@ -4381,7 +4567,73 @@ mod tests {
                     0.0,
                     (DEALER_LOT[1] + DEALER_LOT[3]) / 2.0
                 )),
-                c.dealer_parts
+                c.last_parts
+            );
+        }
+    }
+
+    #[test]
+    fn the_vehicles_that_left_the_lot_have_homes() {
+        // "let's move the school bus and plow and police car out of the dealership lot ... one
+        // bus, one plow, some police cars surrounding a bldg / ... the beamer and the challenger
+        // in the show room" (D-131); and the corner building where the lot stood
+        for seed in [1987, 7, 42, 1, 2, 3, 777, 2024] {
+            let c = generate(seed);
+            let start = Vec3::from(c.spawn).with_y(0.0);
+            let of =
+                |k: HomeKind| -> Vec<&Home> { c.homes.iter().filter(|h| h.kind == k).collect() };
+            let (show, bus, plow, police) = (
+                of(HomeKind::Showroom),
+                of(HomeKind::Bus),
+                of(HomeKind::Plow),
+                of(HomeKind::Police),
+            );
+            let sr = SHOWROOM;
+            assert!(
+                show.len() == 2
+                    && show.iter().all(|h| h.at[0] > sr[0]
+                        && h.at[0] < sr[2]
+                        && h.at[2] > sr[1]
+                        && h.at[2] < sr[3]),
+                "seed {seed}"
+            );
+            assert_eq!(bus.len(), 1, "seed {seed}");
+            assert_eq!(plow.len(), 1, "seed {seed}");
+            let y = grow::YARD;
+            assert!(
+                plow[0].at[0] > y[0]
+                    && plow[0].at[0] < y[2]
+                    && plow[0].at[2] > y[1]
+                    && plow[0].at[2] < y[3],
+                "seed {seed}: the plow out of the yard"
+            );
+            assert!(police.len() >= 3, "seed {seed}: {} police", police.len());
+            assert_eq!(police.iter().filter(|h| !h.late).count(), 1, "seed {seed}");
+            // the bus at a stop's kerb: its door side to it
+            let stop = c
+                .raised
+                .iter()
+                .filter(|r| r.kind == RaisedKind::BusStop)
+                .find(|r| (Vec3::from(bus[0].at).with_y(0.0) - r.face.with_y(0.0)).length() < 4.0);
+            let d = |h: &Home| Vec3::from(h.at).with_y(0.0).distance(start);
+            let k = CORNER;
+            let door = Vec3::new(k[0], 0.0, -24.6);
+            println!(
+                "HOMES seed {seed}: the bus {:.1} m from the start{}, the plow {:.1} m, the police {:?} m, the showroom's two {:.1} and {:.1} m; the corner store's door {:.1} m",
+                d(bus[0]),
+                if stop.is_some() {
+                    " at a bus stop"
+                } else {
+                    ", no stop clear"
+                },
+                d(plow[0]),
+                police
+                    .iter()
+                    .map(|h| (d(h) * 10.0).round() / 10.0)
+                    .collect::<Vec<_>>(),
+                d(show[0]),
+                d(show[1]),
+                door.distance(start)
             );
         }
     }

@@ -11919,6 +11919,202 @@ on demand though".
   game, but it is not in the lot); what goes on the open paving the lot left. **Not yet**: cars
   inside the showroom; the showroom's glass is the town's dark glass, not see-through.
 
+## D-129 — A race track round the outside of the ring highway, through gates in its sound wall north, south, west and east that E opens and shuts; the world's edge out past the track (2026-11-07)
+
+The owner, on the sandbox plan's eighth question, the first new place (D-124): "race track, outside
+around the highway loop with gated entrances NSWE". Built on dev (D-122):
+`crates/play/src/city/track.rs` lays it out, `crates/play/src/track.rs` makes it and works the
+gates.
+
+- **Where.** Right round the highway beyond its sound wall, on the same rounded square, its corners
+  about the highway's corner points: from the sound wall's outer face 12 m of grass, then the track,
+  16 m wide, then 12 m of gravel, then the closing wall. Its inner edge is 37.3 m out of the
+  highway's inner edge (310.3 m from the middle of town on a straight), its outer edge 53.3 m, the
+  closing wall's inner face 65.3 m (338.3 m from the middle); round a corner its inner edge is 147.3
+  m from the corner's point. A lap on its middle line is 2,280 m (the city test's print). A race
+  track, not a second highway: one surface, darker tarmac, white edge lines; raised kerbs in red and
+  white round each corner's inside, 1.2 m wide, a flat top 5 cm up between two slopes; red and white
+  blocks 1 m high and 0.8 m deep along each corner's outside in front of the closing wall; a plain
+  concrete barrier 1 m high along the straights' outside in front of it.
+- **The corners banked as the highway's, 12 degrees**, the track rising outward from its inner edge,
+  which stays on the ground, eased in over the last 60 m of each straight and the first 40 m round
+  its inner edge, as the highway's (D-26). Measured (play's `round_a_banked_track_corner`: a sedan
+  as the game tunes it held to the track's middle round its first corner by D-26's driver), banked
+  and level: banked, at 120, 140 and 160 km/h it kept its line (0.0 m wide each time), slowest 117,
+  136 and 146 km/h, jolted at most 8.0, 7.6 and 8.8 m/s² as a snapshot sees it; level, at 120 and
+  140 it kept its line too (slowest 118 and 135), and at 160 it went 7.1 m wide and off the track,
+  slowest 130. Banked it holds its line at 160 km/h, where level it went 7.1 m wide and off the
+  track. So the highway's slant is kept.
+- **The gravel rises on at the corners' slant to the closing wall**, solid all the way down (hulls
+  under it and under the track, as the highway's banked road has, D-26): made first level beyond the
+  track's outer edge, as the highway's shelf is, a sedan sent off the top of the banking at 100 km/h
+  (play's `a_car_does_not_leave_the_world`) left the crest flying, its bumper 4.89 m up over the
+  blocks' tops at 4.46 m, into the wall, and a headlight that came off it went on 6.66 m past the
+  wall's face; with the gravel rising on, the same car stopped 0.62 m short of it. Round a corner
+  the closing wall now stands as high up as the slant takes the gravel. Nothing gets under the
+  track: play's `nothing_ends_up_under_the_tracks_banked_corner` throws a rider's box and a zombie's
+  capsule down onto it, along it up and down, and puts them in 0.3 m under the track and under the
+  gravel, and 3 s later each stood on top (each from 0.12 to 0.41 m over the surface); one set in at
+  the ground's level stays deep in the fill, as under the highway's corner.
+- **The world's edge is the closing wall now.** Concrete, 6 m high and capped, as the highway's
+  sound wall; over it the unseen fence that nothing thrown gets over, now 120 m high: over the sound
+  wall it stood 40 m, just beyond the highway's outer lane, and with the fence gone from there a
+  high throw from that lane has the grass, the track and the gravel to rise over before the closing
+  wall (measured with the fence left 40 m high over the closing wall, a crate thrown from that lane
+  up at 40 m/s and out at 10 came down 14.85 m past the closing wall's face; so three times as
+  high). The ground runs on 30 m past the closing wall's foot (the server's ground is four more
+  boxes round the band's, made at the first step; the town's and the band's are as they were), and
+  is drawn 14 m past it. Measured, nothing leaves (play's world-edge tests, the edge's face 338.30 m
+  out): a sedan at 100 km/h straight at the closing wall from the track came to 338.28 m (the
+  barrier took it), 10 degrees into it 336.70 m, into a corner 337.68 m; crates thrown from the
+  highway's outer lane and from the track's outer edge at 30 m/s up and out, 40 up and 10 out, and
+  12 up and 45 out, the furthest 338.17 m; a player running and jumping at it from the gravel for 15
+  s, 337.98 m. The sound wall still stops a car where no gate is: from the highway at 100 km/h,
+  293.08, 292.48 and 292.61 m, inside its face at 297.90 m, as before.
+- **The gates.** One in each side's sound wall, 20.4 m along from the side's middle the way the ring
+  runs (east at z 20.4, north at x −20.4, west at z −20.4, south at x 20.4): the highway's lamps
+  stand one at every side's middle, 1 m behind its barrier, and the gate goes halfway between that
+  one and the next so no lamp moved (a lamp moved would move every body made after it). The north
+  one is a little east of where the street you start in meets the highway: up your street, across
+  the highway, through the gate. An opening 14 m wide through the barrier, the gravel behind it
+  paved, 10 m through the sound wall, and a road on across the grass to the track; posts either side
+  of the wall's opening, and in it two steel leaves (yellow rails and stiles, steel bars), 4.94 m
+  long and 2 m high, 180 kg each, each hung on its post by a hinge with a motor (4,000 N·m at most,
+  0.8 rad/s), swinging out toward the track to 90 degrees, so open they stand along the road's
+  sides. Shut, a latch holds each leaf both ways (its hinge's stops close round it). E looking at a
+  leaf (D-115; the glow on its latch end) lifts the latches and swings both open, E again swings
+  them shut, and each latches as it comes shut (play's `e_opens_and_shuts_a_gate`: both past 85
+  degrees 1.98 s after E, both latched 2.10 s after E again). Their clank is a sound zombies hear,
+  as a knock (D-105).
+- **What a car does to a shut gate is the physics'.** The latch and the hinge are written from the
+  steel, not tuned to an outcome: a 20 mm steel drop bolt at a leaf's free end shears at about 75
+  kN, 370 kN·m about the hinge a leaf away; two such pins hang a leaf, 150 kN between them; each
+  judged on what it carried averaged over a tenth of a second, as the garage door's hinge (D-110).
+  The latch given, the leaf swings on its motor alone and never latches again; the hinge torn, the
+  leaf falls free. Measured (play's `gate_rammed`: a sedan at the north gate square on at its
+  middle, held to each speed by its driver, the gas down once stopped; then coasting from 1 m off):
+  driven, it held at 10, 20 and 30 km/h (the latches carried at most 92.3, 181.7 and 311.9 kN·m, the
+  hinges 21.3, 41.3 and 69.9 kN), and both latches gave at 40, 50, 60, 80 and 100 km/h (398.5 to
+  548.1 kN·m), the car stopped at the gate each time (its middle not 0.5 m past it in 4 s);
+  coasting, it held at 20 and 30 (at 10 the car, its hand brake on, never reached it), one latch
+  gave at 40 and both from 50, and the car went through at 80 and 100; the hinges carried at most
+  136.7 kN. So a car pushing at it at low speed is held (play's
+  `a_shut_gate_holds_a_car_at_low_speed`: 10 km/h, the gas held 6 s, not through, the latches held
+  at most 97.7 kN·m); rammed at 40 km/h or more its latches give (`a_gate_rammed_at_speed_gives`, at
+  60). No hinge tore at any speed tried.
+- **Zombies go through an open gate like anyone** (play's
+  `a_zombie_goes_through_an_open_gate_and_not_a_shut_one`: a city zombie set 8 m before the north
+  gate on the highway's side, the player 12 m beyond it on the track's, came through the open gate
+  at 9.9 s and not through the shut one in 30 s).
+- **The start**: a chequered line across the north straight, 70 m along from its middle the ring's
+  way (at x −70, west of the north gate), the race running west over it, and a grid of six boxes
+  behind it, two abreast, the outside one 4 m back. No timing yet (D-124's records and leader board,
+  item 5): `city::Track::crossed(a, b)` says whether a move from a to b crossed the line between its
+  ends and which way; a car's middle each tick before and after is what timing will hang on it
+  (`the_start_line_says_which_way_it_was_crossed`). Nothing calls it yet.
+- **Lit**: 60 floodlights, cool white, on masts outside the closing wall about 45 m apart, their
+  arms over the wall and the gravel; out of anyone's reach, so static, not things that fall.
+- **The grass and the gravel grip as the off-road ground's** (D-54): the grass is the dry grass
+  (0.55), the gravel as loose as the track's dirt (0.45); the track grips as the town's ground
+  (0.9), the kerbs as its kerbs (0.8). Each lies a hair over the ground, as the off-road ground
+  does, so a wheel meets it first.
+- **Every body made before the first step made as it was.** The track's parts are the town's very
+  last (`City::track_parts`, after the dealership's), its grass and gravel kept out of the
+  outskirts' surfaces, and the game makes them at the first step after the dealership's
+  (`Game::make_track`). The highway's parts the gates cut (the barrier and the wall with its cap on
+  each straight, a post in each opening) are generated cut, and the parts as they stood are kept
+  (`City::uncut`) and made in their place; the fence over the sound wall too (`City::old_fences`);
+  at the first step those 364 bodies are taken away and the cut parts, the track, the closing wall,
+  its fence, the ground past it and the gates made. `PLAY_NO_TRACK=1` leaves all of that out: the
+  world is master's, physically (5,925 bodies, as master's). The page is sent the cut highway and
+  the track from the start.
+- **What it costs.** Play's `step_time` and `town_timing` (seed 1987's town, its horde, one player,
+  1,200 steps), master's commit (cb8063a) and this build in turn, three rounds, the machine shared
+  (its load 6.9 to 8.4 on 12 cores):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 4.16, 3.41, 3.67 ms | 3.40, 4.17, 3.48 ms |
+  | a step, the process's CPU (all threads) | 6.88, 6.25, 6.49 ms | 6.22, 6.80, 6.25 ms |
+  | and in the kernel | 0.60, 0.69, 0.62 ms | 0.70, 0.64, 0.68 ms |
+  | the town generated (median of 5) | 12.2, 11.4, 12.2 ms | 11.7, 12.1, 12.2 ms |
+  | its props lifted out | 0.22, 0.17, 0.28 ms | 0.22, 0.22, 0.21 ms |
+  | the whole game made (median of 3) | 325, 306, 324 ms | 315, 326, 322 ms |
+  | objects; bodies, after the first step | 2,696; 5,925 | 2,708; 6,045 |
+  | the city sent; a full snapshot; then | 2,804 kB; 85.2 kB; 146.3 kB/s | 4,288 kB; 85.5 kB; 146.4 kB/s |
+
+  The step first came out 0.75 ms dearer in every round (5.02, 5.03 and 5.00 ms a step on master
+  against 5.82, 5.75 and 5.74 here, and 5.03 with the track's bodies left out, `PLAY_NO_TRACK=1`):
+  the track's standing parts were made as compounds of 64 in the list's order, so one held the masts
+  of a whole side and its corners, and every body awake in the town within its bounds was met by it
+  each step; made by squares of ground 48 m across instead (and the surfaces cut the same way), the
+  step is master's. The page (headless Chromium on this machine's GPU, 1280×720, the moon at 0.3,
+  the same six views, `train/runs/track/shots.js`): the town's triangles 291,260 on master and
+  371,548 here, drawn a frame about 392,500 and 475,000, one draw call more; its lights 382 and 442;
+  its own render time a frame, median, master 6.0, 5.5, 5.6, 5.6, 6.0 and 5.5 ms and here 7.2, 5.4,
+  5.3, 5.2, 5.9 and 5.3 ms in the same views (the whole loop from above here with the fog pinned
+  thin, which master's page cannot). From loading to its light baked (`bake.js`): master 2.03, 1.94
+  and 2.18 s, here 2.35, 2.21 and 2.36 s. The city a page is sent once: 2,804 kB on master, 4,288 kB
+  here, of which the track's parts are 1,356 kB (`track_json_sizes`; made first with a row a metre
+  apart all round the corners and more strips across, they were 2,310 kB, and were cut to every
+  other row where the slant is whole, fewer strips where the light needs none, and their numbers to
+  the millimetre) and the masts' glowing lamps most of the rest. The family's iMacs were not
+  measured: on them the 82,000 more triangles a frame and the 60 more lights to bake cost more than
+  here.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand), against the prints master's code
+  makes: in each of the seven towns 13 lines gone and 23 new, the same lines in each: the sums of
+  the static slots the highway's edge and the track use (concrete, metal; the asphalt, dirt and
+  stripe quads; the concrete, earth and grass surfaces) and the new ones (kerbred and kerbwhite
+  boxes; char, earth and track quads; gravel, kerb, stripe and track surfaces), the steady channel's
+  lights, halos and glows (the masts'), the glowing boxes' sum, and the summary's parts, lights and
+  glowing boxes (seed 1987: 6,976 parts to 8,798, 382 lights to 442, 29 glowing boxes to 89). Every
+  prop, post, barrel, crate, loose thing, car, wreck and parked vehicle's line is as it was. The
+  city's bit-exact print (`the_town_is_as_it_was`) is unchanged.
+- **Tests.** New: the city's `the_track_rings_the_highway_through_four_gates` (seeds 1987, 7 and 42:
+  four gates, one a side; nothing of the highway in their openings; the 12 cuts kept, 16 parts as
+  they stood; the closing wall's face all round, the fence over it, the ground past it; the slant;
+  the surfaces facing up; the line and the grid; the north gate's road outside the highway, the
+  dealership inside it) and `the_start_line_says_which_way_it_was_crossed`; play's
+  `the_track_is_made_at_the_first_step_and_the_edge_moves_out`, `e_opens_and_shuts_a_gate`,
+  `a_shut_gate_holds_a_car_at_low_speed`, `a_gate_rammed_at_speed_gives`,
+  `a_zombie_goes_through_an_open_gate_and_not_a_shut_one`, `round_a_banked_track_corner`,
+  `nothing_ends_up_under_the_tracks_banked_corner`; measures kept, ignored: `gate_rammed`,
+  `track_json_sizes`. Changed, with the reason: the world's edge tests
+  (`a_car_does_not_leave_the_world`, `a_crate_thrown_hard_stays_in`, `you_cannot_walk_or_jump_out`)
+  are held at the closing wall, the edge now, with cases from the track added (the car's at the
+  sound wall kept as they were, its 10-degree run turned to scrape away from the east gate, and the
+  car set down after the first step, when the track is made; a piece of a crumpling car driven into
+  the closing wall at 100 km/h may sit into its 0.4 m for a moment, so the track's cases are held at
+  its outer face); the highway's test counts the fence as it stood (`old_fences`); the dealership's
+  test and the slices of the parts counted from the end subtract the track's first. Play's full
+  suite: 445 passed, 0 failed, 202 ignored (2,024 s on the shared machine); no scene's dice turned;
+  on the committed code (9e78e67) again 445 passed, 0 failed, 202 ignored (1,903 s). gmat: 46
+  passed, 0 failed, 8 ignored. The wiki's check: 7 passed, and 0 problems over 212 pages.
+- **Departures from the brief, and why.** The gates are 20.4 m from each side's middle, not at it
+  (the lamps, above). The corners' run-off rises with the banking instead of lying level (the crest
+  above). The closing wall is the outer barrier, with the blocks and the concrete barrier in front
+  of it, rather than a barrier and a wall apart. The fence over the closing wall is 120 m, not the
+  highway's 40. The sound wall keeps its height but loses its fence, so a thing thrown from the
+  highway can land on the track's side. A shut gate's leaves are held by a latch as well as their
+  motor (the motor alone, 4,000 N·m, would let a car push them open at a walk).
+- **Pictures** (`train/runs/track/`, gitignored, `shots.js`), each at night and with the sun pinned
+  up: `above-shut-*.png`, the whole loop from above; `cornerabove-shut-*.png`, the north-east corner
+  from above; `corner-shut-*.png`, at the track's level coming up the east straight into it;
+  `gatehighway-shut-*.png` and `gatetrack-shut-*.png`, the north gate shut from the highway and from
+  the track's side, and `gatehighway-open-*.png` and `gatetrack-open-*.png` the same opened by E;
+  `gate-glow.png`, the leaf looked at, its glow; `start-shut-*.png`, the grid and the line from
+  behind the grid; `master-*.png`, master's same views. Taken from test servers of this build on
+  127.0.0.1:8270 and master's on 8271; the page check (`pageerr.js`) against this build's on 8270:
+  40 snaps, no errors.
+- **For the owner to judge, by eye and by driving**: the track's width and the corners' banking; the
+  kerbs' height (5 cm); the gravel rising to the wall round the corners; the gates' place a little
+  off each side's middle, their look, and how hard they are to break (they held to 30 km/h and gave
+  at 40); the floodlights; where the start line is; whether the sound wall should keep a fence over
+  it. **Not yet**: lap timing, records and a leader board (D-124, item 5; the line's `crossed` is
+  ready); pit lane, signs at the gates; the run-off's gravel slows nothing but by its grip (Jolt's
+  wheels have no drag in it).
+
 ## D-130 — Wrecks and the dead clear out: a restart makes the town afresh, and in a running world a wreck or a body left untouched half an hour goes once nobody is near it or looking its way (2026-11-07)
 
 The owner, on the sandbox plan's ninth question (D-124): "wrecks and dead should eventually clear
@@ -12133,3 +12329,230 @@ slowly (like into the ground, and into translucency) so they arent jarring".
   (1,755 s on the shared machine), the tidying's 14 of them; gmat 46 passed, 0 failed, 8 ignored;
   the wiki's 7 passed and 0 problems over 212 pages; the page check against a server of it, 40
   snaps, no errors.
+
+## D-131 — The dealership's lot keeps a dealer's cars; the bus waits at a bus stop, the plow in the freight yard, police cars round the tallest building; the saloon and the muscle car in the showroom behind clear glass; a corner building where the lot stood: a store and a restaurant, two floors of flats, a walk-out roof (2026-11-07)
+
+The owner, on D-128 played: "let's move the school bus and plow and police car out of the
+dealership lot, only cars that you might find at a dealership / they can be placed around town,
+one bus, one plow, some police cars surrounding a bldg / yeah let's put the beamer and the
+challenger in the show room for now / in the place of the old lot should be a new bldg: corner
+store and restaurant on first floor, small apts upstairs, walk out roof on top". His names: the
+beamer is the sports saloon (D-117), the challenger the muscle car (D-110), the plow the dually
+(D-53).
+
+- **The lot keeps a dealer's cars** (`city/lot.rs`): the four jeeps, the sedan, the motorbike, the
+  cyber truck, the cargo van, the pickup, the wagon, the hatch, the mini and the tuk tuk, each in
+  its bay with its square. The school bus's bay, the dually's truck bay, the police car's bay, and
+  the muscle car's and the saloon's left with their lines and squares, and the north row closed up:
+  the sedan, the motorbike, the cyber truck, the van and the pickup in five bays of 6 m from the
+  street side (the van and the pickup had 5 m bays), leaving the aisle's east half to the crash
+  yard. Eight wheel stops as before (the police car's went to the van), and the six lamps in their
+  turn, the north row's three on its lines, so the lot's solids and posts are made as before.
+  `trucks.rs`, `workbays.rs` and `busbay.rs` are gone; the rally car keeps its place at the
+  trailhead. The dealership's terminal builds what it built (`SHOP_MODELS`, the police car and the
+  dually among them, unchanged until the owner says).
+- **Where each went** (`city/homes.rs`, a home: a model, a place and a heading, no parts):
+  - *The showroom's two*: the muscle car and the saloon on the showroom's floor behind its front's
+    two windows, 6 m in from the glass under its lights, each pointed at the door's middle so it
+    drives straight out: the muscle car at (−65, 145) facing 45°, the saloon at (−65, 159) facing
+    135°, either side of the pad, clear of the terminal. Parked and asleep, the hand brake on, as
+    the lot's.
+  - *The bus* at a bus stop's kerb (D-116's stops), facing the way that kerb's traffic goes, its
+    folding door to the stop, its box's middle on the stop's: the first of the town's stops whose
+    kerb is clear of the parked and abandoned cars, the wrecks, the crates, the ramps (and 10 m
+    from a ramp's middle), the raised places, the place you start, the manholes, the street you
+    start in north of the start and the open spot's ground. In seed 1987's town it is the stop on the
+    north kerb of the east block, on the cross street north of the middle (the bus at (75.3, 34.7)
+    facing west, 129.4 m from where you start): the stop on the street you start in, south of the
+    start, is 8.4 m from a ramp's middle, and the one north of the middle block is on the ground
+    play's tests build on. Every town the tests build has its bus at a stop.
+  - *The plow* in the freight yard inside its north gate (x −50 to −32 on z −170), at (−36, −181)
+    facing north out of it, east of the warehouse's north-east corner: where a yard would keep its
+    plow for the winter roads, 155.0 m from where you start, down the street you start in and across
+    Dock Road.
+  - *The police*: up to four cars pulled up at angles in the kerb lane (2.5 m out from the kerb's
+    edge, turned 25° toward the building off the kerb's line, every other one the other way, 7.5 m
+    apart) along the street fronts of the town's tallest building round the middle block, the
+    first such building with room for three, each clear as the bus is. In seed 1987's town that is
+    the 79 m tower on the block north of the middle, across the cross street from the hospital:
+    two cars before its south front at (3.8, 46.5) and (11.3, 46.5), nosed in 65° either way, and
+    one at its east front on the main street at (35.5, 66.0), 84.2, 88.3 and 118.4 m from where you
+    start; two abandoned cars there, at (22.7, 44.6) and (34.1, 60.2), leave room for no fourth. The
+    seven other towns the tests build have four each. Why that building: it is the tallest of the
+    town, the one seen from everywhere downtown, across the
+    cross street from the middle block and the hospital, and the street there is open for a
+    scene; the corner building's own streets are the street you start in and the cross street
+    behind the start, where the jeeps and motorbikes you start beside and the sun switch stand. Their
+    lights are off, as every parked police car's are (D-30: the lights and the siren come on
+    together when one is driven).
+- **Coming back** (D-113's homes): the bus's home is its stop now (`Kind::Bus`); the plow and the
+  showroom's two have one each (`Kind::Car`, a home each as the e-bikes' racks have): driven more
+  than 5 m off, or wrecked, for 60 s, a fresh one at home, at most two of each. The police come
+  back by D-31's rule, generalised: each police car, the one at the crossing (D-29) among them,
+  keeps the place it was made at (`Game::homes`); wrecked (D-130's `Game::wrecked`) and left
+  `cop_again` with nobody in it, a new one stands at the nearest clear spot to that place
+  (`car_spot`) facing as it did, in the slot of that place's last wreck if there is one (two at
+  most a place). Until now every new police car stood in the middle of town, where the corner
+  building stands now. An erased one comes back where it stood, as every vehicle does (D-95).
+- **Made in the lot's turn.** Each vehicle that left the lot is made where it stands now in the
+  turn its model had in the lot (`lot::FIRST`, `lot::LAST`, the muscle car in `make_fastcars`), so
+  every body made after them is made as it was; the police cars beyond the first are new bodies,
+  made at the first step after everything else (`Home::late`, `make_homes_late`).
+- **The showroom's glass is clear**: its panes are a colour slot of their own (`clearglass`) that
+  the page leaves out of the town's baked mesh and draws in one mesh of its own, see-through (a
+  faint tint, 0.16 opaque, both faces, nothing hidden behind it): the two cars and the pad are seen
+  from the street. One more draw call; the town's other glass is its dark glass as it was. The page's
+  own render time a frame there (headless Chromium on this machine's GPU, 1280×720, the moon at
+  0.3, `shots.js`): 8.0 ms median, 172 draw calls, 406,704 triangles; master's page was not
+  measured there.
+- **The corner building** (`city/corner.rs`) on the middle block's south half, where the car lot
+  stood until D-128: 30 m along the cross street and 14 m deep (x −29 to 1, z −29 to −15), a metre
+  in from the block's edges as the town's buildings stand, brick, a band at each floor. The block's
+  north half stays open paving: play's open spot at (−15, 10) is its forecourt, 25 m off its back,
+  and the hospital stands at the block's north-east as before.
+  - *The ground floor*: the corner store on the corner, its door on the street you start in (10.1 m
+    from where you start) between its windows, more windows on the cross street, two rows of
+    shelves of goods, a till by the door, the fridges' lit fronts along its back, two lights,
+    CORNER STORE in green neon on both streets; the restaurant beside it on the cross street, its
+    door between two windows, a counter across its back under a lit menu, four tables with a chair
+    either side of each, two lights, RESTAURANT in orange neon. Behind them the back rooms, shut,
+    as D-37's shops have them.
+  - *The stair*: its own door on the building's east side to the open paving, APARTMENTS over it;
+    a stair hall at the building's east end, two flights a storey of 0.18 m risers on 0.28 m
+    treads (the steps play's footing test climbs), a landing at each floor and halfway, a light
+    over each landing, up to the roof. The floors are 3.75 m, 6.99 m and 10.23 m up (the roof's
+    top), their slabs 0.3 m thick, open over the flights.
+  - *The flats*: two floors of four off a corridor from the stair's landing, each a doorway, a
+    bedroom behind a partition with its own doorway, windows to its street (the corner flats one
+    more round the corner), a bed in the bedroom, a table, two chairs and a sofa in the room, a
+    light (one on each floor long dark).
+  - *The roof*: walked out onto from the stair's head through its door, a parapet 1.1 m high round
+    it, two benches and the plant's box on it, a lamp over the door.
+  - *Furniture as things* (D-127): `things/shelf.toml`, `table.toml`, `chair.toml`, `bed.toml` and
+    `sofa.toml`, free where they stand, made asleep, knocked about by whatever touches them; the
+    roof's benches and box are the town's own files. Each passed `gmat check`: dropped free from 2 m,
+    each landed at 0.63 s and settled at 1.13 s, upright, 0.00 m from where it fell (the table 22
+    kg, the chair 6, the bed 55, the sofa 40, the shelf 70). 59 things in all: four shelves, twelve
+    tables, twenty-four chairs, eight beds, eight sofas, two benches and the box.
+  - *Departures*: its windows are the town's dark glass, static as every building's window is (none
+    of the town's breaks yet, so neither do these), and its doors are open doorways, as the shops'
+    are. Its
+    parts are made last (`City::last_parts`, after the dealership's; `corner_parts` of them its own)
+    and its things are marked to be made at the first step (`ThingMark::last`), so every body made
+    before them is made as it was; `PLAY_NO_CORNER=1` leaves them and the late police out, for a
+    scene whose dice they turn.
+- **Measured: the town as it was.** Every part, light, sign, glowing triangle, halo, post, thing,
+  parked vehicle, car and the start of the seven towns (seeds 1987, 1, 2, 3, 42, 777, 2024), a line
+  each, master's (2104dab, with D-130) and this build's: on seed 1987, 55 lines gone and 703 new,
+  every one on the dealership's ground or the middle block: at the dealership the lot's moved bays'
+  lines and squares, the cyber truck's charging post one bay west with its bay (its glow, light and
+  sign), one lamp post onto the pickup's line and the showroom's clear panes (23 parts gone, 12 new,
+  24 glowing triangles gone and 24 new); on the middle block three of the old paving's quads cut
+  round the building and the building itself (523 parts, 40 glowing triangles, 18 lights and halos,
+  4 signs) and its 59 things. Nothing else differs, the town's random numbers ending where they
+  did; the six other towns the same (52 to 54 gone, 700 or 701 new). The town's print
+  (`the_props_come_out_as_they_were`) was made again from this code (the seven files deleted and
+  the test run once, nothing edited by hand): against prints made the same way from master's code,
+  seed 1987's differs in the lamp post that moved (its line and its three shapes), the 59 new
+  things and their shapes (the kinds bed, chair, shelf, sofa and table new, the bench's and the
+  roof box's sums with two and one more), the sums of the colour slots the lot, the dealership and
+  the corner building use (brick, ceiling, clearglass, concrete, counter, glass, metal, roof,
+  shopwall, signboard, steel, trim2, tyre, and the hazard, lino, lot, roof, shopfloor, stripe and
+  tile quads), the steady channel's glows, lights and halos, the signs (30 to 38), the glowing
+  boxes (58 to 60) and the totals: 31 lines out, 308 in; every other line is the same. The six
+  other seeds' prints the same way, 26 or 27 lines out and 34 in. The city's bit-exact print
+  (`the_town_is_as_it_was`) is unchanged (it is made without the places).
+- **Measured: what it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200
+  steps) and `town_timing`, master's commit (2104dab) and this build run in turn, four rounds, the
+  machine shared (its load 16 to 31 on 12 cores; in the third round master's run met a spike):
+
+  | | master | this build |
+  |---|---|---|
+  | a step, wall clock | 5.92, 5.81, 12.40, 5.56 ms | 5.63, 5.61, 7.93, 5.62 ms |
+  | a step, the process's CPU (all threads) | 7.38, 7.34, 7.54, 7.21 ms | 7.30, 7.28, 7.53, 7.28 ms |
+  | and in the kernel | 0.65, 0.59, 0.73, 0.62 ms | 0.44, 0.42, 0.53, 0.47 ms |
+  | the town generated (median of 5) | 15.2, 12.6, 84.3, 14.8 ms | 15.6, 14.7, 15.3, 16.4 ms |
+  | its props lifted out | 0.29, 0.22, 0.35, 0.29 ms | 0.36, 0.31, 0.35, 0.35 ms |
+  | the whole game made (median of 3) | 376, 410, 908, 402 ms | 379, 418, 404, 373 ms |
+  | objects; bodies; awake on average | 2,696; 5,925; 994 | 2,839; 6,351; 994 |
+  | the city sent; a full snapshot; then | 2,804 kB; 85.2 kB; 146.3 kB/s | 2,841 kB; 89.5 kB; 147.6 kB/s |
+
+  426 more bodies (the building's 291 solids, its 59 things, the two police cars made late), none
+  of them awake: the step's CPU is within either build's own spread, and so are the town's
+  generation and the game's making outside the spike. A full snapshot is 4.3 kB larger (the
+  things are objects every joining page is sent).
+- **Tests.** New: `the_vehicles_that_left_the_lot_have_homes` (eight towns: the showroom's two in the
+  showroom, one bus at a bus stop, the plow in the yard, three or more police, the first made in the
+  lot's turn; the distances above); `the_corner_building_is_walked_through` (a player walked by keys
+  in at the store's door and down its aisle, in at the restaurant's to its counter, in at the
+  stair's door and up a floor, 3.60 m over the street, along the corridor into a flat, back and up
+  two floors and out of the stair's head onto the roof, 10.08 m over the street: every point
+  reached); `the_showroom_cars_drive_out_of_its_door_and_come_home` (each in the showroom 0.00 m
+  from its place, parked and asleep; driven out of the door onto the street in 6.98 s and 6.65 s;
+  a fresh one at home 0.00 m from its place, 55.47 s and 55.80 s after the drive ended, a minute
+  after it first went 5 m off); `the_police_stand_round_the_tower_and_each_comes_back_where_it_stood`
+  (three, each 0.0 m and 0.0° from its place, lights off; one blown up and left: a new one 10.47 s
+  later, 2.00 m from where it stood, the wreck still there; the blast shoved the nearest other
+  0.93 m, the last 0.01 m). Changed, with the reason: the city's lot test (no bus, dually, police
+  car, muscle car or saloon in the lot, each with a home; the north row's new order; the corner
+  building's parts and things not counted against the ground the lot left); the dealership's test
+  (the places made last are the corner building's too); the outskirts test (the plow outside the
+  town too, and the showroom's cars at their homes); `the_bus_stands_in_its_bay` (its place its
+  home: 0.002 m from it, 0.00° off, its door shut) and `the_bus_comes_home_a_minute_after` (its
+  fresh one its home's: 60.50 s, 0.00 m from its place at (75.3, 34.7)); `the_sports_cars_by_the_look`
+  (the saloon got into by its door from its home; the rally car's square as before);
+  `a_wrecked_police_car_is_replaced_where_it_stood` (was `…_in_the_middle`: the town's police car
+  blown up, a new one 2.0 m from where it stood, upright, still; the next wreck's replacement in
+  the first wreck's slot, two at most a place, counted by the place since other police cars stand
+  about); `the_kinds_weigh_what_they_should` (a chair is 6 kg, the only kind under 20);
+  `the_hospital_costs_the_step_nothing…` and `without_raised` take the places made last as the
+  last parts; the ignored lot finding uses the pickup and the van. Play's full suite as first run:
+  442 passed, 7 failed, 205 ignored (2,276 s, the machine's load 16 to 34): the six above and the
+  print, made again as said; no scene's dice turned (the switch `PLAY_NO_CORNER=1` was not needed).
+  Run again, those and the city's: 28 passed, 0 failed. gmat: 46 passed, 0 failed, 8 ignored. The
+  wiki's check: 0 problems over 218 pages. The page check (`pageerr.js`) against a test server of
+  this build on 127.0.0.1:8260: 40 snaps, no errors. Play's full suite on the committed code
+  (15e0dec, on master's 2104dab): 450 passed, 0 failed, 201 ignored (2,100 s on the shared
+  machine).
+- **Merged with the race track (D-129, master's 4aebbaa)**: the places made last (the dealership's
+  and the corner building's, `last_parts`) stand before the track's, the very last (`track_parts`);
+  every slice of the parts from the end subtracts the track's, then theirs, then the raised places';
+  the first step makes the dealership's and the corner building's bodies, then the police made late,
+  then the track (`make_last`, `make_homes_late`, `make_track`). The prints made again from the
+  merged code (the seven files deleted, the test run once); against master's own (which its code
+  makes again to the byte), seed 1987's differs as above in the same lines (the glowing boxes now 178
+  to 180, the track's among them), 31 out and 308 in, the others 26 or 27 out and 34 in. Every line
+  of the seven towns against master's: on seed 1987 55 gone and 703 new, all on the dealership's
+  ground or the middle block (the six others 54 or 56 gone, 700 to 704 new). Measured in turn with
+  master's, three rounds, the load 14 to 18 on 12 cores (`step_time`, `town_timing`):
+
+  | | master (4aebbaa) | this branch merged |
+  |---|---|---|
+  | a step, wall clock | 4.54, 4.57, 4.60 ms | 4.51, 4.60, 4.62 ms |
+  | a step, the process's CPU (all threads) | 6.64, 6.69, 6.71 ms | 6.62, 6.68, 6.66 ms |
+  | and in the kernel | 0.61, 0.62, 0.62 ms | 0.47, 0.47, 0.50 ms |
+  | the town generated (median of 5) | 14.8, 16.6, 14.0 ms | 14.0, 14.1, 14.9 ms |
+  | its props lifted out | 0.29, 0.28, 0.25 ms | 0.31, 0.35, 0.26 ms |
+  | the whole game made (median of 3) | 348, 372, 373 ms | 366, 368, 372 ms |
+  | objects; bodies; awake on average | 2,708; 6,045; 994 | 2,851; 6,471; 994 |
+  | the city sent; a full snapshot; then | 4,288 kB; 85.5 kB; 146.4 kB/s | 4,325 kB; 89.8 kB; 148.4 kB/s |
+
+  The same 426 bodies more, none awake; the step, the generation and the making within either's
+  spread. Play's full suite on the merge (810872a): 459 passed, 0 failed, 203 ignored (1,989 s).
+  gmat: 46 passed, 0 failed, 8 ignored. The wiki's check: 0 problems over 219 pages. The page check
+  against a test server of the merged build on 127.0.0.1:8261: 40 snaps, no errors; on it the
+  places made last made 329 solid parts and 69 things, then the track. The pictures were taken on
+  15e0dec's build; the merge moved nothing in them.
+- **Pictures** (`train/runs/dealer2/`, gitignored, `shots.js`), each at night and with the sun
+  pinned up: `corner-*.png`, the corner building from the crossing behind where you start;
+  `cornerup-*.png`, from up the street you start in; `store-*.png` and `restaurant-*.png`, inside
+  each from its door; `stair-*.png`, the stair hall; `flat-*.png`, a flat on the first floor;
+  `roof-*.png`, on the roof, and `roofabove-*.png`, from above it; `showroom-*.png`, the showroom
+  from the street you start in, its two cars behind the glass; `bus-*.png`, the bus at its stop;
+  `plow-*.png`, the plow in the yard through its gate; `police-*.png`, the police at the tower.
+- **For the owner to judge, by eye**: the bus at that stop; the plow at the yard's gate; the
+  tower's three police cars, and whether they should flash their lights without the siren for a
+  scene; the showroom's two through the glass; the corner building: its size, its brick, the store
+  and the restaurant, the flats' plan, the roof; whether the police car and the dually should
+  leave the dealership's terminal's list. **Not yet**: the building's windows breaking; doors
+  that shut; anyone living in the flats.

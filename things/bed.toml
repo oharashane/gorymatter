@@ -1,0 +1,29 @@
+# A bed (D-131): a frame, a mattress and a headboard at its -z end, free on the floor (its origin
+# its foot's middle). In the corner building's flats. A thing file (D-127).
+name = "bed"
+about = "A bed, 1.4 m by 2.0 m, its mattress 0.5 m up, 55 kg, free on the floor."
+material = "wood"
+friction = 0.7
+mass = 55
+
+[dimensions]
+width = 1.4
+length = 2.0
+
+[[part]]
+id = "frame"
+size = ["width", 0.3, "length"]
+at = [0, 0.15, 0]
+colour = "counter"
+
+[[part]]
+id = "mattress"
+size = ["width - 0.06", 0.2, "length - 0.1"]
+at = [0, 0.4, 0.03]
+colour = "bedding"
+
+[[part]]
+id = "head"
+size = ["width", 0.6, 0.06]
+at = [0, 0.6, "0.03 - length / 2"]
+colour = "counter"

@@ -427,9 +427,10 @@ fn lot_cars_over_minutes() {
 
 /// A finding for later (D-41's addition), ignored: a vehicle taken out of the world in a fresh
 /// one's first ticks leaves the fresh one sliding sideways with no grip across. The lot's dually
-/// made fresh, then the muscle car taken away in the same tick: the dually slides on at about
-/// 2 cm/s; with the muscle car taken away first, or ten ticks later, it stands. "Respawn the lot"
-/// takes every car away before it makes any (`Game::fresh_lot`). Prints.
+/// made fresh, then the muscle car taken away in the same tick: the dually slid on at about
+/// 2 cm/s; with the muscle car taken away first, or ten ticks later, it stood. "Respawn the lot"
+/// takes every car away before it makes any (`Game::fresh_lot`). Since D-131 neither is in the
+/// lot: the pickup made fresh and the cargo van taken away. Prints.
 #[test]
 #[ignore]
 fn a_vehicle_taken_away_in_a_fresh_ones_first_ticks() {
@@ -447,17 +448,17 @@ fn a_vehicle_taken_away_in_a_fresh_ones_first_ticks() {
         settle(&mut g, 5.0);
         let lot = g.city.lot.clone().expect("the car lot");
         let bay = |m: &str| lot.bays.iter().position(|b| b.model == m).expect("a bay");
-        let (dually, muscle) = (bay("dually"), bay("muscle"));
+        let (dually, muscle) = (bay("pickup"), bay("van"));
         let Some(lot::LotCar::Veh(m)) = g.lot[muscle] else {
-            panic!("no muscle car");
+            panic!("no van");
         };
         match gap {
             None => {
                 g.despawn_vehicle(m);
-                g.fresh_bay(dually).expect("a fresh dually");
+                g.fresh_bay(dually).expect("a fresh pickup");
             }
             Some(n) => {
-                g.fresh_bay(dually).expect("a fresh dually");
+                g.fresh_bay(dually).expect("a fresh pickup");
                 for _ in 0..n {
                     g.step();
                 }
@@ -465,14 +466,14 @@ fn a_vehicle_taken_away_in_a_fresh_ones_first_ticks() {
             }
         }
         let Some(lot::LotCar::Veh(d)) = g.lot[dually] else {
-            panic!("no dually");
+            panic!("no pickup");
         };
         settle(&mut g, 1.0);
         let a = pose(&g.world, g.vehs[d].built.chassis).unwrap().0;
         settle(&mut g, 5.0);
         let b = pose(&g.world, g.vehs[d].built.chassis).unwrap().0;
         println!(
-            "LOT the muscle car {label}: the fresh dually moved {:.3} m in 5 s",
+            "LOT the van {label}: the fresh pickup moved {:.3} m in 5 s",
             (b - a).with_y(0.0).length()
         );
     }

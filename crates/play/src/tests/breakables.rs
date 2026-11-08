@@ -97,7 +97,8 @@ fn the_kinds_weigh_what_they_should() {
             sp.hold,
             t.shapes.len()
         );
-        assert!(m >= 20.0, "{} weighs {m}", k.name());
+        // (a chair is light, D-131's 6 kg; every other kind 20 kg or more)
+        assert!(m >= 20.0 || k == Thing::Chair, "{} weighs {m}", k.name());
     }
     let rubble = spec(Thing::Debris).expect("its file");
     let mut blocks: Vec<f32> = props
@@ -633,6 +634,7 @@ fn rubble_street(
         let t = ThingProp {
             kind: Thing::Debris,
             anchor: None,
+            last: false,
             shapes: vec![crate::city::Shaped {
                 centre: at,
                 half: *half,

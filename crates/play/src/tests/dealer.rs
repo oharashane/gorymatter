@@ -88,7 +88,7 @@ fn the_dealerships_pylon_and_flags_go_down_to_a_car() {
     let before = g.things.len();
     g.step();
     let ours: Vec<usize> = (0..g.things.len())
-        .filter(|&i| g.things[i].kind.dealers())
+        .filter(|&i| matches!(g.things[i].kind, Thing::Flag | Thing::Pylon))
         .collect();
     let held = ours.iter().filter(|&&i| g.things[i].weld.is_some()).count();
     let pylons = ours

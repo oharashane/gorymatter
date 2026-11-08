@@ -71,6 +71,8 @@ pub(crate) enum Use {
     Spot(usize),
     /// The garage door opened or shut.
     Garage,
+    /// A race track gate's leaves swung open or shut (D-129): gate `i`, by its leaf `l`.
+    Gate(usize, usize),
     /// The range's lane `i`'s board cleared.
     Lane(usize),
     /// The sun switch downtown flipped (D-125).
@@ -272,6 +274,7 @@ impl Game {
             Use::Dealer => self.open_dealer(k),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
+            Use::Gate(i, _) => self.gate_use(k, i),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
             Use::Key => self.turn_key(k),
@@ -702,6 +705,29 @@ impl Game {
                 pick,
             );
         }
+        // (the race track's gates by their leaves, D-129)
+        for (i, g) in self.gates.iter().enumerate() {
+            if g.mid.distance(s.eye) > city::GATE_WIDE + USE_REACH + 1.0 {
+                continue;
+            }
+            for (l, leaf) in g.leaves.iter().enumerate() {
+                if leaf.hinge.is_none() {
+                    continue;
+                }
+                let Some((at, turn)) = pose(&self.world, leaf.body) else {
+                    continue;
+                };
+                let [long, high, thick] = city::GATE_LEAF;
+                let half = Vec3::new(long / 2.0, high / 2.0, thick / 2.0 + 0.05);
+                self.see(
+                    s,
+                    Form::Block(at, turn, half),
+                    Owner::Body(leaf.body),
+                    Use::Gate(i, l),
+                    pick,
+                );
+            }
+        }
         // (the sun switch's box and lever, D-125)
         if let Some(sw) = &self.sun
             && let Some(body) = sw.body
@@ -810,6 +836,8 @@ impl Game {
                 let h = g.handle();
                 json!({"k": "door", "at": [h.x, h.y, h.z]})
             }),
+            // (on the leaf looked at, by its latch, D-129)
+            Use::Gate(i, l) => self.gate_glow(i, l),
             Use::Lane(i) => self.range.lanes.get(i).map_or(
                 Value::Null,
                 |l| json!({"k": "board", "at": [l.board.x, l.board.y, l.board.z], "size": l.size}),

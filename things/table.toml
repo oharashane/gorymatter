@@ -1,0 +1,41 @@
+# A table (D-131): a wooden top on four legs, free on the floor (its origin its foot's middle),
+# in the corner building's restaurant and flats. A thing file (D-127).
+name = "table"
+about = "A wooden table, 1.2 m by 0.8 m and 0.76 m high, 22 kg, free on the floor."
+material = "wood"
+friction = 0.6
+mass = 22
+
+[dimensions]
+width = 1.2
+depth = 0.8
+
+[[part]]
+id = "top"
+size = ["width", 0.04, "depth"]
+at = [0, 0.74, 0]
+colour = "counter"
+
+[[part]]
+id = "leg_a"
+size = [0.06, 0.72, 0.06]
+at = ["width / 2 - 0.06", 0.36, "depth / 2 - 0.06"]
+colour = "counter"
+
+[[part]]
+id = "leg_b"
+size = [0.06, 0.72, 0.06]
+at = ["0.06 - width / 2", 0.36, "depth / 2 - 0.06"]
+colour = "counter"
+
+[[part]]
+id = "leg_c"
+size = [0.06, 0.72, 0.06]
+at = ["width / 2 - 0.06", 0.36, "0.06 - depth / 2"]
+colour = "counter"
+
+[[part]]
+id = "leg_d"
+size = [0.06, 0.72, 0.06]
+at = ["0.06 - width / 2", 0.36, "0.06 - depth / 2"]
+colour = "counter"

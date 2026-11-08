@@ -43,12 +43,15 @@ const LIP: f32 = 0.03;
 
 /// The off-road ground's surfaces and their grip: the friction of the ground's body, which
 /// Jolt combines with a tyre's own as the square root of the two (the town's ground is 0.9,
-/// its kerbs and buildings 0.8). Packed earth, dry grass, the track's loose dirt, mud.
-pub const GRIPS: [(&str, f32); 4] = [
+/// its kerbs and buildings 0.8). Packed earth, dry grass, the track's loose dirt, mud; and the
+/// race track's gravel beyond its outer edge, as loose as that dirt (D-129: its grass is the
+/// dry grass).
+pub const GRIPS: [(&str, f32); 5] = [
     ("earth", 0.7),
     ("grass", 0.55),
     ("loose", 0.45),
     ("mud", 0.12),
+    ("gravel", 0.45),
 ];
 
 /// The grip of an off-road surface named `slot`, if it is one.
