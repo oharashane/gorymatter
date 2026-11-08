@@ -13065,15 +13065,16 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   | a wall, slid into at 2.50 m/s | its rotor off its mast 4.23 m from the wall's face (the disc's 4.25), a blade snapped and the mast with it; it fell 4 m, down 0.97 s after, lying tipped 105°, its pilot thrown out |
 
 - **Where it lives**: a helipad on the open ground north of the town (D-54's north band), its middle
-  at (50, 180), 18 m square, its nose to the town (`heli::PAD`; `city::HomeKind::Heli`, the last
+  at (84, 180), 18 m square, its nose to the town (`heli::PAD`; `city::HomeKind::Heli`, the last
   home, added after every other so none of theirs moves). Chosen over a roof (a rotor 8.5 m across
   over a roof's edge and its parapets, its owner climbing stairs to it) and the race track's infield
   (its grass is the strip between the sound wall and the track, where the monster truck waits): the
-  north band is the open ground the dealership left, east of the street you start in (its east edge
-  at x −26) and clear of the dealership (x −112 to −52, z 134 to 210); from where you start, up your
-  street and across. Its first place was (0, 180): play's thrown-sword tests throw in the open from
-  (0, 200) toward the town, and the sword met the helicopter 12.7 m out and went down there (three of
-  them failed); 50 m east, nothing of theirs reaches it. The pad is paint (a dark square, a yellow ring, a white H), drawn and never
+  north band is the open ground the dealership left; the pad stands between the town's two eastern
+  streets where they run on north (x 30 to 52 and 112 to 134, 22 m wide), clear of the dealership
+  (x −112 to −52, z 134 to 210); from where you start, up your street, across the band and east.
+  Its first place was (0, 180): play's thrown-sword tests throw in the open from (0, 200) toward the
+  town, and the sword met the helicopter 12.7 m out and went down there (three of them failed); at
+  (50, 180) its pad lay half over the street at x 41; at (84, 180) neither. The pad is paint (a dark square, a yellow ring, a white H), drawn and never
   a body. The helicopter is made at the first step after the dump truck, last of all
   (`heli::make_heli`), so every body made before it is made as it was; parked, off, its hand brake
   on, asleep. It comes home as the monster truck does (`comeback::Kind::Car`): flown 52.8 m off,
@@ -13113,19 +13114,21 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   way up; the flight is gmat's either way.
 - **What it costs** (play's `step_time`, master's commit ecbeb9c and this branch's, and
   `heli_step_time`, the same town with the player at its controls: `hover`, 3 m over its pad; `fast`,
-  climbing over the town's tallest building and circling 90 m up at the assist's most tilt; 1,200
-  steps each, in turn, three rounds, the machine's load 3.7 to 4.0 on 12 cores):
+  climbing over the town's tallest building and circling 90 m up at the assist's most tilt, 60 km/h
+  at most with A held; 1,200 steps each, in turn, three rounds, on 2bc0cb0's code, the machine's load
+  3.8 to 4.1 on 12 cores):
 
   | | master (ecbeb9c) | this branch, parked | hovering | flying, circling 90 m up |
   |---|---|---|---|---|
-  | a step, wall clock | 3.32, 3.31, 3.33 ms | 3.37, 3.33, 3.35 ms | 3.31, 3.33, 3.34 ms | 3.57, 3.58, 3.57 ms |
-  | the process's CPU | 6.16, 6.14, 6.17 ms | 6.19, 6.17, 6.18 ms | 6.19, 6.22, 6.26 ms | 6.44, 6.44, 6.44 ms |
+  | a step, wall clock | 3.37, 3.34, 3.33 ms | 3.33, 3.33, 3.33 ms | 3.31, 3.32, 3.33 ms | 3.55, 3.55, 3.57 ms |
+  | the process's CPU | 6.22, 6.15, 6.18 ms | 6.17, 6.21, 6.15 ms | 6.19, 6.15, 6.18 ms | 6.39, 6.42, 6.37 ms |
   | bodies; objects | 6,557; 2,947 | 6,581; 2,976 | 6,582 | 6,582 |
   | a full snapshot; then | 92.7 kB; 149.6 kB/s | 93.6 kB; 150.0 kB/s | | |
 
-  Parked or hovering it costs the step nothing measurable; flying round over the town, a quarter of
-  a millisecond of it (master's rounds beside those, 3.32, 3.30, 3.31 ms). Its 24 bodies are its
-  chassis and its 23 panels.
+  Parked or hovering it costs the step nothing measurable; flying round over the town, about a fifth
+  of a millisecond of it. Its 24 bodies are its chassis and its 23 panels (the 25th, hovering, its
+  pilot's seat). Measured the same on dd9a886 with its pad at (0, 180): master 3.32, 3.31, 3.33 ms;
+  parked 3.37, 3.33, 3.35; hovering 3.31, 3.33, 3.34; circling 3.57, 3.58, 3.57.
 - **The town's prints** are as they were: `the_props_come_out_as_they_were` and the city's
   `the_town_is_as_it_was` pass unchanged (a home is a place and the pad is paint; neither is a part
   or a thing). No test's dice turned.

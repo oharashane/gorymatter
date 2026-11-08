@@ -1082,3 +1082,25 @@ fn heli_legs_probe() {
             .distance(Vec3::new(crate::heli::PAD[0], 0.0, crate::heli::PAD[1]))
     );
 }
+
+#[test]
+#[ignore]
+fn heli_streets_probe() {
+    let c = city::generate(1987);
+    println!("STREETS {:?} half {}", c.streets, c.half);
+    // the drawn ground's slot along x at z 180, every 2 m from -60 to 120
+    let mut row = String::new();
+    for i in 0..90 {
+        let x = -60.0 + i as f32 * 2.0;
+        let mut slot = '.';
+        for p in &c.parts {
+            if let city::Part::Box { b, s, .. } = p {
+                if x >= b[0] && x <= b[3] && 180.0 >= b[2] && 180.0 <= b[5] && b[4] < 0.3 {
+                    slot = s.chars().next().unwrap_or('?');
+                }
+            }
+        }
+        row.push(slot);
+    }
+    println!("ROW z=180 x from -60 by 2: {row}");
+}
