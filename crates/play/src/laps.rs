@@ -32,7 +32,8 @@
 //!   `cargo run` get: in a test only `GORYMATTER_LAPS` names a file.
 //! - **The boards**: the leaderboard and the timing tower by the line (`city/laps.rs`), screens
 //!   on the laps and timing feeds (`play::screen`); the billboard downtown shows the lap record
-//!   in the free row over its standing numbers.
+//!   in the free row over its standing numbers. `PLAY_NO_LAP_BOARDS=1` leaves their two bodies
+//!   out, for a dice comparison.
 
 use super::*;
 use screen::{COLS, LINES, Row, fit, ink};
@@ -523,7 +524,11 @@ impl Game {
     /// them out with the track.
     pub(crate) fn make_lap_boards(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let things = std::mem::take(&mut self.lap_things);
-        if std::env::var_os("PLAY_NO_TRACK").is_some() {
+        // (`PLAY_NO_LAP_BOARDS=1` leaves them out, for comparing a scene whose dice their two
+        // bodies turn, as `PLAY_NO_DUMP` does the dump truck, D-133)
+        if std::env::var_os("PLAY_NO_TRACK").is_some()
+            || std::env::var_os("PLAY_NO_LAP_BOARDS").is_some()
+        {
             return Ok(());
         }
         for t in things {
