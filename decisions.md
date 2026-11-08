@@ -13115,20 +13115,20 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
 - **What it costs** (play's `step_time`, master's commit ecbeb9c and this branch's, and
   `heli_step_time`, the same town with the player at its controls: `hover`, 3 m over its pad; `fast`,
   climbing over the town's tallest building and circling 90 m up at the assist's most tilt, 60 km/h
-  at most with A held; 1,200 steps each, in turn, three rounds, on 2bc0cb0's code, the machine's load
-  3.8 to 4.1 on 12 cores):
+  at most with A held; 1,200 steps each, in turn, three rounds, on 57516d2's code, the pad at (84,
+  180), the machine's load 3.7 to 4.4 on 12 cores):
 
   | | master (ecbeb9c) | this branch, parked | hovering | flying, circling 90 m up |
   |---|---|---|---|---|
-  | a step, wall clock | 3.37, 3.34, 3.33 ms | 3.33, 3.33, 3.33 ms | 3.31, 3.32, 3.33 ms | 3.55, 3.55, 3.57 ms |
-  | the process's CPU | 6.22, 6.15, 6.18 ms | 6.17, 6.21, 6.15 ms | 6.19, 6.15, 6.18 ms | 6.39, 6.42, 6.37 ms |
+  | a step, wall clock | 3.31, 3.35, 3.30 ms | 3.34, 3.33, 3.33 ms | 3.35, 3.31, 3.32 ms | 3.69, 3.66, 3.67 ms |
+  | the process's CPU | 6.12, 6.20, 6.12 ms | 6.19, 6.15, 6.16 ms | 6.25, 6.20, 6.19 ms | 6.49, 6.50, 6.49 ms |
   | bodies; objects | 6,557; 2,947 | 6,581; 2,976 | 6,582 | 6,582 |
   | a full snapshot; then | 92.7 kB; 149.6 kB/s | 93.6 kB; 150.0 kB/s | | |
 
-  Parked or hovering it costs the step nothing measurable; flying round over the town, about a fifth
-  of a millisecond of it. Its 24 bodies are its chassis and its 23 panels (the 25th, hovering, its
-  pilot's seat). Measured the same on dd9a886 with its pad at (0, 180): master 3.32, 3.31, 3.33 ms;
-  parked 3.37, 3.33, 3.35; hovering 3.31, 3.33, 3.34; circling 3.57, 3.58, 3.57.
+  Parked or hovering it costs the step nothing measurable; circling over the town, a third of a
+  millisecond of its wall clock. Its 24 bodies are its chassis and its 23 panels (the 25th, flying,
+  its pilot's seat). The same rounds with the pad at (0, 180) (dd9a886) and at (50, 180) (2bc0cb0):
+  parked 3.33 to 3.37 ms, hovering 3.31 to 3.34, circling 3.55 to 3.58, master 3.30 to 3.37.
 - **The town's prints** are as they were: `the_props_come_out_as_they_were` and the city's
   `the_town_is_as_it_was` pass unchanged (a home is a place and the pad is paint; neither is a part
   or a thing). No test's dice turned.
@@ -13142,25 +13142,28 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   and `heli_wall_probe`; `HELI_TRACE=1` prints the strikes as they come. The picture hooks:
   `PLAY_HELI_DEMO=start;secs,f,s,right,forward;...` (a flight flown by a script, nobody aboard),
   `PLAY_HELI_PREY=x,z,height,n[,at]` (zombies dropped on a block), `PLAY_HELI_WALL=x,z,hx,hz,height`,
-  `PLAY_HELI_SEAT=1` (the first player put in it, for a page that flies it).
+  `PLAY_HELI_SEAT=1` (the first player put in it, for a page that flies it). gmat's suite, the
+  wiki's check and the page check (`pageerr.js`) and play's full suite are run on the commit that
+  carries this record, and their numbers go with the branch's report.
 - **The sling (D-14) is not built.** Its place is ready: the file's `[airframe] hook`, under the
   belly over the centre of mass, and `Built::hook_point`, where it is in the world, the anchor for
   the existing rope (`gmat::rope`, `Anchor::On(chassis, hook)`); L, the key of the vehicle you drive,
   is free on the helicopter for its release.
 - **Pictures** (`train/runs/heli/`, gitignored; headless Chromium on this machine's GPU against test
-  servers of dd9a886's build, the helicopter's first commit, on this machine's own ports 8240 to 8245,
-  the horde and the spiders left out, the sun pinned up for the films; `film.js`, `shots.js`,
-  `pilot.js`, `mp4.sh`; the commit after it adds only the rotorless wreck, which none of them reaches): `heli-takeoff.mp4` (its rotor spinning up on the pad and it lifting, from beside the
-  pad), `heli-flight.mp4` (from a chase view, up and away south-west over the town), `heli-landing.mp4`
-  (out and back and down on the pad, 4.0 m from its middle), `heli-chop.mp4` (three zombies dropped
-  on a block in its disc as it turns at its speed, two heads off and two taken apart),
-  `heli-wall.mp4` (hovering, slid into a wall: a blade snaps at the disc's edge, the mast goes, it
-  falls); `pad-night.png`, `pad-sun.png`, `padabove-*.png`, `padback-*.png` (on its pad at night and
-  with the sun pinned up), `pilot-*.png` (a page flying it: the chase view on the ground, hovering,
-  forward, and the pilot's seat, no page error); `measures.txt`, the measures' lines. The page's own
-  render time a frame at its pad at night, median, with play's suite running beside it: 7.5 ms from
-  the pad's side (133 draw calls), 7.5 from above, 8.3 from behind it (225 calls); earlier the same
-  day on a build before the commit, with nothing beside it, 6.5, 6.5 and 7.1.
+  servers of 57516d2's build, the pad at (84, 180), on this machine's own ports 8240 to 8245, the
+  horde and the spiders left out, the sun pinned up for the films; `film.js`, `shots.js`, `pilot.js`,
+  `mp4.sh`; the commit after it changes only this record): `heli-takeoff.mp4` (its rotor spinning up
+  on the pad and it lifting, from beside the pad), `heli-flight.mp4` (from a chase view: up over the
+  town's tallest building, then south at 86 m over the town's east side), `heli-landing.mp4` (out and
+  back and down on the pad, 4.0 m from its middle), `heli-chop.mp4` (three zombies dropped on a block
+  in its disc as it turns at its speed: two heads off at 133 and 130 m/s, two taken apart at 130 and
+  156 m/s), `heli-wall.mp4` (hovering, slid into a wall: a blade snaps at its root's 10.3 kN·m, the
+  mast goes, it falls); `pad-night.png`, `pad-sun.png`, `padabove-*.png`, `padback-*.png` (on its pad
+  at night and with the sun pinned up), `pilot-*.png` (a page flying it: the chase view on the
+  ground, hovering, forward, and the pilot's seat, no page error); `measures.txt`, the measures'
+  lines. The page's own render time a frame at its pad at night, median, with films being taken
+  beside it: 7.8 ms from the pad's side (133 draw calls), 7.6 from above (133), 8.0 from behind it
+  (178).
 - **For the owner to judge**, by flying it: whether getting in should start its engine (D-96's rule
   is E inside; the plan's brief asked for it to start as you sit) and whether E with it stopped should
   get you out wherever you look; the assist (how much it does: it holds height and heading and brings
