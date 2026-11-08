@@ -52,10 +52,10 @@ const FOG_LEFT: f32 = 1.0 / 255.0;
 /// (like into the ground, and into translucency) so they arent jarring") takes this long (s): it
 /// sinks into the ground at an even speed and every page draws it fainter, gone at the end.
 pub(crate) const FADE_SECS: f32 = 8.0;
-/// It sinks as far as its highest part stands over the ground under it and this much more (m),
-/// and at least `SINK_LEAST`.
-const SINK_MORE: f32 = 0.15;
-const SINK_LEAST: f32 = 0.3;
+/// It sinks as far as its highest part stands over the ground under it, at least this far (m), so
+/// its last part goes under as it fades to nothing (sunk 0.15 m deeper, a body lying flat was all
+/// but under the ground less than halfway through, the rest of the fade faint bits).
+const SINK_LEAST: f32 = 0.2;
 /// What moves within this of a fading body's reach (m), looked for every `NEAR_EVERY` ticks,
 /// meets it (`FleshContacts::near_sinking`): a car at 30 m/s comes 2.5 m nearer in that time.
 const NEAR_SINK: f32 = 4.0;
@@ -226,7 +226,7 @@ impl Game {
         if let Ok(mut r) = self.world.ragdoll_mut(body.id) {
             r.stop_motors();
         }
-        // as deep as its highest part stands over the ground under it, and a little more
+        // as deep as its highest part stands over the ground under it
         let mut deep = 0.0f32;
         for (i, &b) in body.parts.iter().enumerate() {
             let Some((p, _)) = pose(&self.world, b) else {
@@ -245,7 +245,7 @@ impl Game {
             let floor = self.floor_at(p.x, p.z, p.y + 0.5);
             deep = deep.max(p.y + reach - floor);
         }
-        let deep = (deep + SINK_MORE).max(SINK_LEAST);
+        let deep = deep.max(SINK_LEAST);
         for &b in &body.parts {
             if let Ok(mut bm) = self.world.body_mut(b) {
                 let _ = bm.set_allow_sleeping(false);
@@ -1202,7 +1202,7 @@ mod tests {
         );
         assert!((drop(&at[0], &at[1]) - quarter).abs() < 0.02, "{at:?}");
         assert!(
-            at[3].0 < 0.0,
+            at[3].0 < 0.02,
             "its top {} over the floor at the end",
             at[3].0
         );
