@@ -151,10 +151,12 @@ pub(crate) enum K {
     DumpHoist,
     // (D-134: the helicopter's assist)
     HeliAssist,
+    // (D-139: a bite's turn)
+    TurnSecs,
     // (D-136's addition: a race's laps)
     RaceLaps,
 }
-pub(crate) const COUNT: usize = 81;
+pub(crate) const COUNT: usize = 82;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -429,6 +431,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::HeliAssist, "heli_assist", "Vehicles", "the helicopter's assist flies it", "", Bool, (1.0, 0.0, 1.0, 1.0),
         "On, W and S ask for a climb or a descent (nothing pressed holds its height), the mouse for a tilt (in the middle, level, leaning against its drift until it hovers), A and D for a turn, and the assist works the collective, the cyclic and the pedals to get them. Off, W and S move the collective lever, the mouse tilts the disc and A and D are the pedals, as a pilot's hands and feet. Applies at once.",
         "D-134", Now),
+    // (D-139: a bite's turn)
+    row(K::TurnSecs, "turn_secs", "Horde", "bitten, you turn after", "s", Num, (wounds::TURN_SECS, 3.0, 120.0, 1.0),
+        "A zombie's bite turns you into one this long after, unless the hospital heals you first; your view reddens and warps more and more as it comes (the owner: \"20s with increasingly reddening and distortion\"). Other injuries still kill in 10 s. For bites after a change.",
+        "D-139", New),
     // (D-136's addition: the owner, "race laps should default to one, but a setting is good")
     row(K::RaceLaps, "race_laps", "World", "a race on the race track is", "laps", Int, (1.0, 1.0, 20.0, 1.0),
         "How many laps a race started at the switch by the pole box runs; the buttons beside that switch set the next race's from here. A race already under way keeps its own.",
@@ -931,7 +937,7 @@ impl Game {
         } else {
             0.0
         };
-        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore), "sun": self.sun_left()})
+        json!({"t": "sky", "moon": s.moon, "rate": rate, "fog": s.get(K::Fog), "gore": s.get(K::Gore), "sun": self.sun_left(), "clear": s.get(K::DeadClear)})
             .to_string()
     }
 }
@@ -1492,6 +1498,9 @@ mod tests {
         assert_eq!(d.0[K::WrecksClear as usize], tidy::WRECKS_MIN);
         assert_eq!(d.0[K::DeadClear as usize], tidy::DEAD_MIN);
         assert_eq!((tidy::WRECKS_MIN, tidy::DEAD_MIN), (30.0, 30.0));
+        // (a bite turns you in 20 s, D-139)
+        assert_eq!(d.0[K::TurnSecs as usize], wounds::TURN_SECS);
+        assert_eq!(wounds::TURN_SECS, 20.0);
         // (the dump truck's hoist as its file has it, D-133)
         let bed = gmat::vehicle::load(&repo_root().join(gmat::vehicle::model_path("dump")))
             .expect("the dump truck's file")

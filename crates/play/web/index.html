@@ -95,6 +95,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock .who input[type=color] { width: 2.2em; height: 1.75em; padding: 1px 2px; vertical-align: middle; cursor: pointer; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
+.turnfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: rgb(150, 0, 0); mix-blend-mode: multiply; }
 .err { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); top: 30%; padding: 12px 14px; background: #2a0710; border: 1px solid #ff3a3a; color: #ffd6d6; }
 </style>
 </head>
@@ -151,6 +152,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Esc", "pause; the mouse freed"],
    ["H", "this help"],
    ["N", "a new build, when one is up"],
+   ["P", "a screenshot, saved by the browser"],
    ["Shift+1 2 3", "colour treatments"]]}
  ],
  [
@@ -232,6 +234,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 ]
 </script>
 <div class="hurt" id="hurt"></div>
+<div class="turnfx" id="turnfx"></div>
 <div id="err" class="err" role="alert" hidden></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
@@ -3096,12 +3099,18 @@ function blood(at, n, speed, dir, spread, color, life, grav, opts) {
   burst(gore, at, m, speed, dir, spread, color, life, grav, veh ? Object.assign({}, opts, { veh }) : opts);
 }
 // stains: flat six-sided drops on the floor they fell on, lit once by the city's light where
-// they land; a smear drawn long along the way a body slid. Each fades after `STAIN_LIFE` s, the
+// they land; a smear drawn long along the way a body slid. Each fades after the dead's time (below), the
 // last `STAIN_FADE` of it shrinking away (D-88), and past `MAXS` the oldest goes. Since D-97 the
 // same 900 hold a tyre's red tracks, footprints and the splatter on a wall or the ground behind a
 // hit, each a shape drawn on one square (`STAIN_SHAPE`): the drop's six sides, a tread, a foot, a
 // splash with its droplets; drawn partly (`amt`) as it runs dry; on a wall, facing out of it.
-const MAXS = 900, STAIN_LIFE = 75, STAIN_FADE = 15;
+const MAXS = 3000, STAIN_FADE = 8;
+// The blood lasts as the dead do (D-130's second addition; the owner: "the bodies and blood should
+// last a while, did you say 30min? and then fade together"): a stain lies the world's `dead_clear`
+// (`bloodSecs`, sent with the sky) and fades over the last `STAIN_FADE` s, as a body fades; and when
+// a body fades, its pool and every stain on or round the pool fade with it, over the same seconds
+// (`fadeBloodOf`). It was 75 s, 900 kept.
+let bloodSecs = 1800;
 const STAIN_SHAPE = { drop: 0, tread: 1, foot: 2, splash: 3 };
 const stainMat = new T.MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 stainMat.onBeforeCompile = (sh) => {
@@ -3147,7 +3156,7 @@ stains.count = 0; stains.frustumCulled = false; scene.add(stains);
 let stainN = 0, stainAged = 0, stainCur = 0, shapedLive = 0;
 // (each one's place, turn, size across and along, when it was made, how much of it is left, the
 // way it faces, whether a foot or a tyre takes blood from it)
-const SD = 12, stainDat = new Float32Array(MAXS * SD);
+const SD = 13, stainDat = new Float32Array(MAXS * SD);
 const stainO = new T.Object3D(), stainLit = new T.Color(), stainC = new T.Color();
 const stainQn = new T.Quaternion(), stainQz = new T.Quaternion(), stainN3 = new T.Vector3(), STAIN_Z = new T.Vector3(0, 0, 1);
 const STAIN_UP = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
@@ -3176,6 +3185,7 @@ function stain(x, z, r, fl = 0, ang = Math.random() * 6.3, along = r * (0.7 + Ma
   stainDat[d + 8] = up ? 0 : n[0]; stainDat[d + 9] = up ? 1 : n[1]; stainDat[d + 10] = up ? 0 : n[2];
   const pick = opts && opts.pick !== undefined ? opts.pick : up && !(opts && opts.shape);
   stainDat[d + 11] = pick ? 1 : 0;
+  stainDat[d + 12] = 0; // (not fading with a body yet)
   placeStain(i, 1);
   stainShape.setXYZ(i, (opts && opts.shape) || 0, opts && Number.isFinite(opts.amt) ? opts.amt : 1, opts && Number.isFinite(opts.seed) ? opts.seed : Math.random());
   // (lit from out of the face it is on)
@@ -3198,10 +3208,13 @@ function ageStains(now) {
   let changed = false;
   shapedLive = 0;
   for (let i = 0; i < stains.count; i++) {
-    const d = i * SD, age = now - stainDat[d + 6], left = stainDat[d + 7];
+    const d = i * SD, age = now - stainDat[d + 6], left = stainDat[d + 7], withBody = stainDat[d + 12];
     if (left > 0 && stainShape.getX(i) !== 0) shapedLive++;
-    if (left <= 0 || age < STAIN_LIFE - STAIN_FADE) continue;
-    const k = Math.max(0, (STAIN_LIFE - age) / STAIN_FADE);
+    if (left <= 0) continue;
+    // (its own time up, or its body's fade begun)
+    let k = age < bloodSecs - STAIN_FADE ? 1 : Math.max(0, (bloodSecs - age) / STAIN_FADE);
+    if (withBody > 0) k = Math.min(k, Math.max(0, 1 - (now - withBody) / STAIN_FADE));
+    if (k >= 1) continue;
     if (Math.abs(k - left) > 0.04 || k === 0) { placeStain(i, k); changed = true; }
   }
   if (changed) stains.instanceMatrix.needsUpdate = true;
@@ -3214,7 +3227,7 @@ function stainSlot() {
   const now = performance.now() / 1000;
   for (let k = 0; k < 64; k++) {
     const j = (stainCur + k) % MAXS, d = j * SD;
-    if (shapedLive > MAXS / 2 || stainShape.getX(j) === 0 || stainDat[d + 7] <= 0 || now - stainDat[d + 6] > STAIN_LIFE - STAIN_FADE) { stainCur = j + 1; return j; }
+    if (shapedLive > MAXS / 2 || stainShape.getX(j) === 0 || stainDat[d + 7] <= 0 || now - stainDat[d + 6] > bloodSecs - STAIN_FADE) { stainCur = j + 1; return j; }
   }
   const j = stainCur % MAXS; stainCur = j + 1;
   return j;
@@ -3842,7 +3855,11 @@ function updateTracks(dt) {
   }
 }
 // ---- pools under the dead: once a body lies still, spreading slowly, then drying away
-const MAXPOOL = 24, POOL_LIFE = 100, POOL_FADE = 20, POOL_SPREAD = 8;
+// Since D-130's second addition a pool is its body's: it lies as long as the body does and fades
+// with it (shrinking away over the body's 8 s); one whose body went otherwise (erased, risen) fades
+// then, and one with no body lies the dead's time (`bloodSecs`) and then fades. It dried at 100 s,
+// 24 kept.
+const MAXPOOL = 96, POOL_FADE = 8, POOL_SPREAD = 8;
 const poolGeo = (() => {
   const g = new T.CircleGeometry(1, 30), p = g.attributes.position, c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
@@ -3862,7 +3879,7 @@ function poolAt(x, z, y) {
   for (const P of pools) if (Math.abs(P.y - y) < 0.4 && (P.x - x) ** 2 + (P.z - z) ** 2 < (P.r * 0.85) ** 2) return P;
   return null;
 }
-function addPool(x, y, z) {
+function addPool(x, y, z, body = null) {
   if (goreK <= 0) return;
   const slot = poolN++ % MAXPOOL;
   const old = pools.findIndex((P) => P.slot === slot);
@@ -3872,7 +3889,7 @@ function addPool(x, y, z) {
   poolMesh.setColorAt(slot, lit.multiply(stainC.setRGB(0.4, 0.016, 0.016)));
   poolMesh.instanceColor.needsUpdate = true;
   poolMesh.setMatrixAt(slot, poolO.matrix.makeScale(0, 0, 0)); poolMesh.instanceMatrix.needsUpdate = true;
-  pools.push({ slot, x, y, z, R: (0.8 + Math.random() * 0.4) * Math.min(1.6, Math.sqrt(goreK)), r: 0, t: 0, ang: Math.random() * 6.3 });
+  pools.push({ slot, x, y, z, R: (0.8 + Math.random() * 0.4) * Math.min(1.6, Math.sqrt(goreK)), r: 0, t: 0, ang: Math.random() * 6.3, body, fade: 0 });
   poolMesh.count = Math.min(poolN, MAXPOOL);
 }
 function updatePools(dt) {
@@ -3886,7 +3903,7 @@ function updatePools(dt) {
       const p = o.group.position;
       W.still = W.last && p.distanceTo(W.last) < 0.03 ? W.still + step : 0;
       (W.last || (W.last = new T.Vector3())).copy(p);
-      if (W.still >= 0.5) { poolWatch.splice(i, 1); if (p.y - W.fl < 0.7) addPool(p.x, W.fl, p.z); }
+      if (W.still >= 0.5) { poolWatch.splice(i, 1); if (p.y - W.fl < 0.7) addPool(p.x, W.fl, p.z, W.obj); }
     }
   }
   if ((poolT += dt) < 0.1) return;
@@ -3895,15 +3912,32 @@ function updatePools(dt) {
   for (let i = pools.length - 1; i >= 0; i--) {
     const P = pools[i];
     P.t += step;
-    const k = P.t > POOL_LIFE - POOL_FADE ? Math.max(0, (POOL_LIFE - P.t) / POOL_FADE) : 1;
+    // (fading once its body fades or goes, or its own time is up; with its body's stains)
+    if (!P.fade) {
+      const F = P.body != null ? fadingObjs.get(P.body) : null;
+      if (F) P.fade = F.t0 / 1000;
+      else if ((P.body != null && !objs.has(P.body)) || (P.body == null && P.t > bloodSecs - POOL_FADE)) P.fade = performance.now() / 1000;
+      if (P.fade) fadeStainsAt(P, P.fade);
+    }
+    const k = P.fade ? Math.max(0, 1 - (performance.now() / 1000 - P.fade) / POOL_FADE) : 1;
     const r = P.R * (1 - Math.exp(-P.t / POOL_SPREAD)) * k;
-    if (P.t > POOL_LIFE) { poolMesh.setMatrixAt(P.slot, poolO.matrix.makeScale(0, 0, 0)); pools.splice(i, 1); changed = true; continue; }
+    if (P.fade && k <= 0) { poolMesh.setMatrixAt(P.slot, poolO.matrix.makeScale(0, 0, 0)); pools.splice(i, 1); changed = true; continue; }
     if (Math.abs(r - P.r) < 0.002) continue;
     P.r = r;
     poolO.position.set(P.x, P.y + 0.007, P.z); poolO.rotation.set(-Math.PI / 2, 0, P.ang); poolO.scale.set(Math.max(1e-4, r), Math.max(1e-4, r * 0.92), 1);
     poolO.updateMatrix(); poolMesh.setMatrixAt(P.slot, poolO.matrix); changed = true;
   }
   if (changed) poolMesh.instanceMatrix.needsUpdate = true;
+}
+// the stains on and round pool `P` (within 3 m of its edge: a headless body sprays that far) fade with it from `from` (s, the page's clock)
+function fadeStainsAt(P, from) {
+  const reach = (P.R + 3) ** 2;
+  for (let i = 0; i < stains.count; i++) {
+    const d = i * SD;
+    if (stainDat[d + 7] <= 0 || stainDat[d + 12] > 0 || Math.abs(stainDat[d + 1] - P.y) > 0.6) continue;
+    if ((stainDat[d] - P.x) ** 2 + (stainDat[d + 2] - P.z) ** 2 <= reach) stainDat[d + 12] = from;
+  }
+  stainAged = 0;
 }
 // ---- footprints: a foot that stepped in blood prints the next few steps
 const FOOT_STEPS = 6;
@@ -4928,6 +4962,8 @@ function connect() {
       if (fogPinned === null) scene.fog.density = m.fog;
       // how much gore to draw (D-88)
       if (Number.isFinite(m.gore)) goreK = m.gore;
+      // how long the dead lie, so their blood with them (D-130's second addition; 0: for good)
+      if (Number.isFinite(m.clear)) bloodSecs = m.clear > 0 ? m.clear * 60 : Infinity;
       // the sun switch's sun, seconds left (D-125)
       if (Number.isFinite(m.sun)) sunLeft = m.sun;
     } else if (m.t === 'stats') {
@@ -4940,9 +4976,11 @@ function connect() {
     } else if (m.t === 'hurt') {
       // injured (D-84): red at the edges until healed at the hospital or dead, `for` s at most
       shotHurt = { v: Number(m.v) || 0, until: performance.now() + (Number(m.for) || 0) * 1000 };
+      // bitten (D-139): the turn comes in `for` s, the view reddening and warping toward it
+      turnFx = m.bite ? { t0: performance.now(), dur: (Number(m.for) || 20) * 1000 } : null;
     } else if (m.t === 'healed') {
       // healed at the hospital (D-84): the red clears (the chime is the 'healed' event's)
-      shotHurt = null;
+      shotHurt = null; turnFx = null;
     } else if (m.t === 'objs') {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
@@ -5168,6 +5206,8 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyN' && newerBuild) { location.reload(); return; }
+  // P: a picture of the game, saved by the browser (D-139)
+  if (e.code === 'KeyP') shotAsked = true;
   if (e.code === 'Space' && meMode === 0) jumps++;
   // E uses what you look at (D-115): gets you in and out, picks up, the terminal, a bay's spot in the car lot;
   // I is the inventory (the owner, 2026-11-03: "i don't like the F key, i want to use E for use")
@@ -5697,6 +5737,29 @@ let reported = () => {};
 let statsRows = [];
 // shot and still standing (D-77): { v: share of death, at, after: s before it heals, heal: s }
 let shotHurt = null;
+// Turning (D-139; the owner: "time to become a zombie should be extended to 20s with increasingly
+// reddening and distortion of the first pov"): from the bite to the turn the view goes red, all over
+// and more at its edges, and warps: it rolls and sways, slowly at first and more and more, and the
+// picture blurs over the last half. A share k of the way, eased in (k squared for the warp). It
+// costs a full-screen tint, a CSS blur of the canvas over the last half, and the camera's roll: no
+// extra pass. It clears dead, healed, or on any other way back.
+let turnFx = null;
+function turnView(me, now) {
+  const el = $('turnfx');
+  const on = turnFx && me.mode !== 3 && now < turnFx.t0 + turnFx.dur + 500;
+  if (!on) {
+    if (turnFx && (me.mode === 3 || now >= turnFx.t0 + turnFx.dur + 500)) turnFx = null;
+    if (el.style.opacity !== '0') { el.style.opacity = '0'; canvas.style.filter = ''; }
+    return 0;
+  }
+  const k = Math.min(1, (now - turnFx.t0) / turnFx.dur), w = k * k, t = now / 1000;
+  el.style.opacity = (0.15 + 0.55 * k).toFixed(3);
+  camera.rotateZ(w * (0.09 * Math.sin(t * 1.3) + 0.04 * Math.sin(t * 3.1)));
+  camera.rotateX(w * 0.035 * Math.sin(t * 0.9 + 1));
+  const blur = Math.max(0, (k - 0.5) * 2) * 2.5;
+  canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : '';
+  return k;
+}
 const boards = [];
 function showStats(rows) {
   if (Array.isArray(rows)) statsRows = rows.filter((r) => Array.isArray(r) && r.length >= 5);
@@ -8226,7 +8289,8 @@ function render(dt) {
     // held by a zombie: the world shakes and goes red at the edges, more as the bite comes
     if (me.mode === 3) shotHurt = null;
     const shotNow = shotHurt && performance.now() < shotHurt.until ? shotHurt.v : 0;
-    const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : Math.max(me.grabbed, shotNow) * 0.8;
+    const turnK = turnView(me, performance.now()); // (bitten, the turn coming, D-139)
+    const hurt = me.mode === 3 ? Math.max(0, 0.9 - deadT * 0.25) : Math.max(me.grabbed, shotNow * 0.8, turnK);
     $('hurt').style.opacity = hurt.toFixed(3);
     if (me.mode === 0 && me.grabbed > 0) {
       const k = 0.015 + me.grabbed * 0.03;
@@ -8280,7 +8344,28 @@ function render(dt) {
   if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = crystalAt[1] + Math.sin(U.time.value * 1.7) * 0.25; }
   perfFrame(dt); // (the batches, the resolution, the readout: D-67)
   renderer.render(scene, camera);
+  if (shotAsked) { shotAsked = false; saveShot(); }
   frameN++;
+}
+// A screenshot (D-139; the owner: "we needs a screenshot key that takes a snapshot and downloads the
+// image to the browser"): P asks, and right after the next frame is drawn, before the browser shows
+// it and clears the drawing buffer, the canvas is read as a PNG (`toBlob` takes its picture then) and
+// handed to the browser to save, named for the time: gorymatter-YYYY-MM-DD-HHMMSS.png. The game as
+// drawn, without the page's overlays.
+let shotAsked = false, shotsSaved = 0;
+function shotName(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `gorymatter-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+}
+function saveShot() {
+  const name = shotName(new Date());
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    shotsSaved++;
+  }, 'image/png');
 }
 function resizeScales() {
   const h = Math.max(1, canvas.clientHeight), dpr = renderRatio();
@@ -8384,6 +8469,12 @@ window.__play.quit = () => { quits++; };
 window.__play.lookIn = (y, p) => { lookYaw = y; lookPitch = p || 0; };
 // (the fading and their batches, D-130's addition: what is fading, and each see-through batch's parts and their shares)
 window.__play.fading = () => ({ objs: fadingObjs.size, batches: [...batches.entries()].filter(([k]) => k.startsWith('zfade') || k.startsWith('zombie')).map(([k, b]) => ({ fade: k.startsWith('zfade'), n: b.n, live: b.n - b.free.length, shown: b.mesh.visible, alpha: b.alpha ? Array.from(b.alpha.array.slice(0, b.n)) : [] })) });
+// (the turn's share of the way, the screenshots saved, and blood laid by hand for a measure: `n` drops and
+// smears and `np` pools with no body round (x, z) within `r` m, D-139 and D-130's second addition)
+window.__play.turnK = () => (turnFx ? Math.min(1, (performance.now() - turnFx.t0) / turnFx.dur) : -1);
+window.__play.shots = () => shotsSaved;
+window.__play.bloodFill = (n, x, z, r, np = 0, fl = 0) => { const at = () => { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r; return [x + Math.cos(a) * d, z + Math.sin(a) * d]; }; for (let i = 0; i < n; i++) { const [px, pz] = at(); stain(px, pz, 0.05 + Math.random() * 0.2, fl); } for (let i = 0; i < np; i++) { const [px, pz] = at(); addPool(px, fl, pz); } return { stains: stains.count, pools: pools.length }; };
+window.__play.blood = () => ({ stains: stains.count, live: (() => { let n = 0; for (let i = 0; i < stains.count; i++) if (stainDat[i * SD + 7] > 0) n++; return n; })(), pools: pools.length, fading: pools.filter((P) => P.fade).length });
 window.__play.engines = () => [...engineDials.values()];
 window.__play.runs = () => vehicles.map((v, i) => runOf(i));
 window.__play.otherEngine = () => otherHeard;
