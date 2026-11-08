@@ -380,8 +380,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   track's grass (`city::HomeKind::Monster`), made at the first step after the track
   (`Game::make_track_homes`), so every body made before is made as it was; `PLAY_NO_MONSTER=1`
   leaves it out, and `PLAY_NO_TRACK=1` too.
-- The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle:
-  made at the first step after the race track and the monster truck by it (`make_dump`;
+- The dump truck (D-133, `vehicles/dump.toml`, `crates/play/src/dump.rs`) is the town's last vehicle
+  but the helicopter: made at the first step after the race track and the monster truck by it (`make_dump`;
   `PLAY_NO_DUMP=1` leaves it out, for a dice comparison), at its home in the freight yard
   (`city::HomeKind::Dump`, after every other home so no home's index moves). Its bed tips on a
   powered hinge (`crates/gmat/src/powered.rs`, a vehicle file's `hinge.motor`, tended before each

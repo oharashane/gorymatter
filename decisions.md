@@ -13038,7 +13038,8 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   needs more is given that and the blade snaps. A blade off, the one left flings round its mast; past
   the mast's strength at its base (a steel tube 70 mm across, 6 mm thick, 4340 at 745 MPa: 13.3 kN·m)
   the mast goes too and the rotor comes away. The mast also tears as any hinge does (541 kN in shear).
-  A blade off, half the lift; the rotor off, none.
+  A blade off, half the lift; the rotor off, none. Without its rotor the machine is a wreck
+  (`tidy::wrecked`): a fresh one comes home and the wreck clears out as any wreck does (D-130).
 - **Why the rotor meets nothing in Jolt.** Its layer (`vehicle::BLADE`) meets nothing; the sweep
   does the meeting. Measured: with its blades meeting cars in Jolt, its own contact with a sedan's
   panels took 5,174 N·m·s of the rotor's 6,056 in one tick, five times what a blade's root carries in
@@ -13064,13 +13065,15 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   | a wall, slid into at 2.50 m/s | its rotor off its mast 4.23 m from the wall's face (the disc's 4.25), a blade snapped and the mast with it; it fell 4 m, down 0.97 s after, lying tipped 105°, its pilot thrown out |
 
 - **Where it lives**: a helipad on the open ground north of the town (D-54's north band), its middle
-  at (0, 180), 18 m square, its nose to the town (`heli::PAD`; `city::HomeKind::Heli`, the last home,
-  added after every other so none of theirs moves). Chosen over a roof (a rotor 8.5 m across over a
-  roof's edge and its parapets, its owner climbing stairs to it) and the race track's infield (its
-  grass is the strip between the sound wall and the track, where the monster truck waits): the north
-  band is the open ground the dealership left, 26 m east of the street you start in (its east edge at
-  x −26) and clear of the dealership (x −112 to −52, z 134 to 210); from where you start, straight up
-  your street and across. The pad is paint (a dark square, a yellow ring, a white H), drawn and never
+  at (50, 180), 18 m square, its nose to the town (`heli::PAD`; `city::HomeKind::Heli`, the last
+  home, added after every other so none of theirs moves). Chosen over a roof (a rotor 8.5 m across
+  over a roof's edge and its parapets, its owner climbing stairs to it) and the race track's infield
+  (its grass is the strip between the sound wall and the track, where the monster truck waits): the
+  north band is the open ground the dealership left, east of the street you start in (its east edge
+  at x −26) and clear of the dealership (x −112 to −52, z 134 to 210); from where you start, up your
+  street and across. Its first place was (0, 180): play's thrown-sword tests throw in the open from
+  (0, 200) toward the town, and the sword met the helicopter 12.7 m out and went down there (three of
+  them failed); 50 m east, nothing of theirs reaches it. The pad is paint (a dark square, a yellow ring, a white H), drawn and never
   a body. The helicopter is made at the first step after the dump truck, last of all
   (`heli::make_heli`), so every body made before it is made as it was; parked, off, its hand brake
   on, asleep. It comes home as the monster truck does (`comeback::Kind::Car`): flown 52.8 m off,
@@ -13142,17 +13145,19 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   the existing rope (`gmat::rope`, `Anchor::On(chassis, hook)`); L, the key of the vehicle you drive,
   is free on the helicopter for its release.
 - **Pictures** (`train/runs/heli/`, gitignored; headless Chromium on this machine's GPU against test
-  servers of this branch on 127.0.0.1:8240 to 8245, the horde and the spiders left out, the sun
-  pinned up): `heli-takeoff.mp4` (its rotor spinning up on the pad and it lifting, from beside the
+  servers of dd9a886's build, the helicopter's first commit, on this machine's own ports 8240 to 8245,
+  the horde and the spiders left out, the sun pinned up for the films; `film.js`, `shots.js`,
+  `pilot.js`, `mp4.sh`; the commit after it adds only the rotorless wreck, which none of them reaches): `heli-takeoff.mp4` (its rotor spinning up on the pad and it lifting, from beside the
   pad), `heli-flight.mp4` (from a chase view, up and away south-west over the town), `heli-landing.mp4`
   (out and back and down on the pad, 4.0 m from its middle), `heli-chop.mp4` (three zombies dropped
   on a block in its disc as it turns at its speed, two heads off and two taken apart),
   `heli-wall.mp4` (hovering, slid into a wall: a blade snaps at the disc's edge, the mast goes, it
   falls); `pad-night.png`, `pad-sun.png`, `padabove-*.png`, `padback-*.png` (on its pad at night and
   with the sun pinned up), `pilot-*.png` (a page flying it: the chase view on the ground, hovering,
-  forward, and the pilot's seat); `measures.txt`, the measures' lines. The page's own render time a
-  frame at its pad at night, median: 6.5 ms from the pad's side (133 draw calls), 6.5 from above, 7.1
-  from behind it (225 calls).
+  forward, and the pilot's seat, no page error); `measures.txt`, the measures' lines. The page's own
+  render time a frame at its pad at night, median, with play's suite running beside it: 7.5 ms from
+  the pad's side (133 draw calls), 7.5 from above, 8.3 from behind it (225 calls); earlier the same
+  day on a build before the commit, with nothing beside it, 6.5, 6.5 and 7.1.
 - **For the owner to judge**, by flying it: whether getting in should start its engine (D-96's rule
   is E inside; the plan's brief asked for it to start as you sit) and whether E with it stopped should
   get you out wherever you look; the assist (how much it does: it holds height and heading and brings

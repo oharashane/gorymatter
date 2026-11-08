@@ -1042,6 +1042,7 @@ fn the_rotor_chops_a_zombie_and_breaks_on_a_wall() {
     );
     assert!(blades.contains(&false), "a blade broke");
     assert!(p.y < 1.5 && o.thrust == 0.0, "fell, no lift");
+    assert!(g.wrecked(slot), "a wreck without its rotor");
 }
 
 /// (a probe for the pictures' scripts: `HELI_LEGS` as `PLAY_HELI_DEMO`'s legs, flown from the pad

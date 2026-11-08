@@ -168,11 +168,15 @@ fn seen_from(eye: Vec3, look: Option<Vec3>, near: f32, depth: f32, (at, r): (Vec
 
 impl Game {
     /// Whether vehicle `slot` is a wreck: as D-31 has a police car badly damaged, blown up, its
-    /// engine dead, or `COP_LOST` of its panels off.
+    /// engine dead, or `COP_LOST` of its panels off; or a helicopter whose rotor is off its mast
+    /// (D-134: it cannot fly).
     pub(crate) fn wrecked(&self, slot: usize) -> bool {
         let v = &self.vehs[slot];
         let lost = v.built.panels.iter().filter(|p| p.weld.is_none()).count() as f32;
-        v.burning || v.engine <= 0.0 || lost >= COP_LOST * v.built.panels.len().max(1) as f32
+        v.burning
+            || v.engine <= 0.0
+            || lost >= COP_LOST * v.built.panels.len().max(1) as f32
+            || (v.model == crate::heli::MODEL && !self.rotor_on(slot))
     }
 
     /// Whether beam car `c` is a wreck by the same rule (D-130's addition): its engine blown or

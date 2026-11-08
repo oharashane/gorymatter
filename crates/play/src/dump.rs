@@ -20,7 +20,8 @@
 //!   comparison.
 //!
 //! Its home is the freight yard (`city::HomeKind::Dump`), between the two sheds by the north gate;
-//! it is made at the first step after the race track, last of all (`make_dump`), and comes home as
+//! it is made at the first step after the race track, last of all but the helicopter (`make_dump`,
+//! D-134), and comes home as
 //! the plow does (`comeback::Kind::Car`).
 
 use super::*;
@@ -61,7 +62,8 @@ pub(crate) fn carries(model: &str, id: &str) -> bool {
 
 impl Game {
     /// The dump truck at its home in the freight yard (D-133), at the first step after the race
-    /// track, last of all: a body added to a finished place moves every body made after it along
+    /// track, last of all but the helicopter (D-134): a body added to a finished place moves every
+    /// body made after it along
     /// (AGENTS.md). `PLAY_NO_DUMP=1` leaves it out, for a scene whose dice it turns.
     pub(crate) fn make_dump(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if std::env::var_os("PLAY_NO_DUMP").is_some() {

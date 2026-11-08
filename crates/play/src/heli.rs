@@ -39,8 +39,9 @@ pub(crate) const ENGINE_RATIO: f32 = 6.75;
 /// The helipad: its middle on the ground (x, z), half its side (m), and the helicopter's heading
 /// on it (degrees, 0 along +Z): on the open ground north of the town (D-54's north band), east of
 /// the street you start in (its east edge at x −26) and clear of the dealership (x −112 to −52, z
-/// 134 to 210), its nose to the town.
-pub(crate) const PAD: [f32; 2] = [0.0, 180.0];
+/// 134 to 210), its nose to the town; 50 m east of the open ground at (0, 200) where the thrown
+/// sword's tests throw (`throw.rs`), which met the machine on its first place, (0, 180).
+pub(crate) const PAD: [f32; 2] = [50.0, 180.0];
 pub(crate) const PAD_HALF: f32 = 9.0;
 pub(crate) const HEADING: f32 = 180.0;
 /// A body struck by the sweep is not struck again for this many ticks (one pass, one stroke).
