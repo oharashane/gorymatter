@@ -13467,12 +13467,69 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
   its crowd from the track; `garage-*`, the garage and its boxes; `pit-*`, down the pit lane;
   `towers-*`, race control and the timing tower; `bridge-*`, the footbridge over the track; `above-*`,
   the bay from above; `master-*`, master's same views.
+- **Races** (the owner, after: "the control tower needs a switch on the outside that clears the
+  track from any debris, keeping only cars in the starting positions / and another switch, reachable
+  from beside the car in the first starting position, to start a countdown of lights to start a race,
+  after a 5 second delay. / crossing a finish line should trigger a screenshot or some other top down
+  and or from the side picture to determine who finished first, viewable on screens in the control
+  tower"). `crates/play/src/race.rs`, `things/start-gantry.toml`, `things/photo-board.toml`.
+  - *Clearing the track*: a switch on race control's east wall (the sun switch's build, D-125, E on
+    it). Round the whole ring, between the track's inner edge and the closing wall (the pits' bay left
+    alone), every vehicle nobody is in or on goes, wrecked or whole, but those standing in the grid's
+    boxes: they just go, as a wreck the tidy rules clear goes (D-130), since everyone asked for a clear
+    track; one with a home comes back there by its home's rule. The dead fade into the ground as
+    D-130's do. Loose things (crates, a car's shed panels, props knocked loose, what was thrown) are
+    taken out of the world as the eraser takes them (D-95). Never a player, a vehicle someone is in or
+    on, a living creature, a held thing, the lamps' posts or a barrel.
+  - *Starting a race*: a switch on the grass by the track's inner edge beside the pole box, used on
+    foot, or from the pole car's driver's seat looking right (as a door is looked at, D-96). E waits
+    5 s; then the gantry's five reds light one a second, and all going out is the go. The gantry is a
+    thing over the line (two posts, a beam, a board), its board a screen whose rows the server sends
+    every tick they change, a lamp a block of full or dim characters. Whoever is on the track behind
+    the line within 45 m at the go is entered, their lap begun at the go (their crossing of the line
+    just after is their start, not a lap). One who crossed the line forward before the go is entered
+    with a jump start, shown on the timing tower and the photo board. E again before the go calls the
+    start off.
+  - *The finish*: three laps. Each finish is the moment the entrant's middle crosses the line on their
+    last lap, to a share of a tick (where on that tick's move it crossed), so the order and the gaps are
+    exact. The race ends when everyone has finished or left, or 60 s after the winner.
+  - *The photo finish is drawn from the server's own data on the 40 by 20 screens*: where every
+    entrant was at the moment the winner's middle crossed, on a board of two screens before race
+    control: from above (the track across the screen's height, 0.5 m a column along it, each car's
+    footprint its own length and width in its place's digit, the line a column of bars), and from the
+    side (a row a car at the same scale, its place and its gap), with the order and the gaps in ticks.
+    Not a picture a page renders: a page's view is of a snapshot a frame or two from the moment, and
+    the server knows when and where each crossed exactly; the screens cost nothing new on the page.
+  - *Measured* (play's `tests/race.rs`): the reds lit 300, 360, 420, 480 and 540 ticks after E, all
+    out (the go) at 600; three standing on the grid entered, the one who crossed the line in the reds
+    with a jump start, all three timed from the go; the clear switch took the car off the grid, the
+    crate and the dead zombie, and left the car in the pole box and the one with Bo in it. The finishes
+    in that test were fed to the race as the laps would hand them (three laps each, set 12.25 ticks
+    apart), not raced.
+  - *Pictures* (`train/runs/laps/race/`, `race.js`): `lights-count-night.png`, `lights-reds1` to
+    `reds5`, `lights-go`: the gantry at each stage, a race started at the switch by the picture hook
+    (`PLAY_RACE_DEMO=lights@75`); `clearswitch-*`, `startswitch-*`, `gantry-*` at night and with the
+    sun; `photo-*` and `timing-*`, the photo board and the timing tower showing a finish staged by the
+    hook (`PLAY_RACE_DEMO=finish`: three names, their places, gaps and where each stood set there, not
+    raced).
+  - *Tests*: play's `the_clear_switch_clears_the_track_but_the_grid`,
+    `a_race_starts_on_the_lights_and_finishes_in_a_photo`; the billboard's and the boards' feed lists
+    take the gantry's and the photo board's screens. The world-edge test's run straight at the sound
+    wall moved off the east gate (now at its side's middle) to the lamp's place along it, as D-25's ran
+    at the lamp that stood at the middle; the monster truck's home test holds it west of the gate's road
+    and clear of the leaderboard and the footbridge (the grid is east of the gate now).
+- **Merged with master's D-138** (the helipads): the town's print made again on the merged code (the
+  seven files deleted, the test run once): against master's, the posts 170 to 174, the pits' parts
+  and the crowd's colour slots, the four boards' things (the leaderboard, the timing tower, the start
+  gantry, the photo board), and the sums of lights, signs and glowing boxes; every barrel, crate, car,
+  wreck and parked vehicle as it was.
 - **For the owner to judge, by eye and by driving**: the gates at the middles and their lamps; the bay
   and what is in it, and where (the stand west of race control, the garage east of it, the footbridge
   at the bay's west end); the crowd (static: it neither moves nor cheers); the pit wall's length and
   the pit lane's ends; the garage's list (all the dealership's cars, the track car, the rally car and
   the 18-wheeler); whether the stand should be across the track instead (inside the loop, where the
-  grass is 12 m wide). **Not yet**: a pit lane speed limit, the crowd cheering or turning to the cars,
+  grass is 12 m wide); a race's three laps (a constant, not yet a setting); the clear switch taking
+  whole cars nobody is in, not only wrecks. **Not yet**: a pit lane speed limit, the crowd cheering or turning to the cars,
   a gantry of lights over the start.
 ## D-138 — The helicopter's searchlight on L; its pad lit from the ground, and two more pads on the corner building's roof and the hospital's; landing on any of them heals who is aboard; a passenger rides in its second seat (2026-11-08)
 

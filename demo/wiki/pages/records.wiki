@@ -26,6 +26,10 @@ A lap "starts and ends when a player crosses the start line in the race's direct
 
 The game has no message line, so "a lap set is said on the timing tower, not over the screen" [D-135].
 
+## Races
+
+The owner asked for a race start and a photo finish: "another switch, reachable from beside the car in the first starting position, to start a countdown of lights to start a race, after a 5 second delay" [D-136]. "E waits 5 s; then the gantry's five reds light one a second, and all going out is the go." [D-136] Whoever is on the grid then is entered, "their lap begun at the go" [D-136]; "One who crossed the line forward before the go is entered with a jump start, shown on the timing tower and the photo board." [D-136] The photo finish is "drawn from the server's own data" [D-136]: "where every entrant was at the moment the winner's middle crossed" [D-136], from above and from the side. A switch on race control clears the track: "every vehicle nobody is in or on goes, wrecked or whole, but those standing in the grid's boxes" [D-136].
+
 ## Where to see them
 
 The current laps are on [[stats]], which asks the server. "The wiki's builder does not read the state file" [D-135], so this page has no table of them.

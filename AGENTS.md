@@ -421,6 +421,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler) and the footbridge. The crowd is quads with twins, never
   bodies. The helicopter laps nothing (`laps::NO_LAPS`).
+- Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
+  build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
+  (`laps::Run::crossed`, `prev`, `grid`). The start lights are a screen on `Feed::Lights`, looked at
+  every tick; the photo finish two on `Feed::PhotoTop`/`PhotoSide`. `PLAY_RACE_DEMO=lights@secs` or
+  `finish@secs` (pictures) starts a count or stages a finish.
 - The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
   roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
   and halos) are made after everything, the race track too, on the ends of the town's lists, and are
