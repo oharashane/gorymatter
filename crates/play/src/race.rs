@@ -1147,7 +1147,7 @@ impl Game {
 impl Game {
     /// For pictures (`PLAY_RIG_DEMO=secs`, D-136's addition): `secs` after a player is first in the
     /// world, an 18-wheeler from the pit garage's pad with that player at its wheel, driven by a
-    /// script (steering at the line ahead, held to 20 km/h, shifting up as a driver does) down the
+    /// script (steering at the line ahead, its foot off the gas near the red line, D-49) down the
     /// pit lane and out past the pit wall's west end onto the track.
     pub(crate) fn rig_demo(&mut self) {
         let Some(secs) = std::env::var("PLAY_RIG_DEMO")
@@ -1168,7 +1168,9 @@ impl Game {
             let at = Vec3::new(p.pad[0], self.floor_at(p.pad[0], p.pad[2], 3.0), p.pad[2]);
             if let Ok((t, r)) = self.spawn_rig(at, p.heading) {
                 self.pit_rig = Some((t, r));
-                let _ = self.enter_running(0, t);
+                if self.enter_vehicle(0, t).is_ok() {
+                    self.vehs[t].ign.run = ignition::Run::On;
+                }
                 println!(
                     "play: an 18-wheeler leaving the pits, driven by a script (PLAY_RIG_DEMO)"
                 );
@@ -1185,6 +1187,7 @@ impl Game {
         let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
         let run = city::PIT_WALL_RUN;
         let marks = [
+            Vec3::new(p.pad[0], 0.0, p.pad[2]),
             Vec3::new(-run, 0.0, p.pad[2]),
             Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
             Vec3::new(-200.0, 0.0, mid),
@@ -1197,20 +1200,34 @@ impl Game {
             .body(self.vehs[t].built.chassis)
             .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
         let speed = vel.dot(rot * Vec3::Z) * 3.6;
-        // (the next mark not yet passed along the race's way, west)
-        let goal = marks
-            .iter()
-            .copied()
-            .find(|m| m.x < pos.x - 8.0)
-            .unwrap_or(marks[2]);
+        // (the point on the marks' line a little on from the nearest, as the tests' drivers steer)
+        let mut best = (f32::MAX, marks[0], 0usize);
+        for (i, w) in marks.windows(2).enumerate() {
+            let d = w[1] - w[0];
+            let u = ((pos - w[0]).with_y(0.0).dot(d) / d.length_squared()).clamp(0.0, 1.0);
+            let q = w[0] + d * u;
+            let dist = q.with_y(0.0).distance(pos.with_y(0.0));
+            if dist < best.0 {
+                best = (dist, q, i);
+            }
+        }
+        let (_, near, i) = best;
+        let seg = (marks[i + 1] - marks[i]).normalize_or_zero();
+        let goal = near + seg * (8.0 + speed.max(0.0) / 3.6 * 0.6);
         let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
         let want = (goal - pos).with_y(0.0).normalize_or_zero();
         let err = f.cross(want).y.atan2(f.dot(want));
-        let gas = (0.4 + 0.12 * (20.0 - speed)).clamp(0.0, 1.0);
+        // (gently: its engine strains past its red line under a heavy foot in the low gears, D-49)
+        let revs = self.vehs[t].revs / self.vehs[t].file.engine.rpm[1];
+        let gas = if revs > 0.8 {
+            0.0
+        } else {
+            (0.3 + 0.08 * (15.0 - speed)).clamp(0.0, 0.6)
+        };
         // (its gear set by the script as the speed comes: the page's own keys are its player's)
         let road = self.turned_revs(seats::Car::Jolt(t), self.vehs[t].gear);
         let g = self.vehs[t].gear;
-        if g >= 1 && g < 4 && road > self.vehs[t].file.engine.shift[0] {
+        if g == 1 && road > self.vehs[t].file.engine.shift[0] {
             self.set_gear(t, g + 1);
         }
         let input = &mut self.players[0].input;
