@@ -1,0 +1,52 @@
+# The start lights' gantry over the race track's start line (D-136; the owner: "a countdown of
+# lights to start a race"): two steel posts either side of the track, a beam 18.5 m across over
+# it and a board on the beam's middle, its face (+z) to the grid. The board is a screen of 40 by
+# 20 characters the server feeds (`play::screen`'s lights feed: five red lamps lit one by one,
+# then out for the go), drawn by the page on a sign the generator hangs on its face. One body of
+# 1,800 kg held at the track's middle (its origin) as hard as the billboard downtown. A thing file
+# (D-127).
+name = "start-gantry"
+about = "The start lights' gantry: two steel posts, an 18.5 m beam over the track and a board of five lamps on it, 1,800 kg, welded as the billboard downtown is; its lamps light one by one for a race's start."
+material = "metal"
+friction = 0.6
+mass = 1800
+
+[[part]]
+id = "post_l"
+size = [0.36, 6.8, 0.36]
+at = [-9.0, 3.4, 0]
+colour = "metal"
+
+[[part]]
+id = "post_r"
+size = [0.36, 6.8, 0.36]
+at = [9.0, 3.4, 0]
+colour = "metal"
+
+[[part]]
+id = "beam"
+size = [18.5, 0.5, 0.5]
+at = [0, 6.55, 0]
+colour = "metal"
+
+[[part]]
+id = "frame"
+size = [5.2, 4.0, 0.5]
+at = [0, 8.8, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "beam"
+to = "world"
+at = [0, 0, 0]
+breaks = 90000
+twist = 120000
+
+[[behaviour]]
+kind = "lamp"
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

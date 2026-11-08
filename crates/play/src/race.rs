@@ -1,0 +1,957 @@
+//! Races on the race track (D-136; the owner, 2026-11-08: "the control tower needs a switch on the
+//! outside that clears the track from any debris, keeping only cars in the starting positions /
+//! and another switch, reachable from beside the car in the first starting position, to start a
+//! countdown of lights to start a race, after a 5 second delay. / crossing a finish line should
+//! trigger a screenshot or some other top down and or from the side picture to determine who
+//! finished first, viewable on screens in the control tower").
+//!
+//! - **Clearing the track** (a switch on race control's east wall, E on it as on the sun switch,
+//!   D-125): everything on the track and its run-off round the whole ring (between the track's
+//!   inner edge and the closing wall, the pits' bay left alone) that is debris goes: every vehicle
+//!   nobody is in or on, wrecked or whole, but those standing in the grid's boxes, just goes, as a
+//!   wreck the tidy rules clear goes (D-130: quietly, its pieces with it; one with a home comes
+//!   back there by its home's rule); the dead (remains, severed parts, players' bodies) fade into
+//!   the ground as D-130's do; loose things (crates, a car's shed panels, props knocked loose, what
+//!   was thrown) are taken out of the world as the eraser takes them (D-95). Never a player, a
+//!   vehicle someone is in or on, a living creature, a held thing, the lamps' posts or a barrel.
+//! - **Starting a race** (a switch on the grass beside the pole box, reached on foot, or from the
+//!   pole car's driver's seat by looking to it and E): 5 s, then the gantry's five reds light one a
+//!   second, then all go out: the go. Whoever stands on the track behind the line within
+//!   `START_ZONE` m at the go is entered, their lap begun at the go (`laps::Run::grid`: their
+//!   crossing of the line just after is their start, not a lap). One who crossed the line forward
+//!   before the go has a jump start: entered all the same, timed from the go, and shown as such on
+//!   the timing tower and the photo board.
+//! - **The finish**: `RACE_LAPS` laps. Each entrant's finish is the moment their middle crosses the
+//!   line on their last lap, to a share of a tick (where on that tick's move it crossed), so the
+//!   order and the gaps (ticks, to a tenth) are exact. As the winner crosses, where every entrant
+//!   is at that very moment is kept: the photo. The race ends when every entrant has finished or
+//!   left, or `AFTER` ticks after the winner.
+//! - **The photo finish** is drawn on the photo board's two screens from that data, never from
+//!   pixels: from above, the track across the screen's height and 0.5 m a column along it, each
+//!   car's footprint (its own length and width) in its finishing place's digit, the line a column
+//!   of bars; from the side, a row a car at the same scale; and the order with the gaps. The
+//!   server knows when and where each car crossed exactly; a picture rendered by a page would show
+//!   that page's view of a snapshot, a frame or two from the moment.
+
+use super::*;
+use city::Track;
+use laps::{label, lap_time};
+use screen::{COLS, LINES, Row, fit, ink};
+
+/// From E on the start switch to the first red (ticks: 5 s), a red to the next, how many.
+pub(crate) const WAIT: u64 = 300;
+pub(crate) const LAMP: u64 = 60;
+pub(crate) const LAMPS: u64 = 5;
+/// A race's laps.
+pub(crate) const RACE_LAPS: u32 = 3;
+/// After the winner, the race ends this long after (ticks: 60 s) for those still racing.
+const AFTER: u64 = 3600;
+/// Entered at the go: on the track this far behind the line at most (m), the grid's last box 29 m.
+const START_ZONE: f32 = 45.0;
+/// The photo's scale: metres a column, and the line's column (the race runs to the left).
+const PER_COL: f32 = 0.5;
+const LINE_COL: usize = 10;
+/// The start switch is used from the pole car's seat looking this far to its right (radians, as a
+/// door is looked at, `ignition::DOOR_FROM`).
+const POLE_REACH: f32 = 6.0;
+
+/// Where a race is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    Idle,
+    /// E on the start switch at this tick: the reds begin `WAIT` after.
+    Waiting(u64),
+    /// The first red at this tick.
+    Lights(u64),
+    /// The go at this tick.
+    Racing(u64),
+    /// Ended at this tick (its results kept for the screens).
+    Done(u64),
+}
+
+/// One in a race: who, in what, their laps done, their finish (ticks since the go, to a share of a
+/// tick), and whether they jumped the start.
+#[derive(Clone, Debug)]
+pub(crate) struct Entrant {
+    pub id: u32,
+    pub name: String,
+    pub model: &'static str,
+    pub laps: u32,
+    pub finish: Option<f64>,
+    pub jump: bool,
+}
+
+/// An entrant where they were the moment the winner's middle crossed the line: along the track
+/// past the line (m, the race's way), across it (m out from its inner edge), their length and
+/// width.
+#[derive(Clone, Debug)]
+pub(crate) struct Shot {
+    pub id: u32,
+    pub along: f32,
+    pub across: f32,
+    pub len: f32,
+    pub wide: f32,
+}
+
+/// The race and its switches.
+#[derive(Default)]
+pub(crate) struct Race {
+    pub phase: Option<Phase>,
+    pub entrants: Vec<Entrant>,
+    /// Who crossed the line forward before the go, by id.
+    pub jumps: Vec<u32>,
+    pub photo: Vec<Shot>,
+    /// How many races have been started here.
+    pub count: u32,
+    /// The clear switch, the start switch; the tick the clear switch was last used.
+    pub clear: Option<sun::Switch>,
+    pub start: Option<sun::Switch>,
+    pub cleared_at: Option<u64>,
+    /// For pictures (`PLAY_RACE_DEMO`): the tick a player was first seen, and whether it has run.
+    pub demo: (Option<u64>, bool),
+}
+
+impl Race {
+    pub(crate) fn phase(&self) -> Phase {
+        self.phase.unwrap_or(Phase::Idle)
+    }
+}
+
+/// How many reds are lit at `tick` with the first at `l0`.
+fn reds(l0: u64, tick: u64) -> u64 {
+    if tick < l0 {
+        0
+    } else {
+        ((tick - l0) / LAMP + 1).min(LAMPS)
+    }
+}
+
+impl Game {
+    /// Where the two switches stand (D-136), chosen as the game is made (their boards are in the
+    /// town the pages are sent): the clear switch on race control's east wall, facing east; the
+    /// start switch on the grass by the track's inner edge beside the pole box, facing the box.
+    pub(crate) fn place_race_switches(&mut self) {
+        let (Some(pits), Some(track)) = (self.city.pits.clone(), self.city.track.clone()) else {
+            return;
+        };
+        let h0 = self.city.half + city::HW_VERGE;
+        let control = pits.control;
+        let clear_at = Vec3::new(control[2] + 0.6, 0.0, (control[1] + control[3]) / 2.0);
+        let (pole, _) = track.grid[0];
+        let start_at = Vec3::new(pole.x, 0.0, h0 + city::TRACK_IN - 0.7);
+        let make = |at: Vec3, face: Vec3, text, sub, color| sun::Switch {
+            at,
+            face,
+            body: None,
+            lever: None,
+            obj: None,
+            on_at: None,
+            text,
+            sub,
+            color,
+        };
+        let clear = make(
+            clear_at,
+            Vec3::X,
+            "CLEAR THE TRACK",
+            "E · ALL BUT THE GRID",
+            "#ffb020",
+        );
+        let start = make(
+            start_at,
+            Vec3::Z,
+            "START A RACE",
+            "E · LIGHTS IN 5 S",
+            "#ff3a2a",
+        );
+        self.city.signs.push(clear.sign());
+        self.city.signs.push(start.sign());
+        self.race.clear = Some(clear);
+        self.race.start = Some(start);
+    }
+
+    /// The two switches' solids and levers, made at the first step after everything else.
+    pub(crate) fn make_race_switches(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        for which in [0, 1] {
+            let sw = if which == 0 {
+                self.race.clear.as_ref()
+            } else {
+                self.race.start.as_ref()
+            };
+            let Some(sw) = sw else {
+                continue;
+            };
+            let (at, pieces) = (sw.at, sw.pieces());
+            let (body, obj, lever) = self.build_switch(at, pieces)?;
+            let sw = if which == 0 {
+                self.race.clear.as_mut()
+            } else {
+                self.race.start.as_mut()
+            };
+            if let Some(sw) = sw {
+                sw.body = Some(body);
+                sw.obj = Some(obj);
+                sw.lever = Some(lever);
+            }
+        }
+        self.pose_race_levers();
+        Ok(())
+    }
+
+    /// The levers up while they are at work: the clear switch's a second after E, the start
+    /// switch's from E to the race's end.
+    fn pose_race_levers(&mut self) {
+        let clearing = self.race.cleared_at.is_some_and(|t| self.tick < t + 60);
+        let racing = matches!(
+            self.race.phase(),
+            Phase::Waiting(_) | Phase::Lights(_) | Phase::Racing(_)
+        );
+        for (sw, on) in [(&self.race.clear, clearing), (&self.race.start, racing)] {
+            if let Some(sw) = sw {
+                if let Some(l) = sw.lever {
+                    let pose = sw.lever_pose(on);
+                    self.objs[l].fixed = Some(pose);
+                }
+            }
+        }
+    }
+
+    /// Whether player `k`, driving, sits in the pole box's car looking to their right, toward the
+    /// start switch (D-136): E there starts a race.
+    pub(crate) fn pole_seat_sees_start(&self, k: usize) -> bool {
+        let (Some(sw), Some(track)) = (self.race.start.as_ref(), self.city.track.as_ref()) else {
+            return false;
+        };
+        let p = &self.players[k];
+        let at = match p.mode {
+            Mode::Drive { veh } => pose(&self.world, self.vehs[veh].built.chassis).map(|q| q.0),
+            Mode::Beam { car } => Some(self.beams[car].body.frame().0),
+            _ => None,
+        };
+        let Some(at) = at else {
+            return false;
+        };
+        let (pole, _) = track.grid[0];
+        at.with_y(0.0).distance(pole.with_y(0.0)) < 2.5
+            && at.with_y(0.0).distance(sw.at.with_y(0.0)) < POLE_REACH
+            && p.input.look[0] < -ignition::DOOR_FROM
+    }
+
+    // ------------------------------------------------------------ clearing the track
+    /// E on the clear switch by player `k` (see the module's note): the track cleared of debris but
+    /// the grid's cars. An event (`cleared`, with how many of each).
+    pub(crate) fn race_clear(&mut self, k: usize) {
+        let Some(track) = self.city.track.clone() else {
+            return;
+        };
+        let h0 = self.city.half + city::HW_VERGE;
+        let on_track = |p: Vec3| {
+            let d = city::out_of(p, h0);
+            (city::TRACK_IN - 0.5..=city::EDGE_IN).contains(&d) && !city::in_bay(p, 0.0)
+        };
+        let in_grid = |p: Vec3| {
+            track.grid.iter().any(|(m, way)| {
+                let d = (p - *m).with_y(0.0);
+                d.dot(*way).abs() < 2.6 && d.cross(*way).y.abs() < 1.8
+            })
+        };
+        // the vehicles nobody is in or on, off the grid: they go
+        let mut vehicles = 0;
+        for s in 0..self.vehs.len() {
+            let Some((at, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
+                continue;
+            };
+            if !on_track(at) || in_grid(at) || self.occupied(s) {
+                continue;
+            }
+            // (a trailer whose tractor someone drives is theirs; a tractor's trailer goes with it)
+            let hitch = self
+                .hitches
+                .iter()
+                .find(|h| h.tractor == s || h.trailer == s)
+                .map(|h| (h.tractor, h.trailer));
+            if let Some((t, r)) = hitch {
+                if self.occupied(t) || self.occupied(r) {
+                    continue;
+                }
+                self.unhitch(t);
+            }
+            println!(
+                "play: the track cleared of a {} at ({:.0}, {:.0}) (slot {s})",
+                self.vehs[s].model, at.x, at.z
+            );
+            self.despawn_vehicle(s);
+            self.vehs[s].ign = ignition::Ignition::parked();
+            self.repairing.remove(&s);
+            vehicles += 1;
+        }
+        for c in 0..self.beams.len() {
+            let b = &self.beams[c];
+            let at = b.body.frame().0;
+            let used =
+                b.driver.is_some() || self.riders.iter().any(|q| q.car == seats::Car::Beam(c));
+            if b.gone || used || !on_track(at) || in_grid(at) {
+                continue;
+            }
+            self.clear_beam(c);
+            vehicles += 1;
+        }
+        // the dead: they fade, as D-130's do
+        let mid_on = |g: &Game, parts: &[BodyId]| {
+            let pts: Vec<Vec3> = parts
+                .iter()
+                .filter_map(|&b| pose(&g.world, b).map(|q| q.0))
+                .collect();
+            !pts.is_empty() && on_track(pts.iter().sum::<Vec3>() / pts.len() as f32)
+        };
+        let mut dead = 0;
+        let held: Vec<BodyId> = self.players.iter().filter_map(|p| p.held).collect();
+        for i in (0..self.pieces.len()).rev() {
+            if mid_on(self, &self.pieces[i].parts)
+                && !self.pieces[i].parts.iter().any(|b| held.contains(b))
+            {
+                let body = self.pieces.remove(i);
+                self.fade_body(body);
+                dead += 1;
+            }
+        }
+        let watched: Vec<usize> = self
+            .players
+            .iter()
+            .filter_map(|p| match p.mode {
+                Mode::Dead { obj, .. } => Some(obj),
+                _ => None,
+            })
+            .collect();
+        for i in (0..self.corpses.len()).rev() {
+            let parts = self.corpses[i].parts.clone();
+            let seen = watched.iter().any(|&o| {
+                self.objs
+                    .get(o)
+                    .and_then(|o| o.body)
+                    .is_some_and(|b| parts.contains(&b))
+            });
+            if !seen && mid_on(self, &parts) {
+                let body = self.corpses.remove(i);
+                self.fade_body(body);
+                dead += 1;
+            }
+        }
+        // loose things: what the eraser would take, there
+        let skip: std::collections::HashSet<BodyId> = self.clear_skip().into_iter().collect();
+        let mut loose = 0;
+        for o in 0..self.objs.len() {
+            let obj = &self.objs[o];
+            let Some(b) = obj.body else {
+                continue;
+            };
+            if !obj.alive || obj.puppet.is_some() || obj.fixed.is_some() || skip.contains(&b) {
+                continue;
+            }
+            let dynamic = self
+                .world
+                .body(b)
+                .is_ok_and(|x| x.motion_type() == MotionType::Dynamic);
+            let Some((at, _)) = pose(&self.world, b) else {
+                continue;
+            };
+            if !dynamic || !on_track(at) {
+                continue;
+            }
+            self.remove_obj(o);
+            loose += 1;
+        }
+        self.race.cleared_at = Some(self.tick);
+        self.pose_race_levers();
+        let id = self.players[k].id;
+        let at = self.race.clear.as_ref().map_or(Vec3::ZERO, |s| s.pivot());
+        println!(
+            "play: player {id} cleared the race track: {vehicles} vehicles, {dead} of the dead, {loose} loose things"
+        );
+        self.event(
+            "cleared",
+            at,
+            json!({"by": id, "vehicles": vehicles, "dead": dead, "loose": loose}),
+        );
+    }
+
+    /// What clearing the track never takes though it moves: every body of a vehicle, a creature, a
+    /// player's or a held thing, the lamps' posts, the barrels, guns lying, swords, pulses and
+    /// balls in flight, what fades already, what anyone holds or has in hand.
+    fn clear_skip(&self) -> Vec<BodyId> {
+        let obj_body = |o: usize| self.objs.get(o).and_then(|o| o.body);
+        let mut v: Vec<BodyId> = Vec::new();
+        for veh in &self.vehs {
+            v.push(veh.built.chassis);
+            // (its panels on it; one it shed is loose)
+            v.extend(
+                veh.built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .map(|p| p.body),
+            );
+            if let Some(s) = &veh.seat {
+                v.push(s.body);
+            }
+        }
+        for z in &self.zombies {
+            v.extend(z.body.parts.iter().copied());
+        }
+        for b in self.pieces.iter().chain(self.corpses.iter()) {
+            v.extend(b.parts.iter().copied());
+        }
+        for h in &self.spiders {
+            let sp = &h.spider;
+            v.push(sp.torso);
+            v.push(sp.abdomen);
+            v.extend(sp.segments.iter().copied());
+        }
+        v.extend(
+            self.things
+                .iter()
+                .filter(|t| t.weld.is_some())
+                .map(|t| t.body),
+        );
+        for g in &self.gates {
+            v.extend(g.leaves.iter().map(|l| l.body));
+        }
+        v.extend(self.barrels.iter().map(|b| b.body));
+        v.extend(self.posts.iter().map(|p| p.body));
+        v.extend(self.guns.iter().filter_map(|g| obj_body(g.0)));
+        v.extend(self.thrown.iter().map(|t| t.body));
+        v.extend(self.pulses.iter().map(|p| p.body));
+        v.extend(self.balls.iter().map(|b| b.body));
+        v.extend(self.fading_parts());
+        for p in &self.players {
+            v.extend(p.held);
+            v.extend(p.selected.iter().copied());
+        }
+        v
+    }
+
+    // ------------------------------------------------------------ starting a race
+    /// E on the start switch by player `k`: a race begins its count (5 s, then the reds); E again
+    /// before the go calls it off; while one is on, nothing.
+    pub(crate) fn race_start(&mut self, k: usize) {
+        let id = self.players[k].id;
+        let at = self.race.start.as_ref().map_or(Vec3::ZERO, |s| s.pivot());
+        match self.race.phase() {
+            Phase::Racing(_) => return,
+            Phase::Waiting(_) | Phase::Lights(_) => {
+                self.race.phase = Some(Phase::Idle);
+                self.race.jumps.clear();
+                println!("play: player {id} called the race's start off");
+                self.event("race", at, json!({"by": id, "phase": "off"}));
+            }
+            Phase::Idle | Phase::Done(_) => {
+                self.race.phase = Some(Phase::Waiting(self.tick));
+                self.race.jumps.clear();
+                println!("play: player {id} started a race's count");
+                self.event("race", at, json!({"by": id, "phase": "count"}));
+            }
+        }
+        self.pose_race_levers();
+    }
+
+    /// Each tick after the laps (`done`: the laps finished this tick, by id): the count, the reds,
+    /// the go and its entrants, laps counted, finishes kept, the photo taken, the race ended.
+    pub(crate) fn race_tick(&mut self, done: &[(u32, &'static str, u64)]) {
+        let Some(track) = self.city.track.clone() else {
+            return;
+        };
+        let tick = self.tick;
+        let phase = self.race.phase();
+        // a crossing forward before the go is a jump start
+        if matches!(phase, Phase::Waiting(_) | Phase::Lights(_)) {
+            for (id, r) in &self.lap_runs {
+                if matches!(r.crossed, Some((true, _))) && !self.race.jumps.contains(id) {
+                    self.race.jumps.push(*id);
+                    println!("play: player {id} jumped the start");
+                }
+            }
+        }
+        match phase {
+            Phase::Waiting(t0) if tick >= t0 + WAIT => {
+                self.race.phase = Some(Phase::Lights(tick));
+            }
+            Phase::Lights(l0) if tick >= l0 + LAMPS * LAMP => self.go(&track),
+            Phase::Racing(go) => self.racing(go, done, &track),
+            _ => {}
+        }
+        if self.tick % 30 == 0 {
+            self.pose_race_levers();
+        }
+    }
+
+    /// The go: who stands on the track behind the line within `START_ZONE`, and who jumped, are
+    /// entered, their laps begun now.
+    fn go(&mut self, track: &Track) {
+        let tick = self.tick;
+        let h0 = self.city.half + city::HW_VERGE;
+        let mut entrants = Vec::new();
+        let ids: Vec<u32> = self.lap_runs.keys().copied().collect();
+        for id in ids {
+            let r = &self.lap_runs[&id];
+            let behind = -(r.at - track.line[0]).dot(track.forward);
+            let d = city::out_of(r.at, h0);
+            let on = (city::TRACK_IN - 0.5..=city::TRACK_OUT + 0.5).contains(&d);
+            let jumped = self.race.jumps.contains(&id);
+            if !(jumped || (on && (0.0..START_ZONE).contains(&behind))) {
+                continue;
+            }
+            let model = r.model;
+            if let Some(r) = self.lap_runs.get_mut(&id) {
+                r.start = Some(tick);
+                r.next = 0;
+                r.grid = !jumped;
+            }
+            let name = self
+                .players
+                .iter()
+                .find(|p| p.id == id)
+                .map_or(String::new(), |p| p.name.clone());
+            entrants.push(Entrant {
+                id,
+                name,
+                model,
+                laps: 0,
+                finish: None,
+                jump: jumped,
+            });
+        }
+        let at = track.line[0];
+        if entrants.is_empty() {
+            self.race.phase = Some(Phase::Idle);
+            println!("play: the lights went out on nobody: no race");
+            self.event("race", at, json!({"phase": "nobody"}));
+            return;
+        }
+        self.race.count += 1;
+        println!(
+            "play: race {} goes, {} entered: {}",
+            self.race.count,
+            entrants.len(),
+            entrants
+                .iter()
+                .map(|e| format!(
+                    "{} ({}{})",
+                    e.name,
+                    label(e.model),
+                    if e.jump { ", jumped" } else { "" }
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        self.race.entrants = entrants;
+        self.race.photo.clear();
+        self.race.phase = Some(Phase::Racing(tick));
+        self.event(
+            "race",
+            at,
+            json!({"phase": "go", "n": self.race.entrants.len()}),
+        );
+    }
+
+    /// A tick of a race under way: laps counted, finishes kept to a share of a tick, the photo as
+    /// the winner crosses, the end.
+    fn racing(&mut self, go: u64, done: &[(u32, &'static str, u64)], track: &Track) {
+        let tick = self.tick;
+        for &(id, model, _) in done {
+            let Some(i) = self
+                .race
+                .entrants
+                .iter()
+                .position(|e| e.id == id && e.model == model)
+            else {
+                continue;
+            };
+            if self.race.entrants[i].finish.is_some() {
+                continue;
+            }
+            self.race.entrants[i].laps += 1;
+            if self.race.entrants[i].laps < RACE_LAPS {
+                continue;
+            }
+            let share = self
+                .lap_runs
+                .get(&id)
+                .and_then(|r| r.crossed)
+                .map_or(1.0, |c| c.1 as f64);
+            let at = (tick - 1) as f64 + share - go as f64;
+            let first = self.race.entrants.iter().all(|e| e.finish.is_none());
+            self.race.entrants[i].finish = Some(at);
+            println!(
+                "play: race {}: {} finished in {} ({at:.1} ticks){}",
+                self.race.count,
+                self.race.entrants[i].name,
+                lap_time(at.round() as u64),
+                if first { ", the winner" } else { "" }
+            );
+            if first {
+                self.photo(share as f32, track);
+            }
+        }
+        // (an entrant no longer on a lap of theirs, gone or out of what they started in, is out)
+        let ended = {
+            let first = self
+                .race
+                .entrants
+                .iter()
+                .filter_map(|e| e.finish)
+                .fold(f64::MAX, f64::min);
+            let still = self.race.entrants.iter().any(|e| {
+                e.finish.is_none()
+                    && self
+                        .lap_runs
+                        .get(&e.id)
+                        .is_some_and(|r| r.model == e.model && r.start.is_some())
+            });
+            !still || (first < f64::MAX && tick as f64 >= go as f64 + first + AFTER as f64)
+        };
+        if ended {
+            self.race.phase = Some(Phase::Done(tick));
+            self.event("race", track.line[0], json!({"phase": "done"}));
+            println!("play: race {} over", self.race.count);
+        }
+    }
+
+    /// The photo: every entrant where they were at `share` of this tick's move (the winner's
+    /// middle on the line), along the track past the line and across it, with their size.
+    fn photo(&mut self, share: f32, track: &Track) {
+        let h0 = self.city.half + city::HW_VERGE;
+        let mut shots = Vec::new();
+        for e in &self.race.entrants {
+            let Some(r) = self.lap_runs.get(&e.id) else {
+                continue;
+            };
+            let p = r.prev.lerp(r.at, share);
+            let (len, wide) = self.size_of(e.id);
+            shots.push(Shot {
+                id: e.id,
+                along: (p - track.line[0]).dot(track.forward),
+                across: city::out_of(p, h0) - city::TRACK_IN,
+                len,
+                wide,
+            });
+        }
+        self.race.photo = shots;
+    }
+
+    /// The length and width of what player `id` is in (on foot, a body's).
+    fn size_of(&self, id: u32) -> (f32, f32) {
+        let Some(p) = self.players.iter().find(|p| p.id == id) else {
+            return (0.5, 0.5);
+        };
+        match p.mode {
+            Mode::Drive { veh } => {
+                let (lo, hi) = self.vehs[veh].bounds;
+                ((hi.z - lo.z).abs(), (hi.x - lo.x).abs())
+            }
+            Mode::Beam { .. } => (4.0, 1.9),
+            _ => (0.5, 0.5),
+        }
+    }
+
+    /// The finishers in order, then those who did not finish: each entrant's index.
+    fn race_order(&self) -> Vec<usize> {
+        let mut o: Vec<usize> = (0..self.race.entrants.len()).collect();
+        o.sort_by(|&a, &b| {
+            let (x, y) = (&self.race.entrants[a], &self.race.entrants[b]);
+            match (x.finish, y.finish) {
+                (Some(p), Some(q)) => p.total_cmp(&q),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => y.laps.cmp(&x.laps),
+            }
+        });
+        o
+    }
+
+    /// The race as one line for the timing tower (D-136).
+    pub(crate) fn race_line(&self) -> Option<Row> {
+        let r = &self.race;
+        let jump = || {
+            let names: Vec<&str> = r
+                .entrants
+                .iter()
+                .filter(|e| e.jump)
+                .map(|e| e.name.as_str())
+                .collect();
+            (!names.is_empty()).then(|| format!(" JUMP START {}", names.join(", ")))
+        };
+        Some(match r.phase() {
+            Phase::Idle => return None,
+            Phase::Waiting(t0) => (
+                ink::YELLOW,
+                format!(
+                    " RACE: LIGHTS IN {} S",
+                    (t0 + WAIT).saturating_sub(self.tick).div_ceil(60)
+                ),
+            ),
+            Phase::Lights(l0) => (
+                ink::BRIGHT_RED,
+                format!(" RACE: {} REDS", reds(l0, self.tick)),
+            ),
+            Phase::Racing(_) => {
+                if let Some(j) = jump() {
+                    (ink::BRIGHT_RED, j)
+                } else {
+                    let lead = r.entrants.iter().map(|e| e.laps).max().unwrap_or(0);
+                    (
+                        ink::BRIGHT_GREEN,
+                        format!(
+                            " RACE {}: LAP {} OF {RACE_LAPS}",
+                            r.count,
+                            (lead + 1).min(RACE_LAPS)
+                        ),
+                    )
+                }
+            }
+            Phase::Done(_) => {
+                let o = self.race_order();
+                let w = o.first().map(|&i| &r.entrants[i]);
+                match w.filter(|e| e.finish.is_some()) {
+                    Some(e) => (ink::YELLOW, format!(" RACE {} WON BY {}", r.count, e.name)),
+                    None => (ink::DARK, format!(" RACE {}: NOBODY FINISHED", r.count)),
+                }
+            }
+        })
+    }
+
+    /// The gantry's board (D-136): five lamps, lit as the race's count has them.
+    pub(crate) fn lights_pages(&self) -> Vec<Vec<Row>> {
+        use ink::*;
+        let phase = self.race.phase();
+        let lit = match phase {
+            Phase::Lights(l0) => reds(l0, self.tick),
+            _ => 0,
+        };
+        let mut rows: Vec<Row> =
+            vec![(PINK, format!(" GORY MATTER{:>w$}", "START", w = COLS - 12))];
+        while rows.len() < 4 {
+            rows.push((BLACK, String::new()));
+        }
+        // the lamps: a block of six columns by eight lines each, lit full or dim (one colour a row)
+        let lamp_row: String = (0..LAMPS)
+            .map(|k| {
+                let c = if k < lit { '█' } else { '░' };
+                std::iter::repeat_n(c, 6).collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("  ");
+        let colour = if lit > 0 { BRIGHT_RED } else { DARK };
+        for _ in 0..8 {
+            rows.push((colour, format!(" {lamp_row}")));
+        }
+        rows.push((BLACK, String::new()));
+        let (c, say) = match phase {
+            Phase::Idle | Phase::Done(_) => (DARK, "  E AT THE SWITCH BY THE POLE BOX".to_string()),
+            Phase::Waiting(t0) => (
+                YELLOW,
+                format!(
+                    "  LIGHTS IN {}",
+                    (t0 + WAIT).saturating_sub(self.tick).div_ceil(60)
+                ),
+            ),
+            Phase::Lights(_) => (BRIGHT_RED, String::new()),
+            Phase::Racing(go) if self.tick < go + 180 => (BRIGHT_GREEN, "              GO".into()),
+            Phase::Racing(_) => (
+                BRIGHT_GREEN,
+                self.race_line().map_or(String::new(), |r| r.1),
+            ),
+        };
+        rows.push((c, say));
+        while rows.len() < LINES - 1 {
+            rows.push((BLACK, String::new()));
+        }
+        rows.push((
+            DARK,
+            format!(" {RACE_LAPS} LAPS · REDS ONE A SECOND, OUT: GO"),
+        ));
+        vec![rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect()]
+    }
+
+    /// The photo board's screens (D-136): the finish from above, or from the side with the order
+    /// and the gaps.
+    pub(crate) fn photo_pages(&self, side: bool) -> Vec<Vec<Row>> {
+        use ink::*;
+        let r = &self.race;
+        let title = if side { "FROM THE SIDE" } else { "FROM ABOVE" };
+        let mut rows: Vec<Row> = vec![(PINK, format!(" PHOTO FINISH{:>w$}", title, w = COLS - 13))];
+        let order = self.race_order();
+        let place = |id: u32| order.iter().position(|&i| r.entrants[i].id == id);
+        let digit = |id: u32| {
+            place(id).map_or('?', |p| {
+                char::from_digit(((p + 1) % 10) as u32, 10).unwrap_or('?')
+            })
+        };
+        let col_of = |along: f32| LINE_COL as f32 - along / PER_COL;
+        if r.photo.is_empty() {
+            rows.push((DARK, String::new()));
+            rows.push((
+                DARK,
+                match r.phase() {
+                    Phase::Racing(_) => "  the race is on: no finish yet".into(),
+                    _ => "  no race finished yet".into(),
+                },
+            ));
+        } else if !side {
+            // from above: the outer edge at the top, 1 m a line across; 0.5 m a column along
+            rows.push((
+                DARK,
+                format!(" {:<w$}|{:>8}", "<- RACE", "0.5 M", w = LINE_COL - 1),
+            ));
+            let n = 16;
+            for row in 0..n {
+                let across = city::TRACK_WIDTH * (1.0 - (row as f32 + 0.5) / n as f32);
+                let mut line = String::new();
+                let mut winner = false;
+                for c in 0..COLS {
+                    let cell = r.photo.iter().find(|s| {
+                        let a = col_of(s.along);
+                        (c as f32 + 0.5 - a).abs() * PER_COL <= s.len / 2.0
+                            && (across - s.across).abs() <= s.wide / 2.0 + 0.5
+                    });
+                    line.push(match cell {
+                        Some(s) => {
+                            winner |= place(s.id) == Some(0);
+                            digit(s.id)
+                        }
+                        None if c == LINE_COL => '|',
+                        None => ' ',
+                    });
+                }
+                rows.push((if winner { YELLOW } else { WHITE }, line));
+            }
+        } else {
+            // from the side: a row a car, at the same scale, its place and gap at the right
+            rows.push((DARK, format!(" {:<w$}|", "<- RACE", w = LINE_COL - 1)));
+            let winner = order.first().and_then(|&i| r.entrants[i].finish);
+            for &i in order.iter().take(8) {
+                let e = &r.entrants[i];
+                let Some(s) = r.photo.iter().find(|s| s.id == e.id) else {
+                    continue;
+                };
+                let strip = 26;
+                let a = col_of(s.along);
+                let line: String = (0..strip)
+                    .map(|c| {
+                        let d = (c as f32 + 0.5 - a).abs() * PER_COL;
+                        if d <= s.len / 2.0 {
+                            if d <= s.len / 4.0 { '█' } else { '▄' }
+                        } else if c == LINE_COL {
+                            '|'
+                        } else {
+                            ' '
+                        }
+                    })
+                    .collect();
+                let gap = match (e.finish, winner) {
+                    (Some(f), Some(w)) if f > w => format!("+{:.1} T", f - w),
+                    (Some(_), _) => "WIN".into(),
+                    _ => "DNF".into(),
+                };
+                let c = if place(e.id) == Some(0) {
+                    YELLOW
+                } else {
+                    WHITE
+                };
+                rows.push((c, format!("{line} {} {:>10}", digit(e.id), gap)));
+            }
+            rows.push((BLACK, String::new()));
+            for &i in order.iter().take(LINES - 3 - rows.len()) {
+                let e = &r.entrants[i];
+                let time = match (e.finish, winner) {
+                    (Some(f), Some(w)) if f > w => format!("+{:.1} T", f - w),
+                    (Some(f), _) => lap_time(f.round() as u64),
+                    _ => format!("{} LAPS", e.laps),
+                };
+                let name: String = e.name.chars().take(10).collect();
+                rows.push((
+                    if e.jump { BRIGHT_RED } else { CYAN },
+                    format!(
+                        " {} {:<10} {:<10}{:>10}{}",
+                        digit(e.id),
+                        name,
+                        label(e.model),
+                        time,
+                        if e.jump { " J" } else { "" }
+                    ),
+                ));
+            }
+        }
+        while rows.len() < LINES - 1 {
+            rows.push((BLACK, String::new()));
+        }
+        let foot = if r.count > 0 {
+            format!(
+                " RACE {} · {RACE_LAPS} LAPS · BY EACH ONE'S MIDDLE",
+                r.count
+            )
+        } else {
+            format!(" {RACE_LAPS} LAPS · BY EACH ONE'S MIDDLE")
+        };
+        rows.push((DARK, foot));
+        vec![rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect()]
+    }
+}
+
+impl Game {
+    /// For pictures (`PLAY_RACE_DEMO=what@secs`, `secs` after a player is first in the world):
+    /// `lights`, the first player starts a race's count, as E on the start switch does; `finish`, a
+    /// finish is staged on the photo board (three named entrants, their places, gaps and where each
+    /// stood at the winner's crossing set here, not raced), for a picture of the board.
+    pub(crate) fn race_demo(&mut self) {
+        let Ok(v) = std::env::var("PLAY_RACE_DEMO") else {
+            return;
+        };
+        let (what, secs) = v.split_once('@').unwrap_or((v.as_str(), "15"));
+        let secs: u64 = secs.parse().unwrap_or(15);
+        if self.players.is_empty() || self.race.demo.1 {
+            return;
+        }
+        let from = *self.race.demo.0.get_or_insert(self.tick);
+        if self.tick < from + secs * 60 {
+            return;
+        }
+        self.race.demo.1 = true;
+        match what {
+            "lights" => self.race_start(0),
+            "finish" => {
+                let staged = [
+                    ("Alpha", "muscle", 11_520.25, 0.0, 4.0),
+                    ("Bravo", "sedan", 11_532.5, -1.6, 9.0),
+                    ("Charlie", "rally", 11_561.0, -4.4, 12.5),
+                ];
+                self.race.count += 1;
+                self.race.entrants = staged
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (name, model, at, _, _))| Entrant {
+                        id: 1000 + i as u32,
+                        name: name.to_string(),
+                        model,
+                        laps: RACE_LAPS,
+                        finish: Some(*at),
+                        jump: i == 2,
+                    })
+                    .collect();
+                self.race.photo = staged
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, _, _, along, across))| Shot {
+                        id: 1000 + i as u32,
+                        along: *along,
+                        across: *across,
+                        len: 4.6,
+                        wide: 1.9,
+                    })
+                    .collect();
+                self.race.phase = Some(Phase::Done(self.tick));
+                println!("play: a finish staged on the photo board, for pictures (PLAY_RACE_DEMO)");
+            }
+            _ => {}
+        }
+    }
+}

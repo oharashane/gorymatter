@@ -1,0 +1,37 @@
+title: Records
+nav: Records
+order: 83
+summary: Lap times on the race track: what counts as a lap, how it is timed, the classes, the records kept across restarts, and the boards by the start line.
+
+Asked what the sandbox should reward, the owner answered "records, leader board" [D-124]. The plan he approved put them in the world, not on the screen: "No HUD... Records: best times, deliveries and lives saved, with names, on boards in the world" [D-135]. The first records are lap times on the race track ([[world]]). The current ones are listed on [[stats]], live from the server.
+
+## A lap
+
+A lap "starts and ends when a player crosses the start line in the race's direction (west over it on the north straight)" [D-135], which is at the north gate now: "The start line is where the north gate's road meets the track" [D-136], driving or on foot, "and counts only if they passed the checkpoint at the middle of every corner on the way, in the race's order: north-west, south-west, south-east, north-east" [D-135]. A checkpoint reaches "from the sound wall's outer face to the closing wall's inner face" [D-135], so "going in at a gate, across the highway or the town and out at another misses the corners between, and the lap does not count" [D-135]. "Crossing a checkpoint back un-passes it; crossing the line back calls the lap off" [D-135].
+
+- **Timed in ticks.** A lap is "Timed in the game's ticks" [D-135]: "exact, and the same whatever the frame rate or the server's load" [D-135].
+- **Classes.** "A record is per vehicle model, and on foot is a class of its own" [D-135]. A lap is the driver's, "in what they drove the whole way" [D-135]. "Riders do not lap." [D-135]
+- **No helicopters.** The owner: "no racing helicopters" [D-136]. So "Flying the helicopter is no lap" [D-136].
+
+## What is kept
+
+"The file keeps the best lap of each name in each model, and the last lap set." [D-135] "Unlike the wrecks (D-130), they outlast a restart and a deploy." [D-135] A lap keeps "the name the player goes by, as the deaths board names them" [D-135], the vehicle, the time and the date. "The overall list is the fastest of those bests, one row a name and model, so one driver in one car cannot fill the board." [D-135] A player who never named themselves is kept on that server's boards only, as their deaths are ([[stats]]). The file is written whole, so "a crash never leaves it torn" [D-135].
+
+## The boards
+
+- **The leaderboard** stands "on the grass inside the north straight 12 m past the line, its face to the east: to the cars coming down the straight to the line and to the grid" [D-135]. "Its first page is the fastest laps, ten rows (rank, name, vehicle, time; the first in yellow), its second each vehicle's record (vehicle, name, time)" [D-135].
+- **The timing tower** stands in the pits now, "beside race control, its screen turned to the track" [D-136], and shows "the laps under way (name, vehicle, the corners passed, the time so far in whole seconds; up to eight, the furthest round first), the last lap set with its driver's best in that vehicle, and the lap record" [D-135].
+- "Both are things that move and break" [D-135] ([[things]]): knocked down, a screen goes dark, and a round shoots its glass out, as the billboard's.
+- **The billboard downtown** "shows the lap record (its time, its driver and the vehicle) in the row over its standing numbers" [D-135].
+
+The game has no message line, so "a lap set is said on the timing tower, not over the screen" [D-135].
+
+## Races
+
+The owner asked for a race start and a photo finish: "another switch, reachable from beside the car in the first starting position, to start a countdown of lights to start a race, after a 5 second delay" [D-136]. "E waits 5 s; then the gantry's five reds light one a second, and all going out is the go." [D-136] Whoever is on the grid then is entered, "their lap begun at the go" [D-136]; "One who crossed the line forward before the go is entered with a jump start, shown on the timing tower and the photo board." [D-136] The photo finish is "drawn from the server's own data" [D-136]: "where every entrant was at the moment the winner's middle crossed" [D-136], from above and from the side. A switch on race control clears the track: "every vehicle nobody is in or on goes, wrecked or whole, but those standing in the grid's boxes" [D-136].
+
+## Where to see them
+
+The current laps are on [[stats]], which asks the server. "The wiki's builder does not read the state file" [D-135], so this page has no table of them.
+
+{{decisions D-124 D-129 D-135}}

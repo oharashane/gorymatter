@@ -62,6 +62,11 @@ pub(crate) struct Switch {
     pub obj: Option<usize>,
     /// The tick it was turned on; none, off.
     pub on_at: Option<u64>,
+    /// Its board's words, their second line and colour (the race track's switches share the
+    /// switch, D-136).
+    pub text: &'static str,
+    pub sub: &'static str,
+    pub color: &'static str,
 }
 
 impl Switch {
@@ -76,7 +81,7 @@ impl Switch {
     }
 
     /// The lever's pose, up (on) or down (off): where it pivots, and its length's turn from Y.
-    fn lever_pose(&self, on: bool) -> (Vec3, Quat) {
+    pub(crate) fn lever_pose(&self, on: bool) -> (Vec3, Quat) {
         let tilt = if on { LEVER_TILT } else { -LEVER_TILT };
         let dir = (self.face * tilt.cos() + Vec3::Y * tilt.sin()).normalize();
         (self.pivot(), Quat::from_rotation_arc(Vec3::Y, dir))
@@ -88,7 +93,7 @@ impl Switch {
     }
 
     /// The board's sign, a centimetre off its face (D-94).
-    fn sign(&self) -> city::Sign {
+    pub(crate) fn sign(&self) -> city::Sign {
         let p = self.at + self.face * (BOARD_HALF[0] + 0.01) + Vec3::Y * BOARD_UP;
         city::Sign {
             x: p.x,
@@ -98,17 +103,17 @@ impl Switch {
             nz: self.face.z,
             w: SIGN[0],
             h: SIGN[1],
-            text: "SUN SWITCH".into(),
-            color: "#ffb020".into(),
+            text: self.text.into(),
+            color: self.color.into(),
             state: "board".into(),
             ch: city::STEADY,
-            sub: "E · ON / OFF".into(),
+            sub: self.sub.into(),
             screen: None,
         }
     }
 
     /// Its boxes, from its foot: middle, half sizes, colour slot.
-    fn pieces(&self) -> Vec<(Vec3, Vec3, &'static str)> {
+    pub(crate) fn pieces(&self) -> Vec<(Vec3, Vec3, &'static str)> {
         // (its face along x or z: the box's and the board's half sizes turned to suit)
         let along = |out: f32, up: f32, across: f32| {
             if self.face.x != 0.0 {
@@ -165,6 +170,9 @@ impl Game {
                 lever: None,
                 obj: None,
                 on_at: None,
+                text: "SUN SWITCH",
+                sub: "E · ON / OFF",
+                color: "#ffb020",
             };
             self.city.signs.push(sw.sign());
             println!(
@@ -238,7 +246,23 @@ impl Game {
         if sw.body.is_some() {
             return Ok(());
         }
-        let (at, pieces) = (sw.at, sw.pieces());
+        let (body, obj, lever) = self.build_switch(sw.at, sw.pieces())?;
+        if let Some(sw) = self.sun.as_mut() {
+            sw.body = Some(body);
+            sw.obj = Some(obj);
+            sw.lever = Some(lever);
+        }
+        self.pose_lever();
+        Ok(())
+    }
+
+    /// A switch's solid at `at` from its `pieces`, drawn, and its lever (an object posed by hand):
+    /// its body, its object and its lever's (the sun switch's, D-125; the race track's, D-136).
+    pub(crate) fn build_switch(
+        &mut self,
+        at: Vec3,
+        pieces: Vec<(Vec3, Vec3, &'static str)>,
+    ) -> Result<(BodyId, usize, usize), Box<dyn std::error::Error>> {
         let shapes: Vec<Shape> = pieces
             .iter()
             .map(|(_, half, _)| Shape::new_box((*half).into()))
@@ -289,13 +313,7 @@ impl Game {
                 },
             ],
         );
-        if let Some(sw) = self.sun.as_mut() {
-            sw.body = Some(body);
-            sw.obj = Some(obj);
-            sw.lever = Some(lever);
-        }
-        self.pose_lever();
-        Ok(())
+        Ok((body, obj, lever))
     }
 
     /// The lever posed as the switch is set.

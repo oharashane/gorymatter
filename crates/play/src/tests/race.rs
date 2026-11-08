@@ -1,0 +1,287 @@
+//! Races on the race track (D-136): the clear switch, the start's count and its lights, the go and
+//! its entrants, a jump start, the finish to a share of a tick and the photo finish's screens.
+//!
+//!     cargo test -p play --release race:: -- --test-threads=3
+
+use super::*;
+use crate::laps::{FOOT, Ride, Run};
+use crate::race::{LAMP, LAMPS, Phase, RACE_LAPS, WAIT};
+use crate::screen::{COLS, LINES, ink};
+
+/// A game stepped once (the track made), with named players.
+fn game(names: &[&str]) -> (Game, Vec<u32>) {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let ids = names
+        .iter()
+        .map(|n| crate::laps::tests::joined(&mut g, n))
+        .collect();
+    g.step();
+    (g, ids)
+}
+
+/// A sedan as the game tunes it set down at `at` facing west (the race's way): its slot.
+fn sedan(g: &mut Game, at: Vec3, slot: usize) -> usize {
+    let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    tune(&mut file);
+    g.despawn_vehicle(slot);
+    let y = g.floor_at(at.x, at.z, 3.0);
+    g.spawn_vehicle(
+        model,
+        file,
+        group,
+        Vec3::new(at.x, y, at.z),
+        -90.0,
+        false,
+        None,
+    )
+    .unwrap()
+}
+
+/// Player `k` on foot at (x, z).
+fn put(g: &mut Game, k: usize, x: f32, z: f32) {
+    let y = g.floor_at(x, z, 4.0) + 0.05;
+    let cid = g.players[k].character.unwrap();
+    g.world
+        .character_mut(cid)
+        .unwrap()
+        .set_position(v3(Vec3::new(x, y, z)))
+        .unwrap();
+    g.players[k].vel = Vec3::ZERO;
+}
+
+/// The clear switch: a car in the pole box stays, one off the grid goes, one with someone in it
+/// stays; a dead zombie on the track fades; a crate thrown onto it goes; the switch's lever up.
+#[test]
+fn the_clear_switch_clears_the_track_but_the_grid() {
+    let (mut g, ids) = game(&["Ann", "Bo"]);
+    let track = g.city.track.clone().unwrap();
+    let sedans: Vec<usize> = (0..g.vehs.len())
+        .filter(|&s| g.vehs[s].model == "sedan")
+        .take(3)
+        .collect();
+    let (pole, _) = track.grid[0];
+    let mid = |x: f32| Vec3::new(x, 0.0, track.line[0].z + city::TRACK_WIDTH / 2.0);
+    let kept = sedan(&mut g, pole, sedans[0]);
+    let off = sedan(&mut g, mid(-120.0), sedans[1]);
+    let driven = sedan(&mut g, mid(-160.0), sedans[2]);
+    let kb = g.players.iter().position(|p| p.id == ids[1]).unwrap();
+    g.enter_running(kb, driven).expect("Bo in it");
+    // a crate onto the track, a dead zombie on it
+    let crate_obj = (0..g.objs.len())
+        .find(|&i| g.objs[i].alive && g.objs[i].mat == "wood" && g.objs[i].body.is_some())
+        .expect("a crate");
+    let cb = g.objs[crate_obj].body.unwrap();
+    let _ = g.world.body_mut(cb).unwrap().set_position(
+        v3(mid(-200.0) + Vec3::Y * 0.6),
+        oxijolt::Activation::Activate,
+    );
+    g.spawn_zombie(mid(-240.0), 0.0).expect("a zombie");
+    let z = g.zombies.len() - 1;
+    if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+        r.stop_motors();
+    }
+    g.zombies[z].brain = None;
+    g.zombies[z].settle = 0;
+    for _ in 0..((12.0 / DT) as u64) {
+        g.step();
+    }
+    let dead_before = g.pieces.len();
+    assert!(dead_before > 0, "the zombie's remains");
+    // E on the switch
+    let ka = g.players.iter().position(|p| p.id == ids[0]).unwrap();
+    let n = g.events.len();
+    g.race_clear(ka);
+    let ev = g.events[n..]
+        .iter()
+        .find(|e| e["k"] == "cleared")
+        .cloned()
+        .expect("a cleared event");
+    let standing = |g: &Game, s: usize| pose(&g.world, g.vehs[s].built.chassis).is_some();
+    println!(
+        "CLEAR: {ev}; the pole car standing {}, the one off the grid {}, Bo's {}; remains {} to {}",
+        standing(&g, kept),
+        standing(&g, off),
+        standing(&g, driven),
+        dead_before,
+        g.pieces.len()
+    );
+    assert!(standing(&g, kept), "the pole car went");
+    assert!(!standing(&g, off), "the car off the grid stayed");
+    assert!(standing(&g, driven), "Bo's car went");
+    assert!(!g.objs[crate_obj].alive, "the crate stayed");
+    assert!(g.pieces.len() < dead_before, "the remains stayed");
+    assert!(ev["vehicles"].as_u64() >= Some(1) && ev["loose"].as_u64() >= Some(1));
+    let lever = g.race.clear.as_ref().and_then(|s| s.lever).unwrap();
+    assert!(g.objs[lever].fixed.is_some());
+}
+
+/// The start switch from the pole car's seat looking right, and on foot by it; its count: the
+/// first red 5 s after E, a red a second, out (the go) a second after the fifth; whoever stands on
+/// the grid entered with their lap begun at the go, one who crossed the line before it a jump
+/// start; their finishes after three laps to a share of a tick, the photo board's screens.
+#[test]
+fn a_race_starts_on_the_lights_and_finishes_in_a_photo() {
+    let (mut g, ids) = game(&["Ann", "Bo", "Cy"]);
+    let track = g.city.track.clone().unwrap();
+    let (pole, _) = track.grid[0];
+    let (second, _) = track.grid[1];
+    let k: Vec<usize> = ids
+        .iter()
+        .map(|id| g.players.iter().position(|p| p.id == *id).unwrap())
+        .collect();
+    // the pole car's driver looking right sees the switch
+    let slot = (0..g.vehs.len())
+        .find(|&s| g.vehs[s].model == "sedan")
+        .unwrap();
+    let car = sedan(&mut g, pole, slot);
+    g.enter_running(k[2], car).expect("Cy in pole");
+    for _ in 0..20 {
+        g.step();
+    }
+    g.players[k[2]].input.look = [-1.0, 0.0];
+    assert_eq!(g.usable(k[2]), Some(usable::Use::RaceStart));
+    g.players[k[2]].input.look = [0.0, 0.0];
+    assert_ne!(g.usable(k[2]), Some(usable::Use::RaceStart));
+    // Ann and Bo on foot on the grid; Ann presses
+    put(&mut g, k[0], second.x, second.z);
+    put(&mut g, k[1], second.x + 8.0, second.z);
+    for _ in 0..30 {
+        g.step();
+    }
+    let t0 = g.tick + 1;
+    g.race_start(k[0]);
+    assert_eq!(g.race.phase(), Phase::Waiting(g.tick));
+    let lamps = |g: &Game| -> usize {
+        let rows = g.lights_pages();
+        rows[0][4].1.matches('█').count() / 6
+    };
+    let mut seen = Vec::new();
+    while !matches!(g.race.phase(), Phase::Racing(_)) {
+        g.step();
+        let n = lamps(&g);
+        if seen.last().map(|l: &(usize, u64)| l.0) != Some(n) {
+            seen.push((n, g.tick - t0));
+        }
+        // (Bo walks over the line in the reds: a jump start)
+        if matches!(g.race.phase(), Phase::Lights(_)) && g.race.jumps.is_empty() {
+            if let Some(r) = g.lap_runs.get_mut(&ids[1]) {
+                r.crossed = Some((true, 0.5));
+            }
+            g.race_tick(&[]);
+        }
+        assert!(g.tick - t0 < 1000, "no go");
+    }
+    let Phase::Racing(go) = g.race.phase() else {
+        unreachable!()
+    };
+    println!(
+        "RACE: lamps lit (count, ticks after E) {seen:?}; the go {} ticks after E; entrants {:?}",
+        go - t0 + 1,
+        g.race
+            .entrants
+            .iter()
+            .map(|e| (e.name.clone(), e.model, e.jump))
+            .collect::<Vec<_>>()
+    );
+    let want: Vec<u64> = (1..=LAMPS).map(|n| WAIT + (n - 1) * LAMP).collect();
+    let lit: Vec<u64> = seen.iter().filter(|s| s.0 > 0).map(|s| s.1 + 1).collect();
+    assert_eq!(lit, want, "a red a second from 5 s");
+    assert_eq!(
+        go - t0 + 1,
+        WAIT + LAMPS * LAMP,
+        "out a second after the fifth"
+    );
+    assert_eq!(lamps(&g), 0, "all out at the go");
+    assert_eq!(g.race.entrants.len(), 3);
+    for e in &g.race.entrants {
+        assert_eq!(g.lap_runs[&e.id].start, Some(go));
+        assert_eq!(e.jump, e.id == ids[1], "{}", e.name);
+    }
+    assert!(
+        g.timing_pages()[0][11].1.contains("JUMP START Bo"),
+        "{:?}",
+        g.timing_pages()[0][11]
+    );
+    // three laps each, fed to the race as the laps would: Ann first, Cy 12.25 ticks after,
+    // Bo after that; at Ann's last crossing Cy 1.5 m and Bo 6 m short of the line
+    let line = track.line[0];
+    let fwd = track.forward;
+    for lap in 1..=RACE_LAPS {
+        let finish = go + 3000 * lap as u64;
+        for (who, extra, share) in [(0usize, 0u64, 0.25f32), (2, 12, 0.5), (1, 40, 0.0)] {
+            g.tick = finish + extra;
+            let id = ids[who];
+            if let Some(r) = g.lap_runs.get_mut(&id) {
+                r.crossed = Some((true, share));
+            }
+            if lap == RACE_LAPS && who == 0 {
+                // where each was over the winner's last tick
+                for (w, short, d) in [(0usize, 0.0f32, 4.0f32), (2, 1.5, 8.0), (1, 6.0, 12.0)] {
+                    let r = g.lap_runs.get_mut(&ids[w]).unwrap();
+                    let at = Vec3::new(line.x, 0.0, line.z + d) - fwd * short;
+                    r.prev = at - fwd * 0.7 * 0.25;
+                    r.at = at + fwd * 0.7 * 0.75;
+                }
+            }
+            let model = g.lap_runs[&id].model;
+            g.race_tick(&[(id, model, 3000)]);
+        }
+    }
+    assert!(
+        matches!(g.race.phase(), Phase::Done(_)),
+        "{:?}",
+        g.race.phase()
+    );
+    let fin = |name: &str| {
+        g.race
+            .entrants
+            .iter()
+            .find(|e| e.name == name)
+            .and_then(|e| e.finish)
+            .unwrap()
+    };
+    println!(
+        "RACE finishes (ticks after the go): Ann {:.2}, Cy {:.2}, Bo {:.2}",
+        fin("Ann"),
+        fin("Cy"),
+        fin("Bo")
+    );
+    assert!((fin("Ann") - (9000.0 - 1.0 + 0.25)).abs() < 1e-6);
+    assert!((fin("Cy") - fin("Ann") - 12.25).abs() < 1e-6);
+    let top = g.photo_pages(false);
+    let side = g.photo_pages(true);
+    for (t, rows) in [("TOP", &top[0]), ("SIDE", &side[0])] {
+        for (c, s) in rows {
+            eprintln!("PHOTO {t} {c:>2} |{s:<40}|");
+        }
+    }
+    assert!(
+        top[0]
+            .iter()
+            .any(|(c, s)| *c == ink::YELLOW && s.contains('1'))
+    );
+    assert!(
+        top[0].iter().any(|(_, s)| s.contains('2')) && top[0].iter().any(|(_, s)| s.contains('3'))
+    );
+    assert!(
+        side[0]
+            .iter()
+            .any(|(_, s)| s.contains("+12.2 T") || s.contains("+12.3 T"))
+    );
+    assert!(
+        side[0]
+            .iter()
+            .any(|(_, s)| s.contains("Bo") && s.ends_with(" J"))
+    );
+    assert!(g.timing_pages()[0][11].1.contains("WON BY Ann"));
+    for rows in top.iter().chain(&side) {
+        assert!(
+            rows.len() == LINES
+                && rows
+                    .iter()
+                    .all(|(c, s)| *c < 16 && s.chars().count() <= COLS)
+        );
+    }
+    let _ = (FOOT, Ride::Foot, Run::new(Ride::Foot, FOOT, Vec3::ZERO));
+}
