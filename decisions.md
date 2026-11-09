@@ -13700,7 +13700,10 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
     boxes and two screens, the stand's parts and crowd, the help points' boxes, the hospital's room,
     its lift house, its two signs and the room's light (543 to 544 lights for seed 1987).
   - *Tests*: new, the four named above; changed, the hospital's (four signs), the screens' feeds
-    (three on the lights'). The page on this build (headless): the town's triangles 394,804, its
+    (three on the lights', in two tests), and play's `both_driven_no_third`: its second player sits
+    70 s in an open track car at its home, and with the town's static parts changed a zombie's way
+    led there and bit him dead, so a third car came; it passes on master's code. It now has the
+    zombies notice a player from 10 m (the setting's least), as "far from anyone else" meant. The page on this build (headless): the town's triangles 394,804, its
     lights 544, no page error.
   - *Pictures* (`train/runs/laps4/`, `shots.js`, by night): `gantrylegs`, `aisle`, `help` and
     `helpalong`, `liftdoor`, `roofhouse`, `pitsroom`.
