@@ -13557,6 +13557,79 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
   grass is 12 m wide); a race's three laps (a constant, not yet a setting); the clear switch taking
   whole cars nobody is in, not only wrecks. **Not yet**: a pit lane speed limit, the crowd cheering or turning to the cars,
   a gantry of lights over the start.
+- **Addition, the owner on the build played on dev** (his words: "the pit stop entrance and exit
+  need to be wider, so be able to get in and out at some speed from the track. / let's make sure
+  the 18 wheeler can actually get out of the garage and pit based on the wide angles / the walk way
+  should also extend to other side of the highway so there's an entrance there too, and a parking
+  lot, which should have some cars / race laps should default to one, but a setting is good, even
+  better would be buttons near the start button / track clear button should remove any cars left on
+  the track besides starting positions / i think the race track needs more lighting from the inside,
+  maybe the same lamps on the high way point toward track as well"; and on the clear switch: "clearing
+  the track of cars with people in them, or people on the track, should move the people to the
+  audience/garage area"):
+  - *The pit lane's ways in and out*: the pit wall runs 40 m either way of the start (it ran 70), so
+    each end of the bay is a lane 56 m long from the track's edge to the wall's end (it was 26), a
+    line painted along each from the track's edge at the bay's end in to the wall's end. The timing
+    line runs on out across the pit lane, so a car through the pits crosses it as one on the track
+    does. Measured (play's `pit_lane_speeds`, a car as the game tunes it held to each speed by the
+    tests' driver from the track's middle into the lane past the wall's east end, and from the lane
+    past its west end back to the track's middle; clean: there, with no crash and never more than 3 m
+    off the line): the sedan and the track car both clean at 40, 60, 80, 100, 120 and 140 km/h, in and
+    out, the most tried. (A first run read a crash at 80 km/h and up: it was the car set down at speed
+    settling on its springs, counted from a sixth of a second in; counted from a second in, none.)
+  - *The 18-wheeler leaves the pits* (play's `the_18_wheeler_drives_out_of_the_pits_onto_the_track`):
+    built at the garage's terminal, its tractor on the pad and its trailer coupled behind, held to 25
+    km/h by the tests' driver down the lane and out past the wall's west end onto the track, coupled all the way,
+    nothing struck. The geometry above did it without a further change.
+  - *The footbridge over the highway*: its deck is 7.4 m up now (it was 5.8: over the sound wall and
+    its cap as well), and it runs on south from the landing on the track's grass over the sound wall
+    and the highway to a landing on the town's side of the highway, a stair down from there. Measured
+    (`a_walker_crosses_the_footbridge_into_the_pits`): a player walked from the grass into the pits
+    over the track, and from the car park over the highway down onto the track's grass, at the deck's
+    height over each.
+  - *The car park* at its town end: paved, two rows of painted bays facing an aisle, two lamps on
+    static posts, six cars of the town's ordinary models (a sedan, a hatchback, a wagon, a mini, a
+    pickup, a cargo van) parked in them, off, their hand brakes on, made at the first step after
+    everything else so no earlier body moves (`the_car_park_has_its_cars`); inside the highway's band,
+    north of the dealership and far from the helipad north of town.
+  - *Laps*: a world setting, `race_laps`, one unless changed, and two buttons beside the start switch
+    (the switch's build, E on them), one lap less and one more, that set the next race's laps (1 to
+    20); the gantry's board says how many, and the timing tower the next race's when none is on.
+  - *The clear switch* now takes every vehicle on the track off the grid, someone in it or not, wrecked
+    or whole, the same way (it just goes). Everyone on the track off the grid, on foot or in a vehicle
+    there, is moved to the pits first: out of what they are in (a driver as getting out does, a rider
+    as leaving the seat does), and set down on a free spot of their own in the garage's bays or behind
+    the stand, each spot with room for a body and 1.5 m from every other and from every player, on the
+    floor. A car someone is driving goes, its driver and riders set down so. Players in a car in a
+    grid box, and walkers in one, stay. The bay's lane and boxes are not cleared; the track before the
+    pits now is (the first build left the whole of the bay's span along the straight alone, the track
+    in front of the pits too). Measured (`the_clear_switch_clears_the_track_but_the_grid`): Bo, driving
+    a car off the grid, and Cy, on foot on the track, were both set down in the garage 2.0 m apart, on
+    their feet, and Bo's car went.
+  - *Light from the inside*: every highway lamp has a second arm out over the sound wall toward the
+    race track, 5.5 m long, and a second lamp at its end lit as the first (the same sodium light,
+    aimed out and down toward the track); the gate lamps are as they were. The town's lights 491 to
+    542 (48 lamps, the car park's two, the footbridge's second). The page (headless, this machine under a load near 25 on its 12 cores,
+    this build's server beside master's at the same time): the town's triangles 389,786 to 392,288;
+    draw calls 0 to 2 more a view of the seven (149 to 279); drawn triangles about 11,000 more a view
+    (515,002 to 523,630, against 504,144 to 512,768); frame medians 7.5 to 9.6 ms against 7.8 to
+    12.0 (the load's noise: no cost seen); the light baked 4.65 and 4.67 s from loading, against 4.30
+    and 4.33.
+  - *The town's print* made again (the seven files deleted, the test run once): the highway lamps'
+    lines (each a second arm and a second lit head), the lights' sums, the footbridge, the car park
+    and the pit wall in the static sums; posts, barrels, crates, cars, wrecks and things as they were.
+  - *Tests*: new, play's `a_sedan_goes_in_and_out_of_the_pits_at_speed`,
+    `the_18_wheeler_drives_out_of_the_pits_onto_the_track`, `the_car_park_has_its_cars`, the measure
+    `pit_lane_speeds`; changed, the footbridge's walk (both ways now), the clear switch's (a driver and
+    a walker moved to the pits), the race's (one lap unless set, the buttons to three), the pits' city
+    test (the deck from the town's side). Picture hooks: `PLAY_RIG_DEMO=secs` drives an 18-wheeler out
+    of the pits by a script with the first player at its wheel (gently, its foot off the gas near the
+    red line: a harder foot in first gear blew its engine, D-49).
+  - *Pictures* (`train/runs/laps2/`, `shots.js`, each by sun and by night, `master-` the same
+    views on master's build): `pitin` and `pitout` (the ways in and out), `rig-0` to `rig-7` (the
+    18-wheeler down the pit lane), `bridgehighway`, `carpark`, `buttons`, `inside` and `insideabove`
+    (the track lit from the inside).
+
 
 ## D-137 — Police cars keep their lights on; the dealership builds no police car; the monster truck wheelies in first; the dump truck on big tyres, low and slow; the plow rises and falls on L (2026-11-08)
 

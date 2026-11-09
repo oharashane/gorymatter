@@ -1997,7 +1997,10 @@ impl Game {
                     oxijolt::Vec3::new(0.0, 1.0, 0.0),
                 ),
             )?;
-            let head = post.lit.map(|_| post.boxes.len() - 1);
+            // (its lit heads last: one, or two on the highway's, D-136's addition)
+            let heads = post
+                .lit
+                .map(|_| post.boxes.len().saturating_sub(post.heads)..post.boxes.len());
             let vis: Vec<Vis> = shapes
                 .iter()
                 .enumerate()
@@ -2006,7 +2009,7 @@ impl Game {
                     dims: (*half).into(),
                     at: *c,
                     rot: *q,
-                    colour: match (head == Some(i), post.lit) {
+                    colour: match (heads.as_ref().is_some_and(|h| h.contains(&i)), post.lit) {
                         // (a race track's gate lamp cool white, D-136)
                         (true, Some(ch)) if post.file == "gate-lamp" => {
                             json!({"lamppost": ch, "lights": post.lights, "glow": "#eef4ff", "halo": "#dfe8ff"})
@@ -5537,6 +5540,7 @@ impl Game {
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
+        self.rig_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();

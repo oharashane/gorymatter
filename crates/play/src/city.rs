@@ -46,7 +46,7 @@ pub use laps::LapBoard;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
-pub use pits::Pits;
+pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use raised::{RaisedKind, RaisedMark};
@@ -56,8 +56,8 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN, TRACK_OUT,
-    TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing, in_bay,
+    BAY_HALF, Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN,
+    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing, in_bay,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -245,6 +245,9 @@ pub const KERB_HEIGHT: f32 = 0.15;
 /// how far their arms reach in toward it, and their light (intensity and reach; the road's
 /// sodium lamps' are 2.3 and 26).
 pub const GATE_LAMP_OUT: f32 = 8.5;
+/// The highway lamps' second arm, out over the sound wall toward the race track (m, D-136's
+/// addition): a metre past the wall's cap.
+pub const HW_LAMP_REACH2: f32 = 5.5;
 const GATE_LAMP_REACH: f32 = 2.2;
 const GATE_LAMP_LIGHT: (f32, f32) = (2.7, 30.0);
 pub const KERB_SLOPE: f32 = 0.4;
@@ -618,6 +621,8 @@ pub struct PostMark {
     pub head: Vec3,
     /// Its light's channel, if its lamp works.
     pub lit: Option<u8>,
+    /// A second lamp's middle (the highway's lamps' toward the race track, D-136's addition).
+    pub head2: Option<Vec3>,
     pub made: Made,
 }
 
@@ -868,6 +873,8 @@ pub struct Post {
     #[allow(dead_code)] // (its light's place is checked against it)
     pub head: Vec3,
     pub lit: Option<u8>,
+    /// How many lit heads are last among its boxes (two: the highway's, D-136's addition).
+    pub heads: usize,
     /// Its boxes as drawn (their middles, half sizes and turns; the highway's arms turn with
     /// its corners), the lamp's head last.
     pub boxes: Vec<(Vec3, Vec3, Quat)>,
@@ -931,6 +938,16 @@ pub fn take_props(c: &mut City) -> Props {
                 )),
                 _ => None,
             })
+            .chain(p.head2.filter(|_| p.lit.is_some()).map(|h| {
+                aligned([
+                    h.x - 0.28,
+                    h.y,
+                    h.z - 0.28,
+                    h.x + 0.28,
+                    h.y + 0.14,
+                    h.z + 0.28,
+                ])
+            }))
             .chain(p.lit.map(|_| {
                 aligned([
                     p.head.x - 0.28,
@@ -1104,6 +1121,7 @@ pub fn take_props(c: &mut City) -> Props {
                 base: p.base,
                 head: p.head,
                 lit: p.lit,
+                heads: 1 + usize::from(p.head2.is_some()),
                 boxes,
                 lights: lights_of(&p.made),
             })
@@ -2049,7 +2067,7 @@ impl Gen {
                 "highway-lamp",
                 Vec3::new(a.x, y, a.z),
                 Quat::IDENTITY,
-                &[("reach", 2.8), ("yaw", yaw)],
+                &[("reach", 2.8), ("yaw", yaw), ("reach2", HW_LAMP_REACH2)],
                 None,
                 Some((STEADY, "#ffd9a0")),
             );
@@ -2069,12 +2087,33 @@ impl Gen {
                     ..Lo::default()
                 },
             );
+            // (and its second lamp out over the sound wall toward the race track, D-136's addition;
+            // the owner: "i think the race track needs more lighting from the inside, maybe the same
+            // lamps on the high way point toward track as well"), aimed out and down
+            let head2 = a + n * HW_LAMP_REACH2;
+            self.light(
+                head2.x,
+                y + 9.45,
+                head2.z,
+                "#ff9a3c",
+                2.3,
+                26.0,
+                STEADY,
+                Lo {
+                    dir: Some((n * 0.5 - Vec3::Y).normalize().into()),
+                    co: 0.22,
+                    ci: 0.72,
+                    halo: Some(5.0),
+                    ..Lo::default()
+                },
+            );
             let made = self.marked(start);
             self.c.posts.push(PostMark {
                 file: "highway-lamp",
                 base: Vec3::new(a.x, y, a.z),
                 head: Vec3::new(head.x, y + 9.56, head.z),
                 lit: Some(STEADY),
+                head2: Some(Vec3::new(head2.x, y + 9.56, head2.z)),
                 made,
             });
         }
@@ -2122,6 +2161,7 @@ impl Gen {
                 base: Vec3::new(p.x, y, p.z),
                 head: Vec3::new(head.x, y + 11.5, head.z),
                 lit: Some(STEADY),
+                head2: None,
                 made,
             });
         }
@@ -3619,6 +3659,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                         base: Vec3::new(pp[0], 0.15, pp[1]),
                         head: Vec3::new(hd[0], 6.86, hd[1]),
                         lit,
+                        head2: None,
                         made,
                     });
                     a += 20.0;

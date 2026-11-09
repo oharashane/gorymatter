@@ -1387,7 +1387,9 @@ function addObj(o) {
       group.add(m);
       // (a race track's gate lamp, D-136: its head and halo cool white, the rest sodium)
       const own = p.c.halo ? { lit: new T.Color(p.c.glow), halo: hex(p.c.halo) } : null;
-      post = { mat: m.material, ch: p.c.lamppost, lights: p.c.lights || [], at: new T.Vector3(p.at[0], p.at[1] - p.d[1] - 0.15, p.at[2]), own };
+      // (a second head, the highway's toward the race track, D-136's addition: lit with the first)
+      const extra = post ? [...(post.extra || []), post.mat] : [];
+      post = { mat: m.material, ch: p.c.lamppost, lights: p.c.lights || [], at: new T.Vector3(p.at[0], p.at[1] - p.d[1] - 0.15, p.at[2]), own, extra };
       continue;
     }
     if (p.c && p.c.flasher) {
@@ -5935,8 +5937,9 @@ function updateProps(dt) {
       const lit = o.post.lights.length && !deadLights.has(o.post.lights[0]);
       const k = U.ch.value[o.post.ch];
       o.post.mat.color.copy(lit ? (o.post.own ? o.post.own.lit : LAMP_LIT) : LAMP_DEAD);
+      if (lit) o.post.mat.color.multiplyScalar(k);
+      for (const em of o.post.extra || []) em.color.copy(o.post.mat.color);
       if (lit) {
-        o.post.mat.color.multiplyScalar(k);
         propHalo(o.post.ch, propV.copy(o.post.at).applyQuaternion(o.group.quaternion).add(o.group.position), o.post.own ? o.post.own.halo : LAMP_HALO, 4.5);
       }
     }

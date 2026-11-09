@@ -153,8 +153,10 @@ pub(crate) enum K {
     HeliAssist,
     // (D-139: a bite's turn)
     TurnSecs,
+    // (D-136's addition: a race's laps)
+    RaceLaps,
 }
-pub(crate) const COUNT: usize = 81;
+pub(crate) const COUNT: usize = 82;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -433,6 +435,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TurnSecs, "turn_secs", "Horde", "bitten, you turn after", "s", Num, (wounds::TURN_SECS, 3.0, 120.0, 1.0),
         "A zombie's bite turns you into one this long after, unless the hospital heals you first; your view reddens and warps more and more as it comes (the owner: \"20s with increasingly reddening and distortion\"). Other injuries still kill in 10 s. For bites after a change.",
         "D-139", New),
+    // (D-136's addition: the owner, "race laps should default to one, but a setting is good")
+    row(K::RaceLaps, "race_laps", "World", "a race on the race track is", "laps", Int, (1.0, 1.0, 20.0, 1.0),
+        "How many laps a race started at the switch by the pole box runs; the buttons beside that switch set the next race's from here. A race already under way keeps its own.",
+        "D-136", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

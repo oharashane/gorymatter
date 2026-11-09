@@ -153,36 +153,28 @@ fn the_pit_garage_builds_an_18_wheeler() {
     assert_eq!(g.pit_rig, Some((t, r)));
 }
 
-/// A player walks from the grass inside the north straight up the footbridge's stair, over the
-/// track on its deck and down into the pits.
-#[test]
-fn a_walker_crosses_the_footbridge_into_the_pits() {
-    let (mut g, id) = game();
-    let p = g.city.pits.clone().unwrap();
-    let k = g.players.iter().position(|q| q.id == id).unwrap();
-    let (x0, x1) = (p.bridge[0], p.bridge[2]);
-    let xm = (x0 + x1) / 2.0;
-    let zl = p.bridge[1] - 1.5;
-    // the foot of the inner stair, east of the landing on the grass
-    put(&mut g, k, x1 + 11.0, zl);
-    let marks = [
-        Vec3::new(x1 - 0.6, 0.0, zl),
-        Vec3::new(xm, 0.0, zl),
-        Vec3::new(xm, 0.0, p.bridge[3] + 1.5),
-        Vec3::new(xm, 0.0, p.bridge[3] + 14.0),
-    ];
+/// Player `k` walks along `marks` (on the ground) for at most `secs`: how many it reached, its
+/// feet's highest, their height where it crossed `over_z` (if it did), where it ended.
+fn walk_marks(
+    g: &mut Game,
+    k: usize,
+    marks: &[Vec3],
+    over_z: f32,
+    secs: f32,
+) -> (usize, f32, Option<f32>, Vec3) {
     let feet = |g: &Game| {
         let cid = g.players[k].character.unwrap();
         Vec3::from(g.world.character(cid).unwrap().position())
     };
     let (mut m, mut highest, mut over) = (0, f32::MIN, None);
-    for _ in 0..(30.0 / DT) as usize {
-        let at = feet(&g);
+    let mut last = feet(g);
+    for _ in 0..(secs / DT) as usize {
+        let at = feet(g);
         highest = highest.max(at.y);
-        let track = g.city.half + city::HW_VERGE + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
-        if (at.z - track).abs() < 1.0 && over.is_none() {
+        if (last.z - over_z) * (at.z - over_z) <= 0.0 && over.is_none() && last.z != at.z {
             over = Some(at.y);
         }
+        last = at;
         let to = marks[m] - at.with_y(0.0);
         if to.length() < 0.6 {
             m += 1;
@@ -196,18 +188,397 @@ fn a_walker_crosses_the_footbridge_into_the_pits() {
         input.f = 1.0;
         g.step();
     }
-    let end = feet(&g);
+    g.players[k].input.f = 0.0;
+    (m, highest, over, feet(g))
+}
+
+/// A player walks from the grass inside the north straight up the footbridge's stair, over the
+/// track on its deck and down into the pits; and from the car park inside the highway up its town
+/// stair, over the highway and the sound wall, and down the inner stair onto the track's grass.
+#[test]
+fn a_walker_crosses_the_footbridge_into_the_pits() {
+    let (mut g, id) = game();
+    let p = g.city.pits.clone().unwrap();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let h0 = g.city.half + city::HW_VERGE;
+    let (x0, x1) = (p.bridge[0], p.bridge[2]);
+    let xm = (x0 + x1) / 2.0;
+    let zl = h0 + city::WALL_OUT + 4.7;
+    let foot = x1 + 13.5;
+    let track = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    // from the grass into the pits
+    put(&mut g, k, foot, zl);
+    let marks = [
+        Vec3::new(x1 - 0.6, 0.0, zl),
+        Vec3::new(xm, 0.0, zl),
+        Vec3::new(xm, 0.0, p.bridge[3] + 1.5),
+        Vec3::new(xm, 0.0, p.bridge[3] + 17.0),
+    ];
+    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, track, 40.0);
     println!(
-        "FOOTBRIDGE: {m} of {} marks; over the track's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
+        "FOOTBRIDGE to the pits: {m} of {} marks; over the track's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
         marks.len(),
         end.x,
         end.y,
         end.z
     );
-    assert_eq!(m, marks.len(), "never got there");
+    assert_eq!(m, marks.len(), "never got to the pits");
     assert!(
-        over.is_some_and(|y| y > 5.0),
+        over.is_some_and(|y| y > p.deck - 0.5),
         "not over the track on the deck"
     );
     assert!(end.y < 0.5 && end.z > p.bridge[3]);
+    // from the car park over the highway onto the track's grass
+    let road = h0 + city::HW_WIDTH / 2.0;
+    put(&mut g, k, xm, p.park[3] + 1.0);
+    let marks = [
+        Vec3::new(xm, 0.0, p.bridge[1] - 1.5),
+        Vec3::new(xm, 0.0, zl),
+        Vec3::new(x1 - 0.6, 0.0, zl),
+        Vec3::new(foot, 0.0, zl),
+    ];
+    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, road, 40.0);
+    println!(
+        "FOOTBRIDGE from the car park: {m} of {} marks; over the highway's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
+        marks.len(),
+        end.x,
+        end.y,
+        end.z
+    );
+    assert_eq!(m, marks.len(), "never got to the track's grass");
+    assert!(
+        over.is_some_and(|y| y > p.deck - 0.5),
+        "not over the highway on the deck"
+    );
+    assert!(end.y < 0.5);
+}
+
+/// The car park at the footbridge's town end: its cars parked in it, asleep, off, their hand
+/// brakes on, inside the highway's band, clear of the dealership and the helipad north of town.
+#[test]
+fn the_car_park_has_its_cars() {
+    let (mut g, _) = game();
+    for _ in 0..60 {
+        g.step();
+    }
+    let p = g.city.pits.clone().unwrap();
+    let h0 = g.city.half + city::HW_VERGE;
+    let [x0, z0, x1, z1] = p.park;
+    assert!(z1 < h0 && z0 > g.city.half, "inside the highway's band");
+    assert!(z0 > 210.0 || x1 < -112.0 || x0 > -52.0, "on the dealership");
+    assert!(
+        (Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0) - Vec3::new(84.0, 0.0, 180.0)).length()
+            > 60.0
+    );
+    assert_eq!(p.parked.len(), 6);
+    for (model, at, _) in &p.parked {
+        let s = g
+            .vehs
+            .iter()
+            .position(|v| {
+                v.model == *model
+                    && pose(&g.world, v.built.chassis).is_some_and(|(q, _)| {
+                        q.with_y(0.0).distance(Vec3::from(*at).with_y(0.0)) < 0.5
+                    })
+            })
+            .unwrap_or_else(|| panic!("no {model} in the car park"));
+        let v = &g.vehs[s];
+        assert!(
+            v.driver.is_none() && v.ign.run == ignition::Run::Off,
+            "{model}"
+        );
+        let b = g.world.body(v.built.chassis).unwrap();
+        let vel = Vec3::from(b.linear_velocity()).length();
+        println!(
+            "CAR PARK {model} at {at:?}: active {}, {vel:.3} m/s",
+            b.is_active()
+        );
+        assert!(vel < 0.05, "{model} moving");
+    }
+}
+
+/// What a drive along marks did: whether it got to the last, the crashes it had (the game's
+/// `crash` events within 8 m of it), the furthest it strayed from the marks' line, and its
+/// slowest and fastest (km/h).
+#[derive(Debug)]
+struct Drove {
+    reached: bool,
+    crashes: usize,
+    strayed: f32,
+    slowest: f32,
+    fastest: f32,
+}
+
+/// Player `k` drives vehicle `slot` along `marks` (on the ground) holding `kmh`, steering at the
+/// line ahead as the tests' drivers do and shifting up as a driver does (off the gas for the
+/// paddle), for at most `secs`.
+fn drive_marks(g: &mut Game, k: usize, slot: usize, marks: &[Vec3], kmh: f32, secs: f32) -> Drove {
+    let mut line: Vec<Vec3> = Vec::new();
+    for w in marks.windows(2) {
+        let n = w[0].distance(w[1]).ceil().max(1.0) as usize;
+        line.extend((0..n).map(|i| w[0].lerp(w[1], i as f32 / n as f32)));
+    }
+    line.push(*marks.last().unwrap());
+    let ch = g.vehs[slot].built.chassis;
+    // (crashes counted from a second on: a car set down at speed reads its first tick's velocity
+    // change as one, and its springs' settling as a bump)
+    let mut n0 = g.events.len();
+    let (mut near, mut strayed, mut slowest, mut fastest) = (0usize, 0.0f32, f32::MAX, 0.0f32);
+    let mut reached = false;
+    for t in 0..(secs / DT) as usize {
+        let Some((p, r)) = pose(&g.world, ch) else {
+            break;
+        };
+        let vel = Vec3::from(g.world.body(ch).unwrap().linear_velocity());
+        let speed = vel.dot(r * Vec3::Z) * 3.6;
+        let to = (near + 40).min(line.len());
+        let flat = |q: Vec3| (q - p).with_y(0.0).length();
+        if let Some(i) = (near..to).min_by(|&a, &b| flat(line[a]).total_cmp(&flat(line[b]))) {
+            near = i;
+        }
+        strayed = strayed.max(flat(line[near]));
+        if t == 60 {
+            n0 = g.events.len();
+        }
+        if t > 30 {
+            slowest = slowest.min(speed);
+        }
+        fastest = fastest.max(speed);
+        if near + 2 >= line.len() {
+            reached = true;
+            break;
+        }
+        let ahead = line[(near + 6 + (speed / 3.6 * 0.6).max(0.0) as usize).min(line.len() - 1)];
+        let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let want = (ahead - p).with_y(0.0).normalize_or_zero();
+        let err = f.cross(want).y.atan2(f.dot(want));
+        let gas = if speed > kmh + 6.0 {
+            -0.6
+        } else {
+            (0.4 + 0.12 * (kmh - speed)).clamp(0.0, 1.0)
+        };
+        // (a paddle up off the gas at the shift-up revs, as a driver shifts, D-85)
+        let road = g.turned_revs(seats::Car::Jolt(slot), g.vehs[slot].gear);
+        let v = &g.vehs[slot];
+        let top = v.file.gearbox.ratios.len() as i32;
+        let up = gas > 0.0
+            && v.gear >= 1
+            && v.gear < top
+            && road > v.file.engine.shift[0]
+            && v.gear == v.want;
+        let input = &mut g.players[k].input;
+        input.s = (-err / 0.35).clamp(-1.0, 1.0);
+        input.f = if up { 0.0 } else { gas };
+        if up {
+            input.ups += 1;
+        }
+        g.step();
+    }
+    if std::env::var_os("PIT_DEBUG").is_some() {
+        for e in g.events[n0..].iter().filter(|e| e["k"] == "crash") {
+            eprintln!("PIT CRASH {e}");
+        }
+    }
+    let crashes = g.events[n0..]
+        .iter()
+        .filter(|e| e["k"] == "crash")
+        .filter(|e| {
+            let a = &e["at"];
+            let at = Vec3::new(
+                a[0].as_f64().unwrap_or(0.0) as f32,
+                a[1].as_f64().unwrap_or(0.0) as f32,
+                a[2].as_f64().unwrap_or(0.0) as f32,
+            );
+            marks
+                .iter()
+                .any(|m| m.with_y(0.0).distance(at.with_y(0.0)) < 80.0)
+        })
+        .count();
+    g.players[k].input.f = 0.0;
+    g.players[k].input.s = 0.0;
+    Drove {
+        reached,
+        crashes,
+        strayed,
+        slowest,
+        fastest,
+    }
+}
+
+/// A fresh `model` (as the game tunes it) set down at `at` facing west at `kmh`, in a gear for it,
+/// player `k` at its wheel with its engine running: its slot.
+fn at_speed(g: &mut Game, k: usize, model: &'static str, at: Vec3, kmh: f32) -> usize {
+    let slot = (0..g.vehs.len())
+        .find(|&s| g.vehs[s].model == model)
+        .unwrap_or_else(|| {
+            (0..g.vehs.len())
+                .find(|&s| g.vehs[s].model == "sedan")
+                .unwrap()
+        });
+    let group = g.vehs[slot].group;
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    tune(&mut file);
+    g.despawn_vehicle(slot);
+    let y = g.floor_at(at.x, at.z, 3.0);
+    let slot = g
+        .spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(at.x, y + 0.2, at.z),
+            -90.0,
+            false,
+            None,
+        )
+        .unwrap();
+    g.enter_running(k, slot).expect("in it");
+    let gear = if kmh >= 90.0 {
+        4
+    } else if kmh >= 55.0 {
+        3
+    } else {
+        2
+    };
+    g.set_gear(slot, gear);
+    let bodies: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+        .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+        .collect();
+    for &b in &bodies {
+        if let Ok(mut b) = g.world.body_mut(b) {
+            b.activate();
+            let _ = b.set_linear_velocity((Vec3::NEG_X * kmh / 3.6).into());
+        }
+    }
+    slot
+}
+
+/// The pit lane's way in and out (D-136's addition): from the track's middle into the lane past
+/// the pit wall's east end, and from the lane past its west end back out to the track's middle.
+fn pit_paths(g: &Game) -> (Vec<Vec3>, Vec<Vec3>) {
+    let h0 = g.city.half + city::HW_VERGE;
+    let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    let p = g.city.pits.as_ref().unwrap();
+    let lane = (p.boxes[0][1] + h0 + city::TRACK_OUT + 2.6) / 2.0;
+    let run = city::PIT_WALL_RUN;
+    let into = vec![
+        Vec3::new(140.0, 0.0, mid),
+        Vec3::new(city::BAY_HALF - 2.0, 0.0, mid),
+        Vec3::new(run, 0.0, lane),
+        Vec3::new(run - 25.0, 0.0, lane),
+    ];
+    let out = vec![
+        Vec3::new(-run + 45.0, 0.0, lane),
+        Vec3::new(-run, 0.0, lane),
+        Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+        Vec3::new(-125.0, 0.0, mid),
+    ];
+    (into, out)
+}
+
+/// A sedan as the game tunes it goes into the pit lane from the track at 60 km/h, and out of it
+/// back onto the track at 60, with no crash on the way.
+#[test]
+fn a_sedan_goes_in_and_out_of_the_pits_at_speed() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let (into, out) = pit_paths(&g);
+    let slot = at_speed(&mut g, k, "sedan", into[0], 60.0);
+    let a = drive_marks(&mut g, k, slot, &into, 60.0, 30.0);
+    g.quit_vehicle(k);
+    let slot = at_speed(&mut g, k, "sedan", out[0], 60.0);
+    let b = drive_marks(&mut g, k, slot, &out, 60.0, 30.0);
+    println!("PIT LANE: in at 60 km/h {a:?}; out at 60 km/h {b:?}");
+    assert!(a.reached && a.crashes == 0 && a.strayed < 3.0, "in: {a:?}");
+    assert!(b.reached && b.crashes == 0 && b.strayed < 3.0, "out: {b:?}");
+}
+
+/// A measure: the fastest a sedan and the track car take the pit lane's way in and its way out
+/// with no crash, straying under 3 m: `cargo test -p play --release pit_lane_speeds -- --ignored
+/// --nocapture`.
+#[test]
+#[ignore = "a measure: cargo test pit_lane_speeds -- --ignored --nocapture"]
+fn pit_lane_speeds() {
+    let models: Vec<String> = std::env::var("PIT_MODELS")
+        .map(|v| v.split(',').map(String::from).collect())
+        .unwrap_or(vec!["sedan".into(), "trackcar".into()]);
+    let ways: Vec<(&str, usize)> = match std::env::var("PIT_WAYS").as_deref() {
+        Ok("in") => vec![("in", 0)],
+        Ok("out") => vec![("out", 1)],
+        _ => vec![("in", 0), ("out", 1)],
+    };
+    for model in models
+        .iter()
+        .map(|m| -> &'static str { Box::leak(m.clone().into_boxed_str()) })
+    {
+        for &(way, which) in &ways {
+            let mut best = None;
+            let speeds: Vec<f32> = std::env::var("PIT_KMH")
+                .ok()
+                .map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect())
+                .unwrap_or(vec![40.0, 60.0, 80.0, 100.0, 120.0, 140.0]);
+            for &kmh in &speeds {
+                let (mut g, id) = game();
+                let k = g.players.iter().position(|q| q.id == id).unwrap();
+                let (into, out) = pit_paths(&g);
+                let marks = if which == 0 { into } else { out };
+                let slot = at_speed(&mut g, k, model, marks[0], kmh);
+                let d = drive_marks(&mut g, k, slot, &marks, kmh, 30.0);
+                let clean = d.reached && d.crashes == 0 && d.strayed < 3.0;
+                println!("PIT SPEED {model} {way} at {kmh} km/h: clean {clean}; {d:?}");
+                if clean {
+                    best = Some(kmh);
+                }
+            }
+            println!("PIT SPEED {model} {way}: the fastest clean {best:?} km/h");
+        }
+    }
+}
+
+/// The 18-wheeler the garage's terminal builds drives off its pad, down the pit lane and out past
+/// the pit wall's west end onto the track, its trailer coupled all the way, nothing struck.
+#[test]
+fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
+    let (mut g, id) = game();
+    let p = g.city.pits.clone().unwrap();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    put(&mut g, k, p.kiosk[0], p.kiosk[2] - 1.0);
+    g.order(
+        id,
+        Order {
+            order: "build".into(),
+            model: Some("semi".into()),
+            paint: None,
+        },
+    );
+    let (t, r) = g.pit_rig.expect("the rig");
+    g.enter_running(k, t).expect("in the tractor");
+    for _ in 0..60 {
+        g.step();
+    }
+    let h0 = g.city.half + city::HW_VERGE;
+    let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    let run = city::PIT_WALL_RUN;
+    let marks = vec![
+        Vec3::new(p.pad[0], 0.0, p.pad[2]),
+        Vec3::new(-run, 0.0, p.pad[2]),
+        Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+        Vec3::new(-150.0, 0.0, mid),
+    ];
+    let d = drive_marks(&mut g, k, t, &marks, 25.0, 90.0);
+    let (tp, _) = pose(&g.world, g.vehs[t].built.chassis).unwrap();
+    let (rp, _) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+    let hitched = g
+        .hitch_of(t)
+        .is_some_and(|h| h.trailer == r && h.joint.is_some());
+    println!(
+        "PIT RIG OUT: {d:?}; the tractor at ({:.1}, {:.1}), the trailer at ({:.1}, {:.1}), coupled {hitched}",
+        tp.x, tp.z, rp.x, rp.z
+    );
+    assert!(d.reached && d.crashes == 0, "{d:?}");
+    assert!(hitched, "the trailer came off");
+    let on_track = |q: Vec3| (q.z - mid).abs() < city::TRACK_WIDTH / 2.0 + 1.0;
+    assert!(
+        on_track(tp) && rp.x < -city::BAY_HALF,
+        "the rig not out on the track"
+    );
 }

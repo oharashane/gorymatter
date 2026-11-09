@@ -5,7 +5,8 @@
 
 use super::*;
 use crate::laps::{FOOT, Ride, Run};
-use crate::race::{LAMP, LAMPS, Phase, RACE_LAPS, WAIT};
+use crate::race::{LAMP, LAMPS, Phase, WAIT};
+const RACE_LAPS: u32 = 3;
 use crate::screen::{COLS, LINES, ink};
 
 /// A game stepped once (the track made), with named players.
@@ -54,7 +55,7 @@ fn put(g: &mut Game, k: usize, x: f32, z: f32) {
 /// stays; a dead zombie on the track fades; a crate thrown onto it goes; the switch's lever up.
 #[test]
 fn the_clear_switch_clears_the_track_but_the_grid() {
-    let (mut g, ids) = game(&["Ann", "Bo"]);
+    let (mut g, ids) = game(&["Ann", "Bo", "Cy"]);
     let track = g.city.track.clone().unwrap();
     let sedans: Vec<usize> = (0..g.vehs.len())
         .filter(|&s| g.vehs[s].model == "sedan")
@@ -67,6 +68,18 @@ fn the_clear_switch_clears_the_track_but_the_grid() {
     let driven = sedan(&mut g, mid(-160.0), sedans[2]);
     let kb = g.players.iter().position(|p| p.id == ids[1]).unwrap();
     g.enter_running(kb, driven).expect("Bo in it");
+    // Cy on foot on the track, off the grid
+    let kc = g.players.iter().position(|p| p.id == ids[2]).unwrap();
+    {
+        let at = mid(-60.0);
+        let y = g.floor_at(at.x, at.z, 3.0) + 0.05;
+        let cid = g.players[kc].character.unwrap();
+        g.world
+            .character_mut(cid)
+            .unwrap()
+            .set_position(v3(at.with_y(y)))
+            .unwrap();
+    }
     // a crate onto the track, a dead zombie on it
     let crate_obj = (0..g.objs.len())
         .find(|&i| g.objs[i].alive && g.objs[i].mat == "wood" && g.objs[i].body.is_some())
@@ -108,7 +121,31 @@ fn the_clear_switch_clears_the_track_but_the_grid() {
     );
     assert!(standing(&g, kept), "the pole car went");
     assert!(!standing(&g, off), "the car off the grid stayed");
-    assert!(standing(&g, driven), "Bo's car went");
+    assert!(!standing(&g, driven), "Bo's car stayed");
+    // Bo out of it and Cy off the track, both on their feet in the pits, apart, on the floor
+    let bay = g.city.pits.as_ref().unwrap().bay;
+    let feet = |g: &Game, k: usize| {
+        let cid = g.players[k].character.unwrap();
+        Vec3::from(g.world.character(cid).unwrap().position())
+    };
+    for _ in 0..30 {
+        g.step();
+    }
+    let (b, c) = (feet(&g, kb), feet(&g, kc));
+    println!("CLEAR: Bo set down at {b}, Cy at {c}");
+    for (who, k, at) in [("Bo", kb, b), ("Cy", kc, c)] {
+        assert!(matches!(g.players[k].mode, Mode::Walk), "{who} not on foot");
+        assert!(
+            at.x > bay[0] && at.x < bay[2] && at.z > bay[1] + 15.0 && at.z < bay[3],
+            "{who} not in the pits: {at}"
+        );
+        assert!(at.y.abs() < 0.3, "{who} not on the floor: {at}");
+    }
+    assert!(
+        b.with_y(0.0).distance(c.with_y(0.0)) > 1.4,
+        "on top of each other"
+    );
+    assert_eq!(ev["people"], 2);
     assert!(!g.objs[crate_obj].alive, "the crate stayed");
     assert!(g.pieces.len() < dead_before, "the remains stayed");
     assert!(ev["vehicles"].as_u64() >= Some(1) && ev["loose"].as_u64() >= Some(1));
@@ -149,6 +186,14 @@ fn a_race_starts_on_the_lights_and_finishes_in_a_photo() {
     for _ in 0..30 {
         g.step();
     }
+    // one lap unless set (D-136's addition); the buttons beside the switch take it to three
+    assert!(g.lights_pages()[0][LINES - 1].1.starts_with(" 1 LAP "));
+    g.race_laps_button(k[0], true);
+    g.race_laps_button(k[0], true);
+    g.race_laps_button(k[0], true);
+    g.race_laps_button(k[0], false);
+    assert_eq!(g.next_laps(), 3);
+    assert!(g.lights_pages()[0][LINES - 1].1.starts_with(" 3 LAPS "));
     let t0 = g.tick + 1;
     g.race_start(k[0]);
     assert_eq!(g.race.phase(), Phase::Waiting(g.tick));

@@ -1136,9 +1136,16 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
     let h = g.city.homes[i].clone();
     assert_eq!(h.kind, city::HomeKind::Dump);
     let slot = g.home_cars[i].expect("made at its home");
-    // (last of all until the helicopter, made after it, D-134)
-    assert_eq!(slot, g.vehs.len() - 2, "made last but the helicopter");
-    assert_eq!(g.vehs[g.vehs.len() - 1].model, crate::heli::MODEL);
+    // (last of the town's until the helicopter, made after it, D-134; the race track's car park's
+    // cars after that, D-136's addition)
+    let heli = g
+        .vehs
+        .iter()
+        .position(|v| v.model == crate::heli::MODEL)
+        .expect("the helicopter");
+    assert_eq!(slot, heli - 1, "made last but the helicopter");
+    let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len());
+    assert_eq!(g.vehs.len() - heli - 1, parked, "the car park's after it");
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();
     let f = r * Vec3::Z;

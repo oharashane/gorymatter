@@ -267,6 +267,7 @@ impl Gen {
                 base: Vec3::new(lx, BASE, lz),
                 head: Vec3::new(lx, BASE + 6.71, hz),
                 lit: Some(STEADY),
+                head2: None,
                 made,
             });
         }
