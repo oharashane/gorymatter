@@ -347,23 +347,11 @@ impl Game {
         }
         let spots = self.pit_spots(moved.len());
         for (n, &j) in moved.iter().enumerate() {
-            match self.players[j].mode {
-                Mode::Drive { .. } | Mode::Beam { .. } => self.quit_vehicle(j),
-                Mode::Ride { .. } => self.leave_shotgun(j),
-                _ => {}
-            }
             let Some(&spot) = spots.get(n) else {
+                self.get_out(j);
                 continue;
             };
-            if let Some(cid) = self.players[j].character {
-                if let Ok(mut c) = self.world.character_mut(cid) {
-                    let _ = c.set_position(v3(spot));
-                }
-            }
-            self.players[j].vel = Vec3::ZERO;
-            self.players[j].ride_vel = Vec3::ZERO;
-            self.players[j].aboard = None;
-            self.players[j].floor = None;
+            self.set_down(j, spot);
             println!(
                 "play: player {} moved off the track to the pits ({:.1}, {:.1})",
                 self.players[j].id, spot.x, spot.z
@@ -494,6 +482,63 @@ impl Game {
     /// `n` free spots on the pits' floor (feet), spread out: in the garage's bays first, then
     /// behind the stand; each with room for a body to itself (nothing but the ground within its
     /// box) and 1.5 m from every other spot and every player.
+    /// Player `j` out of whatever they are in: a driver as getting out does, a rider as leaving
+    /// the seat does.
+    fn get_out(&mut self, j: usize) {
+        match self.players[j].mode {
+            Mode::Drive { .. } | Mode::Beam { .. } => self.quit_vehicle(j),
+            Mode::Ride { .. } => self.leave_shotgun(j),
+            _ => {}
+        }
+    }
+
+    /// Player `j` out of whatever they are in and set on their feet at `spot`, still.
+    pub(crate) fn set_down(&mut self, j: usize, spot: Vec3) {
+        self.get_out(j);
+        if let Some(cid) = self.players[j].character {
+            if let Ok(mut c) = self.world.character_mut(cid) {
+                let _ = c.set_position(v3(spot));
+            }
+        }
+        self.players[j].vel = Vec3::ZERO;
+        self.players[j].ride_vel = Vec3::ZERO;
+        self.players[j].aboard = None;
+        self.players[j].floor = None;
+    }
+
+    /// Player `j` to a free spot of their own in the pits, as the clear switch moves people (a
+    /// help point by the track's wall, the hospital's button, D-136's addition); whether there was
+    /// one.
+    pub(crate) fn send_to_pits(&mut self, j: usize) -> bool {
+        let Some(&spot) = self.pit_spots(1).first() else {
+            return false;
+        };
+        self.set_down(j, spot);
+        println!(
+            "play: player {} sent to the pits ({:.1}, {:.1})",
+            self.players[j].id, spot.x, spot.z
+        );
+        true
+    }
+
+    /// The hospital's lift (D-136's addition): from its corridor's door (`i` 0) to the roof before
+    /// its house's door, or back (`i` 1), out of anything first.
+    pub(crate) fn ride_lift(&mut self, k: usize, i: usize) {
+        let Some(to) = self.city.hospital.as_ref().map(|h| h.lift_to[i.min(1)]) else {
+            return;
+        };
+        let spot = to.with_y(self.floor_at(to.x, to.z, to.y + 1.5) + 0.05);
+        self.set_down(k, spot);
+        println!(
+            "play: player {} took the hospital's lift {} ({:.1}, {:.1}, {:.1})",
+            self.players[k].id,
+            if i == 0 { "up" } else { "down" },
+            spot.x,
+            spot.y,
+            spot.z
+        );
+    }
+
     fn pit_spots(&self, n: usize) -> Vec<Vec3> {
         let mut out: Vec<Vec3> = Vec::new();
         let Some(p) = self.city.pits.as_ref() else {

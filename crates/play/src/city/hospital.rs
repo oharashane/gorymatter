@@ -43,6 +43,16 @@ const CORRIDORS: [[f32; 2]; 2] = [[10.0, 12.0], [20.0, 22.0]];
 const ROWS: [f32; 3] = [0.8, 1.7, 2.6];
 const PITCH: f32 = 0.9;
 const PER_ROW: i32 = 7;
+/// The lift to the roof's helipad (D-136's addition; the owner: "inside the hospital we're need
+/// some doors that go up to the helipad"): its door at the first corridor's end, and its house on
+/// the roof's south-west corner (x0, z0, x1, z1, and its height), its door in its north face to
+/// the pad. E on either door takes you to the other (`play::race`).
+const LIFT_HOUSE: [f32; 5] = [18.0, 7.6, 20.5, 10.0, 2.6];
+/// The room with the button to the race track's pits (the owner: "one room should contain a
+/// button to go to the race pit (for when ppl die midrace)"): the middle room behind the lobby,
+/// hollowed, its doorway from the lobby (z0, z1, its top), its walls' thickness.
+const PITS_DOOR: [f32; 3] = [15.4, 16.6, 2.3];
+const ROOM_WALL: f32 = 0.3;
 
 /// The hospital: where the dead start again.
 #[derive(Clone, Debug)]
@@ -64,6 +74,12 @@ pub struct Hospital {
     /// out of; the bay and the doors, where a car driven up heals those in it (D-86).
     pub apron: [f32; 4],
     pub bay: [f32; 4],
+    /// The lift's two doors' middles (the corridor's, the roof's), and where each takes you: the
+    /// first's to the roof before the house's door, the second's to the corridor before its door.
+    pub lift: [Vec3; 2],
+    pub lift_to: [Vec3; 2],
+    /// The button to the pits on the middle room's back wall: its middle.
+    pub pits_button: Vec3,
 }
 
 impl Gen {
@@ -594,9 +610,81 @@ impl Gen {
             [CORRIDORS[0][1], CORRIDORS[1][0]],
             [CORRIDORS[1][1], iz1],
         ];
-        for r in rooms {
-            self.bx(LOBBY_BACK, STAND, r[0], ix1, CEIL, r[1], wall, 3.0);
+        for (i, r) in rooms.into_iter().enumerate() {
+            if i != 1 {
+                self.bx(LOBBY_BACK, STAND, r[0], ix1, CEIL, r[1], wall, 3.0);
+                continue;
+            }
+            // (the middle one hollowed, D-136's addition: its wall to the lobby with a doorway,
+            // its walls to the corridors, the building's back wall its own)
+            let [d0, d1, dtop] = PITS_DOOR;
+            self.wall(
+                false,
+                [r[0], r[1]],
+                [LOBBY_BACK, LOBBY_BACK + ROOM_WALL],
+                [STAND, CEIL],
+                &[([d0, d1, STAND, dtop], false)],
+                wall,
+            );
+            let x0 = LOBBY_BACK + ROOM_WALL;
+            self.bx(x0, STAND, r[0], ix1, CEIL, r[0] + ROOM_WALL, wall, 3.0);
+            self.bx(x0, STAND, r[1] - ROOM_WALL, ix1, CEIL, r[1], wall, 3.0);
+            self.flat(LOBBY_BACK, d0, x0, d1, LINO, "lino", 1.5);
+            self.flat(
+                x0,
+                r[0] + ROOM_WALL,
+                ix1,
+                r[1] - ROOM_WALL,
+                LINO,
+                "lino",
+                1.5,
+            );
+            self.strip(
+                (x0 + ix1) / 2.0,
+                CEIL,
+                (r[0] + r[1]) / 2.0,
+                false,
+                1.6,
+                "#eef6ff",
+                STEADY,
+            );
         }
+        // the button to the race track's pits on the middle room's back wall: a steel plate, a
+        // green button lit on it, "RACE PITS" over it
+        let zm = (rooms[1][0] + rooms[1][1]) / 2.0;
+        self.bx(
+            ix1 - 0.06,
+            1.0,
+            zm - 0.22,
+            ix1,
+            1.5,
+            zm + 0.22,
+            "steel",
+            3.0,
+        );
+        let pits_button = Vec3::new(ix1 - 0.072, 1.25, zm);
+        self.e_quad(
+            STEADY,
+            pits_button.into(),
+            [0.0, 0.0, 0.08],
+            [0.0, 0.08, 0.0],
+            "#3cff6a",
+        );
+        self.c.signs.push(Sign {
+            x: ix1 - 0.02,
+            y: 2.0,
+            z: zm,
+            nx: -1.0,
+            nz: 0.0,
+            w: 1.8,
+            h: 0.35,
+            text: "RACE PITS".into(),
+            color: "#8fe0ff".into(),
+            state: "lit".into(),
+            ch: STEADY,
+            sub: String::new(),
+            screen: None,
+        });
         for (k, c) in CORRIDORS.iter().enumerate() {
             let zm = (c[0] + c[1]) / 2.0;
             self.bx(
@@ -657,6 +745,62 @@ impl Gen {
             );
             da.total_cmp(&db)
         });
+        // the lift: "ROOF" over the first corridor's end door, and its house on the roof with a
+        // door to the pad
+        let low = (CORRIDORS[0][0] + CORRIDORS[0][1]) / 2.0;
+        self.c.signs.push(Sign {
+            x: ix1 - 0.02,
+            y: 2.5,
+            z: low,
+            nx: -1.0,
+            nz: 0.0,
+            w: 1.0,
+            h: 0.3,
+            text: "ROOF".into(),
+            color: "#d8ffe8".into(),
+            state: "lit".into(),
+            ch: STEADY,
+            sub: String::new(),
+            screen: None,
+        });
+        let [hx0, hz0, hx1, hz1, hh] = LIFT_HOUSE;
+        self.bx(hx0, ROOF, hz0, hx1, ROOF + hh, hz1, wall, 3.0);
+        let hm = (hx0 + hx1) / 2.0;
+        self.bx(
+            hm - 0.6,
+            ROOF,
+            hz1,
+            hm + 0.6,
+            ROOF + 2.2,
+            hz1 + 0.06,
+            "signboard",
+            3.0,
+        );
+        self.bx(
+            hm + 0.3,
+            ROOF + 1.0,
+            hz1 + 0.06,
+            hm + 0.45,
+            ROOF + 1.12,
+            hz1 + 0.1,
+            "steel",
+            3.0,
+        );
+        self.e_quad(
+            STEADY,
+            [hm, ROOF + hh - 0.15, hz1 + 0.015],
+            [0.5, 0.0, 0.0],
+            [0.0, 0.06, 0.0],
+            "#d8ffe8",
+        );
+        let lift = [
+            Vec3::new(ix1 - 0.07, 1.1, low),
+            Vec3::new(hm, ROOF + 1.1, hz1 + 0.07),
+        ];
+        let lift_to = [
+            Vec3::new(hm, ROOF, hz1 + 1.0),
+            Vec3::new(ix1 - 1.1, STAND, low),
+        ];
         self.c.hospital = Some(Hospital {
             ground,
             lobby: [ix0, iz0, LOBBY_BACK, iz1],
@@ -665,6 +809,9 @@ impl Gen {
             spawns,
             apron: [HOSPITAL[0] + 0.5, 9.0, fx, 23.0],
             bay: [HOSPITAL[0] + 1.7, 18.4, fx - 0.8, 21.3],
+            lift,
+            lift_to,
+            pits_button,
         });
     }
 }
@@ -739,7 +886,9 @@ mod tests {
             g.r.0 == 1
         );
         assert_eq!(g.r.0, 1, "it drew from the town's random numbers");
-        assert_eq!(c.signs.len(), 2);
+        // (its name and "EMERGENCY"; the lift's "ROOF" and the pits room's "RACE PITS", D-136's
+        // addition)
+        assert_eq!(c.signs.len(), 4);
     }
 
     #[test]

@@ -84,6 +84,13 @@ pub(crate) enum Use {
     /// The race's lap buttons (D-136's addition): one lap less, one more.
     RaceLess,
     RaceMore,
+    /// A help point on the race track's side of the sound wall (D-136's addition): to the pits.
+    Help(usize),
+    /// The hospital's lift (D-136's addition): its corridor's door (0) up to the roof, its roof
+    /// house's (1) down.
+    Lift(usize),
+    /// The hospital's button to the race track's pits (D-136's addition).
+    HospitalPits,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
     Spot(usize),
     /// The garage door opened or shut.
@@ -294,6 +301,10 @@ impl Game {
             Use::RaceStart => self.race_start(k),
             Use::RaceLess => self.race_laps_button(k, false),
             Use::RaceMore => self.race_laps_button(k, true),
+            Use::Help(_) | Use::HospitalPits => {
+                self.send_to_pits(k);
+            }
+            Use::Lift(i) => self.ride_lift(k, i),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
@@ -772,10 +783,86 @@ impl Game {
                 self.see(s, sw.form(), Owner::Body(body), what, pick);
             }
         }
+        // (the help points by the race track's wall by their boxes, the hospital's lift doors and
+        // its button to the pits, D-136's addition)
+        if self.city.track.is_some() {
+            let [w, h, d] = city::HELP_BOX;
+            for (i, &(b, n)) in self.city.help.iter().enumerate() {
+                if b.distance(s.eye) > USE_REACH + 1.0 {
+                    continue;
+                }
+                let turn = Quat::from_rotation_y(n.x.atan2(n.z));
+                let mid = b - n * (d / 2.0) - Vec3::Y * 0.05;
+                let half = Vec3::new(w / 2.0, h / 2.0, d / 2.0 + 0.01);
+                self.see(
+                    s,
+                    Form::Block(mid, turn, half),
+                    Owner::Ground,
+                    Use::Help(i),
+                    pick,
+                );
+            }
+        }
+        if let Some(hp) = &self.city.hospital {
+            for (i, &door) in hp.lift.iter().enumerate() {
+                if door.distance(s.eye) > USE_REACH + 1.5 {
+                    continue;
+                }
+                // (the corridor's door faces -x, the roof house's +z)
+                let half = if i == 0 {
+                    Vec3::new(0.08, 1.05, 0.6)
+                } else {
+                    Vec3::new(0.6, 1.05, 0.08)
+                };
+                let mid = door.with_y(door.y - 0.05);
+                self.see(
+                    s,
+                    Form::Block(mid, Quat::IDENTITY, half),
+                    Owner::Ground,
+                    Use::Lift(i),
+                    pick,
+                );
+            }
+            let b = hp.pits_button;
+            if b.distance(s.eye) <= USE_REACH + 1.0 {
+                let half = Vec3::new(0.06, 0.25, 0.22);
+                self.see(
+                    s,
+                    Form::Block(b, Quat::IDENTITY, half),
+                    Owner::Ground,
+                    Use::HospitalPits,
+                    pick,
+                );
+            }
+        }
     }
 
     /// Seated: D-96's looking rules, the bus's door from its seat (D-111), a passenger's door.
     fn usable_seated(&self, k: usize) -> Option<Use> {
+        // (a help point by the race track's wall within reach, looked at, D-136's addition: E
+        // gets you out and to the pits)
+        // (seated, the look turned from the vehicle's nose by the look's yaw, from over its middle)
+        let frame = match self.players[k].mode {
+            Mode::Drive { veh } => pose(&self.world, self.vehs[veh].built.chassis),
+            Mode::Beam { car } => Some(self.beams[car].body.frame()),
+            Mode::Ride { car } => self.car_pose(car),
+            _ => None,
+        };
+        // (only looking to a side, as for a door: ahead, E is the key's)
+        if self.city.track.is_some()
+            && self.players[k].input.look[0].abs() > ignition::DOOR_FROM
+            && let Some((at, turn)) = frame
+        {
+            let eye = at + Vec3::Y * 0.8;
+            let f = (turn * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let dir = Quat::from_rotation_y(self.players[k].input.look[0]) * f;
+            if let Some(i) = self.city.help.iter().position(|&(b, _)| {
+                let to = (b - eye).with_y(0.0);
+                to.length() < USE_REACH + 1.5 && dir.dot(to.normalize_or_zero()) > 0.6
+            }) {
+                return Some(Use::Help(i));
+            }
+        }
         let p = &self.players[k];
         let look = p.input.look[0];
         match p.mode {
@@ -896,6 +983,19 @@ impl Game {
             Use::Sun => self.sun.as_ref().map_or(Value::Null, |sw| {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
+            }),
+            // (the glow on the button or the door's middle, D-136's addition)
+            Use::Help(i) => self.city.help.get(i).map_or(
+                Value::Null,
+                |(b, _)| json!({"k": "switch", "at": [b.x, b.y, b.z]}),
+            ),
+            Use::Lift(i) => self.city.hospital.as_ref().map_or(Value::Null, |h| {
+                let b = h.lift[i.min(1)];
+                json!({"k": "door", "at": [b.x, b.y, b.z]})
+            }),
+            Use::HospitalPits => self.city.hospital.as_ref().map_or(Value::Null, |h| {
+                let b = h.pits_button;
+                json!({"k": "switch", "at": [b.x, b.y, b.z]})
             }),
             Use::RaceClear | Use::RaceStart | Use::RaceLess | Use::RaceMore => {
                 let sw = match u {
@@ -1699,6 +1799,10 @@ mod tests {
             Use::RaceStart,
             Use::RaceLess,
             Use::RaceMore,
+            Use::Help(0),
+            Use::Lift(0),
+            Use::Lift(1),
+            Use::HospitalPits,
             Use::Out,
             Use::Leave,
         ] {

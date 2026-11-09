@@ -23,6 +23,21 @@ size = [0.36, 6.8, 0.36]
 at = [9.0, 3.4, 0]
 colour = "metal"
 
+# (the start lights again low on each leg, at a driver's eyes, for a car whose roof hides the
+# board: a box on the leg, its face to the grid, a screen on it fed as the board's; D-136's
+# addition)
+[[part]]
+id = "lights_l"
+size = [0.9, 0.7, 0.5]
+at = [-9.0, 1.4, 0]
+colour = "signboard"
+
+[[part]]
+id = "lights_r"
+size = [0.9, 0.7, 0.5]
+at = [9.0, 1.4, 0]
+colour = "signboard"
+
 [[part]]
 id = "beam"
 size = [18.5, 0.5, 0.5]

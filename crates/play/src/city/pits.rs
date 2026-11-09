@@ -78,7 +78,11 @@ const CONTROL_CAB: f32 = 3.0;
 /// the owner: "extend the audience stadium to accommodate", the start moved west past the
 /// footbridge); its tiers (how many, each one's depth and rise, the first's height), its roof's
 /// height; a spectator's spacing along a tier.
-const STANDS: [[f32; 2]; 2] = [[-95.0, -86.6], [-81.6, -16.0]];
+/// An aisle 2.3 m wide or more either side of the stair between the parts' side walls and it, so a
+/// walker gets from the stair's foot behind the stand to the pit lane before it (D-136's
+/// addition; the owner: "make sure people can get through the walk over past the audience
+/// stands"; the parts ran to -86.6 and from -81.6, leaving 0.9 m and 1.1 m).
+const STANDS: [[f32; 2]; 2] = [[-95.0, -88.2], [-80.0, -16.0]];
 const TIERS: usize = 7;
 const TIER: [f32; 3] = [1.4, 0.5, 0.6];
 const STAND_ROOF: f32 = 7.4;

@@ -44,6 +44,10 @@ const TOWER_SCREEN: [f32; 2] = [4.8, 3.6];
 const GANTRY_PAST: f32 = 2.0;
 const GANTRY_FRAME: [f32; 3] = [0.5, 6.8, 4.0];
 const GANTRY_SCREEN: [f32; 2] = [4.8, 3.6];
+/// Its low screens on its legs (D-136's addition): each one's place to the right of the middle
+/// looking at it (m), its middle's height, its width and height, and the depth of the box it is
+/// on (as `things/start-gantry.toml`'s `lights_l` and `lights_r`).
+const GANTRY_LOW: [[f32; 5]; 2] = [[-9.0, 1.4, 0.8, 0.6, 0.5], [9.0, 1.4, 0.8, 0.6, 0.5]];
 /// The photo finish's board before race control (D-136): its place along the straight from its
 /// middle (it stayed when the line moved, D-136's second addition) and out past the
 /// closing wall's line (m), its frame, each screen, how far apart their middles are (as
@@ -93,7 +97,7 @@ impl Gen {
             ),
         ];
         for (kind, anchor, out, frame, screen, halo) in boards {
-            let made = self.screen_board(kind, anchor, out, frame, screen, halo, &[0.0]);
+            let made = self.screen_board(kind, anchor, out, frame, screen, halo, &[0.0], &[]);
             let (face, number) = made[0];
             self.c.lap_boards.push(LapBoard {
                 kind,
@@ -128,7 +132,17 @@ impl Gen {
             ),
         ];
         for (kind, anchor, out, frame, screen, halo, across) in race {
-            for (face, number) in self.screen_board(kind, anchor, out, frame, screen, halo, &across)
+            // (the gantry's start lights again low on its two legs, at a driver's eyes, for those
+            // whose roof hides the board, D-136's addition; the owner: "let's add starting lights
+            // down the poles of the big screen above the track (some cars can't see the big board
+            // through the roof)")
+            let low: &[[f32; 5]] = if kind == Thing::StartGantry {
+                &GANTRY_LOW
+            } else {
+                &[]
+            };
+            for (face, number) in
+                self.screen_board(kind, anchor, out, frame, screen, halo, &across, low)
             {
                 self.c.race_boards.push(LapBoard {
                     kind,
@@ -155,16 +169,20 @@ impl Gen {
         [w, h]: [f32; 2],
         halo: f32,
         across: &[f32],
+        low: &[[f32; 5]],
     ) -> Vec<(Vec3, usize)> {
         let turn = Quat::from_rotation_y(out.x.atan2(out.z));
         let start = self.mark();
         self.place(kind.file(), anchor, turn, &[], None, None);
         let side = turn * Vec3::X;
         let mut made = Vec::new();
-        for &a in across {
+        let screens = across
+            .iter()
+            .map(|&a| [a, y0 + high / 2.0, w, h, depth])
+            .chain(low.iter().copied());
+        for [a, y, w, h, depth] in screens {
             // the screen, a sign the page draws from the server's rows, its face off the frame's
-            let face =
-                anchor + side * a + out * (depth / 2.0 + GLASS) + Vec3::Y * (y0 + high / 2.0);
+            let face = anchor + side * a + out * (depth / 2.0 + GLASS) + Vec3::Y * y;
             let number = self.c.signs.iter().filter(|s| s.screen.is_some()).count();
             self.c.signs.push(Sign {
                 x: face.x,

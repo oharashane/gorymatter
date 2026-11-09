@@ -17,7 +17,12 @@ fn game() -> (Game, u32) {
 
 /// Player `k` on foot at `at` (x, z), on what is there.
 fn put(g: &mut Game, k: usize, x: f32, z: f32) {
-    let y = g.floor_at(x, z, 8.0) + 0.05;
+    put_from(g, k, x, z, 8.0);
+}
+
+/// The same, on what is under `from` m up (under a ceiling: the hospital's ground floor).
+fn put_from(g: &mut Game, k: usize, x: f32, z: f32, from: f32) {
+    let y = g.floor_at(x, z, from) + 0.05;
     let cid = g.players[k].character.unwrap();
     g.world
         .character_mut(cid)
@@ -251,6 +256,60 @@ fn a_walker_crosses_the_footbridge_into_the_pits() {
         "not over the highway on the deck"
     );
     assert!(end.y < 0.5);
+}
+
+/// Past the stand (D-136's addition; the owner: "make sure people can get through the walk over
+/// past the audience stands"): a player walks from the pit lane before the stand through the aisle
+/// beside the footbridge's stair to its foot behind the stand, up it, over the track and down onto
+/// the grass; and back the other way through the aisle on the stair's other side.
+#[test]
+fn a_walker_gets_past_the_stand_to_the_footbridge() {
+    let (mut g, id) = game();
+    let p = g.city.pits.clone().unwrap();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let h0 = g.city.half + city::HW_VERGE;
+    let e = h0 + city::EDGE_IN;
+    let (x0, x1) = (p.bridge[0], p.bridge[2]);
+    let xm = (x0 + x1) / 2.0;
+    let zl = h0 + city::WALL_OUT + 4.7;
+    let foot = x1 + 13.5;
+    let track = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    let (lane, behind) = (e + 6.0, e + 24.5);
+    for (way, aisle) in [("out of the pits", x1 + 1.2), ("into the pits", x0 - 1.2)] {
+        let there = [
+            Vec3::new(aisle, 0.0, lane),
+            Vec3::new(aisle, 0.0, behind),
+            Vec3::new(xm, 0.0, behind),
+            Vec3::new(xm, 0.0, p.bridge[3] + 1.5),
+            Vec3::new(xm, 0.0, zl),
+            Vec3::new(x1 - 0.6, 0.0, zl),
+            Vec3::new(foot, 0.0, zl),
+        ];
+        let marks: Vec<Vec3> = if way == "out of the pits" {
+            put(&mut g, k, aisle + 8.0, lane);
+            there.to_vec()
+        } else {
+            put(&mut g, k, foot + 1.0, zl);
+            let mut m = there[..6].to_vec();
+            m.reverse();
+            m.push(Vec3::new(aisle - 8.0, 0.0, lane));
+            m
+        };
+        let (m, highest, over, end) = walk_marks(&mut g, k, &marks, track, 80.0);
+        println!(
+            "PAST THE STAND, {way}: {m} of {} marks; over the track's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
+            marks.len(),
+            end.x,
+            end.y,
+            end.z
+        );
+        assert_eq!(m, marks.len(), "{way}: stuck");
+        assert!(
+            over.is_some_and(|y| y > p.deck - 0.5),
+            "{way}: not over the deck"
+        );
+        assert!(end.y < 0.5);
+    }
 }
 
 /// The car park at the footbridge's town end: its cars parked in it, asleep, off, their hand
@@ -638,4 +697,200 @@ fn out_of_the_pits_onto_the_grid() {
     );
     assert!(d.reached && d.crashes == 0, "{d:?}");
     assert!(along.abs() < 2.6 && across.abs() < 1.8, "not in the box");
+}
+
+/// The gantry's start lights low on its legs too (D-136's addition; the owner: "some cars can't
+/// see the big board through the roof"): three screens on the lights' feed, the board's over the
+/// track and one on each leg at a driver's eyes, every one showing the same rows.
+#[test]
+fn the_start_lights_are_on_the_gantrys_legs_too() {
+    let (mut g, _) = game();
+    for _ in 0..5 {
+        g.step();
+    }
+    let lights: Vec<usize> = (0..g.screens.len())
+        .filter(|&i| g.screens[i].feed == crate::screen::Feed::Lights)
+        .collect();
+    let heights: Vec<f32> = lights.iter().map(|&i| g.screens[i].at.y).collect();
+    println!(
+        "GANTRY LIGHTS: {} screens on the lights' feed, their middles {heights:?} m up",
+        lights.len()
+    );
+    assert_eq!(lights.len(), 3);
+    assert_eq!(heights.iter().filter(|&&y| y > 1.0 && y < 1.8).count(), 2);
+    let rows = &g.screens[lights[0]].rows;
+    assert!(lights.iter().all(|&i| &g.screens[i].rows == rows));
+}
+
+/// The help points by the race track's wall (D-136's addition; the owner: "add a little 911/help
+/// thing under the lamps along the track along the wall but not too obtrusive, click the help
+/// button and be teleported back to the pit"): one under each highway lamp, its button a little
+/// over a metre over the grass at its foot; E on one on foot, and from a car's seat beside it,
+/// sets you down in the pits, the car left where it was.
+#[test]
+fn a_help_point_by_the_track_sends_you_to_the_pits() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let p = g.city.pits.clone().unwrap();
+    let help = g.city.help.clone();
+    let ups: Vec<f32> = help
+        .iter()
+        .map(|&(b, n)| b.y - g.floor_at(b.x + n.x * 0.6, b.z + n.z * 0.6, b.y + 1.0))
+        .collect();
+    let (lo, hi) = ups
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(a, b), &u| (a.min(u), b.max(u)));
+    println!(
+        "HELP POINTS: {} of them; their buttons {lo:.2} to {hi:.2} m over the ground before them",
+        help.len()
+    );
+    // (one a highway lamp, those at the four gates' mouths aside)
+    assert!(help.len() >= 40, "{}", help.len());
+    assert!(lo > 1.0 && hi < 1.6);
+    let in_pits =
+        |q: Vec3| q.x > p.bay[0] && q.x < p.bay[2] && q.z > p.bay[1] && q.z < p.bay[3] && q.y < 1.0;
+    // (one on the north straight, its middle third)
+    let i = (0..help.len())
+        .filter(|&i| help[i].1.z > 0.9 && help[i].0.x.abs() < 60.0)
+        .min_by(|&a, &b| help[a].0.x.abs().total_cmp(&help[b].0.x.abs()))
+        .expect("one on the north straight");
+    let (b, n) = help[i];
+    let feet = |g: &Game| {
+        Vec3::from(
+            g.world
+                .character(g.players[k].character.unwrap())
+                .unwrap()
+                .position(),
+        )
+    };
+    // on foot
+    put(&mut g, k, b.x + n.x * 1.0, b.z + n.z * 1.0);
+    for _ in 0..10 {
+        g.step();
+    }
+    g.look_at(k, b);
+    assert_eq!(g.usable(k), Some(usable::Use::Help(i)), "on foot");
+    g.use_it(k, usable::Use::Help(i));
+    g.step();
+    let walked = feet(&g);
+    // from a car's seat beside it, facing along the wall
+    let along = Vec3::new(-n.z, 0.0, n.x);
+    let car = sedan_at(
+        &mut g,
+        b.x + n.x * 1.6,
+        b.z + n.z * 1.6,
+        along.x.atan2(along.z).to_degrees(),
+    );
+    g.enter_running(k, car).expect("at its wheel");
+    for _ in 0..30 {
+        g.step();
+    }
+    // (seated, the look turns from the car's nose: to the right, where the wall is)
+    g.players[k].input.look = [-1.2, 0.0];
+    g.step();
+    let u = g.usable(k);
+    let seat = Some(usable::Use::Help(i));
+    if u == seat {
+        g.use_it(k, usable::Use::Help(i));
+    }
+    g.step();
+    let drove = g.players[k].character.map_or(Vec3::NAN, |_| feet(&g));
+    let (left, _) = pose(&g.world, g.vehs[car].built.chassis).unwrap();
+    println!(
+        "HELP POINT {i} at ({:.1}, {:.2}, {:.1}): on foot set down at ({:.1}, {:.2}, {:.1}); from the car's seat (E would use {u:?}) at ({:.1}, {:.2}, {:.1}), on foot {}, the car left at ({:.1}, {:.1})",
+        b.x,
+        b.y,
+        b.z,
+        walked.x,
+        walked.y,
+        walked.z,
+        drove.x,
+        drove.y,
+        drove.z,
+        matches!(g.players[k].mode, Mode::Walk),
+        left.x,
+        left.z
+    );
+    assert!(in_pits(walked), "on foot: not in the pits");
+    assert_eq!(u, seat, "seated");
+    assert!(in_pits(drove) && matches!(g.players[k].mode, Mode::Walk));
+    assert!((left - b).with_y(0.0).length() < 4.0, "the car moved");
+}
+
+/// The hospital (D-136's addition; the owner: "inside the hospital we're need some doors that go
+/// up to the helipad, and one room should contain a button to go to the race pit (for when ppl
+/// die midrace)"): E on the lift's door at the first corridor's end takes you up onto the roof by
+/// the helipad, E on its roof house's door back down; a player walks from the lobby through the
+/// middle room's doorway to its button, and E on it sets them down in the pits.
+#[test]
+fn the_hospitals_lift_and_its_button_to_the_pits() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let p = g.city.pits.clone().unwrap();
+    let h = g.city.hospital.clone().unwrap();
+    let feet = |g: &Game| {
+        Vec3::from(
+            g.world
+                .character(g.players[k].character.unwrap())
+                .unwrap()
+                .position(),
+        )
+    };
+    let settle = |g: &mut Game| {
+        for _ in 0..20 {
+            g.step();
+        }
+    };
+    put_from(&mut g, k, h.lift_to[1].x, h.lift_to[1].z, 2.0);
+    settle(&mut g);
+    g.look_at(k, h.lift[0]);
+    assert_eq!(
+        g.usable(k),
+        Some(usable::Use::Lift(0)),
+        "the corridor's door"
+    );
+    g.use_it(k, usable::Use::Lift(0));
+    settle(&mut g);
+    let up = feet(&g);
+    let pad = city::HOSPITAL_PAD;
+    g.look_at(k, h.lift[1]);
+    assert_eq!(g.usable(k), Some(usable::Use::Lift(1)), "the roof's door");
+    g.use_it(k, usable::Use::Lift(1));
+    settle(&mut g);
+    let down = feet(&g);
+    // the lobby to the button
+    put_from(&mut g, k, h.lobby[2] - 0.6, 14.9, 2.0);
+    let button = h.pits_button;
+    let marks = [
+        Vec3::new(h.lobby[2] - 0.4, 0.0, button.z),
+        Vec3::new(button.x - 1.0, 0.0, button.z),
+    ];
+    let (m, _, _, at) = walk_marks(&mut g, k, &marks, f32::MAX, 20.0);
+    settle(&mut g);
+    g.look_at(k, button);
+    let u = g.usable(k);
+    g.use_it(k, usable::Use::HospitalPits);
+    g.step();
+    let sent = feet(&g);
+    println!(
+        "HOSPITAL: up the lift to ({:.1}, {:.2}, {:.1}), {:.1} m from the pad's middle; down to ({:.1}, {:.2}, {:.1}); walked {m} of {} marks to the button, at ({:.1}, {:.1}), E would use {u:?}; sent to ({:.1}, {:.2}, {:.1})",
+        up.x,
+        up.y,
+        up.z,
+        Vec3::new(up.x - pad[0], 0.0, up.z - pad[1]).length(),
+        down.x,
+        down.y,
+        down.z,
+        marks.len(),
+        at.x,
+        at.z,
+        sent.x,
+        sent.y,
+        sent.z
+    );
+    assert!(up.y > 9.9 && up.y < 10.6, "not on the roof");
+    assert!(down.y < 1.0 && (down.x - h.lift_to[1].x).abs() < 1.0);
+    assert_eq!(m, marks.len(), "never got into the room");
+    assert_eq!(u, Some(usable::Use::HospitalPits));
+    assert!(sent.x > p.bay[0] && sent.x < p.bay[2] && sent.z > p.bay[1] && sent.z < p.bay[3]);
 }
