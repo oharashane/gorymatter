@@ -2010,8 +2010,12 @@ impl Game {
                     at: *c,
                     rot: *q,
                     colour: match (heads.as_ref().is_some_and(|h| h.contains(&i)), post.lit) {
-                        // (a race track's gate lamp cool white, D-136)
-                        (true, Some(ch)) if post.file == "gate-lamp" => {
+                        // (a race track's gate lamp cool white, D-136, and a highway lamp's head
+                        // toward the track, its first of two, D-136's addition)
+                        (true, Some(ch))
+                            if post.file == "gate-lamp"
+                                || (post.heads == 2 && heads.as_ref().is_some_and(|h| h.start == i)) =>
+                        {
                             json!({"lamppost": ch, "lights": post.lights, "glow": "#eef4ff", "halo": "#dfe8ff"})
                         }
                         (true, Some(ch)) => {

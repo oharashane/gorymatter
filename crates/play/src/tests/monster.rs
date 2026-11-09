@@ -507,7 +507,9 @@ fn the_monster_truck_waits_by_the_track_and_comes_home() {
     assert!(off < 0.3 && upright > 0.99 && parked && asleep, "at home");
     assert!(out > 2.0 && out < 12.0, "on the grass: {out:.1} m out");
     assert!(
-        north.mid.x - p.x > 7.0 + 3.0 && board - p.x > 3.0 + 1.0 && p.x - stair > 3.0 + 1.0,
+        // (the leaderboard west of it since the start moved past the footbridge, D-136's second
+        // addition; east of it before)
+        north.mid.x - p.x > 7.0 + 3.0 && (board - p.x).abs() > 3.0 + 1.0 && p.x - stair > 3.0 + 1.0,
         "west of the gate's road, clear of the leaderboard and the footbridge"
     );
     assert!(f.x < -0.99, "facing the race's way");

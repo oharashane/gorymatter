@@ -13629,6 +13629,40 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
     views on master's build): `pitin` and `pitout` (the ways in and out), `rig-0` to `rig-7` (the
     18-wheeler down the pit lane), `bridgehighway`, `carpark`, `buttons`, `inside` and `insideabove`
     (the track lit from the inside).
+- **A second addition, the owner on that build** (his words: "track lamps should be cool white /
+  let's move the starting line to be after the walk over, so that coming out of the pit takes you to
+  the line up for starting, and extend the audience stadium to accommodate"):
+  - *The track's lamps*: each highway lamp's second head, the one toward the race track, is the
+    gate lamps' cool white now, its light and its glowing head; the head over the road stays sodium.
+  - *The start* is 100 m west of the north straight's middle now (it was at the north gate's road):
+    past the footbridge and the bay's west end, short of where the corner's slant begins. The grid
+    is behind it as before, so it lies where the pit lane's way out meets the track, the outer row
+    (the side nearer the pits) first. Measured (play's `out_of_the_pits_onto_the_grid`): a sedan
+    built on the garage's pad, driven at 15 km/h down the lane and out past the pit wall's west end,
+    rolled straight into the outer row's last box (its middle 28.8 m behind the line) and stopped
+    1.22 m along and 0.03 m across from the box's middle, in it as the race counts one, nothing
+    struck. The gantry is 2 m past the line, as it was; the start switch and the lap buttons stand
+    by the pole box, and the timing line is the line, so they moved with it. The leaderboard stands
+    6 m before the line on the grass now (12 m past it before: past the new line the grass slants
+    into the corner), its face to the east as before. The timing tower and the photo board stay
+    by race control: the photo finish is drawn at the line wherever it is, and the race's tests
+    (the count, the jump start, the photo finish) pass with it there. The checkpoints are at the
+    corners and did not move. The monster truck's place did not move; its test now asks only that
+    it stand clear of the leaderboard, which is west of it now.
+  - *The stand* runs on west to the bay's west wall, in two parts either side of the footbridge's
+    stair down into the bay (it ran from 76 m to 16 m west of the middle; now from 95 m to 86.6 m,
+    and from 81.6 m to 16 m), a lamp under the roof of the short part. Still drawn quads: from the
+    town's print, 126 more spectators, 1,008 more triangles (eight each), and 12 more concrete
+    boxes. The page (headless, this build): the town's triangles 394,380, its lights 543 (the
+    stand's lamp), frame medians 5.8 to 5.9 ms in the six views filmed, no page error.
+  - *The town's print* made again (the seven files deleted, the test run once): the stand's tiers,
+    walls, roof and crowd, its lamp in the lights' sums, the start's chequers and grid in the
+    stripes, the leaderboard and the gantry where they stand now.
+  - *Tests*: new, play's `out_of_the_pits_onto_the_grid`; changed, the boards' (before the line
+    now), the monster truck's home (the leaderboard either side of it).
+  - *Pictures* (`train/runs/laps3/`, `shots.js`, by sun and by night): `pitgrid` (the pit exit onto
+    the grid), `start` and `startabove` (the new start), `stand` and `standwest` (the stand),
+    `inside` (the track-side lamps cool white).
 
 
 ## D-137 — Police cars keep their lights on; the dealership builds no police car; the monster truck wheelies in first; the dump truck on big tyres, low and slow; the plow rises and falls on L (2026-11-08)

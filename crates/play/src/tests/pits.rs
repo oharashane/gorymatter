@@ -582,3 +582,60 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
         "the rig not out on the track"
     );
 }
+
+/// The start behind the footbridge (D-136's second addition; the owner: "let's move the starting
+/// line to be after the walk over, so that coming out of the pit takes you to the line up for
+/// starting"): a sedan built on the pit garage's pad, driven down the lane and out past the pit
+/// wall's west end, rolls straight into the grid's outer row (the side nearer the pits) and stops
+/// in its last box, in it as the race counts one, nothing struck on the way.
+#[test]
+fn out_of_the_pits_onto_the_grid() {
+    let (mut g, id) = game();
+    let p = g.city.pits.clone().unwrap();
+    let tr = g.city.track.clone().unwrap();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let slot = sedan_at(&mut g, p.pad[0], p.pad[2], p.heading);
+    g.enter_running(k, slot).expect("at its wheel");
+    for _ in 0..60 {
+        g.step();
+    }
+    let h0 = g.city.half + city::HW_VERGE;
+    let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    // (the outer row's last box: the furthest back of those nearer the pits)
+    let (at, way) = *tr
+        .grid
+        .iter()
+        .filter(|(m, _)| m.z > mid)
+        .min_by(|a, b| {
+            (a.0 - tr.line[0])
+                .dot(tr.forward)
+                .total_cmp(&(b.0 - tr.line[0]).dot(tr.forward))
+        })
+        .expect("the outer row");
+    let run = city::PIT_WALL_RUN;
+    let marks = vec![
+        Vec3::new(p.pad[0], 0.0, p.pad[2]),
+        Vec3::new(-run, 0.0, p.pad[2]),
+        at - way * 8.0,
+        at + way,
+    ];
+    let d = drive_marks(&mut g, k, slot, &marks, 15.0, 60.0);
+    g.players[k].input.f = -1.0;
+    for _ in 0..180 {
+        g.step();
+    }
+    g.players[k].input.f = 0.0;
+    let (q, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let off = (q - at).with_y(0.0);
+    let (along, across) = (off.dot(way), off.cross(way).y);
+    println!(
+        "PIT TO GRID: {d:?}; the box's middle at ({:.1}, {:.1}), {:.1} m behind the line; the sedan stopped at ({:.1}, {:.1}), {along:.2} m along and {across:.2} m across from it",
+        at.x,
+        at.z,
+        -(at - tr.line[0]).dot(tr.forward),
+        q.x,
+        q.z
+    );
+    assert!(d.reached && d.crashes == 0, "{d:?}");
+    assert!(along.abs() < 2.6 && across.abs() < 1.8, "not in the box");
+}
