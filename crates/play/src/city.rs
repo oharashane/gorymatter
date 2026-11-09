@@ -37,7 +37,7 @@ pub use corner::CORNER;
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
-pub use helipads::Helipad;
+pub use helipads::{HOSPITAL_PAD, Helipad};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -248,6 +248,10 @@ pub const GATE_LAMP_OUT: f32 = 8.5;
 /// The highway lamps' second arm, out over the sound wall toward the race track (m, D-136's
 /// addition): a metre past the wall's cap.
 pub const HW_LAMP_REACH2: f32 = 5.5;
+/// A help point on the race track's side of the sound wall (D-136's addition): its box (width,
+/// height, depth, m) and how far up its bottom is.
+pub const HELP_BOX: [f32; 3] = [0.24, 0.34, 0.1];
+pub const HELP_UP: f32 = 1.0;
 const GATE_LAMP_REACH: f32 = 2.2;
 const GATE_LAMP_LIGHT: (f32, f32) = (2.7, 30.0);
 pub const KERB_SLOPE: f32 = 0.4;
@@ -578,6 +582,12 @@ pub struct City {
     /// The race's screens (D-136): the start lights' gantry's, then the photo finish board's two.
     #[serde(skip)]
     pub race_boards: Vec<LapBoard>,
+    /// The help points on the race track's side of the sound wall, one under each highway lamp's
+    /// track-side head (D-136's addition; the owner: "add a little 911/help thing under the lamps
+    /// along the track along the wall but not too obtrusive, click the help button and be
+    /// teleported back to the pit"): each its button's middle and the way it faces (to the track).
+    #[serde(skip)]
+    pub help: Vec<(Vec3, Vec3)>,
     #[serde(skip)]
     pub track_solids: Vec<Vec<[f32; 3]>>,
 }
@@ -2109,6 +2119,9 @@ impl Gen {
                 },
             );
             let made = self.marked(start);
+            // (its help point on the sound wall's track side under that head, a small box, its
+            // button glowing red, D-136's addition; a static part, never a post's)
+            self.help_point(a + n * (track::WALL_OUT - (HW_WIDTH + foot + 1.0)), n);
             self.c.posts.push(PostMark {
                 file: "highway-lamp",
                 base: Vec3::new(a.x, y, a.z),
@@ -2119,6 +2132,28 @@ impl Gen {
             });
         }
     }
+    /// A help point on the sound wall's face `at` (on the ground), facing `n` (D-136's addition):
+    /// a box `HELP_BOX` (width, height, depth) with its bottom `HELP_UP` m up, a red button on its
+    /// face glowing faintly; E on it sends you to the pits (`play::race`).
+    fn help_point(&mut self, at: Vec3, n: Vec3) {
+        let [w, h, d] = HELP_BOX;
+        // (on the grass inside the track's inner edge, level all round, D-129: a little over 0)
+        let y = 0.03;
+        let q = Quat::from_rotation_y(n.x.atan2(n.z));
+        let c = at + n * (d / 2.0) + Vec3::Y * (y + HELP_UP + h / 2.0);
+        self.rbox(c, [w / 2.0, h / 2.0, d / 2.0], q, "metal");
+        let side = q * Vec3::X;
+        let button = c + n * (d / 2.0 + 0.012) + Vec3::Y * 0.05;
+        self.e_quad(
+            STEADY,
+            button.into(),
+            (side * 0.05).into(),
+            [0.0, 0.05, 0.0],
+            "#ff3a30",
+        );
+        self.c.help.push((button, n));
+    }
+
     /// The two gate lamps at a race track's gate (D-136; the owner: "a new brighter lamp on each
     /// side of the gate, marking the entrance and keeping things symmetrical"): on the lamps' line
     /// behind the barrier, `GATE_LAMP_OUT` m either side of the gate's middle `a`, their arms in

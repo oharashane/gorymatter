@@ -439,6 +439,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   board stay by race control (`TOWER_ALONG`, `PHOTO_ALONG`, from the straight's middle). The stand is
   two parts (`pits::STANDS`). A highway lamp's head toward the track is cool white: in `Game::with_city`
   the first of a two-headed post's lit boxes, and on the page an `extra` head carries its own colour.
+- D-136's third addition: `Game::send_to_pits` / `set_down` (race.rs) move a player out of what they
+  are in onto a free pits spot; the help points (`City::help`, made in the highway lamp loop by
+  `help_point`, `Use::Help`, seated only on a side look), the hospital's `Use::Lift` (`Hospital::lift`,
+  `lift_to`, `ride_lift`) and `Use::HospitalPits` use them. A test that puts a player under the
+  hospital's ceiling casts the floor from under it (`floor_at(x, z, 2.0)`): from higher it lands on
+  the ceiling slab inside the solid upper block. `screen_board` takes low screens too (the gantry's
+  legs, `GANTRY_LOW`), all on the thing's one feed.
 - D-137: a powered hinge on a long arm carrying heavy pieces on welds (the dually's plow) gives at the
   world's 20 and 4 solver iterations and its motor throws it about; its `motor.steps` asks its island
   for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first

@@ -315,6 +315,10 @@ fn the_first_stays_while_someone_is_near() {
 #[test]
 fn both_driven_no_third() {
     let mut g = game();
+    // (far from the zombies too: they notice a player from no further than 10 m. The second sits
+    // in an open track car at its home for 70 s, and with the town's static parts as D-136's third
+    // addition left them a zombie's way led it there and it bit him dead, so a third came)
+    g.settings.set_for_test(settings::K::Aggro, 10.0);
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
     g.join(tx);

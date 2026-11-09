@@ -1386,6 +1386,9 @@ pub(crate) mod tests {
                 screen::Feed::Deaths,
                 screen::Feed::Laps,
                 screen::Feed::Timing,
+                // (the gantry's board and the two low on its legs, D-136's addition)
+                screen::Feed::Lights,
+                screen::Feed::Lights,
                 screen::Feed::Lights,
                 screen::Feed::PhotoTop,
                 screen::Feed::PhotoSide

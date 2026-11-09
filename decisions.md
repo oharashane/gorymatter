@@ -13663,6 +13663,50 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
   - *Pictures* (`train/runs/laps3/`, `shots.js`, by sun and by night): `pitgrid` (the pit exit onto
     the grid), `start` and `startabove` (the new start), `stand` and `standwest` (the stand),
     `inside` (the track-side lamps cool white).
+- **A third addition, the owner on that build** (his words: "let's add starting lights down the
+  poles of the big screen above the track (some cars can't see the big board through the roof) /
+  make sure people can get through the walk over past the audience stands / add a little 911/help
+  thing under the lamps along the track along the wall but not too obtrusive, click the help button
+  and be teleported back to the pit / inside the hospital we're need some doors that go up to the
+  helipad, and one room should contain a button to go to the race pit (for when ppl die midrace)"):
+  - *The start lights low*: a box on each of the gantry's legs, its face to the grid, with a screen
+    on it fed as the board's (the same rows, the same five reds and the go), its middle 1.4 m up, at
+    a driver's eyes (play's `the_start_lights_are_on_the_gantrys_legs_too`: three screens on the
+    lights' feed, two of them 1.4 m up, every one the same rows).
+  - *Past the stand*: the stand's two parts now stop 2.3 m and more short of the footbridge's stair
+    either side (they stopped 0.9 m and 1.1 m short), an aisle each side from the pit lane before
+    the stand to the stair's foot behind it. Measured (play's
+    `a_walker_gets_past_the_stand_to_the_footbridge`): a player walked from the pit lane through
+    the east aisle, up the stair, over the track at the deck's height and down onto the grass, and
+    back from the grass the same way through the west aisle into the pit lane. With the stand as it
+    was, the same walk stuck at the stand's side.
+  - *Help points*: under each highway lamp's track-side head, on the sound wall's face toward the
+    track, a small grey box with a red button glowing on it, the button 1.22 m over the grass (all
+    48 measured). E on it, on foot or looking to that side from a vehicle's seat beside it, takes you
+    out of what you are in and sets you down on a free spot in the pits, as the clear switch does;
+    the vehicle stays where it was (play's `a_help_point_by_the_track_sends_you_to_the_pits`: on
+    foot, and from a sedan's seat beside one, both set down in the garage, the sedan left in place).
+    Seated, only a look to the side finds it: looking ahead, E is still the key's.
+  - *The hospital*: a lift. Its door is the first corridor's end door, "ROOF" over it; E on it sets
+    you on the roof before the lift's house in the roof's south-west corner, by the helipad; E on
+    the house's door sets you back in the corridor. The middle room behind the lobby is hollowed
+    (it was solid), with a doorway from the lobby, a light, and on its back wall a green button
+    under "RACE PITS": E on it sets you down in the pits as the help points do. Measured (play's
+    `the_hospitals_lift_and_its_button_to_the_pits`): up to the roof 10.10 m up, 7.9 m from the
+    pad's middle; back down onto the corridor's floor; walked from the lobby into the room to the
+    button, and sent from it to the garage. A lift and not a stair: the floors above the ground
+    floor are one solid block, and a stair would need them made rooms and floors.
+  - *The town's print* made again (the seven files deleted, the test run once): the gantry's two
+    boxes and two screens, the stand's parts and crowd, the help points' boxes, the hospital's room,
+    its lift house, its two signs and the room's light (543 to 544 lights for seed 1987).
+  - *Tests*: new, the four named above; changed, the hospital's (four signs), the screens' feeds
+    (three on the lights', in two tests), and play's `both_driven_no_third`: its second player sits
+    70 s in an open track car at its home, and with the town's static parts changed a zombie's way
+    led there and bit him dead, so a third car came; it passes on master's code. It now has the
+    zombies notice a player from 10 m (the setting's least), as "far from anyone else" meant. The page on this build (headless): the town's triangles 394,804, its
+    lights 544, no page error.
+  - *Pictures* (`train/runs/laps4/`, `shots.js`, by night): `gantrylegs`, `aisle`, `help` and
+    `helpalong`, `liftdoor`, `roofhouse`, `pitsroom`.
 
 
 ## D-137 — Police cars keep their lights on; the dealership builds no police car; the monster truck wheelies in first; the dump truck on big tyres, low and slow; the plow rises and falls on L (2026-11-08)
