@@ -2090,12 +2090,13 @@ impl Gen {
             // (and its second lamp out over the sound wall toward the race track, D-136's addition;
             // the owner: "i think the race track needs more lighting from the inside, maybe the same
             // lamps on the high way point toward track as well"), aimed out and down
+            // (cool white as the gate lamps, the owner after: "track lamps should be cool white")
             let head2 = a + n * HW_LAMP_REACH2;
             self.light(
                 head2.x,
                 y + 9.45,
                 head2.z,
-                "#ff9a3c",
+                "#eef4ff",
                 2.3,
                 26.0,
                 STEADY,

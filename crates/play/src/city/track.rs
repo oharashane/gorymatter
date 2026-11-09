@@ -22,8 +22,9 @@
 //!   through the barrier and `GATE_WIDE` m through the wall, a road across the grass to the
 //!   track, and two steel leaves the game hangs in the opening (`crate::track`), shut until E
 //!   opens them.
-//! - **The start**: a chequered line across the north straight where the north gate's road
-//!   meets it (D-136), the race running west over it, and a grid of six boxes behind it
+//! - **The start**: a chequered line across the north straight just past the pits' footbridge
+//!   (D-136's second addition: the pit lane's way out runs onto the grid behind it), the race
+//!   running west over it, and a grid of six boxes behind it
 //!   (`Track::line`, `Track::grid`). Lap timing (D-135, `play::laps`) hangs on `Track::crossed`
 //!   and on a checkpoint at the middle of each corner (`Track::checkpoints`), passed in the
 //!   race's order.
@@ -95,9 +96,13 @@ pub const GATE_WIDE: f32 = 10.0;
 pub const GATE_MOUTH: f32 = 14.0;
 pub const GATE_LEAF: [f32; 3] = [GATE_WIDE / 2.0 - 0.06, 2.0, 0.1];
 /// The start line: on the north side (`side(1)`), this far along it the ring's way from its
-/// middle (at the north gate's road, D-136); the grid's boxes behind it, two abreast.
+/// middle (west, past the pits' footbridge and the bay's west end, short of where the corner's
+/// slant begins at 103 m: D-136's second addition; the owner: "let's move the starting line to be
+/// after the walk over, so that coming out of the pit takes you to the line up for starting");
+/// the grid's boxes behind it, two abreast, the outer ones where the pit lane's way out meets
+/// the track.
 const START_SIDE: usize = 1;
-pub const START_ALONG: f32 = GATE_ALONG;
+pub const START_ALONG: f32 = 100.0;
 /// The pits' bay (D-136): how far either way along the north straight from its middle the
 /// closing wall opens (m), and how far out past the wall's inner face it goes.
 pub const BAY_HALF: f32 = 96.0;

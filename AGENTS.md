@@ -434,6 +434,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   is a post with two lit heads (`PostMark::head2`, `Post::heads`: the last `heads` boxes are its
   lamps). The car park's cars are made in `make_lap_boards`, after the boards, the last bodies of
   all. `PLAY_RIG_DEMO=secs` (pictures) drives an 18-wheeler out of the pits.
+- D-136's second addition: the start is `track::START_ALONG` (100 m west), no longer the north gate's
+  road; the leaderboard is before the line (`BOARD_PAST` negative), the timing tower and the photo
+  board stay by race control (`TOWER_ALONG`, `PHOTO_ALONG`, from the straight's middle). The stand is
+  two parts (`pits::STANDS`). A highway lamp's head toward the track is cool white: in `Game::with_city`
+  the first of a two-headed post's lit boxes, and on the page an `extra` head carries its own colour.
 - D-137: a powered hinge on a long arm carrying heavy pieces on welds (the dually's plow) gives at the
   world's 20 and 4 solver iterations and its motor throws it about; its `motor.steps` asks its island
   for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first

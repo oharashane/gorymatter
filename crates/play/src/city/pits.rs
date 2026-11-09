@@ -18,7 +18,8 @@
 //!   like the dealership's builds a car on the pad in the pit lane, facing down it (`Pits::pad`).
 //! - **Race control**: a tower by the start line, its glass cab on top; the timing tower
 //!   (`city/laps.rs`) stands beside it, its screen to the track.
-//! - **The stand**: seven tiers of concrete under a roof, west of race control, its crowd quads
+//! - **The stand**: seven tiers of concrete under a roof, west of race control to the bay's west
+//!   wall, in two parts either side of the footbridge's stair, its crowd quads
 //!   drawn on the tiers and never bodies (a body and a head, each a quad to the track and its twin
 //!   behind: eight triangles a spectator): cheap to draw, as the owner's family's iMacs need.
 //! - **The footbridge**: from the grass inside the north straight, up a stair, over the track and
@@ -72,9 +73,12 @@ const OPEN_HIGH: f32 = 4.6;
 const CONTROL: [f32; 2] = [-6.0, 4.0];
 const CONTROL_BASE: f32 = 10.0;
 const CONTROL_CAB: f32 = 3.0;
-/// The stand: x0, x1; its tiers (how many, each one's depth and rise, the first's height), its
-/// roof's height; a spectator's spacing along a tier.
-const STAND: [f32; 2] = [-76.0, -16.0];
+/// The stand: x0, x1 of each of its two parts, either side of the footbridge's stair down into
+/// the bay, the western one to the bay's west wall (D-136's second addition: it ran -76 to -16;
+/// the owner: "extend the audience stadium to accommodate", the start moved west past the
+/// footbridge); its tiers (how many, each one's depth and rise, the first's height), its roof's
+/// height; a spectator's spacing along a tier.
+const STANDS: [[f32; 2]; 2] = [[-95.0, -86.6], [-81.6, -16.0]];
 const TIERS: usize = 7;
 const TIER: [f32; 3] = [1.4, 0.5, 0.6];
 const STAND_ROOF: f32 = 7.4;
@@ -231,7 +235,9 @@ impl Gen {
         );
         // ---- race control, and the stand
         self.race_control(e);
-        self.stand(e);
+        for part in STANDS {
+            self.stand(e, part);
+        }
         // ---- the footbridge
         let deck = self.footbridge(h0, e);
         let (park, parked) = self.car_park(h0);
@@ -467,9 +473,9 @@ impl Gen {
         self.flood(Vec3::new((x0 + x1) / 2.0, b + CONTROL_CAB + 0.9, z0 - 0.5));
     }
 
-    /// The stand: its tiers, its walls, its roof, its lights, and its crowd.
-    fn stand(&mut self, e: f32) {
-        let [x0, x1] = STAND;
+    /// The stand's part from `x0` to `x1`: its tiers, its walls, its roof, its lights, and its
+    /// crowd.
+    fn stand(&mut self, e: f32, [x0, x1]: [f32; 2]) {
         let z0 = e + BOXES[1] + 0.3;
         let [deep, rise, first] = TIER;
         let top = |i: usize| first + rise * i as f32;
@@ -504,8 +510,10 @@ impl Gen {
             "roof",
             3.0,
         );
-        for k in 0..3 {
-            let x = x0 + (x1 - x0) * (k as f32 + 0.5) / 3.0;
+        // (a lamp under its roof every 20 m or so: three over the long part, one over the short)
+        let lamps = ((x1 - x0) / 20.0).round().max(1.0) as usize;
+        for k in 0..lamps {
+            let x = x0 + (x1 - x0) * (k as f32 + 0.5) / lamps as f32;
             self.light(
                 x,
                 STAND_ROOF - 0.3,
