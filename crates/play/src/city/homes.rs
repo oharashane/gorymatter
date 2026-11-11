@@ -30,6 +30,16 @@
 //! - **The helicopter** (D-134) on a helipad on the open ground north of the town, east of the
 //!   street you start in, its nose to the town: made at the first step after the dump truck, last
 //!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
+//! - **The lowrider** (D-141) at the kerb of the cross street in front of the corner building, by
+//!   the restaurant's door, facing east with its right side to the kerb: the first of a few places
+//!   along the building's front that is clear (`LOWRIDER_XS`; seed 1987's town has it at the first,
+//!   (−9.0, −34.4)). It is made at the first step after
+//!   everything else, the lap boards included (`lowrider::make_lowrider`), and its home is the last,
+//!   so no other home's index or place moves.
+//!
+//! - **The trash trucks** (D-143) in two bays at their depot on the open ground in the south-west,
+//!   facing east to its gate; made at the first step after everything else (`trash::make_trash`),
+//!   a fresh one when one is wrecked, stuck or cleared (`trash.rs`, not `comeback.rs`).
 //!
 //! - **The works yard's machines** (D-142) on the open ground of the south outskirts west of the
 //!   street that runs south from the town's west side, side by side facing it: made at the first
@@ -54,6 +64,10 @@ pub enum HomeKind {
     Dump,
     /// The helicopter (D-134).
     Heli,
+    /// The lowrider (D-141).
+    Lowrider,
+    /// A trash truck's bay at the depot (D-143).
+    Trash,
     /// A machine in the works yard (D-142).
     Works,
 }
@@ -104,10 +118,11 @@ const DUMP_AT: ([f32; 2], f32) = ([-3.0, -180.5], 180.0);
 const DUMP_HALF: [f32; 2] = [3.9, 1.3];
 /// The works yard (D-142): its ground (x0, z0, x1, z1), the south outskirts' open ground west of the
 /// street that runs south from the town's west side to the highway (its west kerb at x −134), south
-/// of the dirt lot there (z −184) and inside the highway's straight (x −163); and each machine's
+/// of the trash trucks' depot's pad (its south edge at z −188, D-143) and inside the highway's
+/// straight (x −163); and each machine's
 /// model, name, place (x, z) and heading (facing the street, to drive out onto it), and its
 /// footprint's half length and width.
-pub const WORKS_YARD: [f32; 4] = [-162.0, -252.0, -136.0, -186.0];
+pub const WORKS_YARD: [f32; 4] = [-162.0, -252.0, -136.0, -190.0];
 pub const WORKS: [(&str, &str, [f32; 2], f32, [f32; 2]); 2] = [
     ("dozer", "bulldozer", [-144.0, -198.0], 90.0, [2.7, 1.8]),
     ("roller", "steamroller", [-144.0, -209.0], 90.0, [3.2, 1.3]),
@@ -117,8 +132,8 @@ pub const WORKS: [(&str, &str, [f32; 2], f32, [f32; 2]); 2] = [
 /// and its middle, each a floodlight at its head shining down; the height of the lamp's lens, and
 /// its light's colour, strength and reach (m), the race track's and the lots' warm white.
 pub const WORKS_LAMPS: [[f32; 2]; 6] = [
-    [-161.0, -188.0],
-    [-137.0, -188.0],
+    [-161.0, -192.0],
+    [-137.0, -192.0],
     [-161.0, -219.0],
     [-137.0, -219.0],
     [-161.0, -250.0],
@@ -148,12 +163,22 @@ const FROM_START: f32 = 20.0;
 const FROM_RAMP: f32 = 10.0;
 const FROM_SOURCE: f32 = 8.0;
 /// The monster truck's place (D-132): how far along the north straight from its middle the race's
-/// way (west), between the north gate's road (its mouth's west edge 27.4 m along) and the grid's
-/// last box (its back 39.5 m along); and how far short of the track's inner edge, the middle of the
-/// grass between the sound wall and the track. Its half length and width, bumpers and tyres.
-const MONSTER_ALONG: f32 = 34.0;
+/// way (west): east of the pits since they moved inside the track (D-140; it stood between the
+/// north gate's road and the grid, where the pit lane runs now), past the end of their lane's way
+/// in, 14 m short of where the corner's slant begins; and how far short of the track's inner edge,
+/// the middle of the grass between the sound wall and the track. Its half length and width,
+/// bumpers and tyres.
+const MONSTER_ALONG: f32 = -110.0;
 const MONSTER_IN: f32 = 6.0;
 const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
+/// The lowrider's places along the corner building's front on the cross street (D-141), each its
+/// frame's middle's x: first by the restaurant's door (the building runs from x −29 to 1, the
+/// restaurant east of x −16, its door from x −10.8 to −9.2), then further east along it, then in
+/// front of the store; its footprint's half length and width (its bumpers 2.67 m ahead of its
+/// frame's middle and 2.97 m behind, its sides 1.01 m out), and its middle behind the frame's.
+pub const LOWRIDER_XS: [f32; 4] = [-9.0, -3.5, -22.5, -26.0];
+const LOWRIDER_HALF: [f32; 2] = [2.82, 1.01];
+const LOWRIDER_BACK: f32 = 0.15;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -320,7 +345,30 @@ impl Gen {
                 heading: crate::heli::HEADING,
                 late: true,
             });
-            // the works yard's machines, after the helicopter's so no home's index moves (D-142)
+            // the trash trucks' bays at their depot in the south-west, after the helicopter's so
+            // no home's index moves (D-143)
+            // (the first the front loader, the second the rear loader: with one truck, the front
+            // loader, D-143's addition)
+            for (i, [x, z]) in crate::trash::BAYS.into_iter().enumerate() {
+                let (model, name) = if i == 0 {
+                    ("loader", "front loader")
+                } else {
+                    ("trash", "trash truck")
+                };
+                self.c.homes.push(Home {
+                    model,
+                    name,
+                    kind: HomeKind::Trash,
+                    at: [x, 0.0, z],
+                    heading: crate::trash::BAY_HEADING,
+                    late: true,
+                });
+            }
+        }
+        // the lowrider at the corner building's kerb, so no home's index moves (D-141)
+        self.lowrider_home();
+        // the works yard's machines, last of all so no home's index moves (D-142)
+        if self.c.outskirts.is_some() {
             for (model, name, [x, z], heading, _) in WORKS {
                 self.c.homes.push(Home {
                     model,
@@ -375,6 +423,31 @@ impl Gen {
                 },
             );
         }
+    }
+
+    /// The lowrider at the kerb of the cross street in front of the corner building (see the
+    /// module's note): facing east, its right side to the kerb, at the first of `LOWRIDER_XS`
+    /// clear; none clear, the first.
+    fn lowrider_home(&mut self) {
+        let heading = 90.0;
+        let u = way(heading);
+        let z = self.c.streets[1] + STREET / 2.0 - SIDEWALK - KERB_GAP - LOWRIDER_HALF[1];
+        let x = LOWRIDER_XS
+            .iter()
+            .copied()
+            .find(|&x| {
+                let mid = Vec3::new(x, 0.0, z) - u * LOWRIDER_BACK;
+                self.street_clear(mid, u, LOWRIDER_HALF, 0.3)
+            })
+            .unwrap_or(LOWRIDER_XS[0]);
+        self.c.homes.push(Home {
+            model: "lowrider",
+            name: "lowrider",
+            kind: HomeKind::Lowrider,
+            at: [x, 0.0, z],
+            heading,
+            late: true,
+        });
     }
 
     /// The monster truck on the race track's grass by the grid (see the module's note): the north
@@ -562,6 +635,9 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
+        HomeKind::Lowrider => (LOWRIDER_HALF, at - way(h.heading) * LOWRIDER_BACK),
+        // (its body to the scoop down behind it, D-143)
+        HomeKind::Trash => ([4.8, 1.3], at - way(h.heading) * 1.0),
         HomeKind::Works => (
             WORKS
                 .iter()

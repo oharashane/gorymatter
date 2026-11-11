@@ -155,6 +155,151 @@ impl PoweredHinge {
     }
 }
 
+/// A vehicle's hydraulic rams (D-141, the lowrider), as its file's `[hydraulics]` gives them: one
+/// under each wheel's spring, in series with it, its pump driving it out and its dump valve letting
+/// it back in. A ram out by `x` moves its spring's seat down `x`: the spring's natural length and the
+/// wheel's droop are longer by `x` (Jolt's wheel's longest suspension, set every tick it changes), so
+/// a ram pumped out pushes the car up through its own spring with the spring's force, and a ram that
+/// comes out fast throws the car up. It pumps only while the spring's push on it, last step, is under
+/// its `force` (the pump's pressure on its piston): past that it stalls. Its valve shut, it holds, as
+/// a check valve holds what it shuts on; dumped, it goes back in only under load, the car's weight
+/// on its spring pushing the oil out (a wheel hanging in the air leaves its ram where it was).
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RamSpec {
+    /// Each ram's travel, m.
+    pub stroke: f32,
+    /// The most a ram pushes with, N: the pump's pressure on its piston.
+    pub force: f32,
+    /// How fast the pump drives a ram out, m/s.
+    pub pump: f32,
+    /// How fast a loaded ram goes back in through its dump valve, m/s.
+    pub dump: f32,
+    /// The front rams' most push and pump speed, where they differ (`force` and `pump` if not
+    /// given): a hopper's front rams have more pumps behind them.
+    #[serde(default)]
+    pub front_force: Option<f32>,
+    #[serde(default)]
+    pub front_pump: Option<f32>,
+    /// The front rams' travel where it differs (`stroke` if not given): a hopper's front rams are
+    /// longer.
+    #[serde(default)]
+    pub front_stroke: Option<f32>,
+    /// How long a pump's motor takes to come up to its speed, s (D-141's addition; 0, the default,
+    /// at once): its flow, and the ram's speed out, rise with how long it has run, so a short press
+    /// moves a ram a little and slowly and a long one all the way and fast.
+    #[serde(default)]
+    pub spin_up: f32,
+    /// How long its motor takes to run down from full speed once its switch is let go, s (0, the
+    /// default, at once): pressed again before it has, it picks up from where it has run down to.
+    #[serde(default)]
+    pub spin_down: f32,
+}
+
+impl RamSpec {
+    /// What is wrong with it, if anything.
+    pub fn problems(&self) -> Option<&'static str> {
+        let positive = |v: f32| v.is_finite() && v > 0.0;
+        (!(positive(self.stroke)
+            && self.stroke <= 1.0
+            && positive(self.force)
+            && positive(self.pump)
+            && positive(self.dump)
+            && self.front_force.is_none_or(positive)
+            && self.front_pump.is_none_or(positive)
+            && self.front_stroke.is_none_or(|s| positive(s) && s <= 1.0)
+            && self.spin_up.is_finite()
+            && self.spin_up >= 0.0
+            && self.spin_down.is_finite()
+            && self.spin_down >= 0.0))
+        .then_some(
+            "a stroke above 0 and at most 1 m, a force, a pump and a dump above 0, a spin_up and a spin_down of 0 or more",
+        )
+    }
+}
+
+/// What a ram's valves do: its pump drives it out, it holds, or its dump valve lets it in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Valve {
+    #[default]
+    Hold,
+    Pump,
+    Dump,
+}
+
+/// One ram: its stroke, its most push and its speeds, how far out it is, and its valve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ram {
+    pub stroke: f32,
+    pub force: f32,
+    pub pump: f32,
+    pub dump: f32,
+    /// How far out it is, m, 0 to `stroke`.
+    pub out: f32,
+    pub valve: Valve,
+    /// Its pump's motor's times to full speed and back to rest (s), and how near full speed it
+    /// runs now, 0 to 1.
+    pub spin_up: f32,
+    pub spin_down: f32,
+    pub spin: f32,
+    /// How fast it moved over the last step, m/s: out positive (pumped), in negative (dumped).
+    pub rate: f32,
+}
+
+impl Ram {
+    /// A ram in, its valve shut; `front` takes the front's push and pump.
+    pub fn new(spec: &RamSpec, front: bool) -> Ram {
+        Ram {
+            stroke: if front {
+                spec.front_stroke.unwrap_or(spec.stroke)
+            } else {
+                spec.stroke
+            },
+            force: if front {
+                spec.front_force.unwrap_or(spec.force)
+            } else {
+                spec.force
+            },
+            pump: if front {
+                spec.front_pump.unwrap_or(spec.pump)
+            } else {
+                spec.pump
+            },
+            dump: spec.dump,
+            out: 0.0,
+            valve: Valve::Hold,
+            spin_up: spec.spin_up,
+            spin_down: spec.spin_down,
+            spin: 0.0,
+            rate: 0.0,
+        }
+    }
+
+    /// One step of `dt` s, its spring's push on it `load` N over the last: pumped out while that is
+    /// under its force, at its pump's speed as far as its motor has come up to it, or let in while
+    /// there is a load on it. Whether it moved.
+    pub fn tend(&mut self, load: f32, dt: f32) -> bool {
+        let was = self.out;
+        // (its pump's motor runs while its valve pumps, coming up to speed over `spin_up`, and runs
+        // down over `spin_down` once it stops)
+        self.spin = match self.valve {
+            Valve::Pump if self.spin_up > 0.0 => (self.spin + dt / self.spin_up).min(1.0),
+            Valve::Pump => 1.0,
+            _ if self.spin_down > 0.0 => (self.spin - dt / self.spin_down).max(0.0),
+            _ => 0.0,
+        };
+        match self.valve {
+            Valve::Pump if load < self.force => {
+                self.out = (self.out + self.pump * self.spin * dt).min(self.stroke)
+            }
+            Valve::Dump if load > 0.0 => self.out = (self.out - self.dump * dt).max(0.0),
+            _ => {}
+        }
+        self.rate = (self.out - was) / dt;
+        self.out != was
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

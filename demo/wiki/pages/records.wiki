@@ -19,8 +19,8 @@ A lap "starts and ends when a player crosses the start line in the race's direct
 
 ## The boards
 
-- **The leaderboard** stands "on the grass inside the north straight 12 m past the line, its face to the east: to the cars coming down the straight to the line and to the grid" [D-135]. "Its first page is the fastest laps, ten rows (rank, name, vehicle, time; the first in yellow), its second each vehicle's record (vehicle, name, time)" [D-135].
-- **The timing tower** stands in the pits now, "beside race control, its screen turned to the track" [D-136], and shows "the laps under way (name, vehicle, the corners passed, the time so far in whole seconds; up to eight, the furthest round first), the last lap set with its driver's best in that vehicle, and the lap record" [D-135].
+- **The leaderboard** stood "on the grass inside the north straight 12 m past the line, its face to the east: to the cars coming down the straight to the line and to the grid" [D-135]; since the pits moved inside the track it and the timing tower "stand across the track on the gravel" [D-140]. "Its first page is the fastest laps, ten rows (rank, name, vehicle, time; the first in yellow), its second each vehicle's record (vehicle, name, time)" [D-135].
+- **The timing tower** stood in the pits, "beside race control, its screen turned to the track" [D-136], and now across the track from race control, and shows "the laps under way (name, vehicle, the corners passed, the time so far in whole seconds; up to eight, the furthest round first), the last lap set with its driver's best in that vehicle, and the lap record" [D-135].
 - "Both are things that move and break" [D-135] ([[things]]): knocked down, a screen goes dark, and a round shoots its glass out, as the billboard's.
 - **The billboard downtown** "shows the lap record (its time, its driver and the vehicle) in the row over its standing numbers" [D-135].
 
@@ -34,4 +34,4 @@ The owner asked for a race start and a photo finish: "another switch, reachable 
 
 The current laps are on [[stats]], which asks the server. "The wiki's builder does not read the state file" [D-135], so this page has no table of them.
 
-{{decisions D-124 D-129 D-135}}
+{{decisions D-124 D-129 D-135 D-136 D-140}}

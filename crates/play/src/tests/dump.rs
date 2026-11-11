@@ -628,7 +628,7 @@ fn dump_rider() {
 // ---------------------------------------------------------------------------------- driving
 
 /// Throttle to hold `kmh`, and a paddle up at 90% of the red line (smallcars' way).
-fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
+pub(super) fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
     let v = &g.vehs[slot];
     let speed = g
         .world
@@ -647,7 +647,7 @@ fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
     }
 }
 
-fn speed_of(g: &Game, slot: usize) -> f32 {
+pub(super) fn speed_of(g: &Game, slot: usize) -> f32 {
     g.world
         .body(g.vehs[slot].built.chassis)
         .map(|b| Vec3::from(b.linear_velocity()).length())
@@ -657,7 +657,7 @@ fn speed_of(g: &Game, slot: usize) -> f32 {
 /// From a standstill, W held and a paddle up at 90% of the red line: 0 to 30, 60, 80 and 100 km/h,
 /// the most in 75 s (the floor is 3 km long: 120 s at the top ran off its end); then from 50 km/h,
 /// S held, to a stop.
-fn pace(g: &mut Game, slot: usize) -> String {
+pub(super) fn pace(g: &mut Game, slot: usize) -> String {
     let marks = [30.0f32, 60.0, 80.0, 100.0];
     let mut at = [f32::NAN; 4];
     let mut top = 0.0f32;
@@ -1144,12 +1144,19 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
         .position(|v| v.model == crate::heli::MODEL)
         .expect("the helicopter");
     assert_eq!(slot, heli - 1, "made last but the helicopter");
-    let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len());
-    // (and the works yard's machines after those, D-142)
+    // (and the sedan that left the car park for the fountain where players start, made in the
+    // turn it had there, D-140)
+    let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len()) + g.city.start_cars.len();
+    // (and the lowrider after them, D-141, then the works yard's machines, the last of all, D-142;
+    // a test's game makes no trash truck, D-143)
     assert_eq!(
         g.vehs.len() - heli - 1,
-        parked + city::WORKS.len(),
-        "the car park's after it"
+        parked + 1 + city::WORKS.len(),
+        "the car park's after it, then the lowrider, then the works yard's machines"
+    );
+    assert_eq!(
+        g.vehs[g.vehs.len() - 1 - city::WORKS.len()].model,
+        crate::lowrider::MODEL
     );
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();

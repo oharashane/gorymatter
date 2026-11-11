@@ -13979,6 +13979,355 @@ screenshot key that takes a snapshot and downloads the image to the browser".
   which waited 15 s for a bite to turn, was given 30 s; gmat 49 passed, 0 failed, 11 ignored; the wiki's
   7 passed and 0 problems over 227 pages; the page check against a server of it, 40 snaps, no errors.
 
+## D-140 — The north district: the highway's north straight a bridge with the race track's pits under it, inside the track; the hospital with a helideck on its roof, the auto shop and the factory (the warehouse moved and grown, its doors holding) beside the dealership; players start by a fountain before the hospital; the street of crates and cars cleared; the jump ramps on a plot kept for a junk yard (2026-11-10)
+
+The owner, his words: "i think we need to move stuff around, race track bldgs inside the loop, turn
+the north part of the highway into a bridge so that you can access the bldgs under the highway /
+move the factory, warehouse, car lot dealership and auto shop all that same area. / the hospital
+should be there too, with a bigger wider roof to land on / the factory needs to be big and used for
+building other contraptions / let's clean up that one street of boxes and cars mid road / let's move
+one jeep, one bike, one ebike, one sedan next to a spawn point thats next to a fountain near the front
+of the hospital". And, the same day, on the jump ramps: "might need to move the ramps to a new area to
+make way for the self driving cars". Built on dev (D-122): `crates/play/src/city/bridge.rs`,
+`city/north.rs`, `city/pits.rs`, `city/hospital.rs`, `city/grow.rs`, `things/fountain.toml`.
+
+- **The north straight is a bridge** (`city::bridge_lift`, carried by `road_y`, so the road, its
+  lines, its barrier, its lamps and the sound wall with its cap and posts stand on it as they were).
+  From where each north corner ends it rises on a half cosine over 110 m to its road's top 7.0 m up,
+  level between, so a car meets no crest: at its steepest a tenth, and bent no tighter than 350 m.
+  Where the corners' slant comes in, the last 60 m of the straight each end, it is filled solid to
+  the ground as the banked corners are, a retaining face on the town's side. Between, 206 m long, it
+  is a deck 0.8 m thick on piers, open under: the band north of the town runs through under it to the
+  race track's grass. Its underside is 6.2 m up where the deck is all the way up (along the two main
+  streets that run under it and over the pits' garage), coming down toward the ramps. A barrier
+  stands along its inner edge as the outer one does. Its top is a surface as the banked road's is,
+  driven on as drawn, solid down to its underside; its underside, its edges and the ramps' ends are
+  drawn faces; lamps hang under it by the piers.
+- **The north gate is gone.** Its highway is up on the bridge, and the way from the town to the track
+  on that side is open under it; the east, west and south gates are as they were, and a highway lamp
+  stands where the north gate's two gate lamps stood. No help point stands where the bridge is open
+  over the pits (the pits are there); along the ramps and every other side they are as they were.
+- **The race track's buildings are inside the loop**, the mirror of the bay they stood in, across the
+  track on its inside, under and before the bridge (`city/pits.rs`): the pit wall along the track's
+  inner edge with the lane's long ways in and out at its ends, so the way out still runs onto the grid
+  (into its inner row now, the pole's); the three pit boxes; the garage under the deck between the two
+  main streets, its roof lower than the deck, a door in its middle bay's back; race control under the
+  deck east of the east street, a base and a glass cab both lower than the deck (it stood 13 m high in
+  the bay), the clear switch on its east wall; the stand under the deck west of the west street, its
+  seven tiers and its drawn crowd, the deck its roof. The two main streets run on north under the deck
+  between them to the pit lane. The bay in the closing wall is gone and the wall is whole; the
+  footbridge went with it (the district joins the track under the bridge, the way on foot and by car).
+- **The leaderboard, the timing tower and the photo board stand across the track on the gravel**,
+  facing as they did (the leaderboard to the cars coming down to the line, the tower and the board to
+  race control and the stand): the tower and the board are taller than the deck's underside, and the
+  leaderboard stood where the pit lane's way out runs now.
+- **The north district** (`city/north.rs`), on the band north of the town:
+  - *Its streets*: the town's two main streets run on north out of town to the pits' ground, and a
+    cross street joins them between the district's two blocks; the outer two end at the town's last
+    street.
+  - *The hospital's block*, the town's next block north of the street you start in, across the town's
+    last street, raised as the town's blocks are: the hospital, moved as a whole (`hospital::MOVED`,
+    its front to the west as it was, so its refuge, its doors and its lobby work as they did), and
+    before it a paved plaza with the fountain where players start.
+  - *The hospital's roof*: a helideck over it, a concrete slab on its parapet standing out past its
+    walls behind the red cross's board, 19.4 by 26 m where the roof inside its parapet was 12 by 18,
+    a rail round it lower than the rotor, steel columns under its corners; its pad 14 m across (the
+    roof's was 9) and, as before, a landing there heals who is aboard (D-138). The lift's house
+    stands on the deck's south-west corner, the cooling plant on its north-east, both clear of the
+    pad; the lift and the RACE PITS button work as they did.
+  - *The auto shop's block*, north of the cross street: the auto shop as it was (D-36), its door to
+    the east street.
+  - *The dealership and its car park*, west of the street that runs north from the one you start in,
+    as they were (D-128, D-136's addition).
+  - *The factory*, east of the east street: the Kessler Freight warehouse (D-54) moved from the freight
+    yard and grown from 60 by 40 m to 100 by 48 m, the same building with its walls further apart:
+    trusses every 7.5 m, skylights, its racks at its west end with their pallets, the rest of its floor
+    clear for building contraptions; its big doors 10 m wide and 6 m high to the north, 8 m to the east
+    and the south, its loading dock along its south wall with a paved court before it a truck backs
+    across to it, its bays' lines, the dock's steps (D-116). Its doors hold for the building (D-124's
+    eleventh answer: "doors should hold for the actual building, not necessarily factory grounds"):
+    every way in, the four big doors and the dock's three, is hung with two steel leaves as the race
+    track's gates are (`factory_door`, the gates' own code: latched shut, E looking at a leaf opens or
+    shuts them, a latch and a hinge that give by the steel's strength), sized to the doorway and as
+    heavy for their size as a gate's; the warehouse's two doors for people are walled up. They start
+    shut. The freight yard keeps its fence, its containers, its sheds, its loose things and the
+    vehicles at home there; where the warehouse stood is the yard's paving.
+  - *The junk yard's plot*, east of the factory's ground, its south edge on the street that runs east
+    out of town: kept clear for the junk yard and its dirt course to come, but for the three jump ramps.
+  - *The helicopter's pad*, moved west of the dealership (it stood where the factory's court is).
+- **Where they were downtown**: the hospital's lots on the middle block are paved, a plaza joined to
+  the open paving north of the corner building (the lots were made and thrown away for it, and are
+  still: no building comes back and no random number of the town's is drawn differently); the auto
+  shop's half of its block is paved and kept clear for a court house. A plaza and an empty plot rather
+  than the buildings the generator draws for those lots: their random numbers are drawn and thrown
+  away as before, so every body of the town is made as it was and the town's print outside them is
+  the same; and the owner has named a court house for the one.
+- **Players start by the fountain** (`City::start`; `City::spawn`, where they started, stays what the
+  town's places keep clear of and where tests build): who joins stands west of the fountain, the
+  hospital's doors across its forecourt east of it. Beside them, noses to the street, a jeep and a
+  motorbike from the two of each that were parked at the kerb where they started, the car park's sedan
+  (made in the turn it had there), and the first e-bike rack with its bike (`ebike::RACKS`). The dead
+  still come back in the hospital's lobby.
+- **The street of boxes and cars, cleared**: the street that runs north from the corner where players
+  started, as far as the next cross street. Its crates (the pyramid by the kerb and the fourteen strewn
+  over its lanes, D-16) are stacked on the factory's floor by its racks, a pyramid and a block two
+  wide, as many as there were; the cars standing in its lanes (and the one stood across a lane, `car1`)
+  are parked at its west kerb in line, where they meet nothing. The other jeep and motorbike stay at
+  the kerb. Nothing is taken out of the world: every crate and car is the body it was, moved.
+- **The jump ramps** (D-26) leave the main streets for the junk yard's plot ("to make way for the self
+  driving cars"): three along its south edge 12 m apart, rising north, each with a straight run-up from
+  the street at the plot's edge, and north of each the rest of the plot and the open ground to the
+  highway's corner to land on, no building or road nearer. `City::ramps` keeps them, so the homes and
+  the alleys keep clear of them as they did.
+- **The monster truck's home** is on the grass inside the north straight east of the pits, past their
+  lane's way in (it stood between the north gate's road and the grid, where the pit lane runs now).
+- **Measured in the game** (play's `tests/north.rs`, `tests/pits.rs`, `tests/race.rs`, seed 1987): who
+  joined stood at (−16.6, 0.15, 166.0), 6.6 m from the fountain's middle and 28.6 m from the
+  hospital's doors, the nearest jeep 11.7 m off, the motorbike and the sedan 9.2 m, the e-bike 11.0 m,
+  each still (0.016 m/s at most) two seconds on. The tractor and its trailer, set on the east street
+  north of the bridge and driven north at 20 km/h, passed under the deck into the pit lane, nothing
+  struck, still coupled, the rig 4.18 m high where the deck's underside is 6.20 m up. A player walked
+  up the west street under the deck into the pit lane, on the ground all the way (0.05 m up at the
+  most), and back along the way behind the garage and down the east street. The factory's north-west
+  door, E from outside on a leaf: both leaves past 85 degrees 2.30 s after, shut and latched 2.4 s
+  after being shut; a city zombie set 8 m outside it, the player 12 m inside, did not get in through
+  it shut in 30 s, and through it open got in at 10.3 s. A sedan went into the pit lane from the track
+  at 60 km/h and out of it at 60, no crash; one built on the garage's pad and driven down the lane at
+  15 km/h rolled into the inner row's last box (its middle 24.8 m behind the line) and stopped 1.20 m
+  along and 0.03 m across from its middle; the 18-wheeler built at the garage drove out of the pits
+  onto the track coupled, nothing struck. The hospital's lift took a player up onto the helideck
+  (11.00 m up, 11.9 m from the pad's middle) and back down to the corridor, and its button set them
+  down in the garage; the clear switch set a driver and a walker down in the garage 2.0 m apart.
+- **What it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200 steps), master's
+  f00fb16 and this build's test binaries in turn, three rounds, the machine shared (its load 22): by
+  the clock 8.50, 9.49 and 12.70 ms a step on master against 11.74, 7.52 and 8.41 here (the machine's,
+  not the builds'); the process's CPU 8.71, 8.74 and 8.82 ms against 8.60, 8.41 and 8.72, in the
+  kernel 0.55, 0.68 and 0.83 against 0.72, 0.49 and 0.53; bodies 6,873 against 7,261 (the factory's
+  bigger hall and its doors' leaves and posts, the bridge's piers, the district's blocks, the
+  helideck); the city sent 4,815 kB against 4,749 kB, a full snapshot 102.1 against 102.6 kB, then
+  172.0 against 176.3 kB/s. (The player joins by the fountain here, where they joined in the street
+  on master.) The page (headless Chromium on this machine's GPU, 1280 by 720, the moon at 0.3,
+  `train/runs/north/shots.js`, test servers of master's f00fb16 and of this build): the town the page
+  builds 394,804 triangles on master and 409,964 here, its lights 544 and 557; drawn a frame from above
+  the whole loop 527,052 against 543,062, down the street players started in 521,684 against 537,372.
+- **The town's print** made again (the seven files deleted, the test run once), against master's: in
+  each town the summary's parts, lights and glowing boxes (seed 1987: parts 12,033 to 10,842, lights
+  544 to 557, glowing boxes 150 to 168: the stand shorter, the footbridge and the bay's walls gone, the
+  factory's hall, the bridge's deck and piers, the helideck, the district's blocks and lamps), the
+  sums of the static slots, the lights', halos' and glows' channels and the signs; the posts 174 to 173
+  (the north gate's two gate lamps gone, a highway lamp where they stood), the seven highway lamps on
+  the north straight up the bridge in seed 1987's full print; the crates (the same 24, on the
+  factory's floor), the freight yard's loose things that were in the warehouse (moved with it), the
+  two parked vehicles at the fountain, the cars' sums (the cars cleared from the lanes, at the kerb),
+  the leaderboard, the timing tower and the photo board where they stand now. Every barrel, wreck,
+  police car and other thing is as it was, and the counts of cars, crates, loose things, parked
+  vehicles and things are master's.
+- **Tests.** New: the city's `the_kept_plots_stay_clear_and_the_district_stands_north` (seeds 1987, 7
+  and 42: nothing standing on either kept plot but the ramps, each ramp's run-up 40 m or more and
+  nothing standing north of it to the highway, no crate or car left in the street's lanes, the
+  district north of the town) and `the_pits_stand_inside_the_track_under_the_bridge` (in place of
+  `the_pits_stand_in_a_bay_at_the_north_gate`: everything of the pits under the deck lower than its
+  underside by 0.2 m or more, three gates, none north); play's `players_start_by_the_fountain_with_four_to_ride`,
+  `the_factorys_doors_open_on_e_and_hold_a_zombie_out`, `the_18_wheeler_drives_under_the_bridge_into_the_pits`,
+  `a_walker_goes_under_the_bridge_into_the_pits` (in place of the two footbridge walks). Changed,
+  with the reason: the track's test holds three gates and nine cuts, the closing wall's fence whole,
+  the timing line run in across the grass; the lap boards' test across the track; the hospital's
+  test in the north district with its helideck clear; the town-as-it-was print leaves out the
+  cleared street; the level town's only banked surfaces the bridge's; the clear switch's and the help
+  point's tests take the pits' ground, the help point one on the east straight; the monster truck's
+  home east of the pits; the outskirts' vehicles leave out the four by the fountain; the warehouse's
+  drive is the factory's (its doors opened first); the hospital's step test leaves out what stands on
+  the north blocks made with it, and its posts' test measures its building alone; the gate tests use
+  the east and west gates. `gmat check things/fountain.toml`: it reads and builds, dropped from 2 m it
+  landed upright and did not bounce. The first full suite (on 6519c56: 498 passed, 16 failed, 238
+  ignored) found sixteen more that read a place that moved, none a flipped dice: the spiders' hunts,
+  the runner's charge and the prowl and risers scenes were laid round where the player joined (a
+  test sets them there again, `Game::to_the_street`, `City::spawn`); the wall jump at the dock, the
+  dock's ramp walk, the sword thrown at the north wall and the shotgun's pattern read the factory's
+  walls; the sword's open ground at (0, 200) is the district's cross street now, so they throw over
+  the junk yard's plot; the connector's crates are wherever the town's crates stand; the spatter
+  tests look for a wall over the whole town; the idle spider is set in the nearest lit place with
+  deep dark near (its dark was behind the auto shop); the dump truck's count takes the fountain's
+  sedan. Play's full suite, gmat, the wiki's check and the page check are run on the merged commit,
+  and their numbers go with the branch's report.
+- **Departures from the brief, and why.** Race control is low (a base and a glass cab under the deck,
+  not a 13 m tower) and the stand has no roof of its own, the deck its roof: the deck's underside is
+  6.2 m up where it is highest. The timing tower, the photo board and the leaderboard stand across the
+  track, not inside the loop: the first two are taller than the deck's underside, and the leaderboard
+  stood where the pit lane's way out runs now; all three face race control and the stand or the cars
+  as they did. The stand is 28 m long (it was 79 m): under the deck it ends where the deck comes down
+  toward the west ramp. The north gate is gone rather than moved: the way under the bridge is wider than
+  a gate and open. The hospital keeps its size and its face to the west (its refuge, its doors and its
+  lobby rely on it) and gets its wider roof as a helideck over its roof. The factory's doors start
+  shut, as the gates do. The freed downtown ground is a plaza and a kept plot, not new buildings (above).
+- **Pictures** (`train/runs/north/`, gitignored, `shots.js`; each at night, `-night`, and with the sun
+  pinned on, `-sun`): `above` (the district from above, the whole loop), `under` (up the east street
+  under the bridge into the pits), `underalong` (under the deck along the way behind the garage),
+  `pits` (the pit lane, the boxes and the garage under the deck), `factory` (inside the hall), `roof`
+  (the helideck), `fountain` (the start, the four beside it, the hospital beyond), `ramps` (the junk
+  yard's plot and its ramps), `street` (the street players started in, cleared); `master-street` and
+  `master-above` the same views on master's build, before.
+- **For the owner to judge, by eye and by driving**: the bridge's height and its ramps (a car at speed
+  over its top); whether the north gate should come back somewhere; the pits under the deck (dark
+  under there at night but for their own lamps) and the stand's length; the boards across the track;
+  the hospital's helideck and the plaza before it, the fountain; the factory's size and its doors
+  starting shut; the street cleared (the right one?); the ramps' place and their run-ups.
+
+## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
+
+The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
+they do". Built on dev (D-122). Generic, as every new vehicle is: no badge, no maker's name, no
+crest (the make is his shorthand). Not on any build list (the dealership's or the pits') until the
+owner says.
+
+- **The car** (`vehicles/lowrider.toml`, `lowrider`): a long, low late-60s American luxury two-door
+  hardtop, built as the sedan is (D-25): a floor pan carrying the cabin, two long heavy doors, the
+  sides behind them, no pillar between the side windows, a white vinyl top, raked glass front and
+  back; a long bonnet over a big-block V8 and a long boot, the nose and tail on crush mounts on the
+  frame's bending ends, the bonnet and the boot lid folding as the sedan's; skirts over the rear
+  wheels; chrome bumpers and an egg-crate grille, tall tail lamps, a chrome strip along its sides;
+  small wheels, 13-inch rims on narrow whitewalls with chrome dishes and spinners; a deep candy teal
+  (`lowrider::PAINT`). In the boot the setup, twelve batteries, three pumps and their tank, carried
+  in the chassis's weight, which puts 43.1% of it on the front wheels. 2,603 kg; a V8 of 500 N·m (900
+  as the game drives it) red-lined at 4,600 rpm, three gears, rear drive, drum brakes; 42 panels.
+  What every vehicle has: the key (D-96), in by its driver's door, the shotgun seat (D-82), its own
+  dash (cell 18, its rev counter to 4,600, its speedometer to 120 mph), its own engine (an eight at
+  rpm/15, softer than the muscle car's), its rumble, headlamps, tail lamps, closed glass zombies
+  beat on (`windows::CLOSED`).
+- **Hydraulics, physically: a ram in series with each spring.** A file's `[hydraulics]` (new; every
+  other file is as it was) puts a hydraulic ram under each wheel's spring (`gmat::powered::Ram`, in
+  `crates/gmat/src/powered.rs` beside the powered hinge, tended before each step by
+  `Built::tend_motors`). A ram out by `x` moves its spring's seat down `x`: Jolt's wheel's longest
+  suspension is the file's plus `x` (the vendored oxijolt's new `VehicleMut::set_suspension_lengths`),
+  so the spring's natural length and the wheel's droop grow with it and the spring pushes the car up
+  with its own force; no body is moved without force, and none of the car's height is set. Of the
+  two ways the brief offered, this is the driven spring rest length: a powered actuator per corner
+  has nothing to push between, Jolt's wheels being casts, not bodies. A ram pumps only while its
+  spring's push on it over the last step is under its `force` (the pump's pressure on its piston):
+  past that it stalls. Its valve shut it holds, as a check valve holds; dumped, it goes in only while
+  its wheel carries a load, the car's weight pushing the oil out, so a wheel thrown off the road
+  hangs at the ram's length. The front rams 40 kN and 2.5 m/s, the back 24 kN and 1.2 m/s, 0.25 m of
+  travel, dumping at 2.5 m/s. The springs are short and stiff (3.8 Hz in the file) and the dampers
+  light (0.15), and the game keeps a car on hydraulics' own dampers (`tune`; every other car's are
+  0.7 or more), each from a measure: at the game's 0.7 a hard tap at the front lifted the front tyres
+  2 cm; on 2.6 Hz springs the back and one side up left the fourth tyre on the road, the springs
+  taking up the twist (31% to 52% of the time off it at 8 km/h); at 3.4 Hz it hung 0.105 m off the
+  road, at 4.2 Hz 0.16 m. Tapped again as the front tyres touched down, a bounce built by nothing (the
+  second hop 0.016 m with the rams dumping at 0.5 m/s, 0.020 m at 1.0: they had not come in yet);
+  tapped when the nose, back on the road, stopped going down, the hops went 0.22 then 0.246 m at 1.0
+  m/s, and 0.22 then 0.33 m at 2.5 m/s.
+- **Its switches** (`lowrider::Switches`, the page's `hyd` in its input): **L** all four (the key of
+  the vehicle you drive, D-133), **F** the front, **B** the back, **Z** the left side, **X** the right
+  side, while you drive it, the engine on or off (the pumps run off the batteries). F, B, Z and X were
+  free (the page's keys and the help's list: WASD and the arrows, Shift, Space, E, Q, R, C, G, H, I,
+  L, M, N, P, Tab, Esc, the numbers and Shift with them). Held, a switch pumps its corners up; let go
+  after 0.35 s or more (`LATCH`) they stay up; let go sooner, a tap, they come straight back down: a
+  quick tap at the front throws the nose up and drops it. A switch pressed and let go over corners
+  that were up lets them down. The back and one side up, it stands on three wheels. The help says so
+  ("the lowrider: all four rams"; a section of its own) and the controls page reads it.
+- **Measured** (play's `tests/lowrider.rs`, `lowrider_rams`, on a floor of its own, player 0 at the
+  wheel): laid, the frame's middle 0.252 m over the road and its floor 0.102 m; L held, all four rams
+  out in 0.22 s and the car standing within 1 cm of its new height 0.18 s after the switch (its frame
+  overshooting to 0.700 m on the way), let go there, 0.502 m, 0.25 m higher; L tapped, back to 0.252 m
+  within 1 cm in 0.30 s. F tapped from laid, the front tyres' lowest points rose off the road 0.139 m
+  for a tap of 0.08 s and 0.216 to 0.222 m for taps of 0.12 to 0.30 s, both off for 0.35 to 0.45 s,
+  the front bumper up to 0.647 m higher, the nose up 8.5°; tapped again each time the nose, back on
+  the road, stopped going down: 0.220, 0.332, 0.334, 0.333 and 0.332 m. L tapped 0.15 s: all four
+  tyres off the road up to 0.091 m, the frame up 0.371 m. B and Z held 1 s and let go: the right front
+  tyre 0.138 m off the road, the car pitched 0.8° down and rolled 1.8°; driven at 8 km/h so for 5 s,
+  that tyre off the road the whole time, its lowest 0.126 m. Driving (`monster_pace` with
+  `MONSTER_MODELS=lowrider,muscle`): 0 to 60 km/h 3.67 s, to 100 8.47 s, 152.8 km/h at the top,
+  stopped from 50 km/h in 11.3 m and from 100 in 40.6 m, a turning circle of 15.3 m kerb to kerb and
+  16.6 m wall to wall (the muscle car 3.67 s, 6.38 s, 186.4 km/h, 11.9 m, 42.1 m, 14.1 m and 15.2 m).
+  Turned to half and the whole lock at 30, 50 and 70 km/h for 4 s (`lowrider_turns`): laid it rolled
+  0.3° at most, pumped up 1.1°, and no wheel left the road.
+- **Its spec page**, as an enthusiast magazine would print it, is its file's head (the wiki's
+  vehicle page): the figures above, and its length 5.64 m, width 2.02 m and height 1.28 m laid and
+  1.53 m pumped up from its file over the frame's height measured standing.
+- **Where it lives** (`city/homes.rs`, `HomeKind::Lowrider`): at the kerb of the cross street in front
+  of the corner building, by the restaurant's door, facing east with its right side to the kerb: the
+  first clear of a few places along the building's front (`LOWRIDER_XS`), in seed 1987's town the
+  first, (−9.0, −34.4), 5.4 m out from the building's front. Its home is the last home, so no other home's index or place moves, and it is
+  the last body of all, made at the first step after the lap boards (`lowrider::make_lowrider`), so
+  every body made before it is made as it was; `PLAY_NO_LOWRIDER=1` leaves it out. Parked and asleep,
+  off, in first, its hand brake on, as the lot's cars are. It comes home as the showroom's cars do
+  (`comeback::Kind::Car`): driven 11.1 m off and left, a fresh one at home 57.02 s after, 0.00 m from
+  its place, two in the world (`the_lowrider_waits_at_the_corner_building_and_comes_home`).
+- **Pictures** (`PLAY_LOWRIDER_DEMO=at[,again]`: set down at its home and its switches worked as a
+  driver would; `train/runs/lowrider/film.js`, `shots.js`): `lowrider-hop-sun.mp4` (pumped up and let
+  down, three hops at the front, then the back and the right side up, standing and driven on three
+  wheels), `lowrider-parked-night.png`, `lowrider-parked-sun.png`.
+- **Tests**: `the_lowrider_pumps_up_hops_and_stands_on_three_wheels` (pumped 0.2 m or more, back down
+  within 1 cm, a hop with the front tyres 0.1 m or more off the road for 0.2 s or more, three wheels
+  with the fourth 0.05 m or more off), `the_switch_box_holds_taps_and_lets_down`,
+  `the_lowrider_waits_at_the_corner_building_and_comes_home`; the seats', hands', eyes' and wheels'
+  lists take it. On 9fb5ded (this work, and the dump truck's and the helicopter's tests taking it as
+  made and homed after them, its eye on the page's line the seats' test reads): play's full suite 514
+  passed, 0 failed, 240 ignored (4,783 s on the shared machine); gmat 49 passed, 0 failed, 11 ignored;
+  the wiki's 7 passed and 0 problems over 238 pages; the page check against a server of it, 40 snaps,
+  no errors. On 739acff, before that, 511 passed and those three failed.
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; master's f00fb16
+  and this branch in turn, three rounds, the machine's load 11 to 25 on 12 cores): master 12.25,
+  15.84, 6.68 ms a step (35.80, 36.88, 33.08 ms of the process's CPU), this branch 14.55, 12.00, 7.83
+  ms (34.48, 33.03, 34.67). The bodies 6,916 against 6,873 (its chassis and 42 panels) and the objects
+  3,308 against 3,261, but 1,045 awake on average in both: parked at home, it sleeps.
+- **For the owner to feel**: the hop (a tap at the front; in time with the bounce it goes higher),
+  the three wheels (B and Z, or B and X), how fast it rises and drops (the pumps are a hopper's: its
+  nose jumps when the front is pumped, its frame overshooting 0.2 m when L is held), its light
+  dampers on the road (it bounces), the paint and the keys. **Not yet**: no sound of the pumps; it
+  is on no build list.
+
+**Addition, 2026-11-10: the pumps heard, the dials clear of the wheel, a longer press a bigger pump,
+the dealership builds it.** The owner, having driven it on dev: "i want a pump sound, and steering wheel is covering the gear
+and dials (maybe due to head placement?) and i think you should hold down F/B for bigger pumps /
+the dealership should be able to make one".
+
+- **The pumps heard** (`lowrider::pump_sound`, the page's `updatePumpSound` and its `dump` sound):
+  by what the rams do, not by the keys. Each tick the server counts the rams going out (pumping) and
+  in (dumping) over the last step; a `pump` event goes out when the number pumping changes and every
+  0.1 s while any is, with the motors' speed, and a `dump` event when rams start going in after a
+  third of a second with none, with the number of dump valves opened on oil. The page plays the
+  nearest pumping lowrider's motors' whine and the gear pumps' buzz where it stands, its pitch
+  rising with the motors' speed and louder for more rams; a dump is a clunk and the oil's hiss,
+  louder for more valves. Anyone near hears them, and the zombies hear both as a knock
+  (`hear::reach_of`). Measured (`the_pumps_are_heard_while_the_rams_pump_and_the_valves_when_they_dump`):
+  standing, nothing; F held, two pumping, their motors' speed rising, then quiet once the rams are
+  out though F is still held; F tapped over them, one dump of two; L held, four pumping; L tapped,
+  one dump of four. Until the dump was heard only after a quiet spell, one dump sounded eight times,
+  the rams stopping and going again as the car bounced on its springs.
+- **The dials clear of the wheel.** From the driver's seat the wheel's rim crossed the cluster: by the
+  dash's own figures the line from the eyes to the dials passed under the wheel's top. Not the head: the eyes are where
+  they were, as the muscle car's. The wheel is lower and laid further back (its middle 0.36 m up
+  from 0.42, 0.20 m across from 0.21, its top leaning 0.75 rad away from 0.5; the hands hold it
+  there, `arms::wheel_of`), and the cluster sits higher on a housing (0.56 m from 0.53). From
+  outside nothing changes but the wheel through the glass. Pictured from the seat with the engine
+  on, as a player sees it, before and after: `train/runs/lowrider/lowrider-seat-before.png`,
+  `lowrider-seat-after.png` (both dials, the gear and the engine's lamp plainly read after).
+- **A longer press, a bigger pump.** As real lowrider switches work, a ram goes out as long as its
+  switch is held and the pumps' motors take a moment to come up to speed, so the length of a press
+  is how far and how hard. A pump's motor now comes up to its speed over 0.4 s while its switch is
+  held (a file's `spin_up`) and runs down over 2 s once let go (`spin_down`), its ram going out at
+  the pump's speed times how far up it has come; the front rams are a hopper's, 0.4 m of travel at
+  up to 5 m/s (`front_stroke`; the back 0.25 m at 2 m/s). The switches are as they were: let go
+  sooner than 0.35 s, the rams dump and the car comes back down, a hop; held longer, they stay out;
+  a press over corners that are up lets them down. All five switches. Measured (`lowrider_rams`), F
+  pressed from laid for 0.05, 0.10, 0.15, 0.20 and 0.30 s: the front tyres off the road 0.002,
+  0.012, 0.073, 0.195 and 0.258 m, the front bumper up 0.009, 0.059, 0.234, 0.539 and 0.885 m; held
+  1 s, 0.256 m and 0.881 m, the front then standing on its rams 0.4 m out. Tapped 0.3 s each time
+  the nose, back on the road, stopped going down: 0.255, 0.464, 0.572, 0.576 and 0.566 m. L held,
+  all four out in 0.32 s, the frame's middle 0.577 m up (0.252 laid), the nose higher than the tail;
+  let down in 0.38 s. The back and the left side up, the right front tyre 0.29 m off the road, and
+  off the whole of 5 s at 8 km/h. Tried on the way: the motors stopping at once, as they did until
+  now, with the front at 4 m/s on 0.35 m: one hop of 0.18 m at most and hops in time sinking from
+  0.18 to 0.14 m; at 5 m/s, 0.224 m and sinking to 0.18; with the motors running down over 1 s the
+  hops in time went 0.22, 0.21, 0.29, 0.36, 0.37 m, over 2 s 0.22, 0.44, 0.52, 0.48, 0.50 m; the
+  front rams' push at 60 and 80 kN changed nothing (their speed, not their push, held the hop).
+- **The dealership builds it** (`shop::SHOP_MODELS`, not the pits' list): in the paint picked, its top
+  white and its chrome as they were (`the_shop_builds_the_five` holds it on the menu).
+- The help says so (its section: held longer, higher and harder), the controls page reads it, and its
+  spec page carries the new figures. Pictures: `lowrider-hop2-sun.mp4` (hops held 0.1, 0.2 and
+  0.3 s, then hops in time, then three wheels), the two from the seat.
+
 ## D-142 — The works yard: a bulldozer on two tracks whose blade rises and falls on Z and X, turning on the spot and shoving what it meets; a steamroller whose drum crushes a zombie under its weight and, from the yard's loading ramp, rolls a parked car flat; on the south outskirts west of the street that runs south from the town's west side; the tractor and the crane not done (2026-11-10)
 
 The owner, 2026-11-10: "real industrial stuff that does real physics things / real construction
@@ -14029,7 +14378,7 @@ without force. Generic, no badge, works yellow (`works::PAINT`).
   with the machines): up it and off its top the roller comes down on a car parked at its foot and
   rolls it flat. Crates have no rule that breaks them (D-29: they are wood that gibs a zombie when
   thrown), so nothing flattens them; it was not tried against them.
-- **The yard** (`city::WORKS_YARD`, x −162 to −136, z −252 to −186): the open ground of the south
+- **The yard** (`city::WORKS_YARD`, x −162 to −136, z −252 to −190; to −186 until the merge below): the open ground of the south
   outskirts west of the street that runs south from the town's west side to the highway (its kerb at
   x −134), south of the dirt lot there and inside the highway's straight; the north district (D-140)
   is the other way. The bulldozer at (−144, −198) and the roller at (−144, −209), both facing east
@@ -14147,3 +14496,261 @@ without force. Generic, no badge, works yellow (`works::PAINT`).
     `yard-front-lights-after-night.png`; `roller-flattens.mp4` (in the sun, over two zombies dead
     on the ground and one standing, past two crates it shoves, the server's `PLAY_ROLLER_DEMO=start,go`),
     `roller-flat-near-sun.png` (a flattened body).
+
+- **Merged with master's 18d680c** (the north district D-140, the lowrider D-141, the trash trucks
+  D-143). The trash trucks' depot's pad (x −180 to −152, z −188 to −168) reached 2 m into the yard's
+  north edge, and the first lamps' masts stood on it: the yard now ends at z −190 and those two masts
+  stand at z −192. The machines, their ramp and the masts are still the very last bodies, made after
+  the trash trucks (a test's game makes no trash truck, D-143); the works yard's homes come after the
+  lowrider's and the trash bays'. The lowrider's switches take Z and X while you drive it (D-141), the
+  machines' levers while you drive one: each vehicle reads its own. The props' print was made again.
+
+## D-143 — Trash trucks: rear-loading refuse trucks drive themselves round the town's streets on a road-following driver, back a scoop into the dead lying in the road, swing them over the sill and pack them into the body, where they fade after a while with their blood; a player can take one over and hand it back; two by default, from a depot in the south-west outskirts (2026-11-10)
+
+The owner: "automated trash trucks that clean the roads of gibs and debris". The sandbox plan's words
+for the trash truck (D-124's plan): "A rear hopper; a blade sweeps what's in it inside, bins and
+bodies included, slapstick. A slider with a motor and a zone in the hopper; what's crushed is
+removed after a while." It ties in with dawn cleanup.
+
+- **The truck** (`vehicles/trash.toml`, `trash`, "trash truck"): a generic rear-loading refuse truck,
+  no badge and no maker's name (D-117, D-118). The dump truck's ladder frame, conventional cab, nose,
+  straight-six diesel and five gears as D-133 first built them, on its first 22.5-inch tyres (not
+  D-137's big ones), governed at 90 km/h; on the frame a closed steel body, and at its tail a hopper:
+  its sides, a pan, the packer for its floor and the scoop for its back wall. Painted a municipal
+  green (`trash::PAINT`), its cab the dump truck's, so its seat, eye, wheel, dash cell (22) and door
+  handle are the dump truck's on the page; tail lamps low on the hopper, amber lamps on the cab's
+  roof and a beacon on the body's. Every list a closed cab is on has it (`windows::CLOSED`, the
+  seats' and hands' tests).
+- **The scoop** is an arm hung at the hopper's sill on a powered hinge (`gmat::powered`, D-133's), a
+  plate at its foot with low sides: down, the plate lies on the road behind the truck as a dustpan's
+  does; up and over (175°), what is in it slides down the arm over the sill, and shut the arm is the
+  hopper's back wall and the plate its lid. **The packer** is the hopper's floor, hinged at the
+  body's mouth: tipped up and over to 115°, what lies on it slides and is pushed into the body. No
+  slider: the powered hinge was there, and the packer as a floor that tips needs only a hinge; a
+  motor on a slider would be a new joint in the vehicle format. Nothing in gmat changed, and every
+  other vehicle file is as it was. Their panels meet flesh as any body does (`trash::carries`, the
+  dump truck's bed's way, D-133).
+- **The scoop's lip.** Backed into a dead zombie lying on the road, the plate's flat 2 cm edge pushed it
+  along before it; a lip along the edge, a thin blade sloping down to the road at 20°, still pushed it
+  at 0.5 and 1.5 m/s, the body half on, half off; at 3 m/s it rode up onto the plate and stayed
+  (`trash_lift_probe`). So the truck backs in at 2.5 m/s (`trash::BACK`), the lip's friction 0.02 and
+  the plate's 0.15. Dropped on the plate, a dead zombie went up, over and into the body
+  (`trash_lift_probe`).
+- **Picking up** (`trash.rs`): patrolling, a truck looks every half second for the dead lying on the
+  road ahead along its way, between 26 and 70 m on (a zombie's remains, a severed part, a gib, a dead
+  player's body, a zombie lying dead: what D-130 clears). It drives past them a lane's width to one
+  side (3.4 m), stops with its rear axle 18 m beyond, lowers its scoop (light, so the road can lift it
+  over a bump) and backs up along the line they lie on (pure pursuit with the rear axle leading),
+  until the one it went for is on the plate, or has been pushed 3 m, or the lip's edge is 2.5 m past
+  where it lay; then the scoop swings up and over and the packer packs. Those lying within 2.5 m go
+  with it. If some still lie there it pulls forward along their line and goes again, four goes at
+  most; then it leaves them two minutes. At a junction its patrol turns onto a street with the dead
+  in it, if one is on.
+- **Removed after a while.** The dead in its body or its hopper 20 s (`trash::KEEP`) fade as D-130's
+  bodies do (8 s, every page told, so their pool and the stains about it fade with them, D-130's
+  addition), but where they lie, unseen in the closed body: they do not sink, which would drop them
+  through the truck's floor onto the road (`fade_body_where`). A zombie still moving in there 20 s is
+  crushed: it dies, and goes as the dead do.
+- **The driver** (`crates/play/src/autodrive.rs`), written to be reused (factory deliveries, taxis): a
+  vehicle's `Driver` gives the inputs a player gives, the gas, the brake, the wheel and the gears by
+  hand, and the vehicle drives on them as for a player (`Game::auto`, read by `engines_before`):
+  nothing moves it but its wheels. Its roads (`Roads`) are the town's streets as junctions and the
+  carriageways between them, and spurs out to places (the depot's). Its goals: round the streets at
+  random, never straight back (`Patrol`); to a point by the shortest way along them, stopping there
+  (`To`); along points given, forward or backing up (`Follow`); nowhere (`Halt`). It keeps 4 m right
+  of a street's middle, turns at a junction where the two lanes cross, steers by pure pursuit on its
+  own wheelbase and lock, slows into a corner and stops at the end of its way; it looks every tenth
+  of a second in a box ahead as long as it needs to stop and 10 m more for players, creatures, the
+  dead, vehicles, and anything static or heavier than 150 kg, stops 4 m short of a player or a
+  creature and 6 m short of anything else, and passes what stays (a creature after 5 s, a vehicle
+  standing after 3 s, anything else after 1 s, a player never) a lane's width to the side away from
+  it, if that way is clear and on the road. Its gears go up past the engine's `shift[0]`, down under
+  `shift[1]`, first at a stop, reverse at a standstill; a stalled engine gets the key again in first.
+  It reads every number from the vehicle's file and box. **What it does not know**: the highway, its
+  ramps and the streets' runs out to it, the race track and its gates, the footbridge, the north
+  district's bridge, anything off the roads it is given; traffic signals; the jump ramps in the main
+  streets' middles (it keeps to the right of them, and the north-district work takes them off the
+  streets).
+- **A player at the wheel** drives it as any truck (the key, the gears); its driver lets go while
+  anyone sits there. L lowers the scoop, and L again swings it up and packs (L is the key of the
+  vehicle you drive: the police car's siren, the dump truck's bed, the plow, D-29, D-133, D-137). Out
+  again, its driver takes over from where it stands, its scoop up and packed first.
+- **How many**: the world's `trash_trucks` (0 to 2; 2), live: one more is made at its bay when it
+  rises, and the last is taken off the streets when it falls, once nobody is in it or within 30 m of
+  it. **Wrecked** (`Game::wrecked`), or stuck 30 s, with nobody in it or within 30 m, a fresh one stands
+  in its bay 60 s on, its wreck taken away as the homes take theirs (D-113); cleared as a wreck by
+  D-130's clock, a fresh one when its bay is clear; erased, it comes back home as every erased vehicle
+  does. Zombies beat on its glass as on any closed cab's when someone is in it; nothing makes them go
+  for an empty one.
+- **The depot**: on the open ground of the south-west outskirts, west of the first street's run south
+  to the highway and across it from Dock Road's west end, clear of the north district: a concrete pad
+  centred at (−166, −178), two bays along its west side at (−170, −174) and (−170, −182), each truck
+  facing east to the gate, and a drive east to the street (x −123), its road a spur from the town's
+  south-west junction (`trash::roads`). Paint, drawn and never a body, as the helicopter's pad (D-134);
+  the bays are homes (`HomeKind::Trash`) added after the helicopter's, so no home's index moves, and the
+  trucks are made at the first step after everything else (`make_trash`, after the lap boards), so
+  every body made before is made as they were. The town's prints are unchanged (a home is a place, not
+  a part or a thing).
+- **A test's game makes no trash truck** unless it sets `trash.on` before its first step: a truck on
+  patrol would pick up a test's dead and move every body a test makes after the first step along.
+  `PLAY_TRASH_DEMO=x,z,heading,secs[,again]` sets the first truck down for pictures with the pickup
+  test's dead ahead of it.
+- **Measured** (play's `tests/trash.rs`; the truck as the game drives it on the 3 km floor, `trash_specs`):
+
+  | | |
+  |---|---|
+  | length, width, height | 8.23 m with its scoop shut; 2.45 m; 3.34 m |
+  | mass | 7,117 kg empty, its centre of mass 1.261 m up, the frame's middle 1.034 m up |
+  | springs, standing empty (of 0.10 to 0.40 m) | 0.306 m in front, 0.340 m behind; none on its stop |
+  | 0 to 30 / 60 km/h, W held | 2.73 / 10.73 s; the most in 75 s 77.8 km/h |
+  | stopped from 46.1 km/h, S held | 10.74 m, 1.70 s |
+  | turning circle, the wheel held over at 7.3 km/h | 17.17 m kerb to kerb, 18.88 m wall to wall |
+  | the body inside | 3.10 m long, 2.30 m wide, 1.90 m high: 13.5 m³; its floor 1.38 m up |
+  | the scoop | down onto the road in 4.30 s, its plate's lowest corner 0.011 m into it (the road holds it up), its lip's edge 5.85 m behind the frame's middle; up and shut in 4.23 s |
+  | the packer | up in 2.55 s, down again 2.05 s later: 8.83 s from the scoop starting up to the hopper empty |
+
+- **Tests that assert** (play's `tests/trash.rs`; the town of 1987, its horde taken away, a street
+  cleared of the town's cars): `a_trash_truck_follows_a_street_and_stops_for_a_player` (told to a
+  point 132 m along the south street with a player standing in its lane 70 m on: its lane kept within
+  0.01 m, 24.8 km/h at most, stopped 3.91 m short of the player and never nearer, the player not
+  moved; the player on the sidewalk, it went on 69.4 m and stopped 0.28 m from the end of its way);
+  `a_trash_truck_picks_up_a_body_and_gibs_from_the_road` (a zombie dead in its lane 45 m ahead, another
+  come apart beside it, seven bodies in all: five went in, the trunk and three of its pieces at 28.1
+  to 28.6 s on its first go and the body itself on a later go at 105.5 s; all five removed, five fades told to the
+  pages, none of them left in the world; two pieces it did not get); `a_player_takes_a_trash_truck_
+  over_and_hands_it_back` (on patrol at 24.2 km/h; a player in at its wheel, the hand brake held, it
+  moved 0.00 m in 3 s; driven 10.1 m on W; out by its door, its driver went on 68.1 m in 12 s, at
+  24.3 km/h); `no_trash_trucks_with_the_setting_at_0` (at 0 none; turned to 2, two at the depot; back
+  to 0, none; a test's game that does not ask, none). The model lists: `heads_sit_under_the_roofs`,
+  `the_eyes_on_the_seat_are_the_pages`, `seated_hands_hold_the_wheel_inside_the_car`,
+  `the_wheels_are_the_pages`, the dealership's list (not on it). Probes and measures, ignored:
+  `trash_probe`, `trash_drive_probe`, `trash_pick_probe`, `trash_lift_probe`, `trash_specs`,
+  `trash_step_time`.
+- **What it costs** (play's `step_time`, the town as the game runs it with one player standing,
+  1,200 steps after 120, master's code (f00fb16) against `trash_step_time`, the same game made with
+  this branch's code with two trucks on and with none, then again a minute on, the two trucks out in
+  the streets; three rounds in turn, the machine's load 27 to 29 on 12 cores):
+
+  | | master | this branch, no trucks | two trucks, their first 20 s | two trucks, a minute on |
+  |---|---|---|---|---|
+  | a step, wall clock | 11.78, 11.43, 10.69 ms | 10.20, 10.95, 9.71 ms | 11.29, 12.23, 11.60 ms | 12.93, 12.55, 11.56 ms |
+  | the process's CPU (all threads) | 8.74, 9.03, 8.63 ms | 8.64, 8.95, 8.42 ms | 9.28, 9.30, 9.28 ms | 9.64, 9.88, 9.56 ms |
+  | bodies | 6,873 | 6,873 | 6,991 | 7,005 |
+
+  Two trucks are 118 bodies, awake and driving; their drivers' looks are a box query each a tenth
+  of a second. Against the same game without them (a minute on, 8.68 to 9.17 ms of CPU) they cost
+  about half a millisecond of CPU a step between them; the wall clock is within the loaded
+  machine's spread. Without trucks this branch's step is master's.
+- **Pictures** (`train/runs/trash/`, gitignored): `trash-clears-a-street-sun.mp4`, a truck set down on
+  the south street by `PLAY_TRASH_DEMO` with one truck on, a zombie dead in its lane 45 m on and
+  another come apart beside it, filmed from beside the street with the sun pinned up (`film.js`): it
+  passes them, stops, lowers its scoop, backs in, swings the scoop up and packs, goes again, and the
+  dead and their pools fade from the road (the tracks its tyres left through the blood keep their own
+  time); its stills `passing.png`, `scoop-down.png`,
+  `backing-in.png`, `scoop-up.png`, `packing.png`, `cleared.png`; `measures.txt`, the measures'
+  lines.
+- **For the owner to judge**: the truck's look (the dump truck's cab on a green body, a scoop for a
+  tailgate); how it picks up (it backs in briskly, the dead ride up the lip or are shoved and
+  scooped, slapstick, and some are left: two pieces of seven in the test); two trucks by default; 20 s
+  in the body before they go; whether a zombie scooped up alive should be crushed; the depot's place;
+  that it stops for every creature in its way (and passes one that stays 5 s). **Not yet**: torn
+  vehicle panels (a wreck's debris) are not picked up, only the dead; a player standing in the hopper
+  is left alone; zombies do not go for an empty truck; no sound for the hydraulics; the trucks keep to
+  the town's streets and the depot's road; the hoppers' contents are not drawn going in except as the
+  bodies themselves.
+
+**Addition, 2026-11-10: a front loader, one truck of each, and debris.** The owner, on the trash
+truck: "the trash truck is awesome, i was expecting a front picker upper and dumping on the top,
+maybe it can have both? or one truck for each?" and "slapstick is good, definitely pick up debris
+too". Between his two, the coordinator chose one truck of each.
+
+- **The front loader** (`vehicles/loader.toml`, `loader`, "front loader"): the trash truck's frame,
+  cab and diesel with an open-topped body, and two long arms on a powered hinge at the tops of two
+  posts over the body's middle carrying a bucket in front of the bumper: down, the bucket lies on the
+  road, its lip sloping to it as the rear scoop's does; driven into what lies there, it slides under
+  it; swung up over the cab, what is in the bucket slides out over its back wall into the body. The
+  hinge is the bucket's back wall's and the arms are welded to it: on an arm's own hinge the parts
+  welded far from it were held by a lever Jolt refuses. Swung at 35° a second all the way up to
+  125°, a dead zombie in the bucket was thrown over the body and landed 7.7 m behind the frame's
+  middle (`loader_probe`); so past 90° the arms swing at 8° a second to 118°, hold 2.5 s and come
+  back to carry (20°): the same zombie slid out into the body and lay on its floor. It carries its
+  bucket off the road in front of its bumper while it drives. The rear loader is as it was.
+- **Its job**: the same driver and the same look for the mess ahead; it drives onto their line and
+  stops with its lip 7 m short of them, lowers its bucket, drives at them at 2.5 m/s (the brisk
+  push that put the dead on the rear scoop) until the one it went for is in the bucket, or pushed 3
+  m, or the lip is 2.5 m past where it lay; then it swings the bucket over, and goes again for what
+  still lies there (backing off for a run at it), four goes at most. L at its wheel lowers the
+  bucket, and L again swings it over.
+- **One of each.** `trash_trucks` 1 makes the front loader (what the owner expected), 2 one of each:
+  the first bay is the front loader's, the second the rear loader's.
+- **Debris.** Both trucks pick up what wrecks leave on the road: a panel torn off a vehicle, or a
+  thing knocked off its hold (D-102's), light enough for a bucket (700 kg at most), and not a truck's
+  own; not intact crates, not whole cars (a tow truck is to come for those, D-147). **The spotting
+  rule** (`spot_debris`, once a second): it is debris once it has lain still (under 0.3 m/s, moved
+  under 0.3 m between looks) 20 s on the road; and while its vehicle is in use (someone in it or on
+  it) or moving, it is left alone within 10 m of it, so a truck never strips a car someone is using.
+  Debris taken in goes as the dead do, after 20 s in the body, its objects faded from the pages and
+  then gone from the world; **what happens to a truck's contents is one function**
+  (`trash::trash_dispose`), for the junk yard (D-147) to take the debris later.
+- **The front loader measured** (`loader_specs`, the far floor): 6,852 kg, its centre of mass 1.251 m
+  up, the frame's middle 1.024 m up; its springs standing 0.269 m in front and 0.356 m behind (of
+  0.10 to 0.40), none on a stop; 9.79 m long with its bucket carried, 2.78 m wide over its arms, 3.73
+  m high. Its arms down from carry in 0.58 s, the lip's lowest corner 0.006 m from the road; up and
+  over to 118° in 5.83 s; held and back to carry 5.27 s later.
+- **Tests that assert** (focused, on this work's code): `the_front_loader_picks_up_the_dead_ahead`
+  (the pickup test's dead, seven bodies: six went in, the whole zombie on its first go at 16.1 s and
+  five pieces of the other by 64.1 s; all six removed, none left in the world);
+  `the_front_loader_picks_up_a_wrecks_debris` (a sedan blown up 55 m ahead: 23 panels torn off, 16
+  of them debris on the road 25 s on; the front loader took in 5 of them before it patrolled on); `debris_by_a_car_in_use_is_left_alone`
+  (a boot lid torn off a sedan with a player in it, 1.89 m from the car's middle: not debris after
+  25 s while they sat in it; debris 2 s after they got out); `no_trash_trucks_with_the_setting_at_0`
+  (now: at 1 the front loader, at 2 one of each). The rear loader's tests as before: five of seven,
+  the body at 104.9 s. The trucks' tests run with the other truck held at the depot. The full suite
+  was not run on this addition (focused tests only, until the merge).
+- **For the owner to judge**: the front loader's look and its arms' swing (9 m up at the top of it);
+  how much it gets (six of seven of the dead in the test; debris, seven of sixteen in five minutes;
+  the rear loader none); whether debris should
+  go the way of the dead until the junk yard takes it.
+- **What it leaves**: mess nearer a kerb than 2 m (`KERB_KEEP`: a front loader sat a minute trying to
+  reach a panel 1.5 m from it); a target it has gone at 30 s without getting (it goes on to what else
+  lies on ahead, six goes at most, then patrols).
+- **Debris, measured and made better** (2026-11-11; the coordinator: 1 of 16 in 150 s would not read as
+  picking up debris). The scene: the sedan blown up 55 m ahead on the south street, its 16 pieces of
+  debris left 25 s, the one truck on patrol (`debris_probe`, `TRASH_TRUCK`, `TRASH_TRACE=1` prints why
+  each run and approach ended). Before: the front loader 1 in by 150 s and 1 by 300 s; the rear loader
+  0 and 0. Why, from the trace: its looks along a line it merged onto beside a kerb swept across the
+  kerb and stopped at a raised place or an awning hanging over the road until it gave up; a target on
+  the wreck's own line beyond the wreck was blocked by the wreck; its next goes started off the
+  target's line and ran past it at the bucket's side; it lifted pieces just inside the lip's edge,
+  and they fell off; and flat panels were pushed along before the lip (`panel_push_probe`, a torn
+  bonnet laid flat 8 m ahead: the front loader pushed it 6.5 m at 1 m/s and took it at 2.5 and 4; a
+  bumper 18 cm high it pushed along at 2.5 and took at 4; the rear scoop pushed both along 11 m at 2.5
+  and 4 m/s, and a windscreen got onto its plate and fell off as it rose). So: a driver given a line
+  looks along it; a truck takes nothing whose run-up crosses a vehicle or a solid; the front loader
+  drives at it at 4 m/s from 9 m (it was 2.5 from 7), onto its line 6 m short of it, and pushes on 3 m
+  further; a piece counts as on the bucket or the plate only within 0.7 m of its back (`DEEP`; what
+  counts as in the truck is as it was); the front loader backs off for a run at what lies as near as
+  10 m ahead of it (it skipped anything nearer than 32), and goes on to what else lies ahead after a
+  miss. After: the front loader 5 in by 150 s and 7 by 300 s; the rear loader still 0 and 0: its
+  scoop, backed in, pushes torn panels and bumpers along however fast, and that is where it stops
+  (a lip that rode 1.7 cm off the road made no difference and was taken back). With the same changes
+  the front loader took 6 of the pickup test's seven dead (it was 4), the whole zombie at 16.1 s; the
+  rear loader 5 of 7 as before.
+- **Pictures** (`train/runs/trash/`): `front-loader-dead-and-debris-sun.mp4`, the front loader set
+  down on the south street with the dead ahead and a sedan blown up beside them 25 s before
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), filmed close in the sun for 210 s: it goes
+  for torn panels near it, lowers its bucket, drives under them, swings them over the cab into its
+  body, and goes on; in the 210 s it took two panels and was going for more, and the dead were still
+  lying where they fell at the end (two runs of the same scene after these changes, both alike:
+  the world is deterministic, so a run of it is the same run). Stills `front-arms-down.png`,
+  `front-lifting.png`, `front-tipping.png`.
+- **Merged with master (a90d0e5: the north district, D-140; the lowrider, D-141).** The depot, its
+  bays and its drive stand where they were, clear of the moved town (`the_depot_stands_on_open_ground`:
+  no solid on them); the street grid and the south street the tests use are as they were; the town's
+  prints did not change. The trucks are made after the lowrider, the last bodies of all; their bays
+  are homes before the lowrider's, which stays the last home. Every body made after the first step is
+  made a number further along, and the pickup tests' dice turned: the rear loader took 4 of the seven
+  (not the whole body; its later goes gave up on pieces still rolling from the last, so a target is
+  lost only once it has moved 4 m, not 2), the front loader 6 of 7, two of them bouncing back out of
+  its open body onto the road (four removed). The tests now assert what holds whichever way the dice
+  fall: at least 3 of 7 in, and nothing left in a truck once its time is up.

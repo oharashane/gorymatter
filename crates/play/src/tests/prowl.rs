@@ -982,6 +982,8 @@ pub(crate) fn town(seed: u32, tune: crate::prowl::Tune, horde: bool) -> Game {
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
     g.join(tx);
+    // (in the street where players started, round which these scenes are laid, D-140)
+    g.to_the_street(0);
     if !horde {
         clear(&mut g);
     }
@@ -2092,7 +2094,45 @@ fn an_idle_spider_leaves_the_light() {
         )
         .unwrap();
     put(&mut g, far);
-    let at = Vec3::new(-60.0, 0.15, -45.0);
+    // (a lit place on the ground with deep dark within 25 m of it, the nearest such to where the
+    // spider was set down until D-140, (-60, -45): the dark it went to there was behind the auto
+    // shop, which moved to the north district)
+    let was = Vec3::new(-60.0, 0.0, -45.0);
+    let mut spots: Vec<Vec3> = (0..61 * 61)
+        .map(|k| {
+            Vec3::new(
+                -120.0 + (k % 61) as f32 * 4.0,
+                0.0,
+                -120.0 + (k / 61) as f32 * 4.0,
+            )
+        })
+        .collect();
+    spots.sort_by(|a, b| a.distance(was).total_cmp(&b.distance(was)));
+    let ground = |g: &Game, p: Vec3| {
+        let y = g.floor_at(p.x, p.z, 2.0);
+        (y < 0.3 && !g.in_solid(Vec3::new(p.x, y + 1.0, p.z))).then_some(p.with_y(y))
+    };
+    let at = spots
+        .into_iter()
+        .find_map(|p| {
+            let p = ground(&g, p)?;
+            if g.den.light.at(p) < 1.0 {
+                return None;
+            }
+            let dark_near = (0..13 * 13).any(|k| {
+                let q = p + Vec3::new(
+                    (k % 13) as f32 * 4.0 - 24.0,
+                    0.0,
+                    (k / 13) as f32 * 4.0 - 24.0,
+                );
+                let d = q.with_y(0.0).distance(p.with_y(0.0));
+                d > 8.0
+                    && d < 25.0
+                    && ground(&g, q).is_some_and(|q| g.den.light.at(q) < dark::DARK * 0.3)
+            });
+            dark_near.then_some(p)
+        })
+        .expect("a lit place with the dark near it");
     warm(&mut g, at, 72.0);
     let lit = g.den.light.at(at);
     g.spawn_spider(at, 0.0).expect("a spider");

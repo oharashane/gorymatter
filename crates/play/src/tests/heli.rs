@@ -875,15 +875,21 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
         "off, its rotor still"
     );
     assert!(g.vehs[slot].ign.parked, "parked");
+    // (the last home but the trash trucks' bays, D-143, and the lowrider's, D-141, after it)
     assert!(
         // (but the works yard's machines', D-142)
         g.city
             .homes
             .iter()
             .rev()
-            .find(|h| h.kind != city::HomeKind::Works)
+            .find(|h| {
+                !matches!(
+                    h.kind,
+                    city::HomeKind::Lowrider | city::HomeKind::Trash | city::HomeKind::Works
+                )
+            })
             .is_some_and(|h| h.kind == city::HomeKind::Heli),
-        "the last home"
+        "the last home but the lowrider's"
     );
     // flown off
     g.enter_vehicle(0, slot).unwrap();

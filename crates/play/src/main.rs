@@ -8,6 +8,7 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod arms;
+mod autodrive;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -36,6 +37,7 @@ mod ignition;
 mod instagib;
 mod laps;
 mod lot;
+mod lowrider;
 mod monster;
 mod pickup;
 mod plow;
@@ -68,6 +70,7 @@ mod swing;
 mod throw;
 mod tidy;
 mod track;
+mod trash;
 mod usable;
 mod van;
 mod wand;
@@ -554,6 +557,10 @@ struct Input {
     /// (D-134): it stays where the mouse leaves it, as a car's mouse steering does (D-22).
     #[serde(default)]
     stick: [f32; 2],
+    /// The lowrider's switches held (D-141, `lowrider::ALL`, `FRONT`, `BACK`, `LEFT`, `RIGHT`: L,
+    /// F, B, Z and X while you drive it).
+    #[serde(default)]
+    hyd: u8,
     /// A machine's levers held (D-142, `works.rs`): Z 1, X 2.
     #[serde(default)]
     work: u32,
@@ -825,6 +832,8 @@ struct Veh {
     van_open: [bool; 2],
     /// Its box in its chassis's frame (low and high corners), for E's look (D-115, `usable`).
     bounds: (Vec3, Vec3),
+    /// The lowrider's switch box (D-141, `lowrider`): its rams' corners held up.
+    hyd: lowrider::Switches,
 }
 
 /// The jeep driver's body and its weld.
@@ -1271,6 +1280,11 @@ struct Game {
     racks: Vec<ebike::Rack>,
     /// The wrecks' and the dead's clocks: they clear out after a long time unseen (D-130).
     tidy: tidy::Tidy,
+    /// The trash trucks: their depot, their jobs, their drivers (D-143).
+    trash: trash::Trash,
+    /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
+    /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
+    auto: std::collections::BTreeMap<usize, Input>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1944,6 +1958,11 @@ impl Game {
             comebacks: Vec::new(),
             racks: Vec::new(),
             tidy: tidy::Tidy::default(),
+            trash: trash::Trash {
+                on: !cfg!(test),
+                ..trash::Trash::default()
+            },
+            auto: std::collections::BTreeMap::new(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -4831,6 +4850,14 @@ impl Game {
                 json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
+            } else if let Some(c) = built
+                .panels
+                .iter()
+                .find(|p| Some(p.body) == t.body)
+                .and_then(|p| lowrider::colour(model, &p.id))
+            {
+                // (the lowrider's white vinyl top and its chrome, D-141)
+                c
             } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
                 json!({"hex": h})
             } else if let (Some(s), true) = (&paint, t.body.is_some_and(|b| painted.contains(&b))) {
@@ -4936,6 +4963,7 @@ impl Game {
             doors_open: true,
             van_open: [false; 2],
             bounds,
+            hyd: lowrider::Switches::default(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -5313,13 +5341,30 @@ impl Game {
         }
     }
 
+    /// Player `k` set on their feet where players joined until D-140 (`City::spawn`, in the street
+    /// up the town's middle), as `join` set them there then: the scenes tests build round that
+    /// street, now that `join` sets them beside the fountain.
+    #[cfg(test)]
+    pub(crate) fn to_the_street(&mut self, k: usize) {
+        let s = self.city.spawn;
+        let id = self.players[k].id;
+        let at = Vec3::new(s[0] + (id as f32 % 4.0) * 0.9, s[1] + 0.05, s[2]);
+        if let Some(c) = self.players[k].character
+            && let Ok(mut ch) = self.world.character_mut(c)
+        {
+            let _ = ch.set_position(v3(at));
+        }
+        self.players[k].vel = Vec3::ZERO;
+    }
+
     fn join(&mut self, tx: Sender<Out>) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
         let _ = tx.send(Out::Text(self.welcome(id)));
         // (the night as the server keeps it, D-75)
         let _ = tx.send(Out::Text(self.sky_message()));
-        let s = self.city.spawn;
+        // (beside the fountain before the hospital, D-140)
+        let s = self.city.start;
         let at = self.test_start().unwrap_or(Vec3::new(
             s[0] + (id as f32 % 4.0) * 0.9,
             s[1] + 0.05,
@@ -5550,6 +5595,14 @@ impl Game {
             if let Err(e) = self.make_lap_boards() {
                 eprintln!("play: the lap boards: {e}");
             }
+            // (and the lowrider at the corner building's kerb after them, D-141)
+            if let Err(e) = self.make_lowrider() {
+                eprintln!("play: the lowrider: {e}");
+            }
+            // (and the trash trucks at their depot in the south-west, after everything, D-143)
+            if let Err(e) = self.make_trash() {
+                eprintln!("play: the trash trucks: {e}");
+            }
             // (and the works yard's machines, last of all, D-142)
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
@@ -5563,6 +5616,8 @@ impl Game {
         self.fade_demo();
         // (for pictures, the dump truck tipping out a load of the dead, D-133)
         self.dump_demo();
+        // (for pictures, a trash truck picking up the dead, D-143)
+        self.trash_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
@@ -5614,13 +5669,18 @@ impl Game {
                 }
             }
         }
-        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
+        // (the trash trucks' jobs and their drivers' inputs, D-143)
+        self.trash_tick();
+        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
+        // a driver's inputs for one with a driver of its own, D-143)
         self.engines_before();
         // (for pictures, the monster truck driven over a sedan, D-132)
         self.monster_demo();
         // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
         self.monster_launch_demo();
         self.plow_demo();
+        // (for pictures, the lowrider's switches worked, D-141)
+        self.lowrider_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
         self.roller_demo();
@@ -5631,6 +5691,8 @@ impl Game {
         self.trailers_before();
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
         self.dump_tick();
+        // (the lowriders' switches, their rams' valves set from them, D-141)
+        self.lowrider_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -7791,6 +7853,10 @@ impl Game {
             if self.vehs[slot].model == plow::MODEL {
                 self.plow_key(k, slot);
             }
+            // (the trash truck's scoop down, or up and packing, D-143)
+            if self.vehs[slot].model == trash::MODEL {
+                self.trash_key(k, slot);
+            }
         }
         // (a machine's levers, D-142)
         self.work_keys(k, slot);
@@ -9441,7 +9507,11 @@ fn tune(file: &mut VehicleFile) {
     if let Some(f) = file.wheels.front_frequency.as_mut() {
         *f *= 0.85;
     }
-    file.wheels.damping = file.wheels.damping.max(0.7);
+    // (a car on hydraulics keeps its file's light dampers, D-141: a lowrider's rams throw it up
+    // against them, and the game's 0.7 held its hop to 2 cm)
+    if file.hydraulics.is_none() {
+        file.wheels.damping = file.wheels.damping.max(0.7);
+    }
     file.wheels.suspension[1] += 0.05;
 }
 
@@ -9515,6 +9585,8 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| van::dress(model, part, centre, veh))
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
+        .or_else(|| lowrider::dress(model, part, centre, veh))
+        .or_else(|| trash::dress(model, part, centre, veh))
         .or_else(|| works::dress(model, part, centre, veh))
     {
         return v;
@@ -9697,8 +9769,10 @@ mod tests {
     mod lamps;
     mod laps;
     mod lotbays;
+    mod lowrider;
     mod mix;
     mod monster;
+    mod north;
     mod pits;
     mod print;
     mod prowl;
@@ -9714,6 +9788,7 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
+    mod trash;
     mod trucks2;
     mod workcars;
     mod works;
@@ -9774,6 +9849,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         g.players[0].wand = Some(Tool::Sword);
         let feet = g.players[0]
             .character
@@ -15245,6 +15322,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
@@ -17184,8 +17263,14 @@ mod tests {
             // (crates: not the benches, trees and awnings, wood too, D-102)
             .filter(|o| o.alive && o.mat == "wood" && o.parts[0].colour["s"] == "crate")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
-            // (the town's: not the freight yard's pallets in their racks, D-54)
-            .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)
+            // (the town's crates, not the freight yard's pallets in their racks, D-54; on the
+            // factory's floor since D-140, cleared out of the street players started in)
+            .filter(|p| {
+                g.city
+                    .crates
+                    .iter()
+                    .any(|c| c.with_y(0.0).distance(p.with_y(0.0)) < 0.6)
+            })
             .collect();
         // two crates near each other
         let (a, b) = crates
@@ -17397,6 +17482,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         g.run_near = near;
         g.watch.dry = true;
         let feet = g.players[0]

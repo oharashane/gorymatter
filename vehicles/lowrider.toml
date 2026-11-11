@@ -1,0 +1,503 @@
+# The lowrider (D-141; the owner: "i want to make a low rider cadillac with pneumatics that can bounce
+# up and down like they do"; the make is his shorthand, so no badge, no maker's name and no crest): a
+# long, low late-60s American luxury two-door hardtop, built as the sedan is (D-25), on hydraulics. A
+# floor pan carries the cabin: two long heavy doors, the sides behind them, a white vinyl top on four
+# pillars, raked glass front and back, no pillar between the side windows. A long bonnet over a big
+# V8, a long boot over the rear wheels in their skirts, the nose and tail on crush mounts on the
+# frame's bending ends, chrome bumpers and grille, small wheels. In the boot the setup: batteries and
+# pumps, carried in the chassis's weight. Under each wheel's spring a hydraulic ram (`[hydraulics]`,
+# `crates/gmat/src/powered.rs`'s `Ram`): the pump drives it out and the spring's seat with it, so the
+# car is pushed up through its springs by the rams' own force; a ram driven out fast throws the car
+# up, and a hard hit at the front lifts its front wheels off the road (D-03: nothing scripted).
+#
+# ## Specifications
+#
+# As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
+# game as it drives the car (D-141 and its addition; play's `tests/lowrider.rs`, its `lowrider_rams` and
+# `lowrider_turns`, and `monster_pace` with `MONSTER_MODELS=lowrider`), or its file's where it says:
+#
+# | | |
+# |---|---|
+# | Body | two-door hardtop, steel, on a floor pan with bending frame ends; white vinyl top, chrome bumpers and grille, skirts over the rear wheels |
+# | Length, width, height | 5.64 m over its bumpers; 2.02 m; 1.28 m laid, 1.61 m at its middle pumped up (its file's, over the frame's height measured standing) |
+# | Wheelbase, track | 3.30 m; 1.60 m |
+# | Mass | 2,603 kg (its file's), 43.1% of it on the front wheels: the setup in the boot |
+# | Wheels | 13-inch rims on narrow whitewalls, 0.58 m tall |
+# | Engine | big-block V8, 500 N·m in its file, 900 N·m as the game drives it; on its curve 193 kW at 4,600 rpm, from its file (347 kW as the game drives it) |
+# | Gearbox, drive | three speeds, rear drive |
+# | 0 to 60 / 100 km/h | 3.67 / 8.47 s |
+# | Top speed | 152.8 km/h |
+# | Braking | from 50 km/h in 11.3 m, from 100 km/h in 40.6 m |
+# | Turning circle | 15.3 m kerb to kerb, 16.6 m wall to wall |
+# | Hydraulics | a ram under each spring, 0.4 m of travel at the front and 0.25 m at the back; the front rams 40 kN and up to 5 m/s, the back 24 kN and 2 m/s, the pumps' motors up to speed in 0.4 s and down in 2 s; dumps at 2.5 m/s (its file's) |
+# | Ride height, laid | its floor 0.102 m over the road, the frame's middle 0.252 m |
+# | Ride height, pumped up | its floor 0.427 m over the road at its middle, the frame's middle 0.577 m, the nose higher than the tail |
+# | Pump time | all four up in 0.32 s, the car standing within 1 cm of its height 0.30 s after the switch; down in 0.38 s |
+# | Hop | the front pressed once from laid for 0.05, 0.10, 0.15, 0.20 and 0.30 s: the front tyres 0.002, 0.012, 0.073, 0.195 and 0.258 m off the road, the front bumper up to 0.885 m higher; tapped in time with its bounce, 0.255, 0.464, 0.572, 0.576 and 0.566 m |
+# | Three wheels | the back and the left side up: the right front tyre 0.29 m off the road standing, and off the road the whole of 5 s at 8 km/h |
+name = "lowrider"
+weld_window = 0.05
+about = "A late-60s two-door luxury hardtop on hydraulics: a ram under each spring lifts it, three-wheels it and hops its nose; a 500 N·m V8 to the rear wheels through three gears, small wheels, chrome."
+
+[chassis]
+size = [1.9, 0.3, 3.9]           # the floor pan, full extents, metres (the nose and tail beyond it)
+# (the frame, the axles, the four wheels, the gearbox and the setup in the boot: twelve batteries,
+# three pumps and their tank, about 420 kg behind the rear axle; Jolt's wheels weigh nothing)
+mass = 1850
+centre_of_mass = [0, -0.05, -0.55]
+colour = "dark"
+
+[wheels]
+radius = 0.29                    # small wheels: 13-inch rims on narrow whitewalls, 0.58 m tall
+width = 0.185
+track = 1.6
+wheelbase = 3.3
+attach = 0.1
+suspension = [0.02, 0.05]        # (short: laid, it sits low; its rams give it its height)
+# (short stiff springs, as a lowrider's cut coils are: on softer ones, 2.6 Hz, the back and one side
+# up left the fourth wheel on the road, the springs taking up the twist; and light dampers, which
+# the game keeps for a car on hydraulics: at 0.7 the rams' hop lifted its front wheels 2 cm)
+frequency = 3.8
+damping = 0.15
+steer = 34
+drive = "rear"
+brake = 1600                     # (drums all round)
+hand_brake = 2400
+anti_roll = 0                    # (none: the rams lift each side on its own)
+grip = 0.95                      # (narrow whitewalls)
+shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: a narrow radial on a tall sidewall)
+
+# A big-block V8 that pulls from idle and runs out of breath early.
+[engine]
+torque = 500
+rpm = [550, 4600]
+inertia = 0.6
+curve = [[0.0, 0.8], [0.3, 0.93], [0.55, 1.0], [0.8, 0.94], [1.0, 0.8]]
+
+[gearbox]
+ratios = [2.48, 1.48, 1.0]
+reverse = [-2.08]
+final = 2.94
+clutch = 45
+
+# The setup: a ram under each spring, the front ones a hopper's (0.4 m of travel, the back 0.25) and
+# on more pumps than the back, so a hit at the front throws the nose; the pumps' motors come up to
+# speed over 0.4 s (D-141's addition: the owner, "hold down F/B for bigger pumps"), so a short press
+# lifts a little and slowly and a long one all the way and hard, and run down over 2 s once let go,
+# so a hit in time with the bounce finds them still turning; big dump valves, so it comes down fast
+# enough to be hit again at the bottom of its bounce. (Until then the pumps ran at full speed at
+# once and stopped at once, 2.5 m/s at the front and 1.2 at the back: every press past 0.1 s was
+# the same hop.)
+[hydraulics]
+stroke = 0.25
+front_stroke = 0.4
+force = 24000
+front_force = 40000
+pump = 2.0
+front_pump = 5.0
+spin_up = 0.4
+spin_down = 2.0
+dump = 2.5
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at
+# z = ±1.95; +X is the car's left), sizes full extents, as the sedan's (`sedan.toml`).
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.98, 0.2, -0.94]
+size = [0.06, 0.6, 0.78]
+mass = 16
+breaks = 32000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.98, 0.2, -0.94]
+size = [0.06, 0.6, 0.78]
+mass = 16
+breaks = 32000
+colour = "maroon"
+
+# (long and heavy: a two-door's door, 1.4 m)
+[[panel]]
+id = "door_l"
+at = [0.98, 0.2, 0.15]
+size = [0.06, 0.6, 1.4]
+mass = 40
+breaks = 24000
+hinge = { at = [0.98, 0.2, 0.85], axis = [0, 1, 0], limits = [-70, 0], bends = 8, latch = 7500 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.98, 0.2, 0.15]
+size = [0.06, 0.6, 1.4]
+mass = 40
+breaks = 24000
+hinge = { at = [-0.98, 0.2, 0.85], axis = [0, 1, 0], limits = [0, 70], bends = 8, latch = 7500 }
+colour = "maroon"
+
+# (the windscreen laid back 50 degrees from the cowl to the top, the rear window 51)
+[[panel]]
+id = "windscreen"
+at = [0, 0.735, 0.575]
+size = [1.52, 0.72, 0.04]
+tilt = [-49.5, 0, 0]
+mass = 12
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 0.745, -1.125]
+size = [1.5, 0.71, 0.04]
+tilt = [50.7, 0, 0]
+mass = 10
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.78, 0.735, 0.575]
+size = [0.07, 0.72, 0.07]
+tilt = [-49.5, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.78, 0.735, 0.575]
+size = [0.07, 0.72, 0.07]
+tilt = [-49.5, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.78, 0.745, -1.125]
+size = [0.07, 0.71, 0.07]
+tilt = [50.7, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.78, 0.745, -1.125]
+size = [0.07, 0.71, 0.07]
+tilt = [50.7, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+# (the top: white vinyl over steel, drawn white whatever the paint)
+[[panel]]
+id = "top"
+at = [0, 1.0, -0.275]
+size = [1.62, 0.06, 1.15]
+mass = 16
+breaks = 8000
+colour = "concrete"
+
+[[panel]]
+id = "seat_l"
+at = [0.42, 0.06, -0.3]
+size = [0.55, 0.15, 0.55]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.42, 0.06, -0.3]
+size = [0.55, 0.15, 0.55]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.42, 0.32, -0.58]
+size = [0.55, 0.4, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.42, 0.32, -0.58]
+size = [0.55, 0.4, 0.08]
+mass = 6
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "rear_bench"
+at = [0, 0.06, -1.05]
+size = [1.5, 0.15, 0.45]
+mass = 14
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "rear_back"
+at = [0, 0.32, -1.3]
+size = [1.5, 0.38, 0.08]
+mass = 8
+breaks = 12000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 2.1]
+size = [1.2, 0.1, 0.3]
+mass = 45
+breaks = 450000
+bend = { at = [0, -0.1, 1.92], limits = [5, 10, 15], bends = 34000 }
+colour = "dark"
+
+# (chrome: the bumpers and the grille, drawn bright whatever the paint)
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.02, 2.67]
+size = [2.02, 0.18, 0.12]
+mass = 30
+breaks = 60000
+crush = [0.45, 36000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.31, 2.62]
+size = [1.1, 0.38, 0.05]
+mass = 8
+breaks = 9000
+crush = [0.5, 6000]
+colour = "steel"
+
+# (four round lamps, two each side of the grille, in one housing a side)
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.78, 0.31, 2.635]
+size = [0.4, 0.14, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.78, 0.31, 2.635]
+size = [0.4, 0.14, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+# (the big-block V8: cast iron, its gearbox behind it)
+[[panel]]
+id = "engine"
+on = "frame_front"
+at = [0, 0.2, 2.05]
+size = [0.8, 0.55, 0.85]
+mass = 240
+breaks = 120000
+crush = [0.35, 100000]
+colour = "dark"
+
+# The front wings: over the wheel's arch, and down to the sill ahead of and behind it.
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.98, 0.4, 1.75]
+size = [0.06, 0.2, 1.74]
+mass = 12
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.98, 0.4, 1.75]
+size = [0.06, 0.2, 1.74]
+mass = 12
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_lo_l"
+on = "wing_l"
+at = [0.98, 0.1, 2.29]
+size = [0.06, 0.4, 0.66]
+mass = 5
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "wing_lo_r"
+on = "wing_r"
+at = [-0.98, 0.1, 2.29]
+size = [0.06, 0.4, 0.66]
+mass = 5
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "wing_lb_l"
+on = "wing_l"
+at = [0.98, 0.1, 1.11]
+size = [0.06, 0.4, 0.46]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "wing_lb_r"
+on = "wing_r"
+at = [-0.98, 0.1, 1.11]
+size = [0.06, 0.4, 0.46]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+# The bonnet folds as the sedan's (D-25, D-45): two halves, the rear hinged at the cowl and
+# sprung, the front pinned to the grille.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.525, 1.3]
+size = [1.96, 0.05, 0.84]
+mass = 11
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.5, 0.88], axis = [1, 0, 0], limits = [-70, 0], bends = 170 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.525, 2.15]
+size = [1.96, 0.05, 0.86]
+mass = 10
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.55, 1.72], axis = [1, 0, 0], limits = [0, 150], bends = 130 }
+pin = { to = "grille", at = [0, 0.46, 2.6], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -2.1]
+size = [1.2, 0.1, 0.3]
+mass = 40
+breaks = 450000
+bend = { at = [0, -0.1, -1.92], limits = [5, 10, 15], bends = 30000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.01, -2.97]
+size = [2.02, 0.2, 0.12]
+mass = 30
+breaks = 50000
+crush = [0.35, 30000]
+colour = "steel"
+
+# (the tail between the lamps, which stand tall at its ends)
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.31, -2.92]
+size = [1.9, 0.38, 0.04]
+mass = 8
+breaks = 6000
+crush = [0.45, 5000]
+colour = "maroon"
+
+# (the rear wings, their skirts over the wheels)
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.98, 0.2, -2.125]
+size = [0.06, 0.6, 1.59]
+mass = 18
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.98, 0.2, -2.125]
+size = [0.06, 0.6, 1.59]
+mass = 18
+breaks = 14000
+crush = [0.45, 10000]
+colour = "maroon"
+
+[[panel]]
+id = "trunk_front"
+at = [0, 0.525, -1.77]
+size = [1.96, 0.05, 0.74]
+mass = 8
+breaks = 20000
+hinge = { at = [0, 0.5, -1.4], axis = [1, 0, 0], limits = [0, 70], bends = 160 }
+colour = "maroon"
+
+[[panel]]
+id = "trunk_rear"
+at = [0, 0.525, -2.51]
+size = [1.96, 0.05, 0.74]
+mass = 8
+breaks = 16000
+on = "trunk_front"
+hinge = { at = [0, 0.55, -2.14], axis = [1, 0, 0], limits = [-150, 0], bends = 130 }
+pin = { to = "tail", at = [0, 0.46, -2.9], breaks = 9000 }
+colour = "maroon"
+
+# --- the side windows (D-101): the long front ones on the doors, small quarter lights behind ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.955, 0.72, -0.05]
+size = [0.03, 0.44, 0.8]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.955, 0.72, -0.05]
+size = [0.03, 0.44, 0.8]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.955, 0.71, -0.68]
+size = [0.03, 0.4, 0.3]
+mass = 3
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.955, 0.71, -0.68]
+size = [0.03, 0.4, 0.3]
+mass = 3
+breaks = 3000
+colour = "steel"

@@ -101,6 +101,8 @@ pub(crate) struct Fading {
     pub(crate) objs: Vec<usize>,
     pub(crate) until: u64,
     pub(crate) sink: f32,
+    /// Whether it sinks (a body fading where it lies inside a trash truck does not, D-143).
+    pub(crate) sinks: bool,
 }
 
 /// What the tidying keeps between looks.
@@ -201,6 +203,12 @@ impl Game {
     /// ground and whatever is under it, which it passes through (`FleshContacts::sink`): what
     /// rests on it rides down with it, and a car or a player shoves it as they did.
     pub(crate) fn fade_body(&mut self, body: h::Body) {
+        self.fade_body_where(body, true);
+    }
+
+    /// `fade_body`, sinking or not: a body in a trash truck's body fades where it lies, on its
+    /// floor, unseen (D-143), and its blood fades with it all the same.
+    pub(crate) fn fade_body_where(&mut self, body: h::Body, sinks: bool) {
         let objs: Vec<usize> = (0..self.objs.len())
             .filter(|&i| {
                 self.objs[i].alive && self.objs[i].body.is_some_and(|b| body.parts.contains(&b))
@@ -256,7 +264,9 @@ impl Game {
                 bm.activate();
             }
         }
-        self.flesh_contacts.sink(&body.parts);
+        if sinks {
+            self.flesh_contacts.sink(&body.parts);
+        }
         let at = body.parts.first().map_or(Vec3::ZERO, |&b| self.body_at(b));
         self.event(
             "fade",
@@ -269,6 +279,7 @@ impl Game {
             objs,
             until,
             sink: deep / FADE_SECS,
+            sinks,
         });
         self.near_sinking();
     }
@@ -329,7 +340,8 @@ impl Game {
         while i < self.tidy.fading.len() {
             if tick < self.tidy.fading[i].until {
                 let f = &self.tidy.fading[i];
-                for &b in &f.body.parts {
+                let parts: &[BodyId] = if f.sinks { &f.body.parts } else { &[] };
+                for &b in parts {
                     if let Ok(mut bm) = self.world.body_mut(b) {
                         let v = Vec3::from(bm.linear_velocity());
                         if v.y <= 0.0 {

@@ -37,12 +37,11 @@ pub(crate) const PAINT: &str = "#d8d2c2";
 /// for the dash and the sound.
 pub(crate) const ENGINE_RATIO: f32 = 6.75;
 /// The helipad: its middle on the ground (x, z), half its side (m), and the helicopter's heading
-/// on it (degrees, 0 along +Z): on the open ground north of the town (D-54's north band), between
-/// the town's two eastern streets where they run on north (x 30 to 52 and 112 to 134), clear of
-/// the dealership (x −112 to −52, z 134 to 210), its nose to the town; 84 m east of the open
-/// ground at (0, 200) where the thrown sword's tests throw (`throw.rs`), which met the machine on
-/// its first place, (0, 180).
-pub(crate) const PAD: [f32; 2] = [84.0, 180.0];
+/// on it (degrees, 0 along +Z): on the open ground north of the town (D-54's north band), west of
+/// the dealership (x −112 to −52, z 134 to 210), its nose to the town (D-140: it stood at (84,
+/// 180), where the factory's court is now); 140 m west of the open ground at (0, 200) where the
+/// thrown sword's tests throw (`throw.rs`), which met the machine on its first place, (0, 180).
+pub(crate) const PAD: [f32; 2] = [-140.0, 185.0];
 pub(crate) const PAD_HALF: f32 = 9.0;
 pub(crate) const HEADING: f32 = 180.0;
 /// Landed (D-138): its skids' clearance under this (m; the assist's own "on the ground"), and

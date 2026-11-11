@@ -139,6 +139,11 @@ pub struct VehicleFile {
     /// A tracked vehicle's tracks (D-142, `kind = "tracked"`).
     #[serde(default)]
     pub tracks: Option<Tracks>,
+    /// A hydraulic ram under each wheel's spring (D-141, the lowrider, `crate::powered::Ram`): its
+    /// pump drives it out, its seat and the spring's natural length with it, and its dump valve
+    /// lets it back in. None, the default: every other file's springs sit on the chassis.
+    #[serde(default)]
+    pub hydraulics: Option<crate::powered::RamSpec>,
 }
 
 /// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`
@@ -1422,6 +1427,14 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             errors.push(format!("chassis.parts[{i}].at must be numbers"));
         }
     }
+    if let Some(h) = &v.hydraulics {
+        if let Some(e) = h.problems() {
+            errors.push(format!("hydraulics: {e}"));
+        }
+        if v.kind != "car" || w.dual != 0.0 || w.tandem != 0.0 || v.single_front() {
+            errors.push("hydraulics: a four-wheeled car's".into());
+        }
+    }
     if w.over_panels {
         if v.kind != "car" || w.dual != 0.0 || w.tandem != 0.0 || v.single_front() {
             errors.push("wheels.over_panels: a four-wheeled car's".into());
@@ -2104,6 +2117,10 @@ pub struct Built {
     hanging: (Vec<(usize, bool)>, Vec<((usize, bool), Vec<usize>)>),
     /// A helicopter's rotor and flight (D-134, `crate::heli`).
     pub heli: Option<crate::heli::Heli>,
+    /// Its rams, one a wheel in wheel order (D-141, the file's `[hydraulics]`; none for every
+    /// other vehicle), and its wheels' shortest and longest suspension with the rams in.
+    pub rams: Vec<crate::powered::Ram>,
+    pub ram_base: [f32; 2],
 }
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
@@ -2772,6 +2789,12 @@ pub fn spawn(
         still: 0,
         hanging: (Vec::new(), Vec::new()),
         heli: None,
+        rams: file.hydraulics.as_ref().map_or(Vec::new(), |h| {
+            (0..file.wheel_count())
+                .map(|i| crate::powered::Ram::new(h, i < 2))
+                .collect()
+        }),
+        ram_base: file.wheels.suspension,
     })
     .map(|mut b| {
         // (a helicopter's flight, D-134)
@@ -2789,6 +2812,58 @@ impl Built {
         for p in self.panels.iter_mut() {
             if let (Some(m), Some(Mount::Hinge(_))) = (p.powered.as_mut(), p.weld) {
                 m.tend(world);
+            }
+        }
+        self.tend_rams(world);
+    }
+
+    /// Its rams (D-141), each tick before the step: each pumped, held or dumped by its valve
+    /// against its spring's push over the last step (`powered::Ram::tend`), and its wheel's longest
+    /// suspension set to the file's plus how far out it is wherever that moved.
+    pub fn tend_rams(&mut self, world: &mut PhysicsWorld) {
+        let Ride::Car(id) = self.vehicle else {
+            return;
+        };
+        if self.rams.is_empty() {
+            return;
+        }
+        let Ok(loads) = world.vehicle(id).map(|v| {
+            v.wheels()
+                .iter()
+                .map(|w| {
+                    if w.contact.is_some() {
+                        w.suspension_lambda.max(0.0) / lab::world::DT
+                    } else {
+                        0.0
+                    }
+                })
+                .collect::<Vec<f32>>()
+        }) else {
+            return;
+        };
+        let [min, max] = self.ram_base;
+        let Ok(mut v) = world.vehicle_mut(id) else {
+            return;
+        };
+        let mut moved = false;
+        for (i, ram) in self.rams.iter_mut().enumerate() {
+            let load = loads.get(i).copied().unwrap_or(0.0);
+            if ram.tend(load, lab::world::DT) {
+                let _ = v.set_suspension_lengths(i as u32, min, max + ram.out);
+                moved = true;
+            }
+        }
+        // (a ram moved under a car asleep wakes it: Jolt steps no sleeping body)
+        if moved && let Ok(mut b) = world.body_mut(self.chassis) {
+            b.activate();
+        }
+    }
+
+    /// Sets the valve of each ram whose wheel is in `wheels` (D-141).
+    pub fn set_valves(&mut self, wheels: &[usize], valve: crate::powered::Valve) {
+        for &i in wheels {
+            if let Some(r) = self.rams.get_mut(i) {
+                r.valve = valve;
             }
         }
     }

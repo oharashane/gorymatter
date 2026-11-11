@@ -155,8 +155,10 @@ pub(crate) enum K {
     TurnSecs,
     // (D-136's addition: a race's laps)
     RaceLaps,
+    // (D-143: the trash trucks)
+    TrashTrucks,
 }
-pub(crate) const COUNT: usize = 82;
+pub(crate) const COUNT: usize = 83;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -439,6 +441,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::RaceLaps, "race_laps", "World", "a race on the race track is", "laps", Int, (1.0, 1.0, 20.0, 1.0),
         "How many laps a race started at the switch by the pole box runs; the buttons beside that switch set the next race's from here. A race already under way keeps its own.",
         "D-136", Now),
+    // (D-143: the owner, "automated trash trucks that clean the roads of gibs and debris")
+    row(K::TrashTrucks, "trash_trucks", "Vehicles", "trash trucks on patrol", "", Int, (2.0, 0.0, 2.0, 1.0),
+        "How many trash trucks drive themselves round the town's streets from their depot in the south-west, picking up the dead lying in the road into their hoppers; 0 none. One more is made at its depot when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
+        "D-143", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
