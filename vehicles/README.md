@@ -325,7 +325,11 @@ straight and through a held turn, and `rides_on_its_springs` holds them. The spo
 it (`crates/gmat/src/powered.rs`'s `Ram`, tended before each step by `Built::tend_motors`): `stroke`
 its travel (m), `force` the most it pushes with (N, the pump's pressure on its piston), `pump` how
 fast its pump drives it out (m/s), `dump` how fast its dump valve lets it back in (m/s), and
-`front_force` and `front_pump` for the front rams where they differ. A ram out by `x` moves its
+`front_force`, `front_pump` and `front_stroke` for the front rams where they differ. `spin_up` is how
+long a pump's motor takes to come up to its speed, s (D-141's addition; 0 at once), the ram going out
+at the pump's speed times how far up it has come, so a short press moves it a little and slowly and
+a long one all the way and fast; `spin_down` how long it takes to run down once let go, a press
+before then picking up where it has run down to. A ram out by `x` moves its
 spring's seat down `x`: Jolt's wheel's longest suspension is the file's plus `x` (the vendored
 oxijolt's `set_suspension_lengths`), so the spring's natural length and the wheel's droop grow with
 it and the spring pushes the car up with its own force. The ram pumps only while its spring's push

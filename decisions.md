@@ -14276,3 +14276,54 @@ owner says.
   nose jumps when the front is pumped, its frame overshooting 0.2 m when L is held), its light
   dampers on the road (it bounces), the paint and the keys. **Not yet**: no sound of the pumps; it
   is on no build list.
+
+**Addition, 2026-11-10: the pumps heard, the dials clear of the wheel, a longer press a bigger pump,
+the dealership builds it.** The owner, having driven it on dev: "i want a pump sound, and steering wheel is covering the gear
+and dials (maybe due to head placement?) and i think you should hold down F/B for bigger pumps /
+the dealership should be able to make one".
+
+- **The pumps heard** (`lowrider::pump_sound`, the page's `updatePumpSound` and its `dump` sound):
+  by what the rams do, not by the keys. Each tick the server counts the rams going out (pumping) and
+  in (dumping) over the last step; a `pump` event goes out when the number pumping changes and every
+  0.1 s while any is, with the motors' speed, and a `dump` event when rams start going in after a
+  third of a second with none, with the number of dump valves opened on oil. The page plays the
+  nearest pumping lowrider's motors' whine and the gear pumps' buzz where it stands, its pitch
+  rising with the motors' speed and louder for more rams; a dump is a clunk and the oil's hiss,
+  louder for more valves. Anyone near hears them, and the zombies hear both as a knock
+  (`hear::reach_of`). Measured (`the_pumps_are_heard_while_the_rams_pump_and_the_valves_when_they_dump`):
+  standing, nothing; F held, two pumping, their motors' speed rising, then quiet once the rams are
+  out though F is still held; F tapped over them, one dump of two; L held, four pumping; L tapped,
+  one dump of four. Until the dump was heard only after a quiet spell, one dump sounded eight times,
+  the rams stopping and going again as the car bounced on its springs.
+- **The dials clear of the wheel.** From the driver's seat the wheel's rim crossed the cluster: by the
+  dash's own figures the line from the eyes to the dials passed under the wheel's top. Not the head: the eyes are where
+  they were, as the muscle car's. The wheel is lower and laid further back (its middle 0.36 m up
+  from 0.42, 0.20 m across from 0.21, its top leaning 0.75 rad away from 0.5; the hands hold it
+  there, `arms::wheel_of`), and the cluster sits higher on a housing (0.56 m from 0.53). From
+  outside nothing changes but the wheel through the glass. Pictured from the seat with the engine
+  on, as a player sees it, before and after: `train/runs/lowrider/lowrider-seat-before.png`,
+  `lowrider-seat-after.png` (both dials, the gear and the engine's lamp plainly read after).
+- **A longer press, a bigger pump.** As real lowrider switches work, a ram goes out as long as its
+  switch is held and the pumps' motors take a moment to come up to speed, so the length of a press
+  is how far and how hard. A pump's motor now comes up to its speed over 0.4 s while its switch is
+  held (a file's `spin_up`) and runs down over 2 s once let go (`spin_down`), its ram going out at
+  the pump's speed times how far up it has come; the front rams are a hopper's, 0.4 m of travel at
+  up to 5 m/s (`front_stroke`; the back 0.25 m at 2 m/s). The switches are as they were: let go
+  sooner than 0.35 s, the rams dump and the car comes back down, a hop; held longer, they stay out;
+  a press over corners that are up lets them down. All five switches. Measured (`lowrider_rams`), F
+  pressed from laid for 0.05, 0.10, 0.15, 0.20 and 0.30 s: the front tyres off the road 0.002,
+  0.012, 0.073, 0.195 and 0.258 m, the front bumper up 0.009, 0.059, 0.234, 0.539 and 0.885 m; held
+  1 s, 0.256 m and 0.881 m, the front then standing on its rams 0.4 m out. Tapped 0.3 s each time
+  the nose, back on the road, stopped going down: 0.255, 0.464, 0.572, 0.576 and 0.566 m. L held,
+  all four out in 0.32 s, the frame's middle 0.577 m up (0.252 laid), the nose higher than the tail;
+  let down in 0.38 s. The back and the left side up, the right front tyre 0.29 m off the road, and
+  off the whole of 5 s at 8 km/h. Tried on the way: the motors stopping at once, as they did until
+  now, with the front at 4 m/s on 0.35 m: one hop of 0.18 m at most and hops in time sinking from
+  0.18 to 0.14 m; at 5 m/s, 0.224 m and sinking to 0.18; with the motors running down over 1 s the
+  hops in time went 0.22, 0.21, 0.29, 0.36, 0.37 m, over 2 s 0.22, 0.44, 0.52, 0.48, 0.50 m; the
+  front rams' push at 60 and 80 kN changed nothing (their speed, not their push, held the hop).
+- **The dealership builds it** (`shop::SHOP_MODELS`, not the pits' list): in the paint picked, its top
+  white and its chrome as they were (`the_shop_builds_the_five` holds it on the menu).
+- The help says so (its section: held longer, higher and harder), the controls page reads it, and its
+  spec page carries the new figures. Pictures: `lowrider-hop2-sun.mp4` (hops held 0.1, 0.2 and
+  0.3 s, then hops in time, then three wheels), the two from the seat.
