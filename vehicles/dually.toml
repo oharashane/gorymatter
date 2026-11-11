@@ -10,12 +10,22 @@
 # Most of its weight is in the chassis, its centre of mass forward with the engine and the plow:
 # Jolt springs each wheel for the chassis's own mass, so the weight the springs are set for is
 # most of the weight they carry.
+#
+# Retro-futuristic since D-144 (the owner: "a retro futuristic touch up, can still tell what they were, but a new style (what
+# ppl in the 80s/90s would think the 2030s would look like)"; then, of two proposals, "C full
+# bolder look, minus wheel covers", "and jeeps have to have black wheels"): the bonnet and the wings sloped 6.3 degrees about their
+# middles (their back ends where they were), its lamps a slit under the bonnet's lip, the grille
+# shallower, the engine lower; buttresses from the cab to the bed (3 kg each) and a wing over the
+# tailgate (3 kg), the last three panels, their 9 kg taken off the chassis, its balance kept. The plow,
+# its frame and its ram, and the bumper it stands before, are as they were. The rest is drawn: the
+# roof and the rear pillars as smoked glass (the steel they were), the orange band, which glows, and
+# the cyan stripe; its wheels black.
 name = "lifted dually"
-about = "A lifted crew-cab dually: about 4,060 kg, a diesel of 560 N·m (1,008 in the game), red line 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across; rigid, 53 pieces."
+about = "A lifted crew-cab dually: about 4,060 kg, a diesel of 560 N·m (1,008 in the game), red line 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across; rigid, 56 pieces."
 
 [chassis]
 size = [1.1, 0.3, 6.4]           # the frame, full extents, metres (its top at y = 0.15, its ends at z = ±3.2)
-mass = 2900
+mass = 2891
 # forward, with the engine and the plow; and down, below the frame's middle (D-60, the owner:
 # "cyberstruck and duallie need lower centers of gravity"): the chassis's mass is the frame
 # and all that hangs from it, the axles, the six wheels, the transfer case, the tank, and
@@ -23,7 +33,7 @@ mass = 2900
 # the whole truck's centre of mass 0.809 m up, standing; now 0.761. At -0.2 (0.709 m) the
 # plow's push, then above its centre of mass, lifted its nose and a front wheel climbed onto
 # a sedan down D-53's street at 40 km/h
-centre_of_mass = [0, -0.1, 0.2]
+centre_of_mass = [0, -0.097071463, 0.207188239]
 colour = "dark"
 
 [wheels]
@@ -134,56 +144,59 @@ colour = "steel"
 
 [[panel]]
 id = "grille"
-at = [0, 0.42, 3.17]
-size = [1.75, 0.6, 0.08]
+at = [0, 0.31, 3.17]
+size = [1.75, 0.38, 0.08]
 mass = 12
 breaks = 30000
 colour = "black"
 
 [[panel]]
 id = "headlight_l"
-at = [0.66, 0.58, 3.22]
-size = [0.3, 0.14, 0.04]
+at = [0.44, 0.52, 3.22]
+size = [0.86, 0.05, 0.04]
 mass = 1.5
 breaks = 1500
 colour = "steel"
 
 [[panel]]
 id = "headlight_r"
-at = [-0.66, 0.58, 3.22]
-size = [0.3, 0.14, 0.04]
+at = [-0.44, 0.52, 3.22]
+size = [0.86, 0.05, 0.04]
 mass = 1.5
 breaks = 1500
 colour = "steel"
 
 [[panel]]
 id = "engine"
-at = [0, 0.32, 2.3]
-size = [0.9, 0.75, 1.2]
+at = [0, 0.25, 2.3]
+size = [0.9, 0.6, 1.2]
 mass = 180
 breaks = 900000
 colour = "dark"
 
 [[panel]]
 id = "bonnet"
-at = [0, 0.78, 2.3]
+at = [0, 0.6856, 2.2948]
 size = [1.95, 0.06, 1.72]
+tilt = [6.3, 0, 0]
 mass = 28
 breaks = 60000
 colour = "maroon"
 
 [[panel]]
 id = "wing_l"
-at = [0.99, 0.53, 2.3]
+at = [0.99, 0.4356, 2.2948]
 size = [0.07, 0.5, 1.72]
+tilt = [6.3, 0, 0]
 mass = 14
 breaks = 40000
 colour = "maroon"
 
 [[panel]]
 id = "wing_r"
-at = [-0.99, 0.53, 2.3]
+at = [-0.99, 0.4356, 2.2948]
 size = [0.07, 0.5, 1.72]
+tilt = [6.3, 0, 0]
 mass = 14
 breaks = 40000
 colour = "maroon"
@@ -526,3 +539,29 @@ size = [2.2, 0.2, 0.15]
 mass = 30
 breaks = 80000
 colour = "steel"
+
+[[panel]]
+id = "sail_l"
+at = [1.1, 1.15, -1.44]
+size = [0.06, 0.08, 1.12]
+tilt = [-24.3, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "sail_r"
+at = [-1.1, 1.15, -1.44]
+size = [0.06, 0.08, 1.12]
+tilt = [-24.3, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "wing"
+at = [0, 1.04, -3.35]
+size = [2.2, 0.03, 0.24]
+mass = 3
+breaks = 8000
+colour = "black"

@@ -38,8 +38,9 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         // (the sports saloon red, the rally car white under its livery, D-117)
         "saloon" => Some(crate::sportcars::SALOON_PAINT.into()),
         "rally" => Some(crate::sportcars::RALLY_PAINT.into()),
-        // (the work trucks', D-118: a faded red pickup, a white van)
-        "pickup" => Some("#9a3b2c".into()),
+        // (the work trucks', D-118: a white van; the pickup pearl white since D-144, a faded red
+        // before)
+        "pickup" => crate::retro::paint(model),
         "van" => Some("#dcdad2".into()),
         // (the monster truck's body, D-132)
         "monster" => Some(crate::monster::PAINT.into()),

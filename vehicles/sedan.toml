@@ -8,14 +8,27 @@
 # grille, so the grille pushed back folds it up into a peak; the boot lid the same way at
 # the back. Every piece tears off when what holds it carries more than its rating. The paint
 # panels take each car's own colour in the game.
+#
+# Retro-futuristic since D-144 (the owner: "a retro futuristic touch up, can still tell what they were, but a new style (what
+# ppl in the 80s/90s would think the 2030s would look like)"; then, of two proposals, "C full
+# bolder look, minus wheel covers", "and jeeps have to have black wheels"): the windscreen and the rear glass raked 22 degrees with their
+# pillars (each turned about its own middle), the roof 0.2 m shorter between them; a wedge nose, the
+# bonnet and the wings sloped 7.5 degrees down to a slit of lamps over a shallow grille, the bumper
+# deeper, the engine lower; twin fins raked at the tail's corners (3 kg each) and a wing between them
+# (3 kg), the last three panels, the fins' mass from the quarter panels and the wing's from the boot
+# lid's halves, so the mass behind the seats is what it was; the chassis's centre of mass moved so
+# the car's is where it was. The rest is drawn
+# (`crates/play/src/retro.rs`): the roof as smoked glass (it is the steel roof it was), the band and
+# the two stripes, the lamp bars wrapped round the corners, the fins' lamp strips, the louvres, the
+# wheel covers in the car's own paint.
 name = "sedan"
 weld_window = 0.05
-about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 37 pieces (its side windows glass, D-101), crumple zones front and back."
+about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its body in 40 pieces (its side windows glass, D-101), crumple zones front and back."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
 mass = 760
-centre_of_mass = [0, -0.1, 0]
+centre_of_mass = [0, -0.093600658, 0.003592105]
 colour = "dark"
 
 [wheels]
@@ -87,7 +100,8 @@ colour = "maroon"
 [[panel]]
 id = "windscreen"
 at = [0, 0.56, 0.75]
-size = [1.5, 0.48, 0.04]
+size = [1.5, 0.517697, 0.04]
+tilt = [-22, 0, 0]
 mass = 10
 breaks = 3000
 colour = "steel"
@@ -95,7 +109,8 @@ colour = "steel"
 [[panel]]
 id = "rear_windscreen"
 at = [0, 0.56, -1.1]
-size = [1.5, 0.48, 0.04]
+size = [1.5, 0.517697, 0.04]
+tilt = [22, 0, 0]
 mass = 8
 breaks = 3000
 colour = "steel"
@@ -103,7 +118,8 @@ colour = "steel"
 [[panel]]
 id = "pillar_fl"
 at = [0.76, 0.56, 0.75]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
 mass = 4
 breaks = 9000
 colour = "black"
@@ -111,7 +127,8 @@ colour = "black"
 [[panel]]
 id = "pillar_fr"
 at = [-0.76, 0.56, 0.75]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
 mass = 4
 breaks = 9000
 colour = "black"
@@ -119,7 +136,8 @@ colour = "black"
 [[panel]]
 id = "pillar_rl"
 at = [0.76, 0.56, -1.1]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
 mass = 4
 breaks = 9000
 colour = "black"
@@ -127,7 +145,8 @@ colour = "black"
 [[panel]]
 id = "pillar_rr"
 at = [-0.76, 0.56, -1.1]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
 mass = 4
 breaks = 9000
 colour = "black"
@@ -135,7 +154,7 @@ colour = "black"
 [[panel]]
 id = "roof"
 at = [0, 0.83, -0.18]
-size = [1.56, 0.06, 1.9]
+size = [1.56, 0.06, 1.7]
 mass = 15
 breaks = 8000
 colour = "maroon"
@@ -189,8 +208,8 @@ colour = "dark"
 [[panel]]
 id = "front_bumper"
 on = "frame_front"
-at = [0, -0.05, 2.18]
-size = [1.75, 0.18, 0.12]
+at = [0, -0.08, 2.18]
+size = [1.75, 0.24, 0.12]
 mass = 20
 breaks = 50000
 crush = [0.45, 30000]
@@ -199,8 +218,8 @@ colour = "steel"
 [[panel]]
 id = "grille"
 on = "frame_front"
-at = [0, 0.13, 2.11]
-size = [1.4, 0.26, 0.05]
+at = [0, 0.07, 2.11]
+size = [1.4, 0.14, 0.05]
 mass = 5
 breaks = 9000
 crush = [0.5, 6000]
@@ -209,8 +228,8 @@ colour = "black"
 [[panel]]
 id = "headlight_l"
 on = "frame_front"
-at = [0.55, 0.21, 2.12]
-size = [0.34, 0.09, 0.04]
+at = [0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
 mass = 1.5
 breaks = 1200
 colour = "steel"
@@ -218,8 +237,8 @@ colour = "steel"
 [[panel]]
 id = "headlight_r"
 on = "frame_front"
-at = [-0.55, 0.21, 2.12]
-size = [0.34, 0.09, 0.04]
+at = [-0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
 mass = 1.5
 breaks = 1200
 colour = "steel"
@@ -227,8 +246,8 @@ colour = "steel"
 [[panel]]
 id = "engine"
 on = "frame_front"
-at = [0, 0.1, 1.75]
-size = [0.7, 0.38, 0.6]
+at = [0, 0.04, 1.75]
+size = [0.7, 0.26, 0.6]
 mass = 110
 breaks = 90000
 crush = [0.35, 90000]
@@ -237,8 +256,9 @@ colour = "dark"
 [[panel]]
 id = "wing_l"
 on = "frame_front"
-at = [0.83, 0.07, 1.68]
-size = [0.06, 0.45, 0.95]
+at = [0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
 mass = 8
 breaks = 14000
 crush = [0.45, 9000]
@@ -247,8 +267,9 @@ colour = "maroon"
 [[panel]]
 id = "wing_r"
 on = "frame_front"
-at = [-0.83, 0.07, 1.68]
-size = [0.06, 0.45, 0.95]
+at = [-0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
 mass = 8
 breaks = 14000
 crush = [0.45, 9000]
@@ -259,9 +280,9 @@ colour = "maroon"
 # the wind tears the bonnet off.
 [[panel]]
 id = "bonnet_rear"
-at = [0, 0.32, 1.235]
-size = [1.62, 0.05, 0.57]
-tilt = [-4.0, 0, 0]
+at = [0, 0.3075, 1.235]
+size = [1.62, 0.05, 0.575]
+tilt = [7.5, 0, 0]
 mass = 8
 air = 1.2
 breaks = 20000
@@ -273,9 +294,9 @@ colour = "maroon"
 # grille's face, pinned to the grille's top)
 [[panel]]
 id = "bonnet_front"
-at = [0, 0.315, 1.79]
-size = [1.62, 0.05, 0.54]
-tilt = [5.3, 0, 0]
+at = [0, 0.234, 1.79]
+size = [1.62, 0.05, 0.545]
+tilt = [7.5, 0, 0]
 mass = 7
 air = 1.2
 breaks = 16000
@@ -319,7 +340,7 @@ id = "quarter_l"
 on = "frame_rear"
 at = [0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
-mass = 8
+mass = 5
 breaks = 14000
 crush = [0.45, 9000]
 colour = "maroon"
@@ -329,7 +350,7 @@ id = "quarter_r"
 on = "frame_rear"
 at = [-0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
-mass = 8
+mass = 5
 breaks = 14000
 crush = [0.45, 9000]
 colour = "maroon"
@@ -341,7 +362,7 @@ id = "trunk_front"
 at = [0, 0.315, -1.3825]
 size = [1.62, 0.05, 0.466]
 tilt = [3.7, 0, 0]
-mass = 6
+mass = 4.5
 breaks = 20000
 hinge = { at = [0, 0.3, -1.15], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
 colour = "maroon"
@@ -351,7 +372,7 @@ id = "trunk_rear"
 at = [0, 0.31, -1.8475]
 size = [1.62, 0.05, 0.467]
 tilt = [-4.9, 0, 0]
-mass = 6
+mass = 4.5
 breaks = 16000
 on = "trunk_front"
 hinge = { at = [0, 0.33, -1.615], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }
@@ -395,3 +416,29 @@ size = [0.03, 0.5, 1.13]
 mass = 6
 breaks = 3000
 colour = "steel"
+
+[[panel]]
+id = "fin_l"
+at = [0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "fin_r"
+at = [-0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "wing"
+at = [0, 0.7, -2.02]
+size = [1.64, 0.03, 0.26]
+mass = 3
+breaks = 8000
+colour = "black"

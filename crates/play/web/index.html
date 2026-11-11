@@ -376,6 +376,10 @@ const CA = ['#55534f', '#6c6a64', '#3e3d3a', '#7d776c', '#4b4945'];
 const CB = ['#6f4a45', '#4f5f6a', '#7a7350', '#5a6e58', '#7b5f72'];
 const CC = ['#a33a3a', '#2f6f8f', '#d4b13a', '#e8e0d0', '#4c7a4c'];
 CA.forEach((a, i) => defSlot('car' + i, a, CB[i], CC[i]));
+// a town sedan's paint in the everyday cars' retro-futuristic look (D-144): pearl white, deep teal,
+// burnt orange, gunmetal and pearl white again, the same dead or faded; grey as the town's cars are
+const CR = ['#e9e6dc', '#17605f', '#c4521a', '#3d4149', '#e9e6dc'];
+CR.forEach((a, i) => defSlot('retro' + i, CA[i], a, a));
 
 const NEON = ['#ff3fa4', '#38f2ff', '#55ff6a', '#ff3a3a', '#b45cff', '#ffe14a', '#ff8a2a', '#cfe8ff'];
 const WORDS = ['MOTEL', 'LIQUOR', 'PAWN', 'VIDEO', 'DINER', 'ARCADE', 'BAR', 'HOTEL', 'GUNS', 'DRUGS',
@@ -862,11 +866,12 @@ EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
+let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
-const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.58, 3.25], [-0.66, 0.58, 3.25]], jeep: [[0.42, 0.35, 1.65], [-0.42, 0.35, 1.65]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], police: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.5, 0.24, 1.52], [-0.5, 0.24, 1.52]], tuktuk: [[0, 0.5, 1.34]], saloon: [[0.54, 0.15, 2.04], [-0.54, 0.15, 2.04]], rally: [[0.52, 0.15, 1.91], [-0.52, 0.15, 1.91]], pickup: [[0.63, 0.48, 2.42], [-0.63, 0.48, 2.42]], van: [[0.7, 0.36, 2.61], [-0.7, 0.36, 2.61]], monster: [[0.85, 1.55, 2.62], [-0.85, 1.55, 2.62]] };
+const HEADLIGHTS = { bus: [[0.72, 0.5, 4.54], [-0.72, 0.5, 4.54]], semi: [[0.95, 0.12, 3.88], [-0.95, 0.12, 3.88]], jeep3: [[0.32, 0.24, 2.03], [-0.32, 0.24, 2.03]], jeep4: [[0.32, 0.31, 2.19], [-0.32, 0.31, 2.19]], dually: [[0.66, 0.52, 3.25], [-0.66, 0.52, 3.25]], jeep: [[0.36, 0.36, 1.6], [-0.36, 0.36, 1.6]], jeep2: [[0.36, 0.42, 1.68], [-0.36, 0.42, 1.68]], sedan: [[0.55, 0.165, 2.17], [-0.55, 0.165, 2.17]], police: [[0.55, 0.165, 2.17], [-0.55, 0.165, 2.17]], motorbike: [[0, 0.3, 0.74]], cyber: [[0.6, 1.0, 2.9], [-0.6, 1.0, 2.9]], muscle: [[0.6, 0.13, 2.4], [-0.6, 0.13, 2.4]], trackcar: [[0.24, 0.34, 1.58], [-0.24, 0.34, 1.58]], wagon: [[0.55, 0.21, 2.17], [-0.55, 0.21, 2.17]], hatch: [[0.5, 0.15, 1.88], [-0.5, 0.15, 1.88]], mini: [[0.5, 0.24, 1.52], [-0.5, 0.24, 1.52]], tuktuk: [[0, 0.5, 1.34]], saloon: [[0.54, 0.15, 2.04], [-0.54, 0.15, 2.04]], rally: [[0.52, 0.15, 1.91], [-0.52, 0.15, 1.91]], pickup: [[0.63, 0.415, 2.45], [-0.63, 0.415, 2.45]], van: [[0.7, 0.36, 2.61], [-0.7, 0.36, 2.61]], monster: [[0.85, 1.55, 2.62], [-0.85, 1.55, 2.62]] };
 HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-119)
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
@@ -1429,10 +1434,12 @@ function addObj(o) {
     }
     if (p.c && p.c.fire != null) fire = { ch: p.c.fire, light: p.c.light, top: p.d[0] };
     if (p.c && p.c.glow) {
-      const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: 0x9fe8ff }));
+      // (in a colour of its own, a car's glowing stripe, D-144: unlit, so it glows at night)
+      const gc = new T.Color(typeof p.c.glow === 'string' ? p.c.glow : 0x9fe8ff);
+      const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: gc }));
       m.position.set(p.at[0], p.at[1], p.at[2]);
       group.add(m);
-      mats.push({ mat: m.material, albedo: new T.Color(0x9fe8ff), c: p.c, glow: true });
+      mats.push({ mat: m.material, albedo: gc.clone(), c: p.c, glow: true });
       continue;
     }
     // glass: clear enough to drive through; a car's side windows tinted, so its cabin reads
@@ -8136,7 +8143,7 @@ function render(dt) {
   const drivenObj = new Set([...driven].map((i) => (vehicles[i] || {}).chassis));
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
-    const on = l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj);
+    const on = lampsForce || (l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj));
     if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
     if (!on || l.kind !== 'head') continue;
     const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
@@ -8714,6 +8721,8 @@ window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handl
 window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };
 // (for checks: the cars' lamps as drawn and the headlight spots, D-64)
 window.__play.lampView = () => ({ objs, spots, vehicles });
+// (for pictures, D-144: every vehicle's lamps drawn lit, driven or not)
+window.__play.lampsOn = (on) => { lampsForce = !!on; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
 
