@@ -15137,6 +15137,11 @@ stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`deal
   hub and its inner faces 11.95 m from the pad's middle, 7.7 m past the disc's edge. Taking off,
   hovering, landing, coming home and the landing that heals only on the hospital's roof: the
   helicopter's tests as before, from its new pad.
+- **The showroom's pad and the helicopter over it.** The terminal judged a vehicle on its pad by
+  its distance across alone, so the helicopter on the roof 2.5 m across from the showroom's pad,
+  7 m over it, stood "on the pad" and nothing was built (six of the shop's tests failed on the
+  first full suite). A vehicle is on a terminal's pad now within 3 m of its middle across and 3 m
+  of its floor's height (`shop::on_pad`).
 - **Tests.** New: `up_the_dealerships_stair_to_the_helicopter_on_its_roof`. Changed, with the reason:
   the helipads' light test finds the helicopter's pad by its new name ("on the dealership's roof").
 - **Pictures** (`train/runs/north2/`, gitignored): `dealer-roof-sun`, `dealer-roof-night` (the roof
