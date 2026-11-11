@@ -5015,6 +5015,11 @@ impl Game {
                        "body": v.objs.iter().filter(|&&o| self.objs[o].wheel.is_none()).collect::<Vec<_>>()});
                 // (the helicopter's rotor and tail rotor, which the page turns and hears by the
                 // rotor's own turning, D-134)
+                // (its reversing camera's place in its chassis's frame, a car or a truck's,
+                // D-150)
+                if let Some(at) = v.file.rear_camera() {
+                    e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
+                }
                 if let Some(h) = v.built.heli.as_ref() {
                     let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
                     let tail = h.tail.and_then(|t| {
@@ -5049,6 +5054,12 @@ impl Game {
                 let mut e = json!({"model": b.model, "chassis": b.obj,
                        "engine": self.beam_engine(c), "run": b.ign.code(),
                        "body": self.beam_body_objs(c)});
+                // (a beam car's reversing camera, among its points as built: it has four
+                // wheels, D-150)
+                if b.body.wheels.len() >= 4 {
+                    let at = gmat::vehicle::rear_camera_at(&b.body.shape);
+                    e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
+                }
                 if full {
                     let objs: Vec<usize> = std::iter::once(b.obj)
                         .chain(b.wheels.iter().copied())
@@ -9643,6 +9654,7 @@ mod tests {
     mod print;
     mod prowl;
     mod race;
+    mod rearview;
     mod risers;
     mod roadkill;
     mod semi;

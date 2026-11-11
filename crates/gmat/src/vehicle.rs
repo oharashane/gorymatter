@@ -1053,6 +1053,69 @@ impl VehicleFile {
             _ => [0, 1].into_iter().chain(rear).collect(),
         }
     }
+
+    /// Whether it carries a reversing camera (D-150, the owner: "only cars/trucks, not bikes"):
+    /// a car standing on four wheels or more; not a bike, a three-wheeler or the helicopter.
+    pub fn rear_view(&self) -> bool {
+        self.kind == "car" && self.wheel_count() >= 4
+    }
+
+    /// Where its reversing camera sits, in the chassis's frame (D-150), if it has one: at the
+    /// back of its body as built (`rear_camera_at` over the corners of its chassis's box or
+    /// outline, its chassis's parts and its panels, each as it stands tilted).
+    pub fn rear_camera(&self) -> Option<Vec3> {
+        if !self.rear_view() {
+            return None;
+        }
+        let mut pts = Vec::new();
+        let boxes = |at: Vec3, size: [f32; 3], tilt: [f32; 3], pts: &mut Vec<Vec3>| {
+            let [tx, ty, tz] = tilt.map(f32::to_radians);
+            let q = Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
+            let h = Vec3::from(size) / 2.0;
+            for k in 0..8 {
+                let c = Vec3::new(
+                    if k & 1 == 0 { -h.x } else { h.x },
+                    if k & 2 == 0 { -h.y } else { h.y },
+                    if k & 4 == 0 { -h.z } else { h.z },
+                );
+                pts.push(at + q * c);
+            }
+        };
+        let c = &self.chassis;
+        match &c.hull {
+            Some(outline) => {
+                for &[z, y] in outline {
+                    pts.push(Vec3::new(c.size[0] / 2.0, y, z));
+                    pts.push(Vec3::new(-c.size[0] / 2.0, y, z));
+                }
+            }
+            None => boxes(Vec3::ZERO, c.size, [0.0; 3], &mut pts),
+        }
+        for p in &c.parts {
+            boxes(Vec3::from(p.at), p.size, [0.0; 3], &mut pts);
+        }
+        for p in &self.panels {
+            boxes(Vec3::from(p.at), p.size, p.tilt, &mut pts);
+        }
+        Some(rear_camera_at(&pts))
+    }
+}
+
+/// How deep the back of a vehicle is taken to be when its reversing camera is placed (m).
+pub const REAR_ZONE: f32 = 0.3;
+
+/// A reversing camera's place among a vehicle's points in its own frame (+Z forward, D-150):
+/// on its middle line, just behind its rearmost point and just under the top of what stands
+/// within `REAR_ZONE` of it (a boot lid's edge, a tailgate's top, a van's or a bus's roof), as
+/// a real one sits over the number plate or up by the roof.
+pub fn rear_camera_at(points: &[Vec3]) -> Vec3 {
+    let back = points.iter().map(|p| p.z).fold(f32::INFINITY, f32::min);
+    let top = points
+        .iter()
+        .filter(|p| p.z < back + REAR_ZONE)
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    Vec3::new(0.0, top - 0.08, back - 0.04)
 }
 
 /// The viewer's palette by name.
@@ -3602,6 +3665,43 @@ mod tests {
             "not square to the plate"
         );
         assert_eq!(plate_force(Vec3::Z, 2.0, Vec3::ZERO, 1.2), Vec3::ZERO);
+    }
+
+    /// D-150: a reversing camera on every file that is a car on four wheels or more, none on a
+    /// bike, a three-wheeler or the helicopter, each behind its body's back and over its floor.
+    #[test]
+    fn the_reversing_cameras_go_on_cars_and_trucks() {
+        let dir = lab::motion::repo_root().join("vehicles");
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| {
+                let p = e.unwrap().path();
+                (p.extension()? == "toml").then(|| p.file_stem().unwrap().to_string_lossy().into())
+            })
+            .collect();
+        names.sort();
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for n in &names {
+            let f = load(&dir.join(format!("{n}.toml"))).unwrap();
+            match f.rear_camera() {
+                Some(at) => {
+                    assert!(at.z < -f.chassis.size[2] / 2.0 + 0.01, "{n}: {at}");
+                    assert!(at.y > -0.2 && at.y < 4.0, "{n}: {at}");
+                    println!("{n}: {} wheels, camera at {at:.2}", f.wheel_count());
+                    with.push(n.as_str());
+                }
+                None => without.push(n.as_str()),
+            }
+        }
+        println!("with: {with:?}\nwithout: {without:?}");
+        for n in ["motorbike", "ebike", "tuktuk", "heli"] {
+            assert!(without.contains(&n), "{n}");
+        }
+        for n in [
+            "sedan", "pickup", "van", "bus", "semi", "dump", "lowrider", "monster",
+        ] {
+            assert!(with.contains(&n), "{n}");
+        }
     }
 
     /// Each vehicle file's numbers on a floor of its own: 4 s of full throttle in Jolt's own
