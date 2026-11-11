@@ -739,9 +739,9 @@ impl Game {
                 pick,
             );
         }
-        // (the race track's gates by their leaves, D-129)
+        // (the race track's gates by their leaves, D-129, and the factory's doors, D-140)
         for (i, g) in self.gates.iter().enumerate() {
-            if g.mid.distance(s.eye) > city::GATE_WIDE + USE_REACH + 1.0 {
+            if g.mid.distance(s.eye) > 2.0 * g.leaf[0] + g.leaf[1] + USE_REACH + 1.0 {
                 continue;
             }
             for (l, leaf) in g.leaves.iter().enumerate() {
@@ -751,7 +751,7 @@ impl Game {
                 let Some((at, turn)) = pose(&self.world, leaf.body) else {
                     continue;
                 };
-                let [long, high, thick] = city::GATE_LEAF;
+                let [long, high, thick] = g.leaf;
                 let half = Vec3::new(long / 2.0, high / 2.0, thick / 2.0 + 0.05);
                 self.see(
                     s,

@@ -5,14 +5,15 @@
 //! where they stand.
 //!
 //! - **The leaderboard** (`things/leaderboard.toml`, `Thing::LapBoard`): built as the billboard
-//!   downtown is (D-126), a 7 m frame on two steel posts with a screen of 40 by 20 characters, on
-//!   the grass inside the north straight `BOARD_PAST` m past the line (before it since the line
-//!   moved west past the footbridge, D-136's second addition: past it the grass slants into the
-//!   corner), its face to the east: to the cars coming down the straight and to the grid.
+//!   downtown is (D-126), a 7 m frame on two steel posts with a screen of 40 by 20 characters,
+//!   `BOARD_PAST` m past the line (before it since the line moved west past the footbridge, D-136's
+//!   second addition), its face to the east: to the cars coming down the straight and to the grid.
+//!   It stood on the grass inside the straight; since the pits moved inside (D-140) their lane's way
+//!   out runs there, and it stands across the track in the middle of the gravel.
 //! - **The timing tower** (`things/timing-tower.toml`, `Thing::TimingTower`): a steel column with
-//!   a smaller screen on top, in the pits' bay beside race control (D-136, `city/pits.rs`),
-//!   `TOWER_ALONG` m along the straight from its middle and `TOWER_OUT` m out past the closing
-//!   wall's line, its face to the track; it stayed there when the line moved.
+//!   a smaller screen on top, `TOWER_ALONG` m along the straight from its middle, by race control;
+//!   in the pits' bay until D-140, across the track from race control on the gravel since (too tall
+//!   for under the highway's bridge, where race control is), its face to it and to the stand.
 //! - Each is a thing that moves and breaks (D-102): one body welded to the ground at its foot, a
 //!   light out in front of its screen (baked in the town until it falls, as the billboard's), its
 //!   screen a sign of state `screen` the page draws from the server's rows, shot out by a round.
@@ -24,7 +25,7 @@
 //! was. Nothing here draws from the town's random numbers.
 
 use super::billboard::SCREEN_COLOR;
-use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_WIDTH, WALL_OUT};
+use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_OUT, TRACK_WIDTH};
 use super::*;
 
 /// The leaderboard's place past the line, the race's way (m), and its frame's numbers (as
@@ -35,8 +36,9 @@ const BOARD_FRAME: [f32; 3] = [0.7, 4.6, 5.4];
 const BOARD_SCREEN: [f32; 2] = [6.4, 4.8];
 /// The timing tower's place along the straight from its middle, the race's way (m), its frame (as `things/timing-tower.toml`'s) and
 /// its screen.
-const TOWER_ALONG: f32 = 11.4;
-const TOWER_OUT: f32 = 11.2;
+const TOWER_ALONG: f32 = -60.0;
+/// Across the track from the pits since D-140: in from the closing wall's inner face (m).
+const ACROSS: f32 = 3.0;
 const TOWER_FRAME: [f32; 3] = [0.6, 6.0, 4.0];
 const TOWER_SCREEN: [f32; 2] = [4.8, 3.6];
 /// The start lights' gantry (D-136): its place past the line (m), its board's frame and screen
@@ -48,12 +50,11 @@ const GANTRY_SCREEN: [f32; 2] = [4.8, 3.6];
 /// looking at it (m), its middle's height, its width and height, and the depth of the box it is
 /// on (as `things/start-gantry.toml`'s `lights_l` and `lights_r`).
 const GANTRY_LOW: [[f32; 5]; 2] = [[-9.0, 1.4, 0.8, 0.6, 0.5], [9.0, 1.4, 0.8, 0.6, 0.5]];
-/// The photo finish's board before race control (D-136): its place along the straight from its
-/// middle (it stayed when the line moved, D-136's second addition) and out past the
-/// closing wall's line (m), its frame, each screen, how far apart their middles are (as
-/// `things/photo-board.toml`'s).
-const PHOTO_ALONG: f32 = 1.0;
-const PHOTO_OUT: f32 = 7.9;
+/// The photo finish's board by race control (D-136): its place along the straight from its
+/// middle (it stayed when the line moved, D-136's second addition; across the track from race
+/// control since D-140, `ACROSS`, its screens to it), its frame, each screen, how far apart their
+/// middles are (as `things/photo-board.toml`'s).
+const PHOTO_ALONG: f32 = -47.0;
 const PHOTO_FRAME: [f32; 3] = [0.5, 3.0, 4.0];
 const PHOTO_SCREEN: [f32; 2] = [4.8, 3.6];
 const PHOTO_APART: f32 = 5.3;
@@ -81,7 +82,7 @@ impl Gen {
         let boards = [
             (
                 Thing::LapBoard,
-                along(BOARD_PAST, (WALL_OUT + TRACK_IN) / 2.0),
+                along(BOARD_PAST, (TRACK_OUT + EDGE_IN) / 2.0),
                 -way,
                 BOARD_FRAME,
                 BOARD_SCREEN,
@@ -89,7 +90,7 @@ impl Gen {
             ),
             (
                 Thing::TimingTower,
-                n * (h0 + EDGE_IN + TOWER_OUT) + way * TOWER_ALONG,
+                n * (h0 + EDGE_IN - ACROSS) + way * TOWER_ALONG,
                 -n,
                 TOWER_FRAME,
                 TOWER_SCREEN,
@@ -110,7 +111,7 @@ impl Gen {
         // the race's (D-136): the start lights' gantry over the line, its board to the grid; the
         // photo finish's board before race control, its two screens to the track
         let gantry = n * (h0 + TRACK_IN + TRACK_WIDTH / 2.0) + way * (START_ALONG + GANTRY_PAST);
-        let photo = n * (h0 + EDGE_IN + PHOTO_OUT) + way * PHOTO_ALONG;
+        let photo = n * (h0 + EDGE_IN - ACROSS) + way * PHOTO_ALONG;
         let race = [
             (
                 Thing::StartGantry,
@@ -260,8 +261,8 @@ mod tests {
                 assert_eq!((s.state.as_str(), s.screen), ("screen", Some(first + i)));
                 assert_eq!(b.number, first + i);
                 // before the line (moved west past the footbridge, D-136's second addition); the
-                // leaderboard facing back up the straight, the timing tower in the pits' bay
-                // facing the track (D-136)
+                // leaderboard facing back up the straight, the timing tower across the track from
+                // the pits facing them (D-140)
                 assert!((b.anchor - tr.line[0]).dot(tr.forward) < 0.0, "seed {seed}");
                 let (n, _) = track::start_side();
                 if b.kind == Thing::LapBoard {
@@ -271,11 +272,7 @@ mod tests {
                 }
                 // where it stands across the ring, and its parts there
                 let d = b.anchor.z - h0;
-                let (lo, hi) = if b.kind == Thing::LapBoard {
-                    (WALL_OUT, TRACK_IN)
-                } else {
-                    (EDGE_IN, EDGE_IN + track::BAY_DEEP)
-                };
+                let (lo, hi) = (TRACK_OUT, EDGE_IN);
                 for p in &c.parts[t.made.parts.0..t.made.parts.1] {
                     let o = raised::aabb(p).expect("a box");
                     assert!(

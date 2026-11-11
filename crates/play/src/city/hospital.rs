@@ -47,7 +47,21 @@ const PER_ROW: i32 = 7;
 /// some doors that go up to the helipad"): its door at the first corridor's end, and its house on
 /// the roof's south-west corner (x0, z0, x1, z1, and its height), its door in its north face to
 /// the pad. E on either door takes you to the other (`play::race`).
-const LIFT_HOUSE: [f32; 5] = [18.0, 7.6, 20.5, 10.0, 2.6];
+/// (On the helideck's south-west corner since D-140, clear of the pad.)
+const LIFT_HOUSE: [f32; 5] = [18.2, 3.6, 20.7, 6.0, 2.6];
+/// The helideck over the roof (D-140; the owner: "the hospital should be there too, with a bigger
+/// wider roof to land on"): a concrete slab on the roof's parapet, out past the walls behind the
+/// red cross's board at the front to `DECK` (x0, z0, x1, z1: 19.4 by 26 m, where the roof inside its
+/// parapet was 11.7 by 17.7), its top `DECK_TOP` m up; a rail round it lower than the rotor;
+/// steel columns under its corners where it stands out past the walls. The pad on it is
+/// `DECK_PAD` m each way of its middle (the roof's was 4.5).
+const DECK: [f32; 4] = [17.6, 3.0, 37.0, 29.0];
+pub(super) const DECK_TOP: f32 = ROOF + 0.9;
+pub(super) const DECK_PAD: f32 = 7.0;
+/// Where the hospital was drawn downtown (D-80) and where it stands: moved by this to the north
+/// district (D-140), its front to the west across its forecourt and the fountain to the street
+/// that runs on north from the street you start in.
+pub const MOVED: [f32; 2] = [-5.0, 150.0];
 /// The room with the button to the race track's pits (the owner: "one room should contain a
 /// button to go to the race pit (for when ppl die midrace)"): the middle room behind the lobby,
 /// hollowed, its doorway from the lobby (z0, z1, its top), its walls' thickness.
@@ -80,6 +94,8 @@ pub struct Hospital {
     pub lift_to: [Vec3; 2],
     /// The button to the pits on the middle room's back wall: its middle.
     pub pits_button: Vec3,
+    /// The helideck's pad's middle on its top (D-140), where a landing heals.
+    pub pad: [f32; 3],
 }
 
 impl Gen {
@@ -136,6 +152,7 @@ impl Gen {
             .as_ref()
             .map(|l| l.ground.clone())
             .unwrap_or_default();
+        // (the lots it stood on downtown are a plaza now, paved as they were under it, D-140)
         for r in ground.iter().filter(|r| !paved.contains(r)) {
             self.flat(
                 r[0] + 0.5,
@@ -147,6 +164,8 @@ impl Gen {
                 3.0,
             );
         }
+        // (drawn where it stood downtown, then moved as a whole, D-140)
+        let start = self.mark();
         let (fx, bx, z0, z1) = (FRONT, BACK, SOUTH, NORTH);
         let (ix0, ix1, iz0, iz1) = (fx + WALL, bx - WALL, z0 + WALL, z1 - WALL);
         let door = [DOOR_Z - DOOR_HALF, DOOR_Z + DOOR_HALF];
@@ -481,24 +500,54 @@ impl Gen {
                 ..Lo::default()
             },
         );
-        // on the roof: a cooling plant
+        // on the roof: the helideck, its rail, the columns under it where it stands out, and the
+        // cooling plant on its north-east corner, clear of the pad (D-140)
+        let [dx0, dz0, dx1, dz1] = DECK;
+        self.bx(dx0, ROOF + 0.6, dz0, dx1, DECK_TOP, dz1, "concrete", 3.0);
+        let rail = 0.3;
+        for (a, b, c, d) in [
+            (dx0, dz0, dx1, dz0 + 0.15),
+            (dx0, dz1 - 0.15, dx1, dz1),
+            (dx0, dz0 + 0.15, dx0 + 0.15, dz1 - 0.15),
+            (dx1 - 0.15, dz0 + 0.15, dx1, dz1 - 0.15),
+        ] {
+            self.bx(a, DECK_TOP, b, c, DECK_TOP + rail, d, "steel", 3.0);
+        }
+        for (x, z) in [
+            (fx + 1.0, dz0 + 0.6),
+            (fx + 1.0, dz1 - 0.6),
+            (dx1 - 0.6, dz0 + 0.6),
+            (dx1 - 0.6, dz1 - 0.6),
+            (dx1 - 0.6, (z0 + z1) / 2.0),
+        ] {
+            self.bx(
+                x - 0.2,
+                STAND,
+                z - 0.2,
+                x + 0.2,
+                ROOF + 0.6,
+                z + 0.2,
+                "steel",
+                3.0,
+            );
+        }
         self.bx(
-            bx - 4.0,
-            ROOF,
-            10.0,
-            bx - 1.5,
-            ROOF + 1.2,
-            13.0,
+            dx1 - 4.0,
+            DECK_TOP,
+            dz1 - 3.6,
+            dx1 - 1.5,
+            DECK_TOP + 1.2,
+            dz1 - 0.6,
             "metal",
             3.0,
         );
         self.bx(
-            bx - 3.6,
-            ROOF + 1.2,
-            10.4,
-            bx - 1.9,
-            ROOF + 1.3,
-            12.6,
+            dx1 - 3.6,
+            DECK_TOP + 1.2,
+            dz1 - 3.2,
+            dx1 - 1.9,
+            DECK_TOP + 1.3,
+            dz1 - 1.0,
             "steel",
             3.0,
         );
@@ -764,54 +813,66 @@ impl Gen {
             screen: None,
         });
         let [hx0, hz0, hx1, hz1, hh] = LIFT_HOUSE;
-        self.bx(hx0, ROOF, hz0, hx1, ROOF + hh, hz1, wall, 3.0);
+        let top = DECK_TOP;
+        self.bx(hx0, top, hz0, hx1, top + hh, hz1, wall, 3.0);
         let hm = (hx0 + hx1) / 2.0;
         self.bx(
             hm - 0.6,
-            ROOF,
+            top,
             hz1,
             hm + 0.6,
-            ROOF + 2.2,
+            top + 2.2,
             hz1 + 0.06,
             "signboard",
             3.0,
         );
         self.bx(
             hm + 0.3,
-            ROOF + 1.0,
+            top + 1.0,
             hz1 + 0.06,
             hm + 0.45,
-            ROOF + 1.12,
+            top + 1.12,
             hz1 + 0.1,
             "steel",
             3.0,
         );
         self.e_quad(
             STEADY,
-            [hm, ROOF + hh - 0.15, hz1 + 0.015],
+            [hm, top + hh - 0.15, hz1 + 0.015],
             [0.5, 0.0, 0.0],
             [0.0, 0.06, 0.0],
             "#d8ffe8",
         );
         let lift = [
             Vec3::new(ix1 - 0.07, 1.1, low),
-            Vec3::new(hm, ROOF + 1.1, hz1 + 0.07),
+            Vec3::new(hm, top + 1.1, hz1 + 0.07),
         ];
         let lift_to = [
-            Vec3::new(hm, ROOF, hz1 + 1.0),
+            Vec3::new(hm, top, hz1 + 1.0),
             Vec3::new(ix1 - 1.1, STAND, low),
         ];
+        // moved as a whole to the north district (D-140), and what is kept of it with it
+        let [mx, mz] = MOVED;
+        let by = Vec3::new(mx, 0.0, mz);
+        self.shift(&start, by);
+        let mv = |p: [f32; 3]| [p[0] + mx, p[1], p[2] + mz];
+        let mr = |r: [f32; 4]| [r[0] + mx, r[1] + mz, r[2] + mx, r[3] + mz];
         self.c.hospital = Some(Hospital {
             ground,
-            lobby: [ix0, iz0, LOBBY_BACK, iz1],
-            doors: [fx, STAND, DOOR_Z],
+            lobby: mr([ix0, iz0, LOBBY_BACK, iz1]),
+            doors: mv([fx, STAND, DOOR_Z]),
             facing: std::f32::consts::FRAC_PI_2,
-            spawns,
-            apron: [HOSPITAL[0] + 0.5, 9.0, fx, 23.0],
-            bay: [HOSPITAL[0] + 1.7, 18.4, fx - 0.8, 21.3],
-            lift,
-            lift_to,
-            pits_button,
+            spawns: spawns.into_iter().map(mv).collect(),
+            apron: mr([HOSPITAL[0] + 0.5, 9.0, fx, 23.0]),
+            bay: mr([HOSPITAL[0] + 1.7, 18.4, fx - 0.8, 21.3]),
+            lift: lift.map(|p| p + by),
+            lift_to: lift_to.map(|p| p + by),
+            pits_button: pits_button + by,
+            pad: mv([
+                (DECK[0] + DECK[2]) / 2.0,
+                DECK_TOP,
+                (DECK[1] + DECK[3]) / 2.0,
+            ]),
         });
     }
 }
@@ -892,12 +953,13 @@ mod tests {
     }
 
     #[test]
-    fn the_hospital_stands_downtown_with_room_to_start_again() {
+    fn the_hospital_stands_in_the_north_district_with_room_to_start_again() {
         let page = include_str!("../../web/index.html");
         for seed in [1987, 7, 1, 2, 3, 42, 777, 2024] {
             let c = generate(seed);
             let h = c.hospital.as_ref().expect("a hospital");
-            // its lots cover the ground it was given, and nothing else of the town stands there
+            // the lots it stood on downtown cover the ground it was given, a plaza now (D-140), and
+            // nothing else of the town stands there
             let covered = |x: f32, z: f32| {
                 h.ground
                     .iter()
@@ -946,11 +1008,12 @@ mod tests {
                     assert!((Vec3::from(*s) - Vec3::from(*t)).length() >= PITCH - 0.001);
                 }
             }
-            // the nearest is just inside the doors, the doors downtown, north-east of where you
-            // start; and its ground the car lot's already, or not
+            // the nearest is just inside the doors, the doors in the north district (D-140), east of
+            // where players start by the fountain across its forecourt; and the ground it stood on
+            // downtown the car lot's already, or not
             let first = Vec3::from(h.spawns[0]);
             let doors = Vec3::from(h.doors);
-            let start = Vec3::from(c.spawn);
+            let start = Vec3::from(c.start);
             assert!((first - doors).with_y(0.0).length() < 1.5);
             let from_start = (doors - start).with_y(0.0);
             let car_lots = &c.lot.as_ref().expect("the car lot").ground;
@@ -967,8 +1030,26 @@ mod tests {
                     h.ground.len()
                 );
             }
-            assert!(from_start.z > 0.0 && from_start.x > 0.0 && from_start.length() < 80.0);
-            assert!(doors.x.abs() < 30.0 && doors.z.abs() < 30.0, "not downtown");
+            assert!(from_start.x > 0.0 && from_start.length() < 40.0);
+            assert!(
+                doors.z > c.half && doors.z < c.half + HW_VERGE,
+                "not in the north district"
+            );
+            // its helideck's pad on top of everything on its roof and wider than the roof was
+            // (D-140): nothing over the pad's top within the pad, nor within a rotor's reach (its
+            // disc 4.25 m round, 2.59 m up, `vehicles/heli.toml`) of a helicopter on its middle
+            assert!(h.pad[1] > ROOF && DECK_PAD > 4.5);
+            let [px, py, pz] = h.pad;
+            for b in &boxes {
+                let near =
+                    |r: f32| b[3] > px - r && b[0] < px + r && b[5] > pz - r && b[2] < pz + r;
+                if b[4] > py + 0.05 {
+                    assert!(!near(DECK_PAD), "seed {seed}: {b:?} on the pad");
+                }
+                if b[4] > py + 2.0 {
+                    assert!(!near(4.25 + 1.0), "seed {seed}: {b:?} in the rotor's reach");
+                }
+            }
             // the page knows every colour it is drawn in
             let named: Vec<&str> = c
                 .parts

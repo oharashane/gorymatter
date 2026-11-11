@@ -525,6 +525,14 @@ mod tests {
     use super::*;
     use crate::guns::tests::{feet, put};
 
+    /// Open ground to throw over (D-140: the open ground north of the town at (0, 200) is the north
+    /// district's cross street now, the hospital's block 3 m south of it): in the junk yard's plot,
+    /// kept clear, near its north-east corner, 90 m of it south and the open band beyond it east.
+    fn open() -> (f32, f32) {
+        let [_, _, x1, z1] = city::JUNK_YARD;
+        (x1 - 15.0, z1 - 6.0)
+    }
+
     /// A game with `n` players, the first holding the sword at (x, z) looking along `yaw` (0:
     /// -z), level, still.
     fn holding(n: usize, x: f32, z: f32, yaw: f32) -> Game {
@@ -604,7 +612,8 @@ mod tests {
     /// your hand.
     #[test]
     fn the_sword_comes_back_to_your_hand() {
-        let mut g = holding(1, 0.0, 200.0, 0.0);
+        let (x, z) = open();
+        let mut g = holding(1, x, z, 0.0);
         let f = throw(&mut g, 0.0);
         println!(
             "THROW in the open, facing it: out to {:.1} m, {} after {:.2} s; in your hand {}",
@@ -621,7 +630,8 @@ mod tests {
     /// and coming back.
     #[test]
     fn the_thrown_sword_cuts_on_the_way_out_and_back() {
-        let mut g = holding(1, 0.0, 200.0, 0.0);
+        let (x, z) = open();
+        let mut g = holding(1, x, z, 0.0);
         let at = feet(&g);
         // (two in its way out; one 3.5 m to the left, where it loops back)
         for (along, aside) in [(4.0f32, 0.9f32), (8.0, -0.9), (11.0, -3.5)] {
@@ -665,7 +675,8 @@ mod tests {
     /// by it puts it in your hand.
     #[test]
     fn turned_away_it_cuts_you() {
-        let mut g = holding(1, 0.0, 200.0, 0.0);
+        let (x, z) = open();
+        let mut g = holding(1, x, z, 0.0);
         let f = throw(&mut g, std::f32::consts::PI);
         println!(
             "THROW then turned away: out to {:.1} m; it {} after {:.2} s; the thrower {}",
@@ -677,8 +688,13 @@ mod tests {
     /// D-95: thrown at a wall, it goes out and falls by it; E there picks it up.
     #[test]
     fn a_wall_puts_it_out_and_e_picks_it_up() {
-        // the warehouse's north wall (its face at z -186), 7 m ahead
-        let mut g = holding(1, -45.0, -179.0, 0.0);
+        // the factory's north wall between its doors (the warehouse's, moved north and grown,
+        // D-140), 7 m ahead
+        let [x0, _, _, z1] = city::generate(1987)
+            .outskirts
+            .expect("the outskirts")
+            .factory;
+        let mut g = holding(1, x0 + 55.0, z1 + 7.0, 0.0);
         let f = throw(&mut g, 0.0);
         let id = g.players[0].id;
         let lies = g
@@ -733,7 +749,8 @@ mod tests {
     /// D-95: thrown past another player, it strikes them where it meets them.
     #[test]
     fn the_thrown_sword_strikes_a_player() {
-        let mut g = holding(2, 0.0, 200.0, 0.0);
+        let (x, z) = open();
+        let mut g = holding(2, x, z, 0.0);
         let cid = g.players[1].character.expect("on foot");
         let at = feet(&g) + Vec3::new(0.8, 0.0, -6.0);
         g.world
