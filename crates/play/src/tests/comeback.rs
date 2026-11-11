@@ -115,6 +115,8 @@ fn the_shop_builds_the_five() {
         assert!(!models.contains(&m), "{m} not on the menu");
     }
     assert!(models.contains(&"dually"), "the plow on the menu");
+    // (D-141's addition: "the dealership should be able to make one")
+    assert!(models.contains(&"lowrider"), "the lowrider on the menu");
     for model in ["tuktuk", "muscle", "hatch", "wagon", "mini"] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();

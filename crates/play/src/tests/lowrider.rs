@@ -224,26 +224,27 @@ fn lowrider_rams() {
         "LOWRIDER let down (L tapped): {}; within 1 cm of laid in {down_time:.2} s",
         show(&laid2)
     );
-    // hops: F tapped for each length, from laid
-    for secs in [0.08, 0.12, 0.16, 0.2, 0.25, 0.3] {
+    // hops: F pressed for each length, from laid (the longest held past `LATCH`: it stays up)
+    for secs in [0.05, 0.1, 0.15, 0.2, 0.3, 1.0] {
         let h = hop(&mut g, slot, secs);
         println!(
-            "LOWRIDER hop, F tapped {secs:.2} s: the front tyres up {:.3} m at most, both off the road {:.2} s, the nose up {:.3} m, pitch {:.1}°",
-            h.wheels_up, h.off_for, h.nose_up, h.pitch
+            "LOWRIDER hop, F pressed {secs:.2} s: the front tyres up {:.3} m at most, both off the road {:.2} s, the nose up {:.3} m, pitch {:.1}°; then the front rams {:?}",
+            h.wheels_up,
+            h.off_for,
+            h.nose_up,
+            h.pitch,
+            &stance(&g, slot).rams[..2]
         );
+        if secs > LATCH as f32 * DT {
+            let _ = hold(&mut g, slot, FRONT, 3);
+            let _ = hold(&mut g, slot, 0, 180);
+        }
     }
-    // three hops in time: each tap as the nose comes back down onto its springs
-    let mut best = Vec::new();
-    for _ in 0..3 {
-        let h = hop(&mut g, slot, 0.18);
-        best.push(h.wheels_up);
-    }
-    println!("LOWRIDER three hops of 0.18 s, each from rest: {best:?}");
-    // in time with the bounce: F tapped 0.1 s each time the nose, back on the road, stops going
+    // in time with the bounce: F tapped 0.3 s each time the nose, back on the road, stops going
     // down, five times; each hop's highest front tyres
     let mut lifts = Vec::new();
     for _ in 0..5 {
-        let mut all = hold(&mut g, slot, FRONT, 6);
+        let mut all = hold(&mut g, slot, FRONT, 18);
         let mut k = 0;
         let mut landed = false;
         loop {
@@ -262,7 +263,7 @@ fn lowrider_rams() {
                 .fold(0.0f32, f32::max),
         );
     }
-    println!("LOWRIDER five hops in time, F tapped 0.1 s as the front lands: {lifts:?}");
+    println!("LOWRIDER five hops in time, F tapped 0.3 s as the nose bottoms out: {lifts:?}");
     let _ = hold(&mut g, slot, 0, 240);
     // the whole car: L tapped 0.15 s from laid
     let laid3 = stance(&g, slot);
@@ -360,14 +361,16 @@ fn the_lowrider_pumps_up_hops_and_stands_on_three_wheels() {
     let up = *hold(&mut g, slot, 0, 120).last().unwrap();
     let _ = hold(&mut g, slot, ALL, 3);
     let down = *hold(&mut g, slot, 0, 180).last().unwrap();
-    let h = hop(&mut g, slot, 0.15);
+    let small = hop(&mut g, slot, 0.1);
+    let h = hop(&mut g, slot, 0.3);
     let _ = hold(&mut g, slot, BACK | LEFT, 60);
     let three = *hold(&mut g, slot, 0, 180).last().unwrap();
     println!(
-        "LOWRIDER laid {:.3} m, pumped {:.3} m, let down {:.3} m; the hop: front tyres up {:.3} m, off {:.2} s, the nose up {:.3} m; three wheels: {}",
+        "LOWRIDER laid {:.3} m, pumped {:.3} m, let down {:.3} m; F pressed 0.1 s, the front tyres up {:.3} m; 0.3 s, up {:.3} m, off {:.2} s, the nose up {:.3} m; three wheels: {}",
         laid.frame,
         up.frame,
         down.frame,
+        small.wheels_up,
         h.wheels_up,
         h.off_for,
         h.nose_up,
@@ -381,6 +384,10 @@ fn the_lowrider_pumps_up_hops_and_stands_on_three_wheels() {
     assert!(
         h.wheels_up > 0.1 && h.off_for > 0.2,
         "a hop off the front tyres"
+    );
+    assert!(
+        h.wheels_up > small.wheels_up + 0.05,
+        "held longer, a bigger hop"
     );
     assert!(
         !three.touch[1]
@@ -547,4 +554,96 @@ fn lowrider_turns() {
             }
         }
     }
+}
+
+/// Each tick of `held` for `ticks`: the `pump` and `dump` events the game made, in order.
+fn heard(g: &mut Game, slot: usize, held: u8, ticks: usize) -> Vec<Value> {
+    g.players[0].input.hyd = held;
+    let mut out = Vec::new();
+    for _ in 0..ticks {
+        g.events.clear();
+        g.step();
+        out.extend(
+            g.events
+                .iter()
+                .filter(|e| (e["k"] == "pump" || e["k"] == "dump") && e["veh"] == slot)
+                .cloned(),
+        );
+        let _ = stance(g, slot);
+    }
+    out
+}
+
+#[test]
+fn the_pumps_are_heard_while_the_rams_pump_and_the_valves_when_they_dump() {
+    // (D-141's addition: "i want a pump sound") the pumps by what the rams do, not by the keys:
+    // standing, nothing; F held, two pumping, their motors coming up to speed, then nothing once
+    // the rams are out though F is still held; F tapped, a dump of two; L held, four pumping; L
+    // tapped, a dump of four
+    let (mut g, slot) = at_the_wheel();
+    let quiet = heard(&mut g, slot, 0, 30);
+    let front = heard(&mut g, slot, FRONT, 40);
+    let _ = heard(&mut g, slot, 0, 30);
+    let front_down = {
+        let mut v = heard(&mut g, slot, FRONT, 2);
+        v.extend(heard(&mut g, slot, 0, 60));
+        v
+    };
+    let all = heard(&mut g, slot, ALL, 40);
+    let _ = heard(&mut g, slot, 0, 30);
+    let down = {
+        let mut v = heard(&mut g, slot, ALL, 2);
+        v.extend(heard(&mut g, slot, 0, 30));
+        v
+    };
+    let n = |e: &Value| e["n"].as_u64().unwrap_or(0);
+    let spins: Vec<f64> = front
+        .iter()
+        .filter(|e| e["k"] == "pump" && n(e) > 0)
+        .map(|e| e["spin"].as_f64().unwrap_or(0.0))
+        .collect();
+    println!(
+        "LOWRIDER heard: standing {}; F held {:?}; F tapped {:?}; L held {:?}; L tapped {:?}",
+        quiet.len(),
+        front
+            .iter()
+            .map(|e| (e["k"].clone(), n(e)))
+            .collect::<Vec<_>>(),
+        front_down
+            .iter()
+            .map(|e| (e["k"].clone(), n(e)))
+            .collect::<Vec<_>>(),
+        all.iter()
+            .map(|e| (e["k"].clone(), n(e)))
+            .collect::<Vec<_>>(),
+        down.iter()
+            .map(|e| (e["k"].clone(), n(e)))
+            .collect::<Vec<_>>()
+    );
+    assert!(quiet.is_empty(), "nothing standing");
+    assert!(
+        front.iter().any(|e| e["k"] == "pump" && n(e) == 2),
+        "the front two pumping"
+    );
+    assert!(
+        spins.len() >= 2 && spins.windows(2).all(|w| w[1] >= w[0]) && spins[0] < 0.5,
+        "their motors coming up: {spins:?}"
+    );
+    assert!(
+        front.last().is_some_and(|e| e["k"] == "pump" && n(e) == 0),
+        "quiet once the rams are out"
+    );
+    assert!(
+        front_down.iter().filter(|e| e["k"] == "dump").count() == 1
+            && front_down.iter().any(|e| e["k"] == "dump" && n(e) == 2),
+        "a dump of two, heard once"
+    );
+    assert!(
+        all.iter().any(|e| e["k"] == "pump" && n(e) == 4),
+        "four pumping"
+    );
+    assert!(
+        down.iter().any(|e| e["k"] == "dump" && n(e) == 4),
+        "a dump of four"
+    );
 }
