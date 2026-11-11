@@ -14082,3 +14082,111 @@ owner says.
   nose jumps when the front is pumped, its frame overshooting 0.2 m when L is held), its light
   dampers on the road (it bounces), the paint and the keys. **Not yet**: no sound of the pumps; it
   is on no build list.
+
+## D-144 — The everyday cars in a retro-futuristic look: the jeeps, the sedan, the police car, the pickup and the dually as the 80s and 90s drew the 2030s; wedge noses, fins and wings, smoked canopies, lamp bars that wrap round the corners, a glowing stripe on three (2026-11-10)
+
+The owner: "let's also give the existing cars (jeeps, sedans, police cars, trucks) a retro futuristic
+touch up, can still tell what they were, but a new style (what ppl in the 80s/90s would think the
+2030s would look like)". Of the first look's pictures: "i think the restyling is already fantastic,
+but i still would love to see an even bolder proposal"; "im not sure i like the wheels actually, i
+actually prefer the black wheels, unless you add wheels that match the color of the car for some of
+the cars?"; "glowing accent stripes sounds fun, not on all cars, but some of them". Of the two
+looks side by side: "C full bolder look, minus wheel covers"; "and jeeps have to have black
+wheels". Built on dev (D-122). No badge, no maker's name.
+
+- **What is physical** (`vehicles/`, each file's head comment): wedge noses, the bonnets and wings
+  sloped down to a slit of lamps over a shallow grille (the jeep's engine box and bonnet 6 degrees,
+  its grille raked 12; the sedan's and the police car's 7.5; the pickup's 7.7; the dually's 6.3,
+  about their middles); the first restyle's raked screens (the jeep's, the sedan's, the police
+  car's) and wide low police bar. Bodies added at the end of each list, so no earlier body moved:
+  the jeeps' smoked glass targa roof (8 kg), glass wind wings (3 kg each) and a wing over the hoop
+  (3 kg), 22 to 26 panels and 31 to 35; the sedan's and the police car's tail fins (3 kg each) and
+  wing (3 kg), 36 to 39 and 37 to 40; the pickup's buttresses from the cab's roof to the bed (3 kg
+  each), 46 to 48, its wing (3 kg) in the place its bull bar had; the dually's buttresses and wing,
+  52 to 55. Its plow, the plow's frame and ram and the bumper before them are as they were; the
+  plow rises and falls on L as before (its blade 0.196 m over the floor down, 0.584 up).
+- **Weight and balance kept exactly**: each car weighs what it did, its centre of mass where it was
+  (mass, front share and centre of mass the same to the printed digits: the jeep 1,164.00 kg and
+  51.53%, the v2 1,134.00 and 52.87%, the sedan 1,227.00 and 56.27%, the police car 1,233.00 and
+  56.21%, the pickup 1,539.00 and 59.31%, the dually 4,059.00 and 61.94%). The added mass is taken off
+  the chassis and the chassis's centre of mass moved to put the car's back where it was
+  (`train/runs/retro/land/land.py` writes the six files from the first restyle's). The jeep v2's is
+  taken from its roll cage's bars and seatbacks instead (below).
+- **Drawn** (`crates/play/src/retro.rs`): the paint (the jeep burnt orange, the v2 deep teal, the
+  sedan and the pickup pearl white, the dually gunmetal, the police car black and white; a town
+  sedan in one of five of this look, the page's `retro0` to `retro4`; a shop's paint goes on as it
+  did), the bumpers and wings in the band's tone, a lower band and the accent stripe with a second
+  stripe in the other accent under it where it does not glow, lamp bars across nose and tail that
+  wrap round the corners, lamp strips up the fins' trailing edges, louvres over the rear glass, the
+  jeep's matt black bonnet panel, an aerial. **The canopy is drawn**: the sedan's roof and the
+  pickups' roofs and rear pillars are smoked glass on the steel bodies they were (same ids, welds
+  and crush). Made glass they would shatter, and two tests are about those roofs by id: the monster
+  truck flattening a parked sedan's roof and the heads under the roofs; that is the owner's bar to
+  move. The jeeps' targa roofs and wind wings are new bodies and real glass. The police car's roof
+  stays white steel under its bar.
+- **Wheels**: black on every car but the sedan, whose wheels wear a smooth cover in each car's own
+  paint ("minus wheel covers" read as the covered rear wheels of the bolder proposal: no skirts, no
+  half covers, no boxed arches); the jeeps' spares black.
+- **Glow**: the police car's cyan stripe, the v2's magenta one and the dually's orange band are drawn
+  unlit (the page's `glow`, in their own colour), so they glow at night. No light source is added
+  (none counted); the lamp bars are lamp parts, lit as every car's lamps are. The night draw calls
+  in the twelve pictures' views are master's, every one.
+- **Before and after** (play's `monster_pace`, master's files against these; `train/runs/retro/
+  measure.sh`, its logs in `train/runs/retro/before` and `land-after`, the pickup's pace again after
+  its bumper): 0 to 60 km/h, 0 to 100, top speed, the stop from 50 and from 100, the turning circle
+  kerb and wall.
+
+  | | 0-60 s | 0-100 s | top km/h | 50-0 m | 100-0 m | circle m |
+  |---|---|---|---|---|---|---|
+  | jeep | 4.62 / 4.60 | 15.27 / 15.13 | 109.1 / 109.1 | 11.1 / 11.3 | 38.4 / 38.1 | 10.9, 11.7 / 10.9, 11.7 |
+  | jeep v2 | 3.83 / 3.80 | 10.60 / 10.53 | 126.1 / 126.6 | 11.2 / 11.0 | 38.4 / 38.8 | 10.9, 11.7 / 10.9, 11.8 |
+  | sedan | 4.27 / 4.28 | 8.42 / 8.50 | 153.2 / 151.9 | 11.7 / 11.9 | 38.2 / 38.6 | 13.1, 14.0 / 13.1, 14.0 |
+  | police | 4.15 / 4.18 | 7.43 / 7.47 | 187.8 / 187.5 | 11.7 / 11.6 | 38.2 / 37.9 | 13.2, 14.0 / 13.2, 14.1 |
+  | pickup | 4.72 / 4.83 | 20.55 / 21.23 | 110.1 / 108.8 | 11.7 / 11.2 | 37.8 / 37.6 | 13.3, 14.5 / 13.3, 14.5 |
+  | dually | 5.88 / 5.93 | 22.85 / 22.92 | 107.7 / 107.7 | 11.9 / 11.9 | 44.1 / 44.0 | 18.6, 23.4 / 18.6, 23.4 |
+
+  The stops and the circles move as far as the first restyle moved them, which changed only shapes
+  (the pickup's stop from 50 by 0.4 m for two lamp boxes): the simulation's own sensitivity. The
+  sedan's and the pickup's tops, 1.3 km/h lower, and the pickup's slower 0 to 100 near its top: their
+  bonnets feel the air (`air`, D-45), and sloped they meet it, the sedan's whole bonnet at 40 mph 56
+  and 27 N where it was 5 and 19. The pickup's 0 to 60, 0.11 s slower, is not explained past that
+  sensitivity; its 50 kg bumper is now its front's heaviest panel.
+- **Crash and crush**: every test of the six passes. Moved: the sedan into a wall tail first, 9 g
+  where it was 14, its fins and wing meeting the wall with the tail; half on at 50 km/h its bonnet up
+  0.28 m where 0.48; the v2 into a wall at 20 km/h now folds its bonnet 0.18 m (it did not), at 30
+  0.30 where 0.28; the dually's plow frame swung 19.08 and 11.07 degrees at 30 and 50 km/h (19.15 and
+  11.25). **The pickup's bull bar**: without it the pickup lost its lamps into a wall at 50 km/h, and
+  D-118's `the_pickup_takes_a_wall` (it loses nothing) failed; its front bumper now stands where the
+  bar stood, 0.55 m ahead of the engine, with the bar's 28 kg added to its own, the bar's strength
+  and a crush mount holding what the bar's and its own held together (270 kN over 0.25 m), and it
+  loses nothing again.
+- **The jeep v2's sheet bonnet** (its three tests, `a_sheet_bonnet_takes_a_landing`,
+  `a_sheet_bonnet_folds_and_stays_folded`, `a_crumpled_sheet_bonnet_comes_off_at_speed`, over 11
+  rolls each, its 0.5 kg mirrors moved 1 to 5 mm either way): master's file passes all three in 2,
+  the landing 9, the folding 10, the wind 4. With the first restyle's raked screen and leaning cage, 1
+  (9, 5, 4). With the four bodies and 17 kg off its chassis, 0: the landing in 2, because the lighter
+  chassis lands harder (with its chassis at 640 kg, 5 of 5). Its 17 kg from the cage's bars and the
+  seatbacks, the landing 11, but the folding 4 and the wind 1. With its screen and cage upright as
+  on master (the raked screen met the bonnet folding up), the landing 11, the folding 6, the wind 4,
+  all three 2, as master's; and the file as it is passes all three. So its nose is not sloped (the
+  sheet is as it was), its screen stands upright, and it carries the targa roof, the wind wings and
+  the wing. The folding test passes less often than on master (6 against 10 of 11): not explained;
+  no bar is loosened.
+- **gmat's drive pins** (`the_files_drive_as_they_did`, `..._on_six_wheels_code`): the jeeps, the
+  sedan and the police car measured again, the old numbers kept in comments; at 8 s the police car
+  is now at the red line in the gear below the one it had changed up into by then (5,500 rpm where
+  3,769), so its 8 s speed is 23.6 m/s where 22.1.
+- **What it costs** (master and this branch in turn, the machine's load 13 to 30 from other work):
+  the town's server step (`step_time`, three rounds) 8.82, 8.75, 9.19 ms of CPU on master, 9.12,
+  9.27, 9.14 here; 6,997 bodies against 6,916, 1,100 awake on average against 1,045 (a parked car
+  does not sleep), a full snapshot 106.0 kB against 103.5, then 193.3 kB/s against 173.3. The page
+  (`train/runs/retro/town.js`: three views over the town's streets, sun and night, frames not held
+  to the screen; six runs of master, five of this): draw calls the same, objects 3,357 against
+  3,276, triangles 4% more (most of it the drawn dress, the sedans' wheel covers the most), the median
+  frame 9.6 ms in the sun and 9.8 at night on master, 10.9 and 10.4 here, every run between 8.2 and
+  12.8: up to a millisecond, under that load.
+- **The town's print** is as it was (`the_props_come_out_as_they_were` passes).
+- **For the owner**: whether the sedan's wheels should be black too ("minus wheel covers"); whether
+  the canopy roofs should be real glass, with the monster truck's roof test rewritten; the v2's
+  upright screen. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
+  front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.

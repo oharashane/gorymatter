@@ -2,14 +2,19 @@
 # police car lights, find a way"): the sedan, every piece of it, with a light bar welded to the
 # roof that flashes red and blue (the page animates its lamps and lends it a pair of moving
 # lights) until it tears off. Black and white in the game.
+#
+# Retro-futuristic since D-144, as the sedan is: its screens raked, its nose a wedge with a slit of
+# lamps, twin fins and a wing (the last three panels, 9 kg taken off the chassis, its balance kept),
+# and its light bar wide and low, 1.3 m across the roof (it was 1.0), the same 6 kg on the same weld.
+# Its roof stays white steel under the bar; its stripe is cyan and glows; its wheels black.
 name = "police"
 weld_window = 0.05
-about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 38 pieces."
+about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 41 pieces."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
-mass = 760
-centre_of_mass = [0, -0.1, 0]
+mass = 751
+centre_of_mass = [0, -0.09652996, 0.023468708]
 colour = "dark"
 
 [wheels]
@@ -82,7 +87,8 @@ colour = "maroon"
 [[panel]]
 id = "windscreen"
 at = [0, 0.56, 0.75]
-size = [1.5, 0.48, 0.04]
+size = [1.5, 0.517697, 0.04]
+tilt = [-22, 0, 0]
 mass = 10
 breaks = 4800
 colour = "steel"
@@ -90,7 +96,8 @@ colour = "steel"
 [[panel]]
 id = "rear_windscreen"
 at = [0, 0.56, -1.1]
-size = [1.5, 0.48, 0.04]
+size = [1.5, 0.517697, 0.04]
+tilt = [22, 0, 0]
 mass = 8
 breaks = 4800
 colour = "steel"
@@ -98,7 +105,8 @@ colour = "steel"
 [[panel]]
 id = "pillar_fl"
 at = [0.76, 0.56, 0.75]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
 mass = 4
 breaks = 14400
 colour = "black"
@@ -106,7 +114,8 @@ colour = "black"
 [[panel]]
 id = "pillar_fr"
 at = [-0.76, 0.56, 0.75]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [-22, 0, 0]
 mass = 4
 breaks = 14400
 colour = "black"
@@ -114,7 +123,8 @@ colour = "black"
 [[panel]]
 id = "pillar_rl"
 at = [0.76, 0.56, -1.1]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
 mass = 4
 breaks = 14400
 colour = "black"
@@ -122,7 +132,8 @@ colour = "black"
 [[panel]]
 id = "pillar_rr"
 at = [-0.76, 0.56, -1.1]
-size = [0.07, 0.48, 0.07]
+size = [0.07, 0.517697, 0.07]
+tilt = [22, 0, 0]
 mass = 4
 breaks = 14400
 colour = "black"
@@ -130,7 +141,7 @@ colour = "black"
 [[panel]]
 id = "roof"
 at = [0, 0.83, -0.18]
-size = [1.56, 0.06, 1.9]
+size = [1.56, 0.06, 1.7]
 mass = 15
 breaks = 12800
 colour = "maroon"
@@ -184,8 +195,8 @@ colour = "dark"
 [[panel]]
 id = "front_bumper"
 on = "frame_front"
-at = [0, -0.05, 2.18]
-size = [1.75, 0.18, 0.12]
+at = [0, -0.08, 2.18]
+size = [1.75, 0.24, 0.12]
 mass = 20
 breaks = 80000
 crush = [0.45, 66000]
@@ -194,8 +205,8 @@ colour = "steel"
 [[panel]]
 id = "grille"
 on = "frame_front"
-at = [0, 0.13, 2.11]
-size = [1.4, 0.26, 0.05]
+at = [0, 0.07, 2.11]
+size = [1.4, 0.14, 0.05]
 mass = 5
 breaks = 14400
 crush = [0.5, 13200]
@@ -204,8 +215,8 @@ colour = "black"
 [[panel]]
 id = "headlight_l"
 on = "frame_front"
-at = [0.55, 0.21, 2.12]
-size = [0.34, 0.09, 0.04]
+at = [0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
 mass = 1.5
 breaks = 1200
 colour = "steel"
@@ -213,8 +224,8 @@ colour = "steel"
 [[panel]]
 id = "headlight_r"
 on = "frame_front"
-at = [-0.55, 0.21, 2.12]
-size = [0.34, 0.09, 0.04]
+at = [-0.43, 0.165, 2.125]
+size = [0.8, 0.045, 0.04]
 mass = 1.5
 breaks = 1200
 colour = "steel"
@@ -222,8 +233,8 @@ colour = "steel"
 [[panel]]
 id = "engine"
 on = "frame_front"
-at = [0, 0.1, 1.75]
-size = [0.7, 0.38, 0.6]
+at = [0, 0.04, 1.75]
+size = [0.7, 0.26, 0.6]
 mass = 110
 breaks = 144000
 crush = [0.35, 198000]
@@ -232,8 +243,9 @@ colour = "dark"
 [[panel]]
 id = "wing_l"
 on = "frame_front"
-at = [0.83, 0.07, 1.68]
-size = [0.06, 0.45, 0.95]
+at = [0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
 mass = 8
 breaks = 22400
 crush = [0.45, 19800]
@@ -242,8 +254,9 @@ colour = "maroon"
 [[panel]]
 id = "wing_r"
 on = "frame_front"
-at = [-0.83, 0.07, 1.68]
-size = [0.06, 0.45, 0.95]
+at = [-0.83, 0.051, 1.68]
+size = [0.06, 0.36, 0.958]
+tilt = [7.5, 0, 0]
 mass = 8
 breaks = 22400
 crush = [0.45, 19800]
@@ -254,9 +267,9 @@ colour = "maroon"
 # the wind tears the bonnet off.
 [[panel]]
 id = "bonnet_rear"
-at = [0, 0.32, 1.235]
-size = [1.62, 0.05, 0.57]
-tilt = [-4.0, 0, 0]
+at = [0, 0.3075, 1.235]
+size = [1.62, 0.05, 0.575]
+tilt = [7.5, 0, 0]
 mass = 8
 air = 1.2
 breaks = 32000
@@ -268,9 +281,9 @@ colour = "maroon"
 # grille's face, pinned to the grille's top)
 [[panel]]
 id = "bonnet_front"
-at = [0, 0.315, 1.79]
-size = [1.62, 0.05, 0.54]
-tilt = [5.3, 0, 0]
+at = [0, 0.234, 1.79]
+size = [1.62, 0.05, 0.545]
+tilt = [7.5, 0, 0]
 mass = 7
 air = 1.2
 breaks = 25600
@@ -357,7 +370,7 @@ colour = "maroon"
 [[panel]]
 id = "lightbar"
 at = [0, 0.91, -0.18]
-size = [1.0, 0.1, 0.26]
+size = [1.3, 0.1, 0.3]
 mass = 6
 breaks = 2500
 on = "roof"
@@ -400,3 +413,29 @@ size = [0.03, 0.5, 1.13]
 mass = 6
 breaks = 4800
 colour = "steel"
+
+[[panel]]
+id = "fin_l"
+at = [0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "fin_r"
+at = [-0.8, 0.5, -1.93]
+size = [0.04, 0.44, 0.42]
+tilt = [-22, 0, 0]
+mass = 3
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "wing"
+at = [0, 0.7, -2.02]
+size = [1.64, 0.03, 0.26]
+mass = 3
+breaks = 8000
+colour = "black"

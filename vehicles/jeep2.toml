@@ -7,15 +7,26 @@
 # its hinge when its latch is knocked loose, its mirrors snap off; the roll cage is three bars;
 # the running boards tear off; the tailgate drops when its latch goes, the spare and a jerry
 # can on it. Longer, softer springs for the ramps, and five gears.
+#
+# Retro-futuristic since D-144 (the owner: "a retro futuristic touch up, can still tell what they were, but a new style (what
+# ppl in the 80s/90s would think the 2030s would look like)"; then, of two proposals, "C full
+# bolder look, minus wheel covers", "and jeeps have to have black wheels"): its head lamps a slit each side across the grille's top; a
+# smoked glass targa roof from the screen's top back to the cage (8 kg), glass wind wings at the
+# screen's sides (3 kg each) and a wing over the cage (3 kg), the last four panels, their 17 kg taken
+# from the roll cage's bars and the seatbacks, so the jeep weighs what it did, its centre of mass
+# where it was. Its sheet bonnet, its screen and its cage are as they were: a nose sloped as the first
+# jeep's, a raked screen or a lighter chassis each changed what the sheet does (measured over rolls,
+# D-144). The rest is drawn: the band and the magenta stripe, which glows; its wheels and spare
+# black.
 name = "open-top jeep, v2"
 weld_window = 0.05
-about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 32 pieces and a sheet, five gears."
+about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 36 pieces and a sheet, five gears."
 
 [chassis]
 # The tub's floor: its ends at z = ±1.0, the frame's ends beyond.
 size = [1.1, 0.32, 2.0]
 mass = 640
-centre_of_mass = [0, -0.15, 0]
+centre_of_mass = [0, -0.160328125, -0.01760938]
 colour = "dark"
 
 [wheels]
@@ -99,8 +110,8 @@ colour = "dark"
 
 [[panel]]
 id = "headlight_l"
-at = [0.36, 0.42, 1.63]
-size = [0.17, 0.17, 0.05]
+at = [0.245, 0.42, 1.63]
+size = [0.47, 0.06, 0.05]
 mass = 1
 breaks = 1500
 on = "grille"
@@ -108,8 +119,8 @@ colour = "steel"
 
 [[panel]]
 id = "headlight_r"
-at = [-0.36, 0.42, 1.63]
-size = [0.17, 0.17, 0.05]
+at = [-0.245, 0.42, 1.63]
+size = [0.47, 0.06, 0.05]
 mass = 1
 breaks = 1500
 on = "grille"
@@ -232,7 +243,7 @@ colour = "brown"
 id = "seatback_l"
 at = [0.27, 0.52, -0.52]
 size = [0.42, 0.45, 0.08]
-mass = 6
+mass = 4
 breaks = 3000
 colour = "brown"
 
@@ -240,7 +251,7 @@ colour = "brown"
 id = "seatback_r"
 at = [-0.27, 0.52, -0.52]
 size = [0.42, 0.45, 0.08]
-mass = 6
+mass = 4
 breaks = 3000
 colour = "brown"
 
@@ -249,7 +260,7 @@ colour = "brown"
 id = "roll_bar_l"
 at = [0.5, 0.7, -0.95]
 size = [0.07, 1.0, 0.07]
-mass = 10
+mass = 5
 breaks = 25000
 colour = "black"
 
@@ -257,7 +268,7 @@ colour = "black"
 id = "roll_bar_r"
 at = [-0.5, 0.7, -0.95]
 size = [0.07, 1.0, 0.07]
-mass = 10
+mass = 5
 breaks = 25000
 colour = "black"
 
@@ -265,7 +276,7 @@ colour = "black"
 id = "roll_bar_top"
 at = [0, 1.235, -0.95]
 size = [1.07, 0.07, 0.07]
-mass = 6
+mass = 3
 breaks = 12000
 on = "roll_bar_l"
 colour = "black"
@@ -343,3 +354,35 @@ mass = 6
 breaks = 1500
 on = "tailgate"
 colour = "olive"
+
+[[panel]]
+id = "windscreen_roof"
+at = [0, 1.215, -0.2375]
+size = [1.1, 0.03, 1.425]
+mass = 8
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "windscreen_wl"
+at = [0.56, 0.97, 0.315]
+size = [0.03, 0.45, 0.32]
+mass = 3
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "windscreen_wr"
+at = [-0.56, 0.97, 0.315]
+size = [0.03, 0.45, 0.32]
+mass = 3
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "wing"
+at = [0, 1.285, -1.05]
+size = [1.25, 0.03, 0.34]
+mass = 3
+breaks = 8000
+colour = "dark"

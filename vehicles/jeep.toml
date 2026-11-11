@@ -3,14 +3,25 @@
 # welded to the frame and torn off when the weld carries more than its rating. The nose is a
 # crumple zone: the bumper, grille, engine, the bonnet's front half and the front fenders
 # stand ahead of the frame on crush mounts, which give at a steady force and stay crushed.
+#
+# Retro-futuristic since D-144 (the owner: "a retro futuristic touch up, can still tell what they were, but a new style (what
+# ppl in the 80s/90s would think the 2030s would look like)"; then, of two proposals, "C full
+# bolder look, minus wheel covers", "and jeeps have to have black wheels"): the windscreen raked 20 degrees about its foot and the roll
+# bars leaning 5.61 degrees forward on theirs; a wedge nose, the engine's box and both bonnet halves
+# sloped 6 degrees down to a grille raked 12 degrees back; a smoked glass targa roof from the
+# screen's top back to the hoop (8 kg), glass wind wings at the screen's sides (3 kg each) and a wing
+# over the hoop (3 kg), the last four panels. The 17 kg they add is taken off the chassis, its centre
+# of mass moved so the jeep weighs 1,164 kg with its centre of mass where it was. The rest is drawn
+# (`crates/play/src/retro.rs`): the lamp bars, the band and the two stripes, the bonnet's black
+# panel; its wheels and spare black.
 name = "open-top jeep"
 weld_window = 0.05                # seconds a weld's force is averaged over
-about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 22 pieces, its nose a crumple zone."
+about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 26 pieces, its nose a crumple zone."
 
 [chassis]
 size = [1.1, 0.35, 2.6]          # the frame and floor, full extents, metres
-mass = 800                       # kg; the panels bring it to about 1,170
-centre_of_mass = [0, -0.15, 0]   # low in the frame
+mass = 783                       # kg; the panels bring it to about 1,170
+centre_of_mass = [0, -0.171768838, 0.004671775]   # low in the frame
 colour = "dark"
 
 [wheels]
@@ -45,8 +56,9 @@ final = 4.9
 # unless the file says otherwise).
 [[panel]]
 id = "engine"
-at = [0, 0.33, 1.05]
+at = [0, 0.29, 1.05]
 size = [0.95, 0.3, 0.95]
+tilt = [6, 0, 0]
 mass = 70
 breaks = 80000
 crush = [0.3, 60000]
@@ -55,8 +67,9 @@ crush = [0.3, 60000]
 # cars' do; this one slides back flat in a crash and does not rise.
 [[panel]]
 id = "bonnet_rear"
-at = [0, 0.51, 0.8]
-size = [1.1, 0.05, 0.5]
+at = [0, 0.484, 0.8]
+size = [1.1, 0.05, 0.503]
+tilt = [6, 0, 0]
 mass = 9
 breaks = 6000
 air = 1.2
@@ -64,8 +77,9 @@ sprung = [0.18, 110]
 
 [[panel]]
 id = "bonnet_front"
-at = [0, 0.51, 1.3]
-size = [1.1, 0.05, 0.5]
+at = [0, 0.431, 1.3]
+size = [1.1, 0.05, 0.503]
+tilt = [6, 0, 0]
 mass = 9
 breaks = 8000
 crush = [0.3, 5000]
@@ -74,8 +88,9 @@ sprung = [0.18, 110]
 
 [[panel]]
 id = "grille"
-at = [0, 0.32, 1.58]
-size = [1.0, 0.42, 0.06]
+at = [0, 0.25, 1.57]
+size = [1, 0.29, 0.06]
+tilt = [-12, 0, 0]
 mass = 15
 breaks = 15000
 crush = [0.35, 12000]
@@ -158,8 +173,9 @@ breaks = 8000
 
 [[panel]]
 id = "windscreen"
-at = [0, 0.97, 0.5]
-size = [1.15, 0.45, 0.05]
+at = [0, 0.97, 0.418107]
+size = [1.15, 0.47888, 0.05]
+tilt = [-20, 0, 0]
 mass = 12
 breaks = 2500
 colour = "steel"
@@ -198,16 +214,18 @@ colour = "brown"
 
 [[panel]]
 id = "roll_bar_l"
-at = [0.5, 0.7, -0.95]
-size = [0.07, 1.0, 0.07]
+at = [0.5, 0.7, -0.900864]
+size = [0.07, 1.00482, 0.07]
+tilt = [5.6125, 0, 0]
 mass = 10
 breaks = 20000
 colour = "black"
 
 [[panel]]
 id = "roll_bar_r"
-at = [-0.5, 0.7, -0.95]
-size = [0.07, 1.0, 0.07]
+at = [-0.5, 0.7, -0.900864]
+size = [0.07, 1.00482, 0.07]
+tilt = [5.6125, 0, 0]
 mass = 10
 breaks = 20000
 colour = "black"
@@ -219,3 +237,37 @@ size = [0.62, 0.62, 0.2]
 mass = 20
 breaks = 4000
 colour = "black"
+
+[[panel]]
+id = "windscreen_roof"
+at = [0, 1.215, -0.257]
+size = [1.1, 0.03, 1.19]
+mass = 8
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "windscreen_wl"
+at = [0.56, 0.97, 0.258]
+size = [0.03, 0.45, 0.32]
+tilt = [-20, 0, 0]
+mass = 3
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "windscreen_wr"
+at = [-0.56, 0.97, 0.258]
+size = [0.03, 0.45, 0.32]
+tilt = [-20, 0, 0]
+mass = 3
+breaks = 2500
+colour = "steel"
+
+[[panel]]
+id = "wing"
+at = [0, 1.25, -1]
+size = [1.25, 0.03, 0.34]
+mass = 3
+breaks = 8000
+colour = "dark"

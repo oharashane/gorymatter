@@ -2080,7 +2080,8 @@ impl Game {
                 car.at,
                 heading,
                 false,
-                Some(car.slot.clone()),
+                // (a sedan's in the retro-futuristic look's five, D-144)
+                Some(retro::town_paint(model, &car.slot)),
             )?;
         }
         // The police car (D-29): no longer a wreck that stays put but a car like the sedans,
@@ -4674,6 +4675,8 @@ impl Game {
         }
         // (a school bus is school bus yellow unless painted, D-111)
         let paint = paint.or_else(|| (model == "bus").then(|| bus::YELLOW.to_string()));
+        // (the everyday cars in their retro-futuristic paints unless painted, D-144)
+        let paint = paint.or_else(|| retro::paint(model));
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -4695,11 +4698,12 @@ impl Game {
         let slot = (group - 1) as usize;
         let mut objs = Vec::new();
         let mut by_body = HashMap::new();
-        // A windscreen is glass, whatever colour its frame is.
+        // A windscreen is glass, whatever colour its frame is (and so is drawn the steel canopy of
+        // an everyday car in the retro look, D-144).
         let glass: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| p.id.contains("windscreen"))
+            .filter(|p| p.id.contains("windscreen") || retro::canopy(model, &p.id))
             .map(|p| p.body)
             .collect();
         // A car's paint goes on its paint panels.
@@ -4804,9 +4808,10 @@ impl Game {
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
                 // (a sedan's side windows tinted, as they were drawn before they were glass,
                 // so its cabin reads, D-101)
+                // (and every pane of the retro-futuristic six but the windscreen smoked, D-144)
                 let side = built.panels.iter().any(|p| {
                     Some(p.body) == t.body
-                        && matches!(
+                        && ((matches!(
                             model,
                             "sedan"
                                 | "police"
@@ -4816,8 +4821,8 @@ impl Game {
                                 | "mini"
                                 | "saloon"
                                 | "rally"
-                        )
-                        && p.id.starts_with("windscreen_")
+                        ) && p.id.starts_with("windscreen_"))
+                            || retro::smoked(model, &p.id))
                 });
                 json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
@@ -4826,9 +4831,12 @@ impl Game {
                 .panels
                 .iter()
                 .find(|p| Some(p.body) == t.body)
-                .and_then(|p| lowrider::colour(model, &p.id))
+                .and_then(|p| {
+                    lowrider::colour(model, &p.id).or_else(|| retro::colour(model, &p.id))
+                })
             {
-                // (the lowrider's white vinyl top and its chrome, D-141)
+                // (the lowrider's white vinyl top and its chrome, D-141; the retro-futuristic
+                // six's second tone, D-144)
                 c
             } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
                 json!({"hex": h})
@@ -4863,6 +4871,14 @@ impl Game {
                     Some(v) => vis.extend(v),
                     None => vis.extend(dress(model, name, at, slot)),
                 }
+            }
+            // (a wheel cover in the car's own paint, D-144)
+            for p in vis.iter_mut().filter(|p| p.colour[retro::BODY] == true) {
+                p.colour = match (&own, &paint) {
+                    (Some(h), _) => json!({"hex": h}),
+                    (None, Some(s)) => json!({"s": s}),
+                    _ => json!({"p": 6}),
+                };
             }
             // (a paint of its own on the cyber truck's steel)
             if let (Some(h), true) = (&own, unibody) {
@@ -9408,21 +9424,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if model == "cyber" {
         return cyber::dress(part, veh);
     }
-    // the police car's light bar: a red lamp and a blue one, flashing while its lights are on
-    // (D-29); otherwise it is dressed as the sedan it is built from
-    if (model, part) == ("police", "lightbar") {
-        return vec![
-            boxed(
-                [0.27, 0.97, -0.18],
-                [0.36, 0.06, 0.2],
-                json!({"flasher": "r", "veh": veh}),
-            ),
-            boxed(
-                [-0.27, 0.97, -0.18],
-                [0.36, 0.06, 0.2],
-                json!({"flasher": "b", "veh": veh}),
-            ),
-        ];
+    // (the jeeps, the sedan, the police car, the pickup and the dually in their retro-futuristic
+    // look, every part of theirs, D-144)
+    if let Some(v) = retro::dress(model, part, centre, veh) {
+        return v;
     }
     // (the muscle car's tail lamps and the track car's tubes, D-110)
     if let Some(v) = fastcars::dress(model, part, centre, veh) {
@@ -9432,26 +9437,19 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if let Some(v) = sportcars::dress(model, part, centre, veh) {
         return v;
     }
-    // (the pickup's bull bar, lamps and arches, the van's lamps and its inside, D-118; the
-    // monster truck's lamps and tubes, D-132; the dump truck's lamps and stack, D-133)
-    if let Some(v) = pickup::dress(model, part, centre, veh)
-        .or_else(|| van::dress(model, part, centre, veh))
+    // (the van's lamps and its inside, D-118; the monster truck's lamps and tubes, D-132; the
+    // dump truck's lamps and stack, D-133; the pickup's are with its look, `retro::dress`)
+    if let Some(v) = van::dress(model, part, centre, veh)
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
         .or_else(|| lowrider::dress(model, part, centre, veh))
     {
         return v;
     }
-    // (the wagon's tail is the sedan's, D-109)
-    let model = if matches!(model, "police" | "wagon") {
-        "sedan"
-    } else {
-        model
-    };
     match (model, part) {
-        // (D-25: the tail lamps with the tail; the headlights are panels of their own; the side
-        // windows are glass panels since D-101)
-        ("sedan", "tail") => vec![
+        // (the wagon's tail is the sedan's as it was, D-109, D-25: the tail lamps with the tail;
+        // the headlights are panels of their own; the side windows are glass panels since D-101)
+        ("wagon", "tail") => vec![
             boxed([0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
             boxed([-0.58, 0.2, -2.145], [0.3, 0.08, 0.02], lamp("tail")),
         ],
@@ -9468,32 +9466,6 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             boxed([0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
             boxed([-0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
         ],
-        ("jeep", "grille") => vec![
-            round([0.36, 0.42, 1.62], 0.085, lamp("head")),
-            round([-0.36, 0.42, 1.62], 0.085, lamp("head")),
-        ],
-        ("jeep", "tailgate") | ("jeep2", "tailgate") => vec![
-            boxed([0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
-            boxed([-0.45, 0.5, -1.305], [0.1, 0.12, 0.02], lamp("tail")),
-        ],
-        // the v2's grille: seven slots between its round lamps (which are panels of their own)
-        ("jeep2", "grille") => (0..7)
-            .map(|i| {
-                boxed(
-                    [-0.18 + i as f32 * 0.06, 0.3, 1.612],
-                    [0.025, 0.26, 0.01],
-                    json!({"p": 6}),
-                )
-            })
-            .collect(),
-        // its spare: a tyre, round, on the box that is its body
-        ("jeep2", "spare") => vec![piece(
-            "cyl",
-            [0.0, 0.5, -1.41],
-            [0.1, 0.31, 0.0],
-            Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
-            json!({"p": 6}),
-        )],
         ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
         // the school bus (D-111): its tail lamps and its red flashers high on the back, the red
         // flashers over its windscreen, the black rails along its sides, the posts between its
@@ -9585,13 +9557,6 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             boxed([-1.0, -1.1, -8.14], [0.25, 0.12, 0.02], lamp("tail")),
             boxed([0.0, 1.32, -8.14], [0.6, 0.06, 0.02], lamp("tail")),
         ],
-        // the dually's tail lamps, tall, on the bed sides' back ends (D-64)
-        ("dually", "bed_l") => vec![boxed([1.17, 0.68, -3.442], [0.1, 0.28, 0.02], lamp("tail"))],
-        ("dually", "bed_r") => vec![boxed(
-            [-1.17, 0.68, -3.442],
-            [0.1, 0.28, 0.02],
-            lamp("tail"),
-        )],
         _ => Vec::new(),
     }
 }
