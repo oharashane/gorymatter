@@ -15193,7 +15193,11 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
   the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
   7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
-  in an open jeep): the head is through the glass.
+  in an open jeep): the head is through the glass. The wheel's top is in the view in every one,
+  but in the high cabs and the jeeps only at its bottom edge: 33.6 to 35.6 degrees under the
+  view's middle in the dump truck's family, the dually, the van, the bus, the jeeps, the 18-wheeler
+  and the beam jeeps (the view reaches 36): a look down shows it. Holding it further in would
+  move those wheels up into their dials' sight, a second round of moves, left for his word.
 - **Pictures** (`PLAY_SEAT_DEMO=x,z,heading[,secs[,models]]` puts the first player to join at the
   wheel of each model in turn, its engine running, `crates/play/src/seatdemo.rs`; the page's
   `__play.heliView` for the pilot's seat; `train/runs/sightlines/seats.js`, `stitch.py`), from the
