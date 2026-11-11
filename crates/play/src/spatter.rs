@@ -200,9 +200,17 @@ mod tests {
                     .flatten()
                     .is_none()
         };
-        for i in 0..400 {
-            let x = -60.0 + (i % 20) as f32 * 6.0;
-            let z = -60.0 + (i / 20) as f32 * 6.0;
+        // (the middle of the town first, as it was; then all of it, D-140: the walls it found in
+        // the middle were the auto shop's and the hospital's, moved to the north district)
+        let all = (0..400)
+            .map(|i| (-60.0 + (i % 20) as f32 * 6.0, -60.0 + (i / 20) as f32 * 6.0))
+            .chain((0..44 * 44).map(|i| {
+                (
+                    -130.0 + (i % 44) as f32 * 6.0,
+                    -130.0 + (i / 44) as f32 * 6.0,
+                )
+            }));
+        for (x, z) in all {
             if !open(x, z) {
                 continue;
             }

@@ -123,7 +123,7 @@ fn the_clear_switch_clears_the_track_but_the_grid() {
     assert!(!standing(&g, off), "the car off the grid stayed");
     assert!(!standing(&g, driven), "Bo's car stayed");
     // Bo out of it and Cy off the track, both on their feet in the pits, apart, on the floor
-    let bay = g.city.pits.as_ref().unwrap().bay;
+    let bay = g.city.pits.as_ref().unwrap().ground;
     let feet = |g: &Game, k: usize| {
         let cid = g.players[k].character.unwrap();
         Vec3::from(g.world.character(cid).unwrap().position())
@@ -136,7 +136,9 @@ fn the_clear_switch_clears_the_track_but_the_grid() {
     for (who, k, at) in [("Bo", kb, b), ("Cy", kc, c)] {
         assert!(matches!(g.players[k].mode, Mode::Walk), "{who} not on foot");
         assert!(
-            at.x > bay[0] && at.x < bay[2] && at.z > bay[1] + 15.0 && at.z < bay[3],
+            // (in the garage or behind the stand, off the pit lane: the pits inside the track
+            // since D-140, their mirror in the bay behind the closing wall)
+            at.x > bay[0] && at.x < bay[2] && at.z > bay[1] && at.z < bay[3] - 15.0,
             "{who} not in the pits: {at}"
         );
         assert!(at.y.abs() < 0.3, "{who} not on the floor: {at}");

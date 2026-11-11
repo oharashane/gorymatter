@@ -32,10 +32,12 @@ use glam::Vec2;
 
 /// Each rack as wanted: the middle of its bike on the sidewalk (x, z), the way it faces (degrees,
 /// 0 along +Z, 90 along +X: toward the road), and the way along the sidewalk it may be moved to
-/// find room. The first on the south sidewalk of the block north of the car lot's street, between
-/// two lamps; the second across the main street east of the middle block, between two lamps.
+/// find room. The first beside the fountain where players start, in the north district, on the
+/// plaza's pavement by the hospital's car park (D-140: "one ebike";
+/// it stood on the south sidewalk of the block north of the car lot's street); the second across
+/// the main street east of the middle block, between two lamps.
 pub(crate) const RACKS: [([f32; 2], f32, [f32; 2]); 2] = [
-    ([-10.0, -50.6], 0.0, [1.0, 0.0]),
+    ([-20.5, 156.0], -90.0, [0.0, 1.0]),
     ([50.6, -10.0], -90.0, [0.0, 1.0]),
 ];
 /// How far along its sidewalk a rack may be moved from where it is wanted to find room, m, in
@@ -372,7 +374,7 @@ impl Game {
         let v = &mut self.vehs[slot];
         let id = match v.built.vehicle {
             Ride::Bike(id) => id,
-            Ride::Car(_) => return,
+            Ride::Car(_) | Ride::Tracked(_) => return,
         };
         let speed = pose(&self.world, v.built.chassis)
             .zip(

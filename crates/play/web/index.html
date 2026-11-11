@@ -209,8 +209,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["R, left click", "shift up, off the gas"],
    ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
-   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the helicopter: its searchlight; the lowrider: all four rams"],
-   ["", "The speed, the revs, the gear and the engine's lamp are on the dash."]]},
+   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the helicopter: its searchlight; the lowrider: all four rams"],
+   ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
+   ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."]]},
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
    ["C, right click", "down (into reverse only stopped)"],
@@ -222,9 +223,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "No key and no gears. Its speed and its battery are on the little display on its bars."]]},
   {"title": "The lowrider", "rows": [
    ["L", "all four rams: held, it rises and stays up; tapped, it hops and comes down"],
-   ["F, B", "the front, the back: held, up; tapped, a hop"],
+   ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
    ["Z, X", "the left side, the right side"],
-   ["", "A switch pressed over corners that are up lets them down. The back and one side up, it stands on three wheels. Tap F as its nose bottoms out and the next hop goes higher. The engine on or off."]]},
+   ["", "A switch pressed over corners that are up lets them down. The back and one side up, it stands on three wheels. Press F as its nose bottoms out and the next hop goes higher. The engine on or off."]]},
   {"title": "The helicopter", "rows": [
    ["E", "in, by its door: its engine starts and the rotor spins up; E again stops it, and with it stopped E gets you out"],
    ["W, S", "climb, descend; nothing pressed, it holds its height"],
@@ -234,7 +235,13 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["wheel", "the view nearer, farther; nearest is the pilot's seat"],
    ["E", "beside it while someone flies it, by its right door: in as the passenger"],
    ["", "Helipads: its own north of the town, the corner building's roof, the hospital's roof. Land on the hospital's roof and everyone aboard who is hurt or bitten is healed; the other two heal nobody."],
-   ["", "Its rotor cuts what it meets and breaks on walls. With the assist off (the world's settings): W S the collective, the mouse the cyclic, A D the pedals."]]}
+   ["", "Its rotor cuts what it meets and breaks on walls. With the assist off (the world's settings): W S the collective, the mouse the cyclic, A D the pedals."]]},
+  {"title": "The works yard's machines", "rows": [
+   ["E", "in and out, as a car's; W the gas, S the brake, the paddles the gears"],
+   ["mouse", "the bulldozer steers by its tracks; stopped in gear with the steering held over, it turns on the spot"],
+   ["Z, X", "held: the bulldozer's blade down, up; let go, it holds there"],
+   ["", "The steamroller has no lever: it rolls flat what it rolls over, a car's roof, a body. The yard's loading ramp takes it up over a car."],
+   ["", "The works yard is on the south outskirts, west of the street that runs south from the town's west side to the highway."]]}
  ]
 ]
 </script>
@@ -591,6 +598,7 @@ const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference
 // No moon shadows (the owner, 2026-10-31): the lamps' baked shadows stay; nothing is drawn
 // into a shadow map each frame.
 renderer.shadowMap.enabled = false;
+renderer.info.autoReset = false; // (reset at each frame's start: a frame may draw twice, D-150)
 const scene = new T.Scene();
 scene.background = new T.Color(0x000000);
 const FOG = 0.0034;
@@ -852,7 +860,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081] };
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -868,12 +876,20 @@ HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-1
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
+HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
+HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
+HEADLIGHTS.dozer = [[0.42, 1.12, 1.89], [-0.42, 1.12, 1.89]]; // (the bulldozer's, on its grille, D-142)
+HEADLIGHTS.roller = [[0.8, 0.86, 3.24], [-0.8, 0.86, 3.24]]; // (the steamroller's, on its drum's frame, D-142)
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
 ENGINE_AT.heli = [0, 0.75, -0.65]; // (the helicopter's, under its cowl behind the cab, D-134)
 ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-133)
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
+ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
+ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
+ENGINE_AT.dozer = [0, 0.8, 0.95]; // (the bulldozer's, under its hood, D-142)
+ENGINE_AT.roller = [0, 0.5, -1.4]; // (the steamroller's, behind its deck, D-142)
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1253,6 +1269,9 @@ function addObj(o) {
       // material's colour a tint by part, which the batch carries as the instance's colour (no
       // draw of its own)
       if (p.c && p.c.size) m.scale.setScalar(p.c.size);
+      // (a body flattened under a heavy tyre, D-142's addition: each part squashed along its own
+      // axis the weight came down on, as its body is)
+      if (p.c && p.c.squash) m.scale.multiply(new T.Vector3(p.c.squash[0], p.c.squash[1], p.c.squash[2]));
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
@@ -1859,12 +1878,21 @@ RUMBLE.monster = { mm: 1.6, deg: 0.22, hz: 7, fall: 0.6 };
 RUMBLE.dump = { mm: 1.6, deg: 0.22, hz: 8, fall: 0.6 };
 // (the lowrider's big-block V8, D-141: a slow, soft rock on its light dampers)
 RUMBLE.lowrider = { mm: 1.0, deg: 0.14, hz: 5, fall: 0.5 };
+RUMBLE.trash = RUMBLE.dump; // (the trash truck's straight-six, the dump truck's, D-143)
+RUMBLE.loader = RUMBLE.dump; // (the front loader's, D-143's addition)
+// (the works yard's machines, D-142: a big six's thud through a steel hull and its tracks)
+RUMBLE.dozer = { mm: 1.8, deg: 0.25, hz: 7, fall: 0.5 };
+RUMBLE.roller = { mm: 1.4, deg: 0.2, hz: 9, fall: 0.5 };
 // (the helicopter, D-134: a two-bladed rotor's shake twice a turn, 13 a second at its 400 rpm)
 RUMBLE.heli = { mm: 0.8, deg: 0.12, hz: 13, fall: 0.2 };
 // each engine's idle, as its file or its beam car's drive has it
 const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600, saloon: 900, rally: 950, pickup: 750, van: 700, monster: 900 };
 IDLE_RPM.dump = 700; // (the dump truck, D-133)
 IDLE_RPM.lowrider = 550; // (the lowrider's big-block V8, D-141)
+IDLE_RPM.trash = 700; // (the trash truck, D-143)
+IDLE_RPM.loader = 700; // (the front loader, D-143's addition)
+IDLE_RPM.dozer = 700; // (the bulldozer, D-142)
+IDLE_RPM.roller = 800; // (the steamroller, D-142)
 IDLE_RPM.heli = 600; // (the helicopter's engine, D-134)
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
@@ -2036,6 +2064,13 @@ const SOUNDS = {
     noise(out, t, 1.3, 'bandpass', 1400, 2, 0.08);
   },
   // a race track gate's leaves swinging (D-129): the latch's clack, the hinges' creak, the steel's rattle
+  // a lowrider's dump valves opening (D-141's addition): a clunk, then the oil's hiss, longer and
+  // louder for more rams going in
+  dump: (out, t, e) => {
+    const n = Math.max(1, Math.min(4, (e && e.n) || 1)), k = Math.sqrt(n / 4);
+    tone(out, t, 0.12, 'sine', 90, 55, 0.28 * k); clank(out, t, 0.18 * k, 260 + Math.random() * 40);
+    noise(out, t + 0.02, 0.25 + 0.08 * n, 'bandpass', 3400, 0.9, 0.22 * k, 1600);
+  },
   gate: (out, t) => {
     clank(out, t, 0.35, 420 + Math.random() * 60);
     tone(out, t + 0.05, 1.6, 'sawtooth', 70, 95, 0.04);
@@ -2582,7 +2617,16 @@ function startLoops() {
   const jakeNG = ac.createGain(); jakeNG.gain.value = 0.6;
   jakeN.connect(jakeNG); jakeNG.connect(jakeF); jakeO.connect(jakeF); jakeF.connect(jakeAM); jakeAM.connect(jakeG); jakeG.connect(master);
   jakeN.start(); jakeO.start(); jakeL.start();
-  loops = { jake: { g: jakeG, o: jakeO, l: jakeL },
+  // a lowrider's pumps (D-141's addition): the motors' whine and the gear pumps' buzz, placed at the
+  // nearest lowrider whose rams are pumping, its pitch the motors' speed, louder for more rams
+  const pmpF = ac.createBiquadFilter(); pmpF.type = 'bandpass'; pmpF.frequency.value = 900; pmpF.Q.value = 0.8;
+  const pmpG = ac.createGain(); pmpG.gain.value = 0;
+  const pmpP = ac.createPanner(); pmpP.panningModel = 'equalpower'; pmpP.distanceModel = 'inverse'; pmpP.refDistance = 4; pmpP.maxDistance = 120; pmpP.rolloffFactor = 1.2;
+  const pmp1 = ac.createOscillator(); pmp1.type = 'sawtooth'; pmp1.frequency.value = 160;
+  const pmp2 = ac.createOscillator(); pmp2.type = 'square'; pmp2.frequency.value = 80;
+  const pmp2G = ac.createGain(); pmp2G.gain.value = 0.35;
+  pmp1.connect(pmpF); pmp2.connect(pmp2G); pmp2G.connect(pmpF); pmpF.connect(pmpG); pmpG.connect(pmpP); pmpP.connect(master); pmp1.start(); pmp2.start();
+  loops = { jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
     other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
     siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
@@ -2639,6 +2683,12 @@ ENGINES.heli = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 520, p
 // (the lowrider's big-block V8, D-141: the muscle car's eight at rpm/15, smoother, a softer lope)
 ENGINES.lowrider = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 300, perRpm: 0.12, lope: 0.25, lopeDiv: 2, lopeTo: 2200, gain: 1.5, red: 4600 };
 ENGINES.dump = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 300, perRpm: 0.09, lope: 0.15, lopeDiv: 3, gain: 1.8, red: 2600, clatter: 0.06 };
+ENGINES.trash = ENGINES.dump; // (the trash truck's straight-six, D-143)
+ENGINES.loader = ENGINES.dump; // (the front loader's, D-143's addition)
+// (the bulldozer's six-cylinder diesel, D-142: as the dump truck's, lower and harder)
+ENGINES.dozer = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 260, perRpm: 0.08, lope: 0.2, lopeDiv: 3, gain: 2.0, red: 2100, clatter: 0.08 };
+// (the steamroller's four-cylinder diesel, D-142: rpm/30, a rougher beat)
+ENGINES.roller = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 320, perRpm: 0.1, lope: 0.25, lopeDiv: 2, gain: 1.8, red: 2300, clatter: 0.1 };
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
@@ -2785,12 +2835,12 @@ function updateSourceHums(t) {
     const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 160; f.Q.value = 3;
     const bub = ac.createOscillator(); bub.frequency.value = 4 + k * 1.3 + Math.random(); const bubD = ac.createGain(); bubD.gain.value = 70; bub.connect(bubD); bubD.connect(f.frequency);
     const low = ac.createOscillator(); low.frequency.value = 47 + k * 3; const lowG = ac.createGain(); lowG.gain.value = 0.25;
-    const g = ac.createGain(); g.gain.value = 0.45;
+    const g = ac.createGain(); g.gain.value = m.userData.shut ? 0 : 0.45;
     const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2; p.maxDistance = 60; p.rolloffFactor = 1.5;
     p.positionX.value = m.position.x; p.positionY.value = 0.3; p.positionZ.value = m.position.z;
     n.connect(f); f.connect(g); low.connect(lowG); lowG.connect(g); g.connect(p); p.connect(master);
     n.start(0, Math.random()); bub.start(); low.start();
-    return p;
+    return g;
   });
 }
 // The helicopters (D-134): each one's rotor speed as the page sees its rotor turn against its
@@ -2850,6 +2900,26 @@ function updateSearch() {
   searchSpot.intensity = 5;
 }
 let heliLoop = null;
+// the nearest lowrider's pumps while its rams pump (D-141's addition): told by the server when the
+// number pumping changes and every tenth of a second while any does; a word older than 0.3 s is
+// taken as stopped
+function updatePumpSound(t) {
+  const P = loops.pump, now = performance.now();
+  let best = null, bd = 1e9, bn = 0, bs = 0;
+  for (const [slot, q] of pumpsNow) {
+    if (q.n <= 0 || now - q.ms > 300) continue;
+    const v = vehicles[slot];
+    if (!v || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    const d = tmpP.distanceTo(camera.position);
+    if (d < bd) { bd = d; best = tmpP.clone(); bn = q.n; bs = q.spin; }
+  }
+  if (best) {
+    P.p.positionX.setTargetAtTime(best.x, t, 0.03); P.p.positionY.setTargetAtTime(best.y, t, 0.03); P.p.positionZ.setTargetAtTime(best.z, t, 0.03);
+    const f = 110 + 330 * bs;
+    P.o1.frequency.setTargetAtTime(f, t, 0.04); P.o2.frequency.setTargetAtTime(f / 2, t, 0.04); P.f.frequency.setTargetAtTime(500 + 1400 * bs, t, 0.05);
+  }
+  P.g.gain.setTargetAtTime(best ? 0.035 * Math.sqrt(bn) * (0.5 + 0.5 * bs) : 0, t, best ? 0.02 : 0.06);
+}
 function updateHeliSound(t) {
   if (!heliLoop) {
     const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 4; p.maxDistance = 220; p.rolloffFactor = 1.1; p.connect(master);
@@ -2900,6 +2970,61 @@ function heliChase(me, dt) {
   camera.position.set(hcP.x - Math.sin(heliYaw) * dist, Math.max(hcP.y + high, 1.2), hcP.z - Math.cos(heliYaw) * dist);
   camera.lookAt(hcP.x + Math.sin(heliYaw) * 4, hcP.y + 1.2, hcP.z + Math.cos(heliYaw) * 4);
   return true;
+}
+// The reversing camera (D-150; the owner: "i think we need a rear view camera/mirror view, maybe
+// just in reverse. only cars/trucks, not bikes"): while you drive a car or a truck in reverse (the
+// R on its dash, `me.gear` below 0), a small picture at the top of the screen, mirrored as a real
+// reversing camera's is, from where the server says its camera sits (`v.rear`: its file's or its
+// beam frame's back, in its chassis's frame; only cars on four wheels or more have one), looking
+// back and down. It is the world drawn again from there into a small target every `rearEvery`
+// frames and shown each frame; nothing is drawn into it that is not in the world. The pause
+// screen's choices turn it off (`gfx.rearOff`).
+const REAR_FOV = 64, REAR_PITCH = 0.15, REAR_ASPECT = 2, REAR_FAR = 260;
+let rearEvery = 2, rearOn = false, rearAt = 0, rearPx = 0;
+const rearCam = new T.PerspectiveCamera(REAR_FOV, REAR_ASPECT, 0.05, REAR_FAR);
+const rearRT = new T.WebGLRenderTarget(16, 8);
+rearRT.texture.repeat.set(-1, 1); rearRT.texture.offset.set(1, 0); // (mirrored)
+const rearHud = new T.Scene(), rearHudCam = new T.OrthographicCamera(0, 1, 1, 0, -1, 1);
+const rearPic = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: rearRT.texture, depthTest: false, depthWrite: false, fog: false }));
+const rearRim = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x0a0a0a, depthTest: false, depthWrite: false, fog: false }));
+rearRim.renderOrder = 0; rearPic.renderOrder = 1;
+rearHud.add(rearRim, rearPic);
+const rcP = new T.Vector3(), rcQ = new T.Quaternion(), rcDown = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -REAR_PITCH);
+// its size and place: a quarter of the screen's width or so, at the top in the middle, clear of
+// the dash (low in the view), the frame rate (top right) and anything at the bottom
+function rearLayout() {
+  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+  const pw = Math.round(clamp(w * 0.26, 160, 360)), ph = Math.round(pw / REAR_ASPECT), top = 10, rim = 2;
+  rearHudCam.left = 0; rearHudCam.right = w; rearHudCam.top = h; rearHudCam.bottom = 0; rearHudCam.updateProjectionMatrix();
+  rearPic.scale.set(pw, ph, 1); rearPic.position.set(w / 2, h - top - ph / 2, 0);
+  rearRim.scale.set(pw + 2 * rim, ph + 2 * rim, 1); rearRim.position.copy(rearPic.position);
+  const k = Math.min(window.devicePixelRatio || 1, 1.5);
+  rearRT.setSize(Math.round(pw * k), Math.round(ph * k));
+  return rearRT.height;
+}
+function drawRear(me) {
+  const v = me && me.mode === 1 && me.gear < 0 && !gfx.rearOff ? vehicles[me.veh] : null;
+  if (!v || !v.rear || v.chassis == null || !poseAt(v.chassis, rcP, rcQ, true)) { rearOn = false; return; }
+  if (!rearPx) rearPx = rearLayout();
+  if (!rearOn || ++rearAt >= rearEvery) {
+    rearAt = 0;
+    rearCam.position.set(v.rear[0], v.rear[1], v.rear[2]).applyQuaternion(rcQ).add(rcP);
+    rearCam.quaternion.copy(rcQ).multiply(rcDown); // (a camera looks down its -Z: the vehicle's back)
+    rearCam.updateMatrixWorld();
+    // (the glows and the sparks are sized in pixels by the view they are drawn in)
+    const k = (rearPx / 2) / Math.tan(T.MathUtils.degToRad(REAR_FOV / 2));
+    const was = haloMats[0].uniforms.uScale.value, wasP = sparks.m.material.uniforms.uScale.value;
+    haloMats.forEach((m) => { m.uniforms.uScale.value = k; });
+    for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = k;
+    // (the world's matrices are as the frame's own drawing left them: not worked out again)
+    scene.matrixWorldAutoUpdate = false;
+    renderer.setRenderTarget(rearRT); renderer.render(scene, rearCam); renderer.setRenderTarget(null);
+    scene.matrixWorldAutoUpdate = true;
+    haloMats.forEach((m) => { m.uniforms.uScale.value = was; });
+    for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = wasP;
+  }
+  rearOn = true;
+  renderer.autoClear = false; renderer.render(rearHud, rearHudCam); renderer.autoClear = true;
 }
 function updateSound(me, dt) {
   if (!ac || !loops) return;
@@ -3004,6 +3129,7 @@ function updateSound(me, dt) {
   updateOtherEngine(me, t);
   updateEbikeSound(me, t);
   updateHeliSound(t);
+  updatePumpSound(t);
   updateFar(t);
   updateSourceHums(t);
   // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
@@ -4158,8 +4284,12 @@ window.__landed = () => ({
 let shake = 0;
 const evCount = {};
 const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.72, 0.3], DUST = [0.3, 0.28, 0.26];
+// each lowrider's pumps as the server last said (D-141's addition): its slot to how many rams pump,
+// the motors' speed and when it was said (ms)
+const pumpsNow = new Map();
 function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
+  if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
   if (e.k === 'land') burst(gore, e.at, 24, 2.5, [0, 0.3, 0], 1, DUST, 1.2, 1, { size: 0.09, drag: 2 });
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
@@ -4242,6 +4372,7 @@ function onEvent(e) {
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
+  if (e.k === 'cover') shutSource(e.source, e.shut);
   if (e.k === 'rise') {
     burst(sparks, e.at, 80, 3.5, [0, 1, 0], 0.5, [0.3, 1, 0.4], 1.3, -0.4, { size: 0.05, drag: 1 });
     burst(gore, e.at, 30, 2, [0, 1, 0], 1, [0.1, 0.14, 0.1], 1.5, 4, { size: 0.08, drag: 1.5 });
@@ -4362,8 +4493,11 @@ function updateBurning(dt) {
     if (smoke && Math.random() < dt * (fire ? 10 : 4)) burst(gore, [at.x, at.y + 0.6, at.z], 1, 1.2, [0, 1, 0], 0.4, [0.05, 0.05, 0.05], 3.5, -0.6, { size: 0.3, drag: 1.0 });
   });
 }
-// Where more zombies climb out (the owner, 2026-11-01): open manholes in the road, the cover
-// knocked aside, a sick green light welling up out of them and a haze of spores drifting off
+// Where more zombies climb out (the owner, 2026-11-01): open manholes in the road, a sick green
+// light welling up out of them and a haze of spores drifting off. Each one's cover is the server's,
+// a body on a hinge (D-140's addition, `manhole.rs`): drawn as any object, it lies flipped beside
+// its hole or shut over it, and shut (the welcome's `shut`, each `cover` event) the light, the
+// spores and the hum are gone; the hole's iron ring stays round it.
 let sourceMeshes = [];
 function glowMat(alpha) {
   return new T.ShaderMaterial({
@@ -4373,30 +4507,40 @@ function glowMat(alpha) {
     transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
   });
 }
-function buildSources(list) {
+function buildSources(list, shut) {
   for (const g of sourceMeshes) scene.remove(g);
   sourceMeshes = [];
-  const iron = new T.MeshLambertMaterial({ color: 0x34322e, emissive: 0x0b1a0d, flatShading: true });
+  const iron = new T.MeshLambertMaterial({ color: 0x34322e, emissive: 0x0b1a0d, flatShading: true, side: T.DoubleSide });
   for (const at of list) {
-    const g = new T.Group(); g.position.set(at[0], 0, at[2]);
-    const rim = new T.Mesh(new T.CylinderGeometry(0.66, 0.7, 0.07, 14), iron); rim.position.y = 0.035; g.add(rim);
-    const hole = new T.Mesh(new T.CircleGeometry(0.54, 14), new T.MeshBasicMaterial({ color: 0x030604 }));
-    hole.rotation.x = -Math.PI / 2; hole.position.y = 0.072; g.add(hole);
-    const glow = new T.Mesh(new T.CircleGeometry(0.52, 14), new T.MeshBasicMaterial({ color: 0x5cff7a, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false }));
-    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.075; g.add(glow);
+    const g = new T.Group(); g.position.set(at[0], at[1] || 0, at[2]);
+    // (flat on the road, under the cover's underside when it is shut)
+    const rim = new T.Mesh(new T.RingGeometry(0.44, 0.62, 18), iron); rim.rotation.x = -Math.PI / 2; rim.position.y = 0.014; g.add(rim);
+    const hole = new T.Mesh(new T.CircleGeometry(0.44, 18), new T.MeshBasicMaterial({ color: 0x030604 }));
+    hole.rotation.x = -Math.PI / 2; hole.position.y = 0.012; g.add(hole);
+    const glow = new T.Mesh(new T.CircleGeometry(0.42, 18), new T.MeshBasicMaterial({ color: 0x5cff7a, transparent: true, opacity: 0.6, blending: T.AdditiveBlending, depthWrite: false }));
+    glow.rotation.x = -Math.PI / 2; glow.position.y = 0.016; g.add(glow);
     const shaft = new T.Mesh(new T.CylinderGeometry(0.95, 0.5, 3.4, 14, 1, true), glowMat('pow(1.0 - vUv.y, 2.0) * 0.32'));
     shaft.position.y = 1.75; g.add(shaft);
     const pool = new T.Mesh(new T.CircleGeometry(3.4, 24), glowMat('pow(max(0.0, 1.0 - length(vUv - 0.5) * 2.0), 2.0) * 0.3'));
     pool.rotation.x = -Math.PI / 2; pool.position.y = 0.025; g.add(pool);
-    const cover = new T.Mesh(new T.CylinderGeometry(0.62, 0.62, 0.05, 14), iron);
-    cover.position.set(1.05, 0.045, 0.4); cover.rotation.set(0.1, 0.7, 0.07); g.add(cover);
     g.userData = { glow, shaft, pool, t: Math.random() * 6 };
     scene.add(g); sourceMeshes.push(g);
   }
+  (shut || []).forEach((s, i) => shutSource(i, s));
+}
+// source `i`'s cover shut (or open): its light, spores and hum gone (or back)
+function shutSource(i, shut) {
+  const g = sourceMeshes[i];
+  if (!g) return;
+  const u = g.userData; u.shut = shut;
+  u.glow.visible = u.shaft.visible = u.pool.visible = !shut;
+  // (its hum's gain: silent while shut)
+  if (loops && loops.sources && loops.sources[i]) loops.sources[i].gain.value = shut ? 0 : 0.45;
 }
 function updateSources(dt) {
   for (const g of sourceMeshes) {
     const u = g.userData; u.t += dt;
+    if (u.shut) continue;
     const k = 0.78 + 0.22 * Math.sin(u.t * 2.1) + 0.07 * Math.sin(u.t * 13.7);
     u.glow.material.opacity = 0.55 * k; u.shaft.material.uniforms.uK.value = k; u.pool.material.uniforms.uK.value = k;
     if (Math.random() < dt * 7) burst(sparks, [g.position.x + (Math.random() - 0.5) * 0.7, 0.1, g.position.z + (Math.random() - 0.5) * 0.7], 1, 0.5, [0, 1, 0], 0.35, [0.1, 0.32, 0.14], 3, -0.12, { size: 0.09, drag: 1.0 });
@@ -4420,6 +4564,10 @@ function updateSources(dt) {
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06, pickup: -0.06, van: -0.08, monster: -0.08 };
 VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
+VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
+VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
+VIEW_DIP.dozer = -0.12; // (the bulldozer, D-142: looking down over its hood to its blade)
+VIEW_DIP.roller = -0.14; // (the steamroller, D-142: looking down to its drum)
 VIEW_DIP.heli = -0.14; // (the helicopter, D-134: looking down through its bubble)
 VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119)
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
@@ -4429,11 +4577,19 @@ VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119
 const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100, saloon: 7200, rally: 7000, pickup: 4400, van: 4800, monster: 7500 };
 RED_RPM.dump = 2600; // (the dump truck, D-133)
 RED_RPM.lowrider = 4600; // (the lowrider's big-block V8, D-141)
+RED_RPM.trash = 2600; // (the trash truck, D-143)
+RED_RPM.loader = 2600; // (the front loader, D-143's addition)
+RED_RPM.dozer = 2100; // (the bulldozer, D-142)
+RED_RPM.roller = 2300; // (the steamroller, D-142)
 RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
+MPH_TOP.trash = 80; // (the trash truck's, D-143)
+MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
+MPH_TOP.dozer = 80; // (the bulldozer: the dump truck's cluster, D-142)
+MPH_TOP.roller = 80; // (the steamroller: the dump truck's cluster, D-142)
 MPH_TOP.heli = 140; // (the helicopter's airspeed, D-134)
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
@@ -4453,8 +4609,11 @@ const DASH = {
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
   muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
-  // (D-141: the lowrider's from its seat as the muscle car's, a big thin wheel, a long dash)
-  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.53, 0.62], w: 0.3, wheel: [0.42, 0.42, 0.3], r: 0.21, tilt: 0.5, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
+  // (D-141: the lowrider's from its seat as the muscle car's, a big thin wheel, a long dash; its
+  // addition, the owner: "steering wheel is covering the gear and dials": the wheel lower and laid
+  // further back, the cluster higher on a housing, so the line from the eyes to the cluster's foot
+  // passes over the wheel's top)
+  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.56, 0.62], drop: 0.1, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
   trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
   // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
   // bars, as the bike's)
@@ -4477,9 +4636,18 @@ const DASH = {
   // (the dump truck, D-133: high in its cab behind a big wheel laid back, the cluster on a housing
   // under the windscreen's foot)
   dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  // (the trash truck, D-143: the dump truck's cab)
+  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  // (the front loader, D-143's addition: the same cab)
+  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the helicopter, D-134: the cluster on its instrument panel under the bubble, no wheel but the
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
+  // (the bulldozer, D-142: high on its seat in the middle, a small wheel on a column, the cluster on
+  // a housing before it)
+  dozer: { eye: [0, 1.697, -0.769], at: [0, 1.42, -0.3], drop: 0.12, w: 0.28, wheel: [0, 1.2, -0.42], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
+  // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
+  roller: { eye: [0, 1.897, 0.231], at: [0, 1.62, 0.7], drop: 0.12, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
@@ -4509,6 +4677,10 @@ DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
+DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
+DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
+DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
+DASH_FACES.roller = 22;
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -4954,7 +5126,7 @@ function connect() {
       firesOut.clear(); for (const o of m.fires_out || []) firesOut.add(o);
       for (const id of [...objs.keys()]) removeObj(id);
       buildCity(m.city);
-      buildSources(m.sources || []);
+      buildSources(m.sources || [], m.shut || []);
       buildChargers(m.city.chargers || []);
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
@@ -5250,6 +5422,7 @@ addEventListener('keydown', (e) => {
   // (1 with a gun already in hand: the next gun you carry, D-66)
   if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
   if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
+  if (/^Key[ZX]$/.test(e.code) && meMode === 1) e.preventDefault(); // (a machine's levers, held: `workKeys`, D-142)
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; }
   // H: the help (D-103), in its popup over the pause screen (D-120): in the game the mouse is freed
   // as Esc frees it and the help comes up with the pause screen; on the pause screen H opens or
@@ -5265,6 +5438,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// a machine's levers held while you drive it (D-142): Z lowers and X raises
+const workKeys = () => (keys.has('KeyZ') ? 1 : 0) | (keys.has('KeyX') ? 2 : 0);
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 // the help (D-103, in its popup since D-120), from the JSON beside it: a column of parts, each a title
@@ -5393,7 +5568,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -5603,7 +5778,7 @@ function batSend(attr, r, size) {
 // (3) the picture's resolution: a share of the device's pixels (at most two a point, as before)
 const GFX_KEY = 'gm-gfx', AUTO_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
 // (the frame rate shown unless hidden here, D-103: `fps`, off by default, was D-67's readout)
-let gfx = { scale: '1', fpsOff: false };
+let gfx = { scale: '1', fpsOff: false, rearOff: false };
 try { Object.assign(gfx, JSON.parse(localStorage.getItem(GFX_KEY) || '{}')); } catch (e) { /* none kept */ }
 let autoI = 0;
 const renderShare = () => (gfx.scale === 'auto' ? AUTO_STEPS[autoI] : clamp(Number(gfx.scale) || 1, 0.25, 1));
@@ -5686,16 +5861,19 @@ function perfFrame(dt) {
   document.head.appendChild(st);
   const box = document.createElement('div'); box.className = 'gfx';
   const opts = [['1', 'full'], ['0.75', '75%'], ['0.5', '50%'], ['auto', 'auto']];
-  box.innerHTML = 'resolution ' + opts.map(([v, t]) => `<button data-s="${v}">${t}</button>`).join('') + '<i>frame rate</i> <button data-f="1">shown</button>';
+  box.innerHTML = 'resolution ' + opts.map(([v, t]) => `<button data-s="${v}">${t}</button>`).join('') + '<i>frame rate</i> <button data-f="1">shown</button>'
+    + '<i>rear camera</i> <button data-rc="1" title="in reverse, a car\'s or a truck\'s camera at the top of the screen">shown</button>';
   const mark = () => {
     for (const b of box.querySelectorAll('[data-s]')) b.classList.toggle('on', b.dataset.s === gfx.scale);
     box.querySelector('[data-f]').classList.toggle('on', !gfx.fpsOff);
+    box.querySelector('[data-rc]').classList.toggle('on', !gfx.rearOff);
   };
   box.addEventListener('click', (e) => {
     e.stopPropagation();
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.s) { gfx.scale = b.dataset.s; autoI = 0; auto.trial = null; auto.hold = 0; auto.upWait = 8; auto.failWait = 30; resize(); }
     if (b.dataset.f) gfx.fpsOff = !gfx.fpsOff;
+    if (b.dataset.rc) gfx.rearOff = !gfx.rearOff; // (the reversing camera, D-150)
     try { localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); } catch (err) { /* not kept */ }
     mark();
     fpsEl.hidden = !!gfx.fpsOff;
@@ -7747,6 +7925,8 @@ HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 HANDLE.heli = [0.63, 0.5, 0.12]; // (the helicopter's pilot's door, at its back, D-134)
 HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back, D-133)
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
+HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
+HANDLE.loader = [1.17, 0.9, 0.36]; // (the front loader's, D-143's addition)
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 function eGlowTex(square) {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -8374,7 +8554,9 @@ function render(dt) {
   tipM.rotation.z += dt * 1.6;
   if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = crystalAt[1] + Math.sin(U.time.value * 1.7) * 0.25; }
   perfFrame(dt); // (the batches, the resolution, the readout: D-67)
+  renderer.info.reset(); // (the frame's draw calls, the reversing camera's too: `info.autoReset` off)
   renderer.render(scene, camera);
+  drawRear(me); // (in reverse, the reversing camera, D-150)
   if (shotAsked) { shotAsked = false; saveShot(); }
   frameN++;
 }
@@ -8411,6 +8593,7 @@ function resize() {
   const scaleK = (Math.round(h * dpr) / 2) / Math.tan(T.MathUtils.degToRad(camera.fov / 2));
   haloMats.forEach((m) => { m.uniforms.uScale.value = scaleK; });
   for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = scaleK;
+  rearPx = 0; // (laid out again when next shown, D-150)
 }
 addEventListener('resize', resize);
 let last = performance.now();
@@ -8487,7 +8670,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });

@@ -144,6 +144,10 @@ impl Game {
             "hit" if more["m"].as_str() != Some("flesh") => (s(K::HearKnock), "knock"),
             "tear" | "skid" | "land" | "post_down" | "snap" | "grind" | "knock" | "pane"
             | "engine" | "gate" => (s(K::HearKnock), "knock"),
+            // (a lowrider's pumps whining and its dump valves, D-141's addition: as loud as a knock,
+            // while they run)
+            "pump" if more["n"].as_u64().unwrap_or(0) > 0 => (s(K::HearKnock), "knock"),
+            "dump" => (s(K::HearKnock), "knock"),
             _ => return None,
         };
         (r.0 >= 1.0).then_some(r)

@@ -462,56 +462,37 @@ fn home_monster(g: &Game) -> (city::Home, usize) {
 
 #[test]
 fn the_monster_truck_waits_by_the_track_and_comes_home() {
-    // the race track's grass inside its north gate, west of the gate's road (since D-136 the start
-    // line is at the gate and the grid east of it: the truck waits past the line, between the
-    // leaderboard and the footbridge's stair); parked
-    // and asleep, as the lot's are; driven off and left, a fresh one at home a minute after
+    // the race track's grass inside the north straight, east of the pits since they moved inside
+    // the track (D-140: it waited between the north gate's road and the grid, where the pit lane
+    // runs now), beyond their lane's way in; parked and asleep, as the lot's are; driven off and
+    // left, a fresh one at home a minute after
     let mut g = floor(1);
     for _ in 0..180 {
         g.step();
     }
     let (h, slot) = home_monster(&g);
-    let track = g.city.track.clone().expect("a track");
-    let north = track
-        .gates
-        .iter()
-        .find(|gt| gt.side == 1)
-        .expect("a north gate");
+    let h0 = g.city.half + city::HW_VERGE;
+    let pits = g.city.pits.clone().expect("the pits");
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();
     let upright = (r * Vec3::Y).y;
-    // inside the gate (outside the sound wall, short of the track), west of its road, clear of the
-    // leaderboard and of the footbridge's stair, facing the race's way
-    let out = p.z - north.mid.z;
-    let board = g
-        .city
-        .lap_boards
-        .iter()
-        .find(|b| b.kind == city::Thing::LapBoard)
-        .map_or(0.0, |b| b.anchor.x);
-    let stair = g.city.pits.as_ref().map_or(f32::MIN, |p| p.bridge[2] + 9.5);
+    // between the sound wall's face and the track's inner edge, past the pits' east end
+    let out = p.z - (h0 + city::WALL_OUT);
+    let east = p.x - pits.ground[2];
     let f = r * Vec3::Z;
     let v = &g.vehs[slot];
     let parked = v.ign.run == ignition::Run::Off && v.gear == 1;
     let asleep = g.world.body(v.built.chassis).is_ok_and(|b| !b.is_active());
     println!(
-        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, {out:.1} m out of the gate's middle, {:.1} m west of its middle, the leaderboard {:.1} m east of it, the footbridge's stair {:.1} m west, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
-        h.at[0],
-        h.at[2],
-        north.mid.x - p.x,
-        board - p.x,
-        p.x - stair,
-        f.x,
-        f.z
+        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, {out:.1} m out of the sound wall's face, {east:.1} m east of the pits, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
+        h.at[0], h.at[2], f.x, f.z
     );
     assert!(off < 0.3 && upright > 0.99 && parked && asleep, "at home");
-    assert!(out > 2.0 && out < 12.0, "on the grass: {out:.1} m out");
     assert!(
-        // (the leaderboard west of it since the start moved past the footbridge, D-136's second
-        // addition; east of it before)
-        north.mid.x - p.x > 7.0 + 3.0 && (board - p.x).abs() > 3.0 + 1.0 && p.x - stair > 3.0 + 1.0,
-        "west of the gate's road, clear of the leaderboard and the footbridge"
+        out > 2.0 && p.z < h0 + city::TRACK_IN - 2.0,
+        "on the grass: {out:.1} m out"
     );
+    assert!(east > 3.0 + 3.0, "clear of the pits' way in");
     assert!(f.x < -0.99, "facing the race's way");
     // nothing else stands there: no body but its own in its footprint from 0.2 m over the grass to
     // over its roof, its bumpers and tyres and half a metre more all round
@@ -879,6 +860,7 @@ fn the_monster_truck_stands_on_its_springs() {
             .map(|w| (w.suspension_length, w.hit_hard_point))
             .collect(),
         Ride::Bike(_) => vec![],
+        Ride::Tracked(_) => vec![],
     };
     let (mut g, slot) = at_the_wheel();
     super::busroll::up_to(&mut g, slot, 60.0);

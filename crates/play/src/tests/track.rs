@@ -68,7 +68,10 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
     assert!(g.gates.is_empty() && !g.uncut_bodies.is_empty());
     g.step();
     let after = g.world.body_count();
-    assert_eq!(g.gates.len(), 4);
+    // (the track's three, the fence's three under the bridge, D-140's addition, and the factory's
+    // doors, hung as gates are, D-140)
+    let doors = g.city.outskirts.as_ref().map_or(0, |o| o.gates.len());
+    assert_eq!(g.gates.len(), 6 + doors);
     assert!(g.uncut_bodies.is_empty());
     // the fence over the sound wall gone, the one over the closing wall there
     assert!(!over_wall(&g, -60.0), "the fence over the sound wall after");
@@ -82,7 +85,7 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
         "the fence over the closing wall"
     );
     // through each gate's opening a level ray at a metre up meets its leaves (shut), and beside
-    // the opening the sound wall
+    // the opening the sound wall (the fence under the bridge for its three)
     for gt in &g.city.track.as_ref().unwrap().gates {
         let (n, t) = (gt.out, gt.along);
         let through = |s: f32| {
@@ -93,8 +96,10 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
             )
         };
         assert!(!through(0.0), "{}: the opening is static-free", gt.name);
+        // (2 m past the opening's side: the fence's gates are wider than the wall's)
+        let beside = gt.wide / 2.0 + 2.0;
         assert!(
-            through(7.0) && through(-7.0),
+            through(beside) && through(-beside),
             "{}: the wall beside it",
             gt.name
         );
@@ -163,7 +168,7 @@ fn at_the_gate(g: &mut Game, i: usize, back: f32, side: f32) {
 #[test]
 fn e_opens_and_shuts_a_gate() {
     let mut g = game();
-    let i = g.gates.iter().position(|g| g.name == "north").unwrap();
+    let i = g.gates.iter().position(|g| g.name == "east").unwrap();
     at_the_gate(&mut g, i, 1.2, 1.5);
     let u = g.usable(0);
     assert!(
@@ -294,7 +299,7 @@ fn ram(i: usize, back: f32, kmh: f32, gas: Option<f32>, secs: f32) -> Ram {
 
 #[test]
 fn a_shut_gate_holds_a_car_at_low_speed() {
-    // a sedan driven into the shut north gate at 10 km/h, its gas held down for 6 s
+    // a sedan driven into the shut west gate (the north one gone, D-140) at 10 km/h, its gas held down for 6 s
     let r = ram(1, 8.0, 10.0, Some(10.0), 6.0);
     println!(
         "GATE HOLDS: a sedan driven in at 10 km/h, the gas held 6 s: past the gate {}; the most a latch held {:.1} kN·m, a hinge {:.1} kN; the leaves (latched, given, torn) {:?}",
@@ -311,7 +316,7 @@ fn a_shut_gate_holds_a_car_at_low_speed() {
 #[test]
 #[ignore = "a measure: cargo test gate_rammed -- --ignored --nocapture"]
 fn gate_rammed() {
-    // a sedan driven at the shut north gate square on at its middle from 12 m off, its driver
+    // a sedan driven at the shut west gate square on at its middle from 12 m off, its driver
     // holding each speed (the gas down once it is stopped), 4 s; then coasting at each speed
     // from 1 m off (its hand brake on, as a car left running stands)
     for gas in [true, false] {
@@ -335,7 +340,7 @@ fn gate_rammed() {
 
 #[test]
 fn a_gate_rammed_at_speed_gives() {
-    // a sedan driven at the shut north gate at 60 km/h: its latches give (the measure,
+    // a sedan driven at the shut west gate at 60 km/h: its latches give (the measure,
     // `gate_rammed`: it held up to 30 km/h and gave from 40)
     let r = ram(1, 12.0, 60.0, Some(60.0), 4.0);
     println!(
@@ -345,13 +350,13 @@ fn a_gate_rammed_at_speed_gives() {
     assert!(r.leaves.iter().any(|&(_, given, torn)| given || torn));
 }
 
-/// A zombie set down on the highway's side of the north gate, 8 m from it, and the player
+/// A zombie set down on the highway's side of the east gate (the north one gone, D-140), 8 m from it, and the player
 /// standing on the track's side 12 m from it: whether the zombie came through the gate (its
 /// pelvis 2 m past the gate's line) within `secs`, and when.
 fn zombie_at_the_gate(open: bool, secs: f32) -> Option<f32> {
     let mut g = game();
     super::smart::clear(&mut g);
-    let i = g.gates.iter().position(|g| g.name == "north").unwrap();
+    let i = g.gates.iter().position(|g| g.name == "east").unwrap();
     if open {
         g.set_gate(i, true);
         for _ in 0..180 {

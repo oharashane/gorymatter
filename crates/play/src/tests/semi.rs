@@ -91,6 +91,7 @@ fn down(g: &Game, slot: usize) -> usize {
                 .count()
         }),
         Ride::Bike(_) => 0,
+        Ride::Tracked(_) => 0,
     }
 }
 
@@ -1101,6 +1102,7 @@ fn momentum_trace() {
                         .sum::<f32>()
                 }),
                 Ride::Bike(_) => 0.0,
+                Ride::Tracked(_) => 0.0,
             })
             .sum()
     };

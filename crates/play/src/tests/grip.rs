@@ -74,6 +74,7 @@ fn on_stops(r: &Rig) -> usize {
                 .count()
         }),
         Ride::Bike(_) => 0,
+        Ride::Tracked(_) => 0,
     }
 }
 
@@ -499,8 +500,13 @@ fn the_shared_grip_setting_reaches_the_cars_it_names() {
             let want = match setting as i32 {
                 0 => false,
                 1 => model == "muscle",
-                // (nor a bike's, the e-bike's too, D-119)
-                _ => model != "bus" && g.vehs[slot].file.kind != "bike",
+                // (nor a bike's, the e-bike's too, D-119; nor a tracked machine's, whose tracks
+                // are no tyres, D-142)
+                _ => {
+                    model != "bus"
+                        && g.vehs[slot].file.kind != "bike"
+                        && g.vehs[slot].file.kind != "tracked"
+                }
             };
             println!(
                 "SHARED at {setting}: {model} shares {} (sliding {}, peak along {:?})",

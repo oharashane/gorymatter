@@ -103,10 +103,11 @@ pub const GATE_LEAF: [f32; 3] = [GATE_WIDE / 2.0 - 0.06, 2.0, 0.1];
 /// the track.
 const START_SIDE: usize = 1;
 pub const START_ALONG: f32 = 100.0;
-/// The pits' bay (D-136): how far either way along the north straight from its middle the
-/// closing wall opens (m), and how far out past the wall's inner face it goes.
-pub const BAY_HALF: f32 = 96.0;
-pub const BAY_DEEP: f32 = 30.0;
+/// The pits (D-136, inside the loop since D-140): how far either way along the north straight from
+/// its middle they reach (m: the pit lane's ways in and out end there), and how far in from the
+/// sound wall's outer face their ground goes (under the highway's bridge and a little past it).
+pub const PITS_HALF: f32 = 96.0;
+pub const PITS_DEEP: f32 = 30.0;
 const GRID: usize = 6;
 /// The corners in the race's order from the start line (D-135): north-west, south-west,
 /// south-east, north-east (corner `k` runs from side `k` into side `k + 1`).
@@ -171,7 +172,18 @@ pub struct Gate {
     pub mid: Vec3,
     pub out: Vec3,
     pub along: Vec3,
+    /// The opening's width, a leaf's size (long, high, thick), its mass (kg), and its posts' half
+    /// sizes (D-140: the factory's doors are hung as the gates are, `Gen::factory_doors`).
+    pub wide: f32,
+    pub leaf: [f32; 3],
+    pub mass: f32,
+    pub post: [f32; 3],
 }
+
+/// A gate's leaf's mass (kg: steel tube, a rail top, middle and bottom, a stile each end and bars
+/// between) and its posts' half sizes (m), standing either side of the opening in the wall's line.
+pub const GATE_MASS: f32 = 180.0;
+pub const GATE_POST: [f32; 3] = [0.2, 1.3, 0.3];
 
 impl Track {
     /// Whether a move from `a` to `b` crossed the start line between its ends: forward (the
@@ -225,41 +237,11 @@ fn checkpoints(h0: f32) -> Vec<Checkpoint> {
         .collect()
 }
 
-/// Where a piece `a`-`b` along the start's straight, out past the track, crosses the pits' bay
-/// (D-136): what is left of it either side; none if it crosses no bay.
-pub fn bay_cut(a: Vec3, b: Vec3) -> Option<Vec<(Vec3, Vec3)>> {
-    let (n, t) = side(START_SIDE);
-    let (oa, ob) = (a.dot(n), b.dot(n));
-    let (sa, sb) = (a.dot(t), b.dot(t));
-    if (oa - ob).abs() > 1e-3 || oa <= HW_CORNER || (sa - sb).abs() < 1e-6 {
-        return None;
-    }
-    let (u0, u1) = ((-BAY_HALF - sa) / (sb - sa), (BAY_HALF - sa) / (sb - sa));
-    let (lo, hi) = (u0.min(u1), u0.max(u1));
-    if hi <= 0.0 || lo >= 1.0 {
-        return None;
-    }
-    let mut rest = Vec::new();
-    if lo > 0.0 && (b - a).length() * lo > 0.05 {
-        rest.push((a, a.lerp(b, lo)));
-    }
-    if hi < 1.0 && (b - a).length() * (1.0 - hi) > 0.05 {
-        rest.push((a.lerp(b, hi), b));
-    }
-    Some(rest)
-}
-
-/// Whether `p` stands within the pits' bay's span along the start's straight (`more` m past
-/// either end), out past the track.
-pub fn in_bay(p: Vec3, more: f32) -> bool {
-    let (n, t) = side(START_SIDE);
-    p.dot(n) > HW_CORNER && p.dot(t).abs() < BAY_HALF + more
-}
-
-/// The four gates: each one's side of the ring (0 east, 1 north, 2 west, 3 south) and its place
-/// along it from the side's middle, the ring's way.
-pub fn gates() -> [(usize, f32); 4] {
-    [0, 1, 2, 3].map(|k| (k, GATE_ALONG))
+/// The gates: each one's side of the ring (0 east, 2 west, 3 south) and its place along it from
+/// the side's middle, the ring's way. The north side has none since D-140: its highway is a
+/// bridge, and the way through to the track is under it, open.
+pub fn gates() -> [(usize, f32); 3] {
+    [0, 2, 3].map(|k| (k, GATE_ALONG))
 }
 
 /// Where a piece `a`-`b` along the ring (on a straight, parallel to it) crosses a gate's opening
@@ -336,7 +318,7 @@ impl Gen {
         self.gate_roads(h0);
         self.edge_wall(h0);
         self.masts(h0);
-        // (the pits in their bay behind the north straight's middle, D-136)
+        // (the pits inside the north straight, under the highway's bridge, D-140)
         self.pits(h0);
         let (line, forward, grid) = self.start(h0);
         let lap = ring(h0, TRACK_IN + TRACK_WIDTH / 2.0, 1.0, 1.0)
@@ -353,8 +335,32 @@ impl Gen {
                     mid: n * (h0 + HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2) + t * s,
                     out: n,
                     along: t,
+                    wide: GATE_WIDE,
+                    leaf: GATE_LEAF,
+                    mass: GATE_MASS,
+                    post: GATE_POST,
                 }
             })
+            .chain(super::pits::NORTH_GATES.iter().map(|&(x, name, opens)| {
+                // (the north side's: in the fence under the bridge's inner edge where a street or
+                // the garage's way runs under it, D-140's addition; made as the others are, the
+                // leaves as long as the opening asks and as heavy for their size, opening the way
+                // `NORTH_GATES` says)
+                let wide = super::pits::NORTH_GATE_WIDE;
+                let [gl, gh, gt] = GATE_LEAF;
+                let leaf = [wide / 2.0 - 0.06, gh, gt];
+                Gate {
+                    side: 1,
+                    name,
+                    mid: Vec3::new(x, 0.0, h0 - 0.2),
+                    out: Vec3::Z * opens,
+                    along: Vec3::X,
+                    wide,
+                    leaf,
+                    mass: GATE_MASS * leaf[0] / gl,
+                    post: GATE_POST,
+                }
+            }))
             .collect();
         self.c.track = Some(Track {
             gates,
@@ -363,9 +369,11 @@ impl Gen {
             grid,
             checkpoints: checkpoints(h0),
             lap,
+            // (run on in across the grass to the sound wall's face, the side the pits are on
+            // since D-140, as it ran out across their lane in the bay)
             timing: [
-                line[0],
-                line[1] + side(START_SIDE).0 * (EDGE_IN + 3.2 - TRACK_OUT),
+                line[0] - side(START_SIDE).0 * (TRACK_IN - WALL_OUT),
+                line[1],
             ],
         });
     }
@@ -439,6 +447,11 @@ impl Gen {
             cuts.push(s - GATE_WIDE / 2.0);
             cuts.push(s + GATE_WIDE / 2.0);
         }
+        // (and the pits' paving over their span inside the start's straight, D-140)
+        if k == START_SIDE {
+            cuts.push(-PITS_HALF);
+            cuts.push(PITS_HALF);
+        }
         cuts.push(l);
         for pair in cuts.chunks(2) {
             self.ring_surface(&rows(pair[0], pair[1]), &grass, |_, _| LIP, "grass");
@@ -456,14 +469,8 @@ impl Gen {
             );
         };
         flat(self, TRACK_IN, TRACK_OUT, 0.004, "track", 3.0);
-        // (beyond the track, the gravel and the ground past the wall; on the start's side not
-        // across the pits' bay, which is paved, D-136)
-        let spans: Vec<(f32, f32)> = if k == START_SIDE {
-            vec![(-l, -BAY_HALF), (BAY_HALF, l)]
-        } else {
-            vec![(-l, l)]
-        };
-        for (a, b) in spans {
+        // (beyond the track, the gravel and the ground past the wall)
+        for (a, b) in [(-l, l)] {
             self.ring_surface(
                 &rows(a, b),
                 &across(TRACK_OUT, EDGE_SHELF, 3),
@@ -632,7 +639,13 @@ impl Gen {
                 .zip(&hw)
                 .map(|(r, th)| (r.0, r.1, *th))
                 .collect();
-            self.ring_face(&hw_rows, SHELF_OUT, |r| HW_WIDTH * r.2.tan(), "concrete");
+            // (up the north straight's bridge's ramps as they rise, D-140)
+            self.ring_face(
+                &hw_rows,
+                SHELF_OUT,
+                |r| HW_WIDTH * r.2.tan() + bridge_lift(r.0),
+                "concrete",
+            );
         }
         self.ring_face(
             &rows,
@@ -764,12 +777,7 @@ impl Gen {
     /// concrete barrier along the straights'.
     fn edge_wall(&mut self, h0: f32) {
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.track_y(p);
-        // (the pits' bay opens the wall behind the north straight's middle, D-136: its own
-        // walls round it, `pits.rs`)
-        let walls: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, EDGE_MID, 4.0)
-            .into_iter()
-            .flat_map(|(a, b)| bay_cut(a, b).unwrap_or_else(|| vec![(a, b)]))
-            .collect();
+        let walls: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, EDGE_MID, 4.0);
         for (i, (a, b)) in walls.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
             let (wall, cap) = if i % 2 == 1 {
@@ -842,7 +850,6 @@ impl Gen {
         let pieces: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, d, 4.0)
             .into_iter()
             .filter(|(a, b)| on_straight(*a) && on_straight(*b))
-            .flat_map(|(a, b)| bay_cut(a, b).unwrap_or_else(|| vec![(a, b)]))
             .collect();
         for (i, (a, b)) in pieces.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
@@ -869,10 +876,6 @@ impl Gen {
     fn masts(&mut self, h0: f32) {
         let (colour, i, range) = FLOOD;
         for (a, _, n) in ring(h0, EDGE_MID + MAST_OUT, MAST_EVERY, MAST_EVERY) {
-            // (none in the pits' bay, D-136: its buildings carry its lights)
-            if in_bay(a, 2.0) {
-                continue;
-            }
             let top = Vec3::new(a.x, MAST_HIGH, a.z);
             self.bx(
                 a.x - 0.2,
@@ -1045,20 +1048,35 @@ mod tests {
     }
 
     #[test]
-    fn the_track_rings_the_highway_through_four_gates() {
-        // "race track, outside around the highway loop with gated entrances NSWE" (D-124, item 8)
+    fn the_track_rings_the_highway_through_its_gates() {
+        // "race track, outside around the highway loop with gated entrances NSWE" (D-124, item 8);
+        // the north one gone since the north straight is a bridge, the way through open under it
+        // (D-140)
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let h0 = c.half + HW_VERGE;
             let tr = c.track.as_ref().expect("the race track");
             // its parts the town's very last
             assert!(c.track_parts > 0 && c.track_parts < c.parts.len());
-            // four gates, one a side, a little way from each side's middle
-            assert_eq!(tr.gates.len(), 4);
+            // three gates in the closing wall, one on each side but the north, and three in the
+            // fence under the bridge's inner edge on the north side (D-140's addition), each where
+            // its decision says
+            assert_eq!(tr.gates.len(), 6);
             let mut sides: Vec<usize> = tr.gates.iter().map(|g| g.side).collect();
             sides.sort();
-            assert_eq!(sides, [0, 1, 2, 3], "seed {seed}");
-            for g in &tr.gates {
+            assert_eq!(sides, [0, 1, 1, 1, 2, 3], "seed {seed}");
+            let north: Vec<&Gate> = tr.gates.iter().filter(|g| g.side == 1).collect();
+            for (g, (x, name, opens)) in north.iter().zip(pits::NORTH_GATES) {
+                assert!(
+                    g.name == name
+                        && (g.mid - Vec3::new(x, 0.0, h0 - 0.2)).length() < 1e-3
+                        && g.out == Vec3::Z * opens
+                        && g.wide == pits::NORTH_GATE_WIDE,
+                    "seed {seed}: the {} gate",
+                    g.name
+                );
+            }
+            for g in tr.gates.iter().filter(|g| g.side != 1) {
                 let wall = h0 + HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2;
                 assert!(
                     (g.mid.dot(g.out) - wall).abs() < 1e-3,
@@ -1084,8 +1102,8 @@ mod tests {
             // the gates cut the barrier and the wall with its cap on each straight, and a post
             // in each opening: the parts as they stood are kept for the game
             let cut: usize = c.uncut.iter().map(|u| u.was.len()).sum();
-            assert_eq!(c.uncut.len(), 12, "seed {seed}");
-            assert_eq!(cut, 16, "seed {seed}");
+            assert_eq!(c.uncut.len(), 9, "seed {seed}");
+            assert_eq!(cut, 12, "seed {seed}");
             // the closing wall's inner face beyond the gravel all the way round, the fence over
             // it everywhere it is, and the ground past it
             let face = ring(h0, EDGE_IN, 1.0, 1.0);
@@ -1093,13 +1111,9 @@ mod tests {
                 face.iter()
                     .all(|(a, _, _)| (ring_r(*a) - (h0 + EDGE_IN)).abs() < 0.01)
             );
-            // (the pits' bay takes the closing wall out of its span and walls itself round with
-            // three walls of its own, D-136)
-            let walls: usize = ring_pieces(&c, EDGE_MID, 4.0)
-                .into_iter()
-                .map(|(a, b)| bay_cut(a, b).map_or(1, |r| r.len()))
-                .sum();
-            assert_eq!(c.fences.len(), walls + 3);
+            // (whole all round since the pits moved inside the track, D-140)
+            let walls = ring_pieces(&c, EDGE_MID, 4.0).len();
+            assert_eq!(c.fences.len(), walls);
             assert!(c.half + TRACK_GROUND > h0 + EDGE_SHELF + 20.0);
             // the corners banked as the highway's: the outer edge up round the middle of a
             // corner, the inner edge on the ground, level mid-straight; the gravel rising on at
@@ -1146,13 +1160,9 @@ mod tests {
                 .iter()
                 .map(|(a, b, _)| a.distance(*b))
                 .sum();
-            // the north gate's road outside the highway, clear of the dealership (D-128)
-            let north = tr.gates.iter().find(|g| g.side == 1).unwrap();
+            // the dealership inside the highway (D-128)
             if let Some(dl) = &c.dealer {
-                assert!(
-                    north.mid.z - h0 > HW_WIDTH && dl.ground[3] < h0,
-                    "seed {seed}"
-                );
+                assert!(dl.ground[3] < h0, "seed {seed}");
             }
             println!(
                 "TRACK seed {seed}: {} parts, {} hulls, {} fence boxes; the gates at {:?}; the track {:.1} to {:.1} m out of the highway's inner edge, the closing wall's face {:.1} m from the middle; a lap on its middle {lap:.0} m; the outer edge {outer:.2} m up round a corner; the start line from ({:.1}, {:.1}) to ({:.1}, {:.1})",
@@ -1184,13 +1194,15 @@ mod tests {
         assert_eq!(tr.crossed(mid - f * 2.0, mid + f * 2.0), Some(true));
         assert_eq!(tr.crossed(mid + f * 2.0, mid - f * 2.0), Some(false));
         assert_eq!(tr.crossed(mid - f * 2.0, mid - f * 0.5), None);
-        // (beside the track on its grass it is not the line; past its outer edge in the pits' lane
-        // it is, the timing line run on across it, D-136's addition; past the lane, not)
+        // (beside the track on its gravel it is not the line; inside its inner edge on the grass
+        // it is, the timing line run on across it to the sound wall's face, the side the pits are
+        // on since D-140 as it ran out across their lane in the bay, D-136's addition; past the
+        // wall's face, not)
         let off = (q - p).normalize() * (TRACK_WIDTH / 2.0 + 3.0);
-        assert_eq!(tr.crossed(mid - off - f, mid - off + f), None);
-        assert_eq!(tr.crossed(mid + off - f, mid + off + f), Some(true));
-        let lane = (q - p).normalize() * (TRACK_WIDTH / 2.0 + (EDGE_IN - TRACK_OUT) + 6.0);
-        assert_eq!(tr.crossed(mid + lane - f, mid + lane + f), None);
+        assert_eq!(tr.crossed(mid + off - f, mid + off + f), None);
+        assert_eq!(tr.crossed(mid - off - f, mid - off + f), Some(true));
+        let past = (q - p).normalize() * (TRACK_WIDTH / 2.0 + (TRACK_IN - WALL_OUT) + 1.0);
+        assert_eq!(tr.crossed(mid - past - f, mid - past + f), None);
         // the checkpoints (D-135): one at each corner's middle in the race's order, across the
         // whole ring there from the sound wall's outer face to the closing wall's inner face,
         // the race's way over each the way round the corner

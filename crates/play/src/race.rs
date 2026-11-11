@@ -314,9 +314,8 @@ impl Game {
         let h0 = self.city.half + city::HW_VERGE;
         let on_track = |p: Vec3| {
             let d = city::out_of(p, h0);
-            // (the pits' bay and its lane past the track's edge left alone, the track before it not)
+            // (the pits inside the track's edge left alone, D-140)
             (city::TRACK_IN - 0.5..=city::EDGE_IN).contains(&d)
-                && !(city::in_bay(p, 0.0) && d > city::TRACK_OUT + 0.5)
         };
         let in_grid = |p: Vec3| {
             track.grid.iter().any(|(m, way)| {
@@ -539,6 +538,9 @@ impl Game {
         );
     }
 
+    /// Up to `n` free places to set people down in the pits: along the line behind the stand and
+    /// race control under the deck first (on the pits' side of the fence and its gates since the
+    /// garage moved by the factory, D-140's addition), then the garage's bays.
     fn pit_spots(&self, n: usize) -> Vec<Vec3> {
         let mut out: Vec<Vec3> = Vec::new();
         let Some(p) = self.city.pits.as_ref() else {
@@ -551,11 +553,16 @@ impl Game {
             .filter_map(|c| self.world.character(c).ok())
             .map(|c| Vec3::from(c.position()))
             .collect();
-        let back = p.bay[3];
+        let back = p.behind;
         let mut tries = Vec::new();
+        let mut x = -70.0;
+        while x < 60.0 {
+            tries.push(Vec3::new(x, 0.0, back));
+            x += 2.0;
+        }
         for b in &p.garage {
-            let mut z = p.boxes[0][3] + 2.0;
-            while z < b[3] - 2.5 {
+            let mut z = b[1] + 2.0;
+            while z < b[3] - 2.0 {
                 let mut x = b[0] + 1.5;
                 while x < b[2] - 1.5 {
                     tries.push(Vec3::new(x, 0.0, z));
@@ -563,11 +570,6 @@ impl Game {
                 }
                 z += 2.0;
             }
-        }
-        let mut x = -70.0;
-        while x < 60.0 {
-            tries.push(Vec3::new(x, 0.0, back - 4.0));
-            x += 2.0;
         }
         for t in tries {
             if out.len() >= n {
@@ -1234,7 +1236,7 @@ impl Game {
         let marks = [
             Vec3::new(p.pad[0], 0.0, p.pad[2]),
             Vec3::new(-run, 0.0, p.pad[2]),
-            Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+            Vec3::new(-city::PITS_HALF + 2.0, 0.0, mid),
             Vec3::new(-200.0, 0.0, mid),
         ];
         let Some((pos, rot)) = pose(&self.world, self.vehs[t].built.chassis) else {

@@ -13,13 +13,13 @@
 # ## Specifications
 #
 # As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
-# game as it drives the car (D-141; play's `tests/lowrider.rs`, its `lowrider_rams` and
+# game as it drives the car (D-141 and its addition; play's `tests/lowrider.rs`, its `lowrider_rams` and
 # `lowrider_turns`, and `monster_pace` with `MONSTER_MODELS=lowrider`), or its file's where it says:
 #
 # | | |
 # |---|---|
 # | Body | two-door hardtop, steel, on a floor pan with bending frame ends; white vinyl top, chrome bumpers and grille, skirts over the rear wheels |
-# | Length, width, height | 5.64 m over its bumpers; 2.02 m; 1.28 m laid, 1.53 m pumped up (its file's, over the frame's height measured standing) |
+# | Length, width, height | 5.64 m over its bumpers; 2.02 m; 1.28 m laid, 1.61 m at its middle pumped up (its file's, over the frame's height measured standing) |
 # | Wheelbase, track | 3.30 m; 1.60 m |
 # | Mass | 2,603 kg (its file's), 43.1% of it on the front wheels: the setup in the boot |
 # | Wheels | 13-inch rims on narrow whitewalls, 0.58 m tall |
@@ -29,12 +29,12 @@
 # | Top speed | 152.8 km/h |
 # | Braking | from 50 km/h in 11.3 m, from 100 km/h in 40.6 m |
 # | Turning circle | 15.3 m kerb to kerb, 16.6 m wall to wall |
-# | Hydraulics | a ram under each spring, 0.25 m of travel; the front rams 40 kN and 2.5 m/s, the back 24 kN and 1.2 m/s; dumps at 2.5 m/s (its file's) |
+# | Hydraulics | a ram under each spring, 0.4 m of travel at the front and 0.25 m at the back; the front rams 40 kN and up to 5 m/s, the back 24 kN and 2 m/s, the pumps' motors up to speed in 0.4 s and down in 2 s; dumps at 2.5 m/s (its file's) |
 # | Ride height, laid | its floor 0.102 m over the road, the frame's middle 0.252 m |
-# | Ride height, pumped up | its floor 0.352 m over the road, the frame's middle 0.502 m: 0.25 m higher |
-# | Pump time | all four up in 0.22 s, the car standing within 1 cm of its height 0.18 s after the switch; down in 0.30 s |
-# | Hop | the front tapped once from laid: the front tyres 0.218 m off the road for 0.45 s, the front bumper 0.647 m higher; tapped in time with its bounce, 0.332 m from the second hop on |
-# | Three wheels | the back and the left side up: the right front tyre 0.138 m off the road standing, and off the road the whole of 5 s at 8 km/h |
+# | Ride height, pumped up | its floor 0.427 m over the road at its middle, the frame's middle 0.577 m, the nose higher than the tail |
+# | Pump time | all four up in 0.32 s, the car standing within 1 cm of its height 0.30 s after the switch; down in 0.38 s |
+# | Hop | the front pressed once from laid for 0.05, 0.10, 0.15, 0.20 and 0.30 s: the front tyres 0.002, 0.012, 0.073, 0.195 and 0.258 m off the road, the front bumper up to 0.885 m higher; tapped in time with its bounce, 0.255, 0.464, 0.572, 0.576 and 0.566 m |
+# | Three wheels | the back and the left side up: the right front tyre 0.29 m off the road standing, and off the road the whole of 5 s at 8 km/h |
 name = "lowrider"
 weld_window = 0.05
 about = "A late-60s two-door luxury hardtop on hydraulics: a ram under each spring lifts it, three-wheels it and hops its nose; a 500 N·m V8 to the rear wheels through three gears, small wheels, chrome."
@@ -80,15 +80,23 @@ reverse = [-2.08]
 final = 2.94
 clutch = 45
 
-# The setup: a ram under each spring, 0.25 m of travel; the front rams on more pumps than the back,
-# so a tap at the front throws the nose; big dump valves, so it comes down fast enough to be hit
-# again at the bottom of its bounce.
+# The setup: a ram under each spring, the front ones a hopper's (0.4 m of travel, the back 0.25) and
+# on more pumps than the back, so a hit at the front throws the nose; the pumps' motors come up to
+# speed over 0.4 s (D-141's addition: the owner, "hold down F/B for bigger pumps"), so a short press
+# lifts a little and slowly and a long one all the way and hard, and run down over 2 s once let go,
+# so a hit in time with the bounce finds them still turning; big dump valves, so it comes down fast
+# enough to be hit again at the bottom of its bounce. (Until then the pumps ran at full speed at
+# once and stopped at once, 2.5 m/s at the front and 1.2 at the back: every press past 0.1 s was
+# the same hop.)
 [hydraulics]
 stroke = 0.25
+front_stroke = 0.4
 force = 24000
 front_force = 40000
-pump = 1.2
-front_pump = 2.5
+pump = 2.0
+front_pump = 5.0
+spin_up = 0.4
+spin_down = 2.0
 dump = 2.5
 
 # Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at

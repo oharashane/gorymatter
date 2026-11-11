@@ -63,7 +63,21 @@ pub(crate) struct Switches {
     pub(crate) up: [bool; 4],
     /// For pictures and measures: switches held in place of the driver's.
     pub(crate) forced: Option<u8>,
+    /// For pictures (`lowrider_demo`'s hops in time): the tick F is held to, the tick it was last
+    /// pressed, the front bumper's height last tick and whether the front has landed since.
+    demo: (u64, u64, f32, bool),
+    /// What the pages were last told of its rams (`pump_sound`): how many were pumping, the tick
+    /// of that message, and the last tick any ram went in.
+    told: (u8, u64, u64),
 }
+
+/// While its rams pump, the pages are told again this often (ticks): its motors' speed.
+const PUMP_TELL: u64 = 6;
+/// A ram moving faster than this (m/s) out is pumping, in, dumping.
+const MOVING: f32 = 0.02;
+/// A dump heard again only after this many ticks with no ram going in: the rams stop and go
+/// again as the car bounces on its springs while they dump.
+const DUMP_QUIET: u64 = 20;
 
 impl Switches {
     /// One tick with `held` pressed: each corner's valve.
@@ -105,12 +119,14 @@ impl Switches {
 
 impl Game {
     /// Each lowrider's switches as its driver holds them (or as a picture forces them), its rams'
-    /// valves set from them (before the step, `Built::tend_motors` drives the rams).
+    /// valves set from them (before the step, `Built::tend_motors` drives the rams); and what its
+    /// rams did over the last step heard (`pump_sound`).
     pub(crate) fn lowrider_tick(&mut self) {
         for slot in 0..self.vehs.len() {
             if self.vehs[slot].built.rams.is_empty() {
                 continue;
             }
+            self.pump_sound(slot);
             let driver = self.vehs[slot]
                 .driver
                 .and_then(|id| self.players.iter().find(|p| p.id == id))
@@ -125,6 +141,48 @@ impl Game {
             if held != 0 {
                 self.wake_vehicle(slot);
             }
+        }
+    }
+
+    /// Lowrider `slot`'s pumps and dump valves heard (D-141's addition: "i want a pump sound"), by
+    /// what its rams did over the last step: a `pump` event when the number pumping (a ram moving
+    /// out) changes and every `PUMP_TELL` ticks while any does, with its motors' speed (the fastest,
+    /// 0 to 1), which the pages hear as the pumps' whine, louder with more of them; a `dump` event
+    /// when rams start going in after `DUMP_QUIET` ticks with none, a dump valve's clunk and the
+    /// oil's hiss, louder for more valves opened on oil. Each is heard by the zombies as a knock (`hear::reach_of`).
+    fn pump_sound(&mut self, slot: usize) {
+        let rams = &self.vehs[slot].built.rams;
+        let pumping = rams.iter().filter(|r| r.rate > MOVING).count() as u8;
+        let dumping = rams.iter().filter(|r| r.rate < -MOVING).count() as u8;
+        // (how many dump valves opened on oil: each ram out with its valve open, some of which
+        // start going in a tick or two after the first)
+        let opened = rams
+            .iter()
+            .filter(|r| r.valve == Valve::Dump && r.out > 0.001)
+            .count() as u8;
+        let spin = rams
+            .iter()
+            .filter(|r| r.rate > MOVING)
+            .map(|r| r.spin)
+            .fold(0.0f32, f32::max);
+        let (was_pump, at_tick, dumped_at) = self.vehs[slot].hyd.told;
+        let tell_pump = pumping != was_pump || (pumping > 0 && self.tick >= at_tick + PUMP_TELL);
+        let tell_dump = dumping > 0 && self.tick > dumped_at + DUMP_QUIET;
+        if dumping > 0 {
+            self.vehs[slot].hyd.told.2 = self.tick;
+        }
+        if !tell_pump && !tell_dump {
+            return;
+        }
+        let at = pose(&self.world, self.vehs[slot].built.chassis).map_or(Vec3::ZERO, |p| p.0);
+        if tell_pump {
+            let spin = (spin * 100.0).round() / 100.0;
+            self.event("pump", at, json!({"veh": slot, "n": pumping, "spin": spin}));
+            self.vehs[slot].hyd.told.0 = pumping;
+            self.vehs[slot].hyd.told.1 = self.tick;
+        }
+        if tell_dump {
+            self.event("dump", at, json!({"veh": slot, "n": opened.max(dumping)}));
         }
     }
 
@@ -245,8 +303,9 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
 impl Game {
     /// For pictures, `PLAY_LOWRIDER_DEMO=at[,again]` (D-141): at `at` s (and every `again` s) the
     /// lowrider is set down at its home, its engine on, and its switches worked as a driver would:
-    /// all four pumped up and let down, three hops at the front, then the back and the right side up
-    /// so it stands on three wheels, driven slowly so, and let down.
+    /// all four pumped up and let down, three hops at the front held 0.1, 0.2 and 0.3 s, hops in time
+    /// with its bounce (`demo_in_time`), then the back and the right side up so it stands on three
+    /// wheels, driven slowly so, and let down.
     pub(crate) fn lowrider_demo(&mut self) {
         let Ok(v) = std::env::var("PLAY_LOWRIDER_DEMO") else {
             return;
@@ -298,16 +357,20 @@ impl Game {
             println!("play: the lowrider demo: set down at home");
         }
         let secs = k as f32 * DT;
-        let held = demo_switches(secs);
+        let mut held = demo_switches(secs);
+        // (hops in time: F held 0.3 s each time the nose, back on the road, stops going down)
+        if (RHYTHM.0..RHYTHM.1).contains(&secs) {
+            held |= self.demo_in_time(slot, secs);
+        }
         self.vehs[slot].hyd.forced = Some(held);
         // (driven slowly on three wheels, then stopped)
-        if (12.0..16.0).contains(&secs) || (16.0..18.0).contains(&secs) {
+        if (DRIVE.0..DRIVE.1 + 2.0).contains(&secs) {
             let speed = pose(&self.world, self.vehs[slot].built.chassis)
                 .zip(self.world.body(self.vehs[slot].built.chassis).ok())
                 .map_or(0.0, |((_, r), b)| {
                     Vec3::from(b.linear_velocity()).dot(r * Vec3::Z)
                 });
-            let want = if secs < 16.0 { 8.0 / 3.6 } else { 0.0 };
+            let want = if secs < DRIVE.1 { 8.0 / 3.6 } else { 0.0 };
             let input = Input {
                 f: ((want - speed) * 1.5).clamp(-1.0, 0.5),
                 ..Input::default()
@@ -318,7 +381,51 @@ impl Game {
     }
 }
 
-/// The demo's switches at `secs` after it was set down (`lowrider_demo`).
+/// The demo's hops in time (s after it was set down), and its drive on three wheels.
+const RHYTHM: (f32, f32) = (9.5, 15.0);
+const DRIVE: (f32, f32) = (18.0, 22.0);
+
+impl Game {
+    /// The demo's F in time with the bounce: pressed 0.3 s at `RHYTHM`'s start and again each time
+    /// the nose, landed, stops going down, never sooner than 0.5 s after the last press.
+    fn demo_in_time(&mut self, slot: usize, secs: f32) -> u8 {
+        let nose = {
+            let v = &self.vehs[slot];
+            let at = v
+                .file
+                .panels
+                .iter()
+                .find(|p| p.id == "front_bumper")
+                .map_or(Vec3::ZERO, |p| Vec3::from(p.at));
+            pose(&self.world, v.built.chassis).map_or(0.0, |(p, r)| (p + r * at).y)
+        };
+        let touching = match self.vehs[slot].built.vehicle {
+            Ride::Car(id) => self
+                .world
+                .vehicle(id)
+                .is_ok_and(|c| (0..2).all(|i| c.wheel(i).is_some_and(|w| w.contact.is_some()))),
+            _ => false,
+        };
+        let (until, last, was, landed) = self.vehs[slot].hyd.demo;
+        let tick = self.tick;
+        let first = secs < RHYTHM.0 + DT;
+        let landed = (landed || (touching && tick > last + 12)) && !first;
+        let press = first || (landed && nose >= was && tick > last + 30);
+        let d = &mut self.vehs[slot].hyd.demo;
+        if press {
+            *d = (tick + 18, tick, nose, false);
+        } else {
+            *d = (until, last, nose, landed);
+        }
+        if tick < self.vehs[slot].hyd.demo.0 {
+            FRONT
+        } else {
+            0
+        }
+    }
+}
+
+/// The demo's switches at `secs` after it was set down (`lowrider_demo`), but its hops in time.
 pub(crate) fn demo_switches(secs: f32) -> u8 {
     let within = |a: f32, b: f32| (a..b).contains(&secs);
     if within(1.0, 2.0) {
@@ -327,14 +434,14 @@ pub(crate) fn demo_switches(secs: f32) -> u8 {
     } else if within(3.5, 3.6) {
         // a tap: down
         ALL
-    } else if within(5.0, 5.18) || within(6.0, 6.18) || within(7.0, 7.18) {
-        // three hops at the front
+    } else if within(5.0, 5.1) || within(6.5, 6.7) || within(8.0, 8.3) {
+        // three hops at the front, each held longer: 0.1, 0.2 and 0.3 s
         FRONT
-    } else if within(9.0, 10.0) {
+    } else if within(16.0, 17.0) {
         // the back and the right side up: the left front wheel off the road, on the side a camera
         // in the street sees
         BACK | RIGHT
-    } else if within(18.5, 18.6) {
+    } else if within(24.5, 24.6) {
         // a tap of each: down
         BACK | RIGHT
     } else {

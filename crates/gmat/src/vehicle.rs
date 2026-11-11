@@ -18,9 +18,11 @@ use oxijolt::{
     HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, Motorcycle,
     MotorcycleSettings, ObjectLayer, PhysicsWorld, PointConstraint, PointConstraintSettings, RVec3,
     Shape, SixDofAxis, SixDofConstraint, SixDofConstraintAxis, SixDofConstraintSettings,
-    SliderConstraint, SliderConstraintSettings, SpringSettings, SwingType, VehicleAntiRollBar,
+    SliderConstraint, SliderConstraintSettings, SpringSettings, SwingType, TrackedDriverInput,
+    TrackedVehicle, TrackedVehicleSettings, TrackedWheelSettings, VehicleAntiRollBar,
     VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings, VehicleId,
-    VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings, WorldSettings,
+    VehicleTrackSettings, VehicleTransmissionSettings, WheelSettings, WheeledVehicleSettings,
+    WorldSettings,
 };
 use serde::Deserialize;
 
@@ -99,8 +101,9 @@ pub struct VehicleFile {
     pub name: String,
     #[serde(default)]
     pub about: String,
-    /// `car` (four wheels, the default), `bike` (two, one behind the other) or `heli` (D-134: a
-    /// helicopter on skids, its rotor a panel spun by its engine, `crate::heli`).
+    /// `car` (four wheels, the default), `bike` (two, one behind the other), `heli` (D-134: a
+    /// helicopter on skids, its rotor a panel spun by its engine, `crate::heli`) or `tracked`
+    /// (D-142: two tracks, `tracks`).
     #[serde(default = "car")]
     pub kind: String,
     pub chassis: Chassis,
@@ -133,6 +136,9 @@ pub struct VehicleFile {
     pub tail_rotor: Option<crate::heli::TailSpec>,
     #[serde(default)]
     pub airframe: Option<crate::heli::Airframe>,
+    /// A tracked vehicle's tracks (D-142, `kind = "tracked"`).
+    #[serde(default)]
+    pub tracks: Option<Tracks>,
     /// A hydraulic ram under each wheel's spring (D-141, the lowrider, `crate::powered::Ram`): its
     /// pump drives it out, its seat and the spring's natural length with it, and its dump valve
     /// lets it back in. None, the default: every other file's springs sit on the chassis.
@@ -557,6 +563,14 @@ pub struct Wheels {
     /// default.
     #[serde(default)]
     pub over_panels: bool,
+    /// The front wheels' radius and width when they differ from the rest (D-142: the roller's wide
+    /// drum in two halves; `radius` and `width` if not given). A front wheel hangs from
+    /// its attachment point as much lower as it is smaller, so the chassis stands as it would on
+    /// wheels all alike. A car's alone.
+    #[serde(default)]
+    pub front_radius: Option<f32>,
+    #[serde(default)]
+    pub front_width: Option<f32>,
 }
 
 /// A tyre of a car's kind, for when its grip is shared (`Wheels::shared_tyre`).
@@ -568,6 +582,40 @@ pub struct SharedTyre {
     /// Its grip along as a share of Jolt's curve, if not the file's `grip_along`.
     #[serde(default)]
     pub grip_along: Option<f32>,
+}
+
+/// A tracked vehicle's two tracks (D-142, `kind = "tracked"`: Jolt's tracked vehicle). Each runs
+/// over road wheels at the same places along both sides, `[wheels] track` apart (centre to
+/// centre), each `[wheels] radius` and `width`, sprung by `[wheels] suspension`, `frequency` and
+/// `damping` and braked by `brake`; the engine turns the track by its driven wheel (its sprocket),
+/// every other wheel at the track's speed. The driver's steering is the two tracks' speeds
+/// against each other: straight ahead both at the drivetrain's, the inside one slower in a turn,
+/// turning back the other way at the steering's end (a pivot).
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Tracks {
+    /// Each road wheel's place along (z, m, against the chassis's centre), front to back.
+    pub along: Vec<f32>,
+    /// Which of them the engine drives, an index into `along` (the same on both sides).
+    pub driven: usize,
+    /// The track's grip on the ground along it and across it (Jolt's 4 and 2 if not given),
+    /// against the ground's own friction as a tyre's is.
+    #[serde(default = "track_friction")]
+    pub friction: [f32; 2],
+    /// The track's and its wheels' turning parts about the driven wheel's axle, kg·m² (Jolt's 10).
+    #[serde(default = "track_inertia")]
+    pub inertia: f32,
+    /// How fast the track's own drag slows it, per second (Jolt's 0.5).
+    #[serde(default = "half")]
+    pub damping: f32,
+}
+
+fn track_friction() -> [f32; 2] {
+    [4.0, 2.0]
+}
+
+fn track_inertia() -> f32 {
+    10.0
 }
 
 #[derive(Debug, Deserialize)]
@@ -609,10 +657,18 @@ pub struct Engine {
     /// in tenth, the tractor alone held its red line there and blew, D-49). None by default.
     #[serde(default)]
     pub governor: Option<f32>,
+    /// A diesel's speed governor, rpm (D-142, the works yard's machines): the gas eased shut from
+    /// this, its rated speed, to `RATED_DROOP` over it, its high idle, so it runs at its rated speed
+    /// all day under any load and never reaches its red line by itself (only the road can drive it
+    /// there, a gear down too low). None by default.
+    #[serde(default)]
+    pub rated: Option<f32>,
 }
 
 /// A governed engine's gas eases shut over this many km/h under its `governor`.
 pub const GOVERNOR_BAND: f32 = 3.0;
+/// A rated engine's gas eases shut over this share of its `rated` speed above it (D-142).
+pub const RATED_DROOP: f32 = 0.05;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -690,6 +746,8 @@ impl Default for Wheels {
             peak_along: None,
             shared_tyre: None,
             over_panels: false,
+            front_radius: None,
+            front_width: None,
         }
     }
 }
@@ -706,6 +764,7 @@ impl Default for Engine {
             power: 0.0,
             curve: Vec::new(),
             governor: None,
+            rated: None,
         }
     }
 }
@@ -918,6 +977,10 @@ impl VehicleFile {
         if self.kind == "bike" {
             return 2;
         }
+        // (a tracked vehicle's road wheels, the left track's then the right's, D-142)
+        if let Some(t) = self.tracked() {
+            return 2 * t.along.len();
+        }
         if self.single_front() {
             return 3;
         }
@@ -939,6 +1002,10 @@ impl VehicleFile {
     /// The rear wheels by Jolt's index: 2 and 3, a dually's outer 4 and 5 (D-53), a tandem's 6
     /// and 7 and its outer 8 and 9 (D-112).
     pub fn rear_wheels(&self) -> Vec<u32> {
+        // (a tracked vehicle's: its driven wheels, D-142)
+        if self.tracked().is_some() {
+            return self.driven_wheels();
+        }
         let duals = self.wheels.dual > 0.0;
         let mut rear: Vec<u32> = if duals { vec![2, 3, 4, 5] } else { vec![2, 3] };
         if self.wheels.tandem > 0.0 {
@@ -953,7 +1020,7 @@ impl VehicleFile {
     /// other tyre callback, given up (the friction circle takes a locked tyre's grip across as
     /// well). A bike's stay as they are.
     pub fn share_grip(&mut self) {
-        if self.kind == "bike" {
+        if self.kind == "bike" || self.kind == "tracked" {
             return;
         }
         let w = &mut self.wheels;
@@ -965,6 +1032,29 @@ impl VehicleFile {
                 w.grip_along = g;
             }
         }
+    }
+
+    /// Wheel `i`'s radius and width (Jolt's index): a front wheel's as `front_radius` and
+    /// `front_width` give them, if they do (D-142).
+    pub fn wheel_size(&self, i: usize) -> (f32, f32) {
+        let w = &self.wheels;
+        let n = self.wheel_count();
+        let front = self.kind == "car"
+            && (i < if self.single_front() { 1 } else { 2 }
+                || (w.dual > 0.0 && w.front_dual && i + 2 >= n));
+        if front {
+            (
+                w.front_radius.unwrap_or(w.radius),
+                w.front_width.unwrap_or(w.width),
+            )
+        } else {
+            (w.radius, w.width)
+        }
+    }
+
+    /// Its tracks, if it is a tracked vehicle (D-142).
+    pub fn tracked(&self) -> Option<&Tracks> {
+        self.tracks.as_ref().filter(|_| self.kind == "tracked")
     }
 
     /// Whether it is a three-wheeler, one wheel at the front (D-109).
@@ -979,6 +1069,11 @@ impl VehicleFile {
     pub fn panels_in_sweeps(&self) -> Vec<(String, usize)> {
         let w = &self.wheels;
         let (r, hw) = (w.radius, w.width / 2.0);
+        // (the front pair's own size, D-142: its attachment as much lower as it is smaller)
+        let (rf, hwf) = (
+            w.front_radius.unwrap_or(w.radius),
+            w.front_width.unwrap_or(w.width) / 2.0,
+        );
         let (xf, xr) = (w.track / 2.0, w.rear_track.unwrap_or(w.track) / 2.0);
         let (zf, zr) = (w.wheelbase / 2.0 + w.offset, -w.wheelbase / 2.0 + w.offset);
         let lock = w.steer.to_radians();
@@ -987,23 +1082,27 @@ impl VehicleFile {
             (0..=8)
                 .map(|k| {
                     let a = lock * k as f32 / 8.0;
-                    hw * a.cos() + r * a.sin()
+                    hwf * a.cos() + rf * a.sin()
                 })
-                .fold(hw, f32::max),
+                .fold(hwf, f32::max),
             (0..=8)
                 .map(|k| {
                     let a = lock * k as f32 / 8.0;
-                    r * a.cos() + hw * a.sin()
+                    rf * a.cos() + hwf * a.sin()
                 })
-                .fold(r, f32::max),
+                .fold(rf, f32::max),
         );
+        // (each wheel's box across and along, and up: from its attachment point and its radius
+        // over it down its longest suspension, its radius and the spare under it)
+        let span = |attach: f32, r: f32| (attach + r, attach - w.suspension[1] - SWEEP_SPARE - r);
+        let front = span(w.attach - (r - rf), rf);
+        let rear = span(w.attach, r);
         let wheels = [
-            (Vec3::new(xf, 0.0, zf), fx, fz),
-            (Vec3::new(-xf, 0.0, zf), fx, fz),
-            (Vec3::new(xr, 0.0, zr), hw, r),
-            (Vec3::new(-xr, 0.0, zr), hw, r),
+            (Vec3::new(xf, 0.0, zf), fx, fz, front),
+            (Vec3::new(-xf, 0.0, zf), fx, fz, front),
+            (Vec3::new(xr, 0.0, zr), hw, r, rear),
+            (Vec3::new(-xr, 0.0, zr), hw, r, rear),
         ];
-        let (top, bottom) = (w.attach + r, w.attach - w.suspension[1] - SWEEP_SPARE - r);
         let mut hits = Vec::new();
         for p in &self.panels {
             let [tx, ty, tz] = p.tilt.map(f32::to_radians);
@@ -1015,13 +1114,13 @@ impl VehicleFile {
                 m.row(2).abs().dot(half),
             );
             let (lo, hi) = (Vec3::from(p.at) - ext, Vec3::from(p.at) + ext);
-            for (i, (c, ax, az)) in wheels.iter().enumerate() {
+            for (i, (c, ax, az, (top, bottom))) in wheels.iter().enumerate() {
                 if lo.x < c.x + ax
                     && hi.x > c.x - ax
                     && lo.z < c.z + az
                     && hi.z > c.z - az
-                    && lo.y < top
-                    && hi.y > bottom
+                    && lo.y < *top
+                    && hi.y > *bottom
                 {
                     hits.push((p.id.clone(), i));
                 }
@@ -1038,6 +1137,10 @@ impl VehicleFile {
         if self.kind == "bike" {
             return vec![1];
         }
+        // (a tracked vehicle's sprockets, one a side, D-142)
+        if let Some(t) = self.tracked() {
+            return vec![t.driven as u32, (t.along.len() + t.driven) as u32];
+        }
         if self.single_front() {
             return match self.wheels.drive.as_str() {
                 "front" => vec![0],
@@ -1053,6 +1156,78 @@ impl VehicleFile {
             _ => [0, 1].into_iter().chain(rear).collect(),
         }
     }
+
+    /// Whether it carries a reversing camera (D-150, the owner: "only cars/trucks, not bikes"):
+    /// a car standing on four wheels or more; not a bike, a three-wheeler or the helicopter.
+    pub fn rear_view(&self) -> bool {
+        self.kind == "car" && self.wheel_count() >= 4
+    }
+
+    /// Where its reversing camera sits, in the chassis's frame (D-150), if it has one: at the
+    /// back of its body as built (`rear_camera_at` over the corners of its chassis's box or
+    /// outline, its chassis's parts and its panels, each as it stands tilted), its tools left out
+    /// (a panel on a powered hinge and those on it).
+    pub fn rear_camera(&self) -> Option<Vec3> {
+        if !self.rear_view() {
+            return None;
+        }
+        let mut pts = Vec::new();
+        let boxes = |at: Vec3, size: [f32; 3], tilt: [f32; 3], pts: &mut Vec<Vec3>| {
+            let [tx, ty, tz] = tilt.map(f32::to_radians);
+            let q = Quat::from_euler(glam::EulerRot::XYZ, tx, ty, tz);
+            let h = Vec3::from(size) / 2.0;
+            for k in 0..8 {
+                let c = Vec3::new(
+                    if k & 1 == 0 { -h.x } else { h.x },
+                    if k & 2 == 0 { -h.y } else { h.y },
+                    if k & 4 == 0 { -h.z } else { h.z },
+                );
+                pts.push(at + q * c);
+            }
+        };
+        let c = &self.chassis;
+        match &c.hull {
+            Some(outline) => {
+                for &[z, y] in outline {
+                    pts.push(Vec3::new(c.size[0] / 2.0, y, z));
+                    pts.push(Vec3::new(-c.size[0] / 2.0, y, z));
+                }
+            }
+            None => boxes(Vec3::ZERO, c.size, [0.0; 3], &mut pts),
+        }
+        for p in &c.parts {
+            boxes(Vec3::from(p.at), p.size, [0.0; 3], &mut pts);
+        }
+        // (its body, not its tools: a panel on a powered hinge, and what hangs on it, moves, as
+        // the trash truck's scoop lying on the road behind it does)
+        let mut tools: Vec<&str> = Vec::new();
+        for p in &self.panels {
+            let powered = p.hinge.as_ref().is_some_and(|h| h.motor.is_some());
+            if powered || p.on.as_deref().is_some_and(|o| tools.contains(&o)) {
+                tools.push(&p.id);
+                continue;
+            }
+            boxes(Vec3::from(p.at), p.size, p.tilt, &mut pts);
+        }
+        Some(rear_camera_at(&pts))
+    }
+}
+
+/// How deep the back of a vehicle is taken to be when its reversing camera is placed (m).
+pub const REAR_ZONE: f32 = 0.3;
+
+/// A reversing camera's place among a vehicle's points in its own frame (+Z forward, D-150):
+/// on its middle line, just behind its rearmost point and just under the top of what stands
+/// within `REAR_ZONE` of it (a boot lid's edge, a tailgate's top, a van's or a bus's roof), as
+/// a real one sits over the number plate or up by the roof.
+pub fn rear_camera_at(points: &[Vec3]) -> Vec3 {
+    let back = points.iter().map(|p| p.z).fold(f32::INFINITY, f32::min);
+    let top = points
+        .iter()
+        .filter(|p| p.z < back + REAR_ZONE)
+        .map(|p| p.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    Vec3::new(0.0, top - 0.08, back - 0.04)
 }
 
 /// The viewer's palette by name.
@@ -1126,6 +1301,15 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             positive("wheels.shared_tyre.grip_along", g, &mut errors);
         }
     }
+    if v.kind != "car" && (w.front_radius.is_some() || w.front_width.is_some()) {
+        errors.push("wheels.front_radius and front_width are a car's".into());
+    }
+    if let Some(r) = w.front_radius {
+        positive("wheels.front_radius", r, &mut errors);
+    }
+    if let Some(x) = w.front_width {
+        positive("wheels.front_width", x, &mut errors);
+    }
     match v.kind.as_str() {
         "car" => {
             positive("wheels.track", w.track, &mut errors);
@@ -1176,7 +1360,42 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         }
         // (its wheels are `heli::complete`'s, never on the ground; its own checks are there)
         "heli" => {}
-        k => errors.push(format!("kind {k:?}: car, bike or heli")),
+        // (two tracks over road wheels, D-142)
+        "tracked" => match &v.tracks {
+            None => errors.push("a tracked vehicle needs [tracks]".into()),
+            Some(t) => {
+                positive("wheels.track", w.track, &mut errors);
+                if t.along.len() < 2 || t.along.windows(2).any(|p| !(p[0] > p[1])) {
+                    errors.push("tracks.along: two or more places, front to back".into());
+                }
+                if t.driven >= t.along.len() {
+                    errors.push("tracks.driven: an index into tracks.along".into());
+                }
+                for (k, f) in t.friction.iter().enumerate() {
+                    if !(*f >= 0.0 && *f <= 10.0) {
+                        errors.push(format!("tracks.friction[{k}]: 0 to 10"));
+                    }
+                }
+                positive("tracks.inertia", t.inertia, &mut errors);
+                if !(t.damping >= 0.0 && t.damping.is_finite()) {
+                    errors.push("tracks.damping: 0 or more".into());
+                }
+                if w.dual != 0.0
+                    || w.tandem != 0.0
+                    || w.front_wheels != 2
+                    || w.rear_track.is_some()
+                    || w.shared_grip
+                    || w.sliding
+                    || w.over_panels
+                {
+                    errors.push("a tracked vehicle has no wheels.dual, tandem, front_wheels, rear_track, shared_grip, sliding or over_panels".into());
+                }
+            }
+        },
+        k => errors.push(format!("kind {k:?}: car, bike, heli or tracked")),
+    }
+    if v.tracks.is_some() && v.kind != "tracked" {
+        errors.push("[tracks] is a tracked vehicle's (kind = \"tracked\")".into());
     }
     if let Some(r) = &v.rider {
         if v.kind != "bike" {
@@ -1249,6 +1468,14 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         errors.push(
             "wheels.sliding and wheels.shared_grip are each a tyre of their own: one or the other"
                 .into(),
+        );
+    }
+    if let Some(r) = v.engine.rated
+        && !(r > v.engine.rpm[0]
+            && r * (1.0 + RATED_DROOP) < v.engine.rpm[1] * (1.0 - LIMITER_BAND))
+    {
+        errors.push(
+            "engine.rated: rpm over its idle, its high idle under its red line's limiter".into(),
         );
     }
     if let Some(g) = v.engine.governor {
@@ -1832,6 +2059,43 @@ impl PanelBody {
 pub enum Ride {
     Car(VehicleId),
     Bike(VehicleId<Motorcycle>),
+    /// A tracked vehicle (D-142).
+    Tracked(VehicleId<TrackedVehicle>),
+}
+
+impl Ride {
+    /// Jolt's handle on it, whichever kind.
+    pub fn any(&self) -> oxijolt::AnyVehicleId {
+        match *self {
+            Ride::Car(id) => id.into(),
+            Ride::Bike(id) => id.into(),
+            Ride::Tracked(id) => id.into(),
+        }
+    }
+}
+
+/// How far the inside track's speed falls for the whole steering: to half the other's, backwards.
+pub const TRACK_TURN_BACK: f32 = 1.5;
+
+/// The two tracks' speeds against the drivetrain's for a steering of `right` (−1 fully left to 1
+/// fully right, D-142): straight ahead both at 1; turning, the inside one slower, stopped at two
+/// thirds of the steering and turning back at half the outside one's speed at its end (a pivot
+/// near the middle). Jolt takes no ratio nearer nought than a ten-thousandth, so a stopped track
+/// is a thousandth.
+pub fn track_ratios(right: f32) -> (f32, f32) {
+    let s = right.clamp(-1.0, 1.0);
+    let inside = 1.0 - TRACK_TURN_BACK * s.abs();
+    let inside = if inside.abs() < 1e-3 {
+        1e-3_f32.copysign(inside)
+    } else {
+        inside
+    };
+    // (Jolt's left track is at +X, the vehicle's left: a turn to the right slows the right one)
+    if s >= 0.0 {
+        (1.0, inside)
+    } else {
+        (inside, 1.0)
+    }
 }
 
 /// Reads a vehicle of either kind: `$v` is its `VehicleRef` in `$body`; `None` when gone.
@@ -1840,6 +2104,7 @@ macro_rules! read {
         match $ride {
             Ride::Car(id) => $world.vehicle(id).ok().map(|$v| $body),
             Ride::Bike(id) => $world.vehicle(id).ok().map(|$v| $body),
+            Ride::Tracked(id) => $world.vehicle(id).ok().map(|$v| $body),
         }
     };
 }
@@ -2043,11 +2308,25 @@ pub fn spawn(
         frequency: w.front_frequency.unwrap_or(w.frequency),
         damping: w.damping,
     };
+    // (a front wheel of its own size hangs as much lower as it is smaller, D-142)
+    let (front_radius, front_width) = (
+        w.front_radius.unwrap_or(w.radius),
+        w.front_width.unwrap_or(w.width),
+    );
     let wheel = |x: f32, z: f32, front: bool| {
-        let settings = WheelSettings::new(oxijolt::Vec3::new(x, w.attach, z));
+        let (radius, width, attach) = if front {
+            (
+                front_radius,
+                front_width,
+                w.attach - (w.radius - front_radius),
+            )
+        } else {
+            (w.radius, w.width, w.attach)
+        };
+        let settings = WheelSettings::new(oxijolt::Vec3::new(x, attach, z));
         settings
-            .radius(w.radius)
-            .width(w.width)
+            .radius(radius)
+            .width(width)
             .inertia(w.inertia)
             .suspension_min_length(w.suspension[0])
             .suspension_max_length(w.suspension[1])
@@ -2180,20 +2459,7 @@ pub fn spawn(
         _ if duals => vec![axle(0, 1, 0.5), axle(2, 3, 0.25), axle(4, 5, 0.25)],
         _ => vec![axle(0, 1, 0.5), axle(2, 3, 0.5)],
     };
-    let mut settings = WheeledVehicleSettings::new(
-        wheels,
-        differentials,
-        // A bike's tyres are round across, as a real one's are: Jolt's cylinder with its
-        // edge rounded by half the width. A square edge would be a stand of its own, holding
-        // the bike up at small leans with nobody on it.
-        // (the monster truck's stand on other vehicles' panels too, D-132: its casts meet every
-        // panel, its own among them, which its file keeps out of its sweeps, and never flesh)
-        VehicleCollisionTester::CastCylinder {
-            object_layer: if w.over_panels { OVER_CAST } else { WHEEL_CAST },
-            convex_radius_fraction: if bike { 1.0 } else { 0.1 },
-        },
-    )
-    .engine({
+    let engine = {
         let e = &file.engine;
         let engine = VehicleEngineSettings::default()
             .max_torque(e.torque)
@@ -2222,8 +2488,8 @@ pub fn spawn(
         } else {
             engine
         }
-    })
-    .transmission({
+    };
+    let transmission = {
         let t = VehicleTransmissionSettings::default()
             .gear_ratios(file.gearbox.ratios.clone())
             .reverse_gear_ratios(file.gearbox.reverse.clone())
@@ -2235,7 +2501,22 @@ pub fn spawn(
                 file.gearbox.clutch
             });
         t
-    });
+    };
+    let mut settings = WheeledVehicleSettings::new(
+        wheels,
+        differentials,
+        // A bike's tyres are round across, as a real one's are: Jolt's cylinder with its
+        // edge rounded by half the width. A square edge would be a stand of its own, holding
+        // the bike up at small leans with nobody on it.
+        // (the monster truck's stand on other vehicles' panels too, D-132: its casts meet every
+        // panel, its own among them, which its file keeps out of its sweeps, and never flesh)
+        VehicleCollisionTester::CastCylinder {
+            object_layer: if w.over_panels { OVER_CAST } else { WHEEL_CAST },
+            convex_radius_fraction: if bike { 1.0 } else { 0.1 },
+        },
+    )
+    .engine(engine.clone())
+    .transmission(transmission.clone());
     if w.anti_roll > 0.0 && single {
         // (a three-wheeler's one bar, across its rear pair)
         settings =
@@ -2258,7 +2539,41 @@ pub fn spawn(
         }
         settings = settings.anti_roll_bars(bars);
     }
-    let vehicle = if bike {
+    let vehicle = if let Some(t) = file.tracked() {
+        // (two tracks over road wheels, D-142: the left at +X, Jolt's track 0, then the right)
+        let track = |x: f32| {
+            let wheels = t
+                .along
+                .iter()
+                .map(|&z| {
+                    TrackedWheelSettings::new(oxijolt::Vec3::new(x, w.attach, z))
+                        .radius(w.radius)
+                        .width(w.width)
+                        .suspension_min_length(w.suspension[0])
+                        .suspension_max_length(w.suspension[1])
+                        .suspension_spring(spring)
+                        .longitudinal_friction(t.friction[0])
+                        .lateral_friction(t.friction[1])
+                })
+                .collect();
+            VehicleTrackSettings::new(wheels, t.driven as u32)
+                .inertia(t.inertia)
+                .angular_damping(t.damping)
+                .max_brake_torque(w.brake)
+                .differential_ratio(file.gearbox.final_ratio)
+        };
+        let settings = TrackedVehicleSettings::new(
+            track(x),
+            track(-x),
+            VehicleCollisionTester::CastCylinder {
+                object_layer: WHEEL_CAST,
+                convex_radius_fraction: 0.1,
+            },
+        )
+        .engine(engine)
+        .transmission(transmission);
+        Ride::Tracked(world.create_tracked_vehicle(chassis, &settings)?)
+    } else if bike {
         // No lean controller, no lean spring, no steering limit by lean, and (the settings'
         // default) no pitch and roll limit: Jolt adds nothing that holds it up.
         Ride::Bike(
@@ -2496,7 +2811,10 @@ pub fn spawn(
         });
     }
     let wheel_handles = (0..file.wheel_count())
-        .map(|_| rec.posed(Kind::Cylinder, [w.width / 2.0, w.radius, 0.0], 6))
+        .map(|i| {
+            let (r, width) = file.wheel_size(i);
+            rec.posed(Kind::Cylinder, [width / 2.0, r, 0.0], 6)
+        })
         .collect();
     let rider = rider_spec.map(|r| Rider {
         wish: 0.0,
@@ -2951,16 +3269,27 @@ impl Built {
     fn send(&self, world: &mut PhysicsWorld, mut input: DriverInput) {
         // the limiter (D-47): the throttle eases shut over the last `LIMITER_BAND` of the
         // redline, as Jolt's own hold at its top rpm did before the engine could pass it
-        if let Some(red) = self.limiter {
-            let rpm = match self.vehicle {
-                Ride::Car(id) => world.vehicle(id).map_or(0.0, |v| v.engine_rpm()),
-                Ride::Bike(id) => world.vehicle(id).map_or(0.0, |v| v.engine_rpm()),
-            };
+        // (not a tracked vehicle's: Jolt reads its engine's revs from its tracks' own speed, which
+        // slips past the ground's and back each tick under a crawler's torque; the game governs
+        // its engine by the ground's, D-142)
+        if let (Some(red), false) = (self.limiter, matches!(self.vehicle, Ride::Tracked(_))) {
+            let rpm = read!(world, self.vehicle, |v| v.engine_rpm()).unwrap_or(0.0);
             input.forward *= ((red - rpm) / (LIMITER_BAND * red)).clamp(0.0, 1.0);
         }
         let _ = match self.vehicle {
             Ride::Car(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
             Ride::Bike(id) => world.vehicle_mut(id).map(|mut v| v.set_driver_input(input)),
+            // (the steering is the tracks' speeds against each other, the hand brake both
+            // tracks' brakes, D-142)
+            Ride::Tracked(id) => world.vehicle_mut(id).map(|mut v| {
+                let (left_ratio, right_ratio) = track_ratios(input.right);
+                v.set_driver_input(TrackedDriverInput {
+                    forward: input.forward.clamp(-1.0, 1.0),
+                    left_ratio,
+                    right_ratio,
+                    brake: input.brake.max(input.hand_brake).clamp(0.0, 1.0),
+                })
+            }),
         };
     }
 
@@ -3604,6 +3933,43 @@ mod tests {
         assert_eq!(plate_force(Vec3::Z, 2.0, Vec3::ZERO, 1.2), Vec3::ZERO);
     }
 
+    /// D-150: a reversing camera on every file that is a car on four wheels or more, none on a
+    /// bike, a three-wheeler or the helicopter, each behind its body's back and over its floor.
+    #[test]
+    fn the_reversing_cameras_go_on_cars_and_trucks() {
+        let dir = lab::motion::repo_root().join("vehicles");
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| {
+                let p = e.unwrap().path();
+                (p.extension()? == "toml").then(|| p.file_stem().unwrap().to_string_lossy().into())
+            })
+            .collect();
+        names.sort();
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for n in &names {
+            let f = load(&dir.join(format!("{n}.toml"))).unwrap();
+            match f.rear_camera() {
+                Some(at) => {
+                    assert!(at.z < -f.chassis.size[2] / 2.0 + 0.01, "{n}: {at}");
+                    assert!(at.y > -0.2 && at.y < 4.0, "{n}: {at}");
+                    println!("{n}: {} wheels, camera at {at:.2}", f.wheel_count());
+                    with.push(n.as_str());
+                }
+                None => without.push(n.as_str()),
+            }
+        }
+        println!("with: {with:?}\nwithout: {without:?}");
+        for n in ["motorbike", "ebike", "tuktuk", "heli"] {
+            assert!(without.contains(&n), "{n}");
+        }
+        for n in [
+            "sedan", "pickup", "van", "bus", "semi", "dump", "lowrider", "monster",
+        ] {
+            assert!(with.contains(&n), "{n}");
+        }
+    }
+
     /// Each vehicle file's numbers on a floor of its own: 4 s of full throttle in Jolt's own
     /// gearbox (km/h then), 1.5 s braking (km/h then), and where its chassis stands (m up
     /// and along).
@@ -3690,6 +4056,86 @@ mod tests {
                 assert_eq!(&now, was, "{model}");
             }
         }
+    }
+
+    /// The bulldozer's file on a floor of its own (D-142): driven and steered by hand, what it does.
+    fn dozer_run(steps: &[(DriverInput, f32, i32)]) -> Vec<[f32; 5]> {
+        let root = lab::motion::repo_root();
+        let file = load(&root.join(model_path("dozer"))).expect("the file");
+        let mut world = new_world(1).expect("a world");
+        world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 200.0)).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )
+            .unwrap();
+        let mut rec = Recorder::new(DT, 0.002);
+        let mut b = spawn(&mut world, &mut rec, &file, 1, Vec3::ZERO, 0.0, true).expect("spawned");
+        let mut out = Vec::new();
+        for &(input, s, gear) in steps {
+            if let Ride::Tracked(id) = b.vehicle {
+                let _ = world.vehicle_mut(id).map(|mut c| c.set_gear(gear, 1.0));
+            }
+            for _ in 0..(s / DT).round() as u32 {
+                b.set_input(&mut world, input);
+                b.ride(&mut world);
+                b.tend_motors(&mut world);
+                let _ = world.step(DT).unwrap();
+                b.break_welds(&mut world);
+            }
+            let body = world.body(b.chassis).unwrap();
+            let p = Vec3::from(body.position());
+            let r = Quat::from(body.rotation());
+            let f = r * Vec3::Z;
+            out.push([
+                p.x,
+                p.z,
+                Vec3::from(body.linear_velocity()).length() * 3.6,
+                f.x.atan2(f.z).to_degrees(),
+                p.y,
+            ]);
+        }
+        out
+    }
+
+    #[test]
+    fn a_tracked_vehicle_drives_and_turns_on_the_spot() {
+        // (D-142) the bulldozer in first: straight ahead, then the steering held over at a
+        // standstill with the throttle (a pivot), then braked
+        let gas = |forward: f32, right: f32| DriverInput {
+            forward,
+            right,
+            ..DriverInput::default()
+        };
+        let brake = DriverInput {
+            brake: 1.0,
+            ..DriverInput::default()
+        };
+        let r = dozer_run(&[
+            (DriverInput::default(), 1.0, 1),
+            (gas(1.0, 0.0), 6.0, 1),
+            (brake, 2.0, 1),
+            (gas(1.0, 1.0), 4.0, 1),
+            (brake, 2.0, 1),
+        ]);
+        println!("DOZER {r:?}");
+        let [x0, z0, _, h0, y0] = r[0];
+        let [x1, z1, kmh1, h1, _] = r[1];
+        assert!(y0 > 0.7 && y0 < 1.0, "standing at {y0}");
+        assert!(z1 - z0 > 3.0 && (x1 - x0).abs() < 0.3, "ahead: {r:?}");
+        assert!(kmh1 > 2.0 && kmh1 < 6.0, "first gear {kmh1} km/h");
+        assert!((h1 - h0).abs() < 2.0, "straight: {h0} {h1}");
+        let [x2, z2, kmh2, h2, _] = r[2];
+        assert!(kmh2 < 0.3, "braked to {kmh2}");
+        let [x3, z3, _, h3, _] = r[3];
+        let turned = (h3 - h2 + 540.0) % 360.0 - 180.0;
+        assert!(turned < -20.0, "turned right {turned}: {r:?}");
+        assert!(
+            ((x3 - x2).powi(2) + (z3 - z2).powi(2)).sqrt() < 1.0,
+            "on the spot: {r:?}"
+        );
     }
 
     #[test]
@@ -4011,6 +4457,9 @@ mod tests {
                             world.vehicle_mut(id).ok().and_then(|c| c.wheel_geometry(i))
                         }
                         Ride::Bike(id) => {
+                            world.vehicle_mut(id).ok().and_then(|c| c.wheel_geometry(i))
+                        }
+                        Ride::Tracked(id) => {
                             world.vehicle_mut(id).ok().and_then(|c| c.wheel_geometry(i))
                         }
                     };

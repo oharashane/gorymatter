@@ -1,0 +1,240 @@
+# The bulldozer (D-142; the owner, 2026-11-10: "real industrial stuff that does real physics things /
+# real construction equipment, steamrollers tractors cranes bulldozer"). A mid-size crawler dozer, no
+# badge and no maker's name: a steel hull between two tracks (Jolt's tracked vehicle, `kind =
+# "tracked"`), a diesel under a long hood, an open cab behind it under a roll-over frame, and in front
+# a straight blade on push arms that pivot at the tracks' sides, raised and lowered by its hydraulics
+# (a powered hinge, `crates/gmat/src/powered.rs`). It steers by its tracks' speeds against each
+# other and turns on the spot. What it pushes it pushes by contact alone (D-03).
+#
+# ## Specifications
+#
+# As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
+# game as it drives the machine (D-142; play's `tests/works.rs`: `works_specs`, `works_dozer_push`,
+# `the_bulldozer_blade_rises_and_falls_on_its_levers`, `the_bulldozer_turns_on_the_spot`,
+# `the_bulldozer_pushes_a_sedan`):
+#
+# | | |
+# |---|---|
+# | Body | mid-size crawler bulldozer: a steel hull between two tracks, an open cab under a roll-over frame, a straight blade on push arms |
+# | Length, width, height | 4.67 m blade to tank; 3.40 m over its blade; 3.45 m to its roof |
+# | Mass | 16,437 kg, its centre of mass 0.655 m up; 56.1% on the road wheels ahead of its middle |
+# | Tracks | two, 1.9 m apart, shoes 0.56 m wide, six road wheels a side over 2.6 m, driven by the sprocket behind |
+# | Engine | six-cylinder turbo diesel, 900 N·m (1,620 as the game drives it), governed at 1,900 rpm |
+# | Gearbox | three forward, one reverse, by hand |
+# | 0 to 3 / 6 km/h | 0.08 / 0.23 s (its tracks grip at once) |
+# | Top speed | 10.83 km/h in third |
+# | Braking | from 9.86 km/h to a stop in 0.38 m, 0.27 s |
+# | Turning | on the spot: 39.1° a second, its middle within 1.05 m of where it was |
+# | Blade | 3.40 m wide, 1.25 m tall; its cutting edge 0.101 m up level, 1.217 m up raised (23.97°), into the ground lowered (−5.97°, the hull lifting); 12° a second on its levers |
+# | Pushing | a parked sedan side on, 7.41 m in 10 s; a steel block 2 m wide on the floor, 18,750 kg moved and 19,000 kg not |
+name = "bulldozer"
+about = "A mid-size crawler bulldozer on two steel tracks: a diesel, three gears each way, steered by its tracks and turning on the spot; a straight blade 3.4 m wide on push arms, raised and lowered by its hydraulics."
+kind = "tracked"
+
+[chassis]
+size = [1.2, 0.8, 3.6]           # the hull between the tracks, full extents (its top at y = 0.4, its ends at z = ±1.8)
+# (the hull and what is in it: the engine, the transmission and final drives, the track frames'
+# rollers and idlers; Jolt's wheels weigh nothing; the tracks' guards, the blade, the hood, the cab
+# and the tank are panels)
+mass = 11400
+centre_of_mass = [0, -0.25, -0.1]
+colour = "dark"
+# (the track frames, their rollers and idlers, in the hull's own body at its sides, where their weight
+# is: Jolt refuses a track heavy against a hull that rolls easily, and they are what a car or a zombie
+# meets of the tracks)
+parts = [{ at = [0.95, -0.4, 0.0], size = [0.5, 0.66, 3.3] }, { at = [-0.95, -0.4, 0.0], size = [0.5, 0.66, 3.3] }]
+
+[wheels]
+radius = 0.32                    # the road wheels, under the track
+width = 0.56                     # the track's shoe
+track = 1.9                      # the tracks' gauge, centre to centre
+wheelbase = 2.6                  # (the first road wheel to the last)
+attach = -0.4
+suspension = [0.05, 0.2]         # (a crawler's road wheels ride on little travel)
+frequency = 2.5
+damping = 0.8
+steer = 0                        # (it steers by its tracks)
+drive = "all"
+brake = 20000                    # each track's brakes, N·m at its sprocket
+hand_brake = 20000
+
+[tracks]
+along = [1.3, 0.78, 0.26, -0.26, -0.78, -1.3]   # six road wheels a side, front to back
+driven = 5                       # the sprocket at the back
+friction = [1.0, 0.9]            # steel grousers along and across (the ground's 0.9: 0.95 and 0.9 against it)
+inertia = 30                     # each track and its wheels about its sprocket, kg·m² (Jolt refuses 45 on this hull: its solver sizes a track's drive as if the hull stood still)
+
+[engine]
+torque = 900                     # a six-cylinder turbo diesel: 1,620 N·m as the game drives it
+rpm = [700, 2100]
+rated = 1900                     # its governor holds it there under any load, its high idle 1,995 rpm
+inertia = 1.5
+shift = [1900, 1100]
+
+[gearbox]
+ratios = [2.8, 1.6, 1.0]         # three forward
+reverse = [-2.4]
+final = 24                       # the final drives and the sprockets' gears together
+clutch = 60
+
+# Panels: centres against the hull's centre (0.87 m over the ground standing), sizes full extents; +X
+# is its left.
+
+# --- the tracks: each one's guard over its road wheels, the track drawn round them ---
+[[panel]]
+id = "track_l"
+at = [0.95, -0.39, 0.0]
+size = [0.6, 0.76, 3.5]
+mass = 200
+breaks = 5000000
+colour = "black"
+
+[[panel]]
+id = "track_r"
+at = [-0.95, -0.39, 0.0]
+size = [0.6, 0.76, 3.5]
+mass = 200
+breaks = 5000000
+colour = "black"
+
+# --- the blade: a moldboard on two push arms, hinged at the tracks' sides ---
+# (the blade carries the hinge and its motor, the lift cylinders' push; its arms are welded to it)
+[[panel]]
+id = "blade"
+at = [0, -0.215, 2.42]
+size = [3.4, 1.25, 0.18]
+mass = 1900
+breaks = 6000000
+twist = 3000000
+friction = 0.6
+hinge = { at = [0, -0.32, -0.3], axis = [-1, 0, 0], limits = [-6, 24], motor = { torque = 400000, speed = 12, steps = [100, 20] } }
+colour = "maroon"
+
+[[panel]]
+id = "arm_l"
+on = "blade"
+at = [1.38, -0.38, 1.0]
+size = [0.22, 0.26, 2.7]
+mass = 400
+breaks = 6000000
+colour = "maroon"
+
+[[panel]]
+id = "arm_r"
+on = "blade"
+at = [-1.38, -0.38, 1.0]
+size = [0.22, 0.26, 2.7]
+mass = 400
+breaks = 6000000
+colour = "maroon"
+
+# --- the hood over the engine, its grille ---
+[[panel]]
+id = "hood"
+at = [0, 0.815, 0.95]
+size = [1.2, 0.83, 1.7]
+mass = 300
+breaks = 2000000
+colour = "maroon"
+
+[[panel]]
+id = "grille"
+on = "hood"
+at = [0, 0.78, 1.83]
+size = [1.1, 0.7, 0.06]
+mass = 40
+breaks = 400000
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "grille"
+at = [0.42, 1.12, 1.87]
+size = [0.2, 0.14, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "grille"
+at = [-0.42, 1.12, 1.87]
+size = [0.2, 0.14, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+# --- the cab: a deck, the seat, the roll-over frame's posts and its roof ---
+[[panel]]
+id = "deck"
+at = [0, 0.45, -0.75]
+size = [1.7, 0.1, 1.7]
+mass = 120
+breaks = 2000000
+colour = "dark"
+
+[[panel]]
+id = "seat_l"
+at = [0, 0.75, -0.85]
+size = [0.55, 0.14, 0.5]
+mass = 15
+breaks = 40000
+colour = "black"
+
+[[panel]]
+id = "seat_back"
+on = "seat_l"
+at = [0, 1.05, -1.12]
+size = [0.55, 0.5, 0.1]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "post_fl"
+at = [0.78, 1.45, 0.02]
+size = [0.1, 1.9, 0.1]
+mass = 40
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_fr"
+at = [-0.78, 1.45, 0.02]
+size = [0.1, 1.9, 0.1]
+mass = 40
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_bl"
+at = [0.78, 1.45, -1.55]
+size = [0.1, 1.9, 0.1]
+mass = 40
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_br"
+at = [-0.78, 1.45, -1.55]
+size = [0.1, 1.9, 0.1]
+mass = 40
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 2.45, -0.765]
+size = [1.75, 0.1, 1.82]
+mass = 90
+breaks = 1500000
+colour = "maroon"
+
+# --- behind: the fuel tank and the counterweight ---
+[[panel]]
+id = "tank"
+at = [0, 0.3, -1.98]
+size = [1.6, 0.8, 0.36]
+mass = 1200
+breaks = 3000000
+colour = "maroon"

@@ -259,10 +259,17 @@ fn the_hospital_costs_the_step_nothing_and_moves_nothing_else() {
         }
     }
     let steps = 600.0;
+    // (but what stands on the north district's blocks round it, made with it since D-140: the
+    // fountain's vehicles stand on the plaza's slab)
+    let half = games[0].city.half;
     let print = |g: &Game| {
         let mut s = String::new();
         for o in g.objs.iter().filter(|o| o.alive) {
-            if let Some((p, r)) = o.body.and_then(|b| pose(&g.world, b)) {
+            if let Some((p, r)) = o
+                .body
+                .and_then(|b| pose(&g.world, b))
+                .filter(|(p, _)| p.z < half)
+            {
                 s += &format!("{:?}{:?}", p.to_array(), r.to_array());
             }
         }
@@ -300,8 +307,13 @@ fn the_charging_posts_stand_clear_of_the_hospital() {
             - c.range_parts
             - c.charger_parts;
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+        // (its building's walls and slabs, not the north district's blocks round it, made with it
+        // since D-140, nor the plaza's lamps)
         for p in &c.parts[end - c.hospital_parts..end] {
-            if let city::Part::Box { b, .. } = p {
+            if let city::Part::Box { b, .. } = p
+                && b[4] - b[1] > 2.0
+                && (b[3] - b[0]).max(b[5] - b[2]) > 1.0
+            {
                 lo = [lo[0].min(b[0]), lo[1].min(b[2])];
                 hi = [hi[0].max(b[3]), hi[1].max(b[5])];
             }

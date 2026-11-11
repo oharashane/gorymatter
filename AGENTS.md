@@ -414,13 +414,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
 - The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,
-  a post) either side of each in place of the highway lamp that stood there. The pits are in a bay
-  in the closing wall behind the north straight's middle (`city/pits.rs`, `track::BAY_HALF`,
-  `BAY_DEEP`, `bay_cut`, `in_bay`): their parts are the track's; `City::pits` gives the pit boxes
-  (`repair_bay` repairs in them as in the auto shop's), the garage's terminal and its pad
+  a post) either side of each in place of the highway lamp that stood there; none in the closing
+  wall on the north side since D-140 (its highway is a bridge), but three in the fence along the
+  deck's inner edge under it since D-140's addition (`pits::NORTH_GATES`, side 1 in `Track::gates`,
+  hung as the others are); a test that drives under the deck opens its gate first. The pits are inside the track, under and before the
+  bridge (D-140, `city/pits.rs`, `track::PITS_HALF`, `PITS_DEEP`; the mirror of the bay in the
+  closing wall they stood in): their parts are the track's; `City::pits` gives their ground, the
+  pit boxes along the lane (`repair_bay` repairs in them as in the auto shop's), the garage's
+  terminal and its pad (the garage by the factory since D-140's addition, its pad before it facing
+  north to the pit garage's gate)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
-  list; `build_rig` builds the 18-wheeler) and the footbridge. The crowd is quads with twins, never
-  bodies. The helicopter laps nothing (`laps::NO_LAPS`).
+  list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
+  people down). Everything of theirs under the deck is lower than its underside (the stand, race
+  control, the fence). The crowd is quads
+  with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
   (`laps::Run::crossed`, `prev`, `grid`). The start lights are a screen on `Feed::Lights`, looked at
@@ -451,18 +458,70 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first
   only). Police cars' light bars flash by the vehicles' list's `lights`, apart from their `siren`.
 - The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
-  roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
+  roof's and the hospital's, painted on its roof (D-140's addition, `Hospital::pad`). Their lights (floods, town lights, and edge lamps, glowing boxes
   and halos) are made after everything, the race track too, on the ends of the town's lists, and are
   in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
   body. A landing on the hospital's (`Helipad::heals`, the owner's rule) heals who is aboard (`heli::landed_on`,
   in `wounds.rs`'s heal); the other two heal nobody.
+- The north district (D-140, `city/north.rs`, `city/bridge.rs`). The highway's north straight is a
+  bridge: `city::bridge_lift` is in `road_y`, so whatever stands on the highway by `road_y` goes up
+  with it, and a straight's pieces join only where the ring runs level (`even`). The smart zombies'
+  walk grid looks down from 2 m, so it sees the ground under the deck and never the deck. The
+  hospital is drawn where it stood downtown and moved as a whole by `hospital::MOVED` (`Gen::shift`
+  moves everything a mark made); its front still faces west, which `refuge.rs` counts on. Players
+  join at `City::start`, beside the fountain; `City::spawn` is where they started, which the town's
+  places keep clear of and where tests build. The factory's doors are gates (`Outskirts::gates`,
+  hung after the track's in `Game::gates`, `factory_door`), shut until E opens them; a test that
+  drives through the factory opens them first. The jump ramps stand west of the dealership rising
+  west (`north::RAMPS`, `RAMP_WAY`, `city::RAMP_WIDE`); `north::JUNK_YARD` and `north::COURT_HOUSE`
+  are kept clear, and the ramps' run-up (`RUNUP`) and run-out (`RUNOUT`), which the city's
+  `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
+- The zombies' sources (`Game::sources`, `source_ways`) each have a manhole cover (D-140's addition,
+  `crates/play/src/manhole.rs`): a body on a hinge to the ground with a motor, made at the first step
+  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
+  shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
+  page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
+  `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
 - The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
   `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the
   spring's seat (Jolt's wheel's longest suspension, set while it drives), so the car is lifted by its
   springs' own force. Play sets the rams' valves from its switches (`Input::hyd`: L, F, B, Z, X while
   driving it; `Switches`, a press past `LATCH` left up, a tap let down) in `lowrider_tick`, before
-  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is the last body of all, made
-  after the lap boards (`make_lowrider`), its home the last home (`HomeKind::Lowrider`, the corner
+  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is made
+  after the lap boards (`make_lowrider`; the manhole covers, the trash trucks and the works yard's machines after it), its home (`HomeKind::Lowrider`, the corner
   building's kerb); `PLAY_NO_LOWRIDER=1` leaves it out, `PLAY_LOWRIDER_DEMO=at[,again]` works its
   switches for pictures.
+- The trash trucks (D-143, `vehicles/trash.toml`, `crates/play/src/trash.rs`) drive themselves on
+  `crates/play/src/autodrive.rs`, a driver any vehicle can be given: `Roads` (the town's streets as
+  junctions and carriageways, `Roads::town`, and spurs), a `Driver` with a `Goal` (`Patrol`, `To` a
+  point, `Follow` points forward or backing up, `Halt`), and `Game::auto_drive`, which returns a
+  `Command` (pedals, wheel, gear, the key) that `auto_command` hands to `engines_before` through
+  `Game::auto`: a vehicle with nobody at its wheel is driven by those inputs as by a player's keys,
+  and a player in the seat drives it instead. It reads the vehicle's wheelbase, lock, shift points
+  and box from its file. It knows only the roads it is given (no highway, ramps, race track or
+  gates). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
+  first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
+  first step after everything else, at their depot in the south-west outskirts. The scoop picks up
+  only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
+  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
+  (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
+  truck takes in goes in one place, `trash::trash_dispose`.
+- The works yard (D-142, `crates/play/src/works.rs`, `vehicles/dozer.toml`, `vehicles/roller.toml`): its
+  machines are the town's very last vehicles, made at the first step after the lap boards and the car
+  park's cars (`make_works`, `city::HomeKind::Works`, after every other home), with its loading ramp
+  (a static body drawn as an object, never a city part); `PLAY_NO_WORKS=1` leaves them out. A test
+  that counts the vehicles made after the helicopter counts `city::WORKS` too. The bulldozer is
+  `kind = "tracked"` (`Ride::Tracked`): Jolt reads a tracked vehicle's engine revs from its track's own
+  speed, which slips far past the ground's under a crawler's torque, so play reads the revs from the
+  faster track over the ground and governs the engine by `[engine] rated`; a match on `Ride` has
+  three arms. A powered hinge's body should be the heaviest of those welded to it: the tractor's
+  light loader arm (not in the game, D-142) threw itself and the tractor about under its motor.
+  The machines' levers are held keys (`Input::work`, Z and X), asked of the hinge only when they
+  change (`work_keys`): asked every tick for the angle it stands at, a loaded hinge sags.
+  The yard's lamps are town lights on the ends of the lists after the helipads' (`works_lights`,
+  in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
+  it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
+  mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - `cargo fmt` before committing.
