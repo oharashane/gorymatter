@@ -143,6 +143,8 @@ pub(crate) fn label(model: &str) -> &str {
         "jeep3" => "jeep v3",
         "jeep4" => "jeep v4",
         "police" => "police car",
+        // (D-145's addition)
+        "roadcop" => "police roadster",
         "cyber" => "cyber truck",
         "tuktuk" => "tuk tuk",
         "muscle" => "muscle car",

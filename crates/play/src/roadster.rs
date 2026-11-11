@@ -28,6 +28,16 @@ use glam::Vec2;
 
 /// The model, its paint (pearl white, as the real one is shown), its band and its glowing stripe.
 pub(crate) const MODEL: &str = "roadster";
+/// The police roadster (D-145's addition, `vehicles/roadcop.toml`): the roadster black and white with
+/// a light bar, its stripe the police car's glowing cyan (D-144).
+pub(crate) const POLICE: &str = "roadcop";
+const CYAN: &str = "#19d3e0";
+
+/// Whether `model` is a roadster, the police one too: its thrusters, its torque vectoring, its
+/// battery, its look.
+pub(crate) fn is_roadster(model: &str) -> bool {
+    model == MODEL || model == POLICE
+}
 pub(crate) const PAINT: &str = "#ecebe6";
 const BAND: &str = "#17181c";
 const GOLD: &str = "#f2b544";
@@ -191,7 +201,7 @@ impl Game {
     pub(crate) fn roadster_tick(&mut self) {
         let refill = self.settings.get(settings::K::RoadsterRefill).max(1.0);
         for slot in 0..self.vehs.len() {
-            if self.vehs[slot].model != MODEL {
+            if !is_roadster(self.vehs[slot].model) {
                 continue;
             }
             self.vector(slot);
@@ -223,7 +233,7 @@ impl Game {
                 && v.air.quiet as f32 * DT >= REFILL_WAIT
             {
                 v.air.air = (v.air.air + DT / refill).min(1.0);
-                let capacity = battery::capacity(&self.settings, MODEL);
+                let capacity = battery::capacity(&self.settings, v.model);
                 v.battery.charge =
                     (v.battery.charge - COMPRESSOR_KW * DT / 3600.0 / capacity.max(0.01)).max(0.0);
             }
@@ -458,7 +468,7 @@ impl Game {
 
 /// What a roadster's part is drawn in, whatever its paint: its band's parts black, its wing black.
 pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
-    if model != MODEL {
+    if !is_roadster(model) {
         return None;
     }
     match part {
@@ -469,7 +479,7 @@ pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
 
 /// Whether a glass panel of the roadster is gold-tinted: every pane but the windscreen.
 pub(crate) fn tinted(model: &str, part: &str) -> bool {
-    model == MODEL && part != "windscreen"
+    is_roadster(model) && part != "windscreen"
 }
 
 /// What `part` of the roadster (its middle `centre` against the chassis's) is drawn with beyond its
@@ -478,9 +488,11 @@ pub(crate) fn tinted(model: &str, part: &str) -> bool {
 /// corners, the thrusters' nozzles, the wing's struts, black wheels with a gold ring, intakes behind
 /// the doors. Positions against the chassis's centre, but a tilted panel's (`own`), in its own frame.
 pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
-    if model != MODEL {
+    if !is_roadster(model) {
         return None;
     }
+    // (the police one's stripe the police car's glowing cyan, D-144)
+    let accent = if model == POLICE { CYAN } else { GOLD };
     let hex = |h: &str| json!({ "hex": h });
     let glow = |h: &str| json!({ "glow": h });
     let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
@@ -506,10 +518,8 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         rot: Quat::from_rotation_arc(Vec3::Y, way),
         colour: json!({"hex": "#2a2b30"}),
     };
-    let (left, s) = match part.strip_suffix('r') {
-        Some(stem) if part.contains('_') && !part.ends_with("_rear") => {
-            (format!("{stem}l"), -1.0f32)
-        }
+    let (left, s) = match part.strip_suffix("_r") {
+        Some(stem) => (format!("{stem}_l"), -1.0f32),
         _ => (part.to_string(), 1.0),
     };
     // the band along a side at x from z0 to z1, and the stripe over it
@@ -523,7 +533,7 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         v.push(boxed(
             [s * (x + 0.003), 0.03, mid],
             [0.012, 0.022, len],
-            glow(GOLD),
+            glow(accent),
         ));
     };
     let mut v = Vec::new();
@@ -537,7 +547,7 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
                     dims: [0.003, 0.255, 0.0],
                     at: Vec3::new(0.0, side * (w + 0.003), 0.0),
                     rot: Quat::IDENTITY,
-                    colour: hex(GOLD),
+                    colour: hex(accent),
                 });
                 v.push(Vis {
                     kind: "cyl",
@@ -569,7 +579,7 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
             v.push(own(
                 [s * 0.033, -0.04, 0.0],
                 [0.012, 0.022, 1.0],
-                glow(GOLD),
+                glow(accent),
             ));
         }
         // the lamps in the blade's slit, wrapping round its corner onto the wing
@@ -599,6 +609,17 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         "rear_bumper" => {
             for p in &LIFT_AT[2..] {
                 v.push(nozzle([p[0], -0.215, p[2]], 0.05, Vec3::Y));
+            }
+        }
+        // the police one's light bar: red over its left half, blue over its right, flashing while
+        // its lights are on (D-29, D-137)
+        "lightbar" => {
+            for (x, tone) in [(0.3f32, "r"), (-0.3, "b")] {
+                v.push(boxed(
+                    [x, 0.865, -0.06],
+                    [0.56, 0.09, 0.27],
+                    json!({"flasher": tone, "veh": veh}),
+                ));
             }
         }
         // the wing's struts, from the deck up to it, in the wing's own frame
@@ -658,7 +679,14 @@ impl Game {
             }
         };
         if k == 0 {
-            let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(MODEL))) else {
+            // (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one, D-145's addition)
+            let police = std::env::var_os("PLAY_ROADSTER_DEMO_POLICE").is_some();
+            let (model, paint) = if police {
+                (POLICE, "copblack")
+            } else {
+                (MODEL, PAINT)
+            };
+            let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(model))) else {
                 return;
             };
             tune(&mut file);
@@ -666,7 +694,7 @@ impl Game {
             self.despawn_vehicle(slot);
             let at = place.with_y(self.floor_at(place.x, place.z, 3.0));
             if self
-                .spawn_vehicle(MODEL, file, group, at, heading, false, Some(PAINT.into()))
+                .spawn_vehicle(model, file, group, at, heading, false, Some(paint.into()))
                 .is_err()
             {
                 return;

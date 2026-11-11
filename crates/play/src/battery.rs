@@ -29,7 +29,7 @@ pub(crate) const CAPACITY: f32 = 14.5;
 /// What a full battery holds in vehicle `model`, kWh, as the world's settings have it: the
 /// roadster's its own (D-145), every other electric car's the cyber truck's.
 pub(crate) fn capacity(settings: &settings::Live, model: &str) -> f32 {
-    if model == crate::roadster::MODEL {
+    if crate::roadster::is_roadster(model) {
         settings.get(settings::K::RoadsterBattery)
     } else {
         settings.get(settings::K::Battery)

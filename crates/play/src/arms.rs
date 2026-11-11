@@ -645,7 +645,7 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
         "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
         // (D-145: the roadster's small wheel low and near, under its dials)
-        "roadster" => (v(0.38, 0.27, 0.22), 0.17, 0.5),
+        "roadster" | "roadcop" => (v(0.38, 0.27, 0.22), 0.17, 0.5),
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)

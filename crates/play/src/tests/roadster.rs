@@ -578,3 +578,86 @@ fn roadster_motor_options() {
         );
     }
 }
+
+/// The owner: "yes let's see a police roadster, and pit garage can create roadsters". The police
+/// roadster made fresh: black, its doors and roof white, its light bar flashing parked (D-137) and
+/// its siren off until someone sets off in it (D-30), then L turns it off and on; its thrusters
+/// push as the roadster's; the pits' garage builds both.
+#[test]
+fn the_police_roadster_flashes_wails_and_thrusts() {
+    use crate::roadster::POLICE;
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 400.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(3000.0, -1.0, 0.0))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(POLICE))).unwrap();
+    tune(&mut file);
+    let paint = crate::fastcars::paint_of(POLICE);
+    let group = g.vehs.len() as u32 + 1;
+    let slot = g
+        .spawn_vehicle(
+            POLICE,
+            file,
+            group,
+            Vec3::new(3000.0, 0.0, -300.0),
+            0.0,
+            false,
+            paint,
+        )
+        .unwrap();
+    for _ in 0..30 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("at its wheel");
+    for _ in 0..10 {
+        g.step();
+    }
+    struct R {
+        g: Game,
+    }
+    impl R {
+        fn step(&mut self, f: f32, _s: f32) {
+            self.g.players[0].input.f = f;
+            self.g.step();
+        }
+    }
+    let mut r = R { g };
+    let lights = |g: &Game| {
+        g.vehicles_json(true)
+            .get(slot)
+            .and_then(|v| v["lights"].as_bool())
+            .unwrap_or(false)
+    };
+    assert_eq!(r.g.vehs[slot].model, POLICE);
+    assert!(lights(&r.g), "its bar lit");
+    assert!(r.g.vehs[slot].siren, "its siren on as it set off");
+    r.g.players[0].input.siren += 1;
+    r.step(0.0, 0.0);
+    assert!(!r.g.vehs[slot].siren, "L: off");
+    assert!(lights(&r.g), "its bar still lit");
+    r.g.players[0].input.siren += 1;
+    r.step(0.0, 0.0);
+    assert!(r.g.vehs[slot].siren, "L: on again");
+    r.g.players[0].input.run = true;
+    for _ in 0..60 {
+        r.step(1.0, 0.0);
+    }
+    let spent = r.g.vehs[slot].air.spent;
+    println!("ROADSTER police: lit, siren toggled, {spent:.2} kg of air in 1 s of Shift");
+    assert!(spent > 1.0, "its thrusters fire");
+    for m in [MODEL, POLICE] {
+        assert!(
+            crate::shop::PIT_MODELS.iter().any(|p| p.0 == m),
+            "{m} on the pits' list"
+        );
+    }
+}

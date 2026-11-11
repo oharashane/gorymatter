@@ -54,6 +54,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "lowrider" => Some(crate::lowrider::PAINT.into()),
         // (the roadster pearl white, D-145)
         "roadster" => Some(crate::roadster::PAINT.into()),
+        // (the police roadster black and white, as the police car, D-145's addition)
+        "roadcop" => Some("copblack".into()),
         // (the works yard's machines a works yellow, D-142)
         m if crate::works::is_machine(m) => Some(crate::works::PAINT.into()),
         _ => None,

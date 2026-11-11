@@ -55,7 +55,7 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
 /// racing helicopters"): the track car and the rally car first, the dealership's list, and the
 /// 18-wheeler (`semi`, built with its trailer coupled). Never the helicopter.
-pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
+pub(crate) const PIT_MODELS: [(&str, &str); 22] = [
     ("trackcar", "track car"),
     ("rally", "rally car"),
     ("muscle", "muscle car"),
@@ -76,6 +76,10 @@ pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
     ("jeep3", "jeep, v3 (beams)"),
     ("jeep4", "jeep, v4 (beams)"),
     ("semi", "18-wheeler"),
+    // (D-145's addition, the owner: "yes let's see a police roadster, and pit garage can create
+    // roadsters")
+    ("roadster", "roadster"),
+    ("roadcop", "police roadster"),
 ];
 /// Where a terminal builds: its pad's middle on the floor, the way a car built there faces
 /// (degrees), what it builds, and what to call it.

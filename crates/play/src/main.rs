@@ -4801,7 +4801,7 @@ impl Game {
         let white: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| model == "police" && ["door_l", "door_r", "roof"].contains(&p.id.as_str()))
+            .filter(|p| is_police(model) && ["door_l", "door_r", "roof"].contains(&p.id.as_str()))
             .map(|p| p.body)
             .collect();
         for (handle, t) in rec.tracked().into_iter().enumerate() {
@@ -4879,7 +4879,7 @@ impl Game {
                             || roadster::tinted(model, &p.id))
                 });
                 // (the roadster's gold-tinted, D-145)
-                let gold = side && model == roadster::MODEL;
+                let gold = side && roadster::is_roadster(model);
                 json!({"p": t.colour, "glass": if gold { json!("gold") } else if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
@@ -5073,7 +5073,7 @@ impl Game {
                 // (a police car's light bar flashing: its lights on, parked or driven, unless it
                 // burns, and the bar still on its roof (D-137: "police cars should leave their
                 // lights on"); its siren only while driven and on, D-30)
-                let bar = v.model == "police"
+                let bar = is_police(v.model)
                     && v.built
                         .panels
                         .iter()
@@ -7909,7 +7909,7 @@ impl Game {
             self.players[k].sirens = input.siren;
             // (and the helicopter's searchlight, D-138: the siren's flag, as nothing else on it
             // has one)
-            if self.vehs[slot].model == "police" || self.vehs[slot].model == heli::MODEL {
+            if is_police(self.vehs[slot].model) || self.vehs[slot].model == heli::MODEL {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
             // (its switch heard, and the vehicles sent with it, so the page lights it at once)
@@ -8573,7 +8573,7 @@ impl Game {
         self.set_gear(slot, gear);
         // a police car's siren comes on as you set off in it (D-30); L turns it off and on; its
         // lights are on whether anyone drives it or not (D-137)
-        if self.vehs[slot].model == "police" {
+        if is_police(self.vehs[slot].model) {
             self.vehs[slot].siren = true;
         }
         // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
@@ -9587,6 +9587,12 @@ fn tune(file: &mut VehicleFile) {
         file.wheels.damping = file.wheels.damping.max(0.7);
     }
     file.wheels.suspension[1] += 0.05;
+}
+
+/// Whether `model` is a police car: its light bar, its siren on L, its doors and roof white (D-29;
+/// the police roadster too, D-145's addition).
+fn is_police(model: &str) -> bool {
+    model == "police" || model == roadster::POLICE
 }
 
 /// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,

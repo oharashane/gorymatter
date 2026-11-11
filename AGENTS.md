@@ -536,5 +536,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   hears a `thrust` event (what fires, the air left: its dash's AIR gauge, the puffs, the hiss). Its
   home is the showroom (`HomeKind::Roadster`, the last home), made at the first step after the works
   yard's machines (`make_roadster`), the last vehicle of all; `PLAY_NO_ROADSTER=1` leaves it out,
-  `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`) drives it for pictures.
+  `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`, `show`) drives it for pictures
+  (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one). The police roadster (`vehicles/roadcop.toml`,
+  `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
+  `is_police` (its bar, its siren on L, its white doors and roof); no home, the pits' garage builds
+  it.
 - `cargo fmt` before committing.
