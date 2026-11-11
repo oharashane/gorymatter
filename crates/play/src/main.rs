@@ -9713,6 +9713,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         g.players[0].wand = Some(Tool::Sword);
         let feet = g.players[0]
             .character
