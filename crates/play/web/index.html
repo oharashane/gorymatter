@@ -4597,24 +4597,29 @@ const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // (it faces your eyes), the wheel's middle, its radius and how far its top leans away, and the
 // dark shelf under the windscreen (middle, size); `drop`, how far its housing reaches down to
 // the shelf. The bike's ride on its bars (`bars`: where they turn), the cluster given from them.
+// (D-153: from the driver's eye the road ahead, every dial, the gear and the wheel's top are in sight,
+// play's `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`: the muscle car's wheel lower
+// and laid back under a cluster on a housing, as the lowrider's; the bus's, the dually's and the van's
+// clusters lower, no wall across the road; the monster truck's, the dump truck's family's and the
+// van's wheels lower under their gear windows; the track car's cluster over its wheel's mark)
 const DASH = {
   sedan: { eye: [0.38, 0.696, -0.185], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.31, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
   jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
-  dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.069, 1.25], drop: 0.13, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.044, 1.25], drop: 0.155, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
   // (the school bus, D-111: high up behind its big flat wheel, laid back; the cluster on a housing
   // in front of the windscreen's foot, above the wheel's rim from the eyes)
-  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.12], r: 0.25, tilt: 1.0, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
+  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.275, 2.4], drop: 0.225, w: 0.32, wheel: [0.62, 1.05, 2.12], r: 0.25, tilt: 1.0, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
   cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
-  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
+  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.42, 0.62], drop: 0.03, w: 0.3, wheel: [0.4, 0.22, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
   // (D-141: the lowrider's from its seat as the muscle car's, a big thin wheel, a long dash; its
   // addition, the owner: "steering wheel is covering the gear and dials": the wheel lower and laid
   // further back, the cluster higher on a housing, so the line from the eyes to the cluster's foot
   // passes over the wheel's top)
-  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.56, 0.62], drop: 0.1, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
-  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
+  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.565, 0.62], drop: 0.095, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
+  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.55, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
   // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
   // bars, as the bike's)
   hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
@@ -4629,17 +4634,17 @@ const DASH = {
   // (the work trucks, D-118: the pickup's from its bench, the cluster in a housing on a high dash;
   // the van's high in its cab, its wheel laid back as a truck's)
   pickup: { eye: [0.37, 1.035, -0.13], at: [0.37, 0.84, 0.6], drop: 0.1, w: 0.28, wheel: [0.37, 0.62, 0.3], r: 0.19, tilt: 0.5, shelf: [[0, 0.74, 0.79], [1.5, 0.09, 0.22]] },
-  van: { eye: [0.45, 1.247, 1.031], at: [0.45, 1.07, 1.46], drop: 0.13, w: 0.28, wheel: [0.45, 0.875, 1.2], r: 0.2, tilt: 0.7, shelf: [[0, 0.83, 1.55], [1.84, 0.09, 0.3]] },
+  van: { eye: [0.45, 1.247, 1.031], at: [0.45, 1.025, 1.46], drop: 0.175, w: 0.28, wheel: [0.45, 0.855, 1.2], r: 0.2, tilt: 0.7, shelf: [[0, 0.83, 1.55], [1.84, 0.09, 0.3]] },
   // (the monster truck, D-132: high in its cab over the bonnet, the cluster in a housing on the
   // shelf under the windscreen's foot)
-  monster: { eye: [0.42, 2.155, 0.01], at: [0.42, 2.0, 0.62], drop: 0.14, w: 0.3, wheel: [0.42, 1.82, 0.35], r: 0.2, tilt: 0.55, shelf: [[0, 1.86, 0.78], [2.2, 0.09, 0.26]] },
+  monster: { eye: [0.42, 2.155, 0.01], at: [0.42, 1.965, 0.62], drop: 0.175, w: 0.3, wheel: [0.42, 1.76, 0.35], r: 0.2, tilt: 0.55, shelf: [[0, 1.86, 0.78], [2.2, 0.09, 0.26]] },
   // (the dump truck, D-133: high in its cab behind a big wheel laid back, the cluster on a housing
   // under the windscreen's foot)
-  dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.005, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the trash truck, D-143: the dump truck's cab)
-  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.005, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the front loader, D-143's addition: the same cab)
-  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.005, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the helicopter, D-134: the cluster on its instrument panel under the bubble, no wheel but the
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
@@ -4647,7 +4652,7 @@ const DASH = {
   // a housing before it)
   dozer: { eye: [0, 1.697, -0.769], at: [0, 1.42, -0.3], drop: 0.12, w: 0.28, wheel: [0, 1.2, -0.42], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
   // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
-  roller: { eye: [0, 1.897, 0.231], at: [0, 1.62, 0.7], drop: 0.12, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
+  roller: { eye: [0, 1.897, 0.231], at: [0, 1.6, 0.7], drop: 0.14, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
@@ -8709,6 +8714,8 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (for pictures from the pilot's seat, D-153: the helicopter's view as the wheel would set it, 0 in the seat)
+window.__play.heliView = (v) => { heliView = v; };
 // (for pictures from far off, the whole race track from above, D-129: the fog pinned thinner; null
 // gives it back to the sky)
 window.__play.fogPin = (d) => { fogPinned = d; if (d !== null) scene.fog.density = d; };

@@ -653,23 +653,26 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "semi" => (v(0.55, 0.83, 1.75), 0.24, 0.8),
         "jeep3" => (v(0.38, 0.5, 0.5), 0.19, 0.5),
         "jeep4" => (v(0.38, 0.57, 0.5), 0.19, 0.5),
-        "muscle" => (v(0.4, 0.27, 0.3), 0.2, 0.5),
+        // (D-153: the muscle car's lower and laid back, as the lowrider's, under its dials)
+        "muscle" => (v(0.4, 0.22, 0.3), 0.2, 0.75),
         // (D-141: the lowrider's big thin wheel, laid back, low under its dials, D-141's addition)
         "lowrider" => (v(0.42, 0.36, 0.3), 0.2, 0.75),
         "trackcar" => (v(0.24, 0.42, 0.3), 0.15, 0.35),
         // (D-118: the pickup's from its bench; the van's high and laid back, as a truck's)
         "pickup" => (v(0.37, 0.62, 0.3), 0.19, 0.5),
-        "van" => (v(0.45, 0.875, 1.2), 0.2, 0.7),
+        // (D-153: the van's, the dump truck's and the trash trucks' 2 cm lower, under their gears)
+        "van" => (v(0.45, 0.855, 1.2), 0.2, 0.7),
         // (D-132: the monster truck's high in its cab, a truck's)
-        "monster" => (v(0.42, 1.82, 0.35), 0.2, 0.55),
+        // (D-153: 6 cm lower, under its gear window)
+        "monster" => (v(0.42, 1.76, 0.35), 0.2, 0.55),
         // (D-133: the dump truck's big wheel from its bench, laid back as the van's)
-        "dump" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
+        "dump" => (v(0.5, 1.005, 0.95), 0.22, 0.7),
         // (D-142: the bulldozer's small wheel on a column before its seat, in the middle)
         "dozer" => (v(0.0, 1.2, -0.42), 0.17, 0.6),
         // (D-142: the steamroller's on a column before its seat on its deck)
         "roller" => (v(0.0, 1.4, 0.6), 0.18, 0.6),
         // (D-143: the trash truck's cab is the dump truck's)
-        "trash" | "loader" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
+        "trash" | "loader" => (v(0.5, 1.005, 0.95), 0.22, 0.7),
         _ => return None,
     })
 }

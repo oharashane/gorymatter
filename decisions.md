@@ -15076,3 +15076,124 @@ not bikes". Built on dev (D-122).
   back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
 - **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
   car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+## D-153 — What the driver sees: a test from every driver's seat that the road ahead, every dial, the gear and the steering wheel's top are in sight; the jeeps' bar across the windscreen gone; a few dashes moved (2026-11-11)
+
+The owner: "the restyled jeep is nice but the top bar of the windshield is right in the view of the
+driver blocking driving, maybe we just remove the top bar? / we need to have tests for driving each
+car that the view of the road, view of the guages, view of the gears are unobstructed, and you can
+see the top of the steering wheel too / (the one exception is a smashed hood, it can properly
+obstruct your vision until you drive fast enough that the hood flies off)". Built on dev (D-122).
+
+- **The test** (play's `tests/sightlines.rs`, `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`):
+  every vehicle a player can drive, by its file (each one in `vehicles/` with an engine driving
+  wheels or a rotor, so not the trailer) and the beam cars, 30 today, each made new on a floor of
+  its own and settled 1.5 s, a player put in as the game puts one in (`enter_running`) and 0.5 s
+  more. The camera
+  stands where the page puts it in first person: the eye object's pose (the seat body, a bike's
+  rider's head, a beam car's seat) and the page's `EYE` on it, turned by its `VIEW_DIP`, read from
+  the page itself, as the seats' tests read it (the page's `DASH.eye` and this eye agree within
+  5 mm for every vehicle). From there rays go to what the driver must see, tested against what is
+  drawn of the vehicle: its objects' parts exactly as the server sends them to the page (boxes,
+  cylinders, sheets, a beam car's faces and rods, the cyber truck's faces), glass and hidden parts
+  left out, and its dash as the page builds it from `DASH` (the cluster's face, housing and visor,
+  the shelf, the wheel's rim, spokes, hub, mark and column, a bike's clamp, grips and stalk, the
+  helicopter's stick). A part nearer the eye than the camera's near plane (0.25 m) is not drawn,
+  and the inside of a box is not drawn (the page's materials are one-sided), so neither hides
+  anything. The vehicle is new: a smashed bonnet folded up into the view is the owner's exception.
+- **The bars**, written in the test's head:
+  - *The road*: a fan of rays every degree across 25 degrees either side of straight ahead and
+    every half degree from level down to the road 7 m ahead of the eye (no further than 20 degrees
+    down: from the monster truck's cab the road 7 m ahead is 25 degrees down, under its nose). A
+    thin pillar is normal and a bar across the view is not: once the vehicle's own body hides more
+    than a fifth of a height of the fan, it hides more than a fifth of every height under it (its
+    nose, not a bar with the road in sight under it); the body leaves the road in sight down to 3
+    degrees below level; and the dash hides no more than half of any height of the fan where the
+    body leaves the road in sight (a cluster before the driver, as D-81 stood each one, not a wall
+    across the road).
+  - *The dials, the battery and the gear*: each dial's middle and eight points round it at nine
+    tenths of its radius, the battery's and the gear window's middle and four corners (the e-bike's
+    two digits and its battery), every one in plain sight, and within the view's height.
+  - *The wheel's top*: the rim's top and 12 degrees either side of it, where the vehicle has a
+    wheel (not the bikes, the tuk tuk or the helicopter).
+  - The driver's own arms, drawn holding the rim at ten and two (D-104), are not counted; the
+    pictures show them.
+- **What failed** (master, 41ea798; the page's half measured with this test on master's page, the
+  jeeps' with the dress and rods as they were):
+
+  | vehicle | what was hidden | by |
+  |---|---|---|
+  | jeep | the road 3.5 to 9 degrees down, the whole width, and part of it at 9.5; the road seen from 35.6 m ahead | the black lamp bar along the targa roof's leading edge (D-144, drawn) |
+  | jeep v2 | the road 3 to 7.5 degrees down, 94% of the width at 3; seen from 42.7 m | the same lamp bar |
+  | jeep v3 (beam) | the road 5.5 to 9 degrees down, the whole width; seen from 19.7 m | the windscreen frame's top rod (drawn over its beam) |
+  | jeep v4 (beam) | the road 7 to 10 degrees down, the whole width; seen from 15.8 m | the same rod |
+  | bus | 80% of the road's width 11.5 degrees down | the cluster's visor |
+  | dually | 76%, 11.5 degrees down | the cluster's visor |
+  | van | 80%, 10.5 degrees down | the cluster's visor |
+  | monster truck | 61%, 5.5 degrees down; the gear window | the cluster's visor; the wheel's mark and rim |
+  | steamroller | 53%, 19.5 degrees down; the wheel's top | the cluster's visor; the cluster's face |
+  | muscle car | 10 of 23 points on its dials and gear | the wheel's rim |
+  | dump truck, trash truck, front loader | the gear window's two bottom corners | the wheel's rim |
+  | lowrider | the gear window's two bottom corners | the shelf |
+  | track car | the gear window's middle and bottom corners | the wheel's mark |
+
+  Clear on master: the cyber truck, the bulldozer, the e-bike, the hatch, the helicopter, the mini,
+  the motorbike, the pickup, the police car, the rally car, the saloon, the sedan, the 18-wheeler,
+  the tuk tuk, the wagon.
+- **The fixes**, each moving or taking away the part that hid, never the eye (every eye is where
+  D-81's table and the seats' tests have it):
+  - *The jeeps*: the lamp bar along the targa roof's leading edge and its black housing are gone,
+    as the owner said (`retro::dress`). They were drawn, never a body, so no body moved, nothing
+    weighs differently and no body made after them is a number further along; the roof, the
+    screen and the wind wings are the glass they were. The road is seen from 5.1 m ahead in both.
+  - *The beam jeeps (v3, v4)*: their eyes stand over their windscreen's frame as the first jeeps'
+    do, and its top rod was the same bar across the road. The rod is no longer drawn (`beam.rs`,
+    `beam/jeep4.rs`); its beam is where it was and holds as it did, the glass reaching up to it.
+    The road is seen from 5.0 and 5.8 m ahead.
+  - *The dashes* (the page's `DASH`, drawn, not bodies; the wheels' hands follow `arms::wheel_of`,
+    held equal to the page by `the_wheels_are_the_pages`): the bus's cluster 2.5 cm lower, the
+    dually's 2.5 cm, the van's 4.5 cm with its wheel 2 cm lower; the monster truck's cluster 3.5 cm
+    lower and its wheel 6 cm; the steamroller's cluster 2 cm lower; the dump truck's, the trash
+    truck's and the front loader's wheels 2 cm lower; the lowrider's cluster 0.5 cm higher; the
+    track car's 2 cm higher; the muscle car's wheel 5 cm lower and laid further back (its top
+    leaning 0.75 rad away from 0.5), its cluster 2 cm higher on a housing, as D-141 did the
+    lowrider's. Each the least move that clears its view, found by `sightlines_place_dashes`
+    (ignored; it tries the cluster up and down in 5 mm steps, nearer and further, the wheel lower
+    and further back and laid back, the least change first).
+- **After** (the test on this branch): all 30 clear. How near the road is seen straight across the
+  fan (down from level until a height is hidden over a fifth), with the dash and by the body alone:
+
+  | vehicle | eye over the road | seen from, m | by the body alone, m |
+  |---|---|---|---|
+  | jeep, jeep v2 | 1.87, 1.86 | 5.1, 5.1 | 4.0, 4.7 |
+  | jeep v3, v4 | 1.63, 1.73 | 5.0, 5.8 | 5.0, 5.8 |
+  | sedan, police car, wagon | 1.10, 1.11, 1.19 | 13.2, 13.3, 14.3 | 5.6, 5.7, 7.5 |
+  | hatch, mini, saloon | 1.01, 1.12, 1.14 | 11.5, 12.8, 15.3 | 5.9, 5.5, 7.6 |
+  | rally car, muscle car, track car | 1.22, 1.02, 0.96 | 13.3, 13.0, 4.0 | 12.1, 10.1, 4.0 |
+  | lowrider | 0.98 | 18.6 | 18.6 |
+  | cyber truck, pickup, van | 1.63, 1.60, 1.81 | 11.6, 13.1, 7.0 | 11.6, 7.9, 5.1 |
+  | dually, bus, 18-wheeler | 2.13, 2.20, 2.60 | 9.4, 10.1, 15.9 | 9.4, 10.1, 15.9 |
+  | monster truck | 3.26 | 25.6 | 24.8 |
+  | dump truck, trash truck, front loader | 2.67, 2.43, 2.47 | 18.4, 16.7, 17.1 | 18.4, 16.7, 17.1 |
+  | bulldozer, steamroller | 2.64, 2.94 | 15.0, 8.8 | 15.0, 8.8 |
+  | motorbike, e-bike, tuk tuk, helicopter | 1.58, 1.75, 1.45, 1.83 | 2.1, 1.9, 3.0, 4.3 | 1.6, 1.9, 3.0, 3.3 |
+
+- **For the owner to judge**: the clusters standing on the dash before the driver as D-81 placed
+  them still hide the middle of the road where the bonnet would leave it in sight, under the half
+  the test allows: at most 49% of the fan's width in the pickup, 45% in the sedan, the police car,
+  the wagon, the hatch, the mini, the saloon and the bus, 41% in the rally car and the muscle car,
+  33% in the dually, 27% in the dump truck's family. In the low cars that is the road between where
+  the bonnet leaves it (5.5 to 12.1 m ahead) and 11.5 to 15.3 m ahead (the table). With the dash
+  held to a fifth, as the body is, the search clears the sedan's family, the hatch, the mini and
+  the saloon only with their clusters 25.5 to 27 cm lower (four with their wheels 2 cm lower too),
+  about the height of the wheel's hub, seen through the wheel: a new dash, left for his word. The lowrider's long flat bonnet hides the road
+  nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
+  the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
+  7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
+  in an open jeep): the head is through the glass.
+- **Pictures** (`PLAY_SEAT_DEMO=x,z,heading[,secs[,models]]` puts the first player to join at the
+  wheel of each model in turn, its engine running, `crates/play/src/seatdemo.rs`; the page's
+  `__play.heliView` for the pilot's seat; `train/runs/sightlines/seats.js`, `stitch.py`), from the
+  driver's seat at the corner building's kerb facing east, in the sun:
+  `train/runs/sightlines/<model>-before-after.png` for each vehicle moved (before above, after
+  below) and `train/runs/sightlines/every-driver-view-after.png`.

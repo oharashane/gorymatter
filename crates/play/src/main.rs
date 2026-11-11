@@ -55,6 +55,7 @@ mod riding;
 mod roadkill;
 mod saber;
 mod screen;
+mod seatdemo;
 mod seats;
 mod semi;
 mod settings;
@@ -5737,6 +5738,7 @@ impl Game {
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         self.retro_demo();
+        self.seat_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
         self.roller_demo();
@@ -9787,6 +9789,7 @@ mod tests {
     mod risers;
     mod roadkill;
     mod semi;
+    mod sightlines;
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;

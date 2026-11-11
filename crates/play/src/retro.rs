@@ -433,17 +433,9 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
                 v.push(boxed([x, 0.645, -1.305], [0.24, 0.045, 0.02], lamp("tail")));
             }
         }
-        // a lamp bar along the targa roof's leading edge (the v2's screen stands upright, its
-        // roof's edge further forward)
-        ("jeep" | "jeep2", "windscreen_roof") => {
-            let z = if model == "jeep2" { 0.44 } else { 0.3 };
-            v.push(boxed([0.0, 1.245, z], [1.06, 0.05, 0.08], black()));
-            v.push(boxed(
-                [0.0, 1.245, z + 0.045],
-                [0.98, 0.034, 0.016],
-                lamp("head"),
-            ));
-        }
+        // (no lamp bar along the targa roof's leading edge since D-153: the owner, "the top bar of
+        // the windshield is right in the view of the driver blocking driving, maybe we just remove
+        // the top bar?"; it crossed the driver's view 3.5 to 9.5 degrees down, the whole width)
         // the v2's spare: a tyre, round, black, on the box that is its body
         ("jeep2", "spare") => v.push(round([0.0, 0.5, -1.41], 0.31, 0.2, black())),
         // ---- the pickup ----
