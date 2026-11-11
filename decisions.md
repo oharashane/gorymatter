@@ -14067,8 +14067,11 @@ owner says.
   within 1 cm, a hop with the front tyres 0.1 m or more off the road for 0.2 s or more, three wheels
   with the fourth 0.05 m or more off), `the_switch_box_holds_taps_and_lets_down`,
   `the_lowrider_waits_at_the_corner_building_and_comes_home`; the seats', hands', eyes' and wheels'
-  lists take it. Play's full suite, gmat's and the wiki's are in the record in the commit after this
-  one, run on this one.
+  lists take it. On 9fb5ded (this work, and the dump truck's and the helicopter's tests taking it as
+  made and homed after them, its eye on the page's line the seats' test reads): play's full suite 514
+  passed, 0 failed, 240 ignored (4,783 s on the shared machine); gmat 49 passed, 0 failed, 11 ignored;
+  the wiki's 7 passed and 0 problems over 238 pages; the page check against a server of it, 40 snaps,
+  no errors. On 739acff, before that, 511 passed and those three failed.
 - **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; master's f00fb16
   and this branch in turn, three rounds, the machine's load 11 to 25 on 12 cores): master 12.25,
   15.84, 6.68 ms a step (35.80, 36.88, 33.08 ms of the process's CPU), this branch 14.55, 12.00, 7.83
