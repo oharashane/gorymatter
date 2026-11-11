@@ -16,10 +16,13 @@ pub const HOSPITAL: [f32; 4] = [10.0, 3.0, 30.0, 30.0];
 
 /// The building: its front wall's outer face (to the west, -x), its back's, its south and north
 /// sides'.
+/// (Bigger since D-140's addition, its roof the helipad: 24 by 30 m, where it was 12 by 18; the
+/// owner: "can we're just make the hospital bigger?". The ground floor's rooms are as they were,
+/// the building wider and deeper round them.)
 const FRONT: f32 = 17.0;
-const BACK: f32 = 29.0;
-const SOUTH: f32 = 7.0;
-const NORTH: f32 = 25.0;
+const BACK: f32 = 41.0;
+const SOUTH: f32 = 1.0;
+const NORTH: f32 = 31.0;
 /// Walls half a metre thick, as the shops' (the page throws lamp shadows with those).
 const WALL: f32 = 0.5;
 /// The ground floor's ceiling, the roof, and the lobby's back (where the corridors begin).
@@ -47,21 +50,17 @@ const PER_ROW: i32 = 7;
 /// some doors that go up to the helipad"): its door at the first corridor's end, and its house on
 /// the roof's south-west corner (x0, z0, x1, z1, and its height), its door in its north face to
 /// the pad. E on either door takes you to the other (`play::race`).
-/// (On the helideck's south-west corner since D-140, clear of the pad.)
-const LIFT_HOUSE: [f32; 5] = [18.2, 3.6, 20.7, 6.0, 2.6];
-/// The helideck over the roof (D-140; the owner: "the hospital should be there too, with a bigger
-/// wider roof to land on"): a concrete slab on the roof's parapet, out past the walls behind the
-/// red cross's board at the front to `DECK` (x0, z0, x1, z1: 19.4 by 26 m, where the roof inside its
-/// parapet was 11.7 by 17.7), its top `DECK_TOP` m up; a rail round it lower than the rotor;
-/// steel columns under its corners where it stands out past the walls. The pad on it is
-/// `DECK_PAD` m each way of its middle (the roof's was 4.5).
-const DECK: [f32; 4] = [17.6, 3.0, 37.0, 29.0];
-pub(super) const DECK_TOP: f32 = ROOF + 0.9;
-pub(super) const DECK_PAD: f32 = 7.0;
+/// (On the roof's south-west corner, clear of the pad.)
+const LIFT_HOUSE: [f32; 5] = [18.2, 1.6, 20.7, 4.0, 2.6];
+/// The helipad painted on the roof (D-140's addition; it stood on a helideck over the roof, which
+/// the owner did not like: "not sure i like the oversized table on top of the hospital"): its
+/// middle on the roof and half its side.
+const PAD_AT: [f32; 2] = [29.5, 16.0];
+pub(super) const PAD_HALF: f32 = 7.0;
 /// Where the hospital was drawn downtown (D-80) and where it stands: moved by this to the north
 /// district (D-140), its front to the west across its forecourt and the fountain to the street
 /// that runs on north from the street you start in.
-pub const MOVED: [f32; 2] = [-5.0, 150.0];
+pub const MOVED: [f32; 2] = [-12.0, 150.0];
 /// The room with the button to the race track's pits (the owner: "one room should contain a
 /// button to go to the race pit (for when ppl die midrace)"): the middle room behind the lobby,
 /// hollowed, its doorway from the lobby (z0, z1, its top), its walls' thickness.
@@ -94,7 +93,7 @@ pub struct Hospital {
     pub lift_to: [Vec3; 2],
     /// The button to the pits on the middle room's back wall: its middle.
     pub pits_button: Vec3,
-    /// The helideck's pad's middle on its top (D-140), where a landing heals.
+    /// The helipad's middle, painted on its roof (D-140's addition), where a landing heals.
     pub pad: [f32; 3],
 }
 
@@ -357,7 +356,7 @@ impl Gen {
             (1, 7, "#7fb4ff", BUZZ),
         ];
         for (f, (y0, y1)) in floors.iter().enumerate() {
-            for i in 0..8 {
+            for i in 0..((z1 - z0 - 2.0) / 2.0) as i32 {
                 let zc = z0 + 2.0 + i as f32 * 2.0;
                 match lit_front.iter().find(|l| l.0 == f && l.1 == i) {
                     Some(&(_, _, color, ch)) => self.e_quad(
@@ -388,7 +387,7 @@ impl Gen {
             .enumerate()
         {
             for (f, (y0, y1)) in floors.iter().enumerate() {
-                for i in 0..5 {
+                for i in 0..((bx - fx - 1.5) / 2.25) as i32 {
                     let xc = fx + 1.5 + i as f32 * 2.25;
                     match lit_side
                         .iter()
@@ -454,22 +453,25 @@ impl Gen {
         );
         // (its glow's middle a quarter metre out from the board, D-102)
         self.halo(fx - 0.3, 9.55, DOOR_Z, rgb("#8fe0ff"), 7.7, BUZZ);
-        let top = ROOF + 0.6;
+        // (on the front wall below the roof's edge, north of the name, since D-140's addition: it
+        // stood on the roof and a helicopter's blades met it; the owner: "let's move the red cross
+        // sign on the hospital so it doesn't stick out the top")
+        let (cz, cy) = (DOOR_Z + 6.5, 8.6);
         self.bx(
-            fx + 0.05,
-            ROOF,
-            DOOR_Z - 1.4,
-            fx + 0.55,
-            top + 2.8,
-            DOOR_Z + 1.4,
-            wall,
+            fx - 0.05,
+            cy - 1.3,
+            cz - 1.3,
+            fx,
+            cy + 1.3,
+            cz + 1.3,
+            "signboard",
             3.0,
         );
-        self.red_cross([fx + 0.04, top + 1.4, DOOR_Z], [0.0, 0.0, 1.0], 1.15);
+        self.red_cross([fx - 0.06, cy, cz], [0.0, 0.0, 1.0], 1.15);
         self.light(
             fx - 1.5,
-            top + 1.4,
-            DOOR_Z,
+            cy,
+            cz,
             "#ff3028",
             1.0,
             12.0,
@@ -500,54 +502,25 @@ impl Gen {
                 ..Lo::default()
             },
         );
-        // on the roof: the helideck, its rail, the columns under it where it stands out, and the
-        // cooling plant on its north-east corner, clear of the pad (D-140)
-        let [dx0, dz0, dx1, dz1] = DECK;
-        self.bx(dx0, ROOF + 0.6, dz0, dx1, DECK_TOP, dz1, "concrete", 3.0);
-        let rail = 0.3;
-        for (a, b, c, d) in [
-            (dx0, dz0, dx1, dz0 + 0.15),
-            (dx0, dz1 - 0.15, dx1, dz1),
-            (dx0, dz0 + 0.15, dx0 + 0.15, dz1 - 0.15),
-            (dx1 - 0.15, dz0 + 0.15, dx1, dz1 - 0.15),
-        ] {
-            self.bx(a, DECK_TOP, b, c, DECK_TOP + rail, d, "steel", 3.0);
-        }
-        for (x, z) in [
-            (fx + 1.0, dz0 + 0.6),
-            (fx + 1.0, dz1 - 0.6),
-            (dx1 - 0.6, dz0 + 0.6),
-            (dx1 - 0.6, dz1 - 0.6),
-            (dx1 - 0.6, (z0 + z1) / 2.0),
-        ] {
-            self.bx(
-                x - 0.2,
-                STAND,
-                z - 0.2,
-                x + 0.2,
-                ROOF + 0.6,
-                z + 0.2,
-                "steel",
-                3.0,
-            );
-        }
+        // on the roof: the cooling plant on its north-east corner, clear of the pad (the pad's
+        // paint is the game's, `heli::make_pad`)
         self.bx(
-            dx1 - 4.0,
-            DECK_TOP,
-            dz1 - 3.6,
-            dx1 - 1.5,
-            DECK_TOP + 1.2,
-            dz1 - 0.6,
+            bx - 4.0,
+            ROOF,
+            z1 - 4.0,
+            bx - 1.5,
+            ROOF + 1.2,
+            z1 - 1.0,
             "metal",
             3.0,
         );
         self.bx(
-            dx1 - 3.6,
-            DECK_TOP + 1.2,
-            dz1 - 3.2,
-            dx1 - 1.9,
-            DECK_TOP + 1.3,
-            dz1 - 1.0,
+            bx - 3.6,
+            ROOF + 1.2,
+            z1 - 3.6,
+            bx - 1.9,
+            ROOF + 1.3,
+            z1 - 1.4,
             "steel",
             3.0,
         );
@@ -813,7 +786,7 @@ impl Gen {
             screen: None,
         });
         let [hx0, hz0, hx1, hz1, hh] = LIFT_HOUSE;
-        let top = DECK_TOP;
+        let top = ROOF;
         self.bx(hx0, top, hz0, hx1, top + hh, hz1, wall, 3.0);
         let hm = (hx0 + hx1) / 2.0;
         self.bx(
@@ -868,11 +841,7 @@ impl Gen {
             lift: lift.map(|p| p + by),
             lift_to: lift_to.map(|p| p + by),
             pits_button: pits_button + by,
-            pad: mv([
-                (DECK[0] + DECK[2]) / 2.0,
-                DECK_TOP,
-                (DECK[1] + DECK[3]) / 2.0,
-            ]),
+            pad: mv([PAD_AT[0], ROOF, PAD_AT[1]]),
         });
     }
 }
@@ -1035,16 +1004,16 @@ mod tests {
                 doors.z > c.half && doors.z < c.half + HW_VERGE,
                 "not in the north district"
             );
-            // its helideck's pad on top of everything on its roof and wider than the roof was
-            // (D-140): nothing over the pad's top within the pad, nor within a rotor's reach (its
-            // disc 4.25 m round, 2.59 m up, `vehicles/heli.toml`) of a helicopter on its middle
-            assert!(h.pad[1] > ROOF && DECK_PAD > 4.5);
+            // its pad painted on its roof (D-140's addition): nothing over the pad within the pad,
+            // nor within a rotor's reach (its disc 4.25 m round, 2.59 m up, `vehicles/heli.toml`)
+            // of a helicopter on its middle
+            assert!(h.pad[1] >= ROOF && PAD_HALF > 4.5);
             let [px, py, pz] = h.pad;
             for b in &boxes {
                 let near =
                     |r: f32| b[3] > px - r && b[0] < px + r && b[5] > pz - r && b[2] < pz + r;
                 if b[4] > py + 0.05 {
-                    assert!(!near(DECK_PAD), "seed {seed}: {b:?} on the pad");
+                    assert!(!near(PAD_HALF), "seed {seed}: {b:?} on the pad");
                 }
                 if b[4] > py + 2.0 {
                     assert!(!near(4.25 + 1.0), "seed {seed}: {b:?} in the rotor's reach");

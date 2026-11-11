@@ -32,6 +32,37 @@ fn put_from(g: &mut Game, k: usize, x: f32, z: f32, from: f32) {
     g.players[k].vel = Vec3::ZERO;
 }
 
+/// The gate in the fence under the bridge named `name` (D-140's addition: "north-west street",
+/// "north-east street", "pit garage") swung open, both leaves past 85 degrees.
+pub(super) fn open_gate(g: &mut Game, name: &str) {
+    let i = g
+        .gates
+        .iter()
+        .position(|d| d.name == name)
+        .unwrap_or_else(|| panic!("the {name} gate"));
+    g.set_gate(i, true);
+    for _ in 0..240 {
+        g.step();
+    }
+    assert!(
+        (0..2).all(|l| g.gate_angle(i, l).unwrap() > 85.0),
+        "the {name} gate shut"
+    );
+}
+
+/// From the garage's pad by the factory north through the pit garage's gate under the deck and
+/// into the pit lane, turning west down it (D-140's addition): the marks to drive.
+fn pad_to_lane(g: &Game, p: &city::Pits) -> Vec<Vec3> {
+    let h0 = g.city.half + city::HW_VERGE;
+    let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
+    vec![
+        Vec3::new(p.pad[0], 0.0, p.pad[2]),
+        Vec3::new(p.pad[0], 0.0, lane - 14.0),
+        Vec3::new(p.pad[0] - 14.0, 0.0, lane),
+        Vec3::new(city::PIT_WALL_RUN, 0.0, lane),
+    ]
+}
+
 /// A sedan as the game tunes it set down at (x, z) facing `heading` degrees: its slot.
 fn sedan_at(g: &mut Game, x: f32, z: f32, heading: f32) -> usize {
     let slot = g
@@ -119,10 +150,12 @@ fn the_pit_garage_builds_a_track_car_and_never_a_helicopter() {
         at.x, at.z, p.pad[0], p.pad[2], way.x, way.z
     );
     assert!((at - Vec3::from(p.pad)).with_y(0.0).length() < 1.5);
-    assert!(way.x < -0.99, "facing down the pit lane");
+    // (north, to the pit garage's gate and the pit lane beyond: the garage by the factory since
+    // D-140's addition, where its pad faced down the lane)
+    assert!(way.z > 0.99, "facing north to the pits");
 }
 
-/// The 18-wheeler from the garage's terminal: its tractor on the pad facing down the pit lane,
+/// The 18-wheeler from the garage's terminal: its tractor on the pad facing north toward the pits,
 /// its trailer coupled behind; asked again, the same two made again, still one rig.
 #[test]
 fn the_pit_garage_builds_an_18_wheeler() {
@@ -152,7 +185,8 @@ fn the_pit_garage_builds_an_18_wheeler() {
         tp.x, tp.z, rp.x, rp.z
     );
     assert!((tp - Vec3::from(p.pad)).with_y(0.0).length() < 2.0);
-    assert!(rp.x > tp.x + 5.0, "the trailer behind it");
+    // (behind it to the south, in the garage's bay: the pad faces north since D-140's addition)
+    assert!(rp.z < tp.z - 5.0, "the trailer behind it");
     g.order(id, order);
     assert_eq!(semis(&g), before + 1, "a second rig");
     assert_eq!(g.pit_rig, Some((t, r)));
@@ -199,15 +233,18 @@ fn walk_marks(
 
 /// Under the bridge into the pits (D-140; the owner: "turn the north part of the highway into a
 /// bridge so that you can access the bldgs under the highway"): a player walks from beside the auto
-/// shop's block up the street that runs on north from the one you start in, under the highway's
-/// deck between the stand and the garage, and out into the pit lane under the deck's edge, on the
-/// ground all the way; then along the way behind the garage and race control to the east street,
-/// and back down it.
+/// shop's block up the street that runs on north from the one you start in, through its gate in the
+/// fence under the deck (both streets' gates opened first, D-140's addition), under the highway's
+/// deck past the stand, and out into the pit lane under the deck's edge, on the ground all the way;
+/// then along the way behind the stand and race control to the east street, and back down it.
 #[test]
 fn a_walker_goes_under_the_bridge_into_the_pits() {
     let (mut g, id) = game();
     let p = g.city.pits.clone().unwrap();
     let k = g.players.iter().position(|q| q.id == id).unwrap();
+    // (the streets' gates in the fence under the deck opened first, D-140's addition)
+    open_gate(&mut g, "north-west street");
+    open_gate(&mut g, "north-east street");
     let h0 = g.city.half + city::HW_VERGE;
     let deck = h0 + city::HW_WIDTH / 2.0;
     let (west, east) = (g.city.streets[1], g.city.streets[2]);
@@ -537,8 +574,9 @@ fn pit_lane_speeds() {
     }
 }
 
-/// The 18-wheeler the garage's terminal builds drives off its pad, down the pit lane and out past
-/// the pit wall's west end onto the track, its trailer coupled all the way, nothing struck.
+/// The 18-wheeler the garage's terminal builds drives off its pad, north through the pit garage's
+/// gate under the deck (opened first, D-140's addition), down the pit lane and out past the pit
+/// wall's west end onto the track, its trailer coupled all the way, nothing struck.
 #[test]
 fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     let (mut g, id) = game();
@@ -555,19 +593,18 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     );
     let (t, r) = g.pit_rig.expect("the rig");
     g.enter_running(k, t).expect("in the tractor");
-    for _ in 0..60 {
-        g.step();
-    }
+    open_gate(&mut g, "pit garage");
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
     let run = city::PIT_WALL_RUN;
-    let marks = vec![
-        Vec3::new(p.pad[0], 0.0, p.pad[2]),
-        Vec3::new(-run, 0.0, p.pad[2]),
+    let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
+    let mut marks = pad_to_lane(&g, &p);
+    marks.extend([
+        Vec3::new(-run, 0.0, lane),
         Vec3::new(-city::PITS_HALF + 2.0, 0.0, mid),
         Vec3::new(-150.0, 0.0, mid),
-    ];
-    let d = drive_marks(&mut g, k, t, &marks, 25.0, 90.0);
+    ]);
+    let d = drive_marks(&mut g, k, t, &marks, 25.0, 120.0);
     let (tp, _) = pose(&g.world, g.vehs[t].built.chassis).unwrap();
     let (rp, _) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
     let hitched = g
@@ -588,7 +625,8 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
 
 /// The start behind the footbridge (D-136's second addition; the owner: "let's move the starting
 /// line to be after the walk over, so that coming out of the pit takes you to the line up for
-/// starting"): a sedan built on the pit garage's pad, driven down the lane and out past the pit
+/// starting"): a sedan built on the pit garage's pad, driven north through its gate under the deck
+/// (opened first, D-140's addition), down the lane and out past the pit
 /// wall's west end, rolls straight into the grid's row on the side nearer the pits (the inner row
 /// since they moved inside the track, D-140) and stops in its last box, in it as the race counts
 /// one, nothing struck on the way.
@@ -600,11 +638,10 @@ fn out_of_the_pits_onto_the_grid() {
     let k = g.players.iter().position(|q| q.id == id).unwrap();
     let slot = sedan_at(&mut g, p.pad[0], p.pad[2], p.heading);
     g.enter_running(k, slot).expect("at its wheel");
-    for _ in 0..60 {
-        g.step();
-    }
+    open_gate(&mut g, "pit garage");
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
+    let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
     // (the inner row's last box: the furthest back of those nearer the pits)
     let (at, way) = *tr
         .grid
@@ -617,13 +654,9 @@ fn out_of_the_pits_onto_the_grid() {
         })
         .expect("the inner row");
     let run = city::PIT_WALL_RUN;
-    let marks = vec![
-        Vec3::new(p.pad[0], 0.0, p.pad[2]),
-        Vec3::new(-run, 0.0, p.pad[2]),
-        at - way * 8.0,
-        at + way,
-    ];
-    let d = drive_marks(&mut g, k, slot, &marks, 15.0, 60.0);
+    let mut marks = pad_to_lane(&g, &p);
+    marks.extend([Vec3::new(-run, 0.0, lane), at - way * 8.0, at + way]);
+    let d = drive_marks(&mut g, k, slot, &marks, 15.0, 90.0);
     g.players[k].input.f = -1.0;
     for _ in 0..180 {
         g.step();
@@ -833,7 +866,7 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
         sent.y,
         sent.z
     );
-    assert!((up.y - h.pad[1]).abs() < 0.5, "not on the helideck");
+    assert!((up.y - h.pad[1]).abs() < 0.5, "not on the roof");
     assert!(down.y < 1.0 && (down.x - h.lift_to[1].x).abs() < 1.0);
     assert_eq!(m, marks.len(), "never got into the room");
     assert_eq!(u, Some(usable::Use::HospitalPits));

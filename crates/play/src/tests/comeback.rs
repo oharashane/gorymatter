@@ -111,7 +111,7 @@ fn the_shop_builds_the_five() {
     }
     // (D-137: "dealership should stop producing police cars but not plow trucks / no monster
     // trucks, dump trucks, 18 wheelers, helicopters at dealership")
-    for m in ["police", "monster", "dump", "heli"] {
+    for m in ["police", "monster", "dump", "heli", "trash", "loader"] {
         assert!(!models.contains(&m), "{m} not on the menu");
     }
     assert!(models.contains(&"dually"), "the plow on the menu");

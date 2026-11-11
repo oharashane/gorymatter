@@ -41,6 +41,7 @@ fn left_track(r: &Rig) -> f32 {
             let states = match v.built.vehicle {
                 Ride::Car(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
                 Ride::Bike(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
+                Ride::Tracked(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
             };
             states
                 .iter()
@@ -244,6 +245,7 @@ fn share(model: &'static str) -> f32 {
             let n = match v.built.vehicle {
                 Ride::Car(id) => r.g.world.vehicle(id).map_or(1, |c| c.wheel_count()),
                 Ride::Bike(id) => r.g.world.vehicle(id).map_or(1, |c| c.wheel_count()),
+                Ride::Tracked(id) => r.g.world.vehicle(id).map_or(1, |c| c.wheel_count()),
             };
             r.g.struck_mass(v.built.chassis) * 9.81 / n as f32
         }
@@ -523,6 +525,7 @@ fn trace_wheels(r: &Rig, parts: &[BodyId], along: f32, roll: f32, pitch: f32) {
             let states = match v.built.vehicle {
                 Ride::Car(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
                 Ride::Bike(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
+                Ride::Tracked(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
             };
             for w in states {
                 let on = match w.contact {

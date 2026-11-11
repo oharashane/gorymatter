@@ -1,0 +1,588 @@
+# The front-loading trash truck (D-143's addition; the owner, 2026-11-10: "i was expecting a front
+# picker upper and dumping on the top, maybe it can have both? or one truck for each?"; one of
+# each). The trash truck's frame, cab and diesel (`trash.toml`, the dump truck's as D-133 first
+# built them), with an open-topped body, and two long arms on a powered hinge at the body's top
+# (`crates/gmat/src/powered.rs`) carrying a bucket in front of the bumper: down, the bucket lies on
+# the road, its lip sloping to it; driven into what lies there, it slides under it; swung up over
+# the cab, what is in the bucket slides out over its back wall into the body. Nothing moves the
+# load but the bucket (D-03).
+#
+# ## Specifications
+#
+# Measured in the game as it drives the truck (play's `tests/trash.rs`, `trash_specs`): see D-143's
+# addition.
+name = "front loader"
+about = "A front-loading refuse truck: the trash truck's frame, cab and straight-six diesel, five gears, rear drive on duals; an open-topped steel body, and two long arms hinged at its top that swing a bucket from the road in front of the bumper up over the cab to tip into the body."
+[chassis]
+size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)
+# (the frame and all that hangs from it: two axles, six wheels, the gearbox and driveshaft, the
+# hydraulics' pump; Jolt's wheels weigh nothing; the tyres' blocks and the tanks are panels)
+mass = 3380
+centre_of_mass = [0, -0.18, -0.1]
+colour = "black"
+
+[wheels]
+radius = 0.51                    # 10R22.5 truck tyres
+width = 0.25
+track = 2.0                      # the front, centre to centre
+rear_track = 1.6                 # the inner rear pair
+dual = 0.3                       # the outer pair, this far outside the inner (6 tyres)
+wheelbase = 4.2
+offset = 0.1                     # the front axle at z = 2.2, the rear at −2.0
+attach = -0.2
+suspension = [0.1, 0.35]
+frequency = 3.4
+front_frequency = 3.0
+damping = 0.5
+steer = 40
+drive = "rear"
+brake = 3000                     # air brakes, each wheel, N·m
+hand_brake = 6000
+anti_roll = 0
+inertia = 12                     # each wheel and tyre, kg·m²
+shared_tyre = { peak_along = 0.12 }
+
+[engine]
+torque = 600                     # the dump truck's straight-six diesel: 1,080 N·m as the game drives it
+rpm = [700, 2600]
+inertia = 1.4
+shift = [2300, 1200]
+curve = [[0, 0.35], [0.25, 0.45], [0.5, 0.85], [0.66, 1.0], [1, 0.85]]
+governor = 90                    # its road speed held at 90 km/h, a works fleet's
+
+[gearbox]
+ratios = [6.4, 3.8, 2.3, 1.5, 1.0]
+reverse = [-6.0]
+final = 4.9
+clutch = 50
+
+# Panels: centres against the frame's centre (its top at y = 0.14, its ends at z = ±3.5), sizes full
+# extents; +X is the truck's left. The cab's floor's top is at y = 0.33, its roof's underside 1.62.
+# The cab, its nose and what hangs under it are the dump truck's as D-133 built them.
+
+# --- the nose: the engine on the frame between the front wheels, the long bonnet over it ---
+[[panel]]
+id = "engine"
+at = [0, 0.42, 2.45]
+size = [0.85, 0.85, 1.3]
+mass = 620
+breaks = 1500000
+crush = [0.2, 400000]
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+at = [0, -0.1, 3.62]
+size = [2.3, 0.28, 0.18]
+mass = 60
+breaks = 400000
+crush = [0.15, 200000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+at = [0, 0.62, 3.45]
+size = [1.5, 0.75, 0.08]
+mass = 22
+breaks = 60000
+crush = [0.2, 40000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "grille"
+at = [0.6, 0.72, 3.5]
+size = [0.26, 0.2, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "grille"
+at = [-0.6, 0.72, 3.5]
+size = [0.26, 0.2, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "bonnet"
+at = [0, 1.0, 2.43]
+size = [1.6, 0.06, 2.0]
+tilt = [2.0, 0, 0]
+mass = 45
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "wing_l"
+at = [0.8, 0.64, 2.43]
+size = [0.06, 0.68, 2.0]
+mass = 20
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+at = [-0.8, 0.64, 2.43]
+size = [0.06, 0.68, 2.0]
+mass = 20
+breaks = 60000
+colour = "maroon"
+
+# (the front mudguards, out over the tyres either side of the bonnet)
+[[panel]]
+id = "fender_fl"
+at = [1.0, 0.3, 2.2]
+size = [0.42, 0.06, 1.25]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "fender_fr"
+at = [-1.0, 0.3, 2.2]
+size = [0.42, 0.06, 1.25]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+# --- the cab ---
+[[panel]]
+id = "firewall"
+at = [0, 0.66, 1.43]
+size = [2.0, 0.66, 0.06]
+mass = 30
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "cab_floor"
+at = [0, 0.3, 0.7]
+size = [2.24, 0.06, 1.5]
+mass = 40
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [1.12, 0.66, 0.8]
+size = [0.07, 0.68, 1.1]
+mass = 45
+breaks = 60000
+hinge = { at = [1.12, 0.66, 1.35], axis = [0, 1, 0], limits = [-70, 0], bends = 15, latch = 15000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-1.12, 0.66, 0.8]
+size = [0.07, 0.68, 1.1]
+mass = 45
+breaks = 60000
+hinge = { at = [-1.12, 0.66, 1.35], axis = [0, 1, 0], limits = [0, 70], bends = 15, latch = 15000 }
+colour = "maroon"
+
+[[panel]]
+id = "side_l"
+at = [1.12, 0.97, 0.12]
+size = [0.07, 1.3, 0.24]
+mass = 10
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-1.12, 0.97, 0.12]
+size = [0.07, 1.3, 0.24]
+mass = 10
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "windscreen"
+at = [0, 1.31, 1.38]
+size = [2.0, 0.62, 0.04]
+tilt = [-10, 0, 0]
+mass = 15
+breaks = 4500
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [1.08, 1.31, 1.38]
+size = [0.08, 0.62, 0.08]
+tilt = [-10, 0, 0]
+mass = 4
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-1.08, 1.31, 1.38]
+size = [0.08, 0.62, 0.08]
+tilt = [-10, 0, 0]
+mass = 4
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 1.655, 0.7]
+size = [2.24, 0.07, 1.5]
+mass = 35
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "cab_back"
+at = [0, 0.67, 0.02]
+size = [2.24, 0.68, 0.06]
+mass = 25
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.87, 1.31, 0.02]
+size = [0.5, 0.62, 0.06]
+mass = 5
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.87, 1.31, 0.02]
+size = [0.5, 0.62, 0.06]
+mass = 5
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 1.31, 0.02]
+size = [1.24, 0.62, 0.04]
+mass = 6
+breaks = 4500
+colour = "steel"
+
+# (a bench for two in halves, the driver's on the left)
+[[panel]]
+id = "seat_l"
+at = [0.5, 0.45, 0.7]
+size = [0.85, 0.16, 0.5]
+mass = 12
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seat_r"
+at = [-0.5, 0.45, 0.7]
+size = [0.85, 0.16, 0.5]
+mass = 12
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seatback_l"
+at = [0.5, 0.77, 0.42]
+size = [0.85, 0.5, 0.08]
+mass = 6
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.5, 0.77, 0.42]
+size = [0.85, 0.5, 0.08]
+mass = 6
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "step_l"
+at = [1.1, -0.2, 0.8]
+size = [0.2, 0.05, 0.55]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "step_r"
+at = [-1.1, -0.2, 0.8]
+size = [0.2, 0.05, 0.55]
+mass = 8
+breaks = 20000
+colour = "black"
+
+# --- the side windows (D-101): glass on the doors; mirrors out on stalks ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [1.1, 1.3, 0.78]
+size = [0.04, 0.6, 0.98]
+mass = 6
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-1.1, 1.3, 0.78]
+size = [0.04, 0.6, 0.98]
+mass = 6
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "mirror_l"
+on = "door_l"
+at = [1.3, 1.3, 1.24]
+size = [0.06, 0.36, 0.2]
+mass = 2
+breaks = 900
+colour = "black"
+
+[[panel]]
+id = "mirror_r"
+on = "door_r"
+at = [-1.3, 1.3, 1.24]
+size = [0.06, 0.36, 0.2]
+mass = 2
+breaks = 900
+colour = "black"
+
+# --- under the bed's front, beside the frame: the fuel tank (left) and the hydraulic oil's tank and
+# the batteries (right); under its sides, sills to the back wheels, and a block inside each tyre (a
+# car into its side meets these instead of sliding under it and lifting it over, D-111, D-118) ---
+[[panel]]
+id = "tank_l"
+at = [0.75, -0.12, -0.7]
+size = [0.5, 0.5, 1.0]
+mass = 120
+breaks = 200000
+friction = 0.15
+colour = "steel"
+
+[[panel]]
+id = "tank_r"
+at = [-0.75, -0.12, -0.7]
+size = [0.5, 0.5, 1.0]
+mass = 90
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_fl"
+at = [1.0, -0.45, 2.2]
+size = [0.22, 0.5, 0.7]
+mass = 20
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_fr"
+at = [-1.0, -0.45, 2.2]
+size = [0.22, 0.5, 0.7]
+mass = 20
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rl"
+at = [0.95, -0.45, -2.0]
+size = [0.55, 0.5, 0.7]
+mass = 40
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rr"
+at = [-0.95, -0.45, -2.0]
+size = [0.55, 0.5, 0.7]
+mass = 40
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+# (the back mudguards over the duals, on the frame, so they stay as the bed tips)
+[[panel]]
+id = "fender_rl"
+at = [0.95, 0.2, -2.0]
+size = [0.55, 0.05, 1.25]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "fender_rr"
+at = [-0.95, 0.2, -2.0]
+size = [0.55, 0.05, 1.25]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "rear_bumper"
+at = [0, -0.18, -3.6]
+size = [2.3, 0.2, 0.15]
+mass = 50
+breaks = 400000
+colour = "steel"
+
+
+# --- the body: an open-topped steel box on the frame behind the cab, 3.4 m long and 2.3 m across
+# inside, its sides 1.9 m high ---
+[[panel]]
+id = "body_floor"
+at = [0, 0.3, -1.9]
+size = [2.3, 0.1, 3.4]
+mass = 420
+breaks = 3000000
+friction = 0.5
+colour = "dark"
+
+[[panel]]
+id = "body_l"
+at = [1.18, 1.25, -1.9]
+size = [0.06, 2.0, 3.4]
+mass = 300
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_r"
+at = [-1.18, 1.25, -1.9]
+size = [0.06, 2.0, 3.4]
+mass = 300
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_front"
+at = [0, 1.25, -0.17]
+size = [2.42, 2.0, 0.06]
+mass = 150
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_back"
+at = [0, 1.25, -3.63]
+size = [2.42, 2.0, 0.06]
+mass = 150
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+# (the arms' posts, at the sides' tops over the body's middle)
+[[panel]]
+id = "post_l"
+at = [1.3, 2.3, -1.6]
+size = [0.18, 0.7, 0.3]
+mass = 40
+breaks = 800000
+colour = "steel"
+
+[[panel]]
+id = "post_r"
+at = [-1.3, 2.3, -1.6]
+size = [0.18, 0.7, 0.3]
+mass = 40
+breaks = 800000
+colour = "steel"
+
+# The arms and the bucket, one rigid frame on a powered hinge at the posts' tops: the hinge is the
+# bucket's back wall's (a rod's own hinge, far from the other parts welded to it, would hold them by
+# a lever Jolt refuses), the arms reaching forward and down past the cab's sides from the posts to
+# it, the cross tube, the bucket's floor, lip and sides all welded to it. The motor swings them up
+# and back over the cab (positive) to tip the bucket into the body, and holds them there.
+[[panel]]
+id = "bucket_back"
+at = [0, -0.56, 3.88]
+size = [2.4, 1.0, 0.06]
+mass = 80
+breaks = 3000000
+twist = 1500000
+friction = 0.35
+hinge = { at = [1.32, 2.6, -1.6], axis = [-1, 0, 0], limits = [0, 135], motor = { torque = 90000, speed = 35, steps = [100, 20] } }
+colour = "steel"
+
+[[panel]]
+id = "arm_l"
+on = "bucket_back"
+at = [1.32, 1.0, 1.15]
+size = [0.14, 0.22, 6.36]
+tilt = [30.2, 0, 0]
+mass = 120
+breaks = 3000000
+colour = "steel"
+
+[[panel]]
+id = "arm_r"
+on = "bucket_back"
+at = [-1.32, 1.0, 1.15]
+size = [0.14, 0.22, 6.36]
+tilt = [30.2, 0, 0]
+mass = 120
+breaks = 3000000
+colour = "steel"
+
+[[panel]]
+id = "arm_tube"
+on = "bucket_back"
+at = [0, 0.0, 3.85]
+size = [2.78, 0.16, 0.16]
+mass = 40
+breaks = 3000000
+colour = "steel"
+
+# (the bucket: a floor on the road in front of the bumper, a lip along its front edge sloping down
+# to the road, low sides short of the lip; open in front and on top)
+[[panel]]
+id = "bucket_floor"
+on = "bucket_back"
+at = [0, -1.06, 4.45]
+size = [2.4, 0.03, 1.1]
+mass = 90
+breaks = 600000
+friction = 0.15
+colour = "steel"
+
+[[panel]]
+id = "bucket_lip"
+on = "bucket_back"
+at = [0, -1.016, 5.13]
+size = [2.4, 0.015, 0.3]
+tilt = [20, 0, 0]
+mass = 20
+breaks = 600000
+friction = 0.02
+colour = "steel"
+
+[[panel]]
+id = "bucket_l"
+on = "bucket_back"
+at = [1.2, -0.81, 4.3]
+size = [0.04, 0.5, 0.85]
+mass = 15
+breaks = 300000
+friction = 0.35
+colour = "steel"
+
+[[panel]]
+id = "bucket_r"
+on = "bucket_back"
+at = [-1.2, -0.81, 4.3]
+size = [0.04, 0.5, 0.85]
+mass = 15
+breaks = 300000
+friction = 0.35
+colour = "steel"

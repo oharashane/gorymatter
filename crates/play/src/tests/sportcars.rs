@@ -108,6 +108,7 @@ fn wheel_states(r: &Rig) -> Vec<oxijolt::WheelState> {
     match r.g.vehs[r.slot].built.vehicle {
         Ride::Car(id) => r.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
         Ride::Bike(_) => vec![],
+        Ride::Tracked(_) => vec![],
     }
 }
 

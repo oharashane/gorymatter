@@ -68,9 +68,10 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
     assert!(g.gates.is_empty() && !g.uncut_bodies.is_empty());
     g.step();
     let after = g.world.body_count();
-    // (the track's three and the factory's doors, hung as gates are, D-140)
+    // (the track's three, the fence's three under the bridge, D-140's addition, and the factory's
+    // doors, hung as gates are, D-140)
     let doors = g.city.outskirts.as_ref().map_or(0, |o| o.gates.len());
-    assert_eq!(g.gates.len(), 3 + doors);
+    assert_eq!(g.gates.len(), 6 + doors);
     assert!(g.uncut_bodies.is_empty());
     // the fence over the sound wall gone, the one over the closing wall there
     assert!(!over_wall(&g, -60.0), "the fence over the sound wall after");
@@ -84,7 +85,7 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
         "the fence over the closing wall"
     );
     // through each gate's opening a level ray at a metre up meets its leaves (shut), and beside
-    // the opening the sound wall
+    // the opening the sound wall (the fence under the bridge for its three)
     for gt in &g.city.track.as_ref().unwrap().gates {
         let (n, t) = (gt.out, gt.along);
         let through = |s: f32| {
@@ -95,8 +96,10 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
             )
         };
         assert!(!through(0.0), "{}: the opening is static-free", gt.name);
+        // (2 m past the opening's side: the fence's gates are wider than the wall's)
+        let beside = gt.wide / 2.0 + 2.0;
         assert!(
-            through(7.0) && through(-7.0),
+            through(beside) && through(-beside),
             "{}: the wall beside it",
             gt.name
         );
