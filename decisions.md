@@ -14284,6 +14284,8 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     first-step test counts the fence's three gates and looks for the fence 2 m beside each opening;
     the e-bike's rack test failed while the jeep stood in the bay beside the rack, and passes with
     it a bay further on.
+  - *Checks* on 756ba51 (the code as committed): play's full suite 519 passed, 0 failed, 244
+    ignored; gmat 49 passed; the wiki's check passed; the page check 40 snaps, no errors.
   - *The town's print* made again (the seven files deleted, the test run once), against the first
     round's: in each town the summary's parts 42 more, a light and a glowing box more (the plaza's
     fourth lamp), things 8 more (the benches and the trees); the sums of the static slots (the
