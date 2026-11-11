@@ -14567,3 +14567,13 @@ too". Between his two, the coordinator chose one truck of each.
   lying where they fell at the end (two runs of the same scene after these changes, both alike:
   the world is deterministic, so a run of it is the same run). Stills `front-arms-down.png`,
   `front-lifting.png`, `front-tipping.png`.
+- **Merged with master (a90d0e5: the north district, D-140; the lowrider, D-141).** The depot, its
+  bays and its drive stand where they were, clear of the moved town (`the_depot_stands_on_open_ground`:
+  no solid on them); the street grid and the south street the tests use are as they were; the town's
+  prints did not change. The trucks are made after the lowrider, the last bodies of all; their bays
+  are homes before the lowrider's, which stays the last home. Every body made after the first step is
+  made a number further along, and the pickup tests' dice turned: the rear loader took 4 of the seven
+  (not the whole body; its later goes gave up on pieces still rolling from the last, so a target is
+  lost only once it has moved 4 m, not 2), the front loader 6 of 7, two of them bouncing back out of
+  its open body onto the road (four removed). The tests now assert what holds whichever way the dice
+  fall: at least 3 of 7 in, and nothing left in a truck once its time is up.

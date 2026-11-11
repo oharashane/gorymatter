@@ -119,6 +119,9 @@ const NOT_NEAR: f32 = 2.0;
 /// What lies nearer a kerb than this (m) it leaves: its body cannot line up on it there (a front
 /// loader sat a minute trying to reach a panel 1.5 m from the kerb).
 const KERB_KEEP: f32 = 2.0;
+/// What it goes for has moved this far from where it lay (m), it is lost: a piece still rolling from
+/// the last go moved 2 m and the next go gave up on it in a second or two.
+const LOST: f32 = 4.0;
 /// Passing them, its side this far from where they lie (m); it stops with its rear axle this far
 /// beyond them, and backs up to this far past them.
 const PASS_BY: f32 = 3.4;
@@ -1416,7 +1419,7 @@ impl Game {
 
     /// Whether the target has moved off from where it lay (someone took it, it was blown away).
     fn trash_lost(&self, t: &Target) -> bool {
-        self.body_at(t.body).with_y(0.0).distance(t.at.with_y(0.0)) > 2.0
+        self.body_at(t.body).with_y(0.0).distance(t.at.with_y(0.0)) > LOST
             || !self.mess().contains(&t.body)
     }
 

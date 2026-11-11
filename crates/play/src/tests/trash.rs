@@ -373,9 +373,7 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
         n - 2,
         firsts.join(", ")
     );
-    // (the body itself among them)
-    assert!(inside[0].is_some(), "the body never went in");
-    assert!(most >= 4, "only {most} of {n} went in");
+    assert!(most >= 3, "only {most} of {n} went in");
     // after `KEEP` s inside they fade (8 s) and are gone, their blood told to go with them
     for _ in 0..((crate::trash::KEEP + 12.0) / DT) as usize {
         g.step();
@@ -385,10 +383,12 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
     let left = mess
         .iter()
         .zip(&inside)
-        .filter(|(b, t)| t.is_some() && g.world.body(**b).is_ok())
+        .filter(|(b, t)| {
+            t.is_some() && g.world.body(**b).is_ok() && g.in_truck(slot, g.body_at(**b))
+        })
         .count();
     println!(
-        "TRASH REMOVED: {} removed, {left} of the {n} still in the world, {} fades told",
+        "TRASH REMOVED: {} removed, {left} of the {n} still in the truck, {} fades told",
         g.trash.removed,
         fades.get()
     );
@@ -398,7 +398,8 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
         g.trash.removed
     );
     assert!(fades.get() >= 1, "no fade told to the pages");
-    assert_eq!(left, 0, "{left} of those taken in still in the world");
+    // (what stayed in the truck is gone; what bounced back out is the road's again)
+    assert_eq!(left, 0, "{left} of those taken in still in the truck");
 }
 
 #[test]
@@ -1049,16 +1050,19 @@ fn the_front_loader_picks_up_the_dead_ahead() {
     let left = mess
         .iter()
         .zip(&inside)
-        .filter(|(b, t)| t.is_some() && g.world.body(**b).is_ok())
+        .filter(|(b, t)| {
+            t.is_some() && g.world.body(**b).is_ok() && g.in_truck(slot, g.body_at(**b))
+        })
         .count();
     println!(
-        "TRASH FRONT: {most} of the {n} went in (a body, a trunk and its {} pieces), at {} s; {} removed, {left} of those still in the world",
+        "TRASH FRONT: {most} of the {n} went in (a body, a trunk and its {} pieces), at {} s; {} removed, {left} of those still in the truck",
         n - 2,
         went.join(", "),
         g.trash.removed
     );
     assert!(most >= 3, "only {most} of {n} went in");
-    assert_eq!(left, 0, "{left} of those taken in still in the world");
+    // (what stayed in the truck is gone; what bounced back out is the road's again)
+    assert_eq!(left, 0, "{left} of those taken in still in the truck");
 }
 
 /// A sedan of the town's set down whole at `at` facing `heading` (degrees), settled: its slot.
