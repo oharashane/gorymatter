@@ -14163,3 +14163,107 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   under there at night but for their own lamps) and the stand's length; the boards across the track;
   the hospital's helideck and the plaza before it, the fountain; the factory's size and its doors
   starting shut; the street cleared (the right one?); the ramps' place and their run-ups.
+
+## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
+
+The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
+they do". Built on dev (D-122). Generic, as every new vehicle is: no badge, no maker's name, no
+crest (the make is his shorthand). Not on any build list (the dealership's or the pits') until the
+owner says.
+
+- **The car** (`vehicles/lowrider.toml`, `lowrider`): a long, low late-60s American luxury two-door
+  hardtop, built as the sedan is (D-25): a floor pan carrying the cabin, two long heavy doors, the
+  sides behind them, no pillar between the side windows, a white vinyl top, raked glass front and
+  back; a long bonnet over a big-block V8 and a long boot, the nose and tail on crush mounts on the
+  frame's bending ends, the bonnet and the boot lid folding as the sedan's; skirts over the rear
+  wheels; chrome bumpers and an egg-crate grille, tall tail lamps, a chrome strip along its sides;
+  small wheels, 13-inch rims on narrow whitewalls with chrome dishes and spinners; a deep candy teal
+  (`lowrider::PAINT`). In the boot the setup, twelve batteries, three pumps and their tank, carried
+  in the chassis's weight, which puts 43.1% of it on the front wheels. 2,603 kg; a V8 of 500 N·m (900
+  as the game drives it) red-lined at 4,600 rpm, three gears, rear drive, drum brakes; 42 panels.
+  What every vehicle has: the key (D-96), in by its driver's door, the shotgun seat (D-82), its own
+  dash (cell 18, its rev counter to 4,600, its speedometer to 120 mph), its own engine (an eight at
+  rpm/15, softer than the muscle car's), its rumble, headlamps, tail lamps, closed glass zombies
+  beat on (`windows::CLOSED`).
+- **Hydraulics, physically: a ram in series with each spring.** A file's `[hydraulics]` (new; every
+  other file is as it was) puts a hydraulic ram under each wheel's spring (`gmat::powered::Ram`, in
+  `crates/gmat/src/powered.rs` beside the powered hinge, tended before each step by
+  `Built::tend_motors`). A ram out by `x` moves its spring's seat down `x`: Jolt's wheel's longest
+  suspension is the file's plus `x` (the vendored oxijolt's new `VehicleMut::set_suspension_lengths`),
+  so the spring's natural length and the wheel's droop grow with it and the spring pushes the car up
+  with its own force; no body is moved without force, and none of the car's height is set. Of the
+  two ways the brief offered, this is the driven spring rest length: a powered actuator per corner
+  has nothing to push between, Jolt's wheels being casts, not bodies. A ram pumps only while its
+  spring's push on it over the last step is under its `force` (the pump's pressure on its piston):
+  past that it stalls. Its valve shut it holds, as a check valve holds; dumped, it goes in only while
+  its wheel carries a load, the car's weight pushing the oil out, so a wheel thrown off the road
+  hangs at the ram's length. The front rams 40 kN and 2.5 m/s, the back 24 kN and 1.2 m/s, 0.25 m of
+  travel, dumping at 2.5 m/s. The springs are short and stiff (3.8 Hz in the file) and the dampers
+  light (0.15), and the game keeps a car on hydraulics' own dampers (`tune`; every other car's are
+  0.7 or more), each from a measure: at the game's 0.7 a hard tap at the front lifted the front tyres
+  2 cm; on 2.6 Hz springs the back and one side up left the fourth tyre on the road, the springs
+  taking up the twist (31% to 52% of the time off it at 8 km/h); at 3.4 Hz it hung 0.105 m off the
+  road, at 4.2 Hz 0.16 m. Tapped again as the front tyres touched down, a bounce built by nothing (the
+  second hop 0.016 m with the rams dumping at 0.5 m/s, 0.020 m at 1.0: they had not come in yet);
+  tapped when the nose, back on the road, stopped going down, the hops went 0.22 then 0.246 m at 1.0
+  m/s, and 0.22 then 0.33 m at 2.5 m/s.
+- **Its switches** (`lowrider::Switches`, the page's `hyd` in its input): **L** all four (the key of
+  the vehicle you drive, D-133), **F** the front, **B** the back, **Z** the left side, **X** the right
+  side, while you drive it, the engine on or off (the pumps run off the batteries). F, B, Z and X were
+  free (the page's keys and the help's list: WASD and the arrows, Shift, Space, E, Q, R, C, G, H, I,
+  L, M, N, P, Tab, Esc, the numbers and Shift with them). Held, a switch pumps its corners up; let go
+  after 0.35 s or more (`LATCH`) they stay up; let go sooner, a tap, they come straight back down: a
+  quick tap at the front throws the nose up and drops it. A switch pressed and let go over corners
+  that were up lets them down. The back and one side up, it stands on three wheels. The help says so
+  ("the lowrider: all four rams"; a section of its own) and the controls page reads it.
+- **Measured** (play's `tests/lowrider.rs`, `lowrider_rams`, on a floor of its own, player 0 at the
+  wheel): laid, the frame's middle 0.252 m over the road and its floor 0.102 m; L held, all four rams
+  out in 0.22 s and the car standing within 1 cm of its new height 0.18 s after the switch (its frame
+  overshooting to 0.700 m on the way), let go there, 0.502 m, 0.25 m higher; L tapped, back to 0.252 m
+  within 1 cm in 0.30 s. F tapped from laid, the front tyres' lowest points rose off the road 0.139 m
+  for a tap of 0.08 s and 0.216 to 0.222 m for taps of 0.12 to 0.30 s, both off for 0.35 to 0.45 s,
+  the front bumper up to 0.647 m higher, the nose up 8.5°; tapped again each time the nose, back on
+  the road, stopped going down: 0.220, 0.332, 0.334, 0.333 and 0.332 m. L tapped 0.15 s: all four
+  tyres off the road up to 0.091 m, the frame up 0.371 m. B and Z held 1 s and let go: the right front
+  tyre 0.138 m off the road, the car pitched 0.8° down and rolled 1.8°; driven at 8 km/h so for 5 s,
+  that tyre off the road the whole time, its lowest 0.126 m. Driving (`monster_pace` with
+  `MONSTER_MODELS=lowrider,muscle`): 0 to 60 km/h 3.67 s, to 100 8.47 s, 152.8 km/h at the top,
+  stopped from 50 km/h in 11.3 m and from 100 in 40.6 m, a turning circle of 15.3 m kerb to kerb and
+  16.6 m wall to wall (the muscle car 3.67 s, 6.38 s, 186.4 km/h, 11.9 m, 42.1 m, 14.1 m and 15.2 m).
+  Turned to half and the whole lock at 30, 50 and 70 km/h for 4 s (`lowrider_turns`): laid it rolled
+  0.3° at most, pumped up 1.1°, and no wheel left the road.
+- **Its spec page**, as an enthusiast magazine would print it, is its file's head (the wiki's
+  vehicle page): the figures above, and its length 5.64 m, width 2.02 m and height 1.28 m laid and
+  1.53 m pumped up from its file over the frame's height measured standing.
+- **Where it lives** (`city/homes.rs`, `HomeKind::Lowrider`): at the kerb of the cross street in front
+  of the corner building, by the restaurant's door, facing east with its right side to the kerb: the
+  first clear of a few places along the building's front (`LOWRIDER_XS`), in seed 1987's town the
+  first, (−9.0, −34.4), 5.4 m out from the building's front. Its home is the last home, so no other home's index or place moves, and it is
+  the last body of all, made at the first step after the lap boards (`lowrider::make_lowrider`), so
+  every body made before it is made as it was; `PLAY_NO_LOWRIDER=1` leaves it out. Parked and asleep,
+  off, in first, its hand brake on, as the lot's cars are. It comes home as the showroom's cars do
+  (`comeback::Kind::Car`): driven 11.1 m off and left, a fresh one at home 57.02 s after, 0.00 m from
+  its place, two in the world (`the_lowrider_waits_at_the_corner_building_and_comes_home`).
+- **Pictures** (`PLAY_LOWRIDER_DEMO=at[,again]`: set down at its home and its switches worked as a
+  driver would; `train/runs/lowrider/film.js`, `shots.js`): `lowrider-hop-sun.mp4` (pumped up and let
+  down, three hops at the front, then the back and the right side up, standing and driven on three
+  wheels), `lowrider-parked-night.png`, `lowrider-parked-sun.png`.
+- **Tests**: `the_lowrider_pumps_up_hops_and_stands_on_three_wheels` (pumped 0.2 m or more, back down
+  within 1 cm, a hop with the front tyres 0.1 m or more off the road for 0.2 s or more, three wheels
+  with the fourth 0.05 m or more off), `the_switch_box_holds_taps_and_lets_down`,
+  `the_lowrider_waits_at_the_corner_building_and_comes_home`; the seats', hands', eyes' and wheels'
+  lists take it. On 9fb5ded (this work, and the dump truck's and the helicopter's tests taking it as
+  made and homed after them, its eye on the page's line the seats' test reads): play's full suite 514
+  passed, 0 failed, 240 ignored (4,783 s on the shared machine); gmat 49 passed, 0 failed, 11 ignored;
+  the wiki's 7 passed and 0 problems over 238 pages; the page check against a server of it, 40 snaps,
+  no errors. On 739acff, before that, 511 passed and those three failed.
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; master's f00fb16
+  and this branch in turn, three rounds, the machine's load 11 to 25 on 12 cores): master 12.25,
+  15.84, 6.68 ms a step (35.80, 36.88, 33.08 ms of the process's CPU), this branch 14.55, 12.00, 7.83
+  ms (34.48, 33.03, 34.67). The bodies 6,916 against 6,873 (its chassis and 42 panels) and the objects
+  3,308 against 3,261, but 1,045 awake on average in both: parked at home, it sleeps.
+- **For the owner to feel**: the hop (a tap at the front; in time with the bounce it goes higher),
+  the three wheels (B and Z, or B and X), how fast it rises and drops (the pumps are a hopper's: its
+  nose jumps when the front is pumped, its frame overshooting 0.2 m when L is held), its light
+  dampers on the road (it bounces), the paint and the keys. **Not yet**: no sound of the pumps; it
+  is on no build list.

@@ -30,6 +30,12 @@
 //! - **The helicopter** (D-134) on a helipad on the open ground north of the town, east of the
 //!   street you start in, its nose to the town: made at the first step after the dump truck, last
 //!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
+//! - **The lowrider** (D-141) at the kerb of the cross street in front of the corner building, by
+//!   the restaurant's door, facing east with its right side to the kerb: the first of a few places
+//!   along the building's front that is clear (`LOWRIDER_XS`; seed 1987's town has it at the first,
+//!   (−9.0, −34.4)). It is made at the first step after
+//!   everything else, the lap boards included (`lowrider::make_lowrider`), and its home is the last,
+//!   so no other home's index or place moves.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
@@ -49,6 +55,8 @@ pub enum HomeKind {
     Dump,
     /// The helicopter (D-134).
     Heli,
+    /// The lowrider (D-141).
+    Lowrider,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -124,6 +132,14 @@ const FROM_SOURCE: f32 = 8.0;
 const MONSTER_ALONG: f32 = -110.0;
 const MONSTER_IN: f32 = 6.0;
 const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
+/// The lowrider's places along the corner building's front on the cross street (D-141), each its
+/// frame's middle's x: first by the restaurant's door (the building runs from x −29 to 1, the
+/// restaurant east of x −16, its door from x −10.8 to −9.2), then further east along it, then in
+/// front of the store; its footprint's half length and width (its bumpers 2.67 m ahead of its
+/// frame's middle and 2.97 m behind, its sides 1.01 m out), and its middle behind the frame's.
+pub const LOWRIDER_XS: [f32; 4] = [-9.0, -3.5, -22.5, -26.0];
+const LOWRIDER_HALF: [f32; 2] = [2.82, 1.01];
+const LOWRIDER_BACK: f32 = 0.15;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -291,6 +307,33 @@ impl Gen {
                 late: true,
             });
         }
+        // the lowrider at the corner building's kerb, last of all so no home's index moves (D-141)
+        self.lowrider_home();
+    }
+
+    /// The lowrider at the kerb of the cross street in front of the corner building (see the
+    /// module's note): facing east, its right side to the kerb, at the first of `LOWRIDER_XS`
+    /// clear; none clear, the first.
+    fn lowrider_home(&mut self) {
+        let heading = 90.0;
+        let u = way(heading);
+        let z = self.c.streets[1] + STREET / 2.0 - SIDEWALK - KERB_GAP - LOWRIDER_HALF[1];
+        let x = LOWRIDER_XS
+            .iter()
+            .copied()
+            .find(|&x| {
+                let mid = Vec3::new(x, 0.0, z) - u * LOWRIDER_BACK;
+                self.street_clear(mid, u, LOWRIDER_HALF, 0.3)
+            })
+            .unwrap_or(LOWRIDER_XS[0]);
+        self.c.homes.push(Home {
+            model: "lowrider",
+            name: "lowrider",
+            kind: HomeKind::Lowrider,
+            at: [x, 0.0, z],
+            heading,
+            late: true,
+        });
     }
 
     /// The monster truck on the race track's grass by the grid (see the module's note): the north
@@ -478,6 +521,7 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
+        HomeKind::Lowrider => (LOWRIDER_HALF, at - way(h.heading) * LOWRIDER_BACK),
         _ => (CAR_HALF, at),
     }
 }

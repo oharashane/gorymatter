@@ -470,4 +470,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   drives through the factory opens them first. The jump ramps are on the junk yard's plot
   (`north::RAMPS`); `north::JUNK_YARD` and `north::COURT_HOUSE` are kept clear, which the city's
   `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
+- The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
+  `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the
+  spring's seat (Jolt's wheel's longest suspension, set while it drives), so the car is lifted by its
+  springs' own force. Play sets the rams' valves from its switches (`Input::hyd`: L, F, B, Z, X while
+  driving it; `Switches`, a press past `LATCH` left up, a tap let down) in `lowrider_tick`, before
+  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is the last body of all, made
+  after the lap boards (`make_lowrider`), its home the last home (`HomeKind::Lowrider`, the corner
+  building's kerb); `PLAY_NO_LOWRIDER=1` leaves it out, `PLAY_LOWRIDER_DEMO=at[,again]` works its
+  switches for pictures.
 - `cargo fmt` before committing.

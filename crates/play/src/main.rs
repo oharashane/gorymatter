@@ -36,6 +36,7 @@ mod ignition;
 mod instagib;
 mod laps;
 mod lot;
+mod lowrider;
 mod monster;
 mod pickup;
 mod plow;
@@ -553,6 +554,10 @@ struct Input {
     /// (D-134): it stays where the mouse leaves it, as a car's mouse steering does (D-22).
     #[serde(default)]
     stick: [f32; 2],
+    /// The lowrider's switches held (D-141, `lowrider::ALL`, `FRONT`, `BACK`, `LEFT`, `RIGHT`: L,
+    /// F, B, Z and X while you drive it).
+    #[serde(default)]
+    hyd: u8,
 }
 
 enum Out {
@@ -821,6 +826,8 @@ struct Veh {
     van_open: [bool; 2],
     /// Its box in its chassis's frame (low and high corners), for E's look (D-115, `usable`).
     bounds: (Vec3, Vec3),
+    /// The lowrider's switch box (D-141, `lowrider`): its rams' corners held up.
+    hyd: lowrider::Switches,
 }
 
 /// The jeep driver's body and its weld.
@@ -4814,6 +4821,14 @@ impl Game {
                 json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
+            } else if let Some(c) = built
+                .panels
+                .iter()
+                .find(|p| Some(p.body) == t.body)
+                .and_then(|p| lowrider::colour(model, &p.id))
+            {
+                // (the lowrider's white vinyl top and its chrome, D-141)
+                c
             } else if let (Some(h), true) = (&own, t.body.is_some_and(|b| painted.contains(&b))) {
                 json!({"hex": h})
             } else if let (Some(s), true) = (&paint, t.body.is_some_and(|b| painted.contains(&b))) {
@@ -4918,6 +4933,7 @@ impl Game {
             doors_open: true,
             van_open: [false; 2],
             bounds,
+            hyd: lowrider::Switches::default(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -5548,6 +5564,10 @@ impl Game {
             if let Err(e) = self.make_lap_boards() {
                 eprintln!("play: the lap boards: {e}");
             }
+            // (and the lowrider at the corner building's kerb after them, D-141)
+            if let Err(e) = self.make_lowrider() {
+                eprintln!("play: the lowrider: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5615,6 +5635,8 @@ impl Game {
         // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
         self.monster_launch_demo();
         self.plow_demo();
+        // (for pictures, the lowrider's switches worked, D-141)
+        self.lowrider_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();
@@ -5622,6 +5644,8 @@ impl Game {
         self.trailers_before();
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
         self.dump_tick();
+        // (the lowriders' switches, their rams' valves set from them, D-141)
+        self.lowrider_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -9351,7 +9375,11 @@ fn tune(file: &mut VehicleFile) {
     if let Some(f) = file.wheels.front_frequency.as_mut() {
         *f *= 0.85;
     }
-    file.wheels.damping = file.wheels.damping.max(0.7);
+    // (a car on hydraulics keeps its file's light dampers, D-141: a lowrider's rams throw it up
+    // against them, and the game's 0.7 held its hop to 2 cm)
+    if file.hydraulics.is_none() {
+        file.wheels.damping = file.wheels.damping.max(0.7);
+    }
     file.wheels.suspension[1] += 0.05;
 }
 
@@ -9425,6 +9453,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| van::dress(model, part, centre, veh))
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
+        .or_else(|| lowrider::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9606,6 +9635,7 @@ mod tests {
     mod lamps;
     mod laps;
     mod lotbays;
+    mod lowrider;
     mod mix;
     mod monster;
     mod north;

@@ -46,6 +46,7 @@ The sandbox plan's first new place, in the owner's words: "race track, outside a
 - **The car park.** The owner: "the walk way should also extend to other side of the highway so there's an entrance there too, and a parking lot, which should have some cars" [D-136]. It stands by the dealership with cars of "the town's ordinary models" [D-136] parked in it, "off, their hand brakes on" [D-136]; its sedan went to the fountain where players start ([[world]]).
 - **Light from the inside.** The owner: "i think the race track needs more lighting from the inside, maybe the same lamps on the high way point toward track as well" [D-136]. So "every highway lamp has a second arm out over the sound wall toward the race track" [D-136], "a second lamp at its end lit as the first" [D-136]. Then: "track lamps should be cool white" [D-136]; so that head "is the gate lamps' cool white now" [D-136].
 - **The monster truck** waits on its grass ([[vehicles]]): "on the grass inside the north straight east of the pits, past their lane's way in" [D-140].
+- **The lowrider** waits by the corner building ([[vehicles]]): "at the kerb of the cross street in front of the corner building, by the restaurant's door, facing east with its right side to the kerb" [D-141]; "It comes home as the showroom's cars do" [D-141].
 - **The world's edge.** "The world's edge is the closing wall now." [D-129] Over it stands an unseen fence "that nothing thrown gets over" [D-129], and nothing gets under the track: "Nothing gets under the track" [D-129].
 
 ## The auto shop and the burger place
@@ -128,4 +129,4 @@ The owner: "move the factory, warehouse, car lot dealership and auto shop all th
 - **The junk yard's plot**, east of the factory: "kept clear for the junk yard and its dirt course to come, but for the three jump ramps" [D-140].
 - **The street cleared.** The owner: "let's clean up that one street of boxes and cars mid road" [D-140]. In the street players started in, "Its crates (the pyramid by the kerb and the fourteen strewn over its lanes, D-16) are stacked on the factory's floor by its racks" [D-140], and the cars that stood in its lanes are "parked at its west kerb in line, where they meet nothing" [D-140]. "Nothing is taken out of the world" [D-140].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131 D-132 D-136 D-140}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131 D-132 D-136 D-140 D-141}}
