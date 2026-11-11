@@ -650,9 +650,10 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "bus" => (v(0.62, 1.05, 2.12), 0.25, 1.0),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
-        "semi" => (v(0.55, 0.83, 1.75), 0.24, 0.8),
-        "jeep3" => (v(0.38, 0.5, 0.5), 0.19, 0.5),
-        "jeep4" => (v(0.38, 0.57, 0.5), 0.19, 0.5),
+        "semi" => (v(0.55, 0.87, 1.75), 0.24, 0.8),
+        // (D-153: the 18-wheeler's and the beam jeeps' higher, their tops in the view)
+        "jeep3" => (v(0.38, 0.52, 0.5), 0.19, 0.5),
+        "jeep4" => (v(0.38, 0.63, 0.5), 0.19, 0.5),
         // (D-153: the muscle car's lower and laid back, as the lowrider's, under its dials)
         "muscle" => (v(0.4, 0.22, 0.3), 0.2, 0.75),
         // (D-141: the lowrider's big thin wheel, laid back, low under its dials, D-141's addition)

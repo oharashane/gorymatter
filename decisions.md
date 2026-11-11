@@ -15115,7 +15115,8 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
     tenths of its radius, the battery's and the gear window's middle and four corners (the e-bike's
     two digits and its battery), every one in plain sight, and within the view's height.
   - *The wheel's top*: the rim's top and 12 degrees either side of it, where the vehicle has a
-    wheel (not the bikes, the tuk tuk or the helicopter).
+    wheel (not the bikes, the tuk tuk or the helicopter), in plain sight and within the view's
+    height (36 degrees either side of its middle).
   - The driver's own arms, drawn holding the rim at ten and two (D-104), are not counted; the
     pictures show them.
 - **What failed** (master, 41ea798; the page's half measured with this test on master's page, the
@@ -15136,10 +15137,11 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   | dump truck, trash truck, front loader | the gear window's two bottom corners | the wheel's rim |
   | lowrider | the gear window's two bottom corners | the shelf |
   | track car | the gear window's middle and bottom corners | the wheel's mark |
+  | 18-wheeler, jeep v3, jeep v4 | the wheel's top below the view, 37.3, 37.0 and 39.2 degrees under its middle (measured on this branch before their wheels moved, the same as master's) | the wheel's place |
 
   Clear on master: the cyber truck, the bulldozer, the e-bike, the hatch, the helicopter, the mini,
-  the motorbike, the pickup, the police car, the rally car, the saloon, the sedan, the 18-wheeler,
-  the tuk tuk, the wagon.
+  the motorbike, the pickup, the police car, the rally car, the saloon, the sedan, the tuk tuk, the
+  wagon. 16 of 30 failed.
 - **The fixes**, each moving or taking away the part that hid, never the eye (every eye is where
   D-81's table and the seats' tests have it):
   - *The jeeps*: the lamp bar along the targa roof's leading edge and its black housing are gone,
@@ -15155,11 +15157,12 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
     dually's 2.5 cm, the van's 4.5 cm with its wheel 2 cm lower; the monster truck's cluster 3.5 cm
     lower and its wheel 6 cm; the steamroller's cluster 2 cm lower; the dump truck's, the trash
     truck's and the front loader's wheels 2 cm lower; the lowrider's cluster 0.5 cm higher; the
-    track car's 2 cm higher; the muscle car's wheel 5 cm lower and laid further back (its top
+    track car's 2 cm higher; the 18-wheeler's wheel 4 cm higher and its cluster 2 cm, the beam
+    jeeps' wheels 2 and 6 cm higher; the muscle car's wheel 5 cm lower and laid further back (its top
     leaning 0.75 rad away from 0.5), its cluster 2 cm higher on a housing, as D-141 did the
     lowrider's. Each the least move that clears its view, found by `sightlines_place_dashes`
     (ignored; it tries the cluster up and down in 5 mm steps, nearer and further, the wheel lower
-    and further back and laid back, the least change first).
+    and further back and laid back, the wheel higher, the least change first).
 - **After** (the test on this branch): all 30 clear. How near the road is seen straight across the
   fan (down from level until a height is hidden over a fifth), with the dash and by the body alone:
 

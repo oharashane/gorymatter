@@ -28,8 +28,8 @@
 //! - **The dials, the battery and the gear**: each dial's middle and eight points round it, the
 //!   battery's and the gear window's middle and corners, every one in plain sight and in the
 //!   view's height.
-//! - **The wheel's top**: the rim's top and 12 degrees either side of it in plain sight, where the
-//!   vehicle has a wheel.
+//! - **The wheel's top**: the rim's top and 12 degrees either side of it in plain sight and in the
+//!   view's height, where the vehicle has a wheel.
 //!
 //! The driver's own arms are not counted (the page draws them, holding the rim at ten and two):
 //! the pictures show them.
@@ -900,6 +900,8 @@ pub(crate) struct View {
     pub dials_in_view: (f32, f32),
     pub rim_hidden: Vec<(String, String)>,
     pub rim_n: usize,
+    /// The rim's top's lowest place in the view, degrees from its middle.
+    pub rim_in_view: f32,
     pub no_dash: bool,
 }
 
@@ -962,6 +964,12 @@ impl View {
             out.push(format!(
                 "the dials out of the view ({:.1}° to {:.1}° from its middle, the view ±{half}°)",
                 self.dials_in_view.0, self.dials_in_view.1
+            ));
+        }
+        if self.rim_n > 0 && self.rim_in_view < -half {
+            out.push(format!(
+                "the wheel's top out of the view ({:.1}° from its middle, the view ±{half}°)",
+                self.rim_in_view
             ));
         }
         out
@@ -1083,8 +1091,12 @@ fn measure(
     view.dials_n = dash.dials.len();
     view.dials_in_view = (lo, hi);
     // the wheel's top: the rim's own pieces and its mark are what is looked at
+    view.rim_in_view = f32::MAX;
     for (k, at) in dash.rim.iter().enumerate() {
         let to = *at - eye;
+        let dir = to.normalize();
+        let deg = dir.dot(cam * Vec3::Y).atan2(dir.dot(fwd)).to_degrees();
+        view.rim_in_view = view.rim_in_view.min(deg);
         let what = [
             "the rim's top, right of it",
             "the rim's top",
@@ -1331,7 +1343,7 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
             .cloned()
             .unwrap_or_default();
         println!(
-            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden: {}",
+            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden, {:.1}° in the view: {}",
             v.model,
             v.eye.x,
             v.eye.y,
@@ -1348,6 +1360,7 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
             v.dials_in_view.1,
             v.rim_hidden.len(),
             v.rim_n,
+            v.rim_in_view,
             if fails.is_empty() {
                 "clear".to_string()
             } else {
@@ -1382,7 +1395,7 @@ fn arr3(v: Vec3) -> Lit {
 }
 
 /// For placing a dash (D-153): for each model whose view fails by its dash, the least move of its
-/// cluster (up or down, nearer or further) and of its wheel (down, back) that clears it, printed
+/// cluster (up or down, nearer or further) and of its wheel (up, down, back) that clears it, printed
 /// as the page's numbers. `SIGHT_MODELS` as above.
 #[test]
 #[ignore]
@@ -1412,6 +1425,13 @@ fn sightlines_place_dashes() {
                 (-0.06, 0.0),
                 (-0.06, -0.05),
                 (-0.08, -0.05),
+                (0.02, 0.0),
+                (0.04, 0.0),
+                (0.06, 0.0),
+                (0.08, 0.0),
+                (0.1, 0.0),
+                (0.04, -0.05),
+                (0.08, -0.05),
             ]
         } else {
             &[(0.0, 0.0)]
