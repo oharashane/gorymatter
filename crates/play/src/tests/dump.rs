@@ -1144,7 +1144,9 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
         .position(|v| v.model == crate::heli::MODEL)
         .expect("the helicopter");
     assert_eq!(slot, heli - 1, "made last but the helicopter");
-    let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len());
+    // (and the sedan that left the car park for the fountain where players start, made in the
+    // turn it had there, D-140)
+    let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len()) + g.city.start_cars.len();
     // (and the lowrider after them, the last of all, D-141)
     assert_eq!(
         g.vehs.len() - heli - 1,

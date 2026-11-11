@@ -1,0 +1,71 @@
+# The fountain where players start (D-140; the owner, 2026-11-10: "let's move one jeep, one bike,
+# one ebike, one sedan next to a spawn point thats next to a fountain near the front of the
+# hospital"): a round stone basin full of still water, a pedestal in its middle with a bowl on it
+# and a finial over that. Stone, and held to the world far harder than anything that drives can
+# push: the town places it as part of the plaza before the hospital (the generator draws its
+# light). A thing file (D-127).
+name = "fountain"
+about = "A stone fountain before the hospital in the north district, where players start: a basin 7 m across of still water, a pedestal and a bowl in its middle."
+material = "concrete"
+friction = 0.8
+mass = 30000
+
+[dimensions]
+across = 7.0
+rim = 0.55
+
+[[part]]
+id = "basin"
+shape = "cylinder"
+size = ["across", "rim", "across"]
+at = [0, "rim / 2", 0]
+colour = "concrete"
+sides = 16
+
+[[part]]
+id = "water"
+shape = "cylinder"
+size = ["across - 0.6", 0.02, "across - 0.6"]
+at = [0, "rim + 0.01", 0]
+colour = "water"
+sides = 16
+
+[[part]]
+id = "pedestal"
+shape = "cylinder"
+size = [0.8, 1.1, 0.8]
+at = [0, "rim + 0.57", 0]
+colour = "concrete"
+sides = 8
+
+[[part]]
+id = "bowl"
+shape = "cylinder"
+size = [2.6, 0.25, 2.6]
+at = [0, "rim + 1.245", 0]
+colour = "concrete"
+sides = 12
+
+[[part]]
+id = "bowl_water"
+shape = "cylinder"
+size = [2.2, 0.02, 2.2]
+at = [0, "rim + 1.38", 0]
+colour = "water"
+sides = 12
+
+[[part]]
+id = "finial"
+shape = "cylinder"
+size = [0.35, 0.6, 0.35]
+at = [0, "rim + 1.69", 0]
+colour = "concrete"
+sides = 8
+
+[[joint]]
+kind = "weld"
+part = "basin"
+to = "world"
+at = [0, 0, 0]
+breaks = 10000000
+twist = 10000000

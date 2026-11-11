@@ -1376,14 +1376,19 @@ pub(crate) mod tests {
 
     /// D-66: the shotgun's pellets on the warehouse's flat north wall (as `aim` measures the
     /// pistol, D-65) from 10 and 25 m, five shells each down the sights at one point: how
-    /// far they land from it, and across.
+    /// far they land from it, and across. (The factory's since D-140: the warehouse moved north
+    /// and grown, the wall between its north doors.)
     #[test]
     #[ignore = "measures; cargo test shotgun_pattern -- --ignored --nocapture"]
     fn the_shotgun_pattern() {
+        let [x0, _, _, z1] = city::generate(1987)
+            .outskirts
+            .expect("the outskirts")
+            .factory;
         for d in [10.0f32, 25.0] {
-            let mut g = standing(-45.0, -186.0 + d, 0.0, &[Kind::Shotgun]);
+            let mut g = standing(x0 + 55.0, z1 + d, 0.0, &[Kind::Shotgun]);
             let eye = feet(&g) + Vec3::Y * (HEIGHT - 0.18);
-            let aim = Vec3::new(eye.x, eye.y, -186.0);
+            let aim = Vec3::new(eye.x, eye.y, z1);
             let (mut mean, mut most, mut across, mut on) = (0.0f32, 0.0f32, 0.0f32, 0usize);
             let start = feet(&g);
             for _ in 0..5 {

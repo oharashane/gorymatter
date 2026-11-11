@@ -432,11 +432,13 @@ mod tests {
         let (at, way) = g.city.ramps[0];
         let w = both_paces(&mut g, at - way * 8.0, at + way * 6.0, 8.0);
         note("up a jump ramp and off its lip", &w, &mut lines);
-        // the warehouse dock's outside ramp, up onto the dock (as the sedan drives it)
+        // the factory dock's outside ramp, up onto the dock (as the sedan drives it; the warehouse's,
+        // moved north and grown, D-140)
+        let [fx0, fz0, _, _] = g.city.outskirts.as_ref().expect("the outskirts").factory;
         let w = both_paces(
             &mut g,
-            Vec3::new(-48.0, 0.0, -228.3),
-            Vec3::new(-75.0, 1.2, -228.3),
+            Vec3::new(fx0 + 52.0, 0.0, fz0 - 2.3),
+            Vec3::new(fx0 + 25.0, 1.2, fz0 - 2.3),
             12.0,
         );
         note(
@@ -924,7 +926,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_jump_at_the_warehouse() {
+    fn a_wall_jump_at_the_factory() {
         let mut g = game();
         let ray = |g: &Game, from: Vec3, d: Vec3| {
             let r = oxijolt::RayCast::new(v3(from), d.into());
@@ -934,9 +936,12 @@ mod tests {
                 .flatten()
                 .map(|h| (from + d * h.fraction, Vec3::from(h.normal)))
         };
-        // the dock's outside face, from the truck court: W held into it, jump pressed once
-        let x = -70.0;
-        let (face, n) = ray(&g, Vec3::new(x, 0.6, -240.0), Vec3::Z * 20.0).expect("the dock");
+        // the dock's outside face, from the truck court: W held into it, jump pressed once (the
+        // factory's since D-140: the warehouse moved north and grown, its dock as it was along its
+        // south wall)
+        let [fx0, fz0, _, _] = g.city.outskirts.as_ref().expect("the outskirts").factory;
+        let x = fx0 + 30.0;
+        let (face, n) = ray(&g, Vec3::new(x, 0.6, fz0 - 14.0), Vec3::Z * 20.0).expect("the dock");
         let court = g.floor_at(x, face.z - 1.0, 1.0);
         put(&mut g, Vec3::new(x, court + 0.05, face.z - 0.35), SOUTH);
         for _ in 0..20 {
@@ -945,10 +950,10 @@ mod tests {
         let l = leap(&mut g, court, None, true, 2.0);
         let f = feet(&g);
         let on_dock = f.y > court + 1.1 && f.z > face.z;
-        // the warehouse's wall over the dock, stood on the dock beside it between its doors:
+        // the factory's wall over the dock, stood on the dock beside it between its doors:
         // W held into it, jump pressed ten times a second for 5 s
         let mut wall = None;
-        for wx in [-60.0, -66.0, -72.0, -78.0, -84.0, -90.0] {
+        for wx in [40.0, 34.0, 28.0, 22.0, 16.0, 10.0].map(|d| fx0 + d) {
             if let Some((w, wn)) = ray(&g, Vec3::new(wx, 2.6, face.z + 1.0), Vec3::Z * 6.0)
                 && wn.y.abs() < 0.2
                 && ray(&g, Vec3::new(wx, 5.0, face.z + 1.0), Vec3::Z * 6.0).is_some()
@@ -957,7 +962,7 @@ mod tests {
                 break;
             }
         }
-        let w = wall.expect("the warehouse's wall over the dock");
+        let w = wall.expect("the factory's wall over the dock");
         let deck = g.floor_at(w.x, w.z - 0.6, 3.0);
         put(&mut g, Vec3::new(w.x, deck + 0.05, w.z - 0.35), SOUTH);
         for _ in 0..20 {
@@ -965,7 +970,7 @@ mod tests {
         }
         let (top, end, low) = presses(&mut g, deck, 6, true, 5.0);
         eprintln!(
-            "WALL JUMP at the warehouse: the dock's face ({:.2} m high, facing {:?}), W held into it, one press: {}; on the dock after 2 s {on_dock}; its wall over the dock (x {:.0}), W held into it, ten presses a second for 5 s: at most {top:.2} m over the dock, {end:.2} m at the end, at least {low:.2} m in the last 2 s",
+            "WALL JUMP at the factory: the dock's face ({:.2} m high, facing {:?}), W held into it, one press: {}; on the dock after 2 s {on_dock}; its wall over the dock (x {:.0}), W held into it, ten presses a second for 5 s: at most {top:.2} m over the dock, {end:.2} m at the end, at least {low:.2} m in the last 2 s",
             g.floor_at(x, face.z + 1.0, 3.0) - court,
             n,
             said_leap(&l),

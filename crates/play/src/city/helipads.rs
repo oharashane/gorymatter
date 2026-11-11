@@ -34,16 +34,12 @@ pub struct Helipad {
     pub heals: bool,
 }
 
-/// The hospital roof's pad: its middle over the roof's own (x 17 to 29, z 7 to 25), its nose
-/// north. The rotor's disc (8.5 m across, its middle 0.5 m behind the pad's) stays 1.75 m inside
-/// the roof's sides and 5.45 m from the red cross's board (x 17.05 to 17.55, 3.4 m over the roof);
-/// the tail clears the cooling plant (x 25 to 27.5, z 10 to 13) by 1.5 m.
-pub const HOSPITAL_PAD: [f32; 2] = [23.0, 18.0];
 /// The corner building's roof pad: in the middle of the roof's depth (z −28.75 to −15.25 inside
 /// the parapet), its nose east toward the stair's head (x −4.6 on): the disc stays 6.6 m short of
 /// the head's wall and 2.5 m inside the parapet, the benches and the plant's box off the pad.
 pub const CORNER_PAD: [f32; 2] = [-15.0, -22.0];
-/// Half a roof pad's side: the roofs are 12 m and 13.5 m across inside their parapets.
+/// Half the corner building's roof pad's side: its roof is 13.5 m across inside its parapet (the
+/// hospital's pad on its helideck is `hospital::DECK_PAD`, D-140).
 pub const ROOF_HALF: f32 = 4.5;
 /// The floods' light: warm white, its strength and range (a roof's range under its height).
 const FLOOD: &str = "#fff0d6";
@@ -67,11 +63,12 @@ impl Gen {
                 heals: false,
             });
         }
-        if self.c.hospital.is_some() {
-            let [x, z] = HOSPITAL_PAD;
+        if let Some(h) = &self.c.hospital {
+            // (on its helideck since D-140, wider than the roof was)
+            let at = h.pad;
             self.helipad(Helipad {
-                at: [x, hospital::ROOF, z],
-                half: ROOF_HALF,
+                at,
+                half: hospital::DECK_PAD,
                 heading: 0.0,
                 name: "on the hospital's roof",
                 heals: true,

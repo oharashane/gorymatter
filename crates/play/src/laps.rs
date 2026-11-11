@@ -562,13 +562,22 @@ impl Game {
         }
         // (and the race's two switches after them, D-136)
         self.make_race_switches()?;
-        // (and the cars of the car park at the footbridge's town end, parked, D-136's addition)
-        let parked = self
+        // (and the cars of the car park by the dealership, parked, D-136's addition; the sedan
+        // that left it for the fountain where players start first, in the turn it had there,
+        // D-140)
+        let parked: Vec<_> = self
             .city
-            .pits
-            .as_ref()
-            .map(|p| p.parked.clone())
-            .unwrap_or_default();
+            .start_cars
+            .iter()
+            .cloned()
+            .chain(
+                self.city
+                    .pits
+                    .as_ref()
+                    .map(|p| p.parked.clone())
+                    .unwrap_or_default(),
+            )
+            .collect();
         for (model, at, heading) in parked {
             let bay = city::Bay {
                 model,

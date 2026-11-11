@@ -710,11 +710,29 @@ pub(crate) mod tests {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
+        // (the first jeep, set back where it was parked in the street where players started
+        // until it went to the fountain, D-140: 4.4 m east of the old start and 6 m north, at the
+        // kerb, facing up the street)
         let slot = g
             .vehs
             .iter()
             .position(|v| v.model == "jeep")
             .expect("a jeep");
+        let s = g.city.spawn;
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        g.spawn_vehicle(
+            model,
+            file,
+            group,
+            Vec3::new(s[0] + 4.4, 0.0, s[2] + 6.0),
+            0.0,
+            false,
+            None,
+        )
+        .unwrap();
         g.enter_running(0, slot).expect("in the jeep");
         let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("a chassis");
         let fwd = (r * Vec3::Z).with_y(0.0).normalize();
