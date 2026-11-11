@@ -478,7 +478,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
 - The zombies' sources (`Game::sources`, `source_ways`) each have a manhole cover (D-140's addition,
   `crates/play/src/manhole.rs`): a body on a hinge to the ground with a motor, made at the first step
-  after the lowrider (`make_covers`), so it is the last body of all; E on it (`Use::Cover`) swings it
+  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
@@ -487,8 +487,41 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   spring's seat (Jolt's wheel's longest suspension, set while it drives), so the car is lifted by its
   springs' own force. Play sets the rams' valves from its switches (`Input::hyd`: L, F, B, Z, X while
   driving it; `Switches`, a press past `LATCH` left up, a tap let down) in `lowrider_tick`, before
-  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is the last vehicle, made
-  after the lap boards (`make_lowrider`; only the manhole covers after it), its home the last home (`HomeKind::Lowrider`, the corner
+  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is made
+  after the lap boards (`make_lowrider`; the manhole covers, the trash trucks and the works yard's machines after it), its home (`HomeKind::Lowrider`, the corner
   building's kerb); `PLAY_NO_LOWRIDER=1` leaves it out, `PLAY_LOWRIDER_DEMO=at[,again]` works its
   switches for pictures.
+- The trash trucks (D-143, `vehicles/trash.toml`, `crates/play/src/trash.rs`) drive themselves on
+  `crates/play/src/autodrive.rs`, a driver any vehicle can be given: `Roads` (the town's streets as
+  junctions and carriageways, `Roads::town`, and spurs), a `Driver` with a `Goal` (`Patrol`, `To` a
+  point, `Follow` points forward or backing up, `Halt`), and `Game::auto_drive`, which returns a
+  `Command` (pedals, wheel, gear, the key) that `auto_command` hands to `engines_before` through
+  `Game::auto`: a vehicle with nobody at its wheel is driven by those inputs as by a player's keys,
+  and a player in the seat drives it instead. It reads the vehicle's wheelbase, lock, shift points
+  and box from its file. It knows only the roads it is given (no highway, ramps, race track or
+  gates). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
+  first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
+  first step after everything else, at their depot in the south-west outskirts. The scoop picks up
+  only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
+  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
+  (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
+  truck takes in goes in one place, `trash::trash_dispose`.
+- The works yard (D-142, `crates/play/src/works.rs`, `vehicles/dozer.toml`, `vehicles/roller.toml`): its
+  machines are the town's very last vehicles, made at the first step after the lap boards and the car
+  park's cars (`make_works`, `city::HomeKind::Works`, after every other home), with its loading ramp
+  (a static body drawn as an object, never a city part); `PLAY_NO_WORKS=1` leaves them out. A test
+  that counts the vehicles made after the helicopter counts `city::WORKS` too. The bulldozer is
+  `kind = "tracked"` (`Ride::Tracked`): Jolt reads a tracked vehicle's engine revs from its track's own
+  speed, which slips far past the ground's under a crawler's torque, so play reads the revs from the
+  faster track over the ground and governs the engine by `[engine] rated`; a match on `Ride` has
+  three arms. A powered hinge's body should be the heaviest of those welded to it: the tractor's
+  light loader arm (not in the game, D-142) threw itself and the tractor about under its motor.
+  The machines' levers are held keys (`Input::work`, Z and X), asked of the hinge only when they
+  change (`work_keys`): asked every tick for the angle it stands at, a loaded hinge sags.
+  The yard's lamps are town lights on the ends of the lists after the helipads' (`works_lights`,
+  in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
+  it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
+  mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - `cargo fmt` before committing.

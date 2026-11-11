@@ -57,6 +57,12 @@ fn ground_box(g: &Game, car: lot::LotCar) -> Option<Rect> {
                         .map(|(p, _)| Vec3::from(p))
                         .collect::<Vec<_>>()
                 }),
+                Ride::Tracked(id) => g.world.vehicle(id).ok().map(|c| {
+                    (0..c.wheel_count())
+                        .filter_map(|i| c.wheel_world_transform(i))
+                        .map(|(p, _)| Vec3::from(p))
+                        .collect::<Vec<_>>()
+                }),
             };
             for p in wheels.unwrap_or_default() {
                 for (a, b) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {

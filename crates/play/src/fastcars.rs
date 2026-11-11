@@ -45,10 +45,14 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "monster" => Some(crate::monster::PAINT.into()),
         // (the dump truck a works orange, D-133)
         "dump" => Some(crate::dump::PAINT.into()),
+        // (the trash truck a municipal green, D-143)
+        "trash" | "loader" => Some(crate::trash::PAINT.into()),
         // (the helicopter an off-white, D-134)
         "heli" => Some(crate::heli::PAINT.into()),
         // (the lowrider a deep candy teal, D-141)
         "lowrider" => Some(crate::lowrider::PAINT.into()),
+        // (the works yard's machines a works yellow, D-142)
+        m if crate::works::is_machine(m) => Some(crate::works::PAINT.into()),
         _ => None,
     }
 }

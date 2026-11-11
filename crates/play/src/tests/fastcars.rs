@@ -320,6 +320,7 @@ fn fastcars_trace() {
             let rpm = match v.built.vehicle {
                 Ride::Car(id) => rig.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Bike(_) => 0.0,
+                Ride::Tracked(_) => 0.0,
             };
             let w: Vec<String> = rig
                 .wheels()

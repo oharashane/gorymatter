@@ -55,8 +55,8 @@ pub(crate) const HOIST: f32 = 150.0;
 /// Whether panel `id` of a `model` carries what is put in it (the dump truck's bed): it meets
 /// flesh as any body does, not as D-93's vehicle does.
 pub(crate) fn carries(model: &str, id: &str) -> bool {
-    model == MODEL
-        && BED_PANELS.contains(&id)
+    // (and the trash truck's scoop, hopper and body, D-143)
+    ((model == MODEL && BED_PANELS.contains(&id)) || crate::trash::carries(model, id))
         && !std::env::var("DUMP_BED_SCALED").is_ok_and(|v| v == "1")
 }
 

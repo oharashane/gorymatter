@@ -88,6 +88,13 @@ impl Game {
                     .map(|mut c| c.set_gear(gear, clutch));
                 self.world.vehicle(c).map_or(0.0, |c| c.engine_rpm())
             }
+            Ride::Tracked(c) => {
+                let _ = self
+                    .world
+                    .vehicle_mut(c)
+                    .map(|mut c| c.set_gear(gear, clutch));
+                self.world.vehicle(c).map_or(0.0, |c| c.engine_rpm())
+            }
         };
         v.revs = if running { motor } else { 0.0 };
         v.strain = 0.0;
