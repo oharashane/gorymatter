@@ -38,7 +38,7 @@ pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
+pub use grow::{DOCK, DOCK_ROAD, Loose, Outskirts, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -49,7 +49,9 @@ pub use laps::LapBoard;
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use north::{BAY_W, COURT_HOUSE, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK};
+pub use north::{
+    BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK,
+};
 pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]

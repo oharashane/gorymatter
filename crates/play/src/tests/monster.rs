@@ -588,7 +588,7 @@ fn pad(model: &'static str) -> super::fishtail::Rig {
 /// A straight run from a standstill, W held until it goes no faster in its top gear over 3 s or
 /// 70 s: 0 to 60 and to 100 km/h (s), the most it reached (km/h), and the most body slip past
 /// 10 km/h (deg).
-fn pace(model: &'static str) -> (f32, f32, f32, f32) {
+pub(super) fn pace(model: &'static str) -> (f32, f32, f32, f32) {
     let mut r = pad(model);
     let top_gear = r.g.vehs[r.slot].file.gearbox.ratios.len() as i32;
     let (mut to60, mut to100, mut top, mut slip) = (f32::NAN, f32::NAN, 0.0f32, 0.0f32);
@@ -615,7 +615,7 @@ fn pace(model: &'static str) -> (f32, f32, f32, f32) {
 }
 
 /// From `kmh`, S held, straight, to a stop: metres.
-fn stop_from(model: &'static str, kmh: f32) -> f32 {
+pub(super) fn stop_from(model: &'static str, kmh: f32) -> f32 {
     let mut r = pad(model);
     r.up_to(kmh, 40.0);
     let (a, _, _) = r.pose();
@@ -631,7 +631,7 @@ fn stop_from(model: &'static str, kmh: f32) -> f32 {
 /// Its turning circle: at a walk (`kmh`) with A held (the whole lock to the left), once it has
 /// turned a quarter, the path its outer front tyre's outside edge and its outermost corner trace
 /// over the next whole turn: kerb to kerb and wall to wall, each the widest across (m).
-fn circle(model: &'static str, kmh: f32) -> (f32, f32) {
+pub(super) fn circle(model: &'static str, kmh: f32) -> (f32, f32) {
     let mut r = pad(model);
     let v = &r.g.vehs[r.slot];
     let w = &v.file.wheels;

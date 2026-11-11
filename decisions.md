@@ -15076,3 +15076,132 @@ not bikes". Built on dev (D-122).
   back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
 - **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
   car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+## D-148 — Self-driving cybercabs: a small two-seat taxi with no wheel and no pedals waits at a rank, E gets you in, a number on the screen in its dash picks a place and it drives you there by road and stops at the kerb; the road driver knows the whole town now, the highway and its bridge included, never the race track; a vehicle can drive itself with someone in its seat (2026-11-11)
+
+The owner (2026-11-10): "and self driving tesla cybercabs that can take you places on command (menu)
+(no steering wheel)"; and of the ramps the same day, "might need to move the ramps to a new area to
+make way for the self driving cars" (D-140 moved them). On 2026-11-11: "no need to conserve tokens any
+more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122):
+`crates/play/src/cab.rs`, `vehicles/cab.toml`, `crates/play/src/autodrive.rs`.
+
+- **The cab** (`vehicles/cab.toml`, `cab`, "the cybercab"; no badge, no maker's name): a small
+  two-seat, two-door self-driving taxi in the real one's mould (looked up: two seats, no steering
+  wheel or pedals, front-wheel drive, about 1,410 kg at the kerb, butterfly doors, a fastback with no
+  rear window), built as the sedan is (D-25): a floor pan carrying the cabin, its battery the floor's
+  weight, the nose and the tail on the frame's bending ends (D-27), crush mounts, a short frunk lid
+  folding as a bonnet does. In D-144's look: a low wedge nose under a lamp bar the width of the car
+  that wraps round onto the wings, a long windscreen raked 56 degrees up into a smoked glass canopy
+  framed in the paint, a body-coloured fastback down to a tail lamp bar the width of the car, a
+  glowing cyan stripe along its sills over a charcoal band, the wheels under aero covers in its own
+  paint, a pale champagne (`cab::PAINT`). The doors hang on hinges along the tops of their
+  windscreen pillars, so a door its latch lets go of swings up and forward. Inside, the two seats, a
+  dark dash and, in its middle where a wheel would be, a screen tilted back to the riders: no wheel,
+  no pedals. An electric motor (D-52) of 320 N·m and 125 kW drives the front wheels through 9 to 1,
+  from its battery (D-74); its rank's pad fills it. What every vehicle has: the closed glass
+  zombies beat on (`windows::CLOSED`), lamps, its own whine (the page's `ENGINES.cab`), the reversing
+  camera (D-150, it never reverses with a rider: it is a car on four wheels).
+- **Its fastback is welded**, not hung: on a latched hinge at its top it swung open by itself as the
+  cab stood at its rank (the first pictures).
+- **Measured** (play's `cab_specs`, the cab as the game drives it on the fishtail pad, `monster_pace`'s
+  measures, a player at its controls as any car's: the cab given no driver of its own there):
+
+  | | |
+  |---|---|
+  | mass | 1,410.0 kg, 56.4% on the front wheels; its centre of mass 0.341 m up |
+  | length, width | 4.35 m, 1.76 m |
+  | springs standing (of 0.08 to 0.22 m) | 0.168 to 0.176 m, none on a stop (at the first springs, 1.9 and 2.1 Hz, 0.096 to 0.106: 2.5 and 2.75 now) |
+  | 0 to 60 / 100 km/h | 4.12 / 10.47 s |
+  | top speed | 125.5 km/h |
+  | stopped from 50 / 100 km/h | 10.1 / 38.1 m |
+  | turning circle | 12.7 m kerb to kerb, 13.4 m wall to wall |
+- **The places** (`cab::PLACES`, keys 1 to 9 and 0, each a kerb stop and the way along its street the
+  cab comes so the kerb is on its right): the hospital (its back doors, on the east main street); the
+  fountain where players start (on the street you start in); the dealership (its door, across that
+  street); the race track's pits (by the gate to them under the bridge on the north-east street:
+  "never onto the race track itself", the brief's, and the gates are the track's); the factory (its
+  west wall, on the same street); the works yard and the trash depot (on the first street's run
+  south); downtown (the corner building's kerb, where the lowrider waits); the court house's plot (on
+  the street you start in, beside it); the junk yard's plot (on the street east out of town).
+- **The ranks** (`cab::RANKS`): the fountain's, on the street you start in north of the hospital's car
+  park, facing south; downtown's, on the east main street between the town's middle streets, facing
+  north; then each one's second place behind its first. Each is paint (a yellow box at the kerb and
+  the pad that fills a cab's battery, a dark square ringed in cyan), never a body, as the trash
+  trucks' depot. The world's `cabs` (0 to 4; 2), live, as the trash trucks' are: one more made at its
+  rank when it rises, the last taken away when it falls once nobody is in it or near it. Wrecked, or
+  stuck 30 s with nobody in it, a fresh one stands at its rank 60 s on with nobody within 30 m, the
+  wreck taken away (D-143's way); erased, it comes back to its rank as every erased vehicle comes
+  home. They are made at the first step after the works yard's machines, the last bodies of all.
+- **A ride** (`cab.rs`): E gets you in (the second rider the other seat); the screen lists the places
+  by their keys, and a number picks one; it drives you there by road and stops at its kerb, and E gets
+  you out. A pick on the way plans again from where it is. X has it pull over at the kerb ahead (or,
+  stopped behind something in its way, where it is). E while it moves has it pull over and lets you
+  out once it has stopped. Riders cannot steer it: it drives itself whoever sits in it. Its riders
+  gone 3 s, it drives back to its rank and parks over its pad.
+- **The screen** is rows of text (`screen::ink`'s colours) the server makes for each cab (where it is
+  going, its speed in mph, how far and about how long, its battery, the places by their keys with the
+  one picked lit, what it is doing, the keys) and sends to every page when they change (a `cabscreen`
+  event; every cab's in the welcome); the page draws them as the billboard's are, on the screen's face
+  in the cab's frame, so anyone near reads where it is going. Physical rather than a menu over the
+  game (the owner's minimal HUD, D-103): the menu is the screen in the car. In a cab the mouse always
+  looks (it has no wheel to steer).
+- **The road driver learns the whole town** (`autodrive.rs`): `Roads::whole` is the town's streets
+  and on from them the streets' runs out to the highway where they meet it (the west side's four, the
+  east side's two north of the off-road ground, the south side's first and third past Dock Road), the
+  highway's middle line all round (its corners in 7.5 degree steps, its nodes at the road's height, the
+  banked corners' and the north straight's bridge's), Dock Road and the second street's run down to
+  it, and the north district's two main streets up to 13 m short of the fence under the bridge with the
+  cross street between them. Never the race track: its gates are not roads. Its roads are hilly: a road
+  over or under another is told apart by height, so the streets under the bridge are never taken for
+  the bridge. A driver made for it (`Driver::whole`) takes each road at its speed (the highway's, up to
+  its own top; its cruise in town), slows ahead of a corner and for a long bend by its radius, looks
+  up to 60 m ahead, judges a solid in its way by the ground under it (the road rising ahead up a ramp
+  is not in its way: a raycast down from where it was met), minds only what is about its own level and
+  no higher than its roof, stops at a kerb (`Goal::Stop`) coming along the street the way its stop
+  faces (never down the street to turn back at its far end, if there is another way; nor straight back
+  the way it came). The town's streets have cars standing in their lanes (the police round their
+  building, cars parked where the town left them), so it passes what stays in the other lane too,
+  when that lane is clear far enough on, and stays out until its own lane is clear again (a row of
+  parked cars passed as one); stopped behind what stays with no way past for 8 s, it backs down its
+  lane to just short of the junction behind it and goes round another way, that street left alone a
+  minute and a half; right against something, the cab backs off a few metres first. A turn that is
+  not square is laid out where the two lanes cross (the mitre), a square one as before to the digit.
+- **The trash trucks are as they were**: their roads are `Roads::town` and its spur, and their driver
+  `Driver::new`, with every new way behind the whole-town driver's switch. Play's `tests::trash::` (its
+  eight that assert) and `trash_specs` on master's code (41ea798) and on this branch's print the same
+  lines to the digit, all seventeen (the stop for a player, the takeover, the debris rule, the pickups,
+  the front loader's six of seven, the specs).
+- **Seated self-drive** (`AutoSeat`, `Game::allow_self_drive`, `self_driving`, `may_auto_drive`,
+  `seated_auto`): a vehicle with a driver of its own can drive itself with a player in its seat. The
+  module that owns the vehicle's driver works out its inputs each tick while `may_auto_drive` says so
+  and hands them in as for a vehicle nobody sits in; `engines_before` drives it on them with someone in
+  the seat while it is `On`. The player takes over the moment they touch the throttle, the brake, the
+  wheel or the hand brake (where it has them), and T hands it back. The cabs are always `On` and have
+  none of those to touch. For the roadster (D-145) and the factory's deliveries (D-149) to use; AGENTS.md
+  says how.
+- **Routes** (play's `cab_routes`; a cab set down at a rank before each ride, no rider, the town of
+  1987 with its horde taken away): ROUTES
+- **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
+  `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
+  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.5 s, stopped 0.08 m from
+  its stop and 0.02 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
+  17.6 s on, 0.36 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
+  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
+  cars standing in its way; X at 10.7 m/s: stopped at a kerb 8.6 s on; E at 10.9 m/s: let out 3.7 s
+  on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
+  a player at its wheel: 37.7 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
+  in 3 s with the brake held; T handed it back, 38.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
+  (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
+  `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
+  place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
+  closed ring at the road's height, 7.00 m at the most, none out past the highway; every stop beside a
+  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (nothing standing,
+  no vehicle within 5 m, no source within 4 m of any stop or rank). The model lists: the eyes on the
+  seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
+  `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
+- **What it costs**: COST
+- **Pictures** (`train/runs/cabs/`, gitignored): PICS
+- **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
+  is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
+  highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
+  whenever it is on.

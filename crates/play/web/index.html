@@ -221,6 +221,15 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Q", "off"],
    ["W", "its motor, building slowly; S brakes, and stopped walks it back"],
    ["", "No key and no gears. Its speed and its battery are on the little display on its bars."]]},
+  {"title": "The cybercab", "rows": [
+   ["E", "in, at its rank or wherever it stands; a second rider takes the other seat"],
+   ["1 to 9, 0", "where to, as its screen lists them: it drives you there and stops at the kerb"],
+   ["X", "pull over at the kerb ahead"],
+   ["E", "out: stopped, at once; moving, it pulls over and lets you out"],
+   ["", "No wheel and no pedals: it drives itself. A new pick on the way and it goes there instead. Empty, it goes back to its rank."]]},
+  {"title": "A car that drives itself", "rows": [
+   ["W, S, A, D, Space", "take it over"],
+   ["T", "hand it back"]]},
   {"title": "The lowrider", "rows": [
    ["L", "all four rams: held, it rises and stays up; tapped, it hops and comes down"],
    ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
@@ -831,6 +840,54 @@ function screenRows(i, rows, dead) {
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
 }
+// ---------------------------------------------------------------- the cybercabs' screens (D-148)
+// "self driving tesla cybercabs that can take you places on command (menu) (no steering wheel)"
+// (the owner, 2026-11-10). Each cab has a screen in the middle of its dash where a wheel would be:
+// rows of text from the server (`cabscreen` events, every cab's in the welcome), drawn as the
+// billboard's are (`drawScreen`), on a plane over the screen panel's face in the chassis's frame,
+// unlit, for anyone near to read. In a cab a number picks a place and X has it pull over (`cabPick`).
+const CAB_COLS = 36, CAB_LINES = 14;
+// the screen's face in the cab's frame (vehicles/cab.toml's `screen`: its middle, its top leaning 20°
+// away so its face looks up at the seats)
+const CAB_SCREEN = { at: [0, 0.43, 0.68], tilt: 20 * Math.PI / 180, w: 0.48, h: 0.266, out: 0.017 };
+const cabScreens = new Map();
+function cabScreenOf(veh) {
+  let s = cabScreens.get(veh);
+  if (s) return s;
+  s = { i: 'cab' + veh, cols: CAB_COLS, lines: CAB_LINES, rows: [], dead: false, pix: document.createElement('canvas'), out: document.createElement('canvas') };
+  s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
+  s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
+  s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
+  s.mesh = new T.Mesh(new T.PlaneGeometry(CAB_SCREEN.w, CAB_SCREEN.h), new T.MeshBasicMaterial({ map: s.tex, toneMapped: false }));
+  s.mesh.visible = false; s.mesh.matrixAutoUpdate = false; s.mesh.renderOrder = 2;
+  scene.add(s.mesh);
+  cabScreens.set(veh, s);
+  drawScreen(s);
+  return s;
+}
+function cabScreenRows(veh, rows) {
+  const s = cabScreenOf(veh);
+  s.rows = Array.isArray(rows) ? rows : [];
+  drawScreen(s);
+}
+// (the plane turned to face back, tilted with the panel: about x by the tilt, then about y by a
+// half turn, on the panel's face toward the seats)
+const cabScreenLocal = new T.Matrix4().makeRotationX(CAB_SCREEN.tilt).multiply(new T.Matrix4().makeRotationY(Math.PI)).setPosition(
+  new T.Vector3(CAB_SCREEN.at[0], CAB_SCREEN.at[1], CAB_SCREEN.at[2]).add(new T.Vector3(0, 0, -CAB_SCREEN.out).applyAxisAngle(new T.Vector3(1, 0, 0), CAB_SCREEN.tilt)));
+const cabP = new T.Vector3(), cabQ = new T.Quaternion(), cabOne = new T.Vector3(1, 1, 1), cabM = new T.Matrix4();
+function updateCabScreens() {
+  for (const [veh, s] of cabScreens) {
+    const v = vehicles[veh];
+    const shown = !!v && v.model === 'cab' && v.chassis != null && poseAt(v.chassis, cabP, cabQ) && cabP.distanceToSquared(camera.position) < 60 * 60;
+    s.mesh.visible = shown;
+    if (!shown) continue;
+    cabM.compose(cabP, cabQ, cabOne);
+    s.mesh.matrix.multiplyMatrices(cabM, cabScreenLocal);
+    s.mesh.matrixWorldNeedsUpdate = true;
+  }
+}
+function myVeh() { const me = playersAt().find((q) => q.id === you); return me && me.veh != null ? vehicles[me.veh] : null; }
+function cabPick(key) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cab: key })); }
 function fillColors(geo, slot) {
   const a = geo.getAttribute('color'), arr = a.array;
   for (let i = 0; i < slot.length; i++) { const c = slots[slot[i]][colorMode]; arr[i * 3] = c[0]; arr[i * 3 + 1] = c[1]; arr[i * 3 + 2] = c[2]; }
@@ -860,7 +917,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], cab: [0, 0.316, -0.035] };
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -876,6 +933,7 @@ HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-1
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
+HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
 HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
 HEADLIGHTS.dozer = [[0.42, 1.12, 1.89], [-0.42, 1.12, 1.89]]; // (the bulldozer's, on its grille, D-142)
@@ -2181,6 +2239,10 @@ const SOUNDS = {
     else clank(out, t + 0.04, 0.7, 150);
   },
   fire_out: (out, t) => noise(out, t, 0.8, 'highpass', 1800, 0.7, 0.18, 4000),
+  // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
+  // or taken over: one note up or down
+  cabpick: (out, t) => { tone(out, t, 0.16, 'sine', 880, 880, 0.07); tone(out, t + 0.14, 0.28, 'sine', 1320, 1320, 0.07); },
+  autodrive: (out, t, e) => tone(out, t, 0.22, 'sine', e.on ? 990 : 660, e.on ? 1320 : 440, 0.06),
   rise: (out, t) => { clank(out, t, 0.7, 170); noise(out, t, 0.5, 'lowpass', 320, 1, 0.6); groanInto(out, t + 0.25, 1.0); },
   snarl: (out, t) => snarl(out, t, 1.1),
   swish: (out, t, e) => swishInto(out, t, e.v || 8),
@@ -2702,6 +2764,8 @@ ENGINES.van = { div: 20, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 620, perR
 // rumble an octave under, a deep lope at half the firing rate fading as it revs, as the muscle
 // car's, louder, the low pass opening wide to its 7,500 red line)
 ENGINES.monster = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 420, perRpm: 0.15, lope: 0.55, lopeDiv: 2, lopeTo: 3500, gain: 1.9, red: 7500 };
+// (the cybercab's motor, D-148: the cyber truck's whine, softer and higher)
+ENGINES.cab = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.28, red: 9500, whineX: 7 };
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
 const feetOf = new Map();
 let wasHolding = false, turboWas = false;
@@ -4417,6 +4481,7 @@ function onEvent(e) {
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
   if (e.k === 'screen') screenRows(e.i, e.rows, false);
+  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows); // (a cybercab's screen, D-148)
   if (e.k === 'tear' && e.screen != null) { screenRows(e.screen, [], true); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
   if (e.k === 'tear' && e.blow) burst(gore, e.at, 70, 1.2, [0, -0.3, 0], 1, [0.62, 0.78, 0.86], 1.2, 9.8, { size: 0.035 });
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
@@ -4564,6 +4629,7 @@ function updateSources(dt) {
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06, pickup: -0.06, van: -0.08, monster: -0.08 };
 VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
+VIEW_DIP.cab = -0.1; // (the cybercab, D-148: the road and its screen in view)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
 VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
 VIEW_DIP.dozer = -0.12; // (the bulldozer, D-142: looking down over its hood to its blade)
@@ -5130,6 +5196,7 @@ function connect() {
       buildChargers(m.city.chargers || []);
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
+      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows); // (the cybercabs', D-148)
       for (const o of m.objs) addObj(o);
       build = m.build || '';
       shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null; pitsAt = m.city.pits || null;
@@ -5284,7 +5351,7 @@ const FREE_LOOK_KMH = 5;
 let freeLook = false;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
-let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, autos = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -5418,6 +5485,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') { if (meMode === 1) quits++; else pick(slot % 3 + 1); }
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
   if (e.code === 'KeyC' && meMode === 1) downs++;
+  // (in a cybercab, D-148: a number picks a place on its screen, X has it pull over, T hands a
+  // car that drives itself back its wheel)
+  const inCab = (meMode === 1 || meMode === 4) && myVeh() && myVeh().model === 'cab';
+  if (inCab && !e.shiftKey) {
+    const d = /^Digit([0-9])$/.exec(e.code);
+    if (d) { cabPick(d[1]); return; }
+    if (e.code === 'KeyX') { cabPick('stop'); return; }
+  }
+  if (e.code === 'KeyT' && meMode === 1) autos++;
   const digit = /^Digit([1-7])$/.exec(e.code);
   // (1 with a gun already in hand: the next gun you carry, D-66)
   if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
@@ -5568,7 +5644,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -7925,6 +8001,7 @@ HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 HANDLE.heli = [0.63, 0.5, 0.12]; // (the helicopter's pilot's door, at its back, D-134)
 HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back, D-133)
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
+HANDLE.cab = [0.885, 0.4, -0.35]; // (the cybercab's left door, flush at its back, D-148)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
 HANDLE.loader = [1.17, 0.9, 0.36]; // (the front loader's, D-143's addition)
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
@@ -8140,6 +8217,8 @@ function render(dt) {
   // lamps lit on every driven vehicle (a beam car's by the object it is posed by, D-64); and
   // where each driven car's headlamps are now, so a spot goes out with its lamp torn off
   const driven = new Set(ps.filter((p) => p.mode === 1).map((p) => p.veh));
+  // (and every vehicle driving itself, the cybercabs, D-148)
+  vehicles.forEach((v, i) => { if (v && v.auto) driven.add(i); });
   const drivenObj = new Set([...driven].map((i) => (vehicles[i] || {}).chassis));
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
@@ -8161,6 +8240,7 @@ function render(dt) {
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
+  updateCabScreens(); // (the cybercabs' screens, D-148)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
   for (const v of vehicles) {
@@ -8464,7 +8544,8 @@ function render(dt) {
     } else if (me.mode === 1 && heliChase(me, dt)) {
       // (the helicopter seen from behind: `heliChase` placed the camera, D-134)
     } else if (me.mode === 1 && poseAt(me.eye, tmpP, tmpQ, true)) {
-      const free = mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH;
+      // (in a cybercab, which has no wheel, the mouse always looks, D-148)
+      const free = (mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH) || (vehicles[me.veh] || {}).model === 'cab';
       if (free && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; steerX = 0; }
       freeLook = free;
       if (mouseSteer && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; }
@@ -8699,6 +8780,8 @@ window.__play.dashAngle = dialAngle;
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
 window.__play.dealer = () => dealerAt;
+window.__play.seatLook = (y, p) => { lookYaw = y; lookPitch = p; }; // (a seated look, for pictures, D-148)
+window.__play.cabRows = (veh) => (cabScreens.get(veh) || { rows: [] }).rows; // (a cab's screen, D-148)
 window.__play.pits = () => pitsAt;
 window.__play.screenRows = (i) => { const s = screens.get(i); return s ? s.rows : null; };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)

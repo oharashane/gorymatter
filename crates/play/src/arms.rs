@@ -933,6 +933,14 @@ impl Game {
                                 b.arm(side, chest, cp.0 + cp.1 * at, cp.1 * palm, pole(side)),
                             ));
                         }
+                    } else if v.model == crate::cab::MODEL {
+                        // (no wheel to hold, the cybercab's, D-148: the hands on the thighs, as a
+                        // passenger's with nothing in hand)
+                        for (side, thigh) in [(0usize, h::THIGH_L), (1, h::THIGH_R)] {
+                            let (c, r) = posed[thigh];
+                            let at = c + r * Vec3::new(0.0, -0.1, 0.06) + Vec3::Y * 0.1;
+                            set.push((side, b.arm(side, chest, at, -Vec3::Y, pole(side))));
+                        }
                     }
                 }
                 Mode::Beam { car } => {

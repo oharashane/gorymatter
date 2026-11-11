@@ -524,4 +524,31 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
+  is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
+  streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
+  the north straight's bridge; its edges' own `speed`), Dock Road, and the north district's main
+  streets to the fence under the bridge with the cross street; never the race track. Its roads are
+  `hilly`: a road over or under another is told apart by height (`LEVEL`), and a driver made by
+  `Driver::whole` judges what is ahead against the ground under it (a raycast down from each static
+  hit) and minds only what is near its own level, takes each edge at its speed up to `top`, slows for
+  a long bend by its radius, and looks `look_most` m ahead. `Goal::Stop { at, way }` drives to a kerb
+  stop (a way of zero: either way along the street, the kerb on the right as it comes, `kerb_in` m in).
+  It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
+  until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
+  behind (`after_back`) and leaves that street alone a while (`avoid`); `CAB_TRACE=1` prints a cab's
+  driver every half second.
+  The trash trucks' driver (`Driver::new`, `Roads::town`) is as it was to the digit: every new way is
+  behind `whole`. **Seated self-drive** is the small hook any vehicle with a driver of its own uses:
+  `Game::allow_self_drive(slot, on)` gives it the hook (`Veh::auto_seat`, `AutoSeat::{None, Off,
+  On}`); its owner works out its `Command` each tick while `may_auto_drive(slot)` (nobody at the
+  controls, or `On`) and hands it in by `auto_command`; `engines_before` drives it on those inputs with
+  someone in its seat while it is `On`. `Game::drive` calls `seated_auto` first: the seated player
+  takes over the moment they touch W, S, A, D or Space (where `has_controls`), and T (`Input::autos`)
+  hands it back. The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
+  have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
+  step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
+  step after the works yard's machines, the last bodies of all. A rider's pick is its own message
+  (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
+  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
 - `cargo fmt` before committing.

@@ -43,7 +43,7 @@ pub const SHOP_BLOCK: [f32; 4] = [-30.0, 216.0, 30.0, 262.0];
 /// The auto shop's lot on its block (its door on its east side, to the east street).
 pub const SHOP_LOT: [f32; 4] = [-30.0, 222.0, 30.0, 250.0];
 /// The cross street's middle (z) between them.
-const CROSS: f32 = 205.0;
+pub const CROSS: f32 = 205.0;
 /// The fountain's middle (on the plaza before the hospital's doors) and where players start, west
 /// of it toward the street: (x, z).
 pub const FOUNTAIN: [f32; 2] = [-10.0, 166.0];

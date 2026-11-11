@@ -314,6 +314,8 @@ impl Game {
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
             Use::Key => self.turn_key(k),
+            // (out of a moving cybercab once it has pulled over, D-148)
+            Use::Out | Use::Leave if self.cab_let_out(k) => {}
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
             Use::StandBike => {
@@ -907,6 +909,11 @@ impl Game {
                         Run::Off | Run::Stalled => Use::Out,
                     });
                 }
+                // (the cybercab has no key and no wheel, D-148: E wherever you look gets you out,
+                // once it has stopped)
+                if v.model == crate::cab::MODEL {
+                    return Some(Use::Out);
+                }
                 // (the bus's driver looking right, at its folding door, works the door, the
                 // engine on or off; the owner: "school bus should use E for the door, always E
                 // for all doors")
@@ -916,6 +923,10 @@ impl Game {
                 Some(self.key_or_door(Car::Jolt(veh), look))
             }
             Mode::Beam { car } => Some(self.key_or_door(Car::Beam(car), look)),
+            // (riding in a cybercab, E wherever you look, D-148)
+            Mode::Ride {
+                car: Car::Jolt(slot),
+            } if self.vehs[slot].model == crate::cab::MODEL => Some(Use::Leave),
             Mode::Ride { car } => {
                 let side = self.rider_side(k)?;
                 let (_, r) = self.car_pose(car)?;
