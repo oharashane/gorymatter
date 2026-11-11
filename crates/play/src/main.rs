@@ -5294,6 +5294,22 @@ impl Game {
         }
     }
 
+    /// Player `k` set on their feet where players joined until D-140 (`City::spawn`, in the street
+    /// up the town's middle), as `join` set them there then: the scenes tests build round that
+    /// street, now that `join` sets them beside the fountain.
+    #[cfg(test)]
+    pub(crate) fn to_the_street(&mut self, k: usize) {
+        let s = self.city.spawn;
+        let id = self.players[k].id;
+        let at = Vec3::new(s[0] + (id as f32 % 4.0) * 0.9, s[1] + 0.05, s[2]);
+        if let Some(c) = self.players[k].character
+            && let Ok(mut ch) = self.world.character_mut(c)
+        {
+            let _ = ch.set_position(v3(at));
+        }
+        self.players[k].vel = Vec3::ZERO;
+    }
+
     fn join(&mut self, tx: Sender<Out>) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
@@ -15134,6 +15150,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
@@ -17068,8 +17086,14 @@ mod tests {
             // (crates: not the benches, trees and awnings, wood too, D-102)
             .filter(|o| o.alive && o.mat == "wood" && o.parts[0].colour["s"] == "crate")
             .filter_map(|o| pose(&g.world, o.body?).map(|p| p.0))
-            // (the town's: not the freight yard's pallets in their racks, D-54)
-            .filter(|p| p.x.abs() < g.city.half && p.z.abs() < g.city.half)
+            // (the town's crates, not the freight yard's pallets in their racks, D-54; on the
+            // factory's floor since D-140, cleared out of the street players started in)
+            .filter(|p| {
+                g.city
+                    .crates
+                    .iter()
+                    .any(|c| c.with_y(0.0).distance(p.with_y(0.0)) < 0.6)
+            })
             .collect();
         // two crates near each other
         let (a, b) = crates
@@ -17281,6 +17305,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
+        // (in the street where players started, D-140)
+        g.to_the_street(0);
         g.run_near = near;
         g.watch.dry = true;
         let feet = g.players[0]
