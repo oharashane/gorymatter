@@ -38,7 +38,7 @@ pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
+pub use grow::{DOCK, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -4272,6 +4272,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.north_moves();
         // and the works yard's lamps' lights after them (D-142's addition)
         g.works_lights();
+        // and the factory's line's and build bay's after them (D-149)
+        g.factory_lights();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

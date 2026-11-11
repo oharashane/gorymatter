@@ -423,6 +423,11 @@ impl Game {
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
         tune(&mut file);
+        // (the numbers it was ordered with at the factory, D-149)
+        let spec = self.vehs[slot].spec;
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
         self.despawn_vehicle(slot);
         let floor = self.floor_at(p.x, p.z, p.y + 1.5);
         self.spawn_vehicle(
@@ -437,6 +442,7 @@ impl Game {
         if model == "police" {
             self.vehs[slot].siren = false;
         }
+        self.vehs[slot].spec = spec;
         self.vehs[slot].ign.run = run;
         self.vehs[slot].ign.parked = parked;
         self.vehs[slot].gear = gear;
@@ -460,10 +466,19 @@ impl Game {
     }
 
     /// E looking at the dealership's terminal (D-128): its menu, to you alone: the models it
-    /// builds and the paints.
+    /// builds and the paints. With the factory's line running (D-149), the order console: a car
+    /// ordered from the line, delivered here by default; the beam jeeps still built on the pad.
     pub(crate) fn open_dealer(&mut self, k: usize) {
         if self.city.dealer.is_none() {
             return;
+        }
+        if self.factory.line.is_some() {
+            let pad: Vec<(&str, &str)> = SHOP_MODELS
+                .iter()
+                .copied()
+                .filter(|(m, _)| crate::factory::pad_only(m))
+                .collect();
+            return self.open_order(k, crate::factory::Place::Dealer, "AUTO SALES", &pad);
         }
         let models: Vec<Value> = SHOP_MODELS
             .iter()
@@ -479,12 +494,73 @@ impl Game {
         if self.city.pits.is_none() {
             return;
         }
+        if self.factory.line.is_some() {
+            let pad: Vec<(&str, &str)> = PIT_MODELS
+                .iter()
+                .copied()
+                .filter(|(m, _)| crate::factory::pad_only(m))
+                .collect();
+            return self.open_order(k, crate::factory::Place::Garage, "PIT GARAGE", &pad);
+        }
         let models: Vec<Value> = PIT_MODELS
             .iter()
             .map(|(m, name)| json!([m, name]))
             .collect();
         let msg = json!({"t": "shop", "kind": "build", "title": "PIT GARAGE", "models": models})
             .to_string();
+        let _ = self.players[k].tx.send(Out::Text(msg));
+    }
+
+    /// E looking at the factory's order console by its line (D-149).
+    pub(crate) fn open_factory(&mut self, k: usize) {
+        if self.factory.line.is_none() {
+            return;
+        }
+        self.open_order(k, crate::factory::Place::Garage, "THE FACTORY", &[]);
+    }
+
+    /// The order console's menu, to player `k` alone (D-149): the models the line builds (and
+    /// whether each can drive itself to a place: a bike cannot), the paints, the engines, the
+    /// gearing and the springs, the places it delivers to (`to` first chosen), what this terminal
+    /// still builds on its pad (`pad`), and the line's state.
+    pub(crate) fn open_order(
+        &mut self,
+        k: usize,
+        to: crate::factory::Place,
+        title: &str,
+        pad: &[(&str, &str)],
+    ) {
+        use crate::factory::{ENGINES, GEARING, PLACES, SPRINGS, line_models};
+        let models: Vec<Value> = line_models()
+            .iter()
+            .map(|(m, name)| {
+                let bike = vehicle::load(&self.root.join(vehicle::model_path(m)))
+                    .is_ok_and(|f| !crate::factory::delivers(&f));
+                json!([m, name, bike])
+            })
+            .collect();
+        let pick = |xs: &[(&str, &str, f32)]| -> Vec<Value> {
+            xs.iter().map(|(id, name, _)| json!([id, name])).collect()
+        };
+        let places: Vec<Value> = PLACES
+            .iter()
+            .map(|(_, id, name)| json!([id, name]))
+            .collect();
+        let pad: Vec<Value> = pad.iter().map(|(m, name)| json!([m, name])).collect();
+        let msg = json!({
+            "t": "shop",
+            "kind": "order",
+            "title": title,
+            "models": models,
+            "engines": pick(&ENGINES),
+            "gearing": pick(&GEARING),
+            "springs": pick(&SPRINGS),
+            "places": places,
+            "to": to.id(),
+            "pad": pad,
+            "line": self.line_status(),
+        })
+        .to_string();
         let _ = self.players[k].tx.send(Out::Text(msg));
     }
 
@@ -678,6 +754,56 @@ impl Game {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// An order at an order console (D-149): onto the factory's line, for where it asks or the
+    /// console's own place.
+    pub(crate) fn order_factory(&mut self, id: u32, o: FactoryOrder) {
+        use crate::factory::{CONSOLE, Job, Place, Spec, line_models};
+        let Some(k) = self.players.iter().position(|p| p.id == id) else {
+            return;
+        };
+        if o.order != "factory" {
+            return;
+        }
+        let paint = o.paint.as_deref().and_then(clean_paint);
+        // (the console walked up to: the factory's by its line, the dealership's, the pit
+        // garage's; each delivers to its own place unless told another)
+        let consoles = [
+            self.factory.line.as_ref().map(|_| (CONSOLE, Place::Garage)),
+            self.city.dealer.as_ref().map(|d| (d.kiosk, Place::Dealer)),
+            self.city.pits.as_ref().map(|p| (p.kiosk, Place::Garage)),
+        ];
+        let Some(here) = consoles
+            .into_iter()
+            .flatten()
+            .find(|(kiosk, _)| self.near_kiosk(k, *kiosk))
+            .map(|(_, place)| place)
+        else {
+            return self.tell(id, "Walk up to an order console first.");
+        };
+        let models = line_models();
+        let Some(&(model, name)) = models.iter().find(|(m, _)| Some(*m) == o.model.as_deref())
+        else {
+            return self.tell(id, "The line doesn't build that one.");
+        };
+        let to = o.to.as_deref().and_then(Place::named).unwrap_or(here);
+        let job = Job {
+            by: id,
+            model,
+            name,
+            paint,
+            spec: Spec::named(
+                o.engine.as_deref(),
+                o.gearing.as_deref(),
+                o.springs.as_deref(),
+            ),
+            to,
+            placed: self.tick,
+        };
+        match self.factory_order(id, job) {
+            Ok(said) | Err(said) => self.tell(id, &said),
         }
     }
 
@@ -1205,4 +1331,25 @@ pub(crate) struct Order {
     pub model: Option<String>,
     #[serde(default)]
     pub paint: Option<String>,
+}
+
+/// An order at the factory's order console (D-149), from the page: `{"order": "factory", "model":
+/// "sedan", "paint": "#c0392b", "engine": "sport", "gearing": "short", "springs": "stiff", "to":
+/// "dealer"}`: the engine, the gearing, the springs (their ids, `factory::ENGINES` ...) and where
+/// it goes (`factory::PLACES`), each left out stock or this console's place.
+#[derive(Deserialize, Clone, Default)]
+pub(crate) struct FactoryOrder {
+    pub order: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub paint: Option<String>,
+    #[serde(default)]
+    pub engine: Option<String>,
+    #[serde(default)]
+    pub gearing: Option<String>,
+    #[serde(default)]
+    pub springs: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
 }
