@@ -47,6 +47,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "dump" => Some(crate::dump::PAINT.into()),
         // (the helicopter an off-white, D-134)
         "heli" => Some(crate::heli::PAINT.into()),
+        // (the works yard's machines a works yellow, D-142)
+        m if crate::works::is_machine(m) => Some(crate::works::PAINT.into()),
         _ => None,
     }
 }

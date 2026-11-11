@@ -153,6 +153,8 @@ pub(crate) fn label(model: &str) -> &str {
         "bus" => "school bus",
         "ebike" => "e-bike",
         "dump" => "dump truck",
+        "dozer" => "bulldozer",
+        "roller" => "steamroller",
         other => other,
     }
 }

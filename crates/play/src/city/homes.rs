@@ -31,6 +31,11 @@
 //!   street you start in, its nose to the town: made at the first step after the dump truck, last
 //!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
 //!
+//! - **The works yard's machines** (D-142) on the open ground of the south outskirts between the
+//!   freight yard's east fence and the off-road ground, in a row facing north toward Dock Road:
+//!   made at the first step after everything else (`works::make_works`), after every other home
+//!   so none of theirs moves.
+//!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
 
@@ -49,6 +54,8 @@ pub enum HomeKind {
     Dump,
     /// The helicopter (D-134).
     Heli,
+    /// A machine in the works yard (D-142).
+    Works,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -95,6 +102,14 @@ const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
 /// and width.
 const DUMP_AT: ([f32; 2], f32) = ([-3.0, -180.5], 180.0);
 const DUMP_HALF: [f32; 2] = [3.9, 1.3];
+/// The works yard (D-142): its ground (x0, z0, x1, z1), on the south outskirts' open ground between
+/// the freight yard's east fence (x 24) and the off-road ground (from x 60), south of Dock Road; and
+/// each machine's model, name, place (x, z) and heading, and its footprint's half length and width.
+pub const WORKS_YARD: [f32; 4] = [28.0, -232.0, 58.0, -176.0];
+pub const WORKS: [(&str, &str, [f32; 2], f32, [f32; 2]); 2] = [
+    ("dozer", "bulldozer", [33.0, -190.0], 0.0, [2.7, 1.8]),
+    ("roller", "steamroller", [41.0, -190.0], 0.0, [3.2, 1.3]),
+];
 /// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
 /// and how far its side keeps from the kerb's edge.
 const BUS_AHEAD: f32 = 4.75;
@@ -288,6 +303,17 @@ impl Gen {
                 heading: crate::heli::HEADING,
                 late: true,
             });
+            // the works yard's machines, after the helicopter's so no home's index moves (D-142)
+            for (model, name, [x, z], heading, _) in WORKS {
+                self.c.homes.push(Home {
+                    model,
+                    name,
+                    kind: HomeKind::Works,
+                    at: [x, 0.0, z],
+                    heading,
+                    late: true,
+                });
+            }
         }
     }
 
@@ -476,6 +502,13 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
+        HomeKind::Works => (
+            WORKS
+                .iter()
+                .find(|w| w.0 == h.model)
+                .map_or(CAR_HALF, |w| w.4),
+            at,
+        ),
         _ => (CAR_HALF, at),
     }
 }

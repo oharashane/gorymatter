@@ -39,7 +39,7 @@ pub use dealer::{DEALER, Dealer, SHOWROOM};
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
 pub use helipads::{HOSPITAL_PAD, Helipad};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use homes::{Home, HomeKind};
+pub use homes::{Home, HomeKind, WORKS, WORKS_YARD};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
 pub use laps::LapBoard;

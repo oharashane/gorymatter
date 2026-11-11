@@ -112,6 +112,7 @@ impl Game {
             let n = match v.built.vehicle {
                 Ride::Car(id) => self.world.vehicle(id).map(|c| c.wheel_count()),
                 Ride::Bike(id) => self.world.vehicle(id).map(|c| c.wheel_count()),
+                Ride::Tracked(id) => self.world.vehicle(id).map(|c| c.wheel_count()),
             }
             .unwrap_or(0);
             if n == 0 {
@@ -130,6 +131,11 @@ impl Game {
                         .vehicle(id)
                         .ok()
                         .and_then(|c| c.wheel_world_transform(i)),
+                    Ride::Tracked(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|c| c.wheel_world_transform(i)),
                 };
                 let Some((p, q)) = pose else {
                     continue;
@@ -140,8 +146,9 @@ impl Game {
                     wheel: i as usize,
                     at: Vec3::from(p),
                     rot: q.into(),
-                    radius: v.file.wheels.radius,
-                    half: v.file.wheels.width * 0.5,
+                    // (a front wheel's own size, D-142: the roller's drum)
+                    radius: v.file.wheel_size(i as usize).0,
+                    half: v.file.wheel_size(i as usize).1 * 0.5,
                     share,
                     driver: v.driver,
                 });
@@ -239,6 +246,7 @@ impl Game {
             let wheels = match v.built.vehicle {
                 Ride::Car(id) => self.world.vehicle(id).map(|c| c.wheels()),
                 Ride::Bike(id) => self.world.vehicle(id).map(|c| c.wheels()),
+                Ride::Tracked(id) => self.world.vehicle(id).map(|c| c.wheels()),
             }
             .unwrap_or_default();
             for w in wheels {

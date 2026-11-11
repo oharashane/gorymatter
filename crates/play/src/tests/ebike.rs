@@ -73,6 +73,7 @@ pub(super) fn tick(g: &mut Game, slot: usize, f: f32, s: f32) {
     if g.vehs[slot].model == "motorbike" {
         let rpm = match g.vehs[slot].built.vehicle {
             Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+            Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
             Ride::Car(_) => 0.0,
         };
         let top = g.vehs[slot].file.gearbox.ratios.len() as i32;
@@ -851,6 +852,12 @@ fn ebike_springs() {
                     .map(|w| (w.suspension_length, w.hit_hard_point && w.contact.is_some()))
                     .collect()
             }),
+            Ride::Tracked(id) => g.world.vehicle(id).map_or(Vec::new(), |c| {
+                c.wheels()
+                    .iter()
+                    .map(|w| (w.suspension_length, w.hit_hard_point && w.contact.is_some()))
+                    .collect()
+            }),
             Ride::Car(_) => Vec::new(),
         }
     };
@@ -1012,7 +1019,7 @@ fn ebike_world_cost() {
     // the rider taken out of that world: the twenty alone
     let _ = world.remove_vehicle(match rider.vehicle {
         Ride::Bike(id) => id,
-        Ride::Car(_) => unreachable!(),
+        Ride::Car(_) | Ride::Tracked(_) => unreachable!(),
     });
     for p in rider.panels.iter_mut() {
         p.detach(&mut world);

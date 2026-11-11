@@ -66,6 +66,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "dump" => Vec3::new(0.0, 0.522, 0.081),
         // (D-134: the helicopter's pilot upright in a low seat under the bubble)
         "heli" => Vec3::new(0.0, 0.43, 0.06),
+        // (D-142: the machines' drivers upright on their seats, as the dump truck's)
+        "dozer" | "roller" => Vec3::new(0.0, 0.522, 0.081),
         _ => Vec3::new(0.0, 0.38, 0.06),
     }
 }
@@ -146,7 +148,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             knee: -0.5,
         },
         // (D-134: the helicopter's seats, as the dump truck's bench)
-        "dump" | "heli" => Sit {
+        "dump" | "heli" | "dozer" | "roller" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -1487,7 +1489,7 @@ pub(crate) mod tests {
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
             "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi", "saloon", "rally", "pickup",
-            "van", "monster", "dump",
+            "van", "monster", "dump", "dozer", "roller",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

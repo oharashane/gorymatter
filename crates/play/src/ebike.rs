@@ -372,7 +372,7 @@ impl Game {
         let v = &mut self.vehs[slot];
         let id = match v.built.vehicle {
             Ride::Bike(id) => id,
-            Ride::Car(_) => return,
+            Ride::Car(_) | Ride::Tracked(_) => return,
         };
         let speed = pose(&self.world, v.built.chassis)
             .zip(

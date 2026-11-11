@@ -1,0 +1,208 @@
+# The steamroller (D-142; the owner, 2026-11-10: "real industrial stuff that does real physics things
+# / real construction equipment, steamrollers tractors cranes bulldozer"). A single-drum road roller,
+# no badge and no maker's name: a heavy smooth steel drum in front in a frame of its own (two of
+# Jolt's wheels side by side, a split drum, steered), two big smooth tyres behind it under the engine
+# both driven, the driver on a deck between them under a roll-over frame. Slow. Its drum and tyres
+# stand on what they roll over as the monster truck's do (`[wheels] over_panels`, D-132): a car's
+# body bears their weight and tears as any panel does past its rating, and flesh under them is
+# crushed by the game's rule for a tyre's weight (play's `roadkill.rs`, D-93). Nothing is scripted.
+#
+# ## Specifications
+#
+# (measured in the game as it drives the machine; play's `tests/works.rs`)
+name = "steamroller"
+about = "A single-drum road roller: a smooth steel drum 1.5 m tall and 2.1 m wide in front, carrying more than half its weight, two smooth tyres behind it, both driven, a diesel, two speeds; slow, and it rolls flat what it rolls over."
+
+[chassis]
+size = [1.1, 0.6, 2.8]           # the main frame, full extents (its top at y = 0.3, its ends at z = ±1.4)
+# (the frame and all that hangs from it: the drum's weight in its frame ahead, the axles, the
+# hydraulic drive; Jolt's wheels weigh nothing)
+mass = 8000
+centre_of_mass = [0, -0.2, 1.1]
+colour = "dark"
+
+[wheels]
+radius = 0.75                    # the drive tyres behind, smooth, 1.5 m tall
+width = 0.6
+front_radius = 0.75              # the drum, 1.5 m tall, in two halves side by side
+front_width = 1.06
+track = 1.07                     # the drum's halves, centre to centre: 2.13 m of drum
+rear_track = 1.8
+wheelbase = 3.0
+offset = 0.8                     # the drum at z = 2.3, the tyres at −0.7
+attach = -0.15
+suspension = [0.05, 0.15]        # (a roller is all but unsprung)
+frequency = 3.0
+damping = 0.8
+steer = 20
+grip = 0.6                       # smooth steel on the ground
+rear_grip = 1.6                  # (the tyres: 0.96 of a car's)
+drive = "all"                    # its drum driven as well as its tyres, as a compactor's is
+brake = 8000
+hand_brake = 15000
+anti_roll = 0
+inertia = 40                     # the drum's halves and the big tyres, kg·m² each
+over_panels = true               # its drum and tyres stand on what they roll over
+
+[engine]
+torque = 330                     # a four-cylinder turbo diesel: 594 N·m as the game drives it; through its low gear about all its drum and tyres hold on the ground (at 500 its tyres spun up its loading ramp)
+rpm = [800, 2300]
+rated = 2100                     # its governor holds it there under any load, its high idle 2,205 rpm
+inertia = 1.0
+shift = [2100, 1200]
+
+[gearbox]
+ratios = [2.0, 1.0]              # two speeds, low and high
+reverse = [-2.0]
+final = 56                       # the hydraulic drive's reduction to the tyres
+clutch = 60
+
+# Panels: centres against the frame's centre (1.0 m over the ground standing), sizes full extents;
+# +X is its left. Nothing of its own may reach into its drum's or its tyres' sweeps: under y = 0.6
+# over the drum (z 1.4 to 3.2, x within 1.3) and over the tyres (z −1.5 to 0.1, x 0.6 to 1.2 either
+# side).
+
+# --- the drum's frame, over it, and its arm back to the frame ---
+[[panel]]
+id = "yoke"
+at = [0, 0.7, 2.3]
+size = [2.72, 0.16, 1.9]
+mass = 900
+breaks = 4000000
+colour = "maroon"
+
+[[panel]]
+id = "yoke_l"
+on = "yoke"
+at = [1.33, 0.22, 2.3]
+size = [0.06, 0.8, 1.4]
+mass = 250
+breaks = 4000000
+colour = "maroon"
+
+[[panel]]
+id = "yoke_r"
+on = "yoke"
+at = [-1.33, 0.22, 2.3]
+size = [0.06, 0.8, 1.4]
+mass = 250
+breaks = 4000000
+colour = "maroon"
+
+[[panel]]
+id = "yoke_arm"
+on = "yoke"
+at = [0, 0.72, 1.1]
+size = [0.9, 0.2, 0.6]
+mass = 200
+breaks = 4000000
+colour = "maroon"
+
+[[panel]]
+id = "headlight_l"
+on = "yoke"
+at = [0.8, 0.86, 3.2]
+size = [0.2, 0.14, 0.06]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "yoke"
+at = [-0.8, 0.86, 3.2]
+size = [0.2, 0.14, 0.06]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+# --- the engine behind, between and over the tyres; its counterweight ---
+[[panel]]
+id = "engine"
+at = [0, 0.2, -1.4]
+size = [1.1, 0.8, 1.6]
+mass = 900
+breaks = 3000000
+colour = "dark"
+
+[[panel]]
+id = "hood"
+at = [0, 0.9, -1.4]
+size = [2.0, 0.55, 1.6]
+mass = 250
+breaks = 2000000
+colour = "maroon"
+
+[[panel]]
+id = "counterweight"
+at = [0, 0.15, -2.1]
+size = [2.0, 0.6, 0.25]
+mass = 300
+breaks = 3000000
+colour = "dark"
+
+# --- the driver's deck, the seat, the roll-over frame ---
+[[panel]]
+id = "deck"
+at = [0, 0.67, 0.25]
+size = [1.9, 0.1, 1.6]
+mass = 80
+breaks = 2000000
+colour = "dark"
+
+[[panel]]
+id = "seat_l"
+at = [0, 0.95, 0.15]
+size = [0.55, 0.14, 0.5]
+mass = 15
+breaks = 40000
+colour = "black"
+
+[[panel]]
+id = "seat_back"
+on = "seat_l"
+at = [0, 1.25, -0.12]
+size = [0.55, 0.5, 0.1]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "post_fl"
+at = [0.85, 1.47, 0.95]
+size = [0.1, 1.5, 0.1]
+mass = 30
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_fr"
+at = [-0.85, 1.47, 0.95]
+size = [0.1, 1.5, 0.1]
+mass = 30
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_bl"
+at = [0.85, 1.47, -0.45]
+size = [0.1, 1.5, 0.1]
+mass = 30
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "post_br"
+at = [-0.85, 1.47, -0.45]
+size = [0.1, 1.5, 0.1]
+mass = 30
+breaks = 1500000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 2.27, 0.25]
+size = [1.9, 0.1, 1.6]
+mass = 70
+breaks = 1500000
+colour = "maroon"

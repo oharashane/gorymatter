@@ -879,6 +879,7 @@ fn the_monster_truck_stands_on_its_springs() {
             .map(|w| (w.suspension_length, w.hit_hard_point))
             .collect(),
         Ride::Bike(_) => vec![],
+        Ride::Tracked(_) => vec![],
     };
     let (mut g, slot) = at_the_wheel();
     super::busroll::up_to(&mut g, slot, 60.0);

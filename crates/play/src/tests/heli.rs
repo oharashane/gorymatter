@@ -876,9 +876,12 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
     );
     assert!(g.vehs[slot].ign.parked, "parked");
     assert!(
+        // (but the works yard's machines', D-142)
         g.city
             .homes
-            .last()
+            .iter()
+            .rev()
+            .find(|h| h.kind != city::HomeKind::Works)
             .is_some_and(|h| h.kind == city::HomeKind::Heli),
         "the last home"
     );

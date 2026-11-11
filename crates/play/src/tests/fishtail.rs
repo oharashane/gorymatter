@@ -296,6 +296,7 @@ impl Rig {
             None => match self.g.vehs[self.slot].built.vehicle {
                 Ride::Car(id) => self.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Bike(id) => self.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Tracked(id) => self.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
             },
         }
     }
@@ -350,6 +351,7 @@ impl Rig {
                 let states = match v.built.vehicle {
                     Ride::Car(id) => self.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
                     Ride::Bike(id) => self.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
+                    Ride::Tracked(id) => self.g.world.vehicle(id).map_or(vec![], |c| c.wheels()),
                 };
                 states
                     .iter()
@@ -1287,6 +1289,7 @@ pub(super) fn tilt_table(model: &'static str) -> (f32, f32, bool) {
                     .all(|&i| c.wheel(i).is_some_and(|w| w.contact.is_none()))
             }),
             Ride::Bike(_) => false,
+            Ride::Tracked(_) => false,
         };
         if lift.is_nan() && uphill_off {
             lift = angle;
@@ -1379,6 +1382,7 @@ pub(super) fn roll_test(model: &'static str, kmh: f32, lane: bool) -> (f32, f32,
                         .collect()
                 }),
                 Ride::Bike(_) => vec![],
+                Ride::Tracked(_) => vec![],
             };
             println!(
                 "ROLLTRACE t {t:.1} kmh {:.1} g {g:+.2} roll {roll:+.2} up {:.3} susp {}",
@@ -1392,6 +1396,7 @@ pub(super) fn roll_test(model: &'static str, kmh: f32, lane: bool) -> (f32, f32,
                 c.wheels().iter().filter(|w| w.contact.is_none()).count()
             }),
             Ride::Bike(_) => 0,
+            Ride::Tracked(_) => 0,
         };
         if lift_g.is_nan() && off > 0 && r.forward() > 3.0 {
             lift_g = g.abs();

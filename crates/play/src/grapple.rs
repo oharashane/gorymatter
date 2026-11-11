@@ -655,8 +655,9 @@ impl Game {
         let dir = ray / reach.max(1e-6);
         let mut best: Option<(BodyId, f32)> = None;
         for v in &self.vehs {
-            let (r, hw) = (v.file.wheels.radius, v.file.wheels.width / 2.0);
             for i in 0..v.file.wheel_count() {
+                // (a front wheel's own size, D-142)
+                let (r, hw) = (v.file.wheel_size(i).0, v.file.wheel_size(i).1 / 2.0);
                 let pose = match v.built.vehicle {
                     gmat::vehicle::Ride::Car(id) => self
                         .world
@@ -664,6 +665,11 @@ impl Game {
                         .ok()
                         .and_then(|w| w.wheel_world_transform(i as u32)),
                     gmat::vehicle::Ride::Bike(id) => self
+                        .world
+                        .vehicle(id)
+                        .ok()
+                        .and_then(|w| w.wheel_world_transform(i as u32)),
+                    gmat::vehicle::Ride::Tracked(id) => self
                         .world
                         .vehicle(id)
                         .ok()

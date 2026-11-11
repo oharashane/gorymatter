@@ -74,6 +74,7 @@ fn on_stops(r: &Rig) -> usize {
                 .count()
         }),
         Ride::Bike(_) => 0,
+        Ride::Tracked(_) => 0,
     }
 }
 
