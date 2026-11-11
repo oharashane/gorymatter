@@ -5743,6 +5743,7 @@ impl Game {
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.cover_demo();
+        self.covers_tick();
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();

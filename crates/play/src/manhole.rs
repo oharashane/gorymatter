@@ -7,9 +7,19 @@
 //! The page draws the hole's iron ring and its glow (the welcome's `shut`, and each `cover`
 //! event): shut, the glow, its shaft of light and its spores are gone, and its hum.
 //! Open, it lies flipped on the road beside the hole; E looking at it swings it shut over the
-//! hole, E again swings it open. While it is shut no zombie climbs out there. Nothing but E moves
-//! its motor: a zombie can stand or fall on it and it stays as it is, held by its hinge's stops.
-//! The covers are made at the first step after everything else, so no body before them moves.
+//! hole, E again swings it open. While it is shut no zombie climbs out there. Swung to either
+//! stop, its motor lets go and it lies there by its own weight: a zombie can stand or fall on it
+//! and it stays as it is.
+//!
+//! It stays shut a while only (D-140's second addition; the owner, 2026-11-11: "lets say that
+//! closing the manhole lid only last 5-10 minutes (maybe randomly in between), and the zombies can
+//! reopen it themselves"): `REOPEN` after it was shut, a time drawn between its two ends, a zombie
+//! comes up under it and pushes (`PUSH`, upward on its underside near its free edge, against its
+//! weight and whatever stands on it) until it swings up past `PUSHED_OPEN`, and it is open again:
+//! the motor swings it the rest of the way, and the one that pushed climbs out there as it comes
+//! down open on the road (`CLIMB_AFTER`), while the horde is short (`Game::rise`, from that source on, nobody within its reach). Nothing of
+//! the zombie under the road is a body; its push on the lid is a force on the lid's body.
+//! The covers are made at the first step after the lowrider (`Game::make_covers`).
 
 use super::*;
 use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
@@ -24,6 +34,22 @@ const SWING_SPEED: f32 = 2.0;
 /// The stop it swings shut against: a hair short of a half turn (rad; at a half turn the hinge's
 /// angle wraps round from -180° to 180°, and its stop with it).
 const SHUT: f32 = std::f32::consts::PI - 0.01;
+/// How long a cover stays shut before a zombie pushes it open from under it: between these
+/// (seconds), drawn for each shutting from where and when it was shut.
+pub(crate) const REOPEN: [f32; 2] = [300.0, 600.0];
+/// The zombie's push up on the lid's underside (N: a person's push overhead with both arms, more
+/// than the lid's weight on its hinge, less than its weight and a grown man's standing on it, so
+/// one standing on the lid holds it shut), and how far from the hinge's line it pushes (m, near
+/// the free edge of a lid 0.86 m across); the lid counts as open again once it has swung
+/// up to this from shut (degrees from open: 180 shut).
+const PUSH: f32 = 500.0;
+const PUSH_ARM: f32 = 0.75;
+const PUSHED_OPEN: f32 = 120.0;
+/// How long after it is pushed open the one that pushed climbs out (s: the lid lies open on the
+/// road by then, `tests::north::a_zombie_pushes_a_shut_manhole_open_after_its_time`).
+const CLIMB_AFTER: f32 = 1.2;
+/// Within this of a stop (degrees) its motor lets go and it lies on the stop by its weight.
+const AT_STOP: f32 = 1.5;
 
 /// A source's cover as hung.
 pub(crate) struct Cover {
@@ -32,6 +58,22 @@ pub(crate) struct Cover {
     pub(crate) obj: usize,
     pub(crate) hinge: ConstraintId<HingeConstraint>,
     pub(crate) shut: bool,
+    /// Where its hinge's axis runs through.
+    pub(crate) hinge_at: Vec3,
+    /// When (the tick) a zombie starts pushing it open from under it, while it is shut; and
+    /// whether one is pushing.
+    pub(crate) reopen_at: Option<u64>,
+    pub(crate) pushing: bool,
+}
+
+/// A fraction in [0, 1) drawn from `a` and `b` (splitmix64), for a reopening's time: nothing of
+/// the game's own random numbers is drawn, so nothing else changes with a cover shut.
+fn draw(a: u64, b: u64) -> f32 {
+    let mut z = a ^ b.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= z >> 31;
+    (z >> 40) as f32 / (1u64 << 24) as f32
 }
 
 impl Game {
@@ -85,6 +127,9 @@ impl Game {
                 obj,
                 hinge,
                 shut: false,
+                hinge_at,
+                reopen_at: None,
+                pushing: false,
             });
         }
         Ok(())
@@ -107,9 +152,17 @@ impl Game {
             return;
         };
         c.shut = shut;
+        c.pushing = false;
+        // (shut, a zombie comes to push it open between `REOPEN`'s ends from now)
+        let tick = self.tick;
+        c.reopen_at = shut.then(|| {
+            let f = draw(tick, i as u64 + 1);
+            tick + ((REOPEN[0] + (REOPEN[1] - REOPEN[0]) * f) / DT) as u64
+        });
         let (hinge, body, at) = (c.hinge, c.body, c.at);
         if let Ok(mut h) = self.world.constraint_mut(hinge) {
             let _ = h.set_target_angular_velocity(if shut { -SWING_SPEED } else { SWING_SPEED });
+            h.set_motor_state(MotorState::Velocity);
         }
         if let Ok(mut b) = self.world.body_mut(body) {
             b.activate();
@@ -136,8 +189,62 @@ impl Game {
         self.covers.get(k).is_some_and(|c| c.shut) && self.cover_angle(k).is_some_and(|a| a > 150.0)
     }
 
+    /// Each step, before the world's: each cover swung to a stop lets its motor go; one shut past
+    /// its time is pushed open from under it, and once it is up past `PUSHED_OPEN` it is open
+    /// again and its motor swings it over (see the module's note).
+    pub(crate) fn covers_tick(&mut self) {
+        for i in 0..self.covers.len() {
+            let Some(a) = self.cover_angle(i) else {
+                continue;
+            };
+            let c = &self.covers[i];
+            let (body, hinge, hinge_at, shut) = (c.body, c.hinge, c.hinge_at, c.shut);
+            let due = shut && c.reopen_at.is_some_and(|t| self.tick >= t);
+            if due && !c.pushing {
+                self.covers[i].pushing = true;
+                println!("play: a zombie pushes at the manhole at source {i} from under it");
+            }
+            if self.covers[i].pushing {
+                if a < PUSHED_OPEN {
+                    self.set_cover(i, false);
+                    println!("play: a zombie pushed the manhole at source {i} open");
+                    // (the one that pushed climbs out there next, as the lid comes down open on
+                    // the road, while the horde is short)
+                    self.next_source = i;
+                    self.rise_at = self.tick + (CLIMB_AFTER / DT) as u64;
+                    continue;
+                }
+                // up on its underside near the free edge, as it lies now
+                let Some((p, _)) = pose(&self.world, body) else {
+                    continue;
+                };
+                let out = (p - hinge_at).normalize_or_zero();
+                let at = hinge_at + out * PUSH_ARM;
+                if let Ok(mut h) = self.world.constraint_mut(hinge) {
+                    h.set_motor_state(MotorState::Off);
+                }
+                if let Ok(mut b) = self.world.body_mut(body) {
+                    b.activate();
+                    let _ = b.add_force_at_point((Vec3::Y * PUSH).into(), v3(at));
+                }
+                continue;
+            }
+            // (at its stop: lying there by its weight)
+            let at_stop = if shut {
+                a > 180.0 - AT_STOP - 0.6
+            } else {
+                a < AT_STOP
+            };
+            if at_stop && let Ok(mut h) = self.world.constraint_mut(hinge) {
+                h.set_motor_state(MotorState::Off);
+            }
+        }
+    }
+
     /// For a scene or a picture: `PLAY_COVER_DEMO=i` swings source `i`'s cover shut
-    /// `PLAY_COVER_DEMO_AT` s in (10), as E would.
+    /// `PLAY_COVER_DEMO_AT` s in (10), as E would; `PLAY_COVER_DEMO_PUSH` s after (for a picture
+    /// only; else between `REOPEN`'s ends) a zombie pushes it open, the horde one more wanted so
+    /// that it climbs out.
     pub(crate) fn cover_demo(&mut self) {
         let Some(i) = std::env::var("PLAY_COVER_DEMO")
             .ok()
@@ -151,7 +258,22 @@ impl Game {
             .unwrap_or(10.0);
         if self.tick == (at / DT) as u64 {
             self.set_cover(i, true);
+            if let Some(after) = std::env::var("PLAY_COVER_DEMO_PUSH")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                && let Some(c) = self.covers.get_mut(i)
+            {
+                c.reopen_at = Some(self.tick + (after / DT) as u64);
+            }
             println!("play: the cover demo: source {i}'s cover swung shut");
+        }
+        // (as it is pushed, one more wanted in the horde, so the one that pushes climbs out)
+        if let Some(after) = std::env::var("PLAY_COVER_DEMO_PUSH")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            && self.tick == ((at + after) / DT) as u64
+        {
+            self.horde += 1;
         }
     }
 

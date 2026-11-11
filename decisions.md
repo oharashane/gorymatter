@@ -14308,6 +14308,34 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     and its gates under the deck (shut, they must be opened to drive under it); the sources' places;
     how near the start the nearest is; the covers.
 
+- **A second addition, the owner on that build** (his words, 2026-11-11: "lets say that closing the
+  manhole lid only last 5-10 minutes (maybe randomly in between), and the zombies can reopen it
+  themselves"). Built on dev (D-122): `crates/play/src/manhole.rs`.
+  - *A shut lid stays shut a while only.* Each time a cover is shut, the time a zombie comes to push
+    it open is drawn between 5 and 10 minutes on (`manhole::REOPEN`), from the tick it was shut and
+    which source it is, never from the game's own random numbers, so nothing else in the world
+    changes with a cover shut. E still shuts it and opens it as before.
+  - *The zombie pushes it open from under it.* Chosen as what is physical here: at its time a push
+    of 500 N up on the lid's underside 0.75 m from its hinge, near its free edge (a person's push
+    overhead with both arms), a force on the lid's body each step; nothing of the zombie under the
+    road is a body. It lifts the lid against its weight and whatever stands on it: the lid's 60 kg
+    alone gives way, the lid with a grown man standing on it does not. Once it has swung up 60
+    degrees from shut it counts as open: its motor swings it over onto the road, and the one that
+    pushed climbs out there 1.2 s on, while the horde is short. To make that so, the motor now lets
+    go at either stop and the lid lies there by its own weight, where it was held by the motor.
+  - *Measured* (play's `a_zombie_pushes_a_shut_manhole_open_after_its_time`, seed 1987, the source
+    by the start): the seven covers shut at once drew 366, 433, 512, 524, 529, 568 and 583 s to be
+    pushed open; with its time brought on and a player standing on it, it stood at 172.5 degrees or
+    more for 3 s (still covered); stepped off, it was pushed open 0.33 s later, lay open on the road
+    at 1.48 s, and a zombie climbed out of it at 1.70 s; the other six stayed covered. E's test as
+    before: shut in 1.32 s, none out in 15 s with every cover shut, a city zombie set on the shut lid
+    left it at 179.4 degrees at the least, E again opened it and two climbed out.
+  - *Pictures* (`train/runs/north2/`, gitignored, `film.js`): `lid-sun.mp4`, the shut lid by the start
+    pushed up from under it and swung open, the glow back, a zombie climbing out and walking off
+    (`PLAY_COVER_DEMO_PUSH` sets the push's time for a picture).
+  - *For the owner to judge*: how long a lid stays shut, how hard the push is (one standing on the
+    lid holds it down), whether surface zombies near a shut lid should pry at it too.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -15076,3 +15104,45 @@ not bikes". Built on dev (D-122).
   back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
 - **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
   car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+## D-152 — The helicopter on the dealership's roof: its pad painted on the showroom's flat roof inside a low parapet, an outdoor stair up the showroom's north side to it (2026-11-11)
+
+The owner, his words: "lets move the helicopter to be on top of the dealership building, with outdoor
+stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`dealer_roof`),
+`heli.rs`, `city/homes.rs`, `city/helipads.rs`.
+
+- **Its home is the showroom's roof** (`heli::PAD`, `PAD_Y`; `city::DEALER_ROOF_PAD`,
+  `DEALER_ROOF_TOP`): the pad in the middle of the roof, 6.45 m up, 14 m across (the helicopter's own
+  pad on the open ground west of the dealership was 18 m; the roof is 24 m), its nose to the town as
+  before. The roof deck is the solid concrete slab it was (0.45 m thick on the showroom's walls), so
+  the pad needs nothing physical of its own: its paint is the game's, drawn and never a body, as the
+  other pads'. A parapet 0.6 m high goes round the roof. The pad's floods at its corners reach 6.2
+  m, less than the roof's height, so none lights the ground under it (D-138's rule for a roof's
+  floods; the hospital's and the corner building's reach as before); its green edge lamps as the
+  others'. The old pad on the ground is gone.
+- **The outdoor stair** up the showroom's north side, to the lot, against the roof deck's edge: 36
+  concrete steps 0.28 m deep and 0.18 m high, 1.6 m wide, from its foot by the north-west corner
+  eastward to a landing level with the roof at the head and a gap in the parapet onto it; a rail 1
+  m high along its outer side and round the landing; steel posts under its outer side every 2.8 m and
+  under the landing's corners. It keeps off the showroom's back wall, which is the ramps' run-up's
+  end (D-140's addition: their run-up and run-out are as they were), and stops short of the people's
+  door in the north wall.
+- **Measured** (play's `up_the_dealerships_stair_to_the_helicopter_on_its_roof`, seed 1987): the
+  helicopter stood on the roof 0.00 m from the pad's middle, upright (1.0000), still (0.000 m/s); a
+  player walked from beside the stair's foot up it, through the parapet's gap and across the roof to
+  the helicopter's side, every mark reached, ending 6.45 m up on the roof. The rotor (play's
+  `hospital_rotor_clearance` with `ROTOR_PAD=dealer`): set down on the pad its hub stood 2.57 m over
+  the roof (9.02 m up), its disc 4.25 m round; nothing but the roof under the disc, and nothing
+  within 15 m of the hub reaching within 0.5 m of its height; the parapet's top is 1.97 m under the
+  hub and its inner faces 11.95 m from the pad's middle, 7.7 m past the disc's edge. Taking off,
+  hovering, landing, coming home and the landing that heals only on the hospital's roof: the
+  helicopter's tests as before, from its new pad.
+- **Tests.** New: `up_the_dealerships_stair_to_the_helicopter_on_its_roof`. Changed, with the reason:
+  the helipads' light test finds the helicopter's pad by its new name ("on the dealership's roof").
+- **Pictures** (`train/runs/north2/`, gitignored): `dealer-roof-sun`, `dealer-roof-night` (the roof
+  from above, the helicopter on its pad, the stair), `dealer-stair-sun`, `dealer-stair-night` (the
+  stair from the lot), `stairs-sun.mp4` (a player walking up the stair onto the roof to the
+  helicopter; `film.js`).
+- **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
+  (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
+

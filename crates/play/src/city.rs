@@ -36,7 +36,9 @@ pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use dealer::{DEALER, Dealer, SHOWROOM};
+pub use dealer::{
+    DEALER, Dealer, ROOF_PAD as DEALER_ROOF_PAD, ROOF_TOP as DEALER_ROOF_TOP, SHOWROOM,
+};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
 pub use helipads::Helipad;
