@@ -217,9 +217,9 @@ impl Game {
 }
 
 /// What a machine is drawn with that its physics does not have (`dress`): the bulldozer's exhaust
-/// stack through its hood, its tracks' sprockets and idlers on the tracks' guards, and its blade's
-/// lift cylinders' rams.
-pub(crate) fn dress(model: &str, part: &str, centre: Vec3, _veh: usize) -> Option<Vec<Vis>> {
+/// stack through its hood and its tracks' sprockets and idlers on the tracks' guards; each one's
+/// tail lamps, on the bulldozer's tank and the steamroller's counterweight.
+pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
     if !is_machine(model) {
         return None;
     }
@@ -231,6 +231,17 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, _veh: usize) -> Optio
         colour,
     };
     let across = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    let tails = |x: f32, y: f32, z: f32| {
+        [x, -x]
+            .map(|x| Vis {
+                kind: "box",
+                dims: [0.09, 0.05, 0.01],
+                at: Vec3::new(x, y, z) - centre,
+                rot: Quat::IDENTITY,
+                colour: json!({"lamp": "tail", "veh": veh}),
+            })
+            .to_vec()
+    };
     Some(match (model, part) {
         (DOZER, "hood") => vec![cyl(
             [-0.35, 1.55, 1.2],
@@ -247,6 +258,8 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, _veh: usize) -> Optio
                 cyl([x, -0.42, 1.62], 0.36, 0.31, across, json!({"p": 5})),
             ]
         }
+        (DOZER, "tank") => tails(0.6, 0.55, -2.17),
+        (ROLLER, "counterweight") => tails(0.8, 0.3, -2.235),
         _ => return None,
     })
 }
