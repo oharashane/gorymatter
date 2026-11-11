@@ -8,7 +8,25 @@
 #
 # ## Specifications
 #
-# (measured in the game as it drives the machine; play's `tests/works.rs`)
+# As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
+# game as it drives the machine (D-142; play's `tests/works.rs`: `works_specs`, `works_dozer_push`,
+# `the_bulldozer_blade_rises_and_falls_on_its_levers`, `the_bulldozer_turns_on_the_spot`,
+# `the_bulldozer_pushes_a_sedan`):
+#
+# | | |
+# |---|---|
+# | Body | mid-size crawler bulldozer: a steel hull between two tracks, an open cab under a roll-over frame, a straight blade on push arms |
+# | Length, width, height | 4.67 m blade to tank; 3.40 m over its blade; 3.45 m to its roof |
+# | Mass | 16,437 kg, its centre of mass 0.655 m up; 56.1% on the road wheels ahead of its middle |
+# | Tracks | two, 1.9 m apart, shoes 0.56 m wide, six road wheels a side over 2.6 m, driven by the sprocket behind |
+# | Engine | six-cylinder turbo diesel, 900 N·m (1,620 as the game drives it), governed at 1,900 rpm |
+# | Gearbox | three forward, one reverse, by hand |
+# | 0 to 3 / 6 km/h | 0.08 / 0.23 s (its tracks grip at once) |
+# | Top speed | 10.83 km/h in third |
+# | Braking | from 9.86 km/h to a stop in 0.38 m, 0.27 s |
+# | Turning | on the spot: 39.1° a second, its middle within 1.05 m of where it was |
+# | Blade | 3.40 m wide, 1.25 m tall; its cutting edge 0.101 m up level, 1.217 m up raised (23.97°), into the ground lowered (−5.97°, the hull lifting); 12° a second on its levers |
+# | Pushing | a parked sedan side on, 7.41 m in 10 s; a steel block 2 m wide on the floor, 18,750 kg moved and 19,000 kg not |
 name = "bulldozer"
 about = "A mid-size crawler bulldozer on two steel tracks: a diesel, three gears each way, steered by its tracks and turning on the spot; a straight blade 3.4 m wide on push arms, raised and lowered by its hydraulics."
 kind = "tracked"

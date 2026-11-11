@@ -31,10 +31,10 @@
 //!   street you start in, its nose to the town: made at the first step after the dump truck, last
 //!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
 //!
-//! - **The works yard's machines** (D-142) on the open ground of the south outskirts between the
-//!   freight yard's east fence and the off-road ground, in a row facing north toward Dock Road:
-//!   made at the first step after everything else (`works::make_works`), after every other home
-//!   so none of theirs moves.
+//! - **The works yard's machines** (D-142) on the open ground of the south outskirts west of the
+//!   street that runs south from the town's west side, side by side facing it: made at the first
+//!   step after everything else (`works::make_works`), after every other home so none of theirs
+//!   moves.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
@@ -102,13 +102,15 @@ const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
 /// and width.
 const DUMP_AT: ([f32; 2], f32) = ([-3.0, -180.5], 180.0);
 const DUMP_HALF: [f32; 2] = [3.9, 1.3];
-/// The works yard (D-142): its ground (x0, z0, x1, z1), on the south outskirts' open ground between
-/// the freight yard's east fence (x 24) and the off-road ground (from x 60), south of Dock Road; and
-/// each machine's model, name, place (x, z) and heading, and its footprint's half length and width.
-pub const WORKS_YARD: [f32; 4] = [28.0, -232.0, 58.0, -176.0];
+/// The works yard (D-142): its ground (x0, z0, x1, z1), the south outskirts' open ground west of the
+/// street that runs south from the town's west side to the highway (its west kerb at x −134), south
+/// of the dirt lot there (z −184) and inside the highway's straight (x −163); and each machine's
+/// model, name, place (x, z) and heading (facing the street, to drive out onto it), and its
+/// footprint's half length and width.
+pub const WORKS_YARD: [f32; 4] = [-162.0, -252.0, -136.0, -186.0];
 pub const WORKS: [(&str, &str, [f32; 2], f32, [f32; 2]); 2] = [
-    ("dozer", "bulldozer", [33.0, -190.0], 0.0, [2.7, 1.8]),
-    ("roller", "steamroller", [41.0, -190.0], 0.0, [3.2, 1.3]),
+    ("dozer", "bulldozer", [-144.0, -198.0], 90.0, [2.7, 1.8]),
+    ("roller", "steamroller", [-144.0, -209.0], 90.0, [3.2, 1.3]),
 ];
 /// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
 /// and how far its side keeps from the kerb's edge.

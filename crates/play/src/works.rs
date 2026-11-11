@@ -17,8 +17,8 @@
 //!   roll over (`[wheels] over_panels`, D-132), so a car's body bears their weight and tears as any
 //!   panel does past its rating, and flesh under them is crushed by the tyre's rule (`roadkill`).
 //!
-//! Their home is the works yard on the south outskirts, east of the freight yard's fence
-//! (`city::HomeKind::Works`): each is made at the first step after everything else
+//! Their home is the works yard on the south outskirts, west of the street that runs south from the
+//! town's west side to the highway (`city::HomeKind::Works`): each is made at the first step after everything else
 //! (`make_works`, after the lap boards), so every body made before it is made as it was, and comes
 //! home as the plow does (`comeback::Kind::Car`). `PLAY_NO_WORKS=1` leaves them out.
 
@@ -72,7 +72,7 @@ pub(crate) fn is_machine(model: &str) -> bool {
 /// The yard's loading ramp: its width, its slope's length and its top's height and length (m),
 /// and where its foot's middle stands and which way it rises (degrees, 0 along +Z).
 pub(crate) const RAMP: [f32; 4] = [3.2, 6.0, 1.2, 3.0];
-pub(crate) const RAMP_AT: ([f32; 2], f32) = ([45.0, -226.0], 0.0);
+pub(crate) const RAMP_AT: ([f32; 2], f32) = ([-159.0, -230.0], 90.0);
 
 impl Game {
     /// The works yard's machines at their homes (D-142), and its loading ramp, at the first step
@@ -301,7 +301,10 @@ impl Game {
         let secs = k as f32 * DT;
         let ([rx, rz], rh) = RAMP_AT;
         let [_, slope, _, top] = RAMP;
-        let dozer_at = Vec3::new(33.0, 0.0, -190.0);
+        let way = |h: f32| Vec3::new(h.to_radians().sin(), 0.0, h.to_radians().cos());
+        let ([dx, dz], dh) = (city::WORKS[0].2, city::WORKS[0].3);
+        let dozer_at = Vec3::new(dx, 0.0, dz);
+        let ramp = Vec3::new(rx, 0.0, rz);
         if k == 0 {
             let (cars, objs) = std::mem::take(&mut *LEFT.lock().unwrap());
             for s in cars.into_iter().rev() {
@@ -314,8 +317,8 @@ impl Game {
             }
             let mut cars = Vec::new();
             let objs = Vec::new();
-            self.machine_afresh(DOZER, dozer_at, 0.0);
-            self.machine_afresh(ROLLER, Vec3::new(rx, 0.0, rz - 5.0), rh);
+            self.machine_afresh(DOZER, dozer_at, dh);
+            self.machine_afresh(ROLLER, ramp - way(rh) * 5.0, rh);
             let sedan = |g: &mut Game, at: Vec3, heading: f32| {
                 let file = vehicle::load(&g.root.join(vehicle::model_path("sedan"))).ok()?;
                 let mut file = file;
@@ -325,10 +328,10 @@ impl Game {
                 g.spawn_vehicle("sedan", file, group, at, heading, false, None)
                     .ok()
             };
-            cars.extend(sedan(self, dozer_at + Vec3::new(0.0, 0.0, 6.5), 90.0));
+            cars.extend(sedan(self, dozer_at + way(dh) * 6.5, dh + 90.0));
             cars.extend(sedan(
                 self,
-                Vec3::new(rx, 0.0, rz + slope + top + 0.3 + 2.25),
+                ramp + way(rh) * (slope + top + 0.3 + 2.25),
                 rh + 180.0,
             ));
             *LEFT.lock().unwrap() = (cars, objs);

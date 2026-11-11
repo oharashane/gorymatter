@@ -395,7 +395,8 @@ fn size_of(g: &Game, slot: usize, front: usize) -> ([f32; 3], f32, f32, f32, f32
     for (i, (p, n)) in wheels.iter().enumerate() {
         let (r, w) = v.file.wheel_size(i);
         corners(*p, cr, Vec3::new(w / 2.0, r, r), &mut take);
-        if i < front {
+        // (a wheel ahead of the frame's middle, or the first `front`)
+        if (front == 0 && (inv * (*p - cp)).z > 0.0) || i < front {
             ahead += n;
         } else {
             behind += n;
@@ -493,7 +494,7 @@ fn circle_of(g: &mut Game, slot: usize) -> f32 {
 #[ignore = "a measure: cargo test -p play --release works_specs -- --ignored --nocapture"]
 fn works_specs() {
     for (model, front, marks) in [
-        (DOZER, 6, &[3.0f32, 6.0][..]),
+        (DOZER, 0, &[3.0f32, 6.0][..]),
         (ROLLER, 2, &[5.0, 10.0][..]),
     ] {
         let (mut g, slot) = at_the_wheel(model);
@@ -507,7 +508,7 @@ fn works_specs() {
             size[2],
             body.y,
             if model == DOZER {
-                "track's first road wheels"
+                "road wheels ahead of its middle"
             } else {
                 "wheels"
             },

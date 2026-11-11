@@ -13978,3 +13978,117 @@ screenshot key that takes a snapshot and downloads the image to the browser".
   195b753, 476 passed, 0 failed, 232 ignored, after the deaths test (`each_death_is_counted_under_its_cause`),
   which waited 15 s for a bite to turn, was given 30 s; gmat 49 passed, 0 failed, 11 ignored; the wiki's
   7 passed and 0 problems over 227 pages; the page check against a server of it, 40 snaps, no errors.
+
+## D-142 — The works yard: a bulldozer on two tracks whose blade rises and falls on Z and X, turning on the spot and shoving what it meets; a steamroller whose drum crushes a zombie under its weight and, from the yard's loading ramp, rolls a parked car flat; on the south outskirts west of the street that runs south from the town's west side; the tractor and the crane not done (2026-11-10)
+
+The owner, 2026-11-10: "real industrial stuff that does real physics things / real construction
+equipment, steamrollers tractors cranes bulldozer". Built on dev (D-122), physics first (D-03):
+Jolt's vehicles with panels, the tools on powered hinges (D-133's `gmat::powered`), nothing moved
+without force. Generic, no badge, works yellow (`works::PAINT`).
+
+- **Tracks** (`kind = "tracked"`, `[tracks]`; `vehicles/README.md`). Jolt's tracked vehicle, already
+  in the vendored oxijolt, works: two tracks over road wheels, the engine and gearbox through the
+  driven wheel, the steering the two tracks' speeds against each other (`gmat::vehicle::track_ratios`:
+  the inside one slower, stopped at two thirds of the steering, back at half the other's at its end).
+  Every other file builds as it did (gmat's `the_files_drive_as_they_did` and
+  `the_files_wheels_are_as_before_tandems` pass unchanged). Two things Jolt does its own way:
+  - It refuses a track heavy against a hull that rolls easily (oxijolt's track mass ratio): on the
+    bulldozer's hull 45 kg·m² was refused and 30 taken, its track frames' weight put in its hull as
+    `[chassis] parts` at its sides.
+  - It drives a track by its own speed, adding a tick's torque at once, and reads the engine's revs
+    from it: under a crawler's torque the track slips far past the ground's speed and back each tick
+    (first gear on the floor: the track spinning at up to 43 rad/s with the hull at 4 km/h or less,
+    the engine read at its limit and blown 3 s after W). The game reads a tracked machine's revs from its faster track
+    over the ground (play's `drive_with`) and Jolt's own limiter is not used for it. What reaches the
+    ground is the tracks' grip, so it pushes as hard as its tracks hold from the first tick.
+- **A diesel's governor** (`[engine] rated`): the gas eased shut from the rated speed to 5% over it,
+  so a machine runs there all day and never reaches its red line by itself (D-49's rule blows an
+  engine held on its red line; a machine pushes in first for as long as it is asked).
+- **The levers** are held keys, as a machine's valves are held open: Z lowers and X raises (the
+  page's `workKeys`, sent as `Input::work`). Held, the tool turns at its hinge's speed toward that
+  way's stop; let go, it holds the angle it reached, up to its motor's torque. Neither key had a use
+  in a vehicle or on foot. Asked of the hinge only when the keys change (`work_keys`): asked every
+  tick for the angle it stood at, a loaded hinge sagged. The help's new part and the wiki's controls
+  page list them.
+- **The bulldozer** (`vehicles/dozer.toml`, "bulldozer"): a mid-size crawler, a steel hull between
+  two tracks, a six-cylinder diesel under a long hood, three gears each way by hand, an open cab
+  under a roll-over frame; a straight blade 3.4 m wide on push arms hinged at the tracks' sides, its
+  hinge the blade's own (`motor = { torque = 400000, speed = 12, steps = [100, 20] }`, D-137's
+  steps), the arms welded to it. Stopped in gear with the steering held over past a tenth, its driver
+  gives it the throttle to turn on the spot (`works::PIVOT_GAS`, 0.8 of the steering). Its road
+  wheels are inside its tracks' guards and not drawn; a sprocket and an idler are drawn on each.
+- **The steamroller** (`vehicles/roller.toml`, "steamroller"): a single-drum roller, its drum 1.5 m
+  tall in two of Jolt's wheels side by side (`[wheels] front_width`, a new key with `front_radius`),
+  steered, its drum and its two smooth tyres all driven; its drum and tyres stand on panels as the
+  monster truck's do (`over_panels`, D-132), and a tyre's rule crushes flesh under them (D-93). At
+  first it drove its tyres alone on 500 N·m: they spun up the ramp and its governor cut the gas.
+  **What it flattens.** On the flat it shoves a parked car along: its drum meets a car's nose at its
+  axle's height, square on, as a real roller's would, and a drum hung higher on long travel did the
+  same. So the yard has a **loading ramp** of packed earth (`works::RAMP`: 3.2 m wide, rising 1.2 m
+  over 6 m to a top 3 m long that ends in a sheer face; one static body, drawn as an object, made
+  with the machines): up it and off its top the roller comes down on a car parked at its foot and
+  rolls it flat. Crates have no rule that breaks them (D-29: they are wood that gibs a zombie when
+  thrown), so nothing flattens them; it was not tried against them.
+- **The yard** (`city::WORKS_YARD`, x −162 to −136, z −252 to −186): the open ground of the south
+  outskirts west of the street that runs south from the town's west side to the highway (its kerb at
+  x −134), south of the dirt lot there and inside the highway's straight; the north district (D-140)
+  is the other way. The bulldozer at (−144, −198) and the roller at (−144, −209), both facing east
+  to drive out onto the street; the ramp's foot at (−159, −230), rising east. Probed for parts, loose
+  things and things before choosing: nothing there. A first place east of the freight yard (x 28 to
+  58) was the street that runs south from the town's east side: the pictures showed it. Each is made
+  at the first step after everything else, after the lap boards and the car park's cars
+  (`works::make_works`, `HomeKind::Works`, homes after the helicopter's), so every body made before
+  is made as it was; `PLAY_NO_WORKS=1` leaves them out. Each comes home as the plow does
+  (`comeback::Kind::Car`). Not on any build list. Unlit at night.
+- **Measured** (play's `tests/works.rs`, the machines as the game drives them on the far floor):
+
+  | | bulldozer | steamroller |
+  |---|---|---|
+  | length, width, height | 4.67 m, 3.40 m (its blade), 3.45 m | 5.48 m, 2.72 m (its drum's frame), 3.35 m |
+  | mass; centre of mass up | 16,437 kg; 0.655 m | 11,347 kg; 0.900 m |
+  | weight ahead | 56.1% on the road wheels ahead of its middle | its drum 58.1 kN (52.6%) |
+  | 0 to 3 / 6 km/h; to 5 / 10 km/h | 0.08 / 0.23 s | 0.52 / 1.02 s |
+  | top speed, W held 40 s | 10.83 km/h in third | 11.12 km/h in high |
+  | S held | from 9.86 km/h stopped in 0.38 m, 0.27 s | from 11.03 km/h in 1.11 m, 0.58 s |
+  | turning | on the spot at 39.1° a second, its middle within 1.05 m | 16.42 m across its middle's path |
+
+  The blade (`the_bulldozer_blade_rises_and_falls_on_its_levers`): level at 0.00°, its edge 0.101 m
+  up; X 1 s and let go, 11.94° (0.658 m), still 11.94° 2 s on; X 4 s, 23.97° (1.217 m); Z 5 s,
+  −5.97°, its edge at the ground and the hull's middle lifted to 0.984 m. Pushing: a parked sedan side
+  on 7.41 m in 10 s of W in first; a steel block 2 m wide on the floor (its friction 0.6), 18,750 kg
+  moved and 19,000 kg not (`works_dozer_push`). The roller: a zombie walking into it knocked down and
+  crushed 4.12 s after W, the drum bearing 27,730 N on its trunk or head (the rule kills at 250 N);
+  from the ramp onto a sedan, its frame up 1.21 m, the roof torn off 9.53 s after W and 25 of the
+  sedan's 36 pieces off.
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; master's code
+  (f00fb16) and this branch's in turn, three rounds, the machine's load 25 to 27 on 12 cores): master
+  10.70, 10.65, 9.99 ms a step (8.69, 8.71, 8.43 ms of the process's CPU), this branch 10.60, 11.13,
+  10.53 ms (8.73, 8.82, 8.76); bodies 6,873 and 6,911 (the two machines' 37 and the ramp), objects
+  3,261 and 3,315, awake on average 1,045 in both: parked, the machines sleep. A full snapshot
+  102.1 kB and 103.8 kB.
+- **Tests** that assert: `the_bulldozer_blade_rises_and_falls_on_its_levers`,
+  `the_bulldozer_turns_on_the_spot`, `the_bulldozer_pushes_a_sedan`,
+  `the_machines_wait_in_the_works_yard_and_come_home` (each at its place, parked, made last of all;
+  the bulldozer driven 10.9 m off, a fresh one at home 53.47 s after it was left),
+  `the_steamroller_crushes_a_zombie_in_its_way`, `the_steamroller_flattens_a_sedan`; gmat's
+  `a_tracked_vehicle_drives_and_turns_on_the_spot`. The measures, ignored: `works_specs`,
+  `works_dozer_push`. The dump truck's home test and the helicopter's count the machines made after
+  them. `the_props_come_out_as_they_were` and the town's print are as they were: a home is a place,
+  and the ramp is no city part.
+- **Pictures** (`train/runs/works/`, gitignored): `dozer-at-work.mp4` (it shoves a sedan into the
+  street, raises its blade and lowers it) and `roller-at-work.mp4` (up the ramp and down onto a
+  sedan), filmed with the server's `PLAY_WORKS_DEMO=start,again` (`film.js`); `yard-above-*.png`,
+  `yard-front-*.png` and `yard-ramp-*.png` at night and in the sun (`shots.js`).
+- **Not done.** **The tractor**: built (big rear wheels on `front_radius`, a loader whose arms and
+  bucket each turned on a powered hinge, Z X and V B), its loader rose to 55° and tipped from 40° back
+  to 45° forward on its keys; but it did not scoop: blocks of rubble, a heap of small ones and the
+  dead were shoved ahead of its bucket's lip or past it, against a wall too, at a crawl or not, the
+  lip flat or tipped down. Left out, not half done; its file is not in the repo. Two findings kept: a
+  powered hinge's body must be the heaviest of those welded to it (its light arm threw it and the
+  tractor about until it was), and a tractor geared past what its rear tyres hold spins them and its
+  governor cuts the gas. **The crane** was not started.
+- **For the owner**: how they drive (the bulldozer starts and stops at once, its tracks gripping from
+  the first tick; it turns on the spot quickly); the keys (Z and X); whether the roller should flatten
+  crates (a new rule) and whether a car should be rolled flat on the flat (a real drum climbs nothing
+  taller than its axle); the yard's place and whether it wants lights, a fence and things to push;
+  whether the machines go on a build list; the tractor's scooping and the crane, next.

@@ -456,4 +456,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
   body. A landing on the hospital's (`Helipad::heals`, the owner's rule) heals who is aboard (`heli::landed_on`,
   in `wounds.rs`'s heal); the other two heal nobody.
+- The works yard (D-142, `crates/play/src/works.rs`, `vehicles/dozer.toml`, `vehicles/roller.toml`): its
+  machines are the town's very last vehicles, made at the first step after the lap boards and the car
+  park's cars (`make_works`, `city::HomeKind::Works`, after every other home), with its loading ramp
+  (a static body drawn as an object, never a city part); `PLAY_NO_WORKS=1` leaves them out. A test
+  that counts the vehicles made after the helicopter counts `city::WORKS` too. The bulldozer is
+  `kind = "tracked"` (`Ride::Tracked`): Jolt reads a tracked vehicle's engine revs from its track's own
+  speed, which slips far past the ground's under a crawler's torque, so play reads the revs from the
+  faster track over the ground and governs the engine by `[engine] rated`; a match on `Ride` has
+  three arms. A powered hinge's body should be the heaviest of those welded to it: the tractor's
+  light loader arm (not in the game, D-142) threw itself and the tractor about under its motor.
+  The machines' levers are held keys (`Input::work`, Z and X), asked of the hinge only when they
+  change (`work_keys`): asked every tick for the angle it stands at, a loaded hinge sags.
 - `cargo fmt` before committing.

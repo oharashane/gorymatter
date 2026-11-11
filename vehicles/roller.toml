@@ -1,15 +1,32 @@
 # The steamroller (D-142; the owner, 2026-11-10: "real industrial stuff that does real physics things
 # / real construction equipment, steamrollers tractors cranes bulldozer"). A single-drum road roller,
 # no badge and no maker's name: a heavy smooth steel drum in front in a frame of its own (two of
-# Jolt's wheels side by side, a split drum, steered), two big smooth tyres behind it under the engine
-# both driven, the driver on a deck between them under a roll-over frame. Slow. Its drum and tyres
+# Jolt's wheels side by side, a split drum, steered), two big smooth tyres behind it under the engine,
+# drum and tyres both driven, the driver on a deck between them under a roll-over frame. Slow. Its drum and tyres
 # stand on what they roll over as the monster truck's do (`[wheels] over_panels`, D-132): a car's
 # body bears their weight and tears as any panel does past its rating, and flesh under them is
 # crushed by the game's rule for a tyre's weight (play's `roadkill.rs`, D-93). Nothing is scripted.
 #
 # ## Specifications
 #
-# (measured in the game as it drives the machine; play's `tests/works.rs`)
+# As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
+# game as it drives the machine (D-142; play's `tests/works.rs`: `works_specs`,
+# `the_steamroller_crushes_a_zombie_in_its_way`, `the_steamroller_flattens_a_sedan`):
+#
+# | | |
+# |---|---|
+# | Body | single-drum road roller: a smooth steel drum in its frame ahead, two smooth tyres behind under the engine, an open deck under a roll-over frame |
+# | Length, width, height | 5.48 m; 2.72 m over its drum's frame; 3.35 m to its roof |
+# | Mass | 11,347 kg, its centre of mass 0.900 m up; its drum carries 58.1 kN of it (52.6%) |
+# | Drum | 1.5 m tall, 2.13 m wide in two halves, steered 20° either way, driven |
+# | Engine | four-cylinder turbo diesel, 330 N·m (594 as the game drives it), governed at 2,100 rpm |
+# | Gearbox, drive | two speeds and reverse, drum and tyres driven |
+# | 0 to 5 / 10 km/h | 0.52 / 1.02 s |
+# | Top speed | 11.12 km/h in high |
+# | Braking | from 11.03 km/h to a stop in 1.11 m, 0.58 s |
+# | Turning circle | 16.42 m across its middle's path, the wheel held over at a crawl |
+# | Crushing | a zombie walking into it knocked down and crushed 4.12 s after W, the drum bearing 27,730 N on it (the game's rule kills at 250 N) |
+# | Flattening | up the works yard's loading ramp and off its top onto a sedan parked nose to it: its frame up 1.21 m, the sedan's roof torn off 9.53 s after W and 25 of its 36 pieces off |
 name = "steamroller"
 about = "A single-drum road roller: a smooth steel drum 1.5 m tall and 2.1 m wide in front, carrying more than half its weight, two smooth tyres behind it, both driven, a diesel, two speeds; slow, and it rolls flat what it rolls over."
 
