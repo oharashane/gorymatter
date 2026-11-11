@@ -335,6 +335,22 @@ mod tests {
                 }
                 let _ = clear_to;
             }
+            // the street players started in clear between its cross streets: no crate there, no car
+            // in its lanes (the owner: "let's clean up that one street of boxes and cars mid road")
+            let sx = c.streets[1];
+            let (za, zb) = (sx + STREET / 2.0, c.streets[2] - STREET / 2.0);
+            let lanes =
+                |p: Vec3| (p.x - sx).abs() < STREET / 2.0 - SIDEWALK && p.z > za && p.z < zb;
+            assert!(
+                c.crates.iter().all(|k| !lanes(*k)),
+                "seed {seed}: a crate in the street"
+            );
+            assert!(
+                c.cars
+                    .iter()
+                    .all(|k| !lanes(k.at) || (k.at.x - sx).abs() > 6.0),
+                "seed {seed}: a car in the street's lanes"
+            );
             // the hospital, the auto shop and the factory north of the town, inside the highway
             let north = |x: f32, z: f32| z > c.half && out_of(Vec3::new(x, 0.0, z), h0) < 0.0;
             let h = c.hospital.as_ref().unwrap();

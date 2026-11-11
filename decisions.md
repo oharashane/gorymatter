@@ -13978,3 +13978,188 @@ screenshot key that takes a snapshot and downloads the image to the browser".
   195b753, 476 passed, 0 failed, 232 ignored, after the deaths test (`each_death_is_counted_under_its_cause`),
   which waited 15 s for a bite to turn, was given 30 s; gmat 49 passed, 0 failed, 11 ignored; the wiki's
   7 passed and 0 problems over 227 pages; the page check against a server of it, 40 snaps, no errors.
+
+## D-140 — The north district: the highway's north straight a bridge with the race track's pits under it, inside the track; the hospital with a helideck on its roof, the auto shop and the factory (the warehouse moved and grown, its doors holding) beside the dealership; players start by a fountain before the hospital; the street of crates and cars cleared; the jump ramps on a plot kept for a junk yard (2026-11-10)
+
+The owner, his words: "i think we need to move stuff around, race track bldgs inside the loop, turn
+the north part of the highway into a bridge so that you can access the bldgs under the highway /
+move the factory, warehouse, car lot dealership and auto shop all that same area. / the hospital
+should be there too, with a bigger wider roof to land on / the factory needs to be big and used for
+building other contraptions / let's clean up that one street of boxes and cars mid road / let's move
+one jeep, one bike, one ebike, one sedan next to a spawn point thats next to a fountain near the front
+of the hospital". And, the same day, on the jump ramps: "might need to move the ramps to a new area to
+make way for the self driving cars". Built on dev (D-122): `crates/play/src/city/bridge.rs`,
+`city/north.rs`, `city/pits.rs`, `city/hospital.rs`, `city/grow.rs`, `things/fountain.toml`.
+
+- **The north straight is a bridge** (`city::bridge_lift`, carried by `road_y`, so the road, its
+  lines, its barrier, its lamps and the sound wall with its cap and posts stand on it as they were).
+  From where each north corner ends it rises on a half cosine over 110 m to its road's top 7.0 m up,
+  level between, so a car meets no crest: at its steepest a tenth, and bent no tighter than 350 m.
+  Where the corners' slant comes in, the last 60 m of the straight each end, it is filled solid to
+  the ground as the banked corners are, a retaining face on the town's side. Between, 206 m long, it
+  is a deck 0.8 m thick on piers, open under: the band north of the town runs through under it to the
+  race track's grass. Its underside is 6.2 m up where the deck is all the way up (along the two main
+  streets that run under it and over the pits' garage), coming down toward the ramps. A barrier
+  stands along its inner edge as the outer one does. Its top is a surface as the banked road's is,
+  driven on as drawn, solid down to its underside; its underside, its edges and the ramps' ends are
+  drawn faces; lamps hang under it by the piers.
+- **The north gate is gone.** Its highway is up on the bridge, and the way from the town to the track
+  on that side is open under it; the east, west and south gates are as they were, and a highway lamp
+  stands where the north gate's two gate lamps stood. No help point stands where the bridge is open
+  over the pits (the pits are there); along the ramps and every other side they are as they were.
+- **The race track's buildings are inside the loop**, the mirror of the bay they stood in, across the
+  track on its inside, under and before the bridge (`city/pits.rs`): the pit wall along the track's
+  inner edge with the lane's long ways in and out at its ends, so the way out still runs onto the grid
+  (into its inner row now, the pole's); the three pit boxes; the garage under the deck between the two
+  main streets, its roof lower than the deck, a door in its middle bay's back; race control under the
+  deck east of the east street, a base and a glass cab both lower than the deck (it stood 13 m high in
+  the bay), the clear switch on its east wall; the stand under the deck west of the west street, its
+  seven tiers and its drawn crowd, the deck its roof. The two main streets run on north under the deck
+  between them to the pit lane. The bay in the closing wall is gone and the wall is whole; the
+  footbridge went with it (the district joins the track under the bridge, the way on foot and by car).
+- **The leaderboard, the timing tower and the photo board stand across the track on the gravel**,
+  facing as they did (the leaderboard to the cars coming down to the line, the tower and the board to
+  race control and the stand): the tower and the board are taller than the deck's underside, and the
+  leaderboard stood where the pit lane's way out runs now.
+- **The north district** (`city/north.rs`), on the band north of the town:
+  - *Its streets*: the town's two main streets run on north out of town to the pits' ground, and a
+    cross street joins them between the district's two blocks; the outer two end at the town's last
+    street.
+  - *The hospital's block*, the town's next block north of the street you start in, across the town's
+    last street, raised as the town's blocks are: the hospital, moved as a whole (`hospital::MOVED`,
+    its front to the west as it was, so its refuge, its doors and its lobby work as they did), and
+    before it a paved plaza with the fountain where players start.
+  - *The hospital's roof*: a helideck over it, a concrete slab on its parapet standing out past its
+    walls behind the red cross's board, 19.4 by 26 m where the roof inside its parapet was 12 by 18,
+    a rail round it lower than the rotor, steel columns under its corners; its pad 14 m across (the
+    roof's was 9) and, as before, a landing there heals who is aboard (D-138). The lift's house
+    stands on the deck's south-west corner, the cooling plant on its north-east, both clear of the
+    pad; the lift and the RACE PITS button work as they did.
+  - *The auto shop's block*, north of the cross street: the auto shop as it was (D-36), its door to
+    the east street.
+  - *The dealership and its car park*, west of the street that runs north from the one you start in,
+    as they were (D-128, D-136's addition).
+  - *The factory*, east of the east street: the Kessler Freight warehouse (D-54) moved from the freight
+    yard and grown from 60 by 40 m to 100 by 48 m, the same building with its walls further apart:
+    trusses every 7.5 m, skylights, its racks at its west end with their pallets, the rest of its floor
+    clear for building contraptions; its big doors 10 m wide and 6 m high to the north, 8 m to the east
+    and the south, its loading dock along its south wall with a paved court before it a truck backs
+    across to it, its bays' lines, the dock's steps (D-116). Its doors hold for the building (D-124's
+    eleventh answer: "doors should hold for the actual building, not necessarily factory grounds"):
+    every way in, the four big doors and the dock's three, is hung with two steel leaves as the race
+    track's gates are (`factory_door`, the gates' own code: latched shut, E looking at a leaf opens or
+    shuts them, a latch and a hinge that give by the steel's strength), sized to the doorway and as
+    heavy for their size as a gate's; the warehouse's two doors for people are walled up. They start
+    shut. The freight yard keeps its fence, its containers, its sheds, its loose things and the
+    vehicles at home there; where the warehouse stood is the yard's paving.
+  - *The junk yard's plot*, east of the factory's ground, its south edge on the street that runs east
+    out of town: kept clear for the junk yard and its dirt course to come, but for the three jump ramps.
+  - *The helicopter's pad*, moved west of the dealership (it stood where the factory's court is).
+- **Where they were downtown**: the hospital's lots on the middle block are paved, a plaza joined to
+  the open paving north of the corner building (the lots were made and thrown away for it, and are
+  still: no building comes back and no random number of the town's is drawn differently); the auto
+  shop's half of its block is paved and kept clear for a court house. A plaza and an empty plot rather
+  than the buildings the generator draws for those lots: their random numbers are drawn and thrown
+  away as before, so every body of the town is made as it was and the town's print outside them is
+  the same; and the owner has named a court house for the one.
+- **Players start by the fountain** (`City::start`; `City::spawn`, where they started, stays what the
+  town's places keep clear of and where tests build): who joins stands west of the fountain, the
+  hospital's doors across its forecourt east of it. Beside them, noses to the street, a jeep and a
+  motorbike from the two of each that were parked at the kerb where they started, the car park's sedan
+  (made in the turn it had there), and the first e-bike rack with its bike (`ebike::RACKS`). The dead
+  still come back in the hospital's lobby.
+- **The street of boxes and cars, cleared**: the street that runs north from the corner where players
+  started, as far as the next cross street. Its crates (the pyramid by the kerb and the fourteen strewn
+  over its lanes, D-16) are stacked on the factory's floor by its racks, a pyramid and a block two
+  wide, as many as there were; the cars standing in its lanes (and the one stood across a lane, `car1`)
+  are parked at its west kerb in line, where they meet nothing. The other jeep and motorbike stay at
+  the kerb. Nothing is taken out of the world: every crate and car is the body it was, moved.
+- **The jump ramps** (D-26) leave the main streets for the junk yard's plot ("to make way for the self
+  driving cars"): three along its south edge 12 m apart, rising north, each with a straight run-up from
+  the street at the plot's edge, and north of each the rest of the plot and the open ground to the
+  highway's corner to land on, no building or road nearer. `City::ramps` keeps them, so the homes and
+  the alleys keep clear of them as they did.
+- **The monster truck's home** is on the grass inside the north straight east of the pits, past their
+  lane's way in (it stood between the north gate's road and the grid, where the pit lane runs now).
+- **Measured in the game** (play's `tests/north.rs`, `tests/pits.rs`, `tests/race.rs`, seed 1987): who
+  joined stood at (−16.6, 0.15, 166.0), 6.6 m from the fountain's middle and 28.6 m from the
+  hospital's doors, the nearest jeep 11.7 m off, the motorbike and the sedan 9.2 m, the e-bike 11.0 m,
+  each still (0.016 m/s at most) two seconds on. The tractor and its trailer, set on the east street
+  north of the bridge and driven north at 20 km/h, passed under the deck into the pit lane, nothing
+  struck, still coupled, the rig 4.18 m high where the deck's underside is 6.20 m up. A player walked
+  up the west street under the deck into the pit lane, on the ground all the way (0.05 m up at the
+  most), and back along the way behind the garage and down the east street. The factory's north-west
+  door, E from outside on a leaf: both leaves past 85 degrees 2.30 s after, shut and latched 2.4 s
+  after being shut; a city zombie set 8 m outside it, the player 12 m inside, did not get in through
+  it shut in 30 s, and through it open got in at 10.3 s. A sedan went into the pit lane from the track
+  at 60 km/h and out of it at 60, no crash; one built on the garage's pad and driven down the lane at
+  15 km/h rolled into the inner row's last box (its middle 24.8 m behind the line) and stopped 1.20 m
+  along and 0.03 m across from its middle; the 18-wheeler built at the garage drove out of the pits
+  onto the track coupled, nothing struck. The hospital's lift took a player up onto the helideck
+  (11.00 m up, 11.9 m from the pad's middle) and back down to the corridor, and its button set them
+  down in the garage; the clear switch set a driver and a walker down in the garage 2.0 m apart.
+- **What it costs.** Play's `step_time` (seed 1987's town, its horde, one player, 1,200 steps), master's
+  f00fb16 and this build's test binaries in turn, three rounds, the machine shared (its load 22): by
+  the clock 8.50, 9.49 and 12.70 ms a step on master against 11.74, 7.52 and 8.41 here (the machine's,
+  not the builds'); the process's CPU 8.71, 8.74 and 8.82 ms against 8.60, 8.41 and 8.72, in the
+  kernel 0.55, 0.68 and 0.83 against 0.72, 0.49 and 0.53; bodies 6,873 against 7,261 (the factory's
+  bigger hall and its doors' leaves and posts, the bridge's piers, the district's blocks, the
+  helideck); the city sent 4,815 kB against 4,749 kB, a full snapshot 102.1 against 102.6 kB, then
+  172.0 against 176.3 kB/s. (The player joins by the fountain here, where they joined in the street
+  on master.) The page (headless Chromium on this machine's GPU, 1280 by 720, the moon at 0.3,
+  `train/runs/north/shots.js`, test servers of master's f00fb16 and of this build): the town the page
+  builds 394,804 triangles on master and 409,964 here, its lights 544 and 557; drawn a frame from above
+  the whole loop 527,052 against 543,062, down the street players started in 521,684 against 537,372.
+- **The town's print** made again (the seven files deleted, the test run once), against master's: in
+  each town the summary's parts, lights and glowing boxes (seed 1987: parts 12,033 to 10,842, lights
+  544 to 557, glowing boxes 150 to 168: the stand shorter, the footbridge and the bay's walls gone, the
+  factory's hall, the bridge's deck and piers, the helideck, the district's blocks and lamps), the
+  sums of the static slots, the lights', halos' and glows' channels and the signs; the posts 174 to 173
+  (the north gate's two gate lamps gone, a highway lamp where they stood), the seven highway lamps on
+  the north straight up the bridge in seed 1987's full print; the crates (the same 24, on the
+  factory's floor), the freight yard's loose things that were in the warehouse (moved with it), the
+  two parked vehicles at the fountain, the cars' sums (the cars cleared from the lanes, at the kerb),
+  the leaderboard, the timing tower and the photo board where they stand now. Every barrel, wreck,
+  police car and other thing is as it was, and the counts of cars, crates, loose things, parked
+  vehicles and things are master's.
+- **Tests.** New: the city's `the_kept_plots_stay_clear_and_the_district_stands_north` (seeds 1987, 7
+  and 42: nothing standing on either kept plot but the ramps, each ramp's run-up 40 m or more and
+  nothing standing north of it to the highway, no crate or car left in the street's lanes, the
+  district north of the town) and `the_pits_stand_inside_the_track_under_the_bridge` (in place of
+  `the_pits_stand_in_a_bay_at_the_north_gate`: everything of the pits under the deck lower than its
+  underside by 0.2 m or more, three gates, none north); play's `players_start_by_the_fountain_with_four_to_ride`,
+  `the_factorys_doors_open_on_e_and_hold_a_zombie_out`, `the_18_wheeler_drives_under_the_bridge_into_the_pits`,
+  `a_walker_goes_under_the_bridge_into_the_pits` (in place of the two footbridge walks). Changed,
+  with the reason: the track's test holds three gates and nine cuts, the closing wall's fence whole,
+  the timing line run in across the grass; the lap boards' test across the track; the hospital's
+  test in the north district with its helideck clear; the town-as-it-was print leaves out the
+  cleared street; the level town's only banked surfaces the bridge's; the clear switch's and the help
+  point's tests take the pits' ground, the help point one on the east straight; the monster truck's
+  home east of the pits; the outskirts' vehicles leave out the four by the fountain; the warehouse's
+  drive is the factory's (its doors opened first); the hospital's step test leaves out what stands on
+  the north blocks made with it, and its posts' test measures its building alone; the gate tests use
+  the east and west gates. `gmat check things/fountain.toml`: it reads and builds, dropped from 2 m it
+  landed upright and did not bounce. Play's full suite, gmat, the wiki's check and the page check are
+  run on the commit that carries this record, and their numbers go with the branch's report.
+- **Departures from the brief, and why.** Race control is low (a base and a glass cab under the deck,
+  not a 13 m tower) and the stand has no roof of its own, the deck its roof: the deck's underside is
+  6.2 m up where it is highest. The timing tower, the photo board and the leaderboard stand across the
+  track, not inside the loop: the first two are taller than the deck's underside, and the leaderboard
+  stood where the pit lane's way out runs now; all three face race control and the stand or the cars
+  as they did. The stand is 28 m long (it was 79 m): under the deck it ends where the deck comes down
+  toward the west ramp. The north gate is gone rather than moved: the way under the bridge is wider than
+  a gate and open. The hospital keeps its size and its face to the west (its refuge, its doors and its
+  lobby rely on it) and gets its wider roof as a helideck over its roof. The factory's doors start
+  shut, as the gates do. The freed downtown ground is a plaza and a kept plot, not new buildings (above).
+- **Pictures** (`train/runs/north/`, gitignored, `shots.js`; each at night, `-night`, and with the sun
+  pinned on, `-sun`): `above` (the district from above, the whole loop), `under` (up the east street
+  under the bridge into the pits), `underalong` (under the deck along the way behind the garage),
+  `pits` (the pit lane, the boxes and the garage under the deck), `factory` (inside the hall), `roof`
+  (the helideck), `fountain` (the start, the four beside it, the hospital beyond), `ramps` (the junk
+  yard's plot and its ramps), `street` (the street players started in, cleared); `master-street` and
+  `master-above` the same views on master's build, before.
+- **For the owner to judge, by eye and by driving**: the bridge's height and its ramps (a car at speed
+  over its top); whether the north gate should come back somewhere; the pits under the deck (dark
+  under there at night but for their own lamps) and the stand's length; the boards across the track;
+  the hospital's helideck and the plaza before it, the fountain; the factory's size and its doors
+  starting shut; the street cleared (the right one?); the ramps' place and their run-ups.
