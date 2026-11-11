@@ -293,6 +293,35 @@ bodies, so a zombie or a thrown thing would pass through a tyre with nothing in 
 casts never meet its chassis. The monster truck carries a plate in each tyre's outer face where the
 tyre stands at rest.
 
+## Tracks, wheels of two sizes, a governed diesel
+
+D-142's machines added these, each off by default, so every file before them builds and drives as it
+did (gmat's `the_files_drive_as_they_did` and `the_files_wheels_are_as_before_tandems`).
+
+`kind = "tracked"` is Jolt's tracked vehicle: two tracks, each over road wheels at the places
+`[tracks] along` gives (front to back, the same both sides), `[wheels] track` apart, of `[wheels]
+radius` and `width`, sprung by `[wheels] suspension`, `frequency` and `damping`; the engine turns
+each track by its `driven` wheel (its sprocket) through the gearbox and `[gearbox] final`, braked by
+`[wheels] brake` a track. `friction = [along, across]` is the track's grip (Jolt's 4 and 2), against
+the ground's as a tyre's is; `inertia` its links' and wheels' turning parts about the sprocket
+(Jolt refuses a track heavy against a hull that rolls easily: the bulldozer's 30 kg·m², not 45, so
+its track frames' weight is in its hull as `[chassis] parts`). The steering is the tracks' speeds
+against each other (`vehicle::track_ratios`): straight ahead both at the drivetrain's, the inside
+one slower in a turn, stopped at two thirds of the steering and running back at half the outside
+one's speed at its end, so it turns near the spot. Jolt drives a track by its own speed and reads
+the engine's revs from it; under a crawler's torque a track slips far past the ground's speed and
+back each tick, so the game reads the engine's revs from the faster track's speed over the ground
+(play's `drive_with`) and Jolt's own limiter is not used.
+
+`front_radius` and `front_width` in `[wheels]` size the front pair apart from the rest (a car's
+alone): the roller's wide drum in two halves. A smaller front wheel hangs as
+much lower from its attachment point, so the chassis stands as it would on wheels all alike; play
+reads each wheel's own size where it presses flesh (`VehicleFile::wheel_size`).
+
+`[engine] rated` is a diesel's speed governor: the gas eased shut from that rpm to 5% over it, its
+high idle under the red line's limiter, so a machine runs at its rated speed under any load all day
+and never reaches its red line by itself (only the road can drive it there, a gear down too low).
+
 ## A bus to walk about in
 
 The school bus (D-111, `bus.toml`) is a Jolt car like the sedan, built so players can stand and walk
@@ -429,3 +458,5 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `dump.toml` | a medium-duty dump truck (D-133): 8,232 kg, its weight low (D-137), a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six tyres 1.4 m tall, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.33 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 60 km/h in 14.55 s and 70.4 km/h at the top, no wheel off the ground with six tonnes in its bed and the keys' D held at 40 km/h, and its hoist lifts 9,070 kg spread over its floor |
 | `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |
 | `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |
+| `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
+| `roller.toml` | a single-drum steamroller (D-142): a smooth drum 1.5 m tall in two halves in front (`front_width`), both drum and tyres driven, a governed diesel, two speeds; its drum and tyres stand on panels (`over_panels`), crushing a zombie under them by the tyres' rule and tearing a car's roof off when it rolls up onto one |

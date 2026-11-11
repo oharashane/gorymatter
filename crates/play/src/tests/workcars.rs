@@ -914,6 +914,7 @@ fn the_work_trucks_stand_on_their_springs() {
                     .count()
             }),
             Ride::Bike(_) => 0,
+            Ride::Tracked(_) => 0,
         };
         let standing = stops(&g);
         let mut steady = 0;

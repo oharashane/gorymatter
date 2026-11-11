@@ -61,6 +61,7 @@ fn bike_state(g: &Game, slot: usize) -> (f32, f32, f32, f32, f32) {
 fn bike_tick(g: &mut Game, slot: usize, f: f32, s: f32) {
     let rpm = match g.vehs[slot].built.vehicle {
         Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+        Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
         Ride::Car(_) => 0.0,
     };
     let v = &g.vehs[slot];

@@ -75,6 +75,7 @@ mod usable;
 mod van;
 mod wand;
 mod windows;
+mod works;
 mod wounds;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -560,6 +561,9 @@ struct Input {
     /// F, B, Z and X while you drive it).
     #[serde(default)]
     hyd: u8,
+    /// A machine's levers held (D-142, `works.rs`): Z 1, X 2.
+    #[serde(default)]
+    work: u32,
 }
 
 enum Out {
@@ -959,6 +963,8 @@ struct Player {
     posed: bool,
     /// The siren presses seen (D-29).
     sirens: u32,
+    /// The machine's levers held last tick (D-142).
+    work_was: u32,
     /// Your body (D-27): its parts' objects, and how it is posed.
     puppet: Vec<usize>,
     stride: Stride,
@@ -1199,6 +1205,10 @@ struct Game {
     /// The race track's leaderboard and timing tower (D-135), made at the first step after
     /// everything else, the helicopter included (`make_lap_boards`).
     lap_things: Vec<city::ThingProp>,
+    /// The bodies flattened under a heavy tyre (D-142's addition, `roadkill::FLATTEN`), oldest
+    /// first, at most `roadkill::FLATS_MOST`.
+    flats: std::collections::VecDeque<roadkill::Flat>,
+    flat_count: u32,
     screens: Vec<screen::Screen>,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
@@ -1956,6 +1966,8 @@ impl Game {
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
+            flats: std::collections::VecDeque::new(),
+            flat_count: 0,
             screens: Vec::new(),
             uncut_bodies,
             gates: Vec::new(),
@@ -2955,6 +2967,9 @@ impl Game {
                     (0..c.wheel_count()).filter_map(|i| c.wheel(i)).collect()
                 }),
                 Ride::Bike(id) => self.world.vehicle(id).map_or(Vec::new(), |c| {
+                    (0..c.wheel_count()).filter_map(|i| c.wheel(i)).collect()
+                }),
+                Ride::Tracked(id) => self.world.vehicle(id).map_or(Vec::new(), |c| {
                     (0..c.wheel_count()).filter_map(|i| c.wheel(i)).collect()
                 }),
             };
@@ -4693,6 +4708,7 @@ impl Game {
         let _ = match built.vehicle {
             Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
             Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+            Ride::Tracked(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
         };
         // and its hand brake on, as a car someone leaves has it (D-53): rolling free, a sedan
         // parked across the dually's way, dead ahead of the plow's point, rode on it 150 m
@@ -4799,8 +4815,9 @@ impl Game {
                 });
             // (the monster truck's frame is drawn as its tubes, D-132)
             let frame = model == "monster" && t.body == Some(built.chassis);
-            // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134)
-            let skid = model == heli::MODEL && t.body.is_none();
+            // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134; a
+            // tracked machine's road wheels are inside its tracks' guards, D-142)
+            let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
                 || bar
@@ -4907,6 +4924,7 @@ impl Game {
                 })
                 .unwrap_or_default(),
             Ride::Bike(_) => Vec::new(),
+            Ride::Tracked(_) => Vec::new(),
         };
         let bounds = usable::file_bounds(&file);
         let veh = Veh {
@@ -4976,6 +4994,7 @@ impl Game {
         let _ = match v.built.vehicle {
             Ride::Car(id) => self.world.remove_vehicle(id),
             Ride::Bike(id) => self.world.remove_vehicle(id),
+            Ride::Tracked(id) => self.world.remove_vehicle(id),
         };
         let v = &mut self.vehs[slot];
         for p in v.built.panels.iter_mut() {
@@ -5413,6 +5432,7 @@ impl Game {
             posed: false,
             use_told: Value::Null,
             sirens: 0,
+            work_was: 0,
             puppet: Vec::new(),
             stride: Stride::default(),
             name: format!("player {id}"),
@@ -5571,8 +5591,7 @@ impl Game {
             if let Err(e) = self.make_heli() {
                 eprintln!("play: the helicopter: {e}");
             }
-            // (and the race track's leaderboard and timing tower by its start line, last of all,
-            // D-135)
+            // (and the race track's leaderboard and timing tower by its start line, D-135)
             if let Err(e) = self.make_lap_boards() {
                 eprintln!("play: the lap boards: {e}");
             }
@@ -5583,6 +5602,10 @@ impl Game {
             // (and the trash trucks at their depot in the south-west, after everything, D-143)
             if let Err(e) = self.make_trash() {
                 eprintln!("play: the trash trucks: {e}");
+            }
+            // (and the works yard's machines, last of all, D-142)
+            if let Err(e) = self.make_works() {
+                eprintln!("play: the works yard: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5658,6 +5681,9 @@ impl Game {
         self.plow_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
+        // (for pictures, the works yard's machines at work, D-142)
+        self.works_demo();
+        self.roller_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();
@@ -6340,6 +6366,8 @@ impl Game {
         }
         // slower, a tyre's weight on its trunk or head kills it (D-93)
         self.crushed();
+        // and a heavy one's flattens a body, dead or alive (D-142's addition)
+        self.flattened();
     }
 
     /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along
@@ -7830,6 +7858,8 @@ impl Game {
                 self.trash_key(k, slot);
             }
         }
+        // (a machine's levers, D-142)
+        self.work_keys(k, slot);
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
         if slot >= self.vehs.len() {
@@ -7857,6 +7887,10 @@ impl Game {
                 .vehicle_mut(id)
                 .map(|mut c| c.set_gear(gear, 1.0)),
             Ride::Bike(id) => self
+                .world
+                .vehicle_mut(id)
+                .map(|mut c| c.set_gear(gear, 1.0)),
+            Ride::Tracked(id) => self
                 .world
                 .vehicle_mut(id)
                 .map(|mut c| c.set_gear(gear, 1.0)),
@@ -7913,6 +7947,27 @@ impl Game {
         let gas = v.file.engine.governor.map_or(gas, |most| {
             gas * ((most - speed * 3.6) / gmat::vehicle::GOVERNOR_BAND).clamp(0.0, 1.0)
         });
+        // (a tracked machine stopped in gear with its steering held over: its driver gives it
+        // the throttle to turn it on the spot, D-142)
+        let turn = input.s.abs().clamp(0.0, 1.0);
+        let gas = if v.file.tracked().is_some()
+            && running
+            && gas <= 0.0
+            && pedal <= 0.0
+            && v.gear != 0
+            && speed.abs() < works::PIVOT_BELOW
+            && turn > works::PIVOT_FROM
+        {
+            turn * works::PIVOT_GAS
+        } else {
+            gas
+        };
+        // (a diesel's speed governor, D-142: the gas eased shut from its rated speed to its high
+        // idle, as last tick's revs stood)
+        let gas = v.file.engine.rated.map_or(gas, |rated| {
+            let droop = rated * gmat::vehicle::RATED_DROOP;
+            gas * ((rated + droop - v.revs) / droop).clamp(0.0, 1.0)
+        });
         // the paddles (D-22): up to the top gear, down through neutral to reverse. A gear
         // down goes in at once, whatever the revs (the owner, 2026-11-02: "i want to be able
         // to down shift at any time, even if it red lines, i want it to basically engine
@@ -7956,6 +8011,10 @@ impl Game {
                     .vehicle_mut(id)
                     .map(|mut c| c.set_gear(v.gear, 1.0)),
                 Ride::Bike(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(v.gear, 1.0)),
+                Ride::Tracked(id) => self
                     .world
                     .vehicle_mut(id)
                     .map(|mut c| c.set_gear(v.gear, 1.0)),
@@ -8009,7 +8068,12 @@ impl Game {
                     wheel_revs,
                     redline,
                     ratio,
-                    v.file.wheel_count() as f32,
+                    // (a tracked machine's brakes are one a track, D-142)
+                    if v.file.tracked().is_some() {
+                        2.0
+                    } else {
+                        v.file.wheel_count() as f32
+                    },
                     v.file.wheels.brake,
                 ))
             } else {
@@ -8025,6 +8089,10 @@ impl Game {
                     .world
                     .vehicle_mut(id)
                     .map(|mut c| c.set_gear(gear, 0.0)),
+                Ride::Tracked(id) => self
+                    .world
+                    .vehicle_mut(id)
+                    .map(|mut c| c.set_gear(gear, 0.0)),
             };
             if lurching {
                 // the starter's torque through the gear, at the driven wheels on the ground
@@ -8037,6 +8105,11 @@ impl Game {
                             .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
                     }),
                     Ride::Bike(id) => self.world.vehicle(id).ok().map(|c| {
+                        driven
+                            .iter()
+                            .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                    }),
+                    Ride::Tracked(id) => self.world.vehicle(id).ok().map(|c| {
                         driven
                             .iter()
                             .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
@@ -8103,6 +8176,7 @@ impl Game {
         let shaft = |w: &PhysicsWorld| match v.built.vehicle {
             Ride::Car(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
             Ride::Bike(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
+            Ride::Tracked(id) => w.vehicle(id).map_or(idle, |c| c.engine_rpm()),
         };
         let rpm = shaft(&self.world);
         let clutch = if gas > 0.0 || !ignition::dips(v.gear, v.file.gearbox.pulls_away as i32) {
@@ -8128,6 +8202,11 @@ impl Game {
                     .iter()
                     .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
             }),
+            Ride::Tracked(id) => self.world.vehicle(id).ok().map(|c| {
+                driven
+                    .iter()
+                    .any(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+            }),
         }
         .unwrap_or(false);
         let road = match v.gear {
@@ -8144,7 +8223,26 @@ impl Game {
         } else {
             0.0
         };
-        let rpm = rpm.max(forced);
+        // (a tracked machine's engine as its tracks on the ground turn it through the gear, the
+        // clutch in: Jolt reads its revs from its tracks' own speed, which slips far past the
+        // ground's under its torque and back each tick, D-142)
+        let rpm = if v.file.tracked().is_some() && v.gear != 0 && clutch >= 0.5 && grounded {
+            // (the faster track's speed over the ground, turning or straight: what the gear
+            // makes of it is what the engine turns at)
+            let yaw = self
+                .world
+                .body(v.built.chassis)
+                .ok()
+                .zip(pose(&self.world, v.built.chassis))
+                .map_or(0.0, |(b, (_, r))| {
+                    Vec3::from(b.angular_velocity()).dot(r * Vec3::Y)
+                });
+            let half = v.file.wheels.track / 2.0;
+            let fastest = (speed - yaw * half).abs().max((speed + yaw * half).abs());
+            (road * fastest / speed.abs().max(1e-3)).max(idle)
+        } else {
+            rpm.max(forced)
+        };
         v.revs = rpm;
         let drag = (v.gear == 0 && gas <= 0.0 && rpm > idle)
             .then(|| ENGINE_DRAG * v.file.engine.torque * (rpm / v.file.engine.rpm[1]).min(1.2));
@@ -8154,6 +8252,10 @@ impl Game {
                 drag.map(|d| c.engine_torque(-d, DT))
             }),
             Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| {
+                let _ = c.set_gear(v.gear, clutch);
+                drag.map(|d| c.engine_torque(-d, DT))
+            }),
+            Ride::Tracked(id) => self.world.vehicle_mut(id).map(|mut c| {
                 let _ = c.set_gear(v.gear, clutch);
                 drag.map(|d| c.engine_torque(-d, DT))
             }),
@@ -8211,11 +8313,16 @@ impl Game {
                 && v.gear > 0
                 && (speed > 1.0 || rpm > ENGINE_FREE * idle),
         ) {
-            (Ride::Car(_), true) => {
+            // (a tracked machine's too, its brakes one a track, D-142)
+            (Ride::Car(_) | Ride::Tracked(_), true) => {
                 let drag = ENGINE_DRAG * v.file.engine.torque * (rpm / redline).max(0.0);
                 let ratio =
                     v.file.gearbox.ratios[(v.gear - 1) as usize] * v.file.gearbox.final_ratio;
-                let wheels = v.file.wheel_count() as f32;
+                let wheels = if v.file.tracked().is_some() {
+                    2.0
+                } else {
+                    v.file.wheel_count() as f32
+                };
                 brake.max((drag * ratio / (wheels * v.file.wheels.brake)).min(1.0))
             }
             _ => brake,
@@ -9480,6 +9587,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| dump::dress(model, part, centre, veh))
         .or_else(|| lowrider::dress(model, part, centre, veh))
         .or_else(|| trash::dress(model, part, centre, veh))
+        .or_else(|| works::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9683,6 +9791,7 @@ mod tests {
     mod trash;
     mod trucks2;
     mod workcars;
+    mod works;
 
     /// D-120: the hub shows the game page's logo, the very one on its pause screen; the logo is
     /// drawn from its own paths and needs nothing from outside; its three looks are all in it,
@@ -10463,6 +10572,7 @@ mod tests {
             // the rider shifts up near the redline (the bike's own shift-up rpm)
             let rpm = match g.vehs[slot].built.vehicle {
                 Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Car(_) => 0.0,
             };
             if rpm > g.vehs[slot].file.engine.shift[0] && g.vehs[slot].gear == g.vehs[slot].want {
@@ -13014,6 +13124,7 @@ mod tests {
             let id = match built.vehicle {
                 Ride::Car(id) => id,
                 Ride::Bike(_) => unreachable!(),
+                Ride::Tracked(_) => unreachable!(),
             };
             let touching = |world: &PhysicsWorld| {
                 let v = world.vehicle(id).unwrap();
@@ -13314,6 +13425,7 @@ mod tests {
             }
             let rpm = match g.vehs[slot].built.vehicle {
                 Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Car(_) => 0.0,
             };
             let shift =
@@ -13437,6 +13549,7 @@ mod tests {
             .length();
             let rpm = match g.vehs[slot].built.vehicle {
                 Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
                 Ride::Car(_) => 0.0,
             };
             let shift =
@@ -15576,6 +15689,7 @@ mod tests {
         let id = match built.vehicle {
             Ride::Car(id) => id,
             Ride::Bike(_) => unreachable!(),
+            Ride::Tracked(_) => unreachable!(),
         };
         world.vehicle_mut(id).unwrap().set_gear(gear, 1.0).unwrap();
         for _ in 0..(secs / DT) as usize {
@@ -15733,6 +15847,7 @@ mod tests {
         let rpm = match v.built.vehicle {
             Ride::Car(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
             Ride::Bike(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+            Ride::Tracked(id) => g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
         };
         (speed, rpm)
     }
@@ -15986,6 +16101,9 @@ mod tests {
                             .collect()
                     }),
                     Ride::Bike(id) => g.world.vehicle(id).map_or(vec![], |c| {
+                        c.wheel(1).map(|w| w.angular_velocity).into_iter().collect()
+                    }),
+                    Ride::Tracked(id) => g.world.vehicle(id).map_or(vec![], |c| {
                         c.wheel(1).map(|w| w.angular_velocity).into_iter().collect()
                     }),
                 };

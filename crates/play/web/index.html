@@ -234,7 +234,13 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["wheel", "the view nearer, farther; nearest is the pilot's seat"],
    ["E", "beside it while someone flies it, by its right door: in as the passenger"],
    ["", "Helipads: its own north of the town, the corner building's roof, the hospital's roof. Land on the hospital's roof and everyone aboard who is hurt or bitten is healed; the other two heal nobody."],
-   ["", "Its rotor cuts what it meets and breaks on walls. With the assist off (the world's settings): W S the collective, the mouse the cyclic, A D the pedals."]]}
+   ["", "Its rotor cuts what it meets and breaks on walls. With the assist off (the world's settings): W S the collective, the mouse the cyclic, A D the pedals."]]},
+  {"title": "The works yard's machines", "rows": [
+   ["E", "in and out, as a car's; W the gas, S the brake, the paddles the gears"],
+   ["mouse", "the bulldozer steers by its tracks; stopped in gear with the steering held over, it turns on the spot"],
+   ["Z, X", "held: the bulldozer's blade down, up; let go, it holds there"],
+   ["", "The steamroller has no lever: it rolls flat what it rolls over, a car's roof, a body. The yard's loading ramp takes it up over a car."],
+   ["", "The works yard is on the south outskirts, west of the street that runs south from the town's west side to the highway."]]}
  ]
 ]
 </script>
@@ -848,7 +854,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081] };
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -865,6 +871,8 @@ HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's,
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
 HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
+HEADLIGHTS.dozer = [[0.42, 1.12, 1.89], [-0.42, 1.12, 1.89]]; // (the bulldozer's, on its grille, D-142)
+HEADLIGHTS.roller = [[0.8, 0.86, 3.24], [-0.8, 0.86, 3.24]]; // (the steamroller's, on its drum's frame, D-142)
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
@@ -873,6 +881,8 @@ ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
 ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
 ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
+ENGINE_AT.dozer = [0, 0.8, 0.95]; // (the bulldozer's, under its hood, D-142)
+ENGINE_AT.roller = [0, 0.5, -1.4]; // (the steamroller's, behind its deck, D-142)
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1252,6 +1262,9 @@ function addObj(o) {
       // material's colour a tint by part, which the batch carries as the instance's colour (no
       // draw of its own)
       if (p.c && p.c.size) m.scale.setScalar(p.c.size);
+      // (a body flattened under a heavy tyre, D-142's addition: each part squashed along its own
+      // axis the weight came down on, as its body is)
+      if (p.c && p.c.squash) m.scale.multiply(new T.Vector3(p.c.squash[0], p.c.squash[1], p.c.squash[2]));
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
@@ -1858,6 +1871,9 @@ RUMBLE.dump = { mm: 1.6, deg: 0.22, hz: 8, fall: 0.6 };
 RUMBLE.lowrider = { mm: 1.0, deg: 0.14, hz: 5, fall: 0.5 };
 RUMBLE.trash = RUMBLE.dump; // (the trash truck's straight-six, the dump truck's, D-143)
 RUMBLE.loader = RUMBLE.dump; // (the front loader's, D-143's addition)
+// (the works yard's machines, D-142: a big six's thud through a steel hull and its tracks)
+RUMBLE.dozer = { mm: 1.8, deg: 0.25, hz: 7, fall: 0.5 };
+RUMBLE.roller = { mm: 1.4, deg: 0.2, hz: 9, fall: 0.5 };
 // (the helicopter, D-134: a two-bladed rotor's shake twice a turn, 13 a second at its 400 rpm)
 RUMBLE.heli = { mm: 0.8, deg: 0.12, hz: 13, fall: 0.2 };
 // each engine's idle, as its file or its beam car's drive has it
@@ -1866,6 +1882,8 @@ IDLE_RPM.dump = 700; // (the dump truck, D-133)
 IDLE_RPM.lowrider = 550; // (the lowrider's big-block V8, D-141)
 IDLE_RPM.trash = 700; // (the trash truck, D-143)
 IDLE_RPM.loader = 700; // (the front loader, D-143's addition)
+IDLE_RPM.dozer = 700; // (the bulldozer, D-142)
+IDLE_RPM.roller = 800; // (the steamroller, D-142)
 IDLE_RPM.heli = 600; // (the helicopter's engine, D-134)
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
@@ -2658,6 +2676,10 @@ ENGINES.lowrider = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 30
 ENGINES.dump = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 300, perRpm: 0.09, lope: 0.15, lopeDiv: 3, gain: 1.8, red: 2600, clatter: 0.06 };
 ENGINES.trash = ENGINES.dump; // (the trash truck's straight-six, D-143)
 ENGINES.loader = ENGINES.dump; // (the front loader's, D-143's addition)
+// (the bulldozer's six-cylinder diesel, D-142: as the dump truck's, lower and harder)
+ENGINES.dozer = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 260, perRpm: 0.08, lope: 0.2, lopeDiv: 3, gain: 2.0, red: 2100, clatter: 0.08 };
+// (the steamroller's four-cylinder diesel, D-142: rpm/30, a rougher beat)
+ENGINES.roller = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 320, perRpm: 0.1, lope: 0.25, lopeDiv: 2, gain: 1.8, red: 2300, clatter: 0.1 };
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
@@ -4466,6 +4488,8 @@ VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
 VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
+VIEW_DIP.dozer = -0.12; // (the bulldozer, D-142: looking down over its hood to its blade)
+VIEW_DIP.roller = -0.14; // (the steamroller, D-142: looking down to its drum)
 VIEW_DIP.heli = -0.14; // (the helicopter, D-134: looking down through its bubble)
 VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119)
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
@@ -4477,6 +4501,8 @@ RED_RPM.dump = 2600; // (the dump truck, D-133)
 RED_RPM.lowrider = 4600; // (the lowrider's big-block V8, D-141)
 RED_RPM.trash = 2600; // (the trash truck, D-143)
 RED_RPM.loader = 2600; // (the front loader, D-143's addition)
+RED_RPM.dozer = 2100; // (the bulldozer, D-142)
+RED_RPM.roller = 2300; // (the steamroller, D-142)
 RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
@@ -4484,6 +4510,8 @@ MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
 MPH_TOP.trash = 80; // (the trash truck's, D-143)
 MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
+MPH_TOP.dozer = 80; // (the bulldozer: the dump truck's cluster, D-142)
+MPH_TOP.roller = 80; // (the steamroller: the dump truck's cluster, D-142)
 MPH_TOP.heli = 140; // (the helicopter's airspeed, D-134)
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
@@ -4537,6 +4565,11 @@ const DASH = {
   // (the helicopter, D-134: the cluster on its instrument panel under the bubble, no wheel but the
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
+  // (the bulldozer, D-142: high on its seat in the middle, a small wheel on a column, the cluster on
+  // a housing before it)
+  dozer: { eye: [0, 1.697, -0.769], at: [0, 1.42, -0.3], drop: 0.12, w: 0.28, wheel: [0, 1.2, -0.42], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
+  // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
+  roller: { eye: [0, 1.897, 0.231], at: [0, 1.62, 0.7], drop: 0.12, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
@@ -4568,6 +4601,8 @@ DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
+DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
+DASH_FACES.roller = 22;
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -5309,6 +5344,7 @@ addEventListener('keydown', (e) => {
   // (1 with a gun already in hand: the next gun you carry, D-66)
   if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
   if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
+  if (/^Key[ZX]$/.test(e.code) && meMode === 1) e.preventDefault(); // (a machine's levers, held: `workKeys`, D-142)
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; }
   // H: the help (D-103), in its popup over the pause screen (D-120): in the game the mouse is freed
   // as Esc frees it and the help comes up with the pause screen; on the pause screen H opens or
@@ -5324,6 +5360,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
+// a machine's levers held while you drive it (D-142): Z lowers and X raises
+const workKeys = () => (keys.has('KeyZ') ? 1 : 0) | (keys.has('KeyX') ? 2 : 0);
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 // the help (D-103, in its popup since D-120), from the JSON beside it: a column of parts, each a title
@@ -5452,7 +5490,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);

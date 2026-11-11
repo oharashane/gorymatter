@@ -325,6 +325,12 @@ impl Game {
                             .filter_map(|&i| c.wheel(i).map(|w| w.angular_velocity))
                             .collect()
                     }),
+                    Ride::Tracked(id) => self.world.vehicle(id).map_or(Vec::new(), |c| {
+                        driven
+                            .iter()
+                            .filter_map(|&i| c.wheel(i).map(|w| w.angular_velocity))
+                            .collect()
+                    }),
                 };
                 let spin = spins.iter().sum::<f32>() / spins.len().max(1) as f32;
                 spin * ratio * 60.0 / std::f32::consts::TAU

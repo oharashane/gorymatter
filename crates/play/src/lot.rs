@@ -149,7 +149,9 @@ impl Game {
         for i in 0..self.city.homes.len() {
             // (the monster truck's after the track it stands by, `make_track_homes`, D-132; the dump
             // truck's after that, D-133: `dump::make_dump`; the helicopter's after that, D-134:
-            // `heli::make_heli`; the lowrider's last of all, D-141: `lowrider::make_lowrider`)
+            // `heli::make_heli`; the lowrider's after the lap boards, D-141:
+            // `lowrider::make_lowrider`; the trash trucks' and the works yard's machines after
+            // everything, D-143 and D-142)
             if self.city.homes[i].late
                 && !matches!(
                     self.city.homes[i].kind,
@@ -158,6 +160,7 @@ impl Game {
                         | city::HomeKind::Heli
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
+                        | city::HomeKind::Works
                 )
             {
                 self.make_home_car(i)?;
