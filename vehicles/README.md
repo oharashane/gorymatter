@@ -43,7 +43,8 @@ hinge (D-133, `crates/gmat/src/powered.rs`): its motor turns it to the angle the
 faster than `speed` degrees a second and with no more than `torque` N·m, eases onto it and holds it
 there, and past its torque it gives; it starts holding the angle it was built at. Not with a latch
 or `opens`. The dump truck's bed tips on one, and its tailgate's latch is another (play's
-`dump.rs`); the dually's plow rises on one (play's `plow.rs`, D-137). A motor's `steps = [velocity,
+`dump.rs`); the dually's plow rises on one (play's `plow.rs`, D-137); the trash truck's scoop and
+packer are two (play's `trash.rs`, D-143). A motor's `steps = [velocity,
 position]` has the solver work its hinge's island that much harder, always: the plow, a long arm
 carrying its wings on welds, sank through its own stop at the world's 20 and 4 and its motor threw
 it about. `pin = { to, at, breaks }` holds a point

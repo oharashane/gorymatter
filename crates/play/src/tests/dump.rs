@@ -628,7 +628,7 @@ fn dump_rider() {
 // ---------------------------------------------------------------------------------- driving
 
 /// Throttle to hold `kmh`, and a paddle up at 90% of the red line (smallcars' way).
-fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
+pub(super) fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
     let v = &g.vehs[slot];
     let speed = g
         .world
@@ -647,7 +647,7 @@ fn hold(g: &mut Game, slot: usize, kmh: f32, wait: &mut u32) {
     }
 }
 
-fn speed_of(g: &Game, slot: usize) -> f32 {
+pub(super) fn speed_of(g: &Game, slot: usize) -> f32 {
     g.world
         .body(g.vehs[slot].built.chassis)
         .map(|b| Vec3::from(b.linear_velocity()).length())
@@ -657,7 +657,7 @@ fn speed_of(g: &Game, slot: usize) -> f32 {
 /// From a standstill, W held and a paddle up at 90% of the red line: 0 to 30, 60, 80 and 100 km/h,
 /// the most in 75 s (the floor is 3 km long: 120 s at the top ran off its end); then from 50 km/h,
 /// S held, to a stop.
-fn pace(g: &mut Game, slot: usize) -> String {
+pub(super) fn pace(g: &mut Game, slot: usize) -> String {
     let marks = [30.0f32, 60.0, 80.0, 100.0];
     let mut at = [f32::NAN; 4];
     let mut top = 0.0f32;

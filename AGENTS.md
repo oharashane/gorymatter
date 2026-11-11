@@ -479,4 +479,21 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   after the lap boards (`make_lowrider`), its home the last home (`HomeKind::Lowrider`, the corner
   building's kerb); `PLAY_NO_LOWRIDER=1` leaves it out, `PLAY_LOWRIDER_DEMO=at[,again]` works its
   switches for pictures.
+- The trash trucks (D-143, `vehicles/trash.toml`, `crates/play/src/trash.rs`) drive themselves on
+  `crates/play/src/autodrive.rs`, a driver any vehicle can be given: `Roads` (the town's streets as
+  junctions and carriageways, `Roads::town`, and spurs), a `Driver` with a `Goal` (`Patrol`, `To` a
+  point, `Follow` points forward or backing up, `Halt`), and `Game::auto_drive`, which returns a
+  `Command` (pedals, wheel, gear, the key) that `auto_command` hands to `engines_before` through
+  `Game::auto`: a vehicle with nobody at its wheel is driven by those inputs as by a player's keys,
+  and a player in the seat drives it instead. It reads the vehicle's wheelbase, lock, shift points
+  and box from its file. It knows only the roads it is given (no highway, ramps, race track or
+  gates). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
+  first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
+  first step after everything else, at their depot in the south-west outskirts. The scoop picks up
+  only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
+  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
+  (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
+  truck takes in goes in one place, `trash::trash_dispose`.
 - `cargo fmt` before committing.

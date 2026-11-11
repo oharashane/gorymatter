@@ -209,7 +209,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["R, left click", "shift up, off the gas"],
    ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
-   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the helicopter: its searchlight; the lowrider: all four rams"],
+   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the helicopter: its searchlight; the lowrider: all four rams"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."]]},
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
@@ -848,7 +848,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081] };
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -863,12 +863,16 @@ HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-1
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
+HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
+HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
 // where a vehicle's engine bay is, against its chassis, for its smoke and its fire (the others'
 // are worked out where they are used)
 const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 2.1], trackcar: [0, 0.3, -0.88] };
 ENGINE_AT.heli = [0, 0.75, -0.65]; // (the helicopter's, under its cowl behind the cab, D-134)
 ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-133)
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
+ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
+ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
 let colorMode = 1;
 let lights = [], grid = null, cityMesh = null, cityBuilt = [], signMeshes = [], crystal = null, crystalAt = null, bakeToken = 0;
 let you = 0, vehicles = [];
@@ -1852,12 +1856,16 @@ RUMBLE.monster = { mm: 1.6, deg: 0.22, hz: 7, fall: 0.6 };
 RUMBLE.dump = { mm: 1.6, deg: 0.22, hz: 8, fall: 0.6 };
 // (the lowrider's big-block V8, D-141: a slow, soft rock on its light dampers)
 RUMBLE.lowrider = { mm: 1.0, deg: 0.14, hz: 5, fall: 0.5 };
+RUMBLE.trash = RUMBLE.dump; // (the trash truck's straight-six, the dump truck's, D-143)
+RUMBLE.loader = RUMBLE.dump; // (the front loader's, D-143's addition)
 // (the helicopter, D-134: a two-bladed rotor's shake twice a turn, 13 a second at its 400 rpm)
 RUMBLE.heli = { mm: 0.8, deg: 0.12, hz: 13, fall: 0.2 };
 // each engine's idle, as its file or its beam car's drive has it
 const IDLE_RPM = { bus: 700, sedan: 800, police: 800, jeep: 700, jeep2: 700, jeep3: 750, jeep4: 750, dually: 650, motorbike: 1000, muscle: 700, trackcar: 1000, wagon: 800, hatch: 900, mini: 850, tuktuk: 1400, semi: 600, saloon: 900, rally: 950, pickup: 750, van: 700, monster: 900 };
 IDLE_RPM.dump = 700; // (the dump truck, D-133)
 IDLE_RPM.lowrider = 550; // (the lowrider's big-block V8, D-141)
+IDLE_RPM.trash = 700; // (the trash truck, D-143)
+IDLE_RPM.loader = 700; // (the front loader, D-143's addition)
 IDLE_RPM.heli = 600; // (the helicopter's engine, D-134)
 const RUMBLE_NEAR = 60;
 const rumbles = new Map(), objVeh = new Map(), seatVeh = new Map();
@@ -2648,6 +2656,8 @@ ENGINES.heli = { div: 30, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 520, p
 // (the lowrider's big-block V8, D-141: the muscle car's eight at rpm/15, smoother, a softer lope)
 ENGINES.lowrider = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 300, perRpm: 0.12, lope: 0.25, lopeDiv: 2, lopeTo: 2200, gain: 1.5, red: 4600 };
 ENGINES.dump = { div: 20, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 300, perRpm: 0.09, lope: 0.15, lopeDiv: 3, gain: 1.8, red: 2600, clatter: 0.06 };
+ENGINES.trash = ENGINES.dump; // (the trash truck's straight-six, D-143)
+ENGINES.loader = ENGINES.dump; // (the front loader's, D-143's addition)
 // the cyber truck's electric motor (D-52): no firing, no lope; a whine rising with the motor's
 // speed (`whine`: its fundamental as the motor's rpm over `div`, the whine at `whineX` of it),
 // louder pulling than coasting, and a soft hum under it
@@ -4454,6 +4464,8 @@ function updateSources(dt) {
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06, pickup: -0.06, van: -0.08, monster: -0.08 };
 VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
+VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
+VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
 VIEW_DIP.heli = -0.14; // (the helicopter, D-134: looking down through its bubble)
 VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119)
 // each engine's red line (its file's, or its beam car's drive), so the needle reaches the red at
@@ -4463,11 +4475,15 @@ VIEW_DIP.ebike = -0.35; // (the e-bike's bars and display low in the view, D-119
 const RED_RPM = { bus: 2600, sedan: 5500, police: 5500, jeep: 4200, jeep2: 4600, jeep3: 4800, jeep4: 4800, dually: 3300, motorbike: 10000, muscle: 6000, trackcar: 8600, wagon: 5500, hatch: 6800, mini: 6500, tuktuk: 7500, semi: 2100, saloon: 7200, rally: 7000, pickup: 4400, van: 4800, monster: 7500 };
 RED_RPM.dump = 2600; // (the dump truck, D-133)
 RED_RPM.lowrider = 4600; // (the lowrider's big-block V8, D-141)
+RED_RPM.trash = 2600; // (the trash truck, D-143)
+RED_RPM.loader = 2600; // (the front loader, D-143's addition)
 RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
+MPH_TOP.trash = 80; // (the trash truck's, D-143)
+MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
 MPH_TOP.heli = 140; // (the helicopter's airspeed, D-134)
 const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // Where each one's are, in the frame its body is posed by (x its left, y up, z its nose): your
@@ -4514,6 +4530,10 @@ const DASH = {
   // (the dump truck, D-133: high in its cab behind a big wheel laid back, the cluster on a housing
   // under the windscreen's foot)
   dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  // (the trash truck, D-143: the dump truck's cab)
+  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  // (the front loader, D-143's addition: the same cab)
+  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the helicopter, D-134: the cluster on its instrument panel under the bubble, no wheel but the
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
@@ -4546,6 +4566,8 @@ DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
+DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
+DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -7784,6 +7806,8 @@ HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 HANDLE.heli = [0.63, 0.5, 0.12]; // (the helicopter's pilot's door, at its back, D-134)
 HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back, D-133)
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
+HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
+HANDLE.loader = [1.17, 0.9, 0.36]; // (the front loader's, D-143's addition)
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
 function eGlowTex(square) {
   const c = document.createElement('canvas'); c.width = c.height = 64;

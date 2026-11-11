@@ -157,6 +157,7 @@ impl Game {
                         | city::HomeKind::Dump
                         | city::HomeKind::Heli
                         | city::HomeKind::Lowrider
+                        | city::HomeKind::Trash
                 )
             {
                 self.make_home_car(i)?;

@@ -14327,3 +14327,253 @@ the dealership should be able to make one".
 - The help says so (its section: held longer, higher and harder), the controls page reads it, and its
   spec page carries the new figures. Pictures: `lowrider-hop2-sun.mp4` (hops held 0.1, 0.2 and
   0.3 s, then hops in time, then three wheels), the two from the seat.
+
+## D-143 — Trash trucks: rear-loading refuse trucks drive themselves round the town's streets on a road-following driver, back a scoop into the dead lying in the road, swing them over the sill and pack them into the body, where they fade after a while with their blood; a player can take one over and hand it back; two by default, from a depot in the south-west outskirts (2026-11-10)
+
+The owner: "automated trash trucks that clean the roads of gibs and debris". The sandbox plan's words
+for the trash truck (D-124's plan): "A rear hopper; a blade sweeps what's in it inside, bins and
+bodies included, slapstick. A slider with a motor and a zone in the hopper; what's crushed is
+removed after a while." It ties in with dawn cleanup.
+
+- **The truck** (`vehicles/trash.toml`, `trash`, "trash truck"): a generic rear-loading refuse truck,
+  no badge and no maker's name (D-117, D-118). The dump truck's ladder frame, conventional cab, nose,
+  straight-six diesel and five gears as D-133 first built them, on its first 22.5-inch tyres (not
+  D-137's big ones), governed at 90 km/h; on the frame a closed steel body, and at its tail a hopper:
+  its sides, a pan, the packer for its floor and the scoop for its back wall. Painted a municipal
+  green (`trash::PAINT`), its cab the dump truck's, so its seat, eye, wheel, dash cell (22) and door
+  handle are the dump truck's on the page; tail lamps low on the hopper, amber lamps on the cab's
+  roof and a beacon on the body's. Every list a closed cab is on has it (`windows::CLOSED`, the
+  seats' and hands' tests).
+- **The scoop** is an arm hung at the hopper's sill on a powered hinge (`gmat::powered`, D-133's), a
+  plate at its foot with low sides: down, the plate lies on the road behind the truck as a dustpan's
+  does; up and over (175°), what is in it slides down the arm over the sill, and shut the arm is the
+  hopper's back wall and the plate its lid. **The packer** is the hopper's floor, hinged at the
+  body's mouth: tipped up and over to 115°, what lies on it slides and is pushed into the body. No
+  slider: the powered hinge was there, and the packer as a floor that tips needs only a hinge; a
+  motor on a slider would be a new joint in the vehicle format. Nothing in gmat changed, and every
+  other vehicle file is as it was. Their panels meet flesh as any body does (`trash::carries`, the
+  dump truck's bed's way, D-133).
+- **The scoop's lip.** Backed into a dead zombie lying on the road, the plate's flat 2 cm edge pushed it
+  along before it; a lip along the edge, a thin blade sloping down to the road at 20°, still pushed it
+  at 0.5 and 1.5 m/s, the body half on, half off; at 3 m/s it rode up onto the plate and stayed
+  (`trash_lift_probe`). So the truck backs in at 2.5 m/s (`trash::BACK`), the lip's friction 0.02 and
+  the plate's 0.15. Dropped on the plate, a dead zombie went up, over and into the body
+  (`trash_lift_probe`).
+- **Picking up** (`trash.rs`): patrolling, a truck looks every half second for the dead lying on the
+  road ahead along its way, between 26 and 70 m on (a zombie's remains, a severed part, a gib, a dead
+  player's body, a zombie lying dead: what D-130 clears). It drives past them a lane's width to one
+  side (3.4 m), stops with its rear axle 18 m beyond, lowers its scoop (light, so the road can lift it
+  over a bump) and backs up along the line they lie on (pure pursuit with the rear axle leading),
+  until the one it went for is on the plate, or has been pushed 3 m, or the lip's edge is 2.5 m past
+  where it lay; then the scoop swings up and over and the packer packs. Those lying within 2.5 m go
+  with it. If some still lie there it pulls forward along their line and goes again, four goes at
+  most; then it leaves them two minutes. At a junction its patrol turns onto a street with the dead
+  in it, if one is on.
+- **Removed after a while.** The dead in its body or its hopper 20 s (`trash::KEEP`) fade as D-130's
+  bodies do (8 s, every page told, so their pool and the stains about it fade with them, D-130's
+  addition), but where they lie, unseen in the closed body: they do not sink, which would drop them
+  through the truck's floor onto the road (`fade_body_where`). A zombie still moving in there 20 s is
+  crushed: it dies, and goes as the dead do.
+- **The driver** (`crates/play/src/autodrive.rs`), written to be reused (factory deliveries, taxis): a
+  vehicle's `Driver` gives the inputs a player gives, the gas, the brake, the wheel and the gears by
+  hand, and the vehicle drives on them as for a player (`Game::auto`, read by `engines_before`):
+  nothing moves it but its wheels. Its roads (`Roads`) are the town's streets as junctions and the
+  carriageways between them, and spurs out to places (the depot's). Its goals: round the streets at
+  random, never straight back (`Patrol`); to a point by the shortest way along them, stopping there
+  (`To`); along points given, forward or backing up (`Follow`); nowhere (`Halt`). It keeps 4 m right
+  of a street's middle, turns at a junction where the two lanes cross, steers by pure pursuit on its
+  own wheelbase and lock, slows into a corner and stops at the end of its way; it looks every tenth
+  of a second in a box ahead as long as it needs to stop and 10 m more for players, creatures, the
+  dead, vehicles, and anything static or heavier than 150 kg, stops 4 m short of a player or a
+  creature and 6 m short of anything else, and passes what stays (a creature after 5 s, a vehicle
+  standing after 3 s, anything else after 1 s, a player never) a lane's width to the side away from
+  it, if that way is clear and on the road. Its gears go up past the engine's `shift[0]`, down under
+  `shift[1]`, first at a stop, reverse at a standstill; a stalled engine gets the key again in first.
+  It reads every number from the vehicle's file and box. **What it does not know**: the highway, its
+  ramps and the streets' runs out to it, the race track and its gates, the footbridge, the north
+  district's bridge, anything off the roads it is given; traffic signals; the jump ramps in the main
+  streets' middles (it keeps to the right of them, and the north-district work takes them off the
+  streets).
+- **A player at the wheel** drives it as any truck (the key, the gears); its driver lets go while
+  anyone sits there. L lowers the scoop, and L again swings it up and packs (L is the key of the
+  vehicle you drive: the police car's siren, the dump truck's bed, the plow, D-29, D-133, D-137). Out
+  again, its driver takes over from where it stands, its scoop up and packed first.
+- **How many**: the world's `trash_trucks` (0 to 2; 2), live: one more is made at its bay when it
+  rises, and the last is taken off the streets when it falls, once nobody is in it or within 30 m of
+  it. **Wrecked** (`Game::wrecked`), or stuck 30 s, with nobody in it or within 30 m, a fresh one stands
+  in its bay 60 s on, its wreck taken away as the homes take theirs (D-113); cleared as a wreck by
+  D-130's clock, a fresh one when its bay is clear; erased, it comes back home as every erased vehicle
+  does. Zombies beat on its glass as on any closed cab's when someone is in it; nothing makes them go
+  for an empty one.
+- **The depot**: on the open ground of the south-west outskirts, west of the first street's run south
+  to the highway and across it from Dock Road's west end, clear of the north district: a concrete pad
+  centred at (−166, −178), two bays along its west side at (−170, −174) and (−170, −182), each truck
+  facing east to the gate, and a drive east to the street (x −123), its road a spur from the town's
+  south-west junction (`trash::roads`). Paint, drawn and never a body, as the helicopter's pad (D-134);
+  the bays are homes (`HomeKind::Trash`) added after the helicopter's, so no home's index moves, and the
+  trucks are made at the first step after everything else (`make_trash`, after the lap boards), so
+  every body made before is made as they were. The town's prints are unchanged (a home is a place, not
+  a part or a thing).
+- **A test's game makes no trash truck** unless it sets `trash.on` before its first step: a truck on
+  patrol would pick up a test's dead and move every body a test makes after the first step along.
+  `PLAY_TRASH_DEMO=x,z,heading,secs[,again]` sets the first truck down for pictures with the pickup
+  test's dead ahead of it.
+- **Measured** (play's `tests/trash.rs`; the truck as the game drives it on the 3 km floor, `trash_specs`):
+
+  | | |
+  |---|---|
+  | length, width, height | 8.23 m with its scoop shut; 2.45 m; 3.34 m |
+  | mass | 7,117 kg empty, its centre of mass 1.261 m up, the frame's middle 1.034 m up |
+  | springs, standing empty (of 0.10 to 0.40 m) | 0.306 m in front, 0.340 m behind; none on its stop |
+  | 0 to 30 / 60 km/h, W held | 2.73 / 10.73 s; the most in 75 s 77.8 km/h |
+  | stopped from 46.1 km/h, S held | 10.74 m, 1.70 s |
+  | turning circle, the wheel held over at 7.3 km/h | 17.17 m kerb to kerb, 18.88 m wall to wall |
+  | the body inside | 3.10 m long, 2.30 m wide, 1.90 m high: 13.5 m³; its floor 1.38 m up |
+  | the scoop | down onto the road in 4.30 s, its plate's lowest corner 0.011 m into it (the road holds it up), its lip's edge 5.85 m behind the frame's middle; up and shut in 4.23 s |
+  | the packer | up in 2.55 s, down again 2.05 s later: 8.83 s from the scoop starting up to the hopper empty |
+
+- **Tests that assert** (play's `tests/trash.rs`; the town of 1987, its horde taken away, a street
+  cleared of the town's cars): `a_trash_truck_follows_a_street_and_stops_for_a_player` (told to a
+  point 132 m along the south street with a player standing in its lane 70 m on: its lane kept within
+  0.01 m, 24.8 km/h at most, stopped 3.91 m short of the player and never nearer, the player not
+  moved; the player on the sidewalk, it went on 69.4 m and stopped 0.28 m from the end of its way);
+  `a_trash_truck_picks_up_a_body_and_gibs_from_the_road` (a zombie dead in its lane 45 m ahead, another
+  come apart beside it, seven bodies in all: five went in, the trunk and three of its pieces at 28.1
+  to 28.6 s on its first go and the body itself on a later go at 105.5 s; all five removed, five fades told to the
+  pages, none of them left in the world; two pieces it did not get); `a_player_takes_a_trash_truck_
+  over_and_hands_it_back` (on patrol at 24.2 km/h; a player in at its wheel, the hand brake held, it
+  moved 0.00 m in 3 s; driven 10.1 m on W; out by its door, its driver went on 68.1 m in 12 s, at
+  24.3 km/h); `no_trash_trucks_with_the_setting_at_0` (at 0 none; turned to 2, two at the depot; back
+  to 0, none; a test's game that does not ask, none). The model lists: `heads_sit_under_the_roofs`,
+  `the_eyes_on_the_seat_are_the_pages`, `seated_hands_hold_the_wheel_inside_the_car`,
+  `the_wheels_are_the_pages`, the dealership's list (not on it). Probes and measures, ignored:
+  `trash_probe`, `trash_drive_probe`, `trash_pick_probe`, `trash_lift_probe`, `trash_specs`,
+  `trash_step_time`.
+- **What it costs** (play's `step_time`, the town as the game runs it with one player standing,
+  1,200 steps after 120, master's code (f00fb16) against `trash_step_time`, the same game made with
+  this branch's code with two trucks on and with none, then again a minute on, the two trucks out in
+  the streets; three rounds in turn, the machine's load 27 to 29 on 12 cores):
+
+  | | master | this branch, no trucks | two trucks, their first 20 s | two trucks, a minute on |
+  |---|---|---|---|---|
+  | a step, wall clock | 11.78, 11.43, 10.69 ms | 10.20, 10.95, 9.71 ms | 11.29, 12.23, 11.60 ms | 12.93, 12.55, 11.56 ms |
+  | the process's CPU (all threads) | 8.74, 9.03, 8.63 ms | 8.64, 8.95, 8.42 ms | 9.28, 9.30, 9.28 ms | 9.64, 9.88, 9.56 ms |
+  | bodies | 6,873 | 6,873 | 6,991 | 7,005 |
+
+  Two trucks are 118 bodies, awake and driving; their drivers' looks are a box query each a tenth
+  of a second. Against the same game without them (a minute on, 8.68 to 9.17 ms of CPU) they cost
+  about half a millisecond of CPU a step between them; the wall clock is within the loaded
+  machine's spread. Without trucks this branch's step is master's.
+- **Pictures** (`train/runs/trash/`, gitignored): `trash-clears-a-street-sun.mp4`, a truck set down on
+  the south street by `PLAY_TRASH_DEMO` with one truck on, a zombie dead in its lane 45 m on and
+  another come apart beside it, filmed from beside the street with the sun pinned up (`film.js`): it
+  passes them, stops, lowers its scoop, backs in, swings the scoop up and packs, goes again, and the
+  dead and their pools fade from the road (the tracks its tyres left through the blood keep their own
+  time); its stills `passing.png`, `scoop-down.png`,
+  `backing-in.png`, `scoop-up.png`, `packing.png`, `cleared.png`; `measures.txt`, the measures'
+  lines.
+- **For the owner to judge**: the truck's look (the dump truck's cab on a green body, a scoop for a
+  tailgate); how it picks up (it backs in briskly, the dead ride up the lip or are shoved and
+  scooped, slapstick, and some are left: two pieces of seven in the test); two trucks by default; 20 s
+  in the body before they go; whether a zombie scooped up alive should be crushed; the depot's place;
+  that it stops for every creature in its way (and passes one that stays 5 s). **Not yet**: torn
+  vehicle panels (a wreck's debris) are not picked up, only the dead; a player standing in the hopper
+  is left alone; zombies do not go for an empty truck; no sound for the hydraulics; the trucks keep to
+  the town's streets and the depot's road; the hoppers' contents are not drawn going in except as the
+  bodies themselves.
+
+**Addition, 2026-11-10: a front loader, one truck of each, and debris.** The owner, on the trash
+truck: "the trash truck is awesome, i was expecting a front picker upper and dumping on the top,
+maybe it can have both? or one truck for each?" and "slapstick is good, definitely pick up debris
+too". Between his two, the coordinator chose one truck of each.
+
+- **The front loader** (`vehicles/loader.toml`, `loader`, "front loader"): the trash truck's frame,
+  cab and diesel with an open-topped body, and two long arms on a powered hinge at the tops of two
+  posts over the body's middle carrying a bucket in front of the bumper: down, the bucket lies on the
+  road, its lip sloping to it as the rear scoop's does; driven into what lies there, it slides under
+  it; swung up over the cab, what is in the bucket slides out over its back wall into the body. The
+  hinge is the bucket's back wall's and the arms are welded to it: on an arm's own hinge the parts
+  welded far from it were held by a lever Jolt refuses. Swung at 35° a second all the way up to
+  125°, a dead zombie in the bucket was thrown over the body and landed 7.7 m behind the frame's
+  middle (`loader_probe`); so past 90° the arms swing at 8° a second to 118°, hold 2.5 s and come
+  back to carry (20°): the same zombie slid out into the body and lay on its floor. It carries its
+  bucket off the road in front of its bumper while it drives. The rear loader is as it was.
+- **Its job**: the same driver and the same look for the mess ahead; it drives onto their line and
+  stops with its lip 7 m short of them, lowers its bucket, drives at them at 2.5 m/s (the brisk
+  push that put the dead on the rear scoop) until the one it went for is in the bucket, or pushed 3
+  m, or the lip is 2.5 m past where it lay; then it swings the bucket over, and goes again for what
+  still lies there (backing off for a run at it), four goes at most. L at its wheel lowers the
+  bucket, and L again swings it over.
+- **One of each.** `trash_trucks` 1 makes the front loader (what the owner expected), 2 one of each:
+  the first bay is the front loader's, the second the rear loader's.
+- **Debris.** Both trucks pick up what wrecks leave on the road: a panel torn off a vehicle, or a
+  thing knocked off its hold (D-102's), light enough for a bucket (700 kg at most), and not a truck's
+  own; not intact crates, not whole cars (a tow truck is to come for those, D-147). **The spotting
+  rule** (`spot_debris`, once a second): it is debris once it has lain still (under 0.3 m/s, moved
+  under 0.3 m between looks) 20 s on the road; and while its vehicle is in use (someone in it or on
+  it) or moving, it is left alone within 10 m of it, so a truck never strips a car someone is using.
+  Debris taken in goes as the dead do, after 20 s in the body, its objects faded from the pages and
+  then gone from the world; **what happens to a truck's contents is one function**
+  (`trash::trash_dispose`), for the junk yard (D-147) to take the debris later.
+- **The front loader measured** (`loader_specs`, the far floor): 6,852 kg, its centre of mass 1.251 m
+  up, the frame's middle 1.024 m up; its springs standing 0.269 m in front and 0.356 m behind (of
+  0.10 to 0.40), none on a stop; 9.79 m long with its bucket carried, 2.78 m wide over its arms, 3.73
+  m high. Its arms down from carry in 0.58 s, the lip's lowest corner 0.006 m from the road; up and
+  over to 118° in 5.83 s; held and back to carry 5.27 s later.
+- **Tests that assert** (focused, on this work's code): `the_front_loader_picks_up_the_dead_ahead`
+  (the pickup test's dead, seven bodies: six went in, the whole zombie on its first go at 16.1 s and
+  five pieces of the other by 64.1 s; all six removed, none left in the world);
+  `the_front_loader_picks_up_a_wrecks_debris` (a sedan blown up 55 m ahead: 23 panels torn off, 16
+  of them debris on the road 25 s on; the front loader took in 5 of them before it patrolled on); `debris_by_a_car_in_use_is_left_alone`
+  (a boot lid torn off a sedan with a player in it, 1.89 m from the car's middle: not debris after
+  25 s while they sat in it; debris 2 s after they got out); `no_trash_trucks_with_the_setting_at_0`
+  (now: at 1 the front loader, at 2 one of each). The rear loader's tests as before: five of seven,
+  the body at 104.9 s. The trucks' tests run with the other truck held at the depot. The full suite
+  was not run on this addition (focused tests only, until the merge).
+- **For the owner to judge**: the front loader's look and its arms' swing (9 m up at the top of it);
+  how much it gets (six of seven of the dead in the test; debris, seven of sixteen in five minutes;
+  the rear loader none); whether debris should
+  go the way of the dead until the junk yard takes it.
+- **What it leaves**: mess nearer a kerb than 2 m (`KERB_KEEP`: a front loader sat a minute trying to
+  reach a panel 1.5 m from it); a target it has gone at 30 s without getting (it goes on to what else
+  lies on ahead, six goes at most, then patrols).
+- **Debris, measured and made better** (2026-11-11; the coordinator: 1 of 16 in 150 s would not read as
+  picking up debris). The scene: the sedan blown up 55 m ahead on the south street, its 16 pieces of
+  debris left 25 s, the one truck on patrol (`debris_probe`, `TRASH_TRUCK`, `TRASH_TRACE=1` prints why
+  each run and approach ended). Before: the front loader 1 in by 150 s and 1 by 300 s; the rear loader
+  0 and 0. Why, from the trace: its looks along a line it merged onto beside a kerb swept across the
+  kerb and stopped at a raised place or an awning hanging over the road until it gave up; a target on
+  the wreck's own line beyond the wreck was blocked by the wreck; its next goes started off the
+  target's line and ran past it at the bucket's side; it lifted pieces just inside the lip's edge,
+  and they fell off; and flat panels were pushed along before the lip (`panel_push_probe`, a torn
+  bonnet laid flat 8 m ahead: the front loader pushed it 6.5 m at 1 m/s and took it at 2.5 and 4; a
+  bumper 18 cm high it pushed along at 2.5 and took at 4; the rear scoop pushed both along 11 m at 2.5
+  and 4 m/s, and a windscreen got onto its plate and fell off as it rose). So: a driver given a line
+  looks along it; a truck takes nothing whose run-up crosses a vehicle or a solid; the front loader
+  drives at it at 4 m/s from 9 m (it was 2.5 from 7), onto its line 6 m short of it, and pushes on 3 m
+  further; a piece counts as on the bucket or the plate only within 0.7 m of its back (`DEEP`; what
+  counts as in the truck is as it was); the front loader backs off for a run at what lies as near as
+  10 m ahead of it (it skipped anything nearer than 32), and goes on to what else lies ahead after a
+  miss. After: the front loader 5 in by 150 s and 7 by 300 s; the rear loader still 0 and 0: its
+  scoop, backed in, pushes torn panels and bumpers along however fast, and that is where it stops
+  (a lip that rode 1.7 cm off the road made no difference and was taken back). With the same changes
+  the front loader took 6 of the pickup test's seven dead (it was 4), the whole zombie at 16.1 s; the
+  rear loader 5 of 7 as before.
+- **Pictures** (`train/runs/trash/`): `front-loader-dead-and-debris-sun.mp4`, the front loader set
+  down on the south street with the dead ahead and a sedan blown up beside them 25 s before
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), filmed close in the sun for 210 s: it goes
+  for torn panels near it, lowers its bucket, drives under them, swings them over the cab into its
+  body, and goes on; in the 210 s it took two panels and was going for more, and the dead were still
+  lying where they fell at the end (two runs of the same scene after these changes, both alike:
+  the world is deterministic, so a run of it is the same run). Stills `front-arms-down.png`,
+  `front-lifting.png`, `front-tipping.png`.
+- **Merged with master (a90d0e5: the north district, D-140; the lowrider, D-141).** The depot, its
+  bays and its drive stand where they were, clear of the moved town (`the_depot_stands_on_open_ground`:
+  no solid on them); the street grid and the south street the tests use are as they were; the town's
+  prints did not change. The trucks are made after the lowrider, the last bodies of all; their bays
+  are homes before the lowrider's, which stays the last home. Every body made after the first step is
+  made a number further along, and the pickup tests' dice turned: the rear loader took 4 of the seven
+  (not the whole body; its later goes gave up on pieces still rolling from the last, so a target is
+  lost only once it has moved 4 m, not 2), the front loader 6 of 7, two of them bouncing back out of
+  its open body onto the road (four removed). The tests now assert what holds whichever way the dice
+  fall: at least 3 of 7 in, and nothing left in a truck once its time is up.

@@ -37,6 +37,10 @@
 //!   everything else, the lap boards included (`lowrider::make_lowrider`), and its home is the last,
 //!   so no other home's index or place moves.
 //!
+//! - **The trash trucks** (D-143) in two bays at their depot on the open ground in the south-west,
+//!   facing east to its gate; made at the first step after everything else (`trash::make_trash`),
+//!   a fresh one when one is wrecked, stuck or cleared (`trash.rs`, not `comeback.rs`).
+//!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
 
@@ -57,6 +61,8 @@ pub enum HomeKind {
     Heli,
     /// The lowrider (D-141).
     Lowrider,
+    /// A trash truck's bay at the depot (D-143).
+    Trash,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -306,6 +312,25 @@ impl Gen {
                 heading: crate::heli::HEADING,
                 late: true,
             });
+            // the trash trucks' bays at their depot in the south-west, after the helicopter's so
+            // no home's index moves (D-143)
+            // (the first the front loader, the second the rear loader: with one truck, the front
+            // loader, D-143's addition)
+            for (i, [x, z]) in crate::trash::BAYS.into_iter().enumerate() {
+                let (model, name) = if i == 0 {
+                    ("loader", "front loader")
+                } else {
+                    ("trash", "trash truck")
+                };
+                self.c.homes.push(Home {
+                    model,
+                    name,
+                    kind: HomeKind::Trash,
+                    at: [x, 0.0, z],
+                    heading: crate::trash::BAY_HEADING,
+                    late: true,
+                });
+            }
         }
         // the lowrider at the corner building's kerb, last of all so no home's index moves (D-141)
         self.lowrider_home();
@@ -522,6 +547,8 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
         HomeKind::Lowrider => (LOWRIDER_HALF, at - way(h.heading) * LOWRIDER_BACK),
+        // (its body to the scoop down behind it, D-143)
+        HomeKind::Trash => ([4.8, 1.3], at - way(h.heading) * 1.0),
         _ => (CAR_HALF, at),
     }
 }
