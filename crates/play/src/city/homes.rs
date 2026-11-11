@@ -296,10 +296,17 @@ impl Gen {
             });
             // the trash trucks' bays at their depot in the south-west, after the helicopter's so
             // no home's index moves (D-143)
-            for [x, z] in crate::trash::BAYS {
+            // (the first the front loader, the second the rear loader: with one truck, the front
+            // loader, D-143's addition)
+            for (i, [x, z]) in crate::trash::BAYS.into_iter().enumerate() {
+                let (model, name) = if i == 0 {
+                    ("loader", "front loader")
+                } else {
+                    ("trash", "trash truck")
+                };
                 self.c.homes.push(Home {
-                    model: "trash",
-                    name: "trash truck",
+                    model,
+                    name,
                     kind: HomeKind::Trash,
                     at: [x, 0.0, z],
                     heading: crate::trash::BAY_HEADING,

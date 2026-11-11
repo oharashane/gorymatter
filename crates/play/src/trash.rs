@@ -30,11 +30,50 @@
 use super::*;
 use crate::autodrive::{Command, Driver, Goal, Roads};
 
-/// The model's name, as its file and the game call it.
+/// The models' names, as their files and the game call them: the rear loader (the first, D-143)
+/// and the front loader (D-143's addition).
 pub(crate) const MODEL: &str = "trash";
+pub(crate) const LOADER: &str = "loader";
 /// The scoop's panel (its hinge has the scoop's motor) and the packer's.
 pub(crate) const SCOOP: &str = "scoop";
 pub(crate) const PACKER: &str = "packer";
+/// The front loader's arms' and bucket's hinged panel (its hinge has their motor).
+pub(crate) const ARMS: &str = "bucket_back";
+/// The front loader's arms (degrees): the bucket on the road, carried before it (its bucket off the
+/// road in front of the bumper), and tipped over the body; the motor's torque while the bucket lies
+/// on the road (N·m), and its own (`vehicles/loader.toml`).
+pub(crate) const ARMS_CARRY: f32 = 20.0;
+pub(crate) const ARMS_TIP: f32 = 118.0;
+/// Past this (degrees) the arms swing at `ARMS_SLOW` (degrees a second), so what is in the bucket
+/// slides out over its back wall into the body instead of being thrown: at 35 degrees a second all
+/// the way to 125, a dead zombie flew over the body and landed 7.7 m behind the frame's middle; and
+/// the bucket holds there `ARMS_HOLD` s.
+const ARMS_EASE: f32 = 90.0;
+const ARMS_SLOW: f32 = 8.0;
+const ARMS_HOLD: f32 = 2.5;
+const ARMS_LIGHT: f32 = 10000.0;
+const ARMS_TORQUE: f32 = 90000.0;
+const ARMS_SPEED: f32 = 35.0;
+/// The front loader's bucket in the chassis's frame, its arms down: its back wall's face and its
+/// lip's edge along z, its half width; and how far its lip's edge is ahead of the frame's middle.
+const BUCKET: [f32; 3] = [3.95, 5.25, 1.15];
+pub(crate) const LIP: f32 = 5.28;
+/// The front loader's panels that carry what is put in them (`carries`).
+pub(crate) const LOADER_CARRIES: [&str; 13] = [
+    "arm_l",
+    "arm_r",
+    "arm_tube",
+    "bucket_floor",
+    "bucket_lip",
+    "bucket_back",
+    "bucket_l",
+    "bucket_r",
+    "body_floor",
+    "body_l",
+    "body_r",
+    "body_front",
+    "body_back",
+];
 /// The panels that carry what is put in: they meet flesh as any body does, not as D-93 has a
 /// vehicle meet it (`dump::carries`).
 pub(crate) const CARRIES: [&str; 14] = [
@@ -65,6 +104,9 @@ pub(crate) const SCOOP_LIGHT: f32 = 4000.0;
 pub(crate) const KEEP: f32 = 20.0;
 /// The body and the hopper inside, in the chassis's frame (its low and high corners).
 pub(crate) const ZONE: (Vec3, Vec3) = (Vec3::new(-1.15, 0.2, -4.42), Vec3::new(1.15, 2.25, -0.2));
+/// The front loader's open-topped body inside (its contents may lie above its sides' tops).
+pub(crate) const LOADER_ZONE: (Vec3, Vec3) =
+    (Vec3::new(-1.15, 0.2, -3.6), Vec3::new(1.15, 3.0, -0.2));
 /// Its speed in town (m/s) and how far right of a street's middle it keeps (m).
 pub(crate) const CRUISE: f32 = 25.0 / 3.6;
 pub(crate) const KEEP_RIGHT: f32 = 4.0;
@@ -73,6 +115,9 @@ pub(crate) const KEEP_RIGHT: f32 = 4.0;
 pub(crate) const SEEK: f32 = 70.0;
 const SEEK_LEAST: f32 = 26.0;
 const NOT_NEAR: f32 = 2.0;
+/// What lies nearer a kerb than this (m) it leaves: its body cannot line up on it there (a front
+/// loader sat a minute trying to reach a panel 1.5 m from the kerb).
+const KERB_KEEP: f32 = 2.0;
 /// Passing them, its side this far from where they lie (m); it stops with its rear axle this far
 /// beyond them, and backs up to this far past them.
 const PASS_BY: f32 = 3.4;
@@ -86,9 +131,23 @@ const BACK: f32 = 2.5;
 const PUSHED: f32 = 3.0;
 /// The dead lying within this of the one it goes for go with it (m).
 const WITH: f32 = 2.5;
-/// The most goes at the same dead.
+/// The spotting rule for debris (D-143's addition): still under this (m/s), this long (s), no
+/// heavier than this (kg), and left alone within this of its vehicle while that is in use or
+/// moving (m); moved further than `MOVED` (m) between looks, its clock starts again.
+const DEBRIS_STILL: f32 = 0.3;
+pub(crate) const DEBRIS_LIES: f32 = 20.0;
+const DEBRIS_MOST: f32 = 700.0;
+const DEBRIS_CLEAR: f32 = 10.0;
+const MOVED: f32 = 0.3;
+/// The most goes at the same dead (the front loader two more), and how far about where it went
+/// the front loader looks for more to go at (m), on along its way (not behind it).
 const TRIES: u32 = 4;
+const NEAR_MORE: f32 = 15.0;
 const PAST: f32 = 2.5;
+/// The front loader stops this far short of them (m, its lip's edge) for its run at them, and runs
+/// at them at this speed (m/s): as briskly as the rear loader backs, for the same reason.
+const RUN_UP: f32 = 7.0;
+const PUSH: f32 = 2.5;
 /// The scoop's plate from the chassis's middle (its far edge and its near one, along z) and half
 /// its width (m).
 const PLATE: [f32; 3] = [-5.85, -4.5, 1.05];
@@ -166,6 +225,21 @@ pub(crate) struct Truck {
     pub(crate) fresh: u32,
 }
 
+/// A piece of debris on the road as the spotting rule found it: its body, where it lay still and
+/// since when, and whether a truck may take it now.
+pub(crate) struct Debris {
+    pub(crate) body: BodyId,
+    pub(crate) at: Vec3,
+    pub(crate) since: u64,
+    pub(crate) ready: bool,
+}
+
+/// What a truck has taken in, for `trash_dispose`.
+pub(crate) enum Contents {
+    Dead(h::Body),
+    Debris(BodyId),
+}
+
 /// What the trash trucks keep.
 #[derive(Default)]
 pub(crate) struct Trash {
@@ -175,6 +249,10 @@ pub(crate) struct Trash {
     pub(crate) roads: Roads,
     /// The dead inside a truck and how long they have lain there (s), by their reference part.
     pub(crate) inside: Vec<(BodyId, f32)>,
+    /// The debris on the roads (`spot_debris`), and debris fading out: its object and the tick it
+    /// goes.
+    pub(crate) debris: Vec<Debris>,
+    pub(crate) leaving: Vec<(usize, u64)>,
     /// Removed so far, and zombies crushed.
     pub(crate) removed: u32,
     pub(crate) crushed: u32,
@@ -183,7 +261,12 @@ pub(crate) struct Trash {
 /// Whether panel `id` of `model` carries what is put in it: the trash truck's scoop, hopper and
 /// body.
 pub(crate) fn carries(model: &str, id: &str) -> bool {
-    model == MODEL && CARRIES.contains(&id)
+    (model == MODEL && CARRIES.contains(&id)) || (model == LOADER && LOADER_CARRIES.contains(&id))
+}
+
+/// Whether `model` is a trash truck's, either kind.
+pub(crate) fn is_truck(model: &str) -> bool {
+    model == MODEL || model == LOADER
 }
 
 /// A body's first part that is not cut off (a cut part is a sensor, D-55): where it lies.
@@ -303,18 +386,19 @@ impl Game {
         if slot < self.vehs.len() && self.standing(slot) {
             self.despawn_vehicle(slot);
         }
+        let model = self.city.homes[self.trash.trucks[n].home].model;
         let mut file =
-            vehicle::load(&self.root.join(vehicle::model_path(MODEL))).map_err(|e| e.join("; "))?;
+            vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
         tune(&mut file);
         let floor = self.floor_at(at.x, at.z, at.y + 3.0);
         let slot = self.spawn_vehicle(
-            MODEL,
+            model,
             file,
             slot as u32 + 1,
             at.with_y(floor),
             heading,
             false,
-            crate::fastcars::paint_of(MODEL),
+            crate::fastcars::paint_of(model),
         )?;
         self.truck_ready(n, slot);
         Ok(slot)
@@ -335,7 +419,17 @@ impl Game {
         t.manned = false;
         t.driver.set(Goal::Patrol);
         t.driver.replan();
-        self.trash_arm(n, false);
+        // (the front loader's bucket up to carry; the rear loader's scoop up and shut, the packer
+        // after)
+        if self.vehs[slot].model == LOADER {
+            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                a.motor.torque = ARMS_TORQUE;
+                a.aim(ARMS_CARRY.to_radians());
+            }
+            self.trash.trucks[n].arm = Arm::PackDown(self.tick);
+        } else {
+            self.trash_arm(n, false);
+        }
     }
 
     /// The depot's yard, drawn and never a body (as the helicopter's pad, D-134): a concrete pad,
@@ -388,12 +482,27 @@ impl Game {
         self.objs[id].mat = "concrete";
     }
 
-    /// Truck `n`'s scoop down (`down`) onto the road, light, or up: up runs the packer after.
+    /// Truck `n`'s scoop down (`down`) onto the road, light, or up: up runs the packer after. The
+    /// front loader's bucket down onto the road, or up and over to tip, and back to carry.
     pub(crate) fn trash_arm(&mut self, n: usize, down: bool) {
         let Some(slot) = self.trash.trucks[n].slot else {
             return;
         };
         let tick = self.tick;
+        if self.vehs[slot].model == LOADER {
+            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                if down {
+                    a.motor.torque = ARMS_LIGHT;
+                    a.aim(0.0);
+                } else {
+                    a.motor.torque = ARMS_TORQUE;
+                    a.aim(ARMS_TIP.to_radians());
+                }
+            }
+            self.trash.trucks[n].arm = if down { Arm::Down } else { Arm::Lifting(tick) };
+            self.wake_vehicle(slot);
+            return;
+        }
         if let Some(s) = self.vehs[slot].built.powered(SCOOP) {
             if down {
                 s.motor.torque = SCOOP_LIGHT;
@@ -427,6 +536,43 @@ impl Game {
         };
         let tick = self.tick;
         let secs = |t0: u64| (tick - t0) as f32 * DT;
+        if self.vehs[slot].model == LOADER {
+            let arms = self.trash_angle(slot, ARMS);
+            match self.trash.trucks[n].arm {
+                // (up quickly, over slowly, held while what is in the bucket slides out)
+                Arm::Lifting(t0) => {
+                    let angle = arms.unwrap_or(ARMS_TIP);
+                    if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                        a.motor.speed = if angle > ARMS_EASE {
+                            ARMS_SLOW
+                        } else {
+                            ARMS_SPEED
+                        };
+                    }
+                    if angle > ARMS_TIP - 2.0 || secs(t0) > 15.0 {
+                        self.trash.trucks[n].arm = Arm::PackUp(tick);
+                    }
+                }
+                Arm::PackUp(t0) => {
+                    if secs(t0) > ARMS_HOLD {
+                        if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                            a.motor.speed = ARMS_SPEED;
+                            a.aim(ARMS_CARRY.to_radians());
+                        }
+                        self.trash.trucks[n].arm = Arm::PackDown(tick);
+                        self.wake_vehicle(slot);
+                    }
+                }
+                // (back down to carry)
+                Arm::PackDown(t0) => {
+                    if arms.is_none_or(|a| (a - ARMS_CARRY).abs() < 3.0) || secs(t0) > 6.0 {
+                        self.trash.trucks[n].arm = Arm::Stowed;
+                    }
+                }
+                Arm::Stowed | Arm::Down => {}
+            }
+            return;
+        }
         let scoop = self.trash_angle(slot, SCOOP);
         let pack = self.trash_angle(slot, PACKER);
         match self.trash.trucks[n].arm {
@@ -469,6 +615,11 @@ impl Game {
     pub(crate) fn trash_key(&mut self, k: usize, slot: usize) {
         let Some(n) = self.trash.trucks.iter().position(|t| t.slot == Some(slot)) else {
             // (one not of the patrol's: a scene's)
+            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                let down = a.target().is_some_and(|t| t > 1.0);
+                a.motor.torque = if down { ARMS_LIGHT } else { ARMS_TORQUE };
+                a.aim(if down { 0.0 } else { ARMS_CARRY.to_radians() });
+            }
             if let Some(s) = self.vehs[slot].built.powered(SCOOP) {
                 let down = s.target().is_some_and(|t| t > 1.0);
                 s.motor.torque = if down { SCOOP_LIGHT } else { scoop_torque() };
@@ -480,9 +631,14 @@ impl Game {
         let down = !matches!(self.trash.trucks[n].arm, Arm::Down);
         self.trash_arm(n, down);
         println!(
-            "play: player {} {} a trash truck's scoop",
+            "play: player {} {} a trash truck's {}",
             self.players[k].id,
-            if down { "lowered" } else { "raised" }
+            if down { "lowered" } else { "raised" },
+            if self.vehs[slot].model == LOADER {
+                "bucket"
+            } else {
+                "scoop"
+            }
         );
     }
 
@@ -499,7 +655,7 @@ impl Game {
             let Some(slot) = self.trash.trucks[n].slot else {
                 continue;
             };
-            if !self.standing(slot) || self.vehs[slot].model != MODEL {
+            if !self.standing(slot) || !is_truck(self.vehs[slot].model) {
                 self.trash_gone(n);
                 continue;
             }
@@ -538,9 +694,13 @@ impl Game {
                 self.trash.trucks[n].bad = None;
             }
         }
+        if self.tick % 60 == 0 {
+            self.spot_debris();
+        }
         if self.tick % 30 == 0 {
             self.trash_inside();
         }
+        self.trash_leave();
     }
 
     /// The setting's number of trucks: one made at its home when wanted (its place clear), the
@@ -635,9 +795,13 @@ impl Game {
         let job = self.trash.trucks[n].job.clone();
         let (pos, rot) = pose(&self.world, self.vehs[slot].built.chassis).unwrap_or_default();
         let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
-        let rear_axle = pos
-            + f * (-self.vehs[slot].file.wheels.wheelbase / 2.0
-                + self.vehs[slot].file.wheels.offset);
+        let rear_z =
+            -self.vehs[slot].file.wheels.wheelbase / 2.0 + self.vehs[slot].file.wheels.offset;
+        let rear_axle = pos + f * rear_z;
+        // (the front loader drives into what it picks up; its bucket's lip this far ahead of its
+        // rear axle)
+        let front = self.vehs[slot].model == LOADER;
+        let lip_ahead = LIP - rear_z;
         match job {
             Job::Patrol => {
                 self.trash.trucks[n].driver.ignore.clear();
@@ -656,11 +820,21 @@ impl Game {
                         if u.dot(t.way) > 0.0 { c } else { -c }
                     });
                     let off = if across > -2.0 { -PASS_BY } else { PASS_BY };
-                    let points = vec![
-                        rear_axle,
-                        t.at + t.way * -10.0 + side * off,
-                        t.at + t.way * STOP_PAST + side * off,
-                    ];
+                    let points = if front {
+                        // (the front loader onto their line, stopping with its bucket's lip short
+                        // of them)
+                        vec![
+                            rear_axle,
+                            t.at - t.way * (lip_ahead + RUN_UP + 8.0),
+                            t.at - t.way * (lip_ahead + RUN_UP),
+                        ]
+                    } else {
+                        vec![
+                            rear_axle,
+                            t.at + t.way * -10.0 + side * off,
+                            t.at + t.way * STOP_PAST + side * off,
+                        ]
+                    };
                     let d = &mut self.trash.trucks[n].driver;
                     d.ignore = std::iter::once(t.body)
                         .chain(t.with.iter().copied())
@@ -670,8 +844,8 @@ impl Game {
                         reverse: false,
                     });
                     println!(
-                        "play: a trash truck going for the dead at ({:.1}, {:.1})",
-                        t.at.x, t.at.z
+                        "play: a {} going for the mess at ({:.1}, {:.1})",
+                        self.vehs[slot].file.name, t.at.x, t.at.z
                     );
                     self.trash.trucks[n].job = Job::Pass(t);
                 }
@@ -681,26 +855,41 @@ impl Game {
                 if self.trash.trucks[n].driver.arrived && self.trash.trucks[n].arm == Arm::Stowed {
                     self.trash_arm(n, true);
                     self.trash.trucks[n].job = Job::Lower(Target { since: tick, ..t });
-                } else if self.trash_lost(&t) || (tick - t.since) as f32 * DT > 60.0 {
+                } else if self.trash_lost(&t) || (tick - t.since) as f32 * DT > 30.0 {
                     self.trash_give_up(n, &t);
+                    // (the front loader on to what else lies about, if any)
+                    if front && t.tries < TRIES + 2 {
+                        self.trash.trucks[n].job = Job::Cycle(Some(t));
+                    }
                 }
             }
             Job::Lower(t) => {
-                let a = self.trash_angle(slot, SCOOP).unwrap_or(0.0);
+                let a = self
+                    .trash_angle(slot, if front { ARMS } else { SCOOP })
+                    .unwrap_or(0.0);
                 if a < 3.0 || (tick - t.since) as f32 * DT > 6.0 {
-                    let points = vec![rear_axle, t.at + t.way * 8.0, t.at - t.way * BACK_PAST];
+                    let points = if front {
+                        vec![rear_axle, t.at - t.way * (lip_ahead - PAST - 1.0)]
+                    } else {
+                        vec![rear_axle, t.at + t.way * 8.0, t.at - t.way * BACK_PAST]
+                    };
                     // (backing into the dead: those lying about where it goes are its work too)
                     let with: Vec<BodyId> = self
-                        .lying_dead()
-                        .iter()
-                        .map(|(b, _)| *b)
+                        .mess()
+                        .into_iter()
                         .filter(|&b| b != t.body && self.body_at(b).distance(t.at) < WITH)
                         .collect();
                     let d = &mut self.trash.trucks[n].driver;
                     d.through_dead = true;
+                    d.ignore = std::iter::once(t.body)
+                        .chain(with.iter().copied())
+                        .collect();
+                    if front {
+                        d.cruise = PUSH;
+                    }
                     d.set(Goal::Follow {
                         points,
-                        reverse: true,
+                        reverse: !front,
                     });
                     self.trash.trucks[n].job = Job::Back(Target {
                         since: tick,
@@ -715,10 +904,18 @@ impl Game {
                 let inv = rot.inverse();
                 let on = {
                     let q = inv * (self.body_at(t.body) - pos);
-                    q.z > PLATE[0] + 0.3 && q.z < PLATE[1] + 0.2 && q.x.abs() < PLATE[2]
+                    if front {
+                        q.z > BUCKET[0] && q.z < BUCKET[1] - 0.3 && q.x.abs() < BUCKET[2]
+                    } else {
+                        q.z > PLATE[0] + 0.3 && q.z < PLATE[1] + 0.2 && q.x.abs() < PLATE[2]
+                    }
                 };
-                let tip = pos + rot * Vec3::new(0.0, 0.0, PLATE[0]);
-                let to_it = (tip - t.at).with_y(0.0).dot(-t.way);
+                let (tip, way) = if front {
+                    (pos + rot * Vec3::new(0.0, 0.0, LIP), t.way)
+                } else {
+                    (pos + rot * Vec3::new(0.0, 0.0, PLATE[0]), -t.way)
+                };
+                let to_it = (tip - t.at).with_y(0.0).dot(way);
                 let pushed = (self.body_at(t.body) - t.at).with_y(0.0).length() > PUSHED;
                 let past = to_it > PAST;
                 self.trash.trucks[n].driver.back = BACK;
@@ -726,6 +923,7 @@ impl Game {
                 let done = on || pushed || past || d.arrived || (tick - t.since) as f32 * DT > 40.0;
                 if done {
                     self.trash.trucks[n].driver.set(Goal::Halt);
+                    self.trash.trucks[n].driver.cruise = CRUISE;
                     self.trash_arm(n, false);
                     self.trash.trucks[n].job = Job::Cycle(Some(Target { since: tick, ..t }));
                 }
@@ -742,19 +940,29 @@ impl Game {
                             .count();
                         self.trash.trucks[n].taken += inside as u32;
                         if inside > 0 {
-                            println!("play: a trash truck took in {inside} of the dead");
+                            println!(
+                                "play: a {} took in {inside} of the mess",
+                                self.vehs[slot].file.name
+                            );
                         }
                         // some still lying there: pulled forward along their line and at them
                         // again
                         let left: Vec<BodyId> = self
-                            .lying_dead()
-                            .iter()
-                            .map(|(b, _)| *b)
+                            .mess()
+                            .into_iter()
                             .filter(|&b| {
                                 let at = self.body_at(b);
-                                at.distance(t.at) < WITH + 1.0
-                                    && !self.in_any_truck(at)
-                                    && self.trash.roads.on_road(at).is_some()
+                                // (the front loader, in front of what is left, takes what lies
+                                // further about too: it backs off for a run at each)
+                                let near = if front {
+                                    at.distance(t.at) < NEAR_MORE
+                                        && (at - t.at).with_y(0.0).dot(t.way) > -3.0
+                                } else {
+                                    at.distance(t.at) < WITH + 1.0
+                                };
+                                near && !self.in_any_truck(at)
+                                    && self.trash_reachable(at)
+                                    && !self.trash.trucks[n].left.iter().any(|(l, _)| *l == b)
                             })
                             .collect();
                         let nearest = left.iter().copied().min_by(|&a, &b| {
@@ -762,7 +970,7 @@ impl Game {
                             d(a).total_cmp(&d(b))
                         });
                         match nearest {
-                            Some(b) if t.tries < TRIES => {
+                            Some(b) if t.tries < if front { TRIES + 2 } else { TRIES } => {
                                 let at = self.body_at(b);
                                 next = Some(Target {
                                     body: b,
@@ -779,15 +987,21 @@ impl Game {
                     }
                     match next {
                         Some(t) => {
-                            let ahead = t.at + t.way * STOP_PAST;
+                            // (the rear loader pulls forward along their line; the front loader
+                            // backs off it for a run at them)
+                            let (to, reverse) = if front {
+                                (t.at - t.way * (lip_ahead + RUN_UP), true)
+                            } else {
+                                (t.at + t.way * STOP_PAST, false)
+                            };
                             let d = &mut self.trash.trucks[n].driver;
                             d.through_dead = true;
                             d.ignore = std::iter::once(t.body)
                                 .chain(t.with.iter().copied())
                                 .collect();
                             d.set(Goal::Follow {
-                                points: vec![rear_axle, ahead],
-                                reverse: false,
+                                points: vec![rear_axle, to],
+                                reverse,
                             });
                             self.trash.trucks[n].job = Job::Pass(t);
                         }
@@ -834,10 +1048,10 @@ impl Game {
         );
     }
 
-    /// The edges with the dead lying on them.
+    /// The edges with the mess lying on them.
     fn mess_edges(&self) -> Vec<usize> {
         let mut out = Vec::new();
-        for (b, _) in self.lying_dead() {
+        for b in self.mess() {
             if let Some((e, _, _)) = self.trash.roads.on_road(self.body_at(b))
                 && !out.contains(&e)
             {
@@ -862,13 +1076,134 @@ impl Game {
             .collect()
     }
 
-    /// Whether `p` is inside trash truck `slot`'s body or hopper.
+    /// What a truck picks up: the dead lying about (each body by its reference part) and the debris
+    /// that has lain long enough (`debris`).
+    pub(crate) fn mess(&self) -> Vec<BodyId> {
+        let mut out: Vec<BodyId> = self.lying_dead().into_iter().map(|(b, _)| b).collect();
+        out.extend(self.trash.debris.iter().filter(|d| d.ready).map(|d| d.body));
+        out
+    }
+
+    /// Every second, the debris on the roads looked over (the spotting rule, D-143's addition):
+    /// a panel torn off a vehicle, or a thing knocked off its hold (D-102), lying still, light
+    /// enough for a bucket (`DEBRIS_MOST`), and not one of the trucks' own; it is debris once it
+    /// has lain still `DEBRIS_LIES` s, and while its vehicle is in use (someone in it or on it) or
+    /// moving it is left alone within `DEBRIS_CLEAR` m of it, so a truck never strips a car
+    /// someone is using. Crates and whole cars are not debris.
+    fn spot_debris(&mut self) {
+        let tick = self.tick;
+        let mut seen: Vec<(BodyId, Option<usize>)> = Vec::new();
+        for (k, v) in self.vehs.iter().enumerate() {
+            if is_truck(v.model) || self.world.body(v.built.chassis).is_err() {
+                continue;
+            }
+            for p in &v.built.panels {
+                if p.weld.is_none() && p.latch.is_none() && self.world.body(p.body).is_ok() {
+                    seen.push((p.body, Some(k)));
+                }
+            }
+        }
+        for t in &self.things {
+            if t.hold.is_some() && t.weld.is_none() && self.world.body(t.body).is_ok() {
+                seen.push((t.body, None));
+            }
+        }
+        let was = std::mem::take(&mut self.trash.debris);
+        let mut now = Vec::new();
+        for (body, veh) in seen {
+            let Ok(b) = self.world.body(body) else {
+                continue;
+            };
+            let at = Vec3::from(b.position());
+            let still = Vec3::from(b.linear_velocity()).length() < DEBRIS_STILL;
+            let light = b.mass().is_some_and(|m| m <= DEBRIS_MOST);
+            let floor = self.floor_at(at.x, at.z, at.y + 0.5);
+            let lying = at.y - floor < 0.8;
+            let prev = was.iter().find(|d| d.body == body);
+            let since = match prev {
+                Some(d) if still && (d.at - at).length() < MOVED => d.since,
+                _ => tick,
+            };
+            // (left alone near its vehicle while someone uses it or it moves)
+            let in_use = veh.is_some_and(|k| {
+                let car = self.body_at(self.vehs[k].built.chassis);
+                let moving = self
+                    .world
+                    .body(self.vehs[k].built.chassis)
+                    .is_ok_and(|c| Vec3::from(c.linear_velocity()).length() > 0.5);
+                (self.occupied(k) || moving) && car.distance(at) < DEBRIS_CLEAR
+            });
+            let ready = still
+                && light
+                && lying
+                && !in_use
+                && (tick - since) as f32 * DT >= DEBRIS_LIES
+                && self.trash.roads.on_road(at).is_some();
+            now.push(Debris {
+                body,
+                at,
+                since,
+                ready,
+            });
+        }
+        self.trash.debris = now;
+    }
+
+    /// What happens to what a truck has taken in (the one place, D-143's addition: the junk yard,
+    /// D-147, will take the debris later): the dead fade where they lie with their blood; debris
+    /// fades from the pages (`fade`, as the dead's objects) and goes from the world after the same
+    /// seconds.
+    fn trash_dispose(&mut self, what: Contents) {
+        self.trash.removed += 1;
+        match what {
+            Contents::Dead(body) => self.fade_body_where(body, false),
+            Contents::Debris(body) => {
+                let objs: Vec<usize> = (0..self.objs.len())
+                    .filter(|&i| self.objs[i].alive && self.objs[i].body == Some(body))
+                    .collect();
+                let at = self.body_at(body);
+                let secs = tidy::FADE_SECS;
+                self.event(
+                    "fade",
+                    at,
+                    json!({"objs": objs, "secs": secs, "left": secs}),
+                );
+                let until = self.tick + (secs / DT).round() as u64;
+                for o in objs {
+                    self.trash.leaving.push((o, until));
+                }
+                self.trash.debris.retain(|d| d.body != body);
+            }
+        }
+    }
+
+    /// Debris faded out: gone from the world.
+    fn trash_leave(&mut self) {
+        let tick = self.tick;
+        let due: Vec<usize> = self
+            .trash
+            .leaving
+            .iter()
+            .filter(|(_, until)| tick >= *until)
+            .map(|(o, _)| *o)
+            .collect();
+        self.trash.leaving.retain(|(_, until)| tick < *until);
+        for o in due {
+            self.remove_obj(o);
+        }
+    }
+
+    /// Whether `p` is inside trash truck `slot`'s body or hopper (the front loader's body).
     pub(crate) fn in_truck(&self, slot: usize, p: Vec3) -> bool {
         let Some((pos, rot)) = pose(&self.world, self.vehs[slot].built.chassis) else {
             return false;
         };
         let q = rot.inverse() * (p - pos);
-        let (lo, hi) = ZONE;
+        let (lo, hi) = if self.vehs[slot].model == LOADER {
+            LOADER_ZONE
+        } else {
+            ZONE
+        };
         q.x > lo.x && q.x < hi.x && q.y > lo.y && q.y < hi.y && q.z > lo.z && q.z < hi.z
     }
 
@@ -878,7 +1213,7 @@ impl Game {
             .trucks
             .iter()
             .filter_map(|t| t.slot)
-            .any(|s| self.standing(s) && self.vehs[s].model == MODEL && self.in_truck(s, p))
+            .any(|s| self.standing(s) && is_truck(self.vehs[s].model) && self.in_truck(s, p))
     }
 
     /// The dead truck `n` goes for: on a road its line runs along, ahead of it between `SEEK_LEAST`
@@ -903,7 +1238,7 @@ impl Game {
                     .map(|c| Vec3::from(c.position()))
             })
             .collect();
-        let dead = self.lying_dead();
+        let dead = self.mess();
         // (not what another truck is going for)
         let theirs: Vec<Vec3> = self
             .trash
@@ -917,7 +1252,12 @@ impl Game {
             })
             .collect();
         let mut best: Option<(f32, BodyId, Vec3, Vec3)> = None;
-        for (b, _) in &dead {
+        let least = if self.vehs[slot].model == LOADER {
+            SEEK_LEAST + 6.0
+        } else {
+            SEEK_LEAST
+        };
+        for b in &dead {
             if t.left.iter().any(|(l, _)| l == b) {
                 continue;
             }
@@ -930,7 +1270,7 @@ impl Game {
             let at = self.body_at(*b);
             let floor = self.floor_at(at.x, at.z, at.y + 0.5);
             if at.y - floor > 0.6
-                || self.trash.roads.on_road(at).is_none()
+                || !self.trash_reachable(at)
                 || people
                     .iter()
                     .any(|p| p.with_y(0.0).distance(at.with_y(0.0)) < NOT_NEAR)
@@ -941,7 +1281,7 @@ impl Game {
             // on its line ahead: within its lane's reach of a straight stretch of it, ahead
             let rel = (at - pos).with_y(0.0);
             let ahead = rel.dot(f);
-            if !(SEEK_LEAST..=SEEK).contains(&ahead) {
+            if !(least..=SEEK).contains(&ahead) {
                 continue;
             }
             let mut on = None;
@@ -971,7 +1311,7 @@ impl Game {
         let (_, body, at, way) = best?;
         let with: Vec<BodyId> = dead
             .iter()
-            .map(|(b, _)| *b)
+            .copied()
             .filter(|&b| b != body && self.body_at(b).distance(at) < WITH)
             .collect();
         Some(Target {
@@ -984,10 +1324,18 @@ impl Game {
         })
     }
 
+    /// Whether `at` is on a road and far enough from its kerb for a truck's body to line up on it.
+    fn trash_reachable(&self, at: Vec3) -> bool {
+        self.trash
+            .roads
+            .on_road(at)
+            .is_some_and(|(e, _, c)| c.abs() <= self.trash.roads.half[e] - KERB_KEEP)
+    }
+
     /// Whether the target has moved off from where it lay (someone took it, it was blown away).
     fn trash_lost(&self, t: &Target) -> bool {
         self.body_at(t.body).with_y(0.0).distance(t.at.with_y(0.0)) > 2.0
-            || !self.lying_dead().iter().any(|(b, _)| *b == t.body)
+            || !self.mess().contains(&t.body)
     }
 
     /// Truck `n` gives up on `t` for a while, and patrols on.
@@ -1004,7 +1352,7 @@ impl Game {
             self.trash_arm(n, false);
         }
         println!(
-            "play: a trash truck gave up on the dead at ({:.1}, {:.1})",
+            "play: a trash truck gave up on the mess at ({:.1}, {:.1})",
             t.at.x, t.at.z
         );
     }
@@ -1047,8 +1395,25 @@ impl Game {
                 }
             }
         }
+        // (and debris: what was spotted as debris, or any torn panel or knocked-down thing, in a
+        // truck)
+        let loose: Vec<BodyId> = self.trash.debris.iter().map(|d| d.body).collect();
+        let mut due_debris = Vec::new();
+        for b in loose {
+            if self.in_any_truck(self.body_at(b)) {
+                let t = was.iter().find(|(x, _)| *x == b).map_or(0.0, |w| w.1) + step;
+                if t >= keep {
+                    due_debris.push(b);
+                } else {
+                    now.push((b, t));
+                }
+            }
+        }
         was.clear();
         self.trash.inside = now;
+        for b in due_debris {
+            self.trash_dispose(Contents::Debris(b));
+        }
         for b in due {
             let body = if let Some(i) = self.pieces.iter().position(|x| ref_part(x) == b) {
                 Some(self.pieces.remove(i))
@@ -1064,8 +1429,7 @@ impl Game {
                 None
             };
             if let Some(body) = body {
-                self.trash.removed += 1;
-                self.fade_body_where(body, false);
+                self.trash_dispose(Contents::Dead(body));
             }
         }
     }
@@ -1082,7 +1446,7 @@ fn scoop_speed() -> f32 {
 /// What the trash truck is drawn with that its physics does not have: tail lamps low on the
 /// hopper's sides, amber lamps along the cab's roof and a beacon on the body's, its stack.
 pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
-    if model != MODEL {
+    if !is_truck(model) {
         return None;
     }
     let boxed = |at: [f32; 3], size: [f32; 3], colour: Value| Vis {
@@ -1113,6 +1477,16 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
                 )
             })
             .collect(),
+        // (the front loader's tail lamps on its body's back, its beacon on a post)
+        "body_back" => vec![
+            boxed([0.95, 0.5, -3.665], [0.22, 0.12, 0.02], lamp("tail")),
+            boxed([-0.95, 0.5, -3.665], [0.22, 0.12, 0.02], lamp("tail")),
+        ],
+        "post_l" => vec![boxed(
+            [1.3, 2.71, -1.6],
+            [0.16, 0.1, 0.16],
+            json!({"hex": "#f0a020"}),
+        )],
         "body_roof" => vec![boxed(
             [0.0, 2.36, -0.6],
             [0.22, 0.1, 0.22],
@@ -1129,22 +1503,27 @@ impl Game {
     /// and 45 m on in its lane a zombie is dropped dead, and another beside it comes apart (the
     /// pickup test's scene); every `again` s the same, so a page that joins late sees a whole round.
     pub(crate) fn trash_demo(&mut self) {
-        static DEMO: std::sync::OnceLock<Option<[f32; 5]>> = std::sync::OnceLock::new();
-        let Some([x, z, heading, secs, again]) = *DEMO.get_or_init(|| {
+        static DEMO: std::sync::OnceLock<Option<[f32; 7]>> = std::sync::OnceLock::new();
+        let Some([x, z, heading, secs, again, which, wreck]) = *DEMO.get_or_init(|| {
             let v = std::env::var("PLAY_TRASH_DEMO").ok()?;
             let f: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
             match f[..] {
-                [x, z, h, s] => Some([x, z, h, s, 0.0]),
-                [x, z, h, s, a] => Some([x, z, h, s, a]),
+                [x, z, h, s] => Some([x, z, h, s, 0.0, 0.0, 0.0]),
+                [x, z, h, s, a] => Some([x, z, h, s, a, 0.0, 0.0]),
+                [x, z, h, s, a, t] => Some([x, z, h, s, a, t, 0.0]),
+                [x, z, h, s, a, t, w] => Some([x, z, h, s, a, t, w]),
                 _ => {
-                    eprintln!("play: PLAY_TRASH_DEMO is x,z,heading,secs[,again], not {v:?}");
+                    eprintln!(
+                        "play: PLAY_TRASH_DEMO is x,z,heading,secs[,again[,truck[,wreck]]], not {v:?}"
+                    );
                     None
                 }
             }
         }) else {
             return;
         };
-        if self.trash.trucks.is_empty() {
+        let which = which as usize;
+        if self.trash.trucks.len() <= which {
             return;
         }
         // (a second in, one lies dead on the depot's pad off the roads: a page that joins a world
@@ -1162,29 +1541,52 @@ impl Game {
             }
         }
         let ticks = |s: f32| (s / DT).round() as u64;
-        let due = match ticks(again) {
-            0 => self.tick == ticks(secs),
-            every => self.tick >= ticks(secs) && (self.tick - ticks(secs)) % every == 0,
+        let at_time = |t: u64, s: f32| match ticks(again) {
+            0 => t == ticks(s),
+            every => t >= ticks(s) && (t - ticks(s)) % every == 0,
         };
-        if !due {
-            return;
-        }
         let at = Vec3::new(x, 0.0, z);
         let way = Quat::from_rotation_y(heading.to_radians()) * Vec3::Z;
-        let keep = self.trash.trucks[0].slot;
-        for k in 0..self.vehs.len() {
-            if Some(k) == keep {
-                continue;
+        // (25 s before: the street ahead cleared of the town's cars, and with `wreck` 1 a sedan
+        // blown up beside where the dead will lie, so its torn panels have lain long enough to be
+        // debris when the truck comes)
+        if at_time(self.tick, (secs - DEBRIS_LIES - 5.0).max(1.5)) {
+            let keep = self.trash.trucks[which].slot;
+            for k in 0..self.vehs.len() {
+                if Some(k) == keep {
+                    continue;
+                }
+                if let Some((p, _)) = pose(&self.world, self.vehs[k].built.chassis) {
+                    let rel = (p - at).with_y(0.0);
+                    let along = rel.dot(way);
+                    if along > -15.0
+                        && along < 90.0
+                        && rel.dot(autodrive::right_of(way)).abs() < 11.0
+                    {
+                        self.despawn_vehicle(k);
+                    }
+                }
             }
-            if let Some((p, _)) = pose(&self.world, self.vehs[k].built.chassis) {
-                let rel = (p - at).with_y(0.0);
-                let along = rel.dot(way);
-                if along > -15.0 && along < 90.0 && rel.dot(autodrive::right_of(way)).abs() < 11.0 {
-                    self.despawn_vehicle(k);
+            if wreck > 0.5
+                && let Some(car) = self.vehs.iter().position(|v| v.model == "sedan")
+            {
+                let (m, group) = (self.vehs[car].model, self.vehs[car].group);
+                if let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(m))) {
+                    tune(&mut file);
+                    self.despawn_vehicle(car);
+                    let p = at + way * 52.0 + autodrive::right_of(way) * 6.0;
+                    let p = p.with_y(self.floor_at(p.x, p.z, 3.0));
+                    if let Ok(s) = self.spawn_vehicle(m, file, group, p, heading, false, None) {
+                        self.blow_up_vehicle(s, None);
+                        println!("play: PLAY_TRASH_DEMO: a sedan blown up for its debris");
+                    }
                 }
             }
         }
-        if let Err(e) = self.place_truck(0, at, heading) {
+        if !at_time(self.tick, secs) {
+            return;
+        }
+        if let Err(e) = self.place_truck(which, at, heading) {
             eprintln!("play: PLAY_TRASH_DEMO: {e}");
             return;
         }

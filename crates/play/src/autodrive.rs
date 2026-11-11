@@ -657,11 +657,8 @@ impl Game {
                 look_way,
                 len,
                 half_w + 0.4,
-                if d.through_dead {
-                    None
-                } else {
-                    Some(&d.ignore[..])
-                },
+                &d.ignore,
+                !d.through_dead,
                 d.passing,
             );
             d.looked = Some((self.tick, pos));
@@ -813,12 +810,10 @@ impl Game {
         way: Vec3,
         len: f32,
         half: f32,
-        ignore: Option<&[BodyId]>,
+        ignore: &[BodyId],
+        dead: bool,
         skip: Option<Vec3>,
     ) -> Option<Ahead> {
-        // (none: the dead are not looked for at all)
-        let dead = ignore.is_some();
-        let ignore = ignore.unwrap_or(&[]);
         let side = right_of(way);
         let ground = from.y - 1.2;
         let mut best: Option<Ahead> = None;
@@ -906,8 +901,10 @@ impl Game {
         }
         // solids from 0.45 m over the ground to 2.6 m: a kerb, a body lying or a ramp's foot not,
         // a wall, a wreck, a ramp's lip, a post, a heavy crate yes
+        // (its own bodies, and what it is going to pick up, are not in its way)
         let mine: Vec<BodyId> = std::iter::once(self.vehs[slot].built.chassis)
             .chain(self.vehs[slot].built.panels.iter().map(|p| p.body))
+            .chain(ignore.iter().copied())
             .collect();
         if let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half, 1.075, len / 2.0)) {
             let mid = from.with_y(ground + 0.45 + 1.075) + way * (len / 2.0);
@@ -966,7 +963,7 @@ impl Game {
             let from = pos + side * off;
             let len = a.dist + 14.0;
             if self
-                .look_ahead(slot, from, f, len, half_w + 0.3, Some(&d.ignore[..]), None)
+                .look_ahead(slot, from, f, len, half_w + 0.3, &d.ignore, true, None)
                 .is_none_or(|b| b.dist > len - 1.0)
             {
                 return Some(off);

@@ -14132,3 +14132,67 @@ removed after a while." It ties in with dawn cleanup.
   is left alone; zombies do not go for an empty truck; no sound for the hydraulics; the trucks keep to
   the town's streets and the depot's road; the hoppers' contents are not drawn going in except as the
   bodies themselves.
+
+**Addition, 2026-11-10: a front loader, one truck of each, and debris.** The owner, on the trash
+truck: "the trash truck is awesome, i was expecting a front picker upper and dumping on the top,
+maybe it can have both? or one truck for each?" and "slapstick is good, definitely pick up debris
+too". Between his two, the coordinator chose one truck of each.
+
+- **The front loader** (`vehicles/loader.toml`, `loader`, "front loader"): the trash truck's frame,
+  cab and diesel with an open-topped body, and two long arms on a powered hinge at the tops of two
+  posts over the body's middle carrying a bucket in front of the bumper: down, the bucket lies on the
+  road, its lip sloping to it as the rear scoop's does; driven into what lies there, it slides under
+  it; swung up over the cab, what is in the bucket slides out over its back wall into the body. The
+  hinge is the bucket's back wall's and the arms are welded to it: on an arm's own hinge the parts
+  welded far from it were held by a lever Jolt refuses. Swung at 35° a second all the way up to
+  125°, a dead zombie in the bucket was thrown over the body and landed 7.7 m behind the frame's
+  middle (`loader_probe`); so past 90° the arms swing at 8° a second to 118°, hold 2.5 s and come
+  back to carry (20°): the same zombie slid out into the body and lay on its floor. It carries its
+  bucket off the road in front of its bumper while it drives. The rear loader is as it was.
+- **Its job**: the same driver and the same look for the mess ahead; it drives onto their line and
+  stops with its lip 7 m short of them, lowers its bucket, drives at them at 2.5 m/s (the brisk
+  push that put the dead on the rear scoop) until the one it went for is in the bucket, or pushed 3
+  m, or the lip is 2.5 m past where it lay; then it swings the bucket over, and goes again for what
+  still lies there (backing off for a run at it), four goes at most. L at its wheel lowers the
+  bucket, and L again swings it over.
+- **One of each.** `trash_trucks` 1 makes the front loader (what the owner expected), 2 one of each:
+  the first bay is the front loader's, the second the rear loader's.
+- **Debris.** Both trucks pick up what wrecks leave on the road: a panel torn off a vehicle, or a
+  thing knocked off its hold (D-102's), light enough for a bucket (700 kg at most), and not a truck's
+  own; not intact crates, not whole cars (a tow truck is to come for those, D-147). **The spotting
+  rule** (`spot_debris`, once a second): it is debris once it has lain still (under 0.3 m/s, moved
+  under 0.3 m between looks) 20 s on the road; and while its vehicle is in use (someone in it or on
+  it) or moving, it is left alone within 10 m of it, so a truck never strips a car someone is using.
+  Debris taken in goes as the dead do, after 20 s in the body, its objects faded from the pages and
+  then gone from the world; **what happens to a truck's contents is one function**
+  (`trash::trash_dispose`), for the junk yard (D-147) to take the debris later.
+- **The front loader measured** (`loader_specs`, the far floor): 6,852 kg, its centre of mass 1.251 m
+  up, the frame's middle 1.024 m up; its springs standing 0.269 m in front and 0.356 m behind (of
+  0.10 to 0.40), none on a stop; 9.79 m long with its bucket carried, 2.78 m wide over its arms, 3.73
+  m high. Its arms down from carry in 0.58 s, the lip's lowest corner 0.006 m from the road; up and
+  over to 118° in 5.83 s; held and back to carry 5.27 s later.
+- **Tests that assert** (focused, on this work's code): `the_front_loader_picks_up_the_dead_ahead`
+  (the pickup test's dead, seven bodies: four went in, the whole zombie on its first go at 17.0 s and
+  three pieces of the other at 36.9 to 42.3 s; all four removed, none left in the world);
+  `the_front_loader_picks_up_a_wrecks_debris` (a sedan blown up 55 m ahead: 23 panels torn off, 16
+  of them debris on the road 25 s on; the front loader took in 1 of them in two and a half minutes); `debris_by_a_car_in_use_is_left_alone`
+  (a boot lid torn off a sedan with a player in it, 1.89 m from the car's middle: not debris after
+  25 s while they sat in it; debris 2 s after they got out); `no_trash_trucks_with_the_setting_at_0`
+  (now: at 1 the front loader, at 2 one of each). The rear loader's tests as before: five of seven,
+  the body at 104.9 s. The trucks' tests run with the other truck held at the depot. The full suite
+  was not run on this addition (focused tests only, until the merge).
+- **For the owner to judge**: the front loader's look and its arms' swing (9 m up at the top of it);
+  how much it gets (four of seven of the dead in the test; debris more slowly, one of sixteen panels
+  in the test's two and a half minutes, the rest lying for its later rounds); whether debris should
+  go the way of the dead until the junk yard takes it.
+- **What it leaves**: mess nearer a kerb than 2 m (`KERB_KEEP`: a front loader sat a minute trying to
+  reach a panel 1.5 m from it); a target it has gone at 30 s without getting (it goes on to what else
+  lies on ahead, six goes at most, then patrols); mess closer ahead of it than 32 m, which it meets
+  again on a later round.
+- **Pictures** (`train/runs/trash/`): `front-loader-dead-and-debris-sun.mp4`, the front loader set
+  down on the south street with the dead ahead and a sedan blown up beside them 25 s before
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on): it goes for a torn panel, lowers its
+  bucket, drives it under, swings it up over the cab and tips it into its body, comes back to carry
+  and goes at the next; in that run it took the one panel and left the dead (the test's run took four
+  of seven), so the film shows the arms, not a clean street. Stills `front-arms-down.png`,
+  `front-lifting.png`, `front-tipping.png`, `front-returning.png`.

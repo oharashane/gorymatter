@@ -46,7 +46,7 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         // (the dump truck a works orange, D-133)
         "dump" => Some(crate::dump::PAINT.into()),
         // (the trash truck a municipal green, D-143)
-        "trash" => Some(crate::trash::PAINT.into()),
+        "trash" | "loader" => Some(crate::trash::PAINT.into()),
         // (the helicopter an off-white, D-134)
         "heli" => Some(crate::heli::PAINT.into()),
         _ => None,

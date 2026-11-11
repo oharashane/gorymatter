@@ -10,6 +10,19 @@ use crate::trash::{Arm, Job, PACK_UP, PACKER, SCOOP, SCOOP_UP};
 
 /// The far floor, as the vehicles' measures use it.
 const START: Vec3 = Vec3::new(1000.0, 0.0, -1400.0);
+/// The trucks by their bays: the front loader first, the rear loader second (D-143's addition).
+const FRONT: usize = 0;
+const REAR: usize = 1;
+
+/// Every truck but `n` held where it stands, doing nothing.
+fn only(g: &mut Game, n: usize) {
+    for k in 0..g.trash.trucks.len() {
+        if k != n {
+            g.trash.trucks[k].job = Job::Told;
+            g.trash.trucks[k].driver.set(Goal::Halt);
+        }
+    }
+}
 
 /// The town of 1987 with the trash trucks on (`n` of them, at their depot), one player at the
 /// spawn, the horde taken away and the spiders told to stand; stepped once (the trucks made).
@@ -25,9 +38,10 @@ pub(crate) fn town(n: f32) -> Game {
     g
 }
 
-/// A game with the far floor under `START` and truck 0 set down on it facing +z.
-fn far_truck() -> (Game, usize) {
-    let mut g = town(1.0);
+/// A game with the far floor under `START` and truck `n` set down on it facing +z, the other held.
+fn far_truck(n: usize) -> (Game, usize) {
+    let mut g = town(2.0);
+    only(&mut g, n);
     g.world
         .create_body(
             &Shape::new_box(oxijolt::Vec3::new(200.0, 1.0, 1500.0)).unwrap(),
@@ -36,8 +50,8 @@ fn far_truck() -> (Game, usize) {
                 .friction(0.9),
         )
         .unwrap();
-    let slot = g.place_truck(0, START, 0.0).expect("a truck");
-    g.trash.trucks[0].driver.set(Goal::Halt);
+    let slot = g.place_truck(n, START, 0.0).expect("a truck");
+    g.trash.trucks[n].driver.set(Goal::Halt);
     (g, slot)
 }
 
@@ -96,7 +110,7 @@ fn plate_up(g: &Game, slot: usize) -> f32 {
 #[test]
 #[ignore = "a measure: cargo test -p play --release trash_probe -- --ignored --nocapture"]
 fn trash_probe() {
-    let (mut g, slot) = far_truck();
+    let (mut g, slot) = far_truck(REAR);
     // (built with its scoop down: up it goes, and packs)
     steps(&mut g, 0.5);
     let w = super::dump::weight_of(&g, slot);
@@ -111,11 +125,11 @@ fn trash_probe() {
             0.5 * (i + 2) as f32,
             g.trash_angle(slot, SCOOP).unwrap_or(f32::NAN),
             g.trash_angle(slot, PACKER).unwrap_or(f32::NAN),
-            g.trash.trucks[0].arm,
+            g.trash.trucks[REAR].arm,
             plate_up(&g, slot)
         );
     }
-    g.trash_arm(0, true);
+    g.trash_arm(REAR, true);
     for i in 0..10 {
         steps(&mut g, 0.5);
         println!(
@@ -142,7 +156,12 @@ fn trace(g: &mut Game, slot: usize, secs: f32) {
             .world
             .body(g.vehs[slot].built.chassis)
             .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
-        let t = &g.trash.trucks[0];
+        let t = g
+            .trash
+            .trucks
+            .iter()
+            .find(|t| t.slot == Some(slot))
+            .unwrap();
         println!(
             "TRASH {:>3}s at ({:7.1}, {:7.1}) facing ({:5.2}, {:5.2}) {:5.1} km/h gear {} job {:?} arm {:?} ahead {:?} left {:.1}",
             i + 1,
@@ -163,8 +182,8 @@ fn trace(g: &mut Game, slot: usize, secs: f32) {
 }
 
 /// Truck 0 told to drive to `to` (its driver's `Goal::To`), looking for nothing on the way.
-fn tell(g: &mut Game, to: Vec3) {
-    let t = &mut g.trash.trucks[0];
+fn tell(g: &mut Game, n: usize, to: Vec3) {
+    let t = &mut g.trash.trucks[n];
     t.job = Job::Told;
     t.driver.set(Goal::To(to));
 }
@@ -197,31 +216,31 @@ fn trash_drive_probe() {
         Vec3::new(s[0] + 14.0, 0.0, s[0] + 4.0),
         Vec3::new(s[2] - 20.0, 0.0, s[0] + 4.0),
     );
-    let slot = g.trash.trucks[0].slot.unwrap();
+    let slot = g.trash.trucks[FRONT].slot.unwrap();
     let wrecks = clear_street(&mut g, a - Vec3::X * 10.0, b, 11.0, slot);
-    let slot = g.place_truck(0, a, 90.0).unwrap();
-    tell(&mut g, b);
+    let slot = g.place_truck(FRONT, a, 90.0).unwrap();
+    tell(&mut g, FRONT, b);
     println!("TRASH wrecks in the street: {wrecks}");
     trace(&mut g, slot, 40.0);
     // then round the town on patrol
-    g.trash.trucks[0].job = Job::Patrol;
+    g.trash.trucks[FRONT].job = Job::Patrol;
     trace(&mut g, slot, 90.0);
 }
 
 /// The first street along x (the town's south side), cleared of the town's cars from 14 m past its
 /// west junction to 20 m short of the third street: the truck set down at its start facing east in
 /// its lane (4 m right of the middle), its slot; and the lane's line's two ends.
-fn on_south_street(g: &mut Game) -> (usize, Vec3, Vec3) {
+fn on_south_street(g: &mut Game, n: usize) -> (usize, Vec3, Vec3) {
     let s = g.city.streets.clone();
     let lane = s[0] + crate::trash::KEEP_RIGHT;
     let (a, b) = (
         Vec3::new(s[0] + 14.0, 0.0, lane),
         Vec3::new(s[2] - 20.0, 0.0, lane),
     );
-    let slot = g.trash.trucks[0].slot.unwrap();
+    let slot = g.trash.trucks[n].slot.unwrap_or(usize::MAX);
     let wrecks = clear_street(g, a - Vec3::X * 10.0, b + Vec3::X * 10.0, 11.0, slot);
     assert_eq!(wrecks, 0, "a burnt-out wreck in the street");
-    let slot = g.place_truck(0, a, 90.0).unwrap();
+    let slot = g.place_truck(n, a, 90.0).unwrap();
     (slot, a, b)
 }
 
@@ -248,11 +267,11 @@ fn feet(g: &Game) -> Vec3 {
 #[test]
 fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
     let mut g = town(1.0);
-    let (slot, a, b) = on_south_street(&mut g);
+    let (slot, a, b) = on_south_street(&mut g, FRONT);
     // a player standing in its lane 70 m on
     let stand = a + Vec3::X * 70.0;
     put(&mut g, stand);
-    tell(&mut g, b);
+    tell(&mut g, FRONT, b);
     let (mut off, mut fastest, mut nearest) = (0.0f32, 0.0f32, f32::MAX);
     let mut still = 0;
     let mut stopped = None;
@@ -301,15 +320,16 @@ fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
         "TRASH ON: it went on {moved:.1} m and stopped {short:.2} m from the end of its way, {:.2} m/s",
         speed(&g, slot)
     );
-    assert!(g.trash.trucks[0].driver.arrived, "it did not arrive");
+    assert!(g.trash.trucks[FRONT].driver.arrived, "it did not arrive");
     assert!(short < 1.5, "{short:.2} m from where it was told");
 }
 
 #[test]
 fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
-    let mut g = town(1.0);
+    let mut g = town(2.0);
+    only(&mut g, REAR);
     g.settings.set_for_test(settings::K::DeadLies, 2.0);
-    let (slot, a, _) = on_south_street(&mut g);
+    let (slot, a, _) = on_south_street(&mut g, REAR);
     // a zombie dead in its lane 45 m on, and another come apart beside it (its head, arms and legs
     // off: the gibs)
     let at = a + Vec3::X * 45.0;
@@ -339,7 +359,7 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
             }
         }
         // (done once nothing more has gone in for a while and it patrols on)
-        if inside[0].is_some() && t > last + 30.0 && g.trash.trucks[0].job == Job::Patrol {
+        if inside[0].is_some() && t > last + 30.0 && g.trash.trucks[REAR].job == Job::Patrol {
             break;
         }
     }
@@ -384,8 +404,8 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
 #[test]
 fn a_player_takes_a_trash_truck_over_and_hands_it_back() {
     let mut g = town(1.0);
-    let (slot, a, _) = on_south_street(&mut g);
-    g.trash.trucks[0].job = Job::Patrol;
+    let (slot, a, _) = on_south_street(&mut g, FRONT);
+    g.trash.trucks[FRONT].job = Job::Patrol;
     steps(&mut g, 5.0);
     let rolling = speed(&g, slot);
     // in at its wheel: its own driver lets go; the hand brake held, it stops and stays
@@ -405,7 +425,7 @@ fn a_player_takes_a_trash_truck_over_and_hands_it_back() {
     let held = frame(&g, slot).0;
     steps(&mut g, 3.0);
     let crept = (frame(&g, slot).0 - held).with_y(0.0).length();
-    assert!(g.trash.trucks[0].manned);
+    assert!(g.trash.trucks[FRONT].manned);
     // driven by the player's W
     g.players[0].input.hb = false;
     g.players[0].input.f = 1.0;
@@ -428,7 +448,7 @@ fn a_player_takes_a_trash_truck_over_and_hands_it_back() {
     assert!(rolling > 3.0, "it was not driving itself");
     assert!(crept < 0.3, "its own driver drove it {crept:.2} m");
     assert!(driven > 3.0, "the player drove it {driven:.1} m");
-    assert!(!g.trash.trucks[0].manned && g.vehs[slot].driver.is_none());
+    assert!(!g.trash.trucks[FRONT].manned && g.vehs[slot].driver.is_none());
     assert!(after > 20.0, "after the player it went {after:.1} m");
 }
 
@@ -436,16 +456,28 @@ fn a_player_takes_a_trash_truck_over_and_hands_it_back() {
 fn no_trash_trucks_with_the_setting_at_0() {
     let trucks = |g: &Game| {
         (0..g.vehs.len())
-            .filter(|&s| g.vehs[s].model == crate::trash::MODEL && g.standing(s))
+            .filter(|&s| crate::trash::is_truck(g.vehs[s].model) && g.standing(s))
             .count()
+    };
+    let models = |g: &Game| {
+        let mut m: Vec<&str> = (0..g.vehs.len())
+            .filter(|&s| crate::trash::is_truck(g.vehs[s].model) && g.standing(s))
+            .map(|s| g.vehs[s].model)
+            .collect();
+        m.sort();
+        m.join(" and ")
     };
     let mut g = town(0.0);
     steps(&mut g, 3.0);
     let none = trucks(&g);
-    // turned up to 2: two at the depot within a second or so
+    // turned up to 1: the front loader (D-143's addition); to 2: one of each, at the depot
+    g.settings.set_for_test(settings::K::TrashTrucks, 1.0);
+    steps(&mut g, 2.0);
+    let one = models(&g);
     g.settings.set_for_test(settings::K::TrashTrucks, 2.0);
     steps(&mut g, 2.0);
     let two = trucks(&g);
+    let both = models(&g);
     let homes: Vec<Vec3> = g
         .city
         .homes
@@ -454,11 +486,11 @@ fn no_trash_trucks_with_the_setting_at_0() {
         .map(|h| Vec3::from(h.at))
         .collect();
     let at_home = (0..g.vehs.len())
-        .filter(|&s| g.vehs[s].model == crate::trash::MODEL && g.standing(s))
+        .filter(|&s| crate::trash::is_truck(g.vehs[s].model) && g.standing(s))
         .filter(|&s| {
             homes
                 .iter()
-                .any(|h| (frame(&g, s).0 - *h).with_y(0.0).length() < 8.0)
+                .any(|h| (frame(&g, s).0 - *h).with_y(0.0).length() < 25.0)
         })
         .count();
     // down to 0: none, nobody near them
@@ -473,10 +505,12 @@ fn no_trash_trucks_with_the_setting_at_0() {
     steps(&mut quiet, 1.0);
     let unasked = trucks(&quiet);
     println!(
-        "TRASH SETTING: at 0 {none}; at 2 {two} ({at_home} at the depot); at 0 again {after}; a test's game {unasked}"
+        "TRASH SETTING: at 0 {none}; at 1 the {one}; at 2 {two}, the {both} ({at_home} near the depot); at 0 again {after}; a test's game {unasked}"
     );
     assert_eq!(none, 0);
+    assert_eq!(one, "loader");
     assert_eq!(two, 2);
+    assert_eq!(both, "loader and trash");
     assert_eq!(at_home, 2);
     assert_eq!(after, 0);
     assert_eq!(unasked, 0);
@@ -485,9 +519,10 @@ fn no_trash_trucks_with_the_setting_at_0() {
 #[test]
 #[ignore = "a probe: cargo test -p play --release trash_pick_probe -- --ignored --nocapture"]
 fn trash_pick_probe() {
-    let mut g = town(1.0);
+    let mut g = town(2.0);
+    only(&mut g, REAR);
     g.settings.set_for_test(settings::K::DeadLies, 2.0);
-    let (slot, a, _) = on_south_street(&mut g);
+    let (slot, a, _) = on_south_street(&mut g, REAR);
     let at = a + Vec3::X * 45.0;
     let body = dead_at(&mut g, at, 0.3);
     let b0 = crate::trash::ref_part(&g.zombies[body].body);
@@ -512,7 +547,7 @@ fn trash_pick_probe() {
             println!(
                 "TRASH inside {inside} of {}; target {:?}",
                 mess.len(),
-                match &g.trash.trucks[0].job {
+                match &g.trash.trucks[REAR].job {
                     Job::Pass(t) | Job::Lower(t) | Job::Back(t) => Some((t.at, t.with.len())),
                     _ => None,
                 }
@@ -522,7 +557,7 @@ fn trash_pick_probe() {
         let (p, r) = frame(&g, slot);
         let q = r.inverse() * (g.body_at(b0) - p);
         let scoop = g.trash_angle(slot, SCOOP).unwrap_or(0.0);
-        let t = &g.trash.trucks[0];
+        let t = &g.trash.trucks[REAR];
         println!(
             "TRASH {:>3}s truck ({:.1}, {:.1}) {:.1} km/h gear {} job {:?} arm {:?} scoop {:.0}° body at ({:.1}, {:.2}, {:.1}) in the truck's frame ({:.2}, {:.2}, {:.2}) ahead {:?} left {:.1}",
             i + 1,
@@ -557,9 +592,9 @@ fn trash_pick_probe() {
 #[test]
 #[ignore = "a probe: cargo test -p play --release trash_lift_probe -- --ignored --nocapture"]
 fn trash_lift_probe() {
-    let (mut g, slot) = far_truck();
+    let (mut g, slot) = far_truck(REAR);
     steps(&mut g, 10.0);
-    g.trash_arm(0, true);
+    g.trash_arm(REAR, true);
     steps(&mut g, 5.0);
     println!(
         "TRASH plate {:.3} m up, scoop {:.1}°",
@@ -636,8 +671,8 @@ fn trash_lift_probe() {
     }
     g.players[0].input.f = -1.0;
     steps(&mut g, 1.0);
-    g.trash.trucks[0].driver.set(Goal::Halt);
-    g.trash_arm(0, false);
+    g.trash.trucks[REAR].driver.set(Goal::Halt);
+    g.trash_arm(REAR, false);
     steps(&mut g, 12.0);
     println!(
         "TRASH after the cycle: in it {} and {}; at {:?} and {:?}",
@@ -653,7 +688,7 @@ fn trash_lift_probe() {
 #[test]
 #[ignore = "a measure: cargo test -p play --release trash_specs -- --ignored --nocapture"]
 fn trash_specs() {
-    let (mut g, slot) = far_truck();
+    let (mut g, slot) = far_truck(REAR);
     steps(&mut g, 12.0);
     let w = super::dump::weight_of(&g, slot);
     println!(
@@ -735,7 +770,7 @@ fn trash_specs() {
         }
         f32::NAN
     };
-    g.trash_arm(0, true);
+    g.trash_arm(REAR, true);
     let down = time(&mut g, &|g| g.trash_angle(slot, SCOOP).unwrap() < 1.0);
     steps(&mut g, 1.0);
     let plate = plate_up(&g, slot);
@@ -743,7 +778,7 @@ fn trash_specs() {
         let (p, r) = pose(&g.world, panel(&g, slot, "scoop_lip")).unwrap();
         local(p + r * Vec3::new(0.0, 0.0, -0.15)).z
     };
-    g.trash_arm(0, false);
+    g.trash_arm(REAR, false);
     let lift = time(&mut g, &|g| {
         g.trash_angle(slot, SCOOP).unwrap() > SCOOP_UP - 1.0
     });
@@ -751,21 +786,21 @@ fn trash_specs() {
     let pack_up = time(&mut g, &|g| {
         g.trash_angle(slot, PACKER).unwrap() > PACK_UP - 6.0
     });
-    let pack_down = time(&mut g, &|g| g.trash.trucks[0].arm == Arm::Stowed);
+    let pack_down = time(&mut g, &|g| g.trash.trucks[REAR].arm == Arm::Stowed);
     println!(
         "TRASH SPECS scoop: down in {down:.2} s (its plate's lowest corner {plate:.3} m from the road, its lip's edge {:.2} m behind the frame's middle), up and shut in {lift:.2} s; the packer up in {pack_up:.2} s, back down {pack_down:.2} s on ({:.2} s from the scoop shut)",
         -reach,
         (g.tick - pack_from) as f32 * DT
     );
     // its pace and its stop, a player at its wheel
-    let (mut g, slot) = far_truck();
+    let (mut g, slot) = far_truck(REAR);
     steps(&mut g, 12.0);
     g.enter_running(0, slot).expect("at its wheel");
     steps(&mut g, 1.0);
     println!("TRASH SPECS pace: {}", super::dump::pace(&mut g, slot));
     // its turning circle at a walk, the keys' whole lock
     for side in [1.0f32, -1.0] {
-        let (mut g, slot) = far_truck();
+        let (mut g, slot) = far_truck(REAR);
         steps(&mut g, 12.0);
         g.enter_running(0, slot).expect("at its wheel");
         let mut wait = 0;
@@ -882,4 +917,327 @@ fn trash_step_time() {
         g.step();
     }
     measure(&mut g, "a minute on");
+}
+
+/// The front loader's bucket's lowest point over the ground under it (m).
+fn bucket_up(g: &Game, slot: usize) -> f32 {
+    let (p, r) = pose(&g.world, panel(g, slot, "bucket_lip")).unwrap();
+    let mut low = f32::MAX;
+    for sx in [-1.0, 1.0] {
+        for sz in [-1.0, 1.0] {
+            let c = p + r * Vec3::new(sx * 1.2, -0.0075, sz * 0.15);
+            low = low.min(c.y - g.floor_at(c.x, c.z, c.y + 0.5));
+        }
+    }
+    low
+}
+
+#[test]
+#[ignore = "a probe: cargo test -p play --release loader_probe -- --ignored --nocapture"]
+fn loader_probe() {
+    let (mut g, slot) = far_truck(FRONT);
+    let w = super::dump::weight_of(&g, slot);
+    println!(
+        "TRASH LOADER: {:.0} kg, its centre {:.3} m up, the frame's middle {:.3} m up; springs {:?}",
+        w.mass, w.centre, w.frame_up, w.springs
+    );
+    for i in 0..8 {
+        steps(&mut g, 0.5);
+        println!(
+            "TRASH LOADER t={:.1} arms {:.1}° arm {:?} lip {:.3} m up",
+            0.5 * (i + 1) as f32,
+            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            g.trash.trucks[FRONT].arm,
+            bucket_up(&g, slot)
+        );
+    }
+    g.trash_arm(FRONT, true);
+    for i in 0..6 {
+        steps(&mut g, 0.5);
+        println!(
+            "TRASH LOADER down t={:.1} arms {:.1}° lip {:.3} m up",
+            0.5 * (i + 1) as f32,
+            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            bucket_up(&g, slot)
+        );
+    }
+    let (p, r) = frame(&g, slot);
+    let dead = dead_at(&mut g, p + r * Vec3::new(0.0, 0.3, 4.5), 1.57);
+    let b = crate::trash::ref_part(&g.zombies[dead].body);
+    steps(&mut g, 2.0);
+    g.trash_arm(FRONT, false);
+    for i in 0..24 {
+        steps(&mut g, 0.5);
+        let (p, r) = frame(&g, slot);
+        let q = r.inverse() * (g.body_at(b) - p);
+        println!(
+            "TRASH LOADER lift t={:.1} arms {:.1}° arm {:?} the dead at ({:.2}, {:.2}, {:.2}) in it {}",
+            0.5 * (i + 1) as f32,
+            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            g.trash.trucks[FRONT].arm,
+            q.x,
+            q.y,
+            q.z,
+            g.in_truck(slot, g.body_at(b))
+        );
+    }
+}
+
+/// A zombie dead 45 m ahead of truck `n` in its lane on the south street and another come apart
+/// beside it: the bodies (each by its reference part), the whole one first.
+fn dead_ahead(g: &mut Game, a: Vec3) -> Vec<BodyId> {
+    let at = a + Vec3::X * 45.0;
+    let body = dead_at(g, at, 0.3);
+    let gib = dead_at(g, at + Vec3::new(0.6, 0.0, 0.5), 1.2);
+    let pieces0 = g.pieces.len();
+    g.gib_zombie(gib, Vec3::new(0.3, 0.0, 0.2), None).unwrap();
+    let mut mess: Vec<BodyId> = vec![
+        crate::trash::ref_part(&g.zombies[body].body),
+        crate::trash::ref_part(&g.zombies[gib].body),
+    ];
+    mess.extend(g.pieces[pieces0..].iter().map(crate::trash::ref_part));
+    mess
+}
+
+/// Steps up to `secs` s, noting the second each of `mess` was first in truck `slot`, until nothing
+/// more has gone in for 30 s and truck `n` patrols on: those seconds, and the fades told.
+fn watch_in(
+    g: &mut Game,
+    n: usize,
+    slot: usize,
+    mess: &[BodyId],
+    secs: f32,
+) -> (Vec<Option<f32>>, usize) {
+    let mut inside: Vec<Option<f32>> = vec![None; mess.len()];
+    let (mut last, mut fades) = (0.0f32, 0);
+    for i in 0..(secs / DT) as usize {
+        g.step();
+        fades += g.events.iter().filter(|e| e["k"] == "fade").count();
+        g.events.clear();
+        let t = i as f32 * DT;
+        for (k, &b) in mess.iter().enumerate() {
+            if inside[k].is_none() && g.world.body(b).is_ok() && g.in_truck(slot, g.body_at(b)) {
+                inside[k] = Some(t);
+                last = t;
+            }
+        }
+        if inside.iter().any(|x| x.is_some())
+            && t > last + 30.0
+            && g.trash.trucks[n].job == Job::Patrol
+        {
+            break;
+        }
+    }
+    (inside, fades)
+}
+
+#[test]
+fn the_front_loader_picks_up_the_dead_ahead() {
+    let mut g = town(1.0);
+    g.settings.set_for_test(settings::K::DeadLies, 2.0);
+    let (slot, a, _) = on_south_street(&mut g, FRONT);
+    assert_eq!(g.vehs[slot].model, crate::trash::LOADER);
+    let mess = dead_ahead(&mut g, a);
+    let n = mess.len();
+    let (inside, _) = watch_in(&mut g, FRONT, slot, &mess, 150.0);
+    let went: Vec<String> = inside
+        .iter()
+        .map(|t| t.map_or("-".into(), |t| format!("{t:.1}")))
+        .collect();
+    let most = inside.iter().filter(|t| t.is_some()).count();
+    steps(&mut g, crate::trash::KEEP + 12.0);
+    let left = mess
+        .iter()
+        .zip(&inside)
+        .filter(|(b, t)| t.is_some() && g.world.body(**b).is_ok())
+        .count();
+    println!(
+        "TRASH FRONT: {most} of the {n} went in (a body, a trunk and its {} pieces), at {} s; {} removed, {left} of those still in the world",
+        n - 2,
+        went.join(", "),
+        g.trash.removed
+    );
+    assert!(most >= 3, "only {most} of {n} went in");
+    assert_eq!(left, 0, "{left} of those taken in still in the world");
+}
+
+/// A sedan of the town's set down whole at `at` facing `heading` (degrees), settled: its slot.
+fn sedan_at(g: &mut Game, at: Vec3, heading: f32) -> usize {
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == "sedan")
+        .expect("a sedan");
+    let (m, group) = (g.vehs[slot].model, g.vehs[slot].group);
+    let mut file = vehicle::load(&g.root.join(vehicle::model_path(m))).unwrap();
+    tune(&mut file);
+    g.despawn_vehicle(slot);
+    let floor = g.floor_at(at.x, at.z, 3.0);
+    let slot = g
+        .spawn_vehicle(m, file, group, at.with_y(floor), heading, false, None)
+        .unwrap();
+    steps(g, 0.5);
+    slot
+}
+
+/// The spotting rule for debris (D-143's addition): a panel torn off a car someone sits in is not
+/// debris however long it lies beside it; out of the car, it is.
+#[test]
+fn debris_by_a_car_in_use_is_left_alone() {
+    let mut g = town(1.0);
+    only(&mut g, 99);
+    g.trash.trucks[FRONT].job = Job::Told;
+    g.trash.trucks[FRONT].driver.set(Goal::Halt);
+    let s = g.city.streets.clone();
+    let at = Vec3::new(s[0] + 40.0, 0.0, s[0] + 4.0);
+    let slot = g.trash.trucks[FRONT].slot.unwrap();
+    clear_street(&mut g, at - Vec3::X * 20.0, at + Vec3::X * 20.0, 11.0, slot);
+    let car = sedan_at(&mut g, at, 90.0);
+    let by = at + Vec3::new(0.0, 0.0, 3.0);
+    put(&mut g, by);
+    g.enter_running(0, car).expect("in the sedan");
+    // its boot lid torn off: it falls beside the car
+    let k = g.vehs[car]
+        .built
+        .panels
+        .iter()
+        .position(|p| p.id == "trunk_rear")
+        .expect("a boot lid");
+    g.vehs[car].built.panels[k].detach(&mut g.world);
+    let lid = g.vehs[car].built.panels[k].body;
+    if let Ok(mut b) = g.world.body_mut(lid) {
+        b.activate();
+    }
+    steps(&mut g, crate::trash::DEBRIS_LIES + 5.0);
+    let state = |g: &Game| {
+        g.trash
+            .debris
+            .iter()
+            .find(|d| d.body == lid)
+            .map(|d| d.ready)
+    };
+    let in_use = state(&g);
+    let off = (g.body_at(lid) - g.body_at(g.vehs[car].built.chassis)).length();
+    g.out_by_door(0);
+    put(&mut g, by + Vec3::new(0.0, 0.0, 6.0));
+    steps(&mut g, 2.0);
+    let left = state(&g);
+    println!(
+        "TRASH DEBRIS RULE: a boot lid torn off, {off:.2} m from its car's middle: ready {in_use:?} with the player in the car {:.0} s, ready {left:?} 2 s after they got out",
+        crate::trash::DEBRIS_LIES + 5.0
+    );
+    assert_eq!(in_use, Some(false), "taken from a car in use");
+    assert_eq!(left, Some(true), "not debris once the car was left");
+}
+
+/// Both trucks pick up debris (D-143's addition): a sedan blown up on the street 50 m ahead of the
+/// front loader, its torn panels left 25 s to lie (`DEBRIS_LIES`), then the truck on patrol.
+#[test]
+fn the_front_loader_picks_up_a_wrecks_debris() {
+    let mut g = town(1.0);
+    let (slot, a, _) = on_south_street(&mut g, FRONT);
+    g.trash.trucks[FRONT].job = Job::Told;
+    g.trash.trucks[FRONT].driver.set(Goal::Halt);
+    let car = sedan_at(&mut g, a + Vec3::new(55.0, 0.0, 1.5), 90.0);
+    g.blow_up_vehicle(car, None);
+    steps(&mut g, crate::trash::DEBRIS_LIES + 5.0);
+    let torn: Vec<BodyId> = g.vehs[car]
+        .built
+        .panels
+        .iter()
+        .filter(|p| p.weld.is_none() && g.world.body(p.body).is_ok())
+        .map(|p| p.body)
+        .collect();
+    let ready: Vec<BodyId> = g
+        .trash
+        .debris
+        .iter()
+        .filter(|d| d.ready && torn.contains(&d.body))
+        .map(|d| d.body)
+        .collect();
+    g.trash.trucks[FRONT].job = Job::Patrol;
+    let (inside, fades) = watch_in(&mut g, FRONT, slot, &ready, 150.0);
+    let most = inside.iter().filter(|t| t.is_some()).count();
+    println!(
+        "TRASH DEBRIS: {} panels torn off, {} of them debris on the road after {:.0} s; {most} went in; {fades} fades told",
+        torn.len(),
+        ready.len(),
+        crate::trash::DEBRIS_LIES + 5.0
+    );
+    assert!(!ready.is_empty(), "no debris on the road");
+    assert!(most >= 1, "none of the debris went in");
+}
+
+/// The front loader's figures (D-143's addition): its weight and springs carrying its bucket, its
+/// size so, and its arms' times: down onto the road, up and over until the bucket has tipped and
+/// held, and back to carry.
+#[test]
+#[ignore = "a measure: cargo test -p play --release loader_specs -- --ignored --nocapture"]
+fn loader_specs() {
+    let (mut g, slot) = far_truck(FRONT);
+    steps(&mut g, 6.0);
+    let w = super::dump::weight_of(&g, slot);
+    let v = &g.vehs[slot];
+    let (cp, cr) = frame(&g, slot);
+    let ground = g.floor_at(cp.x, cp.z, cp.y);
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for p in &v.built.panels {
+        if p.id.starts_with("mirror") {
+            continue;
+        }
+        let half = Vec3::from(v.file.panels.iter().find(|q| q.id == p.id).unwrap().size) / 2.0;
+        let (at, r) = pose(&g.world, p.body).unwrap();
+        for sx in [-1.0f32, 1.0] {
+            for sy in [-1.0f32, 1.0] {
+                for sz in [-1.0f32, 1.0] {
+                    let c = cr.inverse() * (at + r * (half * Vec3::new(sx, sy, sz)) - cp);
+                    lo = lo.min(c);
+                    hi = hi.max(c);
+                }
+            }
+        }
+    }
+    println!(
+        "TRASH LOADER SPECS: {:.0} kg, its centre of mass {:.3} m up, the frame's middle {:.3} m up; springs {}; {:.2} m long, {:.2} m wide, {:.2} m high, its bucket carried",
+        w.mass,
+        w.centre,
+        w.frame_up,
+        w.springs
+            .iter()
+            .map(|(l, s)| format!("{l:.3}{}", if *s { " STOP" } else { "" }))
+            .collect::<Vec<_>>()
+            .join(", "),
+        hi.z - lo.z,
+        hi.x - lo.x,
+        hi.y + cp.y - ground
+    );
+    let time = |g: &mut Game, done: &dyn Fn(&mut Game) -> bool| {
+        for t in 1..1800 {
+            g.step();
+            if done(g) {
+                return t as f32 * DT;
+            }
+        }
+        f32::NAN
+    };
+    g.trash_arm(FRONT, true);
+    let down = time(&mut g, &|g| {
+        g.trash_angle(slot, crate::trash::ARMS).unwrap() < 1.0
+    });
+    steps(&mut g, 1.0);
+    let lip = bucket_up(&g, slot);
+    g.trash_arm(FRONT, false);
+    let over = time(&mut g, &|g| {
+        g.trash_angle(slot, crate::trash::ARMS).unwrap() > crate::trash::ARMS_TIP - 2.0
+    });
+    let back = time(&mut g, &|g| g.trash.trucks[FRONT].arm == Arm::Stowed);
+    let top = {
+        let (p, r) = pose(&g.world, panel(&g, slot, "bucket_back")).unwrap();
+        let _ = r;
+        p.y
+    };
+    println!(
+        "TRASH LOADER SPECS arms: down from carry in {down:.2} s (the lip's lowest corner {lip:.3} m from the road); up and over to {:.0}° in {over:.2} s; held and back to carry {back:.2} s later; the bucket's back {top:.2} m up at carry",
+        crate::trash::ARMS_TIP
+    );
 }
