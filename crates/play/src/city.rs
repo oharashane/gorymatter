@@ -4831,12 +4831,13 @@ mod tests {
                 "seed {seed}"
             );
             // its parts the town's last but the race track's (D-129), all of them on its ground or
-            // the corner building's (D-131); its pylon and flags among the things, held there
+            // the corner building's (D-131); its pylon and flags among the things, held there (the
+            // court house's after them, D-146, are on its own plot: `north`'s kept plots' test)
             let end = c.parts.len() - c.track_parts;
             let n = end - c.last_parts;
             assert!(c.last_parts > 0, "seed {seed}");
             let k = CORNER;
-            for p in &c.parts[n..end] {
+            for p in &c.parts[n..end - c.court_parts] {
                 let (x, z) = match p {
                     Part::Box { b, .. } => ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
                     Part::Quad { p0, u, v, .. } => {
