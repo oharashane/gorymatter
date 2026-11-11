@@ -226,6 +226,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
    ["Z, X", "the left side, the right side"],
    ["", "A switch pressed over corners that are up lets them down. The back and one side up, it stands on three wheels. Press F as its nose bottoms out and the next hop goes higher. The engine on or off."]]},
+  {"title": "The roadster", "rows": [
+   ["Shift", "held: the rear thrusters, a launch on cold air"],
+   ["F", "held: in the air the corner thrusters level it and soften the landing; on the road the side thrusters press it round a corner"],
+   ["", "Its air is on the dash under its battery: it empties as the thrusters fire and refills slowly while the motor is on. It drives as the cyber truck does: the paddles pick drive or reverse, no gears."]]},
   {"title": "The helicopter", "rows": [
    ["E", "in, by its door: its engine starts and the rotor spins up; E again stops it, and with it stopped E gets you out"],
    ["W, S", "climb, descend; nothing pressed, it holds its height"],
@@ -860,7 +864,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081] , roadster: [0, 0.286, -0.035]};
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -876,6 +880,7 @@ HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-1
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
+HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
 HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
 HEADLIGHTS.dozer = [[0.42, 1.12, 1.89], [-0.42, 1.12, 1.89]]; // (the bulldozer's, on its grille, D-142)
@@ -886,6 +891,7 @@ const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 
 ENGINE_AT.heli = [0, 0.75, -0.65]; // (the helicopter's, under its cowl behind the cab, D-134)
 ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-133)
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
+ENGINE_AT.roadster = [0, 0.1, -1.55]; // (the roadster's drive unit between its rear wheels, D-145)
 ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
 ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
 ENGINE_AT.dozer = [0, 0.8, 0.95]; // (the bulldozer's, under its hood, D-142)
@@ -1443,7 +1449,10 @@ function addObj(o) {
       continue;
     }
     // glass: clear enough to drive through; a car's side windows tinted, so its cabin reads
-    const mat = p.c && p.c.glass === 'tinted'
+    // (the roadster's gold-tinted panes, D-145)
+    const mat = p.c && p.c.glass === 'gold'
+      ? new T.MeshLambertMaterial({ color: 0xb08a3a, emissive: 0x2a1c05, transparent: true, opacity: 0.55, depthWrite: false })
+      : p.c && p.c.glass === 'tinted'
       ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false })
       : p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
@@ -2226,20 +2235,20 @@ const SOUNDS = {
       return;
     }
     if (e.why === 'start') {
-      if ((vehicles[e.veh] || {}).model === 'cyber') return;
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) return;
       for (let i = 0; i < 6; i++) { noise(out, t + i * 0.035, 0.06, 'lowpass', 700 + i * 120, 1, 0.45 - i * 0.04); tone(out, t + i * 0.035, 0.05, 'sawtooth', 90 + i * 25, 70, 0.14); }
       tone(out, t + 0.05, 0.4, 'sawtooth', 70, 150, 0.1);
       return;
     }
     if (e.why === 'stall') {
-      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
       for (let i = 0; i < 4; i++) { const at = t + i * (0.07 + i * 0.03); noise(out, at, 0.1, 'lowpass', 380, 1, 0.5 - i * 0.1); tone(out, at, 0.12, 'sine', 70 - i * 8, 40, 0.35 - i * 0.07); }
       clank(out, t + 0.3, 0.25, 110);
       return;
     }
     if (e.why === 'off') {
       tone(out, t, 0.025, 'square', 2600, 0, 0.06);
-      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
       noise(out, t + 0.02, 0.35, 'lowpass', 500, 0.8, 0.25, 120);
     }
   },
@@ -2703,6 +2712,8 @@ ENGINES.van = { div: 20, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 620, perR
 // car's, louder, the low pass opening wide to its 7,500 red line)
 ENGINES.monster = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 420, perRpm: 0.15, lope: 0.55, lopeDiv: 2, lopeTo: 3500, gain: 1.9, red: 7500 };
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
+// (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
+ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
 const feetOf = new Map();
 let wasHolding = false, turboWas = false;
 // the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
@@ -3130,6 +3141,7 @@ function updateSound(me, dt) {
   updateEbikeSound(me, t);
   updateHeliSound(t);
   updatePumpSound(t);
+  updateThrustSound(t);
   updateFar(t);
   updateSourceHums(t);
   // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
@@ -4287,9 +4299,72 @@ const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.7
 // each lowrider's pumps as the server last said (D-141's addition): its slot to how many rams pump,
 // the motors' speed and when it was said (ms)
 const pumpsNow = new Map();
+// each roadster's thrusters as the server last said (D-145): its slot to what fires (`on`'s bits:
+// 1 the rear four, 2 the lifts, 4 the left side, 8 the right) and each lift's share, and when (ms);
+// and the air left in its vessel, for its dash
+const thrustNow = new Map(), airOf = new Map();
+// The puffs (D-145): while a roadster's nozzles fire, cold air out of each, a white plume blown
+// the way the nozzle points that spreads and rises a little as it slows; told every few ticks, a
+// word older than 0.25 s is taken as stopped.
+const PUFF = [0.88, 0.9, 0.94];
+const R_REAR = [[0.62, 0.18, -2.23], [0.24, 0.18, -2.23], [-0.24, 0.18, -2.23], [-0.62, 0.18, -2.23]];
+const R_LIFT = [[0.8, -0.24, 1.95], [-0.8, -0.24, 1.95], [0.8, -0.24, -1.95], [-0.8, -0.24, -1.95]];
+const R_SIDE = [[1.0, -0.02, -1.0], [-1.0, -0.02, -1.0]];
+const puffP = new T.Vector3(), puffQ = new T.Quaternion(), puffA = new T.Vector3(), puffD = new T.Vector3();
+let puffCarry = 0;
+function updatePuffs(dt) {
+  const now = performance.now();
+  puffCarry += dt * 60;
+  const n = Math.floor(puffCarry);
+  puffCarry -= n;
+  if (n <= 0) return;
+  for (const [slot, q] of thrustNow) {
+    if (!q.on || now - q.ms > 250) continue;
+    const v = vehicles[slot];
+    if (!v || v.chassis == null || !poseAt(v.chassis, puffP, puffQ)) continue;
+    if (puffP.distanceToSquared(camera.position) > 200 * 200) continue;
+    const out = (at, way, k) => {
+      puffA.fromArray(at).applyQuaternion(puffQ).add(puffP);
+      puffD.fromArray(way).applyQuaternion(puffQ);
+      burst(gore, [puffA.x, puffA.y, puffA.z], Math.max(1, Math.round(4 * k * n)), 16 * (0.6 + 0.4 * k), [puffD.x, puffD.y, puffD.z], 0.22, PUFF, 0.5, -0.8, { size: 0.3, drag: 5.5 });
+    };
+    if (q.on & 1) for (const at of R_REAR) out(at, [0, 0, -1], 1);
+    if (q.on & 2) R_LIFT.forEach((at, i) => { if (q.lift[i] > 0) out(at, [0, -1, 0], Math.min(1, q.lift[i] + 0.2)); });
+    if (q.on & 4) out(R_SIDE[0], [1, 0, 0], 1);
+    if (q.on & 8) out(R_SIDE[1], [-1, 0, 0], 1);
+  }
+}
+// the nearest firing roadster's hiss (D-145): air let go through nozzles, a roar of noise, louder
+// for more of them
+let thrustLoop = null;
+function updateThrustSound(t) {
+  if (!thrustLoop) {
+    const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.maxDistance = 300; p.rolloffFactor = 1.0; p.connect(master);
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.5;
+    const lo = ac.createBiquadFilter(); lo.type = 'lowpass'; lo.frequency.value = 260;
+    const loG = ac.createGain(); loG.gain.value = 0.8;
+    const g = ac.createGain(); g.gain.value = 0;
+    n.connect(f); n.connect(lo); lo.connect(loG); loG.connect(g); f.connect(g); g.connect(p); n.start();
+    thrustLoop = { p, g };
+  }
+  const now = performance.now();
+  let best = null, bd = 1e9, bn = 0;
+  for (const [slot, q] of thrustNow) {
+    if (!q.on || now - q.ms > 250) continue;
+    const v = vehicles[slot];
+    if (!v || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    const d = tmpP.distanceTo(camera.position);
+    const k = ((q.on & 1) ? 4 : 0) + ((q.on & 2) ? 2 : 0) + ((q.on & 12) ? 1 : 0);
+    if (d < bd) { bd = d; best = tmpP.clone(); bn = k; }
+  }
+  if (best) { thrustLoop.p.positionX.setTargetAtTime(best.x, t, 0.03); thrustLoop.p.positionY.setTargetAtTime(best.y, t, 0.03); thrustLoop.p.positionZ.setTargetAtTime(best.z, t, 0.03); }
+  thrustLoop.g.gain.setTargetAtTime(best ? 0.09 * Math.sqrt(bn) : 0, t, best ? 0.015 : 0.08);
+}
 function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
+  if (e.k === 'thrust') { airOf.set(e.veh, e.air); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
   if (e.k === 'land') burst(gore, e.at, 24, 2.5, [0, 0.3, 0], 1, DUST, 1.2, 1, { size: 0.09, drag: 2 });
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
@@ -4564,6 +4639,7 @@ function updateSources(dt) {
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06, pickup: -0.06, van: -0.08, monster: -0.08 };
 VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
+VIEW_DIP.roadster = -0.06; // (the roadster, D-145)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
 VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
 VIEW_DIP.dozer = -0.12; // (the bulldozer, D-142: looking down over its hood to its blade)
@@ -4586,6 +4662,7 @@ RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
+MPH_TOP.roadster = 220; // (the roadster's, past its 211 mph, D-145)
 MPH_TOP.trash = 80; // (the trash truck's, D-143)
 MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
 MPH_TOP.dozer = 80; // (the bulldozer: the dump truck's cluster, D-142)
@@ -4614,6 +4691,9 @@ const DASH = {
   // further back, the cluster higher on a housing, so the line from the eyes to the cluster's foot
   // passes over the wheel's top)
   lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.56, 0.62], drop: 0.1, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
+  // (D-145: the roadster's from the saloon's seat, its small wheel low and near, the cluster on a
+  // housing over it, the battery over the air left in its vessel where a rev counter would be)
+  roadster: { eye: [0.38, 0.666, -0.235], at: [0.38, 0.49, 0.5], drop: 0.08, w: 0.29, wheel: [0.38, 0.27, 0.22], r: 0.17, tilt: 0.5, shelf: [[0, 0.38, 0.72], [1.6, 0.08, 0.44]], ev: true, air: true },
   trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
   // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
   // bars, as the bike's)
@@ -4663,6 +4743,8 @@ const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
 const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18', '0'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
+// (the roadster's battery raised so far, px, over its air's gauge, a capsule so big so far under the dial's middle, D-145)
+const BATT_UP = 34, AIR_BOX = [136, 30], AIR_DOWN = 34;
 // the ignition's lamp between the dials (D-96): its middle and its lens's size, px; green while
 // the engine runs, red with the key on and the engine stopped (stalled, or on its starter), dark
 // when it is off
@@ -4677,6 +4759,7 @@ DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
+DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
@@ -4700,7 +4783,7 @@ const dashAtlas = (() => {
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   };
   const cluster = (p, model) => {
-    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = model === 'cyber';
+    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
     if (model === 'ebike') { ebikeFace(x0, y0); return; }
     g.fillStyle = '#0d0e11'; g.fillRect(x0, y0, CELL_W, CELL_H);
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
@@ -4713,10 +4796,19 @@ const dashAtlas = (() => {
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
-      const [bw, bh] = BATT_BOX, L = x0 + DIAL_L[0] - bw / 2, T0 = y0 + DIAL_L[1] - bh / 2;
+      // (raised over the air's gauge where it has one, D-145)
+      const [bw, bh] = BATT_BOX, L = x0 + DIAL_L[0] - bw / 2, T0 = y0 + DIAL_L[1] - (air ? BATT_UP : 0) - bh / 2;
       g.strokeStyle = '#f2efe8'; g.lineWidth = 5; g.beginPath();
       if (g.roundRect) g.roundRect(L, T0, bw, bh, 10); else g.rect(L, T0, bw, bh);
       g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
+      if (air) {
+        // the air left in the roadster's vessel (D-145): a capsule's outline, AIR beside it
+        const [aw, ah] = AIR_BOX, AL = x0 + DIAL_L[0] - aw / 2, AT = y0 + DIAL_L[1] + AIR_DOWN - ah / 2;
+        g.strokeStyle = '#9fe6ff'; g.lineWidth = 4; g.beginPath();
+        if (g.roundRect) g.roundRect(AL, AT, aw, ah, ah / 2); else g.rect(AL, AT, aw, ah);
+        g.stroke(); g.fillStyle = '#9fe6ff'; g.font = `bold 20px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('AIR', x0 + DIAL_L[0], AT + ah + 18);
+      }
     }
     // the lamp's bezel (its lens is drawn over it, lit by the engine, D-96)
     g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.fill();
@@ -4819,9 +4911,15 @@ function dashKit(model) {
   { const [lx, ly] = px(IGN[0], IGN[1]), sz = IGN[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
-    const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
+    const up = d.air ? BATT_UP : 0;
+    const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1] - up), fw = (bw - 16) * s, fh = (bh - 16) * s;
     pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
-    const [bx, by] = px(DIAL_L[0], DIAL_L[1]);
+    if (d.air) {
+      // the air's fill (D-145), pale blue, from its left
+      const [aw, ah] = AIR_BOX, [ax, ay] = px(DIAL_L[0] - aw / 2 + 7, DIAL_L[1] + AIR_DOWN), afw = (aw - 14) * s, afh = (ah - 12) * s;
+      pieces.push({ mesh: 'b', c: [0.62, 0.9, 1.0], lit: true, chain: [mul(base, TV(ax, ay, 0.003)), 'air', mul(TV(afw / 2, 0, 0), SV(afw, afh, 0.002))] });
+    }
+    const [bx, by] = px(DIAL_L[0], DIAL_L[1] - up);
     pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
   }
   if (!onBars) {
@@ -4875,7 +4973,7 @@ for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
-const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4() };
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
 function dashLayout() {
   const key = vehicles.map((v) => `${v.model}:${v.chassis}`).join(',');
@@ -4914,13 +5012,13 @@ function updateDashes(ps, dt) {
     // (lit while anyone is in it, D-81, or while its key is on, D-96: its dials then from the
     // snapshot's own list when nobody aboard carries them)
     const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
-    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && model !== 'cyber' ? q.rpm || 0 : 0;
+    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && !DASH[model].ev ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
     car.spd += (dialAngle(mph, MPH_TOP[model] || 120) - car.spd) * ease;
     car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
     // (the cyber truck's neutral, D-96)
-    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : model === 'cyber' ? 'D' : String(Math.min(q.gear, 18));
+    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : DASH[model].ev ? 'D' : String(Math.min(q.gear, 18));
     const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
@@ -4934,6 +5032,9 @@ function updateDashes(ps, dt) {
     const flat = !!batt && batt.level === 0, blink = flat && performance.now() % 1000 < 500;
     turns.fill.makeScale(batt && batt.level > 0 ? Math.max(0.055, batt.level) : blink ? 0.16 : 0.001, 1, 1);
     if (batt && batt.filling) turns.bolt.identity(); else turns.bolt.makeScale(0, 0, 0);
+    // (the roadster's air, as its thrusters last told it, D-145; a sliver while any is left)
+    const airLeft = airOf.has(car.i) ? airOf.get(car.i) : 1;
+    turns.air.makeScale(airLeft > 0 ? Math.max(0.05, airLeft) : 0.001, 1, 1);
     // (the e-bike's bolt while its motor gives, its record's revs being the motor's watts, D-119)
     if (q && model === 'ebike' && (q.rpm || 0) > 30) turns.assist.identity(); else turns.assist.makeScale(0, 0, 0);
     const mphNow = Math.round(mph), digits = !q ? '' : String(Math.min(mphNow, 99));
@@ -7925,6 +8026,7 @@ HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 HANDLE.heli = [0.63, 0.5, 0.12]; // (the helicopter's pilot's door, at its back, D-134)
 HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back, D-133)
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
+HANDLE.roadster = [1.0, 0.24, -0.4]; // (the roadster's driver's door, at its back, D-145)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
 HANDLE.loader = [1.17, 0.9, 0.36]; // (the front loader's, D-143's addition)
 const eThings = new Map(), handles = new Map(), eRay = new T.Raycaster();
@@ -8161,6 +8263,7 @@ function render(dt) {
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
+  updatePuffs(dt); // (the roadsters' thrusters' plumes, D-145)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
   for (const v of vehicles) {

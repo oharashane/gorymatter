@@ -53,6 +53,7 @@ mod report;
 mod retro;
 mod riding;
 mod roadkill;
+mod roadster;
 mod saber;
 mod screen;
 mod seats;
@@ -836,6 +837,8 @@ struct Veh {
     bounds: (Vec3, Vec3),
     /// The lowrider's switch box (D-141, `lowrider`): its rams' corners held up.
     hyd: lowrider::Switches,
+    /// The roadster's thrusters and the air in their vessel (D-145, `roadster`).
+    air: roadster::Thrusters,
 }
 
 /// The jeep driver's body and its weld.
@@ -4872,9 +4875,12 @@ impl Game {
                                 | "saloon"
                                 | "rally"
                         ) && p.id.starts_with("windscreen_"))
-                            || retro::smoked(model, &p.id))
+                            || retro::smoked(model, &p.id)
+                            || roadster::tinted(model, &p.id))
                 });
-                json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
+                // (the roadster's gold-tinted, D-145)
+                let gold = side && model == roadster::MODEL;
+                json!({"p": t.colour, "glass": if gold { json!("gold") } else if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let Some(c) = built
@@ -4882,7 +4888,9 @@ impl Game {
                 .iter()
                 .find(|p| Some(p.body) == t.body)
                 .and_then(|p| {
-                    lowrider::colour(model, &p.id).or_else(|| retro::colour(model, &p.id))
+                    lowrider::colour(model, &p.id)
+                        .or_else(|| retro::colour(model, &p.id))
+                        .or_else(|| roadster::colour(model, &p.id))
                 })
             {
                 // (the lowrider's white vinyl top and its chrome, D-141; the retro-futuristic
@@ -5002,6 +5010,7 @@ impl Game {
             van_open: [false; 2],
             bounds,
             hyd: lowrider::Switches::default(),
+            air: roadster::Thrusters::default(),
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -5658,9 +5667,13 @@ impl Game {
             if let Err(e) = self.make_trash() {
                 eprintln!("play: the trash trucks: {e}");
             }
-            // (and the works yard's machines, last of all, D-142)
+            // (and the works yard's machines, D-142)
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
+            }
+            // (and the roadster in the dealership's showroom, last of all, D-145)
+            if let Err(e) = self.make_roadster() {
+                eprintln!("play: the roadster: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5736,6 +5749,8 @@ impl Game {
         self.plow_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
+        // (for pictures, the roadster launched and jumped, D-145)
+        self.roadster_demo();
         self.retro_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
@@ -5750,6 +5765,8 @@ impl Game {
         self.dump_tick();
         // (the lowriders' switches, their rams' valves set from them, D-141)
         self.lowrider_tick();
+        // (the roadsters' motors' torque split and their thrusters, D-145)
+        self.roadster_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -9633,6 +9650,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| lowrider::dress(model, part, centre, veh))
         .or_else(|| trash::dress(model, part, centre, veh))
         .or_else(|| works::dress(model, part, centre, veh))
+        .or_else(|| roadster::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9786,6 +9804,7 @@ mod tests {
     mod rearview;
     mod risers;
     mod roadkill;
+    mod roadster;
     mod semi;
     mod smallcars;
     pub(crate) mod smart;

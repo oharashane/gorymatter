@@ -39,5 +39,6 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 ## The night
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
+And the roadster ([[vehicles]]): "The cyber truck's default is the world's" [D-145] battery setting, "the roadster's its own setting" [D-145], and "Its compressor fills it again while its motor is on and no thruster has fired or been asked to for 1.5 s" [D-145], a setting too; the cyber truck's default battery grew for the owner's "and move the cybertruck to more like a 90sec battery (similar for roadster)" [D-145].
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-108 D-110 D-114 D-125 D-130 D-139}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-108 D-110 D-114 D-125 D-130 D-139 D-145}}

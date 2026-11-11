@@ -46,6 +46,10 @@
 //!   step after everything else (`works::make_works`), after every other home so none of theirs
 //!   moves.
 //!
+//! - **The roadster** (D-145) on the showroom's floor in the middle of its back half, behind the
+//!   pad, facing the door (`ROADSTER_SHOWN`): made at the first step after the works yard's machines
+//!   (`roadster::make_roadster`), the last home of all.
+//!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
 
@@ -70,6 +74,8 @@ pub enum HomeKind {
     Trash,
     /// A machine in the works yard (D-142).
     Works,
+    /// The roadster on the showroom's floor (D-145).
+    Roadster,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -107,6 +113,10 @@ const SHOWROOM_CARS: [(&str, &str, f32, f32, f32); 2] = [
     ("muscle", "muscle car", 17.0, 5.0, 45.0),
     ("saloon", "sports saloon", 17.0, 19.0, 135.0),
 ];
+/// The roadster's place on the showroom's floor against its south-west corner (x, z) and its
+/// heading (D-145): in the middle of the room's back half, behind the pad, facing the door so it
+/// drives straight out of it over the pad, clear of the desk and the other two.
+pub const ROADSTER_SHOWN: [f32; 3] = [6.0, 12.0, 90.0];
 /// The plow's place in the freight yard, inside its north gate (x −50 to −32 on z −170), facing
 /// north out of it.
 const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
@@ -367,7 +377,7 @@ impl Gen {
         }
         // the lowrider at the corner building's kerb, so no home's index moves (D-141)
         self.lowrider_home();
-        // the works yard's machines, last of all so no home's index moves (D-142)
+        // the works yard's machines, so no home's index moves (D-142)
         if self.c.outskirts.is_some() {
             for (model, name, [x, z], heading, _) in WORKS {
                 self.c.homes.push(Home {
@@ -379,6 +389,19 @@ impl Gen {
                     late: true,
                 });
             }
+        }
+        // the roadster on the showroom's floor, last of all so no home's index moves (D-145)
+        if self.c.dealer.is_some() {
+            let [sx0, sz0, _, _] = SHOWROOM;
+            let [dx, dz, heading] = ROADSTER_SHOWN;
+            self.c.homes.push(Home {
+                model: "roadster",
+                name: "roadster",
+                kind: HomeKind::Roadster,
+                at: [sx0 + dx, lot::BASE, sz0 + dz],
+                heading,
+                late: true,
+            });
         }
     }
 

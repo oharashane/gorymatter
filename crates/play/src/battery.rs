@@ -13,13 +13,29 @@
 //! auto shop), it fills in `CHARGE_SECS` from empty (the setting `charge_secs`); the repair bay
 //! fills it too (`worn`), and a
 //! truck built new starts full.
+//!
+//! The roadster (D-145) runs on the same battery, its size its own setting (`roadster_battery`,
+//! `capacity`); every other electric car's is the cyber truck's. A post fills either from empty in
+//! the same `charge_secs`, whatever it holds.
 
 use super::*;
 
 /// What a full battery holds by default, kWh (`the_battery_flat_out`, `the_battery_in_town`;
 /// the owner, having driven 23: "cyber truck needs much smaller battery, like 30s at full
-/// throttle, 1 minute at moderate usage"). The world's setting `battery` holds it now.
-pub(crate) const CAPACITY: f32 = 6.0;
+/// throttle, 1 minute at moderate usage"; it was 6 then; and, 2026-11-11, "and move the
+/// cybertruck to more like a 90sec battery (similar for roadster)", D-145). The world's setting
+/// `battery` holds it now.
+pub(crate) const CAPACITY: f32 = 14.5;
+/// What a full battery holds in vehicle `model`, kWh, as the world's settings have it: the
+/// roadster's its own (D-145), every other electric car's the cyber truck's.
+pub(crate) fn capacity(settings: &settings::Live, model: &str) -> f32 {
+    if model == crate::roadster::MODEL {
+        settings.get(settings::K::RoadsterBattery)
+    } else {
+        settings.get(settings::K::Battery)
+    }
+}
+
 /// The motor and its electronics: the mechanical power out over what the battery gives.
 pub(crate) const EFFICIENCY: f32 = 0.9;
 /// The share of the motor's braking power (`electric::REGEN` times the mass times the speed)
@@ -268,12 +284,17 @@ impl Game {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A game with player 0 in a fresh cyber truck at one end of a floor 3.3 km long, facing
     /// along it, settled; its slot. (`wrap` keeps it on the floor.)
     fn on_a_long_floor() -> (Game, usize) {
+        on_a_long_floor_in("cyber")
+    }
+
+    /// `on_a_long_floor` in a fresh `model` (the roadster's made at the first step, D-145).
+    pub(crate) fn on_a_long_floor_in(model: &'static str) -> (Game, usize) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
@@ -286,13 +307,16 @@ mod tests {
                     .friction(0.9),
             )
             .unwrap();
-        let slot = g.vehs.iter().position(|v| v.model == "cyber").expect("one");
+        if !g.vehs.iter().any(|v| v.model == model) {
+            g.step();
+        }
+        let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
         let group = g.vehs[slot].group;
-        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("cyber"))).unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
         tune(&mut file);
         g.despawn_vehicle(slot);
         g.spawn_vehicle(
-            "cyber",
+            model,
             file,
             group,
             Vec3::new(1000.0, 0.0, -1550.0),
@@ -315,7 +339,7 @@ mod tests {
     /// small hand on the wheel: left alone, flat out, it drifted 64.8 m to its left in 5.76 km
     /// and went over the edge), and once it is 1450 m along all of it (its body, its seats,
     /// its driver's) moved back 2900 m, going as it was. The metres it went this step.
-    fn step(g: &mut Game, slot: usize) -> f32 {
+    pub(crate) fn step(g: &mut Game, slot: usize) -> f32 {
         let c = g.vehs[slot].built.chassis;
         let (was, r) = pose(&g.world, c).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
         let off = (was.x - 1000.0) * 0.01 + (r * Vec3::Z).x * 0.5;
@@ -467,13 +491,41 @@ mod tests {
         .unwrap()
     }
 
-    /// The owner: "let's use power fairly quickly". Flat out from a full battery (W held on a
+    /// What a flat out run from a full battery measured: 0 to 100 km/h (s), the top (km/h), when
+    /// the icon turned red, when it limped and when it was empty (s, km/h, m), the speed each second
+    /// of 20 s more at nothing (km/h).
+    pub(crate) struct FlatOut {
+        pub to100: Option<f32>,
+        pub top: f32,
+        pub limp: (f32, f32, f32),
+        pub after: Vec<f32>,
+    }
+
+    /// The owner: "let's use power fairly quickly"; then (2026-11-11) "and move the cybertruck to
+    /// more like a 90sec battery (similar for roadster)". Flat out from a full battery (W held on a
     /// straight from a standstill): 0 to 100 km/h and the top as with no battery; when the icon turns
     /// red (`LOW`), when it limps (`LIMP`), when it is empty, how far it went; then W held 20 s
     /// more at nothing: it crawls on, never stranded.
     #[test]
     fn the_battery_flat_out() {
-        let (mut g, slot) = on_a_long_floor();
+        let r = flat_out("cyber", true);
+        let t100 = r.to100.expect("it reaches 100 km/h");
+        assert!(t100 > 3.0 && t100 < 4.0, "0 to 100 km/h in {t100} s");
+        assert!(r.top > 170.0, "{} km/h at the top", r.top);
+        assert!(
+            r.limp.0 > 80.0 && r.limp.0 < 100.0,
+            "limping after {} s",
+            r.limp.0
+        );
+        let last = *r.after.last().unwrap();
+        assert!(last > 10.0 && last < 40.0, "it crawls at {last} km/h");
+    }
+
+    /// `the_battery_flat_out` for `model`, printed; with `to_empty` false it stops a second after it
+    /// limps.
+    pub(crate) fn flat_out(model: &'static str, to_empty: bool) -> FlatOut {
+        let (mut g, slot) = on_a_long_floor_in(model);
+        let capacity = super::capacity(&g.settings, model);
         g.players[0].input.f = 1.0;
         let (mut to100, mut top, mut far) = (None, 0.0f32, 0.0f32);
         let (mut red, mut limp, mut empty) = (None, None, None);
@@ -493,7 +545,9 @@ mod tests {
             if limp.is_none() && b.limp {
                 limp = Some((t as f32 * DT, kmh, far));
             }
-            if b.charge <= 0.0 {
+            if b.charge <= 0.0
+                || (!to_empty && limp.is_some_and(|l: (f32, f32, f32)| t as f32 * DT > l.0 + 1.0))
+            {
                 empty = Some((t as f32 * DT, kmh, far));
             }
             if t % 300 == 0 {
@@ -519,7 +573,7 @@ mod tests {
         let b = g.vehs[slot].battery;
         let (red, limp, empty) = (red.unwrap(), limp.unwrap(), empty.unwrap());
         println!(
-            "BATTERY flat out, {CAPACITY} kWh: 100 km/h in {:.2} s, the top {top:.1} km/h; red at {:.1} s ({:.1} km/h, {:.0} m); limping at {:.1} s ({:.1} km/h, {:.0} m); empty at {:.1} s ({:.1} km/h, {:.0} m); then W held, km/h each second {after:?}; drawn {:.2} kWh, back {:.2}",
+            "BATTERY {model} flat out, {capacity} kWh: 100 km/h in {:.2} s, the top {top:.1} km/h; red at {:.1} s ({:.1} km/h, {:.0} m); limping at {:.1} s ({:.1} km/h, {:.0} m); empty at {:.1} s ({:.1} km/h, {:.0} m); then W held, km/h each second {after:?}; drawn {:.2} kWh, back {:.2}",
             to100.unwrap_or(f32::NAN),
             red.0,
             red.1,
@@ -533,12 +587,12 @@ mod tests {
             b.drawn,
             b.back
         );
-        let t100 = to100.expect("it reaches 100 km/h");
-        assert!(t100 > 3.0 && t100 < 4.0, "0 to 100 km/h in {t100} s");
-        assert!(top > 170.0, "{top} km/h at the top");
-        assert!(limp.0 > 20.0 && limp.0 < 45.0, "limping after {} s", limp.0);
-        let last = *after.last().unwrap();
-        assert!(last > 10.0 && last < 40.0, "it crawls at {last} km/h");
+        FlatOut {
+            to100,
+            top,
+            limp,
+            after,
+        }
     }
 
     /// In town at the limp, from a standstill at nothing: how fast it gets going and its most.

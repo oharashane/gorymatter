@@ -1147,17 +1147,18 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
     // (and the sedan that left the car park for the fountain where players start, made in the
     // turn it had there, D-140)
     let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len()) + g.city.start_cars.len();
-    // (and the lowrider after them, D-141, then the works yard's machines, the last of all, D-142;
-    // a test's game makes no trash truck, D-143)
+    // (and the lowrider after them, D-141, then the works yard's machines, D-142, then the
+    // roadster, the last of all, D-145; a test's game makes no trash truck, D-143)
     assert_eq!(
         g.vehs.len() - heli - 1,
-        parked + 1 + city::WORKS.len(),
-        "the car park's after it, then the lowrider, then the works yard's machines"
+        parked + 1 + city::WORKS.len() + 1,
+        "the car park's after it, then the lowrider, the works yard's machines and the roadster"
     );
     assert_eq!(
-        g.vehs[g.vehs.len() - 1 - city::WORKS.len()].model,
+        g.vehs[g.vehs.len() - 2 - city::WORKS.len()].model,
         crate::lowrider::MODEL
     );
+    assert_eq!(g.vehs[g.vehs.len() - 1].model, crate::roadster::MODEL);
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();
     let f = r * Vec3::Z;

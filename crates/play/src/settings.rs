@@ -157,8 +157,11 @@ pub(crate) enum K {
     RaceLaps,
     // (D-143: the trash trucks)
     TrashTrucks,
+    // (D-145: the roadster's battery and its air's refill)
+    RoadsterBattery,
+    RoadsterRefill,
 }
-pub(crate) const COUNT: usize = 83;
+pub(crate) const COUNT: usize = 85;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -445,6 +448,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TrashTrucks, "trash_trucks", "Vehicles", "trash trucks on patrol", "", Int, (2.0, 0.0, 2.0, 1.0),
         "How many trash trucks drive themselves round the town's streets from their depot in the south-west, picking up the dead lying in the road into their hoppers; 0 none. One more is made at its depot when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
         "D-143", Now),
+    // (D-145)
+    row(K::RoadsterBattery, "roadster_battery", "Vehicles", "the roadster's battery", "kWh", Num, (crate::roadster::BATTERY, 1.0, 50.0, 0.5),
+        "What a full battery holds in the roadster; applies to its capacity now (its charge stays the share of full it was). Flat out from a standstill it limps at 5% left. A charging post fills it in the same time as the cyber truck's.",
+        "D-145", Now),
+    row(K::RoadsterRefill, "roadster_refill", "Vehicles", "the roadster's air refills from empty in", "s", Num, (crate::roadster::REFILL_SECS, 5.0, 600.0, 5.0),
+        "Its compressor fills the vessel that feeds its thrusters while its motor is on and no thruster has fired for a moment.",
+        "D-145", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

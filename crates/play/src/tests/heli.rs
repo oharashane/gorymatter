@@ -885,7 +885,10 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
             .find(|h| {
                 !matches!(
                     h.kind,
-                    city::HomeKind::Lowrider | city::HomeKind::Trash | city::HomeKind::Works
+                    city::HomeKind::Lowrider
+                        | city::HomeKind::Trash
+                        | city::HomeKind::Works
+                        | city::HomeKind::Roadster
                 )
             })
             .is_some_and(|h| h.kind == city::HomeKind::Heli),

@@ -478,7 +478,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
 - The zombies' sources (`Game::sources`, `source_ways`) each have a manhole cover (D-140's addition,
   `crates/play/src/manhole.rs`): a body on a hinge to the ground with a motor, made at the first step
-  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
+  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines and the roadster after them stay the last bodies, D-145); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
@@ -509,7 +509,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.
 - The works yard (D-142, `crates/play/src/works.rs`, `vehicles/dozer.toml`, `vehicles/roller.toml`): its
-  machines are the town's very last vehicles, made at the first step after the lap boards and the car
+  machines are the town's last vehicles but the roadster (D-145), made at the first step after the lap boards and the car
   park's cars (`make_works`, `city::HomeKind::Works`, after every other home), with its loading ramp
   (a static body drawn as an object, never a city part); `PLAY_NO_WORKS=1` leaves them out. A test
   that counts the vehicles made after the helicopter counts `city::WORKS` too. The bulldozer is
@@ -524,4 +524,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The roadster (D-145, `vehicles/roadster.toml`, `crates/play/src/roadster.rs`) is an electric car
+  with panels (its battery the world's `roadster_battery`, `battery::capacity` by model; every other
+  electric car's the cyber truck's `battery`). Its cold-gas thrusters are forces on its chassis each
+  tick before the step (`roadster_tick`, after `lowrider_tick`), from the air in its vessel (the
+  `tank` panel: torn off, nothing fires), Shift (`Input::run`, unused while driving before it) the
+  rear four, F (`Input::hyd`'s `lowrider::FRONT` bit) the corner lifts in the air and the sides on
+  the road; `Thrusters::forced` holds the keys for a picture or a test. Its two rear motors' torque
+  vectoring moves torque between the rear wheels through the vendored oxijolt's `add_wheel_spin`
+  (an open differential, `limited_slip = 0`), `Thrusters::vectoring` off for a comparison. The page
+  hears a `thrust` event (what fires, the air left: its dash's AIR gauge, the puffs, the hiss). Its
+  home is the showroom (`HomeKind::Roadster`, the last home), made at the first step after the works
+  yard's machines (`make_roadster`), the last vehicle of all; `PLAY_NO_ROADSTER=1` leaves it out,
+  `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`) drives it for pictures.
 - `cargo fmt` before committing.
