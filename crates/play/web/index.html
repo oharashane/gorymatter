@@ -848,10 +848,9 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04] };
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
-EYE.lowrider = [0, 0.24, -0.04]; // (the lowrider's driver low under its long roof, as the muscle car's, D-141)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
