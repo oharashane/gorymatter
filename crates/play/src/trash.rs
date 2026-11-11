@@ -37,13 +37,16 @@ pub(crate) const LOADER: &str = "loader";
 /// The scoop's panel (its hinge has the scoop's motor) and the packer's.
 pub(crate) const SCOOP: &str = "scoop";
 pub(crate) const PACKER: &str = "packer";
-/// The front loader's arms' and bucket's hinged panel (its hinge has their motor).
-pub(crate) const ARMS: &str = "bucket_back";
+/// The front loader's arms' hinged panel, the cross shaft (its hinge has their motor), the bucket on
+/// its slide along them (D-143's second addition: drawn in as the arms lift), and the broom's core.
+pub(crate) const ARMS: &str = "arm_shaft";
+pub(crate) const SLIDE: &str = "bucket_back";
+pub(crate) const BROOM: &str = "broom";
 /// The front loader's arms (degrees): the bucket on the road, carried before it (its bucket off the
 /// road in front of the bumper), and tipped over the body; the motor's torque while the bucket lies
 /// on the road (N·m), and its own (`vehicles/loader.toml`).
 pub(crate) const ARMS_CARRY: f32 = 20.0;
-pub(crate) const ARMS_TIP: f32 = 118.0;
+pub(crate) const ARMS_TIP: f32 = 128.0;
 /// Past this (degrees) the arms swing at `ARMS_SLOW` (degrees a second), so what is in the bucket
 /// slides out over its back wall into the body instead of being thrown: at 35 degrees a second all
 /// the way to 125, a dead zombie flew over the body and landed 7.7 m behind the frame's middle; and
@@ -54,14 +57,46 @@ const ARMS_HOLD: f32 = 2.5;
 const ARMS_LIGHT: f32 = 10000.0;
 const ARMS_TORQUE: f32 = 90000.0;
 const ARMS_SPEED: f32 = 35.0;
+/// The inner arms drawn in as the arms lift (D-143's second addition): out all the way up to
+/// `DRAW_FROM` degrees, in by `DRAW` m at `DRAW_TO` and over (along the slides, linearly between).
+/// What is in the bucket starts to slide out at about 93 degrees (`loader_probe`: the dead at 8.4 m
+/// up at 93 degrees, in the body by 105), so the arms are short before then; and not before 40,
+/// where the bucket is still in front of the cab and clear of its roof.
+const DRAW_FROM: f32 = 40.0;
+const DRAW_TO: f32 = 88.0;
+const DRAW: f32 = 4.6;
+/// The slides this far (m) from where the arms' angle has them, the arms wait for them: they swing
+/// at `ARMS_WAIT` degrees a second at most until the slides catch up (so the bucket is never swung
+/// over the cab drawn in, nor tipped out from high up).
+const DRAW_LAG: f32 = 0.3;
+const ARMS_WAIT: f32 = 2.0;
+/// The broom's spin with the bucket down (rad/s; its bristles' tips 0.45 m out, so 6.75 m/s, faster
+/// than it is driven into what lies there at `PUSH`) and its motor's torque (N·m); the bucket
+/// lifting, it is braked. Spun with the arms within `BROOM_DOWN` degrees of the road.
+const BROOM_SPIN: f32 = 15.0;
+const BROOM_TORQUE: f32 = 2500.0;
+const BROOM_DOWN: f32 = 4.0;
 /// The front loader's bucket in the chassis's frame, its arms down: its back wall's face and its
 /// lip's edge along z, its half width; and how far its lip's edge is ahead of the frame's middle.
 const BUCKET: [f32; 3] = [3.95, 5.25, 1.15];
 pub(crate) const LIP: f32 = 5.28;
 /// The front loader's panels that carry what is put in them (`carries`).
-pub(crate) const LOADER_CARRIES: [&str; 13] = [
+pub(crate) const LOADER_CARRIES: [&str; 26] = [
+    "arm_shaft",
     "arm_l",
     "arm_r",
+    "arm_l_in",
+    "arm_r_in",
+    "broom",
+    "bristles_up",
+    "bristles_down",
+    "bristles_front",
+    "bristles_back",
+    "broom_l",
+    "broom_r",
+    "broom_hood",
+    "broom_post_l",
+    "broom_post_r",
     "arm_tube",
     "bucket_floor",
     "bucket_lip",
@@ -431,10 +466,7 @@ impl Game {
         // (the front loader's bucket up to carry; the rear loader's scoop up and shut, the packer
         // after)
         if self.vehs[slot].model == LOADER {
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                a.motor.torque = ARMS_TORQUE;
-                a.aim(ARMS_CARRY.to_radians());
-            }
+            self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
             self.trash.trucks[n].arm = Arm::PackDown(self.tick);
         } else {
             self.trash_arm(n, false);
@@ -499,14 +531,10 @@ impl Game {
         };
         let tick = self.tick;
         if self.vehs[slot].model == LOADER {
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                if down {
-                    a.motor.torque = ARMS_LIGHT;
-                    a.aim(0.0);
-                } else {
-                    a.motor.torque = ARMS_TORQUE;
-                    a.aim(ARMS_TIP.to_radians());
-                }
+            if down {
+                self.loader_aim(slot, 0.0, ARMS_LIGHT);
+            } else {
+                self.loader_aim(slot, ARMS_TIP, ARMS_TORQUE);
             }
             self.trash.trucks[n].arm = if down { Arm::Down } else { Arm::Lifting(tick) };
             self.wake_vehicle(slot);
@@ -528,6 +556,70 @@ impl Game {
         self.wake_vehicle(slot);
     }
 
+    /// The front loader in `slot`'s arms aimed at `angle` (degrees) with `torque` (N·m).
+    pub(crate) fn loader_aim(&mut self, slot: usize, angle: f32, torque: f32) {
+        if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+            a.motor.torque = torque;
+            a.aim(angle.to_radians());
+        }
+    }
+
+    /// The front loader in `slot`'s arms' angle (degrees), if they still hang.
+    pub(crate) fn loader_arms(&mut self, slot: usize) -> Option<f32> {
+        self.trash_angle(slot, ARMS)
+    }
+
+    /// Where the arms' angle (degrees) has the bucket's slide (m along the arms, negative drawn in).
+    pub(crate) fn drawn(angle: f32) -> f32 {
+        -DRAW * ((angle - DRAW_FROM) / (DRAW_TO - DRAW_FROM)).clamp(0.0, 1.0)
+    }
+
+    /// Each tick, every front loader's (a patrol's or not): its slide aimed where its arms' angle
+    /// has them, its arms' speed (up quickly, over slowly, and waiting for the slides), and its
+    /// broom spun with the bucket down on the road, braked otherwise (D-143's second addition).
+    pub(crate) fn loader_tend(&mut self) {
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].model != LOADER || !self.standing(slot) {
+                continue;
+            }
+            let Some(angle) = self.loader_arms(slot) else {
+                continue;
+            };
+            let want = Game::drawn(angle);
+            let world = &self.world;
+            let mut lag = 0.0f32;
+            if let Some(sl) = self.vehs[slot].built.slide(SLIDE) {
+                sl.aim(want);
+                if let Some(at) = sl.at(world) {
+                    lag = (at - want).abs();
+                }
+            }
+            let mut goal = angle;
+            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                goal = a.target().map_or(angle, f32::to_degrees);
+                let up = goal > angle;
+                let speed = if up && angle > ARMS_EASE {
+                    ARMS_SLOW
+                } else {
+                    ARMS_SPEED
+                };
+                a.motor.speed = if lag > DRAW_LAG {
+                    speed.min(ARMS_WAIT)
+                } else {
+                    speed
+                };
+            }
+            let down = goal < BROOM_DOWN && angle < BROOM_DOWN;
+            if let Some(b) = self.vehs[slot].built.powered(BROOM) {
+                let spin = if down { BROOM_SPIN } else { 0.0 };
+                if b.spinning() != Some((spin, BROOM_TORQUE)) {
+                    b.spin(spin, BROOM_TORQUE);
+                    self.wake_vehicle(slot);
+                }
+            }
+        }
+    }
+
     /// A hinge's angle on truck slot `slot` (degrees), if it still hangs.
     pub(crate) fn trash_angle(&mut self, slot: usize, panel: &str) -> Option<f32> {
         let world = &self.world;
@@ -546,35 +638,26 @@ impl Game {
         let tick = self.tick;
         let secs = |t0: u64| (tick - t0) as f32 * DT;
         if self.vehs[slot].model == LOADER {
-            let arms = self.trash_angle(slot, ARMS);
+            let arms = self.loader_arms(slot);
             match self.trash.trucks[n].arm {
-                // (up quickly, over slowly, held while what is in the bucket slides out)
+                // (up quickly, over slowly, drawn in as they go, `loader_tend`; held while what is
+                // in the bucket slides out)
                 Arm::Lifting(t0) => {
                     let angle = arms.unwrap_or(ARMS_TIP);
-                    if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                        a.motor.speed = if angle > ARMS_EASE {
-                            ARMS_SLOW
-                        } else {
-                            ARMS_SPEED
-                        };
-                    }
-                    if angle > ARMS_TIP - 2.0 || secs(t0) > 15.0 {
+                    if angle > ARMS_TIP - 2.0 || secs(t0) > 20.0 {
                         self.trash.trucks[n].arm = Arm::PackUp(tick);
                     }
                 }
                 Arm::PackUp(t0) => {
                     if secs(t0) > ARMS_HOLD {
-                        if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                            a.motor.speed = ARMS_SPEED;
-                            a.aim(ARMS_CARRY.to_radians());
-                        }
+                        self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
                         self.trash.trucks[n].arm = Arm::PackDown(tick);
                         self.wake_vehicle(slot);
                     }
                 }
                 // (back down to carry)
                 Arm::PackDown(t0) => {
-                    if arms.is_none_or(|a| (a - ARMS_CARRY).abs() < 3.0) || secs(t0) > 6.0 {
+                    if arms.is_none_or(|a| (a - ARMS_CARRY).abs() < 3.0) || secs(t0) > 12.0 {
                         self.trash.trucks[n].arm = Arm::Stowed;
                     }
                 }
@@ -624,10 +707,16 @@ impl Game {
     pub(crate) fn trash_key(&mut self, k: usize, slot: usize) {
         let Some(n) = self.trash.trucks.iter().position(|t| t.slot == Some(slot)) else {
             // (one not of the patrol's: a scene's)
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                let down = a.target().is_some_and(|t| t > 1.0);
-                a.motor.torque = if down { ARMS_LIGHT } else { ARMS_TORQUE };
-                a.aim(if down { 0.0 } else { ARMS_CARRY.to_radians() });
+            let down = self.vehs[slot]
+                .built
+                .powered(ARMS)
+                .is_some_and(|a| a.target().is_some_and(|t| t > 0.1));
+            if self.vehs[slot].model == LOADER {
+                if down {
+                    self.loader_aim(slot, 0.0, ARMS_LIGHT);
+                } else {
+                    self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
+                }
             }
             if let Some(s) = self.vehs[slot].built.powered(SCOOP) {
                 let down = s.target().is_some_and(|t| t > 1.0);
@@ -654,6 +743,7 @@ impl Game {
     /// Each tick: the setting's trucks made or let go, each truck's arm, its job and its driver's
     /// inputs for `engines_before`, and the dead inside removed after a while.
     pub(crate) fn trash_tick(&mut self) {
+        self.loader_tend();
         if !self.trash.on || self.trash.trucks.is_empty() {
             return;
         }
@@ -885,9 +975,12 @@ impl Game {
                 }
             }
             Job::Lower(t) => {
-                let a = self
-                    .trash_angle(slot, if front { ARMS } else { SCOOP })
-                    .unwrap_or(0.0);
+                let a = if front {
+                    self.loader_arms(slot)
+                } else {
+                    self.trash_angle(slot, SCOOP)
+                }
+                .unwrap_or(0.0);
                 if a < 3.0 || (tick - t.since) as f32 * DT > 6.0 {
                     let points = if front {
                         // (onto their line short of them, then on past them)

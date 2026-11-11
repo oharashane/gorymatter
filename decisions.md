@@ -14890,6 +14890,75 @@ too". Between his two, the coordinator chose one truck of each.
   its open body onto the road (four removed). The tests now assert what holds whichever way the dice
   fall: at least 3 of 7 in, and nothing left in a truck once its time is up.
 
+**D-143's second addition: the front loader's broom and telescoping arms (2026-11-11).**
+
+The owner, 2026-11-11: "the trash trucks are fun, but i think they need some improvements: a broom
+mechanism to sweep items into the loader that gets dumped into the back, and the loader arms should
+shrink when it goes up so that it doesnt have to empty so high above the truck. that should help with
+cleaning up debris". Built on the front loader, on dev's way (D-122).
+
+- **The arms telescope.** A cross shaft between the posts' tops turns on the powered hinge (the
+  motor as before, 90 kN·m at 35 degrees a second), and two outer tubes are welded to it. The bucket's
+  back wall runs along them on a **powered slide**, which is new to gmat's vehicle format: a panel's
+  `slide = { at, axis, limits, motor = { force, speed } }`, `powered::PoweredSlide`, Jolt's slider
+  motor in velocity mode, as the powered hinge is. The slide carries the inner arms, which are welded
+  to the back wall inside the tubes, and with it the cross tube, the bucket and the broom. It runs
+  40 kN at 1.5 m/s and draws in up to 4.6 m. Each tick, every front loader's slide is aimed where
+  the arms' angle has it (play's `trash::loader_tend`): all the way out up to 40 degrees, where the
+  bucket is still in front of the cab, and all the way in by 88 degrees, before what is in the
+  bucket starts to slide out. While the slide is more than 0.3 m from that, the arms swing at
+  2 degrees a second at most, so the bucket is never swung over the cab drawn in.
+  The first build put each arm on its own hinge and its own slide. The two arms twisted 12 degrees
+  apart and tore off, because a thin rod carrying the bucket by its end is a lever the solver cannot
+  hold. So there is one hinge and one slide, and the slide's line runs through the shaft's middle.
+  The cross tube between the inner arms was moved below the back wall's top edge: at the edge, with
+  the arms tipping slowly, it caught a dead zombie and a bonnet, which rode back down in the bucket.
+  The arms now tip to 128 degrees (118 before), where what lies on the back wall slides off.
+- **The broom.** A brush lies across the bucket's mouth: a core on a powered hinge with no limits,
+  spun as the helicopter's rotor is (D-134), 15 rad/s with up to 2.5 kN·m. Four rows of stiff
+  bristles reach 0.45 m out, to 2 cm over the road just ahead of the lip's edge, so its tips sweep
+  backward under it at 6.75 m/s, faster than the truck drives in. It spins while the arms are within
+  4 degrees of the road and is braked otherwise. It hangs under a **hood on a free hinge** at the
+  bucket's front posts, resting on its stop by its weight, so the brush floats up over what it meets.
+  Bolted to the bucket at first, the bucket's weight pressed it onto a bonnet: it stalled at once
+  (0.01 rad/s), and the bonnet was pushed 11.3 m at the lip.
+- **Measured** (`wreck_probe`: the debris scene, a sedan blown up 55 m ahead on the south street and
+  left 25 s, 20 pieces of debris, with the pickup test's seven dead laid 10 m short of the wreck and
+  left 2 s; the front loader alone; master's code against this):
+
+  | front loader | before | after |
+  |---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m |
+  | the highest each piece was over the road going in | 9.6 to 10.4 m | 6.0 to 7.0 m |
+
+  After, every run it made ended with the piece in the bucket (seven goes in 300 s, the trace). It
+  went for the debris before the dead, and so the dead mostly still lay there at 300 s. The rear
+  loader's file and job are untouched: it took 0 of 20 pieces and 0 of 7 dead by 300 s in the same
+  scene on master's code (not run again after).
+  A bonnet laid across its way and driven into at 2.5 m/s (`panel_push_probe`) went in and was
+  dumped into the body with master's bucket too (moved 0.19 m), and with the broom (0.32 m). That
+  probe does not tell them apart. `loader_probe`: a dead zombie lifted rose to 8.44 m in the truck's
+  frame before, thrown out at 93 to 101 degrees; now to 5.32 m, and it slides out at 127 degrees.
+  `loader_specs`: 7,071 kg (6,852), 10.19 m long with the bucket carried (9.79), 2.80 m wide, 3.82 m
+  high. Its arms come down from carry in 0.57 s, the lip's lowest corner 0.000 m from the road. Up
+  and over to 128 degrees takes 9.00 s (5.83 s to 118), and it is held and back to carry 7.60 s
+  later (5.27 s). The lift is slower because the arms wait for the slide.
+  `the_front_loader_picks_up_the_dead_ahead`: 6 of 7 in, all 6 removed, none left (6 of 7 before).
+- **The rear loader and a broom**: it could, physically. Its scoop pushes flat panels along its lip
+  at any speed (11 m at 2.5 and 4 m/s), and a floating brush on that lip, turning toward the truck,
+  would sweep them up onto the plate as the front's does. But the scoop swings up 175 degrees and
+  shuts as the hopper's lid, so a brush at its lip would end up in the hopper's mouth, in the way of
+  what slides off and of the packer. It would need to fold away or sit elsewhere. Not cheap, not built.
+- **Pictures** (`train/runs/trash2/`): `front-loader-broom-follow-sun.mp4`, the debris scene with the
+  camera riding beside the front loader (`film-follow.js`), 100 s. It shows the broom down and
+  spinning under its hood, panels swept in, the arms drawing in as they lift, and the bucket tipping
+  just above the body. `front-loader-broom-sun.mp4` is the same scene from beside the street, 210 s.
+  Stills: `front-broom-down.png`, `front-short-dump.png`, `front-short-dump-2.png`.
+- **For the owner to judge**: the look (the hood takes the truck's green; the brush is four rows of
+  black bristles); the slower lift; and that it still takes the debris before the dead.
+
 ## D-144 — The everyday cars in a retro-futuristic look: the jeeps, the sedan, the police car, the pickup and the dually as the 80s and 90s drew the 2030s; wedge noses, fins and wings, smoked canopies, lamp bars that wrap round the corners, a glowing stripe on three (2026-11-10)
 
 The owner: "let's also give the existing cars (jeeps, sedans, police cars, trucks) a retro futuristic

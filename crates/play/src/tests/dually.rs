@@ -1301,6 +1301,7 @@ fn curl(f: &mut VehicleFile, more: f32, h: f32) {
             hinge: None,
             pin: None,
             bend: None,
+            slide: None,
             soak: 0.0,
             air: 0.0,
             sprung: None,
