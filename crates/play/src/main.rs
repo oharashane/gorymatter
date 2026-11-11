@@ -48,6 +48,7 @@ mod raised;
 mod range;
 mod refuge;
 mod report;
+mod retro;
 mod riding;
 mod roadkill;
 mod saber;
@@ -5620,6 +5621,7 @@ impl Game {
         self.plow_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
+        self.retro_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();

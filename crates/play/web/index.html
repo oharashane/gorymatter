@@ -854,6 +854,7 @@ EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
+let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
 const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
@@ -7956,7 +7957,7 @@ function render(dt) {
   const drivenObj = new Set([...driven].map((i) => (vehicles[i] || {}).chassis));
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
-    const on = l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj);
+    const on = lampsForce || (l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj));
     if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
     if (!on || l.kind !== 'head') continue;
     const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
@@ -8531,6 +8532,8 @@ window.__play.eForce = (i, side) => { eForce = i == null ? null : { kind: 'handl
 window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visible = on; };
 // (for checks: the cars' lamps as drawn and the headlight spots, D-64)
 window.__play.lampView = () => ({ objs, spots, vehicles });
+// (for pictures, D-144: every vehicle's lamps drawn lit, driven or not)
+window.__play.lampsOn = (on) => { lampsForce = !!on; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
 
