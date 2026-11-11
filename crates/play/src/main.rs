@@ -5300,7 +5300,8 @@ impl Game {
         let _ = tx.send(Out::Text(self.welcome(id)));
         // (the night as the server keeps it, D-75)
         let _ = tx.send(Out::Text(self.sky_message()));
-        let s = self.city.spawn;
+        // (beside the fountain before the hospital, D-140)
+        let s = self.city.start;
         let at = self.test_start().unwrap_or(Vec3::new(
             s[0] + (id as f32 % 4.0) * 0.9,
             s[1] + 0.05,
@@ -9591,6 +9592,7 @@ mod tests {
     mod lotbays;
     mod mix;
     mod monster;
+    mod north;
     mod pits;
     mod print;
     mod prowl;

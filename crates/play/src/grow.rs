@@ -316,13 +316,25 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn through_the_warehouse() {
-        // in at a north door, across the floor, out at the south door; and up the dock's ramp
+    fn through_the_factory() {
+        // in at a north door, across the floor, out at the south door, both opened first (shut
+        // they hold, D-140); and up the dock's ramp (the warehouse's, moved north and grown into
+        // the factory)
         let o = city::generate(1987).outskirts.unwrap();
         let n = &o.doors[1];
         let s = &o.doors[3];
+        let open = |g: &mut Game| {
+            for name in ["factory's north-east", "factory's south"] {
+                let i = g.gates.iter().position(|d| d.name == name).expect(name);
+                g.set_gate(i, true);
+            }
+            for _ in 0..300 {
+                g.step();
+            }
+        };
         for model in ["sedan", "jeep4"] {
             let (mut g, car) = at_the_wheel(model, n.at.x, n.at.z + 10.0, 180.0);
+            open(&mut g);
             let path = [
                 on(&g, n.at.x, n.at.z + 10.0),
                 on(&g, n.at.x, n.at.z - 1.0),
@@ -332,14 +344,16 @@ pub(crate) mod tests {
                 on(&g, s.at.x, s.at.z - 12.0),
             ];
             let r = drive(&mut g, car, &path, 20.0, 30.0);
-            eprintln!("WAREHOUSE, {model}: {}", said(&r));
-            assert_eq!(r.passed, r.of, "{model} through the warehouse");
+            eprintln!("FACTORY, {model}: {}", said(&r));
+            assert_eq!(r.passed, r.of, "{model} through the factory");
         }
-        let (mut g, car) = at_the_wheel("sedan", -50.0, -228.3, 270.0);
+        let [x0, z0, _, _] = o.factory;
+        let z = z0 - 2.3;
+        let (mut g, car) = at_the_wheel("sedan", x0 + 50.0, z, 270.0);
         let path = [
-            on(&g, -50.0, -228.3),
-            on(&g, -58.0, -228.3),
-            on(&g, -80.0, -228.3),
+            on(&g, x0 + 50.0, z),
+            on(&g, x0 + 42.0, z),
+            on(&g, x0 + 20.0, z),
         ];
         let r = drive(&mut g, car, &path, 12.0, 20.0);
         eprintln!("DOCK RAMP, sedan: {}", said(&r));
@@ -393,10 +407,10 @@ pub(crate) mod tests {
                 .map(|p| p.x.abs().max(p.z.abs()))
                 .fold(0.0f32, f32::max)
         };
-        // how far each zombie source is from the warehouse's middle, the nearest of the off-road
+        // how far each zombie source is from the factory's middle, the nearest of the off-road
         // ground and its middle (risen zombies hunt within `HUNT`)
         let o = g.city.outskirts.clone().unwrap();
-        let [x0, z0, x1, z1] = o.warehouse;
+        let [x0, z0, x1, z1] = o.factory;
         let wh = Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0);
         let gr = &o.ground;
         let cells: Vec<Vec3> = (0..gr.nz)
@@ -441,11 +455,13 @@ pub(crate) mod tests {
         // (and the car lot's, at the dealership on the outskirts since D-128: on its ground, each
         // in its bay or, the showroom's two, at its home, D-131; the rest of its cars are made at
         // the first step; and the plow in the freight yard at its home, D-131)
+        // (and the four beside the fountain where players start in the north district, D-140)
         let d = g.city.dealer.as_ref().expect("the dealership").ground;
         let dealer = |p: Vec3| p.x > d[0] && p.x < d[2] && p.z > d[1] && p.z < d[3];
+        let start = Vec3::from(g.city.start);
         let mut outside: Vec<&str> = vehicles
             .iter()
-            .filter(|v| out(v.1) && !dealer(v.1))
+            .filter(|v| out(v.1) && !dealer(v.1) && v.1.distance(start) > 15.0)
             .map(|v| v.0)
             .collect();
         outside.sort();

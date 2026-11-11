@@ -116,10 +116,12 @@ const FROM_START: f32 = 20.0;
 const FROM_RAMP: f32 = 10.0;
 const FROM_SOURCE: f32 = 8.0;
 /// The monster truck's place (D-132): how far along the north straight from its middle the race's
-/// way (west), between the north gate's road (its mouth's west edge 27.4 m along) and the grid's
-/// last box (its back 39.5 m along); and how far short of the track's inner edge, the middle of the
-/// grass between the sound wall and the track. Its half length and width, bumpers and tyres.
-const MONSTER_ALONG: f32 = 34.0;
+/// way (west): east of the pits since they moved inside the track (D-140; it stood between the
+/// north gate's road and the grid, where the pit lane runs now), past the end of their lane's way
+/// in, 14 m short of where the corner's slant begins; and how far short of the track's inner edge,
+/// the middle of the grass between the sound wall and the track. Its half length and width,
+/// bumpers and tyres.
+const MONSTER_ALONG: f32 = -110.0;
 const MONSTER_IN: f32 = 6.0;
 const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,

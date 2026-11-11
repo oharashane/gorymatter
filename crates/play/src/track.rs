@@ -21,10 +21,8 @@ use super::*;
 use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
 use std::collections::BTreeMap;
 
-/// A leaf: its mass (kg: steel tube, a rail top, middle and bottom, a stile each end and bars
-/// between), how far it swings open (degrees) and the motor that swings it there or back (N·m,
-/// rad/s).
-const LEAF_MASS: f32 = 180.0;
+/// A leaf: how far it swings open (degrees) and the motor that swings it there or back (N·m,
+/// rad/s); its mass is its gate's (`city::Gate::mass`).
 const SWING: f32 = 90.0;
 const SWING_TORQUE: f32 = 4000.0;
 const SWING_SPEED: f32 = 0.8;
@@ -41,8 +39,6 @@ const LATCHES: f32 = 0.01;
 pub(crate) const LATCH_GIVES: f32 = 370_000.0;
 pub(crate) const HINGE_TEARS: f32 = 150_000.0;
 const TEAR_TICKS: usize = 6;
-/// A post: its half sizes (m), standing either side of the opening in the wall's line.
-const POST: [f32; 3] = [0.2, 1.3, 0.3];
 /// The track's static bodies are made a square of ground this wide at a time (m; `compounds`).
 const CELL: f32 = 48.0;
 /// Each gate's collision group (its posts and leaves never meet each other); the vehicles' are
@@ -56,6 +52,8 @@ pub(crate) struct GateLeaves {
     pub mid: Vec3,
     #[cfg_attr(not(test), allow(dead_code))]
     pub out: Vec3,
+    /// Its leaves' size (long, high, thick).
+    pub leaf: [f32; 3],
     pub leaves: [Leaf; 2],
     pub open: bool,
 }
@@ -226,8 +224,13 @@ impl Game {
                 &BodySettings::new_static().position(v3(c)).friction(0.9),
             )?;
         }
-        // the gates
-        for (i, g) in track.gates.iter().enumerate() {
+        // the gates, and the factory's doors, hung as they are (D-140)
+        let doors = self
+            .city
+            .outskirts
+            .as_ref()
+            .map_or(Vec::new(), |o| o.gates.clone());
+        for (i, g) in track.gates.iter().chain(doors.iter()).enumerate() {
             self.hang_gate(i, g)?;
         }
         println!(
@@ -277,11 +280,12 @@ impl Game {
         let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
         let group = oxijolt::CollisionGroup::new(&table, GROUP + i as u32, 0)?;
         let (n, t) = (g.out, g.along);
-        let half = city::GATE_WIDE / 2.0;
+        let half = g.wide / 2.0;
+        let post = g.post;
         // the posts, in the wall's line: one body, drawn as a thing
         let turn = Quat::from_mat3(&glam::Mat3::from_cols(t, Vec3::Y, t.cross(Vec3::Y)));
-        let post_at = |side: f32| g.mid + t * (side * (half + POST[0])) + Vec3::Y * POST[1];
-        let post_shape = Shape::new_box(Vec3::from(POST).into())?;
+        let post_at = |side: f32| g.mid + t * (side * (half + post[0])) + Vec3::Y * post[1];
+        let post_shape = Shape::new_box(Vec3::from(post).into())?;
         let children: Vec<oxijolt::CompoundChild> = [-1.0, 1.0]
             .iter()
             .map(|&side| oxijolt::CompoundChild {
@@ -302,7 +306,7 @@ impl Game {
             .iter()
             .map(|&side| Vis {
                 kind: "box",
-                dims: POST,
+                dims: post,
                 at: post_at(side) - g.mid,
                 rot: turn,
                 colour: json!({"s": "hazard"}),
@@ -312,8 +316,8 @@ impl Game {
         self.objs[id].mat = "metal";
         // the leaves: each from its hinge at its post's outer face toward the middle, a little
         // out of the wall's line so it swings clear of it
-        let [long, high, thick] = city::GATE_LEAF;
-        let face = POST[2] + 0.02 + thick / 2.0;
+        let [long, high, thick] = g.leaf;
+        let face = post[2] + 0.02 + thick / 2.0;
         let mut leaves = Vec::new();
         for side in [-1.0f32, 1.0] {
             // along the leaf from its hinge to its free end
@@ -326,7 +330,7 @@ impl Game {
                 &BodySettings::new_dynamic()
                     .position(v3(mid))
                     .rotation(rot.into())
-                    .mass(LEAF_MASS)
+                    .mass(g.mass)
                     .friction(0.5)
                     .collision_group(group.clone()),
             )?;
@@ -366,6 +370,7 @@ impl Game {
             name: g.name,
             mid: g.mid,
             out: n,
+            leaf: g.leaf,
             leaves: [a, b],
             open: false,
         });
@@ -513,7 +518,7 @@ impl Game {
         let Some(leaf) = self.gates.get(i).map(|g| &g.leaves[l]) else {
             return Value::Null;
         };
-        let [long, high, _] = city::GATE_LEAF;
+        let [long, high, _] = self.gates[i].leaf;
         json!({"k": "part", "obj": leaf.obj, "at": [long / 2.0 - 0.15, 1.0 - (0.08 + high / 2.0), 0.0]})
     }
 }
