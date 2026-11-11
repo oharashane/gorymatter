@@ -192,6 +192,17 @@ fn the_machines_wait_in_the_works_yard_and_come_home() {
         assert!(parked, "{model} parked");
         slots.push((slot, i));
     }
+    // (its lamps' lights, the town's, D-142's addition)
+    let lit = g
+        .city
+        .lights
+        .iter()
+        .filter(|l| {
+            l.x > yard[0] - 2.0 && l.x < yard[2] + 2.0 && l.z > yard[1] - 2.0 && l.z < yard[3] + 2.0
+        })
+        .count();
+    println!("WORKS LIGHTS: {lit} of the town's lights over the yard");
+    assert_eq!(lit, city::WORKS_LAMPS.len(), "its lamps lit");
     // (the last vehicles made, after the race track's car park's)
     let first = slots.iter().map(|s| s.0).min().unwrap();
     assert_eq!(first, g.vehs.len() - slots.len(), "made last of all");
@@ -240,41 +251,108 @@ fn zombie_ahead(g: &mut Game, slot: usize, ahead: f32) -> usize {
     g.zombies.len() - 1
 }
 
-/// The steamroller in low, W held, meets a zombie standing in its way: knocked down under its
-/// drum, it is crushed by the drum's weight on it (the game's rule for a tyre on flesh, D-93).
-#[test]
-fn the_steamroller_crushes_a_zombie_in_its_way() {
+/// The steamroller in low, W held, at a zombie `ahead` m in its way, standing or dead on the ground:
+/// what it bore on the body (N, the most), when it was dead and when flattened (s after W).
+fn roller_over_zombie(dead: bool) -> (f32, Option<f32>, Option<f32>) {
     let (mut g, slot) = at_the_wheel(ROLLER);
     steps(&mut g, 1.0);
     let z = zombie_ahead(&mut g, slot, 8.0);
+    if dead {
+        if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+            r.stop_motors();
+        }
+        g.zombies[z].brain = None;
+        steps(&mut g, 2.0);
+    }
+    let parts = g.zombies[z].body.parts.clone();
+    let flats0 = g.flats.len();
     g.players[0].input.f = 1.0;
-    let (mut most, mut dead_at, mut head) = (0.0f32, None, false);
+    let (mut most, mut dead_at, mut flat_at) = (0.0f32, None, None);
     for t in 0..(14.0 / DT) as usize {
         g.step();
-        if z >= g.zombies.len() {
-            break;
-        }
-        let zb = &g.zombies[z];
         for (b, n, _) in g.vehicle_loads() {
-            if [h::PELVIS, h::ABDOMEN, h::CHEST, h::HEAD]
-                .iter()
-                .any(|&p| zb.body.parts[p] == b)
-            {
+            if parts.contains(&b) {
                 most = most.max(n);
             }
         }
-        head |= zb.body.spec.parts[h::HEAD].cut;
-        if dead_at.is_none() && !g.zombie_alive(z) {
+        let alive = g
+            .zombies
+            .iter()
+            .position(|zb| zb.body.parts == parts)
+            .is_some_and(|i| g.zombie_alive(i));
+        if dead_at.is_none() && !alive {
             dead_at = Some(t as f32 * DT);
         }
+        if flat_at.is_none() && g.flats.len() > flats0 {
+            flat_at = Some(t as f32 * DT);
+        }
+    }
+    (most, dead_at, flat_at)
+}
+
+/// The steamroller in low, W held, meets a zombie standing in its way: knocked down under its drum,
+/// the drum's weight on it (more than `roadkill::FLATTEN`) flattens it, and it is dead (D-142's
+/// addition: "steamroller shouldnt crush boxes, but should flatten zombies").
+#[test]
+fn the_steamroller_flattens_a_zombie_in_its_way() {
+    let (most, dead_at, flat_at) = roller_over_zombie(false);
+    println!(
+        "WORKS ROLLER ZOMBIE: dead {dead_at:?} s after W, flattened {flat_at:?} s after W, the most the drum or a tyre bore on it {most:.0} N"
+    );
+    assert!(dead_at.is_some() && flat_at.is_some(), "flattened and dead");
+    assert!(most > crate::roadkill::FLATTEN, "by its weight");
+}
+
+/// The same with a zombie dead on the ground: flattened.
+#[test]
+fn the_steamroller_flattens_the_dead() {
+    let (most, _, flat_at) = roller_over_zombie(true);
+    println!(
+        "WORKS ROLLER DEAD: flattened {flat_at:?} s after W, the most the drum or a tyre bore on it {most:.0} N"
+    );
+    assert!(
+        flat_at.is_some() && most > crate::roadkill::FLATTEN,
+        "flattened"
+    );
+}
+
+/// The steamroller in low, W held 14 s, at a town crate (a 1 m wooden box of 30 kg) 8 m ahead: it
+/// shoves it along before its drum, upright and whole (nothing in the game breaks a crate), and does
+/// not climb it.
+#[test]
+fn the_steamroller_shoves_a_crate_and_leaves_it_whole() {
+    let (mut g, slot) = at_the_wheel(ROLLER);
+    steps(&mut g, 1.0);
+    let (p0, h, _) = place(&g, slot);
+    let r = Quat::from_rotation_y(h.to_radians());
+    let ahead = (p0 + r * Vec3::Z * 8.0).with_y(0.5);
+    let c = super::smart::crate_at(&mut g, ahead, 30.0);
+    steps(&mut g, 1.0);
+    g.players[0].input.f = 1.0;
+    let mut rise: f32 = 0.0;
+    for _ in 0..(14.0 / DT) as usize {
+        g.step();
+        rise = rise.max(place(&g, slot).0.y - p0.y);
     }
     g.players[0].input.f = 0.0;
-    let (_, _, kmh) = place(&g, slot);
+    let (cp, cr) = pose(&g.world, c).unwrap();
+    let (p1, _, _) = place(&g, slot);
+    let shoved = (cp - ahead).with_y(0.0).length();
+    let before = (cp - p1).dot(r * Vec3::Z);
+    // (on a face: one of its axes upright)
+    let flat = [Vec3::X, Vec3::Y, Vec3::Z]
+        .iter()
+        .map(|&a| (cr * a).y.abs())
+        .fold(0.0f32, f32::max);
     println!(
-        "WORKS ROLLER ZOMBIE: dead {dead_at:?} s after W, its head off {head}, the most the drum or a tyre bore on its trunk or head {most:.0} N; the roller at {kmh:.2} km/h"
+        "WORKS ROLLER CRATE: shoved {shoved:.2} m, {before:.2} m ahead of the roller's middle, resting on a face {flat:.2} (1 flat), {:.2} m up, the roller's frame up {rise:.2} m at most",
+        cp.y
     );
-    assert!(dead_at.is_some(), "crushed");
-    assert!(most > crate::roadkill::CRUSH, "by its weight");
+    assert!(shoved > 5.0 && before > 3.0, "shoved before its drum");
+    assert!(
+        flat > 0.9 && cp.y < 0.7 && rise < 0.2,
+        "on the ground, not climbed"
+    );
 }
 
 /// The steamroller in low, W held, up the works yard's loading ramp and off its top onto a sedan
@@ -570,4 +648,92 @@ fn works_dozer_push() {
         }
     }
     println!("WORKS SHOVE MOST: {yes:.0} kg moved, {no:.0} kg not");
+}
+
+/// The steamroller in low, W held 14 s, at what lies 8 m ahead: a town crate (a 1 m wooden box of
+/// 30 kg), a zombie walking at it, one dead on the ground. What becomes of each, the most a tyre or
+/// the drum bore on the body, and how high the roller's frame rose (D-142's addition).
+#[test]
+#[ignore = "a measure: cargo test -p play --release works_roller_over -- --ignored --nocapture"]
+fn works_roller_over() {
+    for what in ["crate", "walking", "dead"] {
+        let (mut g, slot) = at_the_wheel(ROLLER);
+        steps(&mut g, 1.0);
+        let (p0, h, _) = place(&g, slot);
+        let r = Quat::from_rotation_y(h.to_radians());
+        let ahead = (p0 + r * Vec3::Z * 8.0).with_y(0.0);
+        let flats0 = g.flats.len();
+        let (mut crate_body, mut z) = (None, None);
+        match what {
+            "crate" => crate_body = Some(super::smart::crate_at(&mut g, ahead.with_y(0.5), 30.0)),
+            _ => {
+                g.spawn_zombie_of(0, ahead, (h + 180.0).to_radians())
+                    .unwrap();
+                let zi = g.zombies.len() - 1;
+                if what == "dead" {
+                    if let Ok(mut rr) = g.world.ragdoll_mut(g.zombies[zi].body.id) {
+                        rr.stop_motors();
+                    }
+                    g.zombies[zi].brain = None;
+                }
+                z = Some((zi, g.zombies[zi].body.parts.clone()));
+            }
+        }
+        steps(&mut g, 2.0);
+        g.players[0].input.f = 1.0;
+        let (mut most, mut rise, mut dead_at) = (0.0f32, 0.0f32, None);
+        for t in 0..(14.0 / DT) as usize {
+            g.step();
+            rise = rise.max(place(&g, slot).0.y - p0.y);
+            if let Some((zi, parts)) = &z {
+                for (b, n, _) in g.vehicle_loads() {
+                    if parts.contains(&b) {
+                        most = most.max(n);
+                    }
+                }
+                let alive = g
+                    .zombies
+                    .iter()
+                    .position(|zb| zb.body.parts == *parts)
+                    .is_some_and(|i| g.zombie_alive(i));
+                let _ = zi;
+                if dead_at.is_none() && !alive {
+                    dead_at = Some(t as f32 * DT);
+                }
+            }
+        }
+        g.players[0].input.f = 0.0;
+        let (p1, _, _) = place(&g, slot);
+        let fwd = r * Vec3::Z;
+        match what {
+            "crate" => {
+                let (c, cr) = pose(&g.world, crate_body.unwrap()).unwrap();
+                println!(
+                    "WORKS OVER crate: the crate {:.2} m from where it stood, {:.2} m ahead of the roller's middle at the end, its top {:.2} up (1 upright), {:.2} m up; the roller's frame rose {rise:.2} m at most, {:.1} m on",
+                    (c - ahead).with_y(0.0).length(),
+                    (c - p1).dot(fwd),
+                    (cr * Vec3::Y).y,
+                    c.y,
+                    (p1 - p0).with_y(0.0).length()
+                );
+            }
+            _ => {
+                let (_, parts) = z.unwrap();
+                let pelvis = pose(&g.world, parts[h::PELVIS]).map(|q| q.0);
+                let still = pelvis.is_some();
+                println!(
+                    "WORKS OVER {what}: dead {dead_at:?} s after W; the most borne on it {most:.0} N; flattened {} (flat bodies {} before, {} after); its body still a body {still}, its pelvis {:?}; the roller's frame rose {rise:.2} m at most, {:.1} m on",
+                    g.flats.len() > flats0,
+                    flats0,
+                    g.flats.len(),
+                    pelvis.map(|q| format!(
+                        "{:.2} m up, {:.2} m from where it lay",
+                        q.y,
+                        (q - ahead).with_y(0.0).length()
+                    )),
+                    (p1 - p0).with_y(0.0).length()
+                );
+            }
+        }
+    }
 }

@@ -14092,3 +14092,58 @@ without force. Generic, no badge, works yellow (`works::PAINT`).
   crates (a new rule) and whether a car should be rolled flat on the flat (a real drum climbs nothing
   taller than its axle); the yard's place and whether it wants lights, a fence and things to push;
   whether the machines go on a build list; the tractor's scooping and the crane, next.
+
+- **Addition, 2026-11-10: the yard's lamps, and a roller that flattens zombies and leaves crates
+  whole.** The owner: "the construction yard should have lights" and "steamroller shouldnt crush
+  boxes, but should flatten zombies".
+  - **Lamps.** Six steel masts round the yard's edge, on its west side and by the street, at its
+    ends and its middle (`city::WORKS_LAMPS`), each a floodlight at 9 m shining down: warm white,
+    2.2 strong, reaching 28 m. Their lights, lenses and halos are town lights on the ends of the
+    town's lists after the helipads' (`Gen::works_lights`), baked by the page as every town lamp is,
+    so no real-time light source is added to the page's frame; the masts are static bodies drawn as
+    objects, made with the machines, last of all (`works::make_mast`). The page in the yard at night
+    (`shots.js`, two views, three rounds each, with and without them by `PLAY_NO_WORKS_LIGHTS=1`, the
+    machine's load 22 to 41 on 12 cores): without, median frames of 8.6, 9.8 and 10.0 ms over the
+    yard and 8.9, 10.8 and 9.8 ms from its front; with, 11.0, 12.3 and 10.2 ms and 11.1, 12.0 and
+    10.1 ms; 118 draw calls both ways, 494,348 triangles without and 497,498 with. The props' print
+    changes in its lights, its halos and its glowing boxes alone (its summary: 544 lights to 550,
+    150 glowing boxes to 156) and was made again (`crates/play/testdata/town/`); the town's print and
+    every prop's line are as they were.
+  - **The steamroller before** (play's `works_roller_over`, the roller in low, W held 14 s, at what
+    lies 8 m ahead): a town crate (a 1 m wooden box of 30 kg) shoved 10.74 m and ending 1.87 m
+    ahead of the roller's middle, inside its drum (Jolt's wheels are casts: the drum had nothing
+    solid), tilted, the frame not rising; a zombie walking into it crushed by the tyre's rule
+    (D-93), dead 3.22 s after W, the drum bearing 27,826 N on it, its body a whole ragdoll; one
+    lying dead, 27,828 N borne on it and nothing done to it. A tyre's press is never more than its
+    share of its vehicle's weight (mass times g over its wheels): 27.8 kN is each half drum's.
+  - **Crates.** Nothing in the game breaks a crate, and nothing now does. The drum's upper half is
+    solid in the frame's own body (`[chassis] parts`, as the monster truck's tyre plates are), so a
+    crate meets it and goes before the drum: after, shoved 16.01 m and ending 3.64 m ahead of the
+    roller's middle, before its drum, tipped against it, whole; the frame never rose. What lies
+    lower than the drum's axle still goes under it.
+  - **Flattening** (`roadkill::FLATTEN`, `flattened`, `flatten_body`). Physics first: a tyre's real
+    press decides, read each tick from the tyres' presses on flesh (`Tyres::loads`, D-93). Past
+    20,000 N on any part of a body (a zombie alive or dead, or the remains), the body is flattened:
+    each part becomes a free slab of its own mass in its place and turn, its own axis that stands
+    most upright cut to 6 cm (the weight came down on it), set on the ground under it, on flesh's
+    layer, the slabs of one body sharing a collision group; the ragdoll goes. A living zombie is
+    counted to the driver as a car's kill. The page draws each slab as the part was, squashed along
+    that axis (a mesh's new `squash`), so the body lies flat as it was shaped. The 24 most recent
+    flattened bodies are kept; past that the oldest goes. The bar is under the drum's measured
+    press with room and over what the town's cars' tyres can carry: by the rule's share, the bus
+    18.4 kN, the dump truck 13.5, the bulldozer's road wheels 13.4 and the monster truck 11.1 kN never
+    reach it; the 18-wheeler's loaded trailer's tyres (33.9 kN each) do, and flatten what they roll
+    on too. A lighter tyre crushes as before.
+  - **The steamroller after**: the zombie walking into it knocked down under its drum and flattened,
+    dead, 2.25 s after W, the drum bearing 20,994 N on it when it passed the bar; the one lying dead
+    flattened at 20,716 N. Its specifications again with its drum's solid half (its file's table):
+    5.47 m, 11,347 kg, its drum carrying 60.7 kN (53.0%), 11.16 km/h at most, 0 to 10 km/h in
+    1.03 s, stopped from 11.03 km/h in 1.14 m, a 16.31 m circle; up the ramp onto a sedan as before.
+  - **Tests**: `the_steamroller_flattens_a_zombie_in_its_way` (in place of its crushing test),
+    `the_steamroller_flattens_the_dead`, `the_steamroller_shoves_a_crate_and_leaves_it_whole`, and
+    the yard's test counts its lamps' lights. Cars are as they were.
+  - **Pictures** (`train/runs/works/`): `yard-above-lights-before-night.png` and
+    `yard-above-lights-after-night.png`, `yard-front-lights-before-night.png` and
+    `yard-front-lights-after-night.png`; `roller-flattens.mp4` (in the sun, over two zombies dead
+    on the ground and one standing, past two crates it shoves, the server's `PLAY_ROLLER_DEMO=start,go`),
+    `roller-flat-near-sun.png` (a flattened body).

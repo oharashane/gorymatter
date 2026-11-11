@@ -1196,6 +1196,10 @@ struct Game {
     /// The race track's leaderboard and timing tower (D-135), made at the first step after
     /// everything else, the helicopter included (`make_lap_boards`).
     lap_things: Vec<city::ThingProp>,
+    /// The bodies flattened under a heavy tyre (D-142's addition, `roadkill::FLATTEN`), oldest
+    /// first, at most `roadkill::FLATS_MOST`.
+    flats: std::collections::VecDeque<roadkill::Flat>,
+    flat_count: u32,
     screens: Vec<screen::Screen>,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
@@ -1943,6 +1947,8 @@ impl Game {
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
+            flats: std::collections::VecDeque::new(),
+            flat_count: 0,
             screens: Vec::new(),
             uncut_bodies,
             gates: Vec::new(),
@@ -5617,6 +5623,7 @@ impl Game {
         self.plow_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
+        self.roller_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.bus_turn_demo();
@@ -6297,6 +6304,8 @@ impl Game {
         }
         // slower, a tyre's weight on its trunk or head kills it (D-93)
         self.crushed();
+        // and a heavy one's flattens a body, dead or alive (D-142's addition)
+        self.flattened();
     }
 
     /// A zombie comes apart: head, arms and legs off in one go, and every piece flung along

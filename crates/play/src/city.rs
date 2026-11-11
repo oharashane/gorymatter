@@ -39,7 +39,7 @@ pub use dealer::{DEALER, Dealer, SHOWROOM};
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
 pub use helipads::{HOSPITAL_PAD, Helipad};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use homes::{Home, HomeKind, WORKS, WORKS_YARD};
+pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use hospital::{HOSPITAL, Hospital};
 pub use laps::LapBoard;
@@ -4165,6 +4165,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // the helipads' lights (D-138), after everything: no bodies, on the ends of their lists
     if places {
         g.helipads();
+        // and the works yard's lamps' lights after them (D-142's addition)
+        g.works_lights();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

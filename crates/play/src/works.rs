@@ -88,7 +88,46 @@ impl Game {
         }
         let ([x, z], heading) = RAMP_AT;
         self.make_ramp(Vec3::new(x, 0.0, z), heading)?;
+        // (and its lamps' masts, D-142's addition: their lights are the town's, `city::WORKS_LAMPS`)
+        for [x, z] in city::WORKS_LAMPS {
+            self.make_mast(Vec3::new(x, 0.0, z))?;
+        }
         Ok(())
+    }
+
+    /// A lamp's mast at `at` (its foot on the ground under it): a steel pole to the lamp's head,
+    /// a static body, and its head's housing over the lens the town draws lit (`city::WORKS_LAMPS`).
+    pub(crate) fn make_mast(&mut self, at: Vec3) -> Result<BodyId, Box<dyn std::error::Error>> {
+        let up = city::WORKS_LAMP_UP;
+        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+        let base = at.with_y(floor);
+        let body = self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(0.12, up / 2.0, 0.12))?,
+            &BodySettings::new_static()
+                .position(RVec3::new(base.x, base.y + up / 2.0, base.z))
+                .friction(0.6),
+        )?;
+        let steel = json!({"p": 9});
+        let parts = vec![
+            Vis {
+                kind: "box",
+                dims: [0.12, up / 2.0, 0.12],
+                at: Vec3::new(0.0, up / 2.0, 0.0),
+                rot: Quat::IDENTITY,
+                colour: steel.clone(),
+            },
+            Vis {
+                kind: "box",
+                dims: [0.4, 0.1, 0.25],
+                at: Vec3::new(0.0, up + 0.1, 0.0),
+                rot: Quat::IDENTITY,
+                colour: steel,
+            },
+        ];
+        let id = self.add_obj(None, None, parts);
+        self.objs[id].fixed = Some((base, Quat::IDENTITY));
+        self.objs[id].mat = "metal";
+        Ok(body)
     }
 
     /// A loading ramp of packed earth with its foot's middle at `at` (on the ground under it),
@@ -395,5 +434,95 @@ impl Game {
         );
         // the steamroller: up the ramp and over the car
         drive(self, ROLLER, if within(1.0, 24.0) { 1.0 } else { 0.0 });
+    }
+}
+
+impl Game {
+    /// For pictures, `PLAY_ROLLER_DEMO=start[,go]` (D-142's addition): at `start` s (by the server's
+    /// clock) the steamroller is set down afresh in the works yard facing the street, with two
+    /// zombies dead on the ground and one standing in its way and two town crates (a 1 m wooden box
+    /// of 30 kg each) between them, and from `go` s (a second after `start` if not given) it is
+    /// driven at them in low, W held 22 s. (A page that joins a world with no zombie in it draws
+    /// none it meets later, D-130's finding: a film joins between the two.)
+    pub(crate) fn roller_demo(&mut self) {
+        static DEMO: std::sync::OnceLock<Option<(f32, f32)>> = std::sync::OnceLock::new();
+        let Some((start, go)) = *DEMO.get_or_init(|| {
+            let v = std::env::var("PLAY_ROLLER_DEMO").ok()?;
+            let n: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            let start = *n.first()?;
+            Some((start, n.get(1).copied().unwrap_or(start + 1.0)))
+        }) else {
+            return;
+        };
+        let t0 = (start / DT).round() as u64;
+        if self.tick < t0 {
+            return;
+        }
+        let secs = (self.tick - t0) as f32 * DT;
+        let (from, z) = (-160.0f32, -204.0f32);
+        if self.tick == t0 {
+            if self
+                .machine_afresh(ROLLER, Vec3::new(from, 0.0, z), 90.0)
+                .is_none()
+            {
+                return;
+            }
+            for (k, x) in [-150.0f32, -144.5, -139.0].into_iter().enumerate() {
+                let feet = Vec3::new(x, 0.0, z + [0.3, 0.0, -0.4][k]);
+                let feet = feet.with_y(self.floor_at(feet.x, feet.z, 2.0));
+                if self
+                    .spawn_zombie_of(0, feet, -std::f32::consts::FRAC_PI_2)
+                    .is_err()
+                {
+                    continue;
+                }
+                // (the first and the last dead on the ground; the middle one standing)
+                if k != 1 {
+                    let zi = self.zombies.len() - 1;
+                    if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[zi].body.id) {
+                        r.stop_motors();
+                    }
+                    self.zombies[zi].brain = None;
+                    self.zombies[zi].settle = 0;
+                }
+            }
+            for (x, dz) in [(-147.5f32, 0.7f32), (-141.8, -0.7)] {
+                let at = Vec3::new(x, 0.0, z + dz);
+                let at = at.with_y(self.floor_at(at.x, at.z, 2.0) + 0.5);
+                if let Ok(body) = self.world.create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(0.5, 0.5, 0.5)).unwrap(),
+                    &BodySettings::new_dynamic()
+                        .position(RVec3::new(at.x, at.y, at.z))
+                        .mass(30.0)
+                        .friction(0.8),
+                ) {
+                    let id = self.add_obj(
+                        Some(body),
+                        None,
+                        vec![Vis {
+                            kind: "box",
+                            dims: [0.5, 0.5, 0.5],
+                            at: Vec3::ZERO,
+                            rot: Quat::IDENTITY,
+                            colour: json!({"s": "crate"}),
+                        }],
+                    );
+                    self.objs[id].mat = "wood";
+                }
+            }
+            println!("play: PLAY_ROLLER_DEMO: the steamroller, three zombies and two crates");
+        }
+        if let Some(slot) = self.machine_slot(ROLLER) {
+            let input = Input {
+                f: if (go - start..go - start + 22.0).contains(&secs) {
+                    1.0
+                } else {
+                    0.0
+                },
+                ..Input::default()
+            };
+            let (mut shifted, mut grind) = (None, false);
+            self.drive_with(None, slot, input, &mut shifted, &mut grind);
+        }
     }
 }

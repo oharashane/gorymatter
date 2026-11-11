@@ -468,4 +468,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   light loader arm (not in the game, D-142) threw itself and the tractor about under its motor.
   The machines' levers are held keys (`Input::work`, Z and X), asked of the hinge only when they
   change (`work_keys`): asked every tick for the angle it stands at, a loaded hinge sags.
+  The yard's lamps are town lights on the ends of the lists after the helipads' (`works_lights`,
+  in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
+  it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
+  mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - `cargo fmt` before committing.

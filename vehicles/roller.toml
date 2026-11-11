@@ -16,16 +16,17 @@
 # | | |
 # |---|---|
 # | Body | single-drum road roller: a smooth steel drum in its frame ahead, two smooth tyres behind under the engine, an open deck under a roll-over frame |
-# | Length, width, height | 5.48 m; 2.72 m over its drum's frame; 3.35 m to its roof |
-# | Mass | 11,347 kg, its centre of mass 0.900 m up; its drum carries 58.1 kN of it (52.6%) |
+# | Length, width, height | 5.47 m; 2.72 m over its drum's frame; 3.37 m to its roof |
+# | Mass | 11,347 kg, its centre of mass 0.918 m up; its drum carries 60.7 kN of it (53.0%) |
 # | Drum | 1.5 m tall, 2.13 m wide in two halves, steered 20° either way, driven |
 # | Engine | four-cylinder turbo diesel, 330 N·m (594 as the game drives it), governed at 2,100 rpm |
 # | Gearbox, drive | two speeds and reverse, drum and tyres driven |
-# | 0 to 5 / 10 km/h | 0.52 / 1.02 s |
-# | Top speed | 11.12 km/h in high |
-# | Braking | from 11.03 km/h to a stop in 1.11 m, 0.58 s |
-# | Turning circle | 16.42 m across its middle's path, the wheel held over at a crawl |
-# | Crushing | a zombie walking into it knocked down and crushed 4.12 s after W, the drum bearing 27,730 N on it (the game's rule kills at 250 N) |
+# | 0 to 5 / 10 km/h | 0.52 / 1.03 s |
+# | Top speed | 11.16 km/h in high |
+# | Braking | from 11.03 km/h to a stop in 1.14 m, 0.58 s |
+# | Turning circle | 16.31 m across its middle's path, the wheel held over at a crawl |
+# | Flattening the dead | a zombie walking into it knocked down under its drum and flattened, dead, 2.25 s after W, the drum bearing 20,994 N on it; one lying dead flattened at 20,716 N (the game flattens a body under more than 20,000 N, D-142's addition) |
+# | Crates | a town crate shoved 16.01 m before its drum, whole; it does not climb it |
 # | Flattening | up the works yard's loading ramp and off its top onto a sedan parked nose to it: its frame up 1.21 m, the sedan's roof torn off 9.53 s after W and 25 of its 36 pieces off |
 name = "steamroller"
 about = "A single-drum road roller: a smooth steel drum 1.5 m tall and 2.1 m wide in front, carrying more than half its weight, two smooth tyres behind it, both driven, a diesel, two speeds; slow, and it rolls flat what it rolls over."
@@ -37,6 +38,10 @@ size = [1.1, 0.6, 2.8]           # the main frame, full extents (its top at y = 
 mass = 8000
 centre_of_mass = [0, -0.2, 1.1]
 colour = "dark"
+# (the drum's upper half, solid in the frame's own body, as D-132's tyre plates are: Jolt's wheels
+# are casts, and a crate a metre high came through the drum's front and lay inside it; what lies
+# lower than its axle still goes under the drum, D-142's addition)
+parts = [{ at = [0, -0.1, 2.3], size = [2.1, 0.3, 1.4] }, { at = [0, 0.2, 2.3], size = [2.1, 0.3, 0.9] }]
 
 [wheels]
 radius = 0.75                    # the drive tyres behind, smooth, 1.5 m tall

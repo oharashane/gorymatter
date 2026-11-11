@@ -112,6 +112,21 @@ pub const WORKS: [(&str, &str, [f32; 2], f32, [f32; 2]); 2] = [
     ("dozer", "bulldozer", [-144.0, -198.0], 90.0, [2.7, 1.8]),
     ("roller", "steamroller", [-144.0, -209.0], 90.0, [3.2, 1.3]),
 ];
+/// The works yard's lamps (D-142's addition; the owner, 2026-11-10: "the construction yard should
+/// have lights"): six steel masts round its edge, on its west side and by the street, at its ends
+/// and its middle, each a floodlight at its head shining down; the height of the lamp's lens, and
+/// its light's colour, strength and reach (m), the race track's and the lots' warm white.
+pub const WORKS_LAMPS: [[f32; 2]; 6] = [
+    [-161.0, -188.0],
+    [-137.0, -188.0],
+    [-161.0, -219.0],
+    [-137.0, -219.0],
+    [-161.0, -250.0],
+    [-137.0, -250.0],
+];
+pub const WORKS_LAMP_UP: f32 = 9.0;
+const WORKS_LAMP: (&str, f32, f32) = ("#ffe2b0", 2.2, 28.0);
+
 /// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
 /// and how far its side keeps from the kerb's edge.
 const BUS_AHEAD: f32 = 4.75;
@@ -316,6 +331,49 @@ impl Gen {
                     late: true,
                 });
             }
+        }
+    }
+
+    /// The works yard's lamps' lights, lenses and halos (D-142's addition), on the ends of the
+    /// town's lists after everything, the helipads' too: baked by the page as every town lamp is
+    /// (no light added to the page's frame) and in the town's light map; their masts are the
+    /// game's (`works::make_works`), made last of all. `PLAY_NO_WORKS_LIGHTS=1` leaves them out, for
+    /// comparing the page's cost.
+    pub(super) fn works_lights(&mut self) {
+        if !self.c.homes.iter().any(|h| h.kind == HomeKind::Works)
+            || std::env::var_os("PLAY_NO_WORKS_LIGHTS").is_some()
+        {
+            return;
+        }
+        let (colour, strength, reach) = WORKS_LAMP;
+        for [x, z] in WORKS_LAMPS {
+            let y = WORKS_LAMP_UP;
+            self.e_box(
+                STEADY,
+                x - 0.35,
+                y - 0.1,
+                z - 0.2,
+                x + 0.35,
+                y,
+                z + 0.2,
+                "#fff3dc",
+            );
+            self.light(
+                x,
+                y - 0.2,
+                z,
+                colour,
+                strength,
+                reach,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.2,
+                    ci: 0.7,
+                    halo: Some(4.0),
+                    ..Lo::default()
+                },
+            );
         }
     }
 

@@ -29,6 +29,12 @@ pub(crate) const FLESH_GIVE: f32 = 0.06;
 /// 15 km/h pressing its trunk or head with 294 to 309 N and left it crawling.
 pub(crate) const CRUSH: f32 = 250.0;
 
+/// A body flattened under a tyre (D-142's addition): its flat pieces' bodies and their objects.
+pub(crate) struct Flat {
+    pub bodies: Vec<BodyId>,
+    pub objs: Vec<usize>,
+}
+
 /// What the tyres pressed on flesh in the last tick.
 #[derive(Default)]
 pub(crate) struct Tyres {
@@ -544,5 +550,189 @@ impl Game {
             s.vehicles = vehicles;
             s.flesh = flesh;
         }
+    }
+}
+
+/// A tyre bearing down on a body harder than this flattens it (N, D-142's addition; the owner,
+/// 2026-11-10: "steamroller shouldnt crush boxes, but should flatten zombies"). The steamroller's
+/// drum bore 27,826 N on a zombie walking into it and 27,828 N on one lying dead (a tyre's press
+/// is never more than its share of its vehicle's weight, so that is each half drum's share): the
+/// bar is under that with room, and over what a car's tyre carries.
+pub(crate) const FLATTEN: f32 = 20_000.0;
+/// How thin a flattened part lies (half its thickness, m).
+const FLAT_HALF: f32 = 0.03;
+/// The most flattened bodies kept in the world; past it the oldest goes.
+pub(crate) const FLATS_MOST: usize = 24;
+/// The collision groups a flattened body's pieces share (one each, so its pieces never meet each
+/// other, as its ragdoll's parts did not): counted on from here, clear of the vehicles' slots.
+const FLAT_GROUP: u32 = 1 << 30;
+
+impl Game {
+    /// Bodies a tyre bore down on in the last tick harder than `FLATTEN`, a zombie's (alive or
+    /// dead) or the remains': each flattened where it lies (`flatten_body`), a living zombie counted
+    /// to the driver as a car's kill. A body under a lighter tyre is as before (`crushed`).
+    pub(crate) fn flattened(&mut self) {
+        let heavy: Vec<(BodyId, f32, Option<u32>, Option<(usize, usize)>)> = self
+            .tyres
+            .loads
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.1 > FLATTEN)
+            .map(|(k, l)| (l.0, l.1, l.2, self.tyres.wheels.get(k).copied()))
+            .collect();
+        if heavy.is_empty() {
+            return;
+        }
+        let under = |parts: &[BodyId]| {
+            heavy
+                .iter()
+                .filter(|h| parts.contains(&h.0))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .copied()
+        };
+        let zs: Vec<(usize, (BodyId, f32, Option<u32>, Option<(usize, usize)>))> =
+            (0..self.zombies.len())
+                .filter(|&z| !self.zombies[z].gibbed)
+                .filter_map(|z| under(&self.zombies[z].body.parts).map(|h| (z, h)))
+                .collect();
+        for (z, (_, n, by, wheel)) in zs.into_iter().rev() {
+            let was = self.zombie_alive(z);
+            if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                r.stop_motors();
+            }
+            self.zombies[z].brain = None;
+            self.tally_zombie(z, was, "zombies_car", by);
+            let zb = self.zombies.remove(z);
+            if let Err(e) = self.flatten_body(zb.body, n, by, wheel) {
+                eprintln!("play: a body flattened: {e}");
+            }
+        }
+        let ps: Vec<(usize, (BodyId, f32, Option<u32>, Option<(usize, usize)>))> =
+            (0..self.pieces.len())
+                .filter_map(|i| under(&self.pieces[i].parts).map(|h| (i, h)))
+                .collect();
+        for (i, (_, n, by, wheel)) in ps.into_iter().rev() {
+            let b = self.pieces.remove(i);
+            if let Err(e) = self.flatten_body(b, n, by, wheel) {
+                eprintln!("play: remains flattened: {e}");
+            }
+        }
+    }
+
+    /// `body` flattened where it lies under a tyre that bore `n` N on it: each of its parts a flat
+    /// slab of the part's own mass in its place and turn, the part's own axis that stands most
+    /// upright squashed to `FLAT_HALF` (the drum's weight comes down on it), set on the ground
+    /// under it; drawn as the part was, squashed the same way (the page's `squash`), bloodied.
+    /// The ragdoll goes; the slabs are free bodies on flesh's layer, a car meets them as it meets
+    /// flesh (D-93), and they share a collision group so they never meet each other.
+    pub(crate) fn flatten_body(
+        &mut self,
+        body: h::Body,
+        n: f32,
+        by: Option<u32>,
+        wheel: Option<(usize, usize)>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let objs: Vec<usize> = (0..self.objs.len())
+            .filter(|&i| {
+                self.objs[i].alive && self.objs[i].body.is_some_and(|b| body.parts.contains(&b))
+            })
+            .collect();
+        let table = GroupFilterTableBuilder::new(1)?.build();
+        let group = CollisionGroup::new(&table, FLAT_GROUP + self.flat_count, 0)?;
+        self.flat_count = self.flat_count.wrapping_add(1) % (1 << 20);
+        let mut flat = Flat {
+            bodies: Vec::new(),
+            objs: Vec::new(),
+        };
+        let mut at = None;
+        let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+        for (i, &part) in body.parts.iter().enumerate() {
+            if body.spec.parts[i].cut {
+                continue;
+            }
+            let Some((p, q)) = pose(&self.world, part) else {
+                continue;
+            };
+            let mass = self
+                .world
+                .body(part)
+                .ok()
+                .and_then(|b| b.mass())
+                .unwrap_or(5.0);
+            let half = match body.spec.parts[i].geometry {
+                h::Geometry::Capsule {
+                    half_height,
+                    radius,
+                } => Vec3::new(radius, half_height + radius, radius),
+                h::Geometry::Box(b) => b,
+            };
+            // (the part's own axis most upright as it lies is the one the weight squashes)
+            let k = (0..3)
+                .max_by(|&a, &b| (q * axes[a]).y.abs().total_cmp(&(q * axes[b]).y.abs()))
+                .unwrap_or(1);
+            let mut thin = half;
+            thin[k] = FLAT_HALF.min(half[k]);
+            let up = (0..3).map(|j| (q * axes[j]).y.abs() * thin[j]).sum::<f32>();
+            let floor = self.floor_under(p);
+            let place = Vec3::new(p.x, floor + up + 0.005, p.z);
+            at.get_or_insert(place);
+            let slab = self.world.create_body(
+                &Shape::new_box(thin.into())?,
+                &BodySettings::new_dynamic()
+                    .position(RVec3::new(place.x, place.y, place.z))
+                    .rotation(q.into())
+                    .mass(mass)
+                    .friction(1.0)
+                    .object_layer(vehicle::FLESH)
+                    .collision_group(group.clone()),
+            )?;
+            // (drawn as the part was, squashed along that axis)
+            let mut vis = objs
+                .iter()
+                .find(|&&o| self.objs[o].body == Some(part))
+                .and_then(|&o| self.objs[o].parts.first().cloned())
+                .unwrap_or(Vis {
+                    kind: "box",
+                    dims: thin.into(),
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"p": 3}),
+                });
+            if vis.kind == "mesh" {
+                let mut squash = [1.0f32; 3];
+                squash[k] = thin[k] / half[k];
+                vis.colour["squash"] = json!(squash);
+            } else {
+                vis.kind = "box";
+                vis.dims = thin.into();
+            }
+            vis.colour["blood"] = json!(1);
+            let o = self.add_obj(Some(slab), None, vec![vis]);
+            self.objs[o].mat = "flesh";
+            flat.bodies.push(slab);
+            flat.objs.push(o);
+        }
+        self.gore.forget(&body.parts);
+        self.erase_body_quiet(body, objs);
+        let at = at.unwrap_or(Vec3::ZERO);
+        println!("play: a body flattened under a tyre ({n:.0} N)");
+        let mut e = json!({"part": "flat", "floor": at.y, "flat": true});
+        if let Some(by) = by {
+            e["by"] = json!(by);
+        }
+        if let Some((veh, w)) = wheel {
+            e["veh"] = json!(veh);
+            e["wheel"] = json!(w);
+        }
+        self.event("crush", at, e);
+        self.flats.push_back(flat);
+        while self.flats.len() > FLATS_MOST {
+            if let Some(old) = self.flats.pop_front() {
+                for o in old.objs {
+                    self.remove_obj(o);
+                }
+            }
+        }
+        Ok(())
     }
 }

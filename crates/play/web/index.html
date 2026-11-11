@@ -1251,6 +1251,9 @@ function addObj(o) {
       // material's colour a tint by part, which the batch carries as the instance's colour (no
       // draw of its own)
       if (p.c && p.c.size) m.scale.setScalar(p.c.size);
+      // (a body flattened under a heavy tyre, D-142's addition: each part squashed along its own
+      // axis the weight came down on, as its body is)
+      if (p.c && p.c.squash) m.scale.multiply(new T.Vector3(p.c.squash[0], p.c.squash[1], p.c.squash[2]));
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
