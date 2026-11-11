@@ -155,6 +155,106 @@ impl PoweredHinge {
     }
 }
 
+/// A vehicle's hydraulic rams (D-141, the lowrider), as its file's `[hydraulics]` gives them: one
+/// under each wheel's spring, in series with it, its pump driving it out and its dump valve letting
+/// it back in. A ram out by `x` moves its spring's seat down `x`: the spring's natural length and the
+/// wheel's droop are longer by `x` (Jolt's wheel's longest suspension, set every tick it changes), so
+/// a ram pumped out pushes the car up through its own spring with the spring's force, and a ram that
+/// comes out fast throws the car up. It pumps only while the spring's push on it, last step, is under
+/// its `force` (the pump's pressure on its piston): past that it stalls. Its valve shut, it holds, as
+/// a check valve holds what it shuts on; dumped, it goes back in only under load, the car's weight
+/// on its spring pushing the oil out (a wheel hanging in the air leaves its ram where it was).
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RamSpec {
+    /// Each ram's travel, m.
+    pub stroke: f32,
+    /// The most a ram pushes with, N: the pump's pressure on its piston.
+    pub force: f32,
+    /// How fast the pump drives a ram out, m/s.
+    pub pump: f32,
+    /// How fast a loaded ram goes back in through its dump valve, m/s.
+    pub dump: f32,
+    /// The front rams' most push and pump speed, where they differ (`force` and `pump` if not
+    /// given): a hopper's front rams have more pumps behind them.
+    #[serde(default)]
+    pub front_force: Option<f32>,
+    #[serde(default)]
+    pub front_pump: Option<f32>,
+}
+
+impl RamSpec {
+    /// What is wrong with it, if anything.
+    pub fn problems(&self) -> Option<&'static str> {
+        let positive = |v: f32| v.is_finite() && v > 0.0;
+        (!(positive(self.stroke)
+            && self.stroke <= 1.0
+            && positive(self.force)
+            && positive(self.pump)
+            && positive(self.dump)
+            && self.front_force.is_none_or(positive)
+            && self.front_pump.is_none_or(positive)))
+        .then_some("a stroke above 0 and at most 1 m, a force, a pump and a dump above 0")
+    }
+}
+
+/// What a ram's valves do: its pump drives it out, it holds, or its dump valve lets it in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Valve {
+    #[default]
+    Hold,
+    Pump,
+    Dump,
+}
+
+/// One ram: its stroke, its most push and its speeds, how far out it is, and its valve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ram {
+    pub stroke: f32,
+    pub force: f32,
+    pub pump: f32,
+    pub dump: f32,
+    /// How far out it is, m, 0 to `stroke`.
+    pub out: f32,
+    pub valve: Valve,
+}
+
+impl Ram {
+    /// A ram in, its valve shut; `front` takes the front's push and pump.
+    pub fn new(spec: &RamSpec, front: bool) -> Ram {
+        Ram {
+            stroke: spec.stroke,
+            force: if front {
+                spec.front_force.unwrap_or(spec.force)
+            } else {
+                spec.force
+            },
+            pump: if front {
+                spec.front_pump.unwrap_or(spec.pump)
+            } else {
+                spec.pump
+            },
+            dump: spec.dump,
+            out: 0.0,
+            valve: Valve::Hold,
+        }
+    }
+
+    /// One step of `dt` s, its spring's push on it `load` N over the last: pumped out while that is
+    /// under its force, or let in while there is a load on it. Whether it moved.
+    pub fn tend(&mut self, load: f32, dt: f32) -> bool {
+        let was = self.out;
+        match self.valve {
+            Valve::Pump if load < self.force => {
+                self.out = (self.out + self.pump * dt).min(self.stroke)
+            }
+            Valve::Dump if load > 0.0 => self.out = (self.out - self.dump * dt).max(0.0),
+            _ => {}
+        }
+        self.out != was
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

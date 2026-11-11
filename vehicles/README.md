@@ -319,6 +319,23 @@ mini at 2.8 and 3.2, each standing in the middle of its travel, damped at 0.9; t
 anti-roll bar and the mini one of 300. Play's `sprung_numbers` prints a car's springs standing,
 straight and through a held turn, and `rides_on_its_springs` holds them. The sports saloon and the rally car (D-117) were built so: most of their weight in the chassis, springs stiff for it, bars of 150 (play's `sport_table` prints each wheel's spring standing, the most on their stops straight at 60 km/h and in a held turn, and the lean).
 
+## Hydraulics
+
+`[hydraulics]` (D-141, the lowrider) puts a hydraulic ram under each wheel's spring, in series with
+it (`crates/gmat/src/powered.rs`'s `Ram`, tended before each step by `Built::tend_motors`): `stroke`
+its travel (m), `force` the most it pushes with (N, the pump's pressure on its piston), `pump` how
+fast its pump drives it out (m/s), `dump` how fast its dump valve lets it back in (m/s), and
+`front_force` and `front_pump` for the front rams where they differ. A ram out by `x` moves its
+spring's seat down `x`: Jolt's wheel's longest suspension is the file's plus `x` (the vendored
+oxijolt's `set_suspension_lengths`), so the spring's natural length and the wheel's droop grow with
+it and the spring pushes the car up with its own force. The ram pumps only while its spring's push
+on it over the last step is under its `force`; its valve shut, it holds; dumped, it goes in only
+while its wheel carries a load, the car's weight pushing the oil out, so a wheel thrown off the
+road hangs at the ram's length. Its valves are the game's to set (play's `lowrider.rs`, its
+switches); none is set in a scenario yet. A four-wheeled car's alone. The game keeps such a car's
+own dampers (every other car's are 0.7 or more): against 0.7 the rams' hop lifted the front wheels
+2 cm. Nothing else changes for a file without it.
+
 ## A helicopter
 
 `kind = "heli"` (D-134, `crates/gmat/src/heli.rs`) is a vehicle that flies: no `[wheels]`,
@@ -406,3 +423,4 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `monster.toml` | a monster truck (D-132): 4,541 kg, tyres 1.68 m tall and 0.86 m wide on springs of 0.8 m travel in the game, 3.76 m across its tyres, a blown V8 of 1,860 N·m (3,348 in the game) let through whole in first and a third of it in second and third (`gear_torque`, D-137), to all four wheels, a light body high up on posts; its tyres stand on cars and a parked sedan's roof tears off under them; no turn tried rolled it; in the game a wheelie from a standstill in first (both front wheels off 1.22 s, its nose up 22.8°), 0 to 100 km/h in 5.30 s and 128.2 km/h at the top; it waits on the race track's grass inside the north gate |
 | `dump.toml` | a medium-duty dump truck (D-133): 8,232 kg, its weight low (D-137), a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six tyres 1.4 m tall, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.33 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 60 km/h in 14.55 s and 70.4 km/h at the top, no wheel off the ground with six tonnes in its bed and the keys' D held at 40 km/h, and its hoist lifts 9,070 kg spread over its floor |
 | `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |
+| `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |

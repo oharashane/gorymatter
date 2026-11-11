@@ -44,6 +44,7 @@ The sandbox plan's first new place, in the owner's words: "race track, outside a
 - **The footbridge and the car park.** The owner: "the walk way should also extend to other side of the highway so there's an entrance there too, and a parking lot, which should have some cars" [D-136]. The footbridge "runs on south from the landing on the track's grass over the sound wall and the highway to a landing on the town's side of the highway, a stair down from there" [D-136]. At its town end is a car park with "six cars of the town's ordinary models (a sedan, a hatchback, a wagon, a mini, a pickup, a cargo van) parked in them, off, their hand brakes on" [D-136].
 - **Light from the inside.** The owner: "i think the race track needs more lighting from the inside, maybe the same lamps on the high way point toward track as well" [D-136]. So "every highway lamp has a second arm out over the sound wall toward the race track" [D-136], "a second lamp at its end lit as the first" [D-136]. Then: "track lamps should be cool white" [D-136]; so that head "is the gate lamps' cool white now" [D-136].
 - **The monster truck** waits on its grass ([[vehicles]]): "between the gate's road (whose mouth ends 27.4 m along) and the start's grid, facing the way the race runs, ready for the track" [D-132].
+- **The lowrider** waits by the corner building ([[vehicles]]): "at the kerb of the cross street in front of the corner building, by the restaurant's door, facing east with its right side to the kerb" [D-141]; "It comes home as the showroom's cars do" [D-141].
 - **The world's edge.** "The world's edge is the closing wall now." [D-129] Over it stands an unseen fence "that nothing thrown gets over" [D-129], and nothing gets under the track: "Nothing gets under the track" [D-129].
 
 ## The auto shop and the burger place
@@ -113,4 +114,4 @@ Asked whether to copy the town or grow round it, the owner: "let's grow not copy
 
 The north and west of that band are kept bare, for a suburb the record has not built yet [D-54].
 
-{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131 D-132}}
+{{decisions D-15 D-16 D-18 D-24 D-25 D-26 D-36 D-37 D-41 D-54 D-66 D-70 D-80 D-84 D-86 D-93 D-94 D-100 D-102 D-113 D-115 D-116 D-117 D-119 D-125 D-126 D-127 D-128 D-129 D-130 D-131 D-132 D-141}}
