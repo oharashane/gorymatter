@@ -114,6 +114,7 @@ pub(crate) const KEEP_RIGHT: f32 = 4.0;
 /// least (m), and no nearer a player than this.
 pub(crate) const SEEK: f32 = 70.0;
 const SEEK_LEAST: f32 = 26.0;
+const LOADER_LEAST: f32 = 10.0;
 const NOT_NEAR: f32 = 2.0;
 /// What lies nearer a kerb than this (m) it leaves: its body cannot line up on it there (a front
 /// loader sat a minute trying to reach a panel 1.5 m from the kerb).
@@ -145,9 +146,14 @@ const TRIES: u32 = 4;
 const NEAR_MORE: f32 = 15.0;
 const PAST: f32 = 2.5;
 /// The front loader stops this far short of them (m, its lip's edge) for its run at them, and runs
-/// at them at this speed (m/s): as briskly as the rear loader backs, for the same reason.
-const RUN_UP: f32 = 7.0;
-const PUSH: f32 = 2.5;
+/// at them at this speed (m/s): a torn bonnet laid flat was pushed along 6.5 m at 1 m/s and went
+/// into the bucket at 2.5 and 4; a bumper, 18 cm high, was pushed along at 2.5 and went in at 4
+/// (`panel_push_probe`).
+const RUN_UP: f32 = 9.0;
+const PUSH: f32 = 4.0;
+/// What it goes for is on the bucket or the plate once it is this near their back (m): lifted
+/// with a panel just inside the lip's edge, the front loader and the rear loader each dropped it.
+const DEEP: f32 = 0.7;
 /// The scoop's plate from the chassis's middle (its far edge and its near one, along z) and half
 /// its width (m).
 const PLATE: [f32; 3] = [-5.85, -4.5, 1.05];
@@ -820,14 +826,15 @@ impl Game {
                         if u.dot(t.way) > 0.0 { c } else { -c }
                     });
                     let off = if across > -2.0 { -PASS_BY } else { PASS_BY };
-                    let points = if front {
+                    let stop = t.at - t.way * (lip_ahead + RUN_UP);
+                    let behind = front && (stop - rear_axle).with_y(0.0).dot(f) < 2.0;
+                    let points = if behind {
+                        // (near: backing off along its way for a run at them)
+                        vec![rear_axle, stop]
+                    } else if front {
                         // (the front loader onto their line, stopping with its bucket's lip short
                         // of them)
-                        vec![
-                            rear_axle,
-                            t.at - t.way * (lip_ahead + RUN_UP + 8.0),
-                            t.at - t.way * (lip_ahead + RUN_UP),
-                        ]
+                        vec![rear_axle, t.at - t.way * (lip_ahead + RUN_UP + 8.0), stop]
                     } else {
                         vec![
                             rear_axle,
@@ -841,7 +848,7 @@ impl Game {
                         .collect();
                     d.set(Goal::Follow {
                         points,
-                        reverse: false,
+                        reverse: behind,
                     });
                     println!(
                         "play: a {} going for the mess at ({:.1}, {:.1})",
@@ -856,6 +863,17 @@ impl Game {
                     self.trash_arm(n, true);
                     self.trash.trucks[n].job = Job::Lower(Target { since: tick, ..t });
                 } else if self.trash_lost(&t) || (tick - t.since) as f32 * DT > 30.0 {
+                    if std::env::var_os("TRASH_TRACE").is_some() {
+                        let d = &self.trash.trucks[n].driver;
+                        println!(
+                            "play: a trash truck's approach ends: lost {}, {:.0} s, arrived {}, stuck {:.1} s, ahead {:?}",
+                            self.trash_lost(&t),
+                            (tick - t.since) as f32 * DT,
+                            d.arrived,
+                            d.stuck,
+                            d.ahead.map(|a| (a.what, a.dist, a.at))
+                        );
+                    }
                     self.trash_give_up(n, &t);
                     // (the front loader on to what else lies about, if any)
                     if front && t.tries < TRIES + 2 {
@@ -869,7 +887,12 @@ impl Game {
                     .unwrap_or(0.0);
                 if a < 3.0 || (tick - t.since) as f32 * DT > 6.0 {
                     let points = if front {
-                        vec![rear_axle, t.at - t.way * (lip_ahead - PAST - 1.0)]
+                        // (onto their line short of them, then on past them)
+                        vec![
+                            rear_axle,
+                            t.at - t.way * (lip_ahead + 6.0),
+                            t.at - t.way * (lip_ahead - PAST - 4.0),
+                        ]
                     } else {
                         vec![rear_axle, t.at + t.way * 8.0, t.at - t.way * BACK_PAST]
                     };
@@ -904,10 +927,11 @@ impl Game {
                 let inv = rot.inverse();
                 let on = {
                     let q = inv * (self.body_at(t.body) - pos);
+                    // (well on: lifted with it at the lip's edge, it fell off)
                     if front {
-                        q.z > BUCKET[0] && q.z < BUCKET[1] - 0.3 && q.x.abs() < BUCKET[2]
+                        q.z > BUCKET[0] && q.z < BUCKET[0] + DEEP && q.x.abs() < BUCKET[2]
                     } else {
-                        q.z > PLATE[0] + 0.3 && q.z < PLATE[1] + 0.2 && q.x.abs() < PLATE[2]
+                        q.z > PLATE[1] - DEEP && q.z < PLATE[1] + 0.2 && q.x.abs() < PLATE[2]
                     }
                 };
                 let (tip, way) = if front {
@@ -916,12 +940,40 @@ impl Game {
                     (pos + rot * Vec3::new(0.0, 0.0, PLATE[0]), -t.way)
                 };
                 let to_it = (tip - t.at).with_y(0.0).dot(way);
-                let pushed = (self.body_at(t.body) - t.at).with_y(0.0).length() > PUSHED;
-                let past = to_it > PAST;
+                // (the front loader pushes on further: a panel riding on its lip at speed slides in
+                // after a few metres more)
+                let (pushed_most, past_most) = if front {
+                    (PUSHED + 3.0, PAST + 3.0)
+                } else {
+                    (PUSHED, PAST)
+                };
+                let pushed = (self.body_at(t.body) - t.at).with_y(0.0).length() > pushed_most;
+                let past = to_it > past_most;
                 self.trash.trucks[n].driver.back = BACK;
                 let d = &self.trash.trucks[n].driver;
                 let done = on || pushed || past || d.arrived || (tick - t.since) as f32 * DT > 40.0;
                 if done {
+                    if std::env::var_os("TRASH_TRACE").is_some() {
+                        let why = if on {
+                            "on"
+                        } else if pushed {
+                            "pushed"
+                        } else if past {
+                            "past"
+                        } else if d.arrived {
+                            "end of its line"
+                        } else {
+                            "out of time"
+                        };
+                        let q = inv * (self.body_at(t.body) - pos);
+                        println!(
+                            "play: a trash truck's run ends: {why}; it lies at ({:.2}, {:.2}, {:.2}) in the truck's frame, {:.2} m from where it lay",
+                            q.x,
+                            q.y,
+                            q.z,
+                            (self.body_at(t.body) - t.at).with_y(0.0).length()
+                        );
+                    }
                     self.trash.trucks[n].driver.set(Goal::Halt);
                     self.trash.trucks[n].driver.cruise = CRUISE;
                     self.trash_arm(n, false);
@@ -990,7 +1042,7 @@ impl Game {
                             // (the rear loader pulls forward along their line; the front loader
                             // backs off it for a run at them)
                             let (to, reverse) = if front {
-                                (t.at - t.way * (lip_ahead + RUN_UP), true)
+                                (t.at - t.way * (lip_ahead + RUN_UP + 4.0), true)
                             } else {
                                 (t.at + t.way * STOP_PAST, false)
                             };
@@ -1252,11 +1304,11 @@ impl Game {
             })
             .collect();
         let mut best: Option<(f32, BodyId, Vec3, Vec3)> = None;
-        let least = if self.vehs[slot].model == LOADER {
-            SEEK_LEAST + 6.0
-        } else {
-            SEEK_LEAST
-        };
+        // (the front loader backs off for a run at what lies near ahead of it)
+        let front = self.vehs[slot].model == LOADER;
+        let least = if front { LOADER_LEAST } else { SEEK_LEAST };
+        let (lo, hi) = self.vehs[slot].bounds;
+        let half_w = lo.x.abs().max(hi.x.abs());
         for b in &dead {
             if t.left.iter().any(|(l, _)| l == b) {
                 continue;
@@ -1304,6 +1356,36 @@ impl Game {
             let Some(way) = on else {
                 continue;
             };
+            // (its run at it clear of vehicles and solids: on a wreck's line, beyond the wreck, it
+            // stopped short of the wreck until it gave up)
+            let near: Vec<BodyId> = dead
+                .iter()
+                .copied()
+                .filter(|&x| self.body_at(x).distance(at) < 3.0)
+                .collect();
+            let (from, run_way, len) = if front {
+                (at - way * (RUN_UP + 8.0), way, RUN_UP + 9.0)
+            } else {
+                (at + way * (STOP_PAST - 4.0), -way, STOP_PAST - 3.0)
+            };
+            // (from its frame's height, as its own look is)
+            if self
+                .look_ahead(
+                    slot,
+                    from.with_y(pos.y),
+                    run_way,
+                    len,
+                    half_w + 0.3,
+                    &near,
+                    false,
+                    None,
+                )
+                .is_some_and(|b| {
+                    matches!(b.what, autodrive::What::Vehicle | autodrive::What::Thing)
+                })
+            {
+                continue;
+            }
             if best.is_none_or(|(d, ..)| ahead < d) {
                 best = Some((ahead, *b, at, way));
             }

@@ -650,7 +650,16 @@ impl Game {
         let len = (speed * speed / (2.0 * BRAKE) + 10.0).clamp(8.0, 30.0);
         let fresh = d.looked.is_none_or(|(t, _)| self.tick >= t + LOOK_EVERY);
         if fresh {
-            let look_way = if to.length_squared() > 0.5 { to } else { way };
+            // (along the line it follows when it is given one, so merging onto a line beside a
+            // kerb it does not look across the kerb; round the streets toward where it steers)
+            let look_way = if matches!(d.goal, Goal::Follow { .. }) && u_aim.length_squared() > 0.5
+            {
+                u_aim
+            } else if to.length_squared() > 0.5 {
+                to
+            } else {
+                way
+            };
             d.ahead = self.look_ahead(
                 slot,
                 bumper,
@@ -924,6 +933,15 @@ impl Game {
                 let solid =
                     b.motion_type() == MotionType::Static || b.mass().is_some_and(|m| m > HEAVY);
                 if solid {
+                    if std::env::var_os("TRASH_TRACE_THINGS").is_some() {
+                        println!(
+                            "play: in its way: {:?} {:?} {:.0} kg at {:?}",
+                            hit.body,
+                            b.motion_type(),
+                            b.mass().unwrap_or(0.0),
+                            Vec3::from(hit.point_on_body)
+                        );
+                    }
                     consider(Vec3::from(hit.point_on_body), 0.0, What::Thing, false);
                 }
             }

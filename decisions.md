@@ -14172,27 +14172,49 @@ too". Between his two, the coordinator chose one truck of each.
   m high. Its arms down from carry in 0.58 s, the lip's lowest corner 0.006 m from the road; up and
   over to 118° in 5.83 s; held and back to carry 5.27 s later.
 - **Tests that assert** (focused, on this work's code): `the_front_loader_picks_up_the_dead_ahead`
-  (the pickup test's dead, seven bodies: four went in, the whole zombie on its first go at 17.0 s and
-  three pieces of the other at 36.9 to 42.3 s; all four removed, none left in the world);
+  (the pickup test's dead, seven bodies: six went in, the whole zombie on its first go at 16.1 s and
+  five pieces of the other by 64.1 s; all six removed, none left in the world);
   `the_front_loader_picks_up_a_wrecks_debris` (a sedan blown up 55 m ahead: 23 panels torn off, 16
-  of them debris on the road 25 s on; the front loader took in 1 of them in two and a half minutes); `debris_by_a_car_in_use_is_left_alone`
+  of them debris on the road 25 s on; the front loader took in 5 of them before it patrolled on); `debris_by_a_car_in_use_is_left_alone`
   (a boot lid torn off a sedan with a player in it, 1.89 m from the car's middle: not debris after
   25 s while they sat in it; debris 2 s after they got out); `no_trash_trucks_with_the_setting_at_0`
   (now: at 1 the front loader, at 2 one of each). The rear loader's tests as before: five of seven,
   the body at 104.9 s. The trucks' tests run with the other truck held at the depot. The full suite
   was not run on this addition (focused tests only, until the merge).
 - **For the owner to judge**: the front loader's look and its arms' swing (9 m up at the top of it);
-  how much it gets (four of seven of the dead in the test; debris more slowly, one of sixteen panels
-  in the test's two and a half minutes, the rest lying for its later rounds); whether debris should
+  how much it gets (six of seven of the dead in the test; debris, seven of sixteen in five minutes;
+  the rear loader none); whether debris should
   go the way of the dead until the junk yard takes it.
 - **What it leaves**: mess nearer a kerb than 2 m (`KERB_KEEP`: a front loader sat a minute trying to
   reach a panel 1.5 m from it); a target it has gone at 30 s without getting (it goes on to what else
-  lies on ahead, six goes at most, then patrols); mess closer ahead of it than 32 m, which it meets
-  again on a later round.
+  lies on ahead, six goes at most, then patrols).
+- **Debris, measured and made better** (2026-11-11; the coordinator: 1 of 16 in 150 s would not read as
+  picking up debris). The scene: the sedan blown up 55 m ahead on the south street, its 16 pieces of
+  debris left 25 s, the one truck on patrol (`debris_probe`, `TRASH_TRUCK`, `TRASH_TRACE=1` prints why
+  each run and approach ended). Before: the front loader 1 in by 150 s and 1 by 300 s; the rear loader
+  0 and 0. Why, from the trace: its looks along a line it merged onto beside a kerb swept across the
+  kerb and stopped at a raised place or an awning hanging over the road until it gave up; a target on
+  the wreck's own line beyond the wreck was blocked by the wreck; its next goes started off the
+  target's line and ran past it at the bucket's side; it lifted pieces just inside the lip's edge,
+  and they fell off; and flat panels were pushed along before the lip (`panel_push_probe`, a torn
+  bonnet laid flat 8 m ahead: the front loader pushed it 6.5 m at 1 m/s and took it at 2.5 and 4; a
+  bumper 18 cm high it pushed along at 2.5 and took at 4; the rear scoop pushed both along 11 m at 2.5
+  and 4 m/s, and a windscreen got onto its plate and fell off as it rose). So: a driver given a line
+  looks along it; a truck takes nothing whose run-up crosses a vehicle or a solid; the front loader
+  drives at it at 4 m/s from 9 m (it was 2.5 from 7), onto its line 6 m short of it, and pushes on 3 m
+  further; a piece counts as on the bucket or the plate only within 0.7 m of its back (`DEEP`; what
+  counts as in the truck is as it was); the front loader backs off for a run at what lies as near as
+  10 m ahead of it (it skipped anything nearer than 32), and goes on to what else lies ahead after a
+  miss. After: the front loader 5 in by 150 s and 7 by 300 s; the rear loader still 0 and 0: its
+  scoop, backed in, pushes torn panels and bumpers along however fast, and that is where it stops
+  (a lip that rode 1.7 cm off the road made no difference and was taken back). With the same changes
+  the front loader took 6 of the pickup test's seven dead (it was 4), the whole zombie at 16.1 s; the
+  rear loader 5 of 7 as before.
 - **Pictures** (`train/runs/trash/`): `front-loader-dead-and-debris-sun.mp4`, the front loader set
   down on the south street with the dead ahead and a sedan blown up beside them 25 s before
-  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on): it goes for a torn panel, lowers its
-  bucket, drives it under, swings it up over the cab and tips it into its body, comes back to carry
-  and goes at the next; in that run it took the one panel and left the dead (the test's run took four
-  of seven), so the film shows the arms, not a clean street. Stills `front-arms-down.png`,
-  `front-lifting.png`, `front-tipping.png`, `front-returning.png`.
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), filmed close in the sun for 210 s: it goes
+  for torn panels near it, lowers its bucket, drives under them, swings them over the cab into its
+  body, and goes on; in the 210 s it took two panels and was going for more, and the dead were still
+  lying where they fell at the end (two runs of the same scene after these changes, both alike:
+  the world is deterministic, so a run of it is the same run). Stills `front-arms-down.png`,
+  `front-lifting.png`, `front-tipping.png`.

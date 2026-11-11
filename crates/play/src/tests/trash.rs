@@ -1241,3 +1241,201 @@ fn loader_specs() {
         crate::trash::ARMS_TIP
     );
 }
+
+/// The debris scene (the sedan blown up 55 m ahead on the south street, its panels left 25 s) for
+/// truck `n` (`TRASH_TRUCK`, the front loader unless 1): each piece of debris (its panel, mass,
+/// size, how far from the street's middle), and how many of them have been in the truck by 150 s
+/// and by 300 s. `TRASH_TRACE=1` prints why each run and approach ended.
+#[test]
+#[ignore = "a probe: TRASH_TRUCK=0 cargo test -p play --release debris_probe -- --ignored --nocapture"]
+fn debris_probe() {
+    let n: usize = std::env::var("TRASH_TRUCK")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(FRONT);
+    let secs: f32 = std::env::var("TRASH_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(300.0);
+    let (g, slot, ready) = debris_scene(n);
+    let mut g = g;
+    for &b in &ready {
+        let v = g
+            .vehs
+            .iter()
+            .find(|v| v.built.panels.iter().any(|p| p.body == b));
+        let id = v
+            .and_then(|v| v.built.panels.iter().find(|p| p.body == b))
+            .map_or("?".to_string(), |p| p.id.clone());
+        let size = v
+            .and_then(|v| v.file.panels.iter().find(|p| p.id == id))
+            .map(|p| p.size)
+            .unwrap_or_default();
+        let at = g.body_at(b);
+        let across = g.trash.roads.on_road(at).map_or(f32::NAN, |r| r.2);
+        println!(
+            "TRASH PIECE {id}: {:.0} kg, {:.2} x {:.2} x {:.2} m, at ({:.1}, {:.1}), {across:.1} m off the middle",
+            g.world.body(b).ok().and_then(|b| b.mass()).unwrap_or(0.0),
+            size[0],
+            size[1],
+            size[2],
+            at.x,
+            at.z
+        );
+    }
+    let mut first: Vec<Option<f32>> = vec![None; ready.len()];
+    for i in 0..(secs / DT) as usize {
+        g.step();
+        let t = i as f32 * DT;
+        for (k, &b) in ready.iter().enumerate() {
+            if first[k].is_none() && g.world.body(b).is_ok() && g.in_truck(slot, g.body_at(b)) {
+                first[k] = Some(t);
+            }
+        }
+    }
+    let by = |s: f32| first.iter().filter(|t| t.is_some_and(|t| t <= s)).count();
+    println!(
+        "TRASH DEBRIS PROBE truck {n} ({}): of {} pieces, {} in by 150 s, {} by 300 s",
+        g.vehs[slot].model,
+        ready.len(),
+        by(150.0),
+        by(300.0)
+    );
+}
+
+/// The debris scene for truck `n`, the other held: the game, the truck's slot, the debris ready.
+fn debris_scene(n: usize) -> (Game, usize, Vec<BodyId>) {
+    let mut g = town(2.0);
+    only(&mut g, n);
+    let (slot, a, _) = on_south_street(&mut g, n);
+    g.trash.trucks[n].job = Job::Told;
+    g.trash.trucks[n].driver.set(Goal::Halt);
+    let car = sedan_at(&mut g, a + Vec3::new(55.0, 0.0, 1.5), 90.0);
+    g.blow_up_vehicle(car, None);
+    steps(&mut g, crate::trash::DEBRIS_LIES + 5.0);
+    let torn: Vec<BodyId> = g.vehs[car]
+        .built
+        .panels
+        .iter()
+        .filter(|p| p.weld.is_none() && g.world.body(p.body).is_ok())
+        .map(|p| p.body)
+        .collect();
+    let ready: Vec<BodyId> = g
+        .trash
+        .debris
+        .iter()
+        .filter(|d| d.ready && torn.contains(&d.body))
+        .map(|d| d.body)
+        .collect();
+    g.trash.trucks[n].job = Job::Patrol;
+    (g, slot, ready)
+}
+
+/// A sedan's panel (`PANEL`, the front bonnet unless given) torn off and laid flat 8 m ahead of the
+/// front loader on the far floor (across its way, or along it with `ALONG=1`), and the loader driven
+/// at it at `SPEED` m/s, its bucket down, then swung over: where the panel ends.
+#[test]
+#[ignore = "a probe: SPEED=2.5 PANEL=bonnet_front cargo test -p play --release panel_push_probe -- --ignored --nocapture"]
+fn panel_push_probe() {
+    let speed: f32 = std::env::var("SPEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2.5);
+    let id = std::env::var("PANEL").unwrap_or("bonnet_front".into());
+    let n: usize = std::env::var("TRASH_TRUCK")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(FRONT);
+    let (mut g, slot) = far_truck(n);
+    let car = sedan_at(&mut g, START + Vec3::new(30.0, 0.0, 0.0), 0.0);
+    steps(&mut g, 3.0);
+    let k = g.vehs[car]
+        .built
+        .panels
+        .iter()
+        .position(|p| p.id == id)
+        .expect("the panel");
+    g.vehs[car].built.panels[k].detach(&mut g.world);
+    let b = g.vehs[car].built.panels[k].body;
+    let size = Vec3::from(
+        g.vehs[car]
+            .file
+            .panels
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap()
+            .size,
+    );
+    let (p, r) = frame(&g, slot);
+    let along = std::env::var_os("ALONG").is_some();
+    // (its broadest face down, its long side across the truck's way unless along)
+    let mut dims = [size.x, size.y, size.z];
+    let thin = (0..3).min_by(|&a, &c| dims[a].total_cmp(&dims[c])).unwrap();
+    let lie = match thin {
+        0 => Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        2 => Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+        _ => Quat::IDENTITY,
+    };
+    dims.swap(thin, 1);
+    let turn = if along {
+        Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+    } else {
+        Quat::IDENTITY
+    };
+    let ahead = if n == FRONT { 8.0 } else { -8.5 };
+    let at = p + r * Vec3::new(0.0, 0.0, ahead);
+    let at = at.with_y(g.floor_at(at.x, at.z, 2.0) + dims[1] / 2.0 + 0.01);
+    if let Ok(mut bm) = g.world.body_mut(b) {
+        let _ = bm.set_position_and_rotation(
+            v3(at),
+            (r * turn * lie).into(),
+            oxijolt::Activation::Activate,
+        );
+        let _ = bm.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
+        let _ = bm.set_angular_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0));
+    }
+    g.trash_arm(n, true);
+    steps(&mut g, 3.0);
+    let q = |g: &Game| {
+        let (p, r) = frame(g, slot);
+        r.inverse() * (g.body_at(b) - p)
+    };
+    let f = r * Vec3::Z * if n == FRONT { 1.0 } else { -1.0 };
+    let rear = p + r * Vec3::new(0.0, 0.0, -2.0);
+    g.trash.trucks[n].job = Job::Told;
+    let d = &mut g.trash.trucks[n].driver;
+    d.cruise = speed;
+    d.back = speed;
+    d.through_dead = true;
+    d.ignore = vec![b];
+    d.set(Goal::Follow {
+        points: vec![rear, rear + f * 14.0],
+        reverse: n != FRONT,
+    });
+    let start = g.body_at(b);
+    let mut deep = false;
+    for _ in 0..(12.0 / DT) as usize {
+        g.step();
+        let qq = q(&g);
+        if (n == FRONT && qq.z < 4.6 && qq.z > 3.9) || (n != FRONT && qq.z > -5.15 && qq.z < -4.4) {
+            deep = true;
+            break;
+        }
+    }
+    let at_end = q(&g);
+    let moved = (g.body_at(b) - start).with_y(0.0).length();
+    g.trash.trucks[n].driver.set(Goal::Halt);
+    steps(&mut g, 1.0);
+    g.trash_arm(n, false);
+    steps(&mut g, 14.0);
+    println!(
+        "TRASH PANEL {id} ({:.2} x {:.2} m, {}) at {speed} m/s: well on {deep}, at ({:.2}, {:.2}, {:.2}) in the truck's frame, moved {moved:.2} m; in the truck after the swing {}",
+        dims[0],
+        dims[2],
+        if along { "along" } else { "across" },
+        at_end.x,
+        at_end.y,
+        at_end.z,
+        g.in_truck(slot, g.body_at(b))
+    );
+}
