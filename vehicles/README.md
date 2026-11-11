@@ -432,6 +432,7 @@ bodies are added at the end of each list, so no earlier body moved: the jeeps' s
 roofs, glass wind wings and wings; the sedan's and the police car's tail fins and wing; the
 pickups' buttresses from cab to bed and wings, the pickup's wing in the place its bull bar had (its
 front bumper now as deep and as far forward as the bar, with its mass, crush and strength). Each
-weighs what it did with its centre of mass where it was, the added mass taken off its chassis (the
-jeep v2's from its roll cage and seatbacks). The paint, the bands and stripes, the lamp bars, the
+weighs what it did with its centre of mass where it was (the added mass taken off the chassis, but
+the sedan's and the police car's from their quarters and boot lid and the jeep v2's from its roll
+cage and seatbacks). The paint, the bands and stripes, the lamp bars, the
 canopy's smoked glass on the steel roofs and the wheels are drawn (`crates/play/src/retro.rs`).

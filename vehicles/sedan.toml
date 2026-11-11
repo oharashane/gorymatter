@@ -15,8 +15,9 @@
 # pillars (each turned about its own middle), the roof 0.2 m shorter between them; a wedge nose, the
 # bonnet and the wings sloped 7.5 degrees down to a slit of lamps over a shallow grille, the bumper
 # deeper, the engine lower; twin fins raked at the tail's corners (3 kg each) and a wing between them
-# (3 kg), the last three panels. The 9 kg is taken off the chassis, its centre of mass moved so the
-# car weighs what it did, its centre of mass where it was. The rest is drawn
+# (3 kg), the last three panels, the fins' mass from the quarter panels and the wing's from the boot
+# lid's halves, so the mass behind the seats is what it was; the chassis's centre of mass moved so
+# the car's is where it was. The rest is drawn
 # (`crates/play/src/retro.rs`): the roof as smoked glass (it is the steel roof it was), the band and
 # the two stripes, the lamp bars wrapped round the corners, the fins' lamp strips, the louvres, the
 # wheel covers in the car's own paint.
@@ -26,8 +27,8 @@ about = "A late-80s sedan: about 1,130 kg, 220 N·m, rear drive, five gears, its
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
-mass = 751
-centre_of_mass = [0, -0.09652996, 0.023468708]
+mass = 760
+centre_of_mass = [0, -0.093600658, 0.003592105]
 colour = "dark"
 
 [wheels]
@@ -339,7 +340,7 @@ id = "quarter_l"
 on = "frame_rear"
 at = [0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
-mass = 8
+mass = 5
 breaks = 14000
 crush = [0.45, 9000]
 colour = "maroon"
@@ -349,7 +350,7 @@ id = "quarter_r"
 on = "frame_rear"
 at = [-0.83, 0.07, -1.675]
 size = [0.06, 0.45, 0.95]
-mass = 8
+mass = 5
 breaks = 14000
 crush = [0.45, 9000]
 colour = "maroon"
@@ -361,7 +362,7 @@ id = "trunk_front"
 at = [0, 0.315, -1.3825]
 size = [1.62, 0.05, 0.466]
 tilt = [3.7, 0, 0]
-mass = 6
+mass = 4.5
 breaks = 20000
 hinge = { at = [0, 0.3, -1.15], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
 colour = "maroon"
@@ -371,7 +372,7 @@ id = "trunk_rear"
 at = [0, 0.31, -1.8475]
 size = [1.62, 0.05, 0.467]
 tilt = [-4.9, 0, 0]
-mass = 6
+mass = 4.5
 breaks = 16000
 on = "trunk_front"
 hinge = { at = [0, 0.33, -1.615], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }

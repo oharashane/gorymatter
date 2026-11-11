@@ -14108,10 +14108,14 @@ wheels". Built on dev (D-122). No badge, no maker's name.
 - **Weight and balance kept exactly**: each car weighs what it did, its centre of mass where it was
   (mass, front share and centre of mass the same to the printed digits: the jeep 1,164.00 kg and
   51.53%, the v2 1,134.00 and 52.87%, the sedan 1,227.00 and 56.27%, the police car 1,233.00 and
-  56.21%, the pickup 1,539.00 and 59.31%, the dually 4,059.00 and 61.94%). The added mass is taken off
-  the chassis and the chassis's centre of mass moved to put the car's back where it was
-  (`train/runs/retro/land/land.py` writes the six files from the first restyle's). The jeep v2's is
-  taken from its roll cage's bars and seatbacks instead (below).
+  56.21%, the pickup 1,539.00 and 59.31%, the dually 4,059.00 and 61.94%). The jeep's and the
+  dually's added mass is taken off the chassis, the pickup's bar's put on it; the sedan's and the
+  police car's from the panels the fins and wing grow from (each fin's 3 kg from its quarter panel,
+  the wing's from the boot lid's halves), so the mass behind their seats is what it was and the
+  wagon is still the heavier at the back by D-109's 25 kg (taken off the chassis, the sedan carried 9
+  kg more there and `the_wagon_drives_as_a_heavier_sedan` failed); the jeep v2's from its roll cage's
+  bars and seatbacks (below). The chassis's centre of mass is moved to put each car's back where it
+  was (`train/runs/retro/land/land.py` writes the six files from the first restyle's).
 - **Drawn** (`crates/play/src/retro.rs`): the paint (the jeep burnt orange, the v2 deep teal, the
   sedan and the pickup pearl white, the dually gunmetal, the police car black and white; a town
   sedan in one of five of this look, the page's `retro0` to `retro4`; a shop's paint goes on as it
@@ -14140,17 +14144,18 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   |---|---|---|---|---|---|---|
   | jeep | 4.62 / 4.60 | 15.27 / 15.13 | 109.1 / 109.1 | 11.1 / 11.3 | 38.4 / 38.1 | 10.9, 11.7 / 10.9, 11.7 |
   | jeep v2 | 3.83 / 3.80 | 10.60 / 10.53 | 126.1 / 126.6 | 11.2 / 11.0 | 38.4 / 38.8 | 10.9, 11.7 / 10.9, 11.8 |
-  | sedan | 4.27 / 4.28 | 8.42 / 8.50 | 153.2 / 151.9 | 11.7 / 11.9 | 38.2 / 38.6 | 13.1, 14.0 / 13.1, 14.0 |
-  | police | 4.15 / 4.18 | 7.43 / 7.47 | 187.8 / 187.5 | 11.7 / 11.6 | 38.2 / 37.9 | 13.2, 14.0 / 13.2, 14.1 |
+  | sedan | 4.27 / 4.27 | 8.42 / 8.42 | 153.2 / 152.8 | 11.7 / 11.8 | 38.2 / 38.0 | 13.1, 14.0 / 13.1, 14.0 |
+  | police | 4.15 / 4.17 | 7.43 / 7.47 | 187.8 / 187.5 | 11.7 / 11.8 | 38.2 / 37.9 | 13.2, 14.0 / 13.2, 14.1 |
   | pickup | 4.72 / 4.83 | 20.55 / 21.23 | 110.1 / 108.8 | 11.7 / 11.2 | 37.8 / 37.6 | 13.3, 14.5 / 13.3, 14.5 |
   | dually | 5.88 / 5.93 | 22.85 / 22.92 | 107.7 / 107.7 | 11.9 / 11.9 | 44.1 / 44.0 | 18.6, 23.4 / 18.6, 23.4 |
 
   The stops and the circles move as far as the first restyle moved them, which changed only shapes
   (the pickup's stop from 50 by 0.4 m for two lamp boxes): the simulation's own sensitivity. The
-  sedan's and the pickup's tops, 1.3 km/h lower, and the pickup's slower 0 to 100 near its top: their
-  bonnets feel the air (`air`, D-45), and sloped they meet it, the sedan's whole bonnet at 40 mph 56
-  and 27 N where it was 5 and 19. The pickup's 0 to 60, 0.11 s slower, is not explained past that
-  sensitivity; its 50 kg bumper is now its front's heaviest panel.
+  pickup's slower 0 to 60 and 0 to 100 and its top 1.3 km/h lower: its bonnet halves feel the air
+  (`air`, D-45) and sloped they meet it; with their `air` at 0 the same truck runs 4.72 s, 20.47 s
+  and 109.8 km/h, master's figures (the sedan's sloped bonnet at 40 mph takes 56 and 27 N where it
+  took 5 and 19). With 9 kg taken off its chassis the sedan's top was 151.9 km/h and its 0 to 100
+  8.50 s: from its quarters and boot lid, as above, they are master's again but 0.4 km/h.
 - **Crash and crush**: every test of the six passes. Moved: the sedan into a wall tail first, 9 g
   where it was 14, its fins and wing meeting the wall with the tail; half on at 50 km/h its bonnet up
   0.28 m where 0.48; the v2 into a wall at 20 km/h now folds its bonnet 0.18 m (it did not), at 30
@@ -14186,7 +14191,20 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   frame 9.6 ms in the sun and 9.8 at night on master, 10.9 and 10.4 here, every run between 8.2 and
   12.8: up to a millisecond, under that load.
 - **The town's print** is as it was (`the_props_come_out_as_they_were` passes).
+- **The dice** (every town sedan and police car has three bodies more, so every body made after them
+  moves along). `comeback::the_first_stays_while_someone_is_near` fails: a fresh track car comes
+  at 60.5 s with the player 8 m from the first. Master's files with one to three bodies of no
+  account added to the sedan's (1 g each, inside it) pass it, pass it, fail it, fail it (none, one,
+  two, three); the branch's sedan without its fins and wing passes it, with one or two such bodies
+  more passes it: the count of bodies, not the look. It is left as it is, for the owner, no bar
+  moved. `dually::the_cars_drive_as_they_did` (the sedan's 0 to 100 within 3% of 10.0 s) is the
+  same kind: master's own sedan reads 9.77 s, with one to three bodies of no account 9.68, 9.45 and
+  9.67 (two of three outside); on the files as they are it passes (9.85).
+- **The suite** on b8f4de6, before the sedan's mass came from its quarters and boot lid: play 511
+  passed, 3 failed (those two and the wagon's), 240 ignored; gmat 49 passed, 11 ignored; the wiki's 7
+  passed and 0 problems over 239 pages; the page check against a server of it, 40 snaps, no
+  errors.
 - **For the owner**: whether the sedan's wheels should be black too ("minus wheel covers"); whether
   the canopy roofs should be real glass, with the monster truck's roof test rewritten; the v2's
-  upright screen. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
+  upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
