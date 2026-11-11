@@ -15,6 +15,7 @@ And standing in the bus, or on any vehicle: "a moving floor's pull on your feet,
 And whose tyres share their grip between driving or braking and turning: "0, no car's tyres share their grip; 1, the default, the files' own, which is the muscle car's alone, as before; 2, every car's but the bus's and the motorbike's" [D-110], taken "as a car is made" [D-110].
 And the sun switch downtown ([[world]]): the owner's "on means 5min sun" [D-125] is its default, and "how long the sun lasts is a world setting, sun_secs" [D-125], live: "a sun already up keeps to the new time" [D-125].
 And how long wrecks and the dead last: the owner's "wrecks and dead should eventually clear out, after a long time, and through restarts" [D-130], then "wrecks should not outlast a restart" [D-130]. A restart makes the town afresh; in a running world "a wreck and each of the dead go after half an hour untouched" [D-130], the settings wrecks_clear and dead_clear, live, "but only unseen: once no player is within 30 m of any of it and none looks toward it" [D-130]. "If that takes long, it waits." [D-130] And then a body going "sinks into the ground and fades to nothing over 8 s" [D-130].
+And they can be read where you play: at the court house downtown ([[world]]) "E on one, looking at it within reach (D-115), sends that player alone that group's rows as the settings page has them" [D-146], and a change from a kiosk goes through the same gate as this page's: "Anywhere else the kiosk shows the values read-only" [D-146].
 And how long a bite takes: "a bite now takes the world's turn_secs" [D-139], "default 20 s" [D-139], from the owner's "time to become a zombie should be extended to 20s" [D-139].
 
 ## Restart the world
@@ -40,4 +41,4 @@ In the game's state folder, "only the ones changed from their defaults" [D-75], 
 
 The night's clock is the server's now: "Each page ran its own moon from when it loaded, so two players saw different times of night." [D-75] The server sends where the moon is, how fast it moves and the fog, and the buttons above set the night to moonrise, moon high, moonset or dark. The game's own player settings (the resolution, mouse steering, the colours) are in the game page itself ([[controls]]).
 
-{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-108 D-110 D-114 D-125 D-130 D-139}}
+{{decisions D-15 D-18 D-24 D-49 D-51 D-57 D-61 D-62 D-63 D-66 D-74 D-75 D-76 D-88 D-89 D-96 D-105 D-107 D-108 D-110 D-114 D-125 D-130 D-139 D-146}}
