@@ -14139,8 +14139,17 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   drive is the factory's (its doors opened first); the hospital's step test leaves out what stands on
   the north blocks made with it, and its posts' test measures its building alone; the gate tests use
   the east and west gates. `gmat check things/fountain.toml`: it reads and builds, dropped from 2 m it
-  landed upright and did not bounce. Play's full suite, gmat, the wiki's check and the page check are
-  run on the commit that carries this record, and their numbers go with the branch's report.
+  landed upright and did not bounce. The first full suite (on 6519c56: 498 passed, 16 failed, 238
+  ignored) found sixteen more that read a place that moved, none a flipped dice: the spiders' hunts,
+  the runner's charge and the prowl and risers scenes were laid round where the player joined (a
+  test sets them there again, `Game::to_the_street`, `City::spawn`); the wall jump at the dock, the
+  dock's ramp walk, the sword thrown at the north wall and the shotgun's pattern read the factory's
+  walls; the sword's open ground at (0, 200) is the district's cross street now, so they throw over
+  the junk yard's plot; the connector's crates are wherever the town's crates stand; the spatter
+  tests look for a wall over the whole town; the idle spider is set in the nearest lit place with
+  deep dark near (its dark was behind the auto shop); the dump truck's count takes the fountain's
+  sedan. Play's full suite, gmat, the wiki's check and the page check are run on the merged commit,
+  and their numbers go with the branch's report.
 - **Departures from the brief, and why.** Race control is low (a base and a glass cab under the deck,
   not a 13 m tower) and the stand has no roof of its own, the deck its roof: the deck's underside is
   6.2 m up where it is highest. The timing tower, the photo board and the leaderboard stand across the
