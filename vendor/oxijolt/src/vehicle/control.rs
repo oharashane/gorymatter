@@ -234,6 +234,53 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Wheel `index`'s shortest and longest suspension, m (Jolt's `WheelSettings`), `None` when
+    /// there is no such wheel. Added in gorymatter's vendored copy, for a lowrider's rams.
+    pub fn suspension_lengths(&self, index: u32) -> Option<(f32, f32)> {
+        if index as usize >= self.entry.wheels.len() {
+            return None;
+        }
+        // SAFETY: as in `wheel_geometry`: the settings are only read.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel);
+            Some((
+                JPH_WheelSettings_GetSuspensionMinLength(settings),
+                JPH_WheelSettings_GetSuspensionMaxLength(settings),
+            ))
+        }
+    }
+
+    /// Sets wheel `index`'s shortest and longest suspension, m: finite, `0 <= min <= max`. The
+    /// spring's natural length is the longest plus its preload, and the wheel's cast reaches the
+    /// longest plus its radius; Jolt reads both every step. Added in gorymatter's vendored copy,
+    /// for a lowrider's rams (D-141): a ram under the spring moves its seat, so the spring's
+    /// natural length and the wheel's droop move with it.
+    pub fn set_suspension_lengths(
+        &mut self,
+        index: u32,
+        min: f32,
+        max: f32,
+    ) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        if !(min.is_finite() && max.is_finite() && min >= 0.0 && max >= min) {
+            return Err(VehicleError::InvalidValue(
+                "suspension lengths must be finite, 0 <= min <= max",
+            ));
+        }
+        // SAFETY: as in `set_wheel_geometry`; the settings are the wheel's own (one per wheel),
+        // written while no step runs.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel).cast_mut();
+            JPH_WheelSettings_SetSuspensionMinLength(settings, min);
+            JPH_WheelSettings_SetSuspensionMaxLength(settings, max);
+        }
+        Ok(())
+    }
+
     /// Shares a sliding tyre's grip out along its slide (Jolt `WheeledVehicleController::
     /// SetTireMaxImpulseCallback`). Jolt limits a tyre's push along and across each by its own
     /// friction, so a locked wheel, sliding, holds sideways as hard as a rolling one, and a

@@ -1,6 +1,6 @@
-//! The race track's pits (D-136): a worn car stopped in a pit box made new, the garage's
-//! terminal building a track car and an 18-wheeler (never a helicopter), and a walker over the
-//! footbridge from inside the track into the pits.
+//! The race track's pits (D-136, inside the track since D-140): a worn car stopped in a pit box
+//! made new, the garage's terminal building a track car and an 18-wheeler (never a helicopter),
+//! and a walker under the highway's bridge from the north district into the pits.
 //!
 //!     cargo test -p play --release pits:: -- --test-threads=3
 
@@ -16,7 +16,7 @@ fn game() -> (Game, u32) {
 }
 
 /// Player `k` on foot at `at` (x, z), on what is there.
-fn put(g: &mut Game, k: usize, x: f32, z: f32) {
+pub(super) fn put(g: &mut Game, k: usize, x: f32, z: f32) {
     put_from(g, k, x, z, 8.0);
 }
 
@@ -197,107 +197,35 @@ fn walk_marks(
     (m, highest, over, feet(g))
 }
 
-/// A player walks from the grass inside the north straight up the footbridge's stair, over the
-/// track on its deck and down into the pits; and from the car park inside the highway up its town
-/// stair, over the highway and the sound wall, and down the inner stair onto the track's grass.
+/// Under the bridge into the pits (D-140; the owner: "turn the north part of the highway into a
+/// bridge so that you can access the bldgs under the highway"): a player walks from beside the auto
+/// shop's block up the street that runs on north from the one you start in, under the highway's
+/// deck between the stand and the garage, and out into the pit lane under the deck's edge, on the
+/// ground all the way; then along the way behind the garage and race control to the east street,
+/// and back down it.
 #[test]
-fn a_walker_crosses_the_footbridge_into_the_pits() {
+fn a_walker_goes_under_the_bridge_into_the_pits() {
     let (mut g, id) = game();
     let p = g.city.pits.clone().unwrap();
     let k = g.players.iter().position(|q| q.id == id).unwrap();
     let h0 = g.city.half + city::HW_VERGE;
-    let (x0, x1) = (p.bridge[0], p.bridge[2]);
-    let xm = (x0 + x1) / 2.0;
-    let zl = h0 + city::WALL_OUT + 4.7;
-    let foot = x1 + 13.5;
-    let track = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
-    // from the grass into the pits
-    put(&mut g, k, foot, zl);
-    let marks = [
-        Vec3::new(x1 - 0.6, 0.0, zl),
-        Vec3::new(xm, 0.0, zl),
-        Vec3::new(xm, 0.0, p.bridge[3] + 1.5),
-        Vec3::new(xm, 0.0, p.bridge[3] + 17.0),
+    let deck = h0 + city::HW_WIDTH / 2.0;
+    let (west, east) = (g.city.streets[1], g.city.streets[2]);
+    let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
+    let into = vec![Vec3::new(west, 0.0, h0 - 12.0), Vec3::new(west, 0.0, lane)];
+    let back = vec![
+        Vec3::new(west, 0.0, p.behind),
+        Vec3::new(east, 0.0, p.behind),
+        Vec3::new(east, 0.0, h0 - 30.0),
     ];
-    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, track, 40.0);
-    println!(
-        "FOOTBRIDGE to the pits: {m} of {} marks; over the track's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
-        marks.len(),
-        end.x,
-        end.y,
-        end.z
-    );
-    assert_eq!(m, marks.len(), "never got to the pits");
-    assert!(
-        over.is_some_and(|y| y > p.deck - 0.5),
-        "not over the track on the deck"
-    );
-    assert!(end.y < 0.5 && end.z > p.bridge[3]);
-    // from the car park over the highway onto the track's grass
-    let road = h0 + city::HW_WIDTH / 2.0;
-    put(&mut g, k, xm, p.park[3] + 1.0);
-    let marks = [
-        Vec3::new(xm, 0.0, p.bridge[1] - 1.5),
-        Vec3::new(xm, 0.0, zl),
-        Vec3::new(x1 - 0.6, 0.0, zl),
-        Vec3::new(foot, 0.0, zl),
-    ];
-    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, road, 40.0);
-    println!(
-        "FOOTBRIDGE from the car park: {m} of {} marks; over the highway's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
-        marks.len(),
-        end.x,
-        end.y,
-        end.z
-    );
-    assert_eq!(m, marks.len(), "never got to the track's grass");
-    assert!(
-        over.is_some_and(|y| y > p.deck - 0.5),
-        "not over the highway on the deck"
-    );
-    assert!(end.y < 0.5);
-}
-
-/// Past the stand (D-136's addition; the owner: "make sure people can get through the walk over
-/// past the audience stands"): a player walks from the pit lane before the stand through the aisle
-/// beside the footbridge's stair to its foot behind the stand, up it, over the track and down onto
-/// the grass; and back the other way through the aisle on the stair's other side.
-#[test]
-fn a_walker_gets_past_the_stand_to_the_footbridge() {
-    let (mut g, id) = game();
-    let p = g.city.pits.clone().unwrap();
-    let k = g.players.iter().position(|q| q.id == id).unwrap();
-    let h0 = g.city.half + city::HW_VERGE;
-    let e = h0 + city::EDGE_IN;
-    let (x0, x1) = (p.bridge[0], p.bridge[2]);
-    let xm = (x0 + x1) / 2.0;
-    let zl = h0 + city::WALL_OUT + 4.7;
-    let foot = x1 + 13.5;
-    let track = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
-    let (lane, behind) = (e + 6.0, e + 24.5);
-    for (way, aisle) in [("out of the pits", x1 + 1.2), ("into the pits", x0 - 1.2)] {
-        let there = [
-            Vec3::new(aisle, 0.0, lane),
-            Vec3::new(aisle, 0.0, behind),
-            Vec3::new(xm, 0.0, behind),
-            Vec3::new(xm, 0.0, p.bridge[3] + 1.5),
-            Vec3::new(xm, 0.0, zl),
-            Vec3::new(x1 - 0.6, 0.0, zl),
-            Vec3::new(foot, 0.0, zl),
-        ];
-        let marks: Vec<Vec3> = if way == "out of the pits" {
-            put(&mut g, k, aisle + 8.0, lane);
-            there.to_vec()
-        } else {
-            put(&mut g, k, foot + 1.0, zl);
-            let mut m = there[..6].to_vec();
-            m.reverse();
-            m.push(Vec3::new(aisle - 8.0, 0.0, lane));
-            m
-        };
-        let (m, highest, over, end) = walk_marks(&mut g, k, &marks, track, 80.0);
+    for (way, marks, from) in [
+        ("into the pits", into, Vec3::new(west, 0.0, h0 - 30.0)),
+        ("out of them", back, Vec3::new(west, 0.0, lane)),
+    ] {
+        put(&mut g, k, from.x, from.z);
+        let (m, highest, over, end) = walk_marks(&mut g, k, &marks, deck, 80.0);
         println!(
-            "PAST THE STAND, {way}: {m} of {} marks; over the track's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
+            "UNDER THE BRIDGE, {way}: {m} of {} marks; under the deck's middle at {over:?} m up, {highest:.2} at the highest; ended at ({:.1}, {:.2}, {:.1})",
             marks.len(),
             end.x,
             end.y,
@@ -305,15 +233,15 @@ fn a_walker_gets_past_the_stand_to_the_footbridge() {
         );
         assert_eq!(m, marks.len(), "{way}: stuck");
         assert!(
-            over.is_some_and(|y| y > p.deck - 0.5),
-            "{way}: not over the deck"
+            highest < 0.5 && over.is_some_and(|y| y < 0.5),
+            "{way}: off the ground"
         );
-        assert!(end.y < 0.5);
     }
 }
 
-/// The car park at the footbridge's town end: its cars parked in it, asleep, off, their hand
-/// brakes on, inside the highway's band, clear of the dealership and the helipad north of town.
+/// The car park by the dealership: its cars parked in it, asleep, off, their hand brakes on, inside
+/// the highway's band, clear of the dealership and the helicopter's pad; and the sedan that left it
+/// for the fountain where players start (D-140) parked there.
 #[test]
 fn the_car_park_has_its_cars() {
     let (mut g, _) = game();
@@ -326,11 +254,14 @@ fn the_car_park_has_its_cars() {
     assert!(z1 < h0 && z0 > g.city.half, "inside the highway's band");
     assert!(z0 > 210.0 || x1 < -112.0 || x0 > -52.0, "on the dealership");
     assert!(
-        (Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0) - Vec3::new(84.0, 0.0, 180.0)).length()
-            > 60.0
+        (Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0)
+            - Vec3::new(crate::heli::PAD[0], 0.0, crate::heli::PAD[1]))
+        .length()
+            > 30.0
     );
-    assert_eq!(p.parked.len(), 6);
-    for (model, at, _) in &p.parked {
+    assert_eq!(p.parked.len(), 5);
+    let start = Vec3::from(g.city.start);
+    for (model, at, _) in p.parked.iter().chain(&g.city.start_cars) {
         let s = g
             .vehs
             .iter()
@@ -340,7 +271,7 @@ fn the_car_park_has_its_cars() {
                         q.with_y(0.0).distance(Vec3::from(*at).with_y(0.0)) < 0.5
                     })
             })
-            .unwrap_or_else(|| panic!("no {model} in the car park"));
+            .unwrap_or_else(|| panic!("no {model} at {at:?}"));
         let v = &g.vehs[s];
         assert!(
             v.driver.is_none() && v.ign.run == ignition::Run::Off,
@@ -354,15 +285,21 @@ fn the_car_park_has_its_cars() {
         );
         assert!(vel < 0.05, "{model} moving");
     }
+    assert!(
+        g.city
+            .start_cars
+            .iter()
+            .all(|c| Vec3::from(c.1).distance(start) < 12.0)
+    );
 }
 
 /// What a drive along marks did: whether it got to the last, the crashes it had (the game's
 /// `crash` events within 8 m of it), the furthest it strayed from the marks' line, and its
 /// slowest and fastest (km/h).
 #[derive(Debug)]
-struct Drove {
-    reached: bool,
-    crashes: usize,
+pub(super) struct Drove {
+    pub(super) reached: bool,
+    pub(super) crashes: usize,
     strayed: f32,
     slowest: f32,
     fastest: f32,
@@ -371,7 +308,14 @@ struct Drove {
 /// Player `k` drives vehicle `slot` along `marks` (on the ground) holding `kmh`, steering at the
 /// line ahead as the tests' drivers do and shifting up as a driver does (off the gas for the
 /// paddle), for at most `secs`.
-fn drive_marks(g: &mut Game, k: usize, slot: usize, marks: &[Vec3], kmh: f32, secs: f32) -> Drove {
+pub(super) fn drive_marks(
+    g: &mut Game,
+    k: usize,
+    slot: usize,
+    marks: &[Vec3],
+    kmh: f32,
+    secs: f32,
+) -> Drove {
     let mut line: Vec<Vec3> = Vec::new();
     for w in marks.windows(2) {
         let n = w[0].distance(w[1]).ceil().max(1.0) as usize;
@@ -517,18 +461,18 @@ fn pit_paths(g: &Game) -> (Vec<Vec3>, Vec<Vec3>) {
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
     let p = g.city.pits.as_ref().unwrap();
-    let lane = (p.boxes[0][1] + h0 + city::TRACK_OUT + 2.6) / 2.0;
+    let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
     let run = city::PIT_WALL_RUN;
     let into = vec![
         Vec3::new(140.0, 0.0, mid),
-        Vec3::new(city::BAY_HALF - 2.0, 0.0, mid),
+        Vec3::new(city::PITS_HALF - 2.0, 0.0, mid),
         Vec3::new(run, 0.0, lane),
         Vec3::new(run - 25.0, 0.0, lane),
     ];
     let out = vec![
         Vec3::new(-run + 45.0, 0.0, lane),
         Vec3::new(-run, 0.0, lane),
-        Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+        Vec3::new(-city::PITS_HALF + 2.0, 0.0, mid),
         Vec3::new(-125.0, 0.0, mid),
     ];
     (into, out)
@@ -620,7 +564,7 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     let marks = vec![
         Vec3::new(p.pad[0], 0.0, p.pad[2]),
         Vec3::new(-run, 0.0, p.pad[2]),
-        Vec3::new(-city::BAY_HALF + 2.0, 0.0, mid),
+        Vec3::new(-city::PITS_HALF + 2.0, 0.0, mid),
         Vec3::new(-150.0, 0.0, mid),
     ];
     let d = drive_marks(&mut g, k, t, &marks, 25.0, 90.0);
@@ -637,7 +581,7 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     assert!(hitched, "the trailer came off");
     let on_track = |q: Vec3| (q.z - mid).abs() < city::TRACK_WIDTH / 2.0 + 1.0;
     assert!(
-        on_track(tp) && rp.x < -city::BAY_HALF,
+        on_track(tp) && rp.x < -city::PITS_HALF,
         "the rig not out on the track"
     );
 }
@@ -645,8 +589,9 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
 /// The start behind the footbridge (D-136's second addition; the owner: "let's move the starting
 /// line to be after the walk over, so that coming out of the pit takes you to the line up for
 /// starting"): a sedan built on the pit garage's pad, driven down the lane and out past the pit
-/// wall's west end, rolls straight into the grid's outer row (the side nearer the pits) and stops
-/// in its last box, in it as the race counts one, nothing struck on the way.
+/// wall's west end, rolls straight into the grid's row on the side nearer the pits (the inner row
+/// since they moved inside the track, D-140) and stops in its last box, in it as the race counts
+/// one, nothing struck on the way.
 #[test]
 fn out_of_the_pits_onto_the_grid() {
     let (mut g, id) = game();
@@ -660,17 +605,17 @@ fn out_of_the_pits_onto_the_grid() {
     }
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
-    // (the outer row's last box: the furthest back of those nearer the pits)
+    // (the inner row's last box: the furthest back of those nearer the pits)
     let (at, way) = *tr
         .grid
         .iter()
-        .filter(|(m, _)| m.z > mid)
+        .filter(|(m, _)| m.z < mid)
         .min_by(|a, b| {
             (a.0 - tr.line[0])
                 .dot(tr.forward)
                 .total_cmp(&(b.0 - tr.line[0]).dot(tr.forward))
         })
-        .expect("the outer row");
+        .expect("the inner row");
     let run = city::PIT_WALL_RUN;
     let marks = vec![
         Vec3::new(p.pad[0], 0.0, p.pad[2]),
@@ -744,16 +689,16 @@ fn a_help_point_by_the_track_sends_you_to_the_pits() {
         "HELP POINTS: {} of them; their buttons {lo:.2} to {hi:.2} m over the ground before them",
         help.len()
     );
-    // (one a highway lamp, those at the four gates' mouths aside)
+    // (one a highway lamp, those at the gates' mouths and over the pits aside, D-140)
     assert!(help.len() >= 40, "{}", help.len());
     assert!(lo > 1.0 && hi < 1.6);
-    let in_pits =
-        |q: Vec3| q.x > p.bay[0] && q.x < p.bay[2] && q.z > p.bay[1] && q.z < p.bay[3] && q.y < 1.0;
-    // (one on the north straight, its middle third)
+    let g0 = p.ground;
+    let in_pits = |q: Vec3| q.x > g0[0] && q.x < g0[2] && q.z > g0[1] && q.z < g0[3] && q.y < 1.0;
+    // (one on the east straight, its middle third: the north's over the pits are gone)
     let i = (0..help.len())
-        .filter(|&i| help[i].1.z > 0.9 && help[i].0.x.abs() < 60.0)
-        .min_by(|&a, &b| help[a].0.x.abs().total_cmp(&help[b].0.x.abs()))
-        .expect("one on the north straight");
+        .filter(|&i| help[i].1.x > 0.9 && help[i].0.z.abs() < 60.0 && help[i].0.z.abs() > 15.0)
+        .min_by(|&a, &b| help[a].0.z.abs().total_cmp(&help[b].0.z.abs()))
+        .expect("one on the east straight");
     let (b, n) = help[i];
     let feet = |g: &Game| {
         Vec3::from(
@@ -852,14 +797,14 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
     g.use_it(k, usable::Use::Lift(0));
     settle(&mut g);
     let up = feet(&g);
-    let pad = city::HOSPITAL_PAD;
+    let pad = [h.pad[0], h.pad[2]];
     g.look_at(k, h.lift[1]);
     assert_eq!(g.usable(k), Some(usable::Use::Lift(1)), "the roof's door");
     g.use_it(k, usable::Use::Lift(1));
     settle(&mut g);
     let down = feet(&g);
     // the lobby to the button
-    put_from(&mut g, k, h.lobby[2] - 0.6, 14.9, 2.0);
+    put_from(&mut g, k, h.lobby[2] - 0.6, h.doors[2] - 1.1, 2.0);
     let button = h.pits_button;
     let marks = [
         Vec3::new(h.lobby[2] - 0.4, 0.0, button.z),
@@ -888,9 +833,10 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
         sent.y,
         sent.z
     );
-    assert!(up.y > 9.9 && up.y < 10.6, "not on the roof");
+    assert!((up.y - h.pad[1]).abs() < 0.5, "not on the helideck");
     assert!(down.y < 1.0 && (down.x - h.lift_to[1].x).abs() < 1.0);
     assert_eq!(m, marks.len(), "never got into the room");
     assert_eq!(u, Some(usable::Use::HospitalPits));
-    assert!(sent.x > p.bay[0] && sent.x < p.bay[2] && sent.z > p.bay[1] && sent.z < p.bay[3]);
+    let g0 = p.ground;
+    assert!(sent.x > g0[0] && sent.x < g0[2] && sent.z > g0[1] && sent.z < g0[3]);
 }

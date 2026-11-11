@@ -47,6 +47,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
         "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.316, -0.035),
         "muscle" => Vec3::new(0.0, 0.24, -0.04),
+        // (D-141: the lowrider's driver low under its long roof, as the muscle car's)
+        "lowrider" => Vec3::new(0.0, 0.24, -0.04),
         "trackcar" => Vec3::new(0.0, 0.3, -0.04),
         // (D-109: the hatch's roof 5 cm lower than the sedan's, the mini's 3 cm higher; the tuk
         // tuk's driver upright under its canopy)
@@ -162,7 +164,7 @@ pub(crate) fn sit(model: &str) -> Sit {
         },
         // (the muscle car's roof lower than the sedan's; the track car's seat low in its frame,
         // the legs out under the scuttle, D-110)
-        "muscle" => Sit {
+        "muscle" | "lowrider" => Sit {
             drop: 0.4,
             recline: 0.35,
             ahead: 0.14,
@@ -1332,7 +1334,7 @@ pub(crate) mod tests {
         let mut worst = f32::MAX;
         for model in [
             "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
-            "saloon", "rally", "pickup", "van", "monster", "dump", "trash", "loader",
+            "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider", "trash", "loader",
         ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
@@ -1491,7 +1493,7 @@ pub(crate) mod tests {
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
             "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi", "saloon", "rally", "pickup",
-            "van", "monster", "dump", "trash", "loader",
+            "van", "monster", "dump", "lowrider", "trash", "loader",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();

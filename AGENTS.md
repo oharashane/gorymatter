@@ -414,13 +414,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
 - The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,
-  a post) either side of each in place of the highway lamp that stood there. The pits are in a bay
-  in the closing wall behind the north straight's middle (`city/pits.rs`, `track::BAY_HALF`,
-  `BAY_DEEP`, `bay_cut`, `in_bay`): their parts are the track's; `City::pits` gives the pit boxes
-  (`repair_bay` repairs in them as in the auto shop's), the garage's terminal and its pad
+  a post) either side of each in place of the highway lamp that stood there; none on the north
+  side since D-140 (its highway is a bridge). The pits are inside the track, under and before the
+  bridge (D-140, `city/pits.rs`, `track::PITS_HALF`, `PITS_DEEP`; the mirror of the bay in the
+  closing wall they stood in): their parts are the track's; `City::pits` gives their ground, the
+  pit boxes (`repair_bay` repairs in them as in the auto shop's), the garage's terminal and its pad
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
-  list; `build_rig` builds the 18-wheeler) and the footbridge. The crowd is quads with twins, never
-  bodies. The helicopter laps nothing (`laps::NO_LAPS`).
+  list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
+  people down). Everything of theirs under the deck is lower than its underside. The crowd is quads
+  with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
   (`laps::Run::crossed`, `prev`, `grid`). The start lights are a screen on `Feed::Lights`, looked at
@@ -451,11 +453,32 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   for more. `[gearbox] gear_torque` is an engine map by gear (the monster truck's whole engine in first
   only). Police cars' light bars flash by the vehicles' list's `lights`, apart from their `siren`.
 - The helipads (D-138, `crates/play/src/city/helipads.rs`): the helicopter's, the corner building's
-  roof's and the hospital's roof's. Their lights (floods, town lights, and edge lamps, glowing boxes
+  roof's and the hospital's helideck's (D-140, `Hospital::pad`). Their lights (floods, town lights, and edge lamps, glowing boxes
   and halos) are made after everything, the race track too, on the ends of the town's lists, and are
   in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
   body. A landing on the hospital's (`Helipad::heals`, the owner's rule) heals who is aboard (`heli::landed_on`,
   in `wounds.rs`'s heal); the other two heal nobody.
+- The north district (D-140, `city/north.rs`, `city/bridge.rs`). The highway's north straight is a
+  bridge: `city::bridge_lift` is in `road_y`, so whatever stands on the highway by `road_y` goes up
+  with it, and a straight's pieces join only where the ring runs level (`even`). The smart zombies'
+  walk grid looks down from 2 m, so it sees the ground under the deck and never the deck. The
+  hospital is drawn where it stood downtown and moved as a whole by `hospital::MOVED` (`Gen::shift`
+  moves everything a mark made); its front still faces west, which `refuge.rs` counts on. Players
+  join at `City::start`, beside the fountain; `City::spawn` is where they started, which the town's
+  places keep clear of and where tests build. The factory's doors are gates (`Outskirts::gates`,
+  hung after the track's in `Game::gates`, `factory_door`), shut until E opens them; a test that
+  drives through the factory opens them first. The jump ramps are on the junk yard's plot
+  (`north::RAMPS`); `north::JUNK_YARD` and `north::COURT_HOUSE` are kept clear, which the city's
+  `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
+- The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
+  `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the
+  spring's seat (Jolt's wheel's longest suspension, set while it drives), so the car is lifted by its
+  springs' own force. Play sets the rams' valves from its switches (`Input::hyd`: L, F, B, Z, X while
+  driving it; `Switches`, a press past `LATCH` left up, a tap let down) in `lowrider_tick`, before
+  the motors are tended. `tune` keeps a hydraulic car's own dampers. It is the last body of all, made
+  after the lap boards (`make_lowrider`), its home the last home (`HomeKind::Lowrider`, the corner
+  building's kerb); `PLAY_NO_LOWRIDER=1` leaves it out, `PLAY_LOWRIDER_DEMO=at[,again]` works its
+  switches for pictures.
 - The trash trucks (D-143, `vehicles/trash.toml`, `crates/play/src/trash.rs`) drive themselves on
   `crates/play/src/autodrive.rs`, a driver any vehicle can be given: `Roads` (the town's streets as
   junctions and carriageways, `Roads::town`, and spurs), a `Driver` with a `Goal` (`Patrol`, `To` a

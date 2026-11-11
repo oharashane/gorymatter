@@ -11,6 +11,7 @@ use serde::Serialize;
 
 mod alleys;
 mod billboard;
+mod bridge;
 mod charger;
 mod corner;
 mod dealer;
@@ -20,6 +21,7 @@ mod homes;
 mod hospital;
 mod laps;
 mod lot;
+mod north;
 mod pits;
 mod places;
 mod raised;
@@ -37,7 +39,7 @@ pub use corner::CORNER;
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
-pub use helipads::{HOSPITAL_PAD, Helipad};
+pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -46,6 +48,8 @@ pub use laps::LapBoard;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use north::{COURT_HOUSE, FOUNTAIN, JUNK_YARD};
 pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -56,8 +60,8 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    BAY_HALF, Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, TRACK_GROUND, TRACK_IN,
-    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing, in_bay,
+    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, PITS_HALF, TRACK_GROUND, TRACK_IN,
+    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -135,6 +139,42 @@ pub const SOLID_UNDER: f32 = 0.04;
 /// (the generator's `ST` and `SW`; `streets` are the streets' middles).
 pub const STREET: f32 = 22.0;
 pub const SIDEWALK: f32 = 3.0;
+
+/// The north straight a bridge (D-140; the owner: "turn the north part of the highway into a
+/// bridge so that you can access the bldgs under the highway"): its road's top this high where it
+/// is all the way up (m), its deck this thick, and its ramps this long from where each corner ends
+/// (its rise a half cosine over them, so a car feels no crest: at its steepest a tenth, and bent no
+/// tighter than 350 m over its top). Where the corners' slant comes in, the last `HW_EASE` m of
+/// the straight each end, it is filled solid to the ground; between, it stands on piers, open
+/// under, from the band north of the town through to the race track's inside edge.
+pub const BRIDGE_UP: f32 = 7.0;
+pub const BRIDGE_DECK: f32 = 0.8;
+pub const BRIDGE_RAMP: f32 = 110.0;
+/// How far either way of the north straight's middle the bridge stands open (m): where the
+/// corners' slant begins, the end of the solid ramps.
+pub const BRIDGE_OPEN: f32 = HW_CORNER - HW_EASE;
+
+/// How far the highway is lifted at `p` (x and z) by the north straight's bridge (D-140): 0 off
+/// the north straight, rising from each corner's end to `BRIDGE_UP` `BRIDGE_RAMP` m along.
+pub fn bridge_lift(p: Vec3) -> f32 {
+    if p.z <= HW_CORNER || p.x.abs() > HW_CORNER {
+        return 0.0;
+    }
+    let s = (HW_CORNER - p.x.abs()).min(BRIDGE_RAMP);
+    if s >= BRIDGE_RAMP {
+        return BRIDGE_UP;
+    }
+    BRIDGE_UP * (1.0 - (std::f32::consts::PI * s / BRIDGE_RAMP).cos()) / 2.0
+}
+
+/// Whether the ring runs level between `p` and `q` (on the ground or all the way up the bridge):
+/// a straight's pieces there are joined into one.
+fn even(p: Vec3, q: Vec3, bank: f32) -> bool {
+    bank_at(p, bank) == 0.0 && bank_at(q, bank) == 0.0 && {
+        let (a, b) = (bridge_lift(p), bridge_lift(q));
+        a == b && (a == 0.0 || a == BRIDGE_UP)
+    }
+}
 
 /// The ring `d` m out from the highway's inner edge (`h0` m from the middle), round
 /// anticlockwise seen from above from the +x side: each side's straight, then the corner
@@ -422,7 +462,16 @@ pub struct City {
     pub signs: Vec<Sign>,
     pub crystal: Option<[f32; 3]>,
     pub tour: Option<Tour>,
+    /// Where players started until D-140, on the street that runs north up the town's middle:
+    /// what the town's places keep clear of (the raised places, the alleys, the homes) and where
+    /// tests and scenes build.
     pub spawn: [f32; 3],
+    /// Where players start (D-140): beside the fountain before the hospital in the north district.
+    pub start: [f32; 3],
+    /// The car parked there with the jeep and the motorbike (D-140, the car park's sedan): a model,
+    /// where it stands, which way it faces (degrees, 0 along +z); made with the car park's cars.
+    #[serde(skip)]
+    pub start_cars: Vec<(&'static str, [f32; 3], f32)>,
     /// The auto shop and the burger place (D-36).
     pub shop: Option<AutoShop>,
     pub diner: Option<Diner>,
@@ -1169,7 +1218,7 @@ impl City {
     /// raised (out to the wall), else 0.
     pub fn road_y(&self, p: Vec3) -> f32 {
         let h0 = self.half + HW_VERGE;
-        out_of(p, h0).clamp(0.0, HW_WIDTH) * bank_at(p, self.bank).tan()
+        out_of(p, h0).clamp(0.0, HW_WIDTH) * bank_at(p, self.bank).tan() + bridge_lift(p)
     }
 }
 
@@ -1177,12 +1226,11 @@ impl City {
 /// straight's level pieces joined into one: each piece's two ends on the ground (x, z).
 pub fn ring_pieces(c: &City, d: f32, len: f32) -> Vec<(Vec3, Vec3)> {
     let h0 = c.half + HW_VERGE;
-    let level = |p: Vec3| bank_at(p, c.bank) == 0.0;
     let mut out: Vec<(Vec3, Vec3)> = Vec::new();
     let mut last_n = Vec3::ZERO;
     for (a, b, n) in ring(h0, d, len, len) {
         match out.last_mut() {
-            Some((p, q)) if q.distance(a) < 1e-3 && n == last_n && level(*p) && level(b) => {
+            Some((p, q)) if q.distance(a) < 1e-3 && n == last_n && even(*p, b, c.bank) => {
                 *q = b;
             }
             _ => out.push((a, b)),
@@ -1494,7 +1542,11 @@ impl Gen {
         // (a banked stretch is drawn a little above where it collides: the paint above that,
         // on any piece reaching it, D-94: by its middle, a piece ending just on it lay 5 mm
         // over it)
-        let lift = if bank_at(a, self.c.bank) > 0.0 || bank_at(b, self.c.bank) > 0.0 {
+        let lift = if bank_at(a, self.c.bank) > 0.0
+            || bank_at(b, self.c.bank) > 0.0
+            || bridge_lift(a) > 0.0
+            || bridge_lift(b) > 0.0
+        {
             0.055
         } else {
             0.03
@@ -1562,8 +1614,12 @@ impl Gen {
         let v: Vec<[f32; 3]> = along
             .iter()
             .flat_map(|(p, o, th)| {
-                ds.iter()
-                    .map(move |&d| (*p + *o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan())).into())
+                // (lifted up the north straight's bridge where it ramps up through the slant,
+                // D-140)
+                let up = bridge_lift(*p);
+                ds.iter().map(move |&d| {
+                    (*p + *o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan() + up)).into()
+                })
             })
             .collect();
         let strips = |from: u32, to: u32| {
@@ -1584,7 +1640,7 @@ impl Gen {
         // so anything that goes through the surface is put back on top, never under
         let at = |i: usize, d: f32| {
             let (p, o, th) = along[i];
-            p + o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan() - SOLID_UNDER)
+            p + o * d + Vec3::Y * (d.min(HW_WIDTH) * th.tan() + bridge_lift(p) - SOLID_UNDER)
         };
         // (down to 8 m below: a body that finds itself inside, even at the ground, is nearer
         // the top than the bottom, so it is put out on top)
@@ -1632,7 +1688,6 @@ impl Gen {
             })
         };
         let bank = self.c.bank;
-        let level = |p: Vec3| bank_at(p, bank) == 0.0;
         let mut run: Option<(Vec3, Vec3, Vec3)> = None;
         for (a, b, n) in ring(h0, d, 3.0, 3.0) {
             if mouth((a + b) / 2.0) {
@@ -1642,7 +1697,7 @@ impl Gen {
                 continue;
             }
             run = match run {
-                Some((p, q, rn)) if q.distance(a) < 1e-3 && rn == n && level(p) && level(b) => {
+                Some((p, q, rn)) if q.distance(a) < 1e-3 && rn == n && even(p, b, bank) => {
                     Some((p, b, n))
                 }
                 Some((p, q, _)) => {
@@ -1660,63 +1715,16 @@ impl Gen {
     /// round a town `half` m from its middle to the outer edge of its outer streets, which
     /// (`streets`, `st` m wide) run on out to it as flat junctions. Built last, after the town,
     /// so the town is as it was.
-    /// The jump ramps (`RAMP`), after the highway (so the town's own parts stay as they
-    /// were): on the main streets, mid-block, in the middle of the road, rising away from the
-    /// start, where nothing stands within 12 m (no car, wreck, crate or parked vehicle), the
-    /// start and the zombies' first places are 25 m off, and the zombie sources 15 m (as the
-    /// server puts them: up the start's street 100 m, and down the cross street 41 m). Each a
-    /// wedge, solid as drawn: hazard stripes up its slope, concrete sides and back.
-    fn ramps(&mut self, streets: &[f32], st: f32) {
-        let _ = st;
-        let (sx, sz) = (streets[1], streets[1]);
-        let spawn = Vec3::from(self.c.spawn);
-        let mut taken: Vec<Vec3> = self
-            .c
-            .cars
-            .iter()
-            .map(|c| c.at)
-            .chain(self.c.wrecks.iter().map(|w| w.0))
-            .chain(self.c.crates.iter().copied())
-            .chain(self.c.parked.iter().map(|p| p.at))
-            .collect();
-        let keep_off = [
-            (spawn, 25.0),
-            (Vec3::new(sx, 0.0, sz + 75.0), 30.0),
-            (Vec3::new(sx, 0.0, sz + 100.0), 15.0),
-            (Vec3::new(sx - 41.0, 0.0, sz), 15.0),
-        ];
-        let mids: Vec<f32> = streets.windows(2).map(|w| (w[0] + w[1]) / 2.0).collect();
-        let mut picks = Vec::new();
-        // (the main streets, alternately along x and along z)
-        for &main in &[streets[1], streets[2]] {
-            for along_z in [true, false] {
-                for &m in &mids {
-                    let at = if along_z {
-                        Vec3::new(main, 0.0, m)
-                    } else {
-                        Vec3::new(m, 0.0, main)
-                    };
-                    let flat = |p: Vec3| (p - at).with_y(0.0).length();
-                    if taken.iter().any(|p| flat(*p) < 12.0)
-                        || keep_off.iter().any(|(p, r)| flat(*p) < *r)
-                        || picks.iter().any(|(p, _): &(Vec3, Vec3)| flat(*p) < 60.0)
-                    {
-                        continue;
-                    }
-                    let way = if along_z { Vec3::Z } else { Vec3::X };
-                    let way = if (at - spawn).dot(way) < 0.0 {
-                        -way
-                    } else {
-                        way
-                    };
-                    picks.push((at, way));
-                    taken.push(at);
-                }
-            }
-        }
-        picks.truncate(3);
-        for (at, way) in picks {
-            self.ramp(at, way);
+    /// The jump ramps (`RAMP`), after the highway (so the town's own parts stay as they were): on
+    /// the junk yard's plot by the factory since D-140 (they stood mid-block in the middle of the
+    /// main streets, D-26; the owner, 2026-11-10: "might need to move the ramps to a new area to
+    /// make way for the self driving cars"), along its south edge, rising north, each with a
+    /// straight run-up from the street there and the plot and the open ground beyond it to land on
+    /// (`north::RAMPS`). Each a wedge, solid as drawn: hazard stripes up its slope, concrete sides
+    /// and back.
+    fn ramps(&mut self) {
+        for [x, z] in north::RAMPS {
+            self.ramp(Vec3::new(x, 0.0, z), Vec3::Z);
         }
     }
 
@@ -1859,7 +1867,10 @@ impl Gen {
         // the streets run on out to it: their middle's dashes, and a line where they meet it
         for &(k, sv) in &mouths {
             let (n, t) = (side(k).0, axis(k));
-            let reach = if sv.abs() <= c {
+            // (the north side's run on under the bridge to the pits' paving, D-140)
+            let reach = if k == 1 {
+                h0 + track::WALL_OUT - track::PITS_DEEP
+            } else if sv.abs() <= c {
                 h0
             } else {
                 c + (r_in * r_in - (sv.abs() - c).powi(2)).max(0.0).sqrt()
@@ -1897,7 +1908,9 @@ impl Gen {
                 mark(self, v, v + 3.0, 0.08, "paint");
                 v += 6.0;
             }
-            mark(self, reach - 1.2, reach - 0.7, st / 2.0 - 1.0, "stripe");
+            if k != 1 {
+                mark(self, reach - 1.2, reach - 0.7, st / 2.0 - 1.0, "stripe");
+            }
         }
         // gravel behind the barrier, along each straight out to where the banked corners' shelf
         // ends past the wall, but for the race track's gate roads (D-129: the ground beyond is
@@ -1906,6 +1919,10 @@ impl Gen {
         let wall_d = HW_WIDTH + foot + HW_WALL_GAP + 0.2;
         let (near, far) = (h0 + HW_WIDTH + foot, h0 + wall_d + 0.6);
         for k in 0..4 {
+            // (the north straight a bridge, D-140: its deck carries its own)
+            if k == 1 {
+                continue;
+            }
             let (n, t) = side(k);
             let mut cuts = vec![-c];
             for (_, s) in track::gates().into_iter().filter(|g| g.0 == k) {
@@ -1929,6 +1946,10 @@ impl Gen {
         // the road along each straight, on the ground (round the corners and where the slant
         // comes in, the banked surface covers it; the town's ground stops short of it)
         for k in 0..4 {
+            // (but the north straight's, a bridge, D-140)
+            if k == 1 {
+                continue;
+            }
             let (n, t) = side(k);
             let (p, q) = (n * h0 + t * -c, n * (h0 + HW_WIDTH + foot) + t * c);
             self.flat(
@@ -1947,9 +1968,13 @@ impl Gen {
                 self.banked_corner(k, h0, wall_d + 0.6);
             }
         }
+        // the north straight's bridge (D-140)
+        self.bridge(h0, wall_d + 0.6);
         // the lines: the edges (the inner one broken where streets come in), the median's
         // double yellow, and dashes between the lanes
-        self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, &mouths, st)));
+        // (no street comes in on the north straight, a bridge, D-140: they run on under it)
+        let joins: Vec<(usize, f32)> = mouths.iter().copied().filter(|m| m.0 != 1).collect();
+        self.ring_line(h0, 2.0, 0.15, "stripe", Some((half, &joins, st)));
         self.ring_line(h0, HW_WIDTH - 2.5, 0.15, "stripe", None);
         self.ring_line(h0, 9.15, 0.12, "paint", None);
         self.ring_line(h0, 9.85, 0.12, "paint", None);
@@ -2120,8 +2145,11 @@ impl Gen {
             );
             let made = self.marked(start);
             // (its help point on the sound wall's track side under that head, a small box, its
-            // button glowing red, D-136's addition; a static part, never a post's)
-            self.help_point(a + n * (track::WALL_OUT - (HW_WIDTH + foot + 1.0)), n);
+            // button glowing red, D-136's addition; a static part, never a post's; none where the
+            // north straight's bridge stands open over the pits, D-140)
+            if !(bridge_lift(a) > 0.0 && a.x.abs() < BRIDGE_OPEN) {
+                self.help_point(a + n * (track::WALL_OUT - (HW_WIDTH + foot + 1.0)), n);
+            }
             self.c.posts.push(PostMark {
                 file: "highway-lamp",
                 base: Vec3::new(a.x, y, a.z),
@@ -2406,6 +2434,67 @@ impl Gen {
         m.glows.1 = self.c.glow_boxes.len();
         m.signs.1 = self.c.signs.len();
         m
+    }
+    /// Everything added since `start` moved by `by` (D-140: the hospital, made as it was drawn
+    /// downtown, set down in the north district): its parts, lights, glowing triangles and boxes,
+    /// halos and signs.
+    fn shift(&mut self, start: &Made, by: Vec3) {
+        let m = self.marked(start.clone());
+        let mv = |p: &mut [f32; 3]| {
+            p[0] += by.x;
+            p[1] += by.y;
+            p[2] += by.z;
+        };
+        for part in &mut self.c.parts[m.parts.0..m.parts.1] {
+            match part {
+                Part::Box { b, .. } => {
+                    for k in 0..6 {
+                        b[k] += by[k % 3];
+                    }
+                }
+                Part::Rbox { c, .. } => mv(c),
+                Part::Quad { p0, .. } => mv(p0),
+                Part::Cyl { x, y, z, .. } | Part::Cone { x, y, z, .. } => {
+                    *x += by.x;
+                    *y += by.y;
+                    *z += by.z;
+                }
+                Part::Surface { v, .. } => v.iter_mut().for_each(mv),
+                Part::Corner { x, z, .. } => {
+                    *x += by.x;
+                    *z += by.z;
+                }
+            }
+        }
+        for (ch, &(a, b)) in m.emis.iter().enumerate() {
+            for p in self.c.emis[ch].p[a * 9..b * 9].chunks_mut(3) {
+                for k in 0..3 {
+                    p[k] += by[k];
+                }
+            }
+        }
+        for (ch, &(a, b)) in m.halos.iter().enumerate() {
+            for p in self.c.halos[ch].p[a * 3..b * 3].chunks_mut(3) {
+                for k in 0..3 {
+                    p[k] += by[k];
+                }
+            }
+        }
+        for l in &mut self.c.lights[m.lights.0..m.lights.1] {
+            l.x += by.x;
+            l.y += by.y;
+            l.z += by.z;
+        }
+        for g in &mut self.c.glow_boxes[m.glows.0..m.glows.1] {
+            for k in 0..6 {
+                g[k] += by[k % 3];
+            }
+        }
+        for s in &mut self.c.signs[m.signs.0..m.signs.1] {
+            s.x += by.x;
+            s.y += by.y;
+            s.z += by.z;
+        }
     }
     /// Whether `p` is inside one of the town's boxes 3 m tall or more (a building, a wall), of
     /// its first `n` parts.
@@ -3763,7 +3852,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 }
                 g.c = kept;
                 let zm = (bz0 + bz1) / 2.0;
-                g.auto_shop([bx0, bz0, bx1, zm - 2.0]);
+                // (the auto shop in the north district since D-140, made here in the town's list
+                // as it was; its half of the block paved and kept clear for a court house)
+                g.auto_shop(north::SHOP_LOT);
+                g.flat(bx0, bz0, bx1, zm - 2.0, 0.171, "lot", 3.0);
                 g.diner([bx0, zm, bx1, bz1]);
             } else if places && (bi, bj) == (1, 1) {
                 // the car lot's ground (the owner, 2026-11-02), across the street from the auto
@@ -4019,6 +4111,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     let (sx, sz) = (streets[1], streets[1]);
     let curb = sx + ST / 2.0 - SW;
     g.c.spawn = [sx + 2.0, 0.0, sz + ST / 2.0 + 4.0];
+    // (where players start, until the north district says otherwise, D-140)
+    g.c.start = g.c.spawn;
     let kerb = curb - 1.6;
     g.c.parked = vec![
         Parked {
@@ -4102,7 +4196,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         // (the rally car's place at the trailhead, a bay of the car lot's, D-117)
         g.rally_bay();
     }
-    g.ramps(&streets, ST);
+    g.ramps();
     // the billboard downtown (D-126): a thing, lifted out with the others, so its parts stand
     // among the town's, before the places made last (whose parts are counted from the end)
     if places {
@@ -4122,6 +4216,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     if places {
         let before = g.c.parts.len();
         g.hospital(hospital_ground);
+        // (and the north district's blocks round it, its plaza and fountain, D-140)
+        g.north_blocks();
         g.c.hospital_parts = g.c.parts.len() - before;
     }
     // the charging posts (D-74), after everything but the range, so the town's parts are where
@@ -4165,6 +4261,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // the helipads' lights (D-138), after everything: no bodies, on the ends of their lists
     if places {
         g.helipads();
+        // (what moved to the north district and out of the street you started in, D-140)
+        g.north_moves();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
@@ -4317,6 +4415,16 @@ mod tests {
             for [x0, z0, x1, z1] in &c.hospital.as_ref().expect("the hospital").ground {
                 away.push([x0 - 2.0, z0 - 2.0, x1 + 2.0, z1 + 2.0]);
             }
+            // and the street you started in from its crossing there to the next north, cleared of
+            // its crates and of the cars in its lanes, the jeep and the motorbike gone from its
+            // kerb to the fountain (D-140)
+            let sx = c.streets[1];
+            away.push([
+                sx - STREET / 2.0 - 2.0,
+                c.streets[1] - STREET / 2.0,
+                sx + STREET / 2.0 + 2.0,
+                c.streets[2] + STREET / 2.0,
+            ]);
             // and the outskirts (D-54), all of them past the town's edge
             let out = c.half + 0.01;
             away.extend([
@@ -4439,14 +4547,17 @@ mod tests {
                 }
             }
         }
-        // level, the same city has no surface
+        // level, the same city has no banked surface: only the north straight's bridge's deck and
+        // ramps (D-140), all of them over the north straight
         let flat = generate_banked(1987, 0.0);
-        assert!(
-            !flat
-                .parts
-                .iter()
-                .any(|p| matches!(p, Part::Surface { s, .. } if banked(s)))
-        );
+        assert!(flat.parts.iter().all(|p| {
+            match p {
+                Part::Surface { s, v, .. } if banked(s) => v
+                    .iter()
+                    .all(|q| q[2] > HW_CORNER && q[0].abs() <= HW_CORNER + 0.01),
+                _ => true,
+            }
+        }));
         assert_eq!(flat.road_y(mid_corner), 0.0);
     }
 

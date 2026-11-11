@@ -108,9 +108,10 @@ const PLANTER_CHANCE: f64 = 0.5;
 const PORCH_SHARE: f64 = 0.4;
 /// How many bus stops a town has.
 const BUS_STOPS: usize = 3;
-/// The loading dock's steps (`DOCK`, its outside platform from x -96 to -68, its face at z
-/// -230.5): x0, x1, the face of the lower step, the face of the upper, the dock's face.
-const DOCK_STEPS: [f32; 5] = [-95.5, -93.0, -234.5, -232.5, -230.5];
+/// The loading dock's steps (`DOCK`, its outside platform along the factory's south wall from 4 m
+/// along it, its face 4.5 m out; the factory's since D-140): x0, x1 along the wall from its west
+/// end, the face of the lower step, the face of the upper, the dock's face, out from the wall.
+const DOCK_STEPS: [f32; 5] = [4.5, 7.0, 8.5, 6.5, 4.5];
 
 /// The street-side offsets (m out from the block's edge, toward the road) of each kind.
 const PLANTER_O: [f32; 2] = [0.5, 1.5];
@@ -657,7 +658,10 @@ impl Gen {
 
         // ---- the loading dock's steps, at its west end
         if self.c.outskirts.is_some() {
+            let [fx, fz] = [grow::FACTORY[0], grow::FACTORY[1]];
             let [x0, x1, z_low, z_high, z_dock] = DOCK_STEPS;
+            let (x0, x1) = (fx + x0, fx + x1);
+            let (z_low, z_high, z_dock) = (fz - z_low, fz - z_high, fz - z_dock);
             let foot = [x0, z_low, x1, z_dock];
             if way.clear([x0, z_low, x1, z_dock - 0.5], 0.0, &[]) {
                 // (each 5 cm into the dock's face, which would meet theirs)

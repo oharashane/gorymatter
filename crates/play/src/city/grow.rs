@@ -20,9 +20,29 @@ use super::*;
 pub const DOCK_ROAD: (f32, f32) = (-158.0, 14.0);
 /// The freight yard's fence (x0, z0, x1, z1).
 pub const YARD: [f32; 4] = [-106.0, -266.0, 24.0, -170.0];
-/// The warehouse's outer walls (x0, z0, x1, z1) and their thickness.
-pub const WAREHOUSE: [f32; 4] = [-100.0, -226.0, -40.0, -186.0];
+/// Where the warehouse stood in the freight yard until D-140 (x0, z0, x1, z1): its ground is the
+/// yard's paving now, and the yard's loose things by its dock and court stand where they did.
+const WAREHOUSE: [f32; 4] = [-100.0, -226.0, -40.0, -186.0];
+/// The factory (D-140; the owner, 2026-11-10: "move the factory, warehouse, car lot dealership and
+/// auto shop all that same area / the factory needs to be big and used for building other
+/// contraptions"): the Kessler Freight warehouse moved from the freight yard to the north district,
+/// east of the street that runs north from the town's east main street, and grown from 60 by 40 m
+/// to `FACTORY` (its outer walls, x0, z0, x1, z1), the same building made longer and deeper, its
+/// racks at its west end and the rest of its floor clear; its walls' thickness.
+pub const FACTORY: [f32; 4] = [62.0, 195.0, 162.0, 243.0];
 const WH_WALL: f32 = 0.5;
+/// Its big doors' height (the warehouse's were 5.5 m), and the doors' openings: two to the north,
+/// one east and one south to drive through (along the wall from its x0 or z0, from and to).
+const DOOR_HIGH: f32 = 6.0;
+const DOORS_N: [[f32; 2]; 2] = [[28.0, 38.0], [62.0, 72.0]];
+const DOOR_E: f32 = 8.0;
+const DOOR_S: [f32; 2] = [50.0, 58.0];
+/// The loading dock along its south wall (from and to along it) and its three doors' middles: a
+/// truck backs up to it across the court south of it, between the court's lines.
+const DOCK_RUN: [f32; 2] = [4.0, 32.0];
+const DOCK_DOORS: [f32; 3] = [10.0, 18.0, 26.0];
+/// The court before the dock: how deep (m), its lines (from and to along the wall, every so far).
+const COURT: f32 = 26.0;
 /// The walls' top, the roof deck's underside; the trusses' bottom chords' underside.
 pub const DECK: f32 = 11.0;
 pub const TRUSS_FOOT: f32 = 8.6;
@@ -177,8 +197,13 @@ impl Ground {
 #[derive(Clone, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
 pub struct Outskirts {
-    pub warehouse: [f32; 4],
+    /// The factory's outer walls (D-140: the warehouse moved and grown), its doorways and the
+    /// doors hung in them, which hold for the building (D-124's eleventh answer; the owner: "doors
+    /// should hold for the actual building, not necessarily factory grounds"): each a gate's two
+    /// leaves (`play::track`), shut until E opens them.
+    pub factory: [f32; 4],
     pub doors: Vec<Door>,
+    pub gates: Vec<Gate>,
     /// The track (x, z), a loop: up the mesa's gentle south side, down its steep north face
     /// (the other way round, the face is the climb).
     pub track: Vec<[f32; 2]>,
@@ -326,6 +351,9 @@ impl Gen {
                 let runs = !self.insides
                     || match k {
                         0 => i >= 2,
+                        // (the north side's two main streets run on under the highway's bridge
+                        // to the pits; the outer two end at the north district, D-140)
+                        1 => i == 1 || i == 2,
                         3 => i == 0 || i == 2,
                         _ => true,
                     };
@@ -706,10 +734,10 @@ impl Gen {
     /// containers, two sheds, lamps, and pallets, crates, cartons and drums about.
     fn freight_yard(&mut self) {
         let [yx0, yz0, yx1, yz1] = YARD;
-        let [wx0, wz0, wx1, wz1] = WAREHOUSE;
+        let [_, wz0, _, _] = WAREHOUSE;
         let mut r = Rng(self.c.seed ^ 0x0F12_E1A7);
-        // the paving, but under the warehouse (its floor is its own)
-        self.flat_but([yx0, yz0, yx1, yz1], &[[wx0, wz0, wx1, wz1]], 0.02, "lot");
+        // the paving, where the warehouse stood too (it moved north as the factory, D-140)
+        self.flat(yx0, yz0, yx1, yz1, 0.02, "lot", 3.0);
         // the fence: the north gate faces the end of the street you start in, the east gate
         // opens onto the third street by the truck court
         let gate_n = [-50.0, -32.0];
@@ -757,20 +785,9 @@ impl Gen {
             "hazard",
             9.0,
         );
-        self.warehouse();
-        // the truck court's lines: bays backing onto the dock
-        for k in 0..4 {
-            let x = -94.0 + k as f32 * 8.0;
-            self.flat(
-                x - 0.07,
-                wz0 - 22.0,
-                x + 0.07,
-                wz0 - 5.0,
-                0.03,
-                "stripe",
-                9.0,
-            );
-        }
+        // (the warehouse, moved north and grown into the factory, made here in the town's list as
+        // it was, D-140)
+        self.factory();
         // containers, east of the warehouse: three rows along z, some stacked
         let colours = ["cont0", "cont1", "cont2", "cont3", "cont4"];
         for (row, x) in [-24.0f32, -8.0, 9.0].into_iter().enumerate() {
@@ -854,30 +871,58 @@ impl Gen {
         }
     }
 
-    /// The warehouse: walls half a metre thick to the roof deck (concrete to 3 m, cladding
-    /// over), roll-up doors (two north, one east, one south to drive through), a loading dock
-    /// along the south wall (outside and in, with a ramp each), trusses every 7.5 m, purlins,
-    /// skylights, columns, pallet racks along the west wall, lamps, a name over the north
-    /// doors.
-    fn warehouse(&mut self) {
-        let [x0, z0, x1, z1] = WAREHOUSE;
+    /// The factory (D-140), the Kessler Freight warehouse moved and grown: walls half a metre
+    /// thick to the roof deck (concrete to 3 m, cladding over), big doors (two north, one east, one
+    /// south to drive through) and the loading dock's three, each hung with two steel leaves that
+    /// hold shut (`factory_door`), a loading dock along the south wall (outside and in, with a ramp
+    /// each) before a court a truck backs across, trusses every 7.5 m, purlins, skylights, columns,
+    /// pallet racks along the west wall and the rest of the floor clear, lamps, a name over the
+    /// north doors. Everything is placed from its walls (the warehouse's numbers were written
+    /// where it stood: the same building, its walls set further apart).
+    fn factory(&mut self) {
+        let [x0, z0, x1, z1] = FACTORY;
         let w = WH_WALL;
         let mut r = Rng(self.c.seed ^ 0x3A4E_0D11);
-        let door_h = 5.5;
-        let doors_n = [[-76.0f32, -70.0], [-60.0, -54.0]];
-        let door_e = [-209.0f32, -203.0];
-        let door_s = [-52.0f32, -46.0];
-        let dock = [-96.0f32, -68.0];
-        let dock_doors = [-90.0f32, -82.0, -74.0];
+        let door_h = DOOR_HIGH;
+        let doors_n = DOORS_N.map(|[a, b]| [x0 + a, x0 + b]);
+        let zm = (z0 + z1) / 2.0;
+        let door_e = [zm - DOOR_E / 2.0, zm + DOOR_E / 2.0];
+        let door_s = [x0 + DOOR_S[0], x0 + DOOR_S[1]];
+        let dock = [x0 + DOCK_RUN[0], x0 + DOCK_RUN[1]];
+        let dock_doors = DOCK_DOORS.map(|d| x0 + d);
         let dd = [DOCK, DOCK + 3.2];
+        // its ground: paved round it, the court before the dock to the town's last street (where
+        // the street that ran north on its west side now turns in), out to the junk yard's plot
+        // (as the dealership's, a centimetre over the band's verge, `lot::PAVE`)
+        let court = z0 - COURT;
+        self.flat_but(
+            // (from past the crossing at the town's last street's corner)
+            [x0 - 6.0, self.c.half + 3.0, x1 + 6.0, z1 + 6.0],
+            &[[x0, z0, x1, z1]],
+            lot::PAVE,
+            "lot",
+        );
+        // the court's lines: bays backing onto the dock
+        for k in 0..4 {
+            let x = dock[0] + 2.0 + k as f32 * 8.0;
+            self.flat(
+                x - 0.07,
+                court + 4.0,
+                x + 0.07,
+                z0 - 5.0,
+                lot::PAVE + 0.01,
+                "stripe",
+                9.0,
+            );
+        }
         let wall = |g: &mut Gen, along_x: bool, a: [f32; 2], c: [f32; 2], holes: &[[f32; 4]]| {
             let hs: Vec<([f32; 4], bool)> = holes.iter().map(|h| (*h, false)).collect();
             g.wall(along_x, a, c, [0.0, 3.0], &hs, "concrete");
             g.wall(along_x, a, c, [3.0, DECK], &hs, "cladding");
         };
-        let mut north: Vec<[f32; 4]> = doors_n.iter().map(|d| [d[0], d[1], 0.0, door_h]).collect();
-        // (a door for people at the west end)
-        north.push([x0 + 3.0, x0 + 4.1, 0.0, 2.2]);
+        // (the warehouse's two doors for people are gone: every way in shuts, D-124's eleventh
+        // answer)
+        let north: Vec<[f32; 4]> = doors_n.iter().map(|d| [d[0], d[1], 0.0, door_h]).collect();
         wall(self, true, [x0, x1], [z1 - w, z1], &north);
         let mut south: Vec<[f32; 4]> = dock_doors
             .iter()
@@ -892,19 +937,14 @@ impl Gen {
             [x1 - w, x1],
             &[[door_e[0], door_e[1], 0.0, door_h]],
         );
-        wall(
-            self,
-            false,
-            [z0 + w, z1 - w],
-            [x0, x0 + w],
-            &[[z1 - 6.0, z1 - 4.9, 0.0, 2.2]],
-        );
+        wall(self, false, [z0 + w, z1 - w], [x0, x0 + w], &[]);
         // the roof deck with two rows of skylights between the trusses
-        let trusses: Vec<f32> = (1..8).map(|k| x0 + 7.5 * k as f32).collect();
-        let lights_x: Vec<f32> = (1..7).map(|k| x0 + 7.5 * k as f32 + 3.75).collect();
+        let n_tr = ((x1 - x0) / 7.5).ceil() as usize - 1;
+        let trusses: Vec<f32> = (1..=n_tr).map(|k| x0 + 7.5 * k as f32).collect();
+        let lights_x: Vec<f32> = (1..n_tr).map(|k| x0 + 7.5 * k as f32 + 3.75).collect();
         // (south to north: the other way round, the deck's strips overlapped, one stood inside
         // out and the south row of skylights was under the deck, D-94)
-        let rows = [[-216.0f32, -212.0], [-202.0, -198.0]];
+        let rows = [[z0 + 10.0, z0 + 14.0], [z1 - 16.0, z1 - 12.0]];
         let (d0, d1) = (DECK, DECK + 0.25);
         let o = 0.3;
         let mut zcuts = vec![z0 - o];
@@ -1063,8 +1103,17 @@ impl Gen {
                 }
             }
             // its columns at the long walls, up to the top chord's foot (to its top, the two
-            // tops fought, D-94)
-            for zc in [iz0 + 0.25, iz1 - 0.25] {
+            // tops fought, D-94); none in a doorway (the factory's wider doors, D-140: a truss
+            // over one spans it)
+            let in_door =
+                |doors: &[[f32; 2]]| doors.iter().any(|d| tx > d[0] - 0.6 && tx < d[1] + 0.6);
+            let south: Vec<[f32; 2]> = std::iter::once(door_s)
+                .chain(dock_doors.iter().map(|&x| [x - 1.5, x + 1.5]))
+                .collect();
+            for (zc, doors) in [(iz0 + 0.25, &south[..]), (iz1 - 0.25, &doors_n[..])] {
+                if in_door(doors) {
+                    continue;
+                }
                 self.bx(
                     tx - 0.18,
                     0.0,
@@ -1078,8 +1127,16 @@ impl Gen {
             }
         }
         // columns along the end walls
-        for zc in [-196.0f32, -206.0, -216.0] {
+        let ends: Vec<f32> = (1..)
+            .map(|k| z0 + 10.0 * k as f32)
+            .take_while(|z| *z < z1 - 5.0)
+            .collect();
+        for &zc in &ends {
             for xc in [x0 + w + 0.25, x1 - w - 0.25] {
+                // (none in the east door, D-140)
+                if xc > (x0 + x1) / 2.0 && zc > door_e[0] - 0.6 && zc < door_e[1] + 0.6 {
+                    continue;
+                }
                 self.bx(
                     xc - 0.18,
                     0.0,
@@ -1095,9 +1152,17 @@ impl Gen {
         // the floor, its lines, and the doors' frames and drums
         self.flat(x0 + w, iz0, x1 - w, iz1, 0.02, "shopfloor", 2.0);
         // (a centimetre over the floor: at 5 mm they fought it, D-94)
-        self.flat(-82.0, iz0 + 7.0, -81.85, iz1 - 2.0, 0.03, "hazard", 9.0);
         self.flat(
-            -81.0,
+            x0 + 18.0,
+            iz0 + 7.0,
+            x0 + 18.15,
+            iz1 - 2.0,
+            0.03,
+            "hazard",
+            9.0,
+        );
+        self.flat(
+            x0 + 19.0,
             iz0 + 6.2,
             x1 - w - 1.0,
             iz0 + 6.35,
@@ -1262,10 +1327,10 @@ impl Gen {
         );
         // pallet racks along the west wall: one against it, two double rows, each 8 bays of
         // 2.7 m, beams at 1.7 and 3.4 m; blue uprights, orange beams
-        let (rz0, bays, bay) = (-213.0f32, 8, 2.7f32);
+        let (rz0, bays, bay) = (z0 + 13.0, 8, 2.7f32);
         let rz1 = rz0 + bays as f32 * bay;
         let deep = 1.1;
-        let racks: [f32; 5] = [x0 + w + 0.25, -93.2, -92.0 + 0.05, -85.15, -84.0 + 0.05];
+        let racks: [f32; 5] = [x0 + w + 0.25, x0 + 6.8, x0 + 8.05, x0 + 14.85, x0 + 16.05];
         let levels = [1.7f32, 3.4];
         for &rx in &racks {
             let (fx0, fx1) = (rx, rx + deep);
@@ -1308,10 +1373,14 @@ impl Gen {
                 }
             }
         }
-        // stacks of empty pallets and a few crates on the open floor
-        for (k, (x, z)) in [(-66.0f32, -192.0f32), (-63.5, -192.0), (-45.0, -214.0)]
-            .into_iter()
-            .enumerate()
+        // stacks of empty pallets and a few crates by the racks, the floor east of them clear
+        for (k, (x, z)) in [
+            (x0 + 21.0, z1 - 6.0),
+            (x0 + 23.5, z1 - 6.0),
+            (x0 + 21.0, z1 - 9.0),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let n = 4 + k as u32;
             for j in 0..n {
@@ -1324,13 +1393,20 @@ impl Gen {
             }
         }
         for k in 0..4 {
-            let (x, z) = (-48.0 + (k % 2) as f32 * 1.4, -193.0 - (k / 2) as f32 * 1.3);
+            let (x, z) = (
+                x0 + 3.0 + (k % 2) as f32 * 1.4,
+                z1 - 6.0 - (k / 2) as f32 * 1.3,
+            );
             self.pallet_load(Vec3::new(x, 0.0, z), 0.0, 1 + k % 2, &mut r);
         }
         // high-bay lamps hung from the trusses' bottom chords; some dark, one buzzing
         let mut buzzing = false;
-        for (k, &lx) in [-92.5f32, -77.5, -62.5, -47.5].iter().enumerate() {
-            for &lz in &[-194.0f32, -206.0, -218.0] {
+        let lamps_x: Vec<f32> = (0..)
+            .map(|k| x0 + 7.5 + 15.0 * k as f32)
+            .take_while(|x| *x < x1 - 5.0)
+            .collect();
+        for (k, &lx) in lamps_x.iter().enumerate() {
+            for &lz in &[z0 + 10.0, zm, z1 - 10.0] {
                 let y = TRUSS_FOOT - 0.5;
                 self.bx(
                     lx - 0.04,
@@ -1437,11 +1513,11 @@ impl Gen {
         }
         lamp(self, x1, (door_e[0] + door_e[1]) / 2.0, 1.0, 0.0);
         lamp(self, (door_s[0] + door_s[1]) / 2.0, z0, 0.0, -1.0);
-        lamp(self, -86.0, z0, 0.0, -1.0);
-        lamp(self, -78.0, z0, 0.0, -1.0);
+        lamp(self, x0 + 14.0, z0, 0.0, -1.0);
+        lamp(self, x0 + 22.0, z0, 0.0, -1.0);
         // its name over the north doors, long dead but for a flicker
         self.c.signs.push(Sign {
-            x: -65.0,
+            x: (doors_n[0][1] + doors_n[1][0]) / 2.0,
             y: 8.2,
             z: z1 + 0.05,
             nx: 0.0,
@@ -1455,10 +1531,48 @@ impl Gen {
             sub: String::new(),
             screen: None,
         });
-        self.c
-            .outskirts
-            .get_or_insert_with(|| empty_outskirts())
-            .doors = doors;
+        // the doors that hold, one for each way in: the four big doors and the dock's three
+        let mut gates = Vec::new();
+        let names = ["factory's north-west", "factory's north-east"];
+        for (d, name) in doors_n.iter().zip(names) {
+            gates.push(factory_door(
+                name,
+                Vec3::new((d[0] + d[1]) / 2.0, 0.0, z1),
+                Vec3::Z,
+                d[1] - d[0],
+                door_h,
+            ));
+        }
+        gates.push(factory_door(
+            "factory's east",
+            Vec3::new(x1, 0.0, zm),
+            Vec3::X,
+            DOOR_E,
+            door_h,
+        ));
+        gates.push(factory_door(
+            "factory's south",
+            Vec3::new((door_s[0] + door_s[1]) / 2.0, 0.0, z0),
+            -Vec3::Z,
+            door_s[1] - door_s[0],
+            door_h,
+        ));
+        for (&x, name) in
+            dock_doors
+                .iter()
+                .zip(["factory's dock 1", "factory's dock 2", "factory's dock 3"])
+        {
+            gates.push(factory_door(
+                name,
+                Vec3::new(x, DOCK, z0),
+                -Vec3::Z,
+                3.0,
+                3.2,
+            ));
+        }
+        let o = self.c.outskirts.get_or_insert_with(|| empty_outskirts());
+        o.doors = doors;
+        o.gates = gates;
     }
 
     // ------------------------------------------------------------ the off-road ground
@@ -1780,10 +1894,31 @@ impl Gen {
     }
 }
 
+/// A door of the factory's that holds (D-140, D-124's eleventh answer): the doorway's middle on its
+/// sill in the wall's outer face, the way out through it, its width and height; hung as the race
+/// track's gates are, two steel leaves on posts at its sides swinging out, latched shut, the
+/// leaves sized to the doorway and as heavy for their size as a gate's.
+fn factory_door(name: &'static str, mid: Vec3, out: Vec3, wide: f32, high: f32) -> Gate {
+    let leaf = [wide / 2.0 - 0.06, high - 0.1, 0.1];
+    let [gl, gh, _] = GATE_LEAF;
+    Gate {
+        side: usize::MAX,
+        name,
+        mid,
+        out,
+        along: Vec3::new(out.z, 0.0, -out.x),
+        wide,
+        leaf,
+        mass: track::GATE_MASS * (leaf[0] * leaf[1]) / (gl * gh),
+        post: [0.2, high / 2.0, 0.3],
+    }
+}
+
 fn empty_outskirts() -> Outskirts {
     Outskirts {
-        warehouse: WAREHOUSE,
+        factory: FACTORY,
         doors: Vec::new(),
+        gates: Vec::new(),
         track: Vec::new(),
         climb: (Vec3::ZERO, Vec3::ZERO),
         gentle: (Vec3::ZERO, Vec3::ZERO),
@@ -1826,16 +1961,25 @@ mod tests {
                 }
             }
         }
-        // the warehouse's doors to drive through: four, each 6 m wide and 5.5 m high, facing out
-        let [wx0, wz0, wx1, wz1] = WAREHOUSE;
+        // the factory's doors to drive through: four, each 8 m wide or more and 6 m high, facing
+        // out; a door that holds hung in each, and in each of the dock's three (D-140)
+        let [wx0, wz0, wx1, wz1] = o.factory;
         let mid = Vec3::new((wx0 + wx1) / 2.0, 0.0, (wz0 + wz1) / 2.0);
         assert_eq!(o.doors.len(), 4);
         for d in &o.doors {
-            assert!(d.wide >= 6.0 && d.high >= 5.5 && (d.at - mid).dot(d.out) > 0.0);
+            assert!(d.wide >= 8.0 && d.high >= 6.0 && (d.at - mid).dot(d.out) > 0.0);
         }
-        for r in [YARD, WAREHOUSE] {
+        assert_eq!(o.gates.len(), 7);
+        for g in &o.gates {
+            assert!((g.mid - mid).with_y(0.0).dot(g.out) > 0.0);
+            assert!(g.leaf[0] * 2.0 < g.wide && g.leaf[1] < g.post[1] * 2.0);
+        }
+        // the yard in the south of the band, the factory in the north (D-140), both inside the
+        // highway
+        for (r, south) in [(YARD, true), (o.factory, false)] {
             for p in [Vec3::new(r[0], 0.0, r[1]), Vec3::new(r[2], 0.0, r[3])] {
-                assert!(out_of(p, h0) < -5.0 && p.z < -c.half, "{p}");
+                assert!(out_of(p, h0) < -5.0, "{p}");
+                assert!(if south { p.z < -c.half } else { p.z > c.half }, "{p}");
             }
         }
         let parts = c.parts.len() - c.town_parts;
@@ -1855,7 +1999,7 @@ mod tests {
             .filter(|l| l.x > wx0 && l.x < wx1 && l.z > wz0 && l.z < wz1 && l.y > TRUSS_FOOT - 1.5)
             .count();
         eprintln!(
-            "OUTSKIRTS: {rocks} rocks, {containers} containers, {lamps} of 12 high-bay lamps lit"
+            "OUTSKIRTS: {rocks} rocks, {containers} containers, {lamps} high-bay lamps lit in the factory"
         );
         eprintln!(
             "OUTSKIRTS: {cells} cells of off-road ground ({:.0} m2), {} loose things, {} solids (the off-road ground's fill, rocks, ramps), {parts} parts and {} lights past the town's",

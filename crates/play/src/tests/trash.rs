@@ -1439,3 +1439,45 @@ fn panel_push_probe() {
         g.in_truck(slot, g.body_at(b))
     );
 }
+
+/// The depot's pad, its bays and its drive to the first street stand on open ground: no solid of the
+/// town's (taller than a kerb) within them (checked again when the north district moved the town).
+#[test]
+fn the_depot_stands_on_open_ground() {
+    let g = town(0.0);
+    let [dx, dz] = crate::trash::DEPOT;
+    let x0 = g.city.streets[0] - city::STREET / 2.0;
+    let areas = [
+        [dx - 14.0, dz - 10.0, dx + 14.0, dz + 10.0],
+        [dx + 14.0, dz - 5.0, x0, dz + 5.0],
+    ];
+    let mut hits = Vec::new();
+    for p in &g.city.parts {
+        let b = match p {
+            city::Part::Box { b, .. } => *b,
+            city::Part::Rbox { c, h, .. } => [
+                c[0] - h[0],
+                c[1] - h[1],
+                c[2] - h[2],
+                c[0] + h[0],
+                c[1] + h[1],
+                c[2] + h[2],
+            ],
+            _ => continue,
+        };
+        if b[4] <= 0.2 {
+            continue;
+        }
+        if areas
+            .iter()
+            .any(|a| b[0] < a[2] && b[3] > a[0] && b[2] < a[3] && b[5] > a[1])
+        {
+            hits.push(b);
+        }
+    }
+    println!(
+        "TRASH DEPOT: {} solids on the depot or its drive",
+        hits.len()
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}

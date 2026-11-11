@@ -24,8 +24,9 @@ use std::collections::HashSet;
 /// D-113, 2026-11-05: "the garage needs to be able to create the tuktuk, challenger, honda,
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
 /// but not the bus". And D-137, 2026-11-08: "dealership should stop producing police cars but not
-/// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership".)
-pub(crate) const SHOP_MODELS: [(&str, &str); 17] = [
+/// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership". And D-141's
+/// addition, 2026-11-10: "the dealership should be able to make one", the lowrider.)
+pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -45,6 +46,8 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 17] = [
     // (D-118: the work trucks, as the lot's)
     ("pickup", "pickup"),
     ("van", "cargo van"),
+    // (D-141's addition: the lowrider)
+    ("lowrider", "lowrider"),
 ];
 /// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
