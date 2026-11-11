@@ -15104,11 +15104,17 @@ Built on dev (D-122), as D-144's look on the cars.
 
 - **The e-bike** (`ebike::dress`): drawn in a few plain shapes, as the other vehicles are. Its frame
   one deep pearl beam from the head tube to the crank and one up to the saddle, a magenta stripe
-  along the deep one, plain fork legs and stays (eight tubes before); each wheel a disc wheel, its
-  tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub before);
+  along the deep one, plain fork legs and stays (eight tubes before); each wheel at first a disc
+  wheel, its tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub
+  before; open again since the addition below);
   the basket a smooth pearl pod with a lamp bar across its front (a floor, 12 wires and a stay
   before); the rack's tail lamp a wider bar on two struts; the mudguards plain, their curved ends
   gone. About 70 drawn pieces became about 20.
+- **Addition, 2026-11-11** (the owner, of the first pictures: "ebike: yeah let's drop the crank and
+  pedals, and keep the wheels empty/spoked / motorbike style can be just drawn on"): the e-bike's
+  crank disc and pedals are gone (drawn only, so no body moved), and its wheels are open again, a
+  black tyre and a thin rim each a ring of ten boxes, six spokes and a hub (27 pieces; 37 before
+  D-151), no disc covers. The motorbike stays drawn on, as below.
 - **The motorbike** (`retro::motorbike`): an 80s or 90s concept bike, drawn on its frame, whose own
   box is hidden: a wedge of a nose fairing raked back 20 degrees with a slit of a head lamp across
   its face (its square lamp's box hidden inside it) and a smoked screen leaning back over it, side

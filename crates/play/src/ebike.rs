@@ -520,8 +520,9 @@ pub(crate) const BIKE_TEAL: &str = "#1f9e8f";
 /// D-151 (the owner: "lets simplify the ebike design, its too elaborate compared to the other
 /// models, and needs a retro futurism push as well") a few plain shapes, as the other vehicles
 /// are drawn, in D-144's retro-future look: a mono-beam frame in pearl white with a magenta stripe
-/// on its (hidden) frame box, plain fork legs and stays, the crank's disc; each wheel a disc
-/// wheel, its tyre black and a teal cover each side; the basket a smooth pearl pod with a lamp bar
+/// on its (hidden) frame box, plain fork legs and stays, no crank or pedals (the owner: "ebike:
+/// yeah let's drop the crank and pedals, and keep the wheels empty/spoked"); each wheel open, a
+/// black tyre, a thin rim and six spokes; the basket a smooth pearl pod with a lamp bar
 /// across its front; the rack's tail lamp a bar. Every piece a plain box or cylinder, so the page
 /// draws them all in its batches, no draw of their own (D-67).
 pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
@@ -557,7 +558,6 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         colour,
     };
     const PEARL: &str = crate::retro::PEARL;
-    const TEAL: &str = BIKE_TEAL;
     const DARK: &str = "#2b2d31";
     const MAGENTA: &str = "#e0218a";
     // the axles where they ride, loaded (against the chassis's centre)
@@ -566,7 +566,7 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         "chassis" => {
             let (head, bb, seat) = ([0.0, 0.4, 0.43], [0.0, -0.06, -0.09], [0.0, 0.46, -0.3]);
             let mut v = vec![
-                // the head tube, then one deep beam down to the crank and one up to the saddle
+                // the head tube, then one deep beam down to the bottom bracket and one up to the saddle
                 tube([0.0, 0.25, 0.47], [0.0, 0.49, 0.395], 0.03, PEARL),
                 strip(head, bb, 0.06, 0.1, PEARL),
                 strip(bb, seat, 0.05, 0.06, PEARL),
@@ -587,16 +587,6 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
                 ),
                 // the stem up to the bars
                 tube([0.0, 0.49, 0.395], [0.0, 0.7, 0.36], 0.016, DARK),
-                // the crank's disc and its pedals
-                Vis {
-                    kind: "cyl",
-                    dims: [0.012, 0.095, 0.0],
-                    at: Vec3::new(-0.06, -0.07, -0.1) - centre,
-                    rot: Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
-                    colour: paint(DARK),
-                },
-                boxed([-0.13, -0.22, -0.06], [0.09, 0.02, 0.06], paint(DARK)),
-                boxed([0.13, 0.08, -0.14], [0.09, 0.02, 0.06], paint(DARK)),
             ];
             for s in [1.0f32, -1.0] {
                 // a fork leg down to the front axle, a stay back to the rear's
@@ -618,23 +608,47 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             v
         }
         "wheel" => {
-            // its local y is the axle: a disc wheel, the tyre black, a teal cover each side
-            let mut v = vec![Vis {
-                kind: "cyl",
-                dims: [0.022, 0.31, 0.0],
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                colour: paint("#16161a"),
-            }];
-            for s in [1.0f32, -1.0] {
+            // its local y is the axle: an open wheel, a black tyre and a thin rim each a ring of
+            // ten boxes, six spokes and the hub
+            let mut v = Vec::new();
+            let n = 10;
+            for i in 0..n {
+                let (a0, a1) = (
+                    i as f32 / n as f32 * std::f32::consts::TAU,
+                    (i + 1) as f32 / n as f32 * std::f32::consts::TAU,
+                );
+                let turn = Quat::from_rotation_y(-(a0 + a1) / 2.0);
+                let chord = |r: f32| 2.0 * r * ((a1 - a0) / 2.0).sin() + 0.01;
+                for (r, dims, hex) in [
+                    (0.305, [0.025, 0.026], "#16161a"),
+                    (0.27, [0.01, 0.016], "#a9afb6"),
+                ] {
+                    v.push(Vis {
+                        kind: "box",
+                        dims: [dims[0], dims[1], chord(r) / 2.0],
+                        at: turn * Vec3::new(r, 0.0, 0.0),
+                        rot: turn,
+                        colour: paint(hex),
+                    });
+                }
+            }
+            for i in 0..6 {
+                let turn = Quat::from_rotation_y(-(i as f32) / 6.0 * std::f32::consts::TAU);
                 v.push(Vis {
-                    kind: "cyl",
-                    dims: [0.002, 0.26, 0.0],
-                    at: Vec3::new(0.0, s * 0.024, 0.0),
-                    rot: Quat::IDENTITY,
-                    colour: paint(TEAL),
+                    kind: "box",
+                    dims: [0.2 / 2.0, 0.003, 0.003],
+                    at: turn * Vec3::new(0.06 + 0.2 / 2.0, 0.0, 0.0),
+                    rot: turn,
+                    colour: paint("#8e949b"),
                 });
             }
+            v.push(Vis {
+                kind: "cyl",
+                dims: [0.04, 0.06, 0.0],
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: paint(DARK),
+            });
             v
         }
         "basket" => vec![

@@ -7,8 +7,8 @@ flat, faster downhill; nothing caps it. It stays up as the motorbike does, by it
 steering, and its rider's feet hold it at a stop (D-85); it leans less and steers further.
 The rider is welded on as panels, three quarters of what moves, and a crash throws them off.
 Its frame may sleep in Jolt while it stands in its rack. Drawn since D-151 in a few plain
-shapes in the retro-future look (D-144): a pearl mono-beam frame with a magenta stripe, disc
-wheels with teal covers, a smooth pearl pod for its basket with a lamp bar across it.
+shapes in the retro-future look (D-144): a pearl mono-beam frame with a magenta stripe, open
+wheels of a few spokes, a smooth pearl pod for its basket with a lamp bar across it.
 """
 kind = "bike"
 weld_window = 0.1
