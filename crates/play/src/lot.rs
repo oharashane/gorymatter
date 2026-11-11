@@ -153,7 +153,10 @@ impl Game {
             if self.city.homes[i].late
                 && !matches!(
                     self.city.homes[i].kind,
-                    city::HomeKind::Monster | city::HomeKind::Dump | city::HomeKind::Heli
+                    city::HomeKind::Monster
+                        | city::HomeKind::Dump
+                        | city::HomeKind::Heli
+                        | city::HomeKind::Trash
                 )
             {
                 self.make_home_car(i)?;

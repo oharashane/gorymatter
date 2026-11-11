@@ -8,6 +8,7 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod arms;
+mod autodrive;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -68,6 +69,7 @@ mod swing;
 mod throw;
 mod tidy;
 mod track;
+mod trash;
 mod usable;
 mod van;
 mod wand;
@@ -1261,6 +1263,11 @@ struct Game {
     racks: Vec<ebike::Rack>,
     /// The wrecks' and the dead's clocks: they clear out after a long time unseen (D-130).
     tidy: tidy::Tidy,
+    /// The trash trucks: their depot, their jobs, their drivers (D-143).
+    trash: trash::Trash,
+    /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
+    /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
+    auto: std::collections::BTreeMap<usize, Input>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1934,6 +1941,11 @@ impl Game {
             comebacks: Vec::new(),
             racks: Vec::new(),
             tidy: tidy::Tidy::default(),
+            trash: trash::Trash {
+                on: !cfg!(test),
+                ..trash::Trash::default()
+            },
+            auto: std::collections::BTreeMap::new(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -5531,6 +5543,10 @@ impl Game {
             if let Err(e) = self.make_lap_boards() {
                 eprintln!("play: the lap boards: {e}");
             }
+            // (and the trash trucks at their depot in the south-west, after everything, D-143)
+            if let Err(e) = self.make_trash() {
+                eprintln!("play: the trash trucks: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5540,6 +5556,8 @@ impl Game {
         self.fade_demo();
         // (for pictures, the dump truck tipping out a load of the dead, D-133)
         self.dump_demo();
+        // (for pictures, a trash truck picking up the dead, D-143)
+        self.trash_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
@@ -5591,7 +5609,10 @@ impl Game {
                 }
             }
         }
-        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96)
+        // (the trash trucks' jobs and their drivers' inputs, D-143)
+        self.trash_tick();
+        // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
+        // a driver's inputs for one with a driver of its own, D-143)
         self.engines_before();
         // (for pictures, the monster truck driven over a sedan, D-132)
         self.monster_demo();
@@ -7763,6 +7784,10 @@ impl Game {
             if self.vehs[slot].model == plow::MODEL {
                 self.plow_key(k, slot);
             }
+            // (the trash truck's scoop down, or up and packing, D-143)
+            if self.vehs[slot].model == trash::MODEL {
+                self.trash_key(k, slot);
+            }
         }
         let (mut shifted, mut grind) = (None, false);
         self.drive_with(Some(k), slot, input, &mut shifted, &mut grind);
@@ -9408,6 +9433,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| van::dress(model, part, centre, veh))
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
+        .or_else(|| trash::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -9606,6 +9632,7 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
+    mod trash;
     mod trucks2;
     mod workcars;
 

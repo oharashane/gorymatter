@@ -456,4 +456,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the town's print; their paint is made with the helicopter (`heli::make_pad`) and is never a
   body. A landing on the hospital's (`Helipad::heals`, the owner's rule) heals who is aboard (`heli::landed_on`,
   in `wounds.rs`'s heal); the other two heal nobody.
+- The trash trucks (D-143, `vehicles/trash.toml`, `crates/play/src/trash.rs`) drive themselves on
+  `crates/play/src/autodrive.rs`, a driver any vehicle can be given: `Roads` (the town's streets as
+  junctions and carriageways, `Roads::town`, and spurs), a `Driver` with a `Goal` (`Patrol`, `To` a
+  point, `Follow` points forward or backing up, `Halt`), and `Game::auto_drive`, which returns a
+  `Command` (pedals, wheel, gear, the key) that `auto_command` hands to `engines_before` through
+  `Game::auto`: a vehicle with nobody at its wheel is driven by those inputs as by a player's keys,
+  and a player in the seat drives it instead. It reads the vehicle's wheelbase, lock, shift points
+  and box from its file. It knows only the roads it is given (no highway, ramps, race track or
+  gates). **A test's game makes no trash truck** unless it sets `g.trash.on = true` before the
+  first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
+  first step after everything else, at their depot in the south-west outskirts. The scoop picks up
+  only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip.
 - `cargo fmt` before committing.

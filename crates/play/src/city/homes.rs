@@ -31,6 +31,10 @@
 //!   street you start in, its nose to the town: made at the first step after the dump truck, last
 //!   of all (`heli::make_heli`), its pad paint that is drawn and never a body.
 //!
+//! - **The trash trucks** (D-143) in two bays at their depot on the open ground in the south-west,
+//!   facing east to its gate; made at the first step after everything else (`trash::make_trash`),
+//!   a fresh one when one is wrecked, stuck or cleared (`trash.rs`, not `comeback.rs`).
+//!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
 //! game makes the vehicle there (`lot.rs`, `comeback.rs`).
 
@@ -49,6 +53,8 @@ pub enum HomeKind {
     Dump,
     /// The helicopter (D-134).
     Heli,
+    /// A trash truck's bay at the depot (D-143).
+    Trash,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -288,6 +294,18 @@ impl Gen {
                 heading: crate::heli::HEADING,
                 late: true,
             });
+            // the trash trucks' bays at their depot in the south-west, after the helicopter's so
+            // no home's index moves (D-143)
+            for [x, z] in crate::trash::BAYS {
+                self.c.homes.push(Home {
+                    model: "trash",
+                    name: "trash truck",
+                    kind: HomeKind::Trash,
+                    at: [x, 0.0, z],
+                    heading: crate::trash::BAY_HEADING,
+                    late: true,
+                });
+            }
         }
     }
 
@@ -476,6 +494,8 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Monster => (MONSTER_HALF, at),
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
+        // (its body to the scoop down behind it, D-143)
+        HomeKind::Trash => ([4.8, 1.3], at - way(h.heading) * 1.0),
         _ => (CAR_HALF, at),
     }
 }

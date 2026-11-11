@@ -1,0 +1,620 @@
+# The trash truck (D-143; the owner: "automated trash trucks that clean the roads of gibs and
+# debris"; the sandbox plan's words: "A rear hopper; a blade sweeps what's in it inside, bins and
+# bodies included, slapstick. A slider with a motor and a zone in the hopper; what's crushed is
+# removed after a while"). A generic rear-loading refuse truck, no badge and no maker's name: the
+# dump truck's ladder frame, conventional cab, straight-six diesel and five gears (D-133, on its
+# first 22.5-inch tyres), and on the frame a closed steel body with a hopper at its tail.
+#
+# - **The scoop** is the hopper's back wall: an arm hung on a hinge at the hopper's sill whose motor
+#   (`crates/gmat/src/powered.rs`) swings it down behind the truck until the plate at its foot lies
+#   on the road, a dustpan with low sides. Backed into what lies there, the plate's thin edge slides
+#   under it; swung up and over, what is in the scoop slides down the arm into the hopper, and the
+#   scoop shuts the hopper, its plate the lid.
+# - **The packer** is the hopper's floor: a plate hinged at the body's mouth whose motor tips it up
+#   and over toward the body, so what lies in the hopper slides and is pushed in.
+# - What is in the body is removed after a while (play's `trash.rs`): nothing here touches the load
+#   but the scoop and the packer (D-03).
+#
+# ## Specifications
+#
+# As an enthusiast's magazine would print them (D-124's tenth answer), every figure measured in the
+# game as it drives the truck (D-143; play's `tests/trash.rs`, its `trash_specs` and the driver's
+# tests):
+#
+# | | |
+# |---|---|
+# | Body | rear-loading refuse truck: a conventional cab and a closed steel body on a ladder frame, a hopper at its tail |
+# | Length, width, height | 8.23 m with its scoop shut; 2.45 m; 3.34 m |
+# | Mass | 7,117 kg empty, its centre of mass 1.261 m up |
+# | Springs, standing empty (of 0.10 to 0.40 m) | 0.306 m in front, 0.340 m behind |
+# | Engine, gearbox | the dump truck's straight-six turbo diesel and its five speeds by hand, rear drive on duals |
+# | 0 to 30 / 60 km/h | 2.73 / 10.73 s |
+# | Top speed | 77.8 km/h, the most in 75 s on the flat |
+# | Braking | from 46.1 km/h to a stop in 10.74 m, 1.70 s |
+# | Turning circle | 17.17 m kerb to kerb, 18.88 m wall to wall |
+# | Body inside | 3.10 m long, 2.30 m wide, 1.90 m high: 13.5 m³; its floor 1.38 m up |
+# | Scoop | down onto the road in 4.30 s, its lip's edge 5.85 m behind the frame's middle; up and shut in 4.23 s |
+# | Packer | up in 2.55 s, down again 2.05 s later: 8.83 s from the scoop starting up to the hopper empty |
+# | Driver | keeps its lane within 0.01 m on a straight at 24.8 km/h at most; stops 3.91 m short of a player in its lane |
+name = "trash truck"
+about = "A rear-loading refuse truck: the dump truck's ladder frame, cab and 600 N·m straight-six diesel (1,080 in the game), five gears, rear drive on duals; a closed steel body, and at its tail a hopper whose back wall is a scoop that swings down to the road and up over the sill, and whose floor tips up to pack what it holds into the body."
+
+[chassis]
+size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)
+# (the frame and all that hangs from it: two axles, six wheels, the gearbox and driveshaft, the
+# hydraulics' pump; Jolt's wheels weigh nothing; the tyres' blocks and the tanks are panels)
+mass = 3380
+centre_of_mass = [0, -0.18, -0.1]
+colour = "black"
+
+[wheels]
+radius = 0.51                    # 10R22.5 truck tyres
+width = 0.25
+track = 2.0                      # the front, centre to centre
+rear_track = 1.6                 # the inner rear pair
+dual = 0.3                       # the outer pair, this far outside the inner (6 tyres)
+wheelbase = 4.2
+offset = 0.1                     # the front axle at z = 2.2, the rear at −2.0
+attach = -0.2
+suspension = [0.1, 0.35]
+frequency = 3.4
+front_frequency = 3.0
+damping = 0.5
+steer = 40
+drive = "rear"
+brake = 3000                     # air brakes, each wheel, N·m
+hand_brake = 6000
+anti_roll = 0
+inertia = 12                     # each wheel and tyre, kg·m²
+shared_tyre = { peak_along = 0.12 }
+
+[engine]
+torque = 600                     # the dump truck's straight-six diesel: 1,080 N·m as the game drives it
+rpm = [700, 2600]
+inertia = 1.4
+shift = [2300, 1200]
+curve = [[0, 0.35], [0.25, 0.45], [0.5, 0.85], [0.66, 1.0], [1, 0.85]]
+governor = 90                    # its road speed held at 90 km/h, a works fleet's
+
+[gearbox]
+ratios = [6.4, 3.8, 2.3, 1.5, 1.0]
+reverse = [-6.0]
+final = 4.9
+clutch = 50
+
+# Panels: centres against the frame's centre (its top at y = 0.14, its ends at z = ±3.5), sizes full
+# extents; +X is the truck's left. The cab's floor's top is at y = 0.33, its roof's underside 1.62.
+# The cab, its nose and what hangs under it are the dump truck's as D-133 built them.
+
+# --- the nose: the engine on the frame between the front wheels, the long bonnet over it ---
+[[panel]]
+id = "engine"
+at = [0, 0.42, 2.45]
+size = [0.85, 0.85, 1.3]
+mass = 620
+breaks = 1500000
+crush = [0.2, 400000]
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+at = [0, -0.1, 3.62]
+size = [2.3, 0.28, 0.18]
+mass = 60
+breaks = 400000
+crush = [0.15, 200000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+at = [0, 0.62, 3.45]
+size = [1.5, 0.75, 0.08]
+mass = 22
+breaks = 60000
+crush = [0.2, 40000]
+colour = "black"
+
+[[panel]]
+id = "headlight_l"
+on = "grille"
+at = [0.6, 0.72, 3.5]
+size = [0.26, 0.2, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "grille"
+at = [-0.6, 0.72, 3.5]
+size = [0.26, 0.2, 0.04]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "bonnet"
+at = [0, 1.0, 2.43]
+size = [1.6, 0.06, 2.0]
+tilt = [2.0, 0, 0]
+mass = 45
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "wing_l"
+at = [0.8, 0.64, 2.43]
+size = [0.06, 0.68, 2.0]
+mass = 20
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+at = [-0.8, 0.64, 2.43]
+size = [0.06, 0.68, 2.0]
+mass = 20
+breaks = 60000
+colour = "maroon"
+
+# (the front mudguards, out over the tyres either side of the bonnet)
+[[panel]]
+id = "fender_fl"
+at = [1.0, 0.3, 2.2]
+size = [0.42, 0.06, 1.25]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "fender_fr"
+at = [-1.0, 0.3, 2.2]
+size = [0.42, 0.06, 1.25]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+# --- the cab ---
+[[panel]]
+id = "firewall"
+at = [0, 0.66, 1.43]
+size = [2.0, 0.66, 0.06]
+mass = 30
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "cab_floor"
+at = [0, 0.3, 0.7]
+size = [2.24, 0.06, 1.5]
+mass = 40
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [1.12, 0.66, 0.8]
+size = [0.07, 0.68, 1.1]
+mass = 45
+breaks = 60000
+hinge = { at = [1.12, 0.66, 1.35], axis = [0, 1, 0], limits = [-70, 0], bends = 15, latch = 15000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-1.12, 0.66, 0.8]
+size = [0.07, 0.68, 1.1]
+mass = 45
+breaks = 60000
+hinge = { at = [-1.12, 0.66, 1.35], axis = [0, 1, 0], limits = [0, 70], bends = 15, latch = 15000 }
+colour = "maroon"
+
+[[panel]]
+id = "side_l"
+at = [1.12, 0.97, 0.12]
+size = [0.07, 1.3, 0.24]
+mass = 10
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-1.12, 0.97, 0.12]
+size = [0.07, 1.3, 0.24]
+mass = 10
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "windscreen"
+at = [0, 1.31, 1.38]
+size = [2.0, 0.62, 0.04]
+tilt = [-10, 0, 0]
+mass = 15
+breaks = 4500
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [1.08, 1.31, 1.38]
+size = [0.08, 0.62, 0.08]
+tilt = [-10, 0, 0]
+mass = 4
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-1.08, 1.31, 1.38]
+size = [0.08, 0.62, 0.08]
+tilt = [-10, 0, 0]
+mass = 4
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 1.655, 0.7]
+size = [2.24, 0.07, 1.5]
+mass = 35
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "cab_back"
+at = [0, 0.67, 0.02]
+size = [2.24, 0.68, 0.06]
+mass = 25
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rl"
+at = [0.87, 1.31, 0.02]
+size = [0.5, 0.62, 0.06]
+mass = 5
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.87, 1.31, 0.02]
+size = [0.5, 0.62, 0.06]
+mass = 5
+breaks = 27000
+colour = "maroon"
+
+[[panel]]
+id = "rear_windscreen"
+at = [0, 1.31, 0.02]
+size = [1.24, 0.62, 0.04]
+mass = 6
+breaks = 4500
+colour = "steel"
+
+# (a bench for two in halves, the driver's on the left)
+[[panel]]
+id = "seat_l"
+at = [0.5, 0.45, 0.7]
+size = [0.85, 0.16, 0.5]
+mass = 12
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seat_r"
+at = [-0.5, 0.45, 0.7]
+size = [0.85, 0.16, 0.5]
+mass = 12
+breaks = 40000
+colour = "brown"
+
+[[panel]]
+id = "seatback_l"
+at = [0.5, 0.77, 0.42]
+size = [0.85, 0.5, 0.08]
+mass = 6
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.5, 0.77, 0.42]
+size = [0.85, 0.5, 0.08]
+mass = 6
+breaks = 30000
+colour = "brown"
+
+[[panel]]
+id = "step_l"
+at = [1.1, -0.2, 0.8]
+size = [0.2, 0.05, 0.55]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "step_r"
+at = [-1.1, -0.2, 0.8]
+size = [0.2, 0.05, 0.55]
+mass = 8
+breaks = 20000
+colour = "black"
+
+# --- the side windows (D-101): glass on the doors; mirrors out on stalks ---
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [1.1, 1.3, 0.78]
+size = [0.04, 0.6, 0.98]
+mass = 6
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-1.1, 1.3, 0.78]
+size = [0.04, 0.6, 0.98]
+mass = 6
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "mirror_l"
+on = "door_l"
+at = [1.3, 1.3, 1.24]
+size = [0.06, 0.36, 0.2]
+mass = 2
+breaks = 900
+colour = "black"
+
+[[panel]]
+id = "mirror_r"
+on = "door_r"
+at = [-1.3, 1.3, 1.24]
+size = [0.06, 0.36, 0.2]
+mass = 2
+breaks = 900
+colour = "black"
+
+# --- under the bed's front, beside the frame: the fuel tank (left) and the hydraulic oil's tank and
+# the batteries (right); under its sides, sills to the back wheels, and a block inside each tyre (a
+# car into its side meets these instead of sliding under it and lifting it over, D-111, D-118) ---
+[[panel]]
+id = "tank_l"
+at = [0.75, -0.12, -0.7]
+size = [0.5, 0.5, 1.0]
+mass = 120
+breaks = 200000
+friction = 0.15
+colour = "steel"
+
+[[panel]]
+id = "tank_r"
+at = [-0.75, -0.12, -0.7]
+size = [0.5, 0.5, 1.0]
+mass = 90
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_fl"
+at = [1.0, -0.45, 2.2]
+size = [0.22, 0.5, 0.7]
+mass = 20
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_fr"
+at = [-1.0, -0.45, 2.2]
+size = [0.22, 0.5, 0.7]
+mass = 20
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rl"
+at = [0.95, -0.45, -2.0]
+size = [0.55, 0.5, 0.7]
+mass = 40
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+[[panel]]
+id = "tyre_rr"
+at = [-0.95, -0.45, -2.0]
+size = [0.55, 0.5, 0.7]
+mass = 40
+breaks = 200000
+friction = 0.15
+colour = "black"
+
+# (the back mudguards over the duals, on the frame, so they stay as the bed tips)
+[[panel]]
+id = "fender_rl"
+at = [0.95, 0.2, -2.0]
+size = [0.55, 0.05, 1.25]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "fender_rr"
+at = [-0.95, 0.2, -2.0]
+size = [0.55, 0.05, 1.25]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "rear_bumper"
+at = [0, -0.18, -3.6]
+size = [2.3, 0.2, 0.15]
+mass = 50
+breaks = 400000
+colour = "steel"
+
+
+# --- the body: a closed steel box on the frame behind the cab, 3.1 m long and 2.3 m across
+# inside, 1.9 m high, open at its back into the hopper below a header ---
+[[panel]]
+id = "body_floor"
+at = [0, 0.3, -1.75]
+size = [2.3, 0.1, 3.1]
+mass = 400
+breaks = 3000000
+friction = 0.5
+colour = "dark"
+
+[[panel]]
+id = "body_l"
+at = [1.18, 1.25, -1.75]
+size = [0.06, 2.0, 3.1]
+mass = 280
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_r"
+at = [-1.18, 1.25, -1.75]
+size = [0.06, 2.0, 3.1]
+mass = 280
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_front"
+at = [0, 1.25, -0.17]
+size = [2.42, 2.0, 0.06]
+mass = 150
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+[[panel]]
+id = "body_roof"
+at = [0, 2.28, -1.9]
+size = [2.42, 0.06, 3.4]
+mass = 200
+breaks = 600000
+colour = "maroon"
+
+# (the header over the body's mouth: the body's back wall above the hopper)
+[[panel]]
+id = "body_header"
+at = [0, 1.9, -3.3]
+size = [2.42, 0.7, 0.06]
+mass = 70
+breaks = 600000
+friction = 0.5
+colour = "maroon"
+
+# --- the hopper at the tail, 1.1 m long behind the body's mouth: its sides, a pan under the packer,
+# the packer (its floor), and the scoop (its back wall and, shut, its lid) ---
+[[panel]]
+id = "hopper_l"
+at = [1.18, 0.86, -3.85]
+size = [0.06, 1.38, 1.1]
+mass = 110
+breaks = 600000
+friction = 0.5
+colour = "steel"
+
+[[panel]]
+id = "hopper_r"
+at = [-1.18, 0.86, -3.85]
+size = [0.06, 1.38, 1.1]
+mass = 110
+breaks = 600000
+friction = 0.5
+colour = "steel"
+
+[[panel]]
+id = "hopper_pan"
+at = [0, 0.2, -3.85]
+size = [2.3, 0.06, 1.1]
+mass = 60
+breaks = 600000
+friction = 0.5
+colour = "dark"
+
+# The packer: the hopper's floor, hinged at the body's mouth; its motor tips it up and over toward
+# the body (positive turns its back edge up), so what lies on it slides and is pushed in.
+[[panel]]
+id = "packer"
+at = [0, 0.31, -3.85]
+size = [2.28, 0.08, 1.1]
+mass = 150
+breaks = 3000000
+twist = 1500000
+friction = 0.35
+hinge = { at = [0, 0.31, -3.3], axis = [1, 0, 0], limits = [0, 115], motor = { torque = 40000, speed = 60 } }
+colour = "steel"
+
+# The scoop: an arm hung at the hopper's sill (the packer's back edge), the plate at its foot a
+# dustpan on the road behind the truck, its edge thin (2 cm), low sides on the arm short of its
+# edge. Its motor swings the
+# foot back and up (positive) and over the sill: what is in it slides down the arm into the hopper,
+# and shut at its far stop the arm is the hopper's back wall and the plate its lid.
+[[panel]]
+id = "scoop"
+at = [0, -0.385, -4.44]
+size = [2.28, 1.39, 0.08]
+mass = 160
+breaks = 3000000
+twist = 1500000
+friction = 0.35
+hinge = { at = [0, 0.31, -4.4], axis = [1, 0, 0], limits = [0, 175], motor = { torque = 30000, speed = 45 } }
+colour = "steel"
+
+[[panel]]
+id = "scoop_plate"
+on = "scoop"
+at = [0, -1.07, -5.0]
+size = [2.2, 0.02, 1.2]
+mass = 120
+breaks = 600000
+friction = 0.15
+colour = "steel"
+
+# (its lip: a thin blade along the plate's edge, sloping down to the road, so what the scoop backs
+# into rides up it onto the plate instead of being pushed along: a flat edge 2 cm high pushed the
+# dead lying on the road along before it)
+[[panel]]
+id = "scoop_lip"
+on = "scoop"
+at = [0, -1.02, -5.71]
+size = [2.2, 0.015, 0.3]
+tilt = [-20, 0, 0]
+mass = 25
+breaks = 600000
+friction = 0.02
+colour = "steel"
+
+[[panel]]
+id = "scoop_l"
+on = "scoop"
+at = [1.12, -0.84, -4.85]
+size = [0.04, 0.45, 0.9]
+mass = 25
+breaks = 300000
+friction = 0.35
+colour = "steel"
+
+[[panel]]
+id = "scoop_r"
+on = "scoop"
+at = [-1.12, -0.84, -4.85]
+size = [0.04, 0.45, 0.9]
+mass = 25
+breaks = 300000
+friction = 0.35
+colour = "steel"

@@ -455,6 +455,13 @@ impl Game {
     /// driven as a driver pressing nothing drives it (its engine running or not).
     pub(crate) fn engines_before(&mut self) {
         let blank = Input::default();
+        // (inputs for a vehicle someone has got into since are not used, D-143)
+        let mine: Vec<usize> = self.auto.keys().copied().collect();
+        for slot in mine {
+            if self.vehs.get(slot).is_none_or(|v| v.driver.is_some()) {
+                self.auto.remove(&slot);
+            }
+        }
         for slot in 0..self.vehs.len() {
             // (not one taken out of the world, erased and due back, D-95)
             if self.vehs[slot].driver.is_none()
@@ -462,7 +469,9 @@ impl Game {
                 && self.world.body(self.vehs[slot].built.chassis).is_ok()
             {
                 let (mut shifted, mut grind) = (None, false);
-                self.drive_with(None, slot, blank, &mut shifted, &mut grind);
+                // (a driver of its own, D-143: its inputs this tick)
+                let input = self.auto.remove(&slot).unwrap_or(blank);
+                self.drive_with(None, slot, input, &mut shifted, &mut grind);
             }
         }
         for c in 0..self.beams.len() {
@@ -470,6 +479,8 @@ impl Game {
                 self.drive_beam_with(None, c, blank);
             }
         }
+        // (a driver's inputs are for this tick only)
+        self.auto.clear();
     }
 
     /// After the world's step: each starter turning on (it catches, or gives up), and each
