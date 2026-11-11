@@ -538,6 +538,9 @@ impl Game {
         );
     }
 
+    /// Up to `n` free places to set people down in the pits: along the line behind the stand and
+    /// race control under the deck first (on the pits' side of the fence and its gates since the
+    /// garage moved by the factory, D-140's addition), then the garage's bays.
     fn pit_spots(&self, n: usize) -> Vec<Vec3> {
         let mut out: Vec<Vec3> = Vec::new();
         let Some(p) = self.city.pits.as_ref() else {
@@ -552,6 +555,11 @@ impl Game {
             .collect();
         let back = p.behind;
         let mut tries = Vec::new();
+        let mut x = -70.0;
+        while x < 60.0 {
+            tries.push(Vec3::new(x, 0.0, back));
+            x += 2.0;
+        }
         for b in &p.garage {
             let mut z = b[1] + 2.0;
             while z < b[3] - 2.0 {
@@ -562,11 +570,6 @@ impl Game {
                 }
                 z += 2.0;
             }
-        }
-        let mut x = -70.0;
-        while x < 60.0 {
-            tries.push(Vec3::new(x, 0.0, back));
-            x += 2.0;
         }
         for t in tries {
             if out.len() >= n {

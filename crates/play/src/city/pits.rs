@@ -12,10 +12,18 @@
 //!   open (in at the east, out at the west, the race's way, so the way out runs onto the grid), three
 //!   pit boxes before the garage. A worn vehicle stopped in a box is made new, as in the auto shop's
 //!   repair bay (`play::shop`'s `repair_bay`, D-36, D-44).
-//! - **The garage**: three bays open to the pit lane under the bridge's deck between the two main
-//!   streets, which run on under the deck to the lane, its own roof lower than the deck's
-//!   underside; in the middle one a terminal like the dealership's builds a car on the pad in the
-//!   pit lane, facing down it (`Pits::pad`); a door in the middle bay's back wall.
+//! - **The garage**: by the factory since D-140's addition (the owner, 2026-11-10: "i mainly want
+//!   the pit stop and garages closer to the factory that creates cars", then "well the pit stop
+//!   needs to be right along the track, so maybe that can still exist under the bridge? or in a
+//!   gap between race track and bridge?"): three bays south of the bridge, open to the north, 8 m
+//!   off the factory's north wall, a wide door in each bay's back, the third's before the
+//!   factory's north-west door; in the middle one a terminal like the dealership's builds a car on
+//!   the pad before it, facing north (`Pits::pad`). From the factory a car drives through a bay,
+//!   out of its front and north through the pit garage's gate under the deck's inner edge, across
+//!   the band under the deck, to the pit lane. The pit boxes stay along the lane.
+//! - **The fence**: along the deck's inner edge under the bridge, between the north district and
+//!   the track, with a gate where each main street runs on under the deck and one on the garage's
+//!   way (`NORTH_GATES`), hung as the closing wall's gates (`play::track`).
 //! - **Race control**: under the deck east of the east street, a concrete base and its glass cab
 //!   on it, both lower than the deck (it stood 13 m high in the bay); the clear switch on its east
 //!   wall (`play::race`). The timing tower and the photo board, too tall for under the deck, stand
@@ -71,15 +79,39 @@ const BOXES: [f32; 2] = [3.2, 8.7];
 /// x ±33), its depth and height (under the bridge's deck, all the way up there: its underside 6.2
 /// m up), its walls' thickness, the opening's height, the door in its middle bay's back wall
 /// (wide, high).
-const GARAGE: [f32; 2] = [-28.0, 28.0];
+const GARAGE: [f32; 2] = [55.0, 103.0];
 const GARAGE_DEEP: f32 = 12.0;
 const GARAGE_HIGH: f32 = 5.2;
 const WALL: f32 = 0.5;
 const OPEN_HIGH: f32 = 4.6;
-const BACK_DOOR: [f32; 2] = [1.6, 2.4];
+const BACK_DOOR: [f32; 2] = [8.0, 4.6];
+/// The garage's front (its open side, to the bridge and the pit lane beyond it) and its depth
+/// from there back toward the factory's north wall (D-140's addition; the owner: "i mainly want
+/// the pit stop and garages closer to the factory that creates cars"; then "the pit stop needs to
+/// be right along the track"): its back 8 m from the factory's north wall, its third bay's back
+/// door before the factory's north-west door, so a car drives out of the factory, through a bay
+/// and out of its front, and on north under the bridge to the pit lane.
+const GARAGE_FRONT: f32 = 263.0;
+/// The pit boxes along the lane under the bridge's deck (x0, x1 of each): where the garage's
+/// bays' boxes stood before the garage moved.
+const BOX_X: [[f32; 2]; 3] = [[-26.5, -10.5], [-8.0, 8.0], [10.5, 26.5]];
+/// The fence between the north district and the track under the bridge (D-140's addition; the
+/// owner: "we're still need gates protecting the track"): along the deck's inner edge from one
+/// ramp's end to the other, 2.6 m high, a gate where each street runs under it to the pits and
+/// one on the way from the garage (each opening's middle, x; all `NORTH_GATE_WIDE` m wide; which
+/// way along z its leaves swing open: the streets' south into the district, so that open they do
+/// not stand across the way under the deck along the fence, the garage's north, so that they do
+/// not swing into what stands on its pad 5.8 m before the fence).
+pub const NORTH_GATES: [(f32, &str, f32); 3] = [
+    (-41.0, "north-west street", -1.0),
+    (41.0, "north-east street", -1.0),
+    (79.0, "pit garage", 1.0),
+];
+pub const NORTH_GATE_WIDE: f32 = 16.0;
+const FENCE: [f32; 2] = [0.4, 2.6];
 /// Race control: x0, x1, east of the east street; its base's height, its cab's height (under the
 /// deck: it stood 10 m and 3 m in the bay).
-const CONTROL: [f32; 2] = [52.0, 62.0];
+const CONTROL: [f32; 2] = [-6.0, 4.0];
 const CONTROL_BASE: f32 = 3.2;
 const CONTROL_CAB: f32 = 2.2;
 /// The stand: x0, x1, west of the west street under the deck (it ran 79 m to the bay's west wall,
@@ -172,23 +204,57 @@ impl Gen {
         );
         let bays = self.garage_bays();
         let mut boxes = Vec::new();
-        for &(x0, x1) in &bays {
-            let r = [x0 + 1.0, w - BOXES[1] + 0.3, x1 - 1.0, w - BOXES[0]];
+        for [x0, x1] in BOX_X {
+            let r = [x0, w - BOXES[1] + 0.3, x1, w - BOXES[0]];
             self.outline(r, 0.15, 0.025, "stripe");
             boxes.push(r);
         }
-        // ---- the garage
         let front = w - BOXES[1];
-        self.garage(front, &bays);
-        // the terminal in the middle bay, by its back wall, facing the pit lane
+        // ---- the garage, by the factory south of the bridge, and its paving
+        let gf = GARAGE_FRONT;
+        let [gx0, gx1] = GARAGE;
+        // (from the factory's own paving's edge, 6 m out of its north wall)
+        self.flat(
+            gx0 - 2.0,
+            grow::FACTORY[3] + 6.0,
+            gx1 + 2.0,
+            h0 - 4.7,
+            lot::PAVE,
+            "lot",
+            3.0,
+        );
+        self.garage(gf, &bays);
+        // the terminal in the middle bay, by its side wall near the back, facing the front
         let (mx0, mx1) = bays[1];
-        let kiosk = self.pit_kiosk(mx1 - 3.0, front - GARAGE_DEEP + 2.0);
-        // the pad, in the pit lane before the middle box, facing down the lane (west)
-        let pad = [(mx0 + mx1) / 2.0 - 6.0, 0.0, ed - off - thick - 6.0];
+        let kiosk = self.pit_kiosk(mx0 + 1.5, gf - GARAGE_DEEP + 2.0);
+        // the pad, before the middle bay, facing north toward the bridge and the pit lane
+        let pad = [(mx0 + mx1) / 2.0, 0.0, gf + 4.0];
+        // ---- the fence under the bridge's inner edge and its gates' openings
+        let fz = h0 - 0.2;
+        let half = NORTH_GATE_WIDE / 2.0 + 0.4;
+        let mut cuts = vec![-BRIDGE_OPEN];
+        for (x, _, _) in NORTH_GATES {
+            cuts.push(x - half);
+            cuts.push(x + half);
+        }
+        cuts.push(BRIDGE_OPEN);
+        for pair in cuts.chunks(2) {
+            self.bx(
+                pair[0],
+                0.0,
+                fz - FENCE[0],
+                pair[1],
+                FENCE[1],
+                fz,
+                "concrete",
+                3.0,
+            );
+        }
         self.outline(
             [pad[0] - 2.8, pad[2] - 1.5, pad[0] + 2.8, pad[2] + 1.5],
             0.12,
-            0.025,
+            // (over the garage's paving)
+            lot::PAVE + 0.01,
             "hazard",
         );
         // ---- race control, and the stand
@@ -201,16 +267,16 @@ impl Gen {
             ground,
             boxes,
             pad,
-            heading: 270.0,
+            heading: 0.0,
             kiosk,
             park,
             parked,
             control: [CONTROL[0], front - 10.3, CONTROL[1], front - 0.3],
             garage: bays
                 .iter()
-                .map(|&(a, b)| [a, front - GARAGE_DEEP + WALL, b, front])
+                .map(|&(a, b)| [a, gf - GARAGE_DEEP + WALL, b, gf])
                 .collect(),
-            behind: front - GARAGE_DEEP - 1.1,
+            behind: front - 10.3 - 1.8,
         });
     }
 
@@ -243,19 +309,25 @@ impl Gen {
         let [x0, x1] = GARAGE;
         let (z0, z1) = (zf - GARAGE_DEEP, zf);
         let h = GARAGE_HIGH;
-        let (dm, [dw, dh]) = ((bays[1].0 + bays[1].1) / 2.0, BACK_DOOR);
-        self.bx(x0, 0.0, z0, dm - dw / 2.0, h, z0 + WALL, "cladding", 3.0);
-        self.bx(dm + dw / 2.0, 0.0, z0, x1, h, z0 + WALL, "cladding", 3.0);
-        self.bx(
-            dm - dw / 2.0,
-            dh,
-            z0,
-            dm + dw / 2.0,
-            h,
-            z0 + WALL,
-            "cladding",
-            3.0,
-        );
+        // (its back wall a door in every bay, wide enough to drive through, D-140's addition)
+        let [dw, dh] = BACK_DOOR;
+        let mut from = x0;
+        for &(a, b) in bays {
+            let m = (a + b) / 2.0;
+            self.bx(from, 0.0, z0, m - dw / 2.0, h, z0 + WALL, "cladding", 3.0);
+            self.bx(
+                m - dw / 2.0,
+                dh,
+                z0,
+                m + dw / 2.0,
+                h,
+                z0 + WALL,
+                "cladding",
+                3.0,
+            );
+            from = m + dw / 2.0;
+        }
+        self.bx(from, 0.0, z0, x1, h, z0 + WALL, "cladding", 3.0);
         for (a, b) in [(x0, x0 + WALL)]
             .into_iter()
             .chain(bays.windows(2).map(|w| (w[0].1, w[1].0)))
@@ -584,11 +656,12 @@ mod tests {
     use super::*;
 
     /// In the three towns the track's test builds: the pits inside the north straight before its
-    /// middle (D-140), their boxes, pad and terminal where they belong, the garage, race control
-    /// and the stand under the highway's bridge and lower than its deck's underside, nothing of
-    /// the pits on the track's side of its inner edge; a gate at the middle of the east, west and
-    /// south sides with a gate lamp either side of it, the same distance off, and no lamp in its
-    /// mouth; none on the north side, a bridge.
+    /// middle (D-140), their boxes along the lane; the garage by the factory, its terminal in its
+    /// middle bay and its pad before it, in line with the pit garage's gate under the deck; race
+    /// control and the stand under the highway's bridge and lower than its deck's underside,
+    /// nothing of the pits on the track's side of its inner edge; a gate at the middle of the
+    /// east, west and south sides with a gate lamp either side of it, the same distance off, and
+    /// no lamp in its mouth.
     #[test]
     fn the_pits_stand_inside_the_track_under_the_bridge() {
         for seed in [1987, 7, 42] {
@@ -604,9 +677,28 @@ mod tests {
                 assert!(inside(p.ground, b[0], b[1]) && inside(p.ground, b[2], b[3]));
                 assert!(b[3] < lane, "a box on the pit wall's track side");
             }
-            assert!(inside(p.ground, p.pad[0], p.pad[2]) && p.pad[2] < lane - 2.0);
+            // the garage by the factory south of the bridge: the terminal in its middle bay, the
+            // pad before it facing north, a clear drive from it to the pit garage's gate under the
+            // deck's inner edge and on to the lane
             let [gx0, gx1] = GARAGE;
-            assert!(p.kiosk[0] > gx0 && p.kiosk[0] < gx1 && p.kiosk[2] < w - BOXES[1]);
+            let (gz0, gz1) = (GARAGE_FRONT - GARAGE_DEEP, GARAGE_FRONT);
+            assert!(
+                p.kiosk[0] > gx0 && p.kiosk[0] < gx1 && p.kiosk[2] > gz0 && p.kiosk[2] < gz1,
+                "seed {seed}: the terminal {:?}",
+                p.kiosk
+            );
+            assert!(gz0 > grow::FACTORY[3] && p.garage.iter().all(|b| b[1] > gz0 && b[3] <= gz1));
+            assert!(
+                p.pad[0] > gx0
+                    && p.pad[0] < gx1
+                    && p.pad[2] > gz1
+                    && p.pad[2] < h0
+                    && p.heading == 0.0,
+                "seed {seed}: the pad {:?}",
+                p.pad
+            );
+            let gate = NORTH_GATES.iter().find(|g| g.1 == "pit garage").unwrap().0;
+            assert!((p.pad[0] - gate).abs() < NORTH_GATE_WIDE / 2.0 - 3.0);
             // under the deck, everything of the pits' buildings lower than its underside there
             let pits = c.track_parts;
             let under = |x: f32| bridge_lift(Vec3::new(x, 0.0, h0 + 1.0)) - BRIDGE_DECK;
@@ -623,16 +715,17 @@ mod tests {
                     tops += 1;
                 }
             }
+            // (the stand, race control and the fence: the garage left the deck for the factory,
+            // D-140's addition, and its boxes with it)
             assert!(
-                tops > 20,
+                tops > 10,
                 "seed {seed}: {tops} boxes of the pits under the deck"
             );
             // a gate at every side's middle but the north's, a gate lamp either side of it, no lamp
-            // in its mouth
+            // in its mouth; on the north side the fence's three under the deck (`track`'s test)
             let tr = c.track.as_ref().unwrap();
-            assert_eq!(tr.gates.len(), 3);
-            assert!(tr.gates.iter().all(|g| g.side != 1));
-            for g in &tr.gates {
+            assert_eq!(tr.gates.len(), 6);
+            for g in tr.gates.iter().filter(|g| g.side != 1) {
                 let mut off: Vec<f32> = c
                     .posts
                     .iter()

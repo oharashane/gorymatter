@@ -308,7 +308,7 @@ fn the_charging_posts_stand_clear_of_the_hospital() {
             - c.charger_parts;
         let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
         // (its building's walls and slabs, not the north district's blocks round it, made with it
-        // since D-140, nor the plaza's lamps or its helideck's columns)
+        // since D-140, nor the plaza's lamps)
         for p in &c.parts[end - c.hospital_parts..end] {
             if let city::Part::Box { b, .. } = p
                 && b[4] - b[1] > 2.0

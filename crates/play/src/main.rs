@@ -38,6 +38,7 @@ mod instagib;
 mod laps;
 mod lot;
 mod lowrider;
+mod manhole;
 mod monster;
 mod pickup;
 mod plow;
@@ -1228,6 +1229,9 @@ struct Game {
     /// Where more zombies climb out, how many the horde began with, when one may next rise,
     /// and which source is next.
     sources: Vec<Vec3>,
+    /// Each source's road's way (D-140's addition: its cover's hinge lies along it) and its cover.
+    source_ways: Vec<Vec3>,
+    covers: Vec<manhole::Cover>,
     horde: usize,
     rise_at: u64,
     /// Where a runner starts and stops charging (`RUN_NEAR`, `RUN_FAR`; a test varies them).
@@ -1928,6 +1932,8 @@ impl Game {
             sheets_sent: HashMap::new(),
             bytes: 0,
             sources: Vec::new(),
+            source_ways: Vec::new(),
+            covers: Vec::new(),
             horde: 0,
             rise_at: 0,
             run_near: RUN_NEAR,
@@ -2428,22 +2434,33 @@ impl Game {
         game.run_near = game.settings.get(settings::K::RunNear);
         game.run_far = game.run_near + RUN_KEEP;
         // the sources: up the horde's street past it, and down the cross street west of the
-        // start; each moved along its road to where no car stands within 6 m
+        // start; each moved along its road to where no car stands within 6 m. Since D-140's
+        // addition more round the town, none near the race track, and one up the street that
+        // runs north to the fountain where players start (the owner: "let's add more zombie
+        // spawners but none by the race track ... but there should be one closer to spawn")
         let cars: Vec<Vec3> = game
             .vehs
             .iter()
             .filter_map(|v| pose(&game.world, v.built.chassis).map(|p| p.0))
             .chain(game.city.wrecks.iter().map(|w| w.0))
             .collect();
+        let st = game.city.streets.clone();
+        let mid = |a: f32, b: f32| (a + b) / 2.0;
         for (at, along) in [
             (Vec3::new(sx, 0.0, sz + 100.0), Vec3::Z),
             (Vec3::new(sx - 41.0, 0.0, sz), Vec3::X),
+            (Vec3::new(st[2], 0.0, mid(st[0], st[1])), Vec3::Z),
+            (Vec3::new(mid(st[2], st[3]), 0.0, st[2]), Vec3::X),
+            (Vec3::new(mid(st[1], st[2]), 0.0, st[0]), Vec3::X),
+            (Vec3::new(st[3], 0.0, mid(st[1], st[2])), Vec3::Z),
+            (Vec3::new(st[1], 0.0, city::FOUNTAIN[1] - 26.0), Vec3::Z),
         ] {
             let clear = (0..20)
                 .map(|i| at + along * (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0)
                 .find(|p| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
             if let Some(p) = clear {
                 game.sources.push(p);
+                game.source_ways.push(along);
             }
         }
         println!(
@@ -2912,6 +2929,10 @@ impl Game {
             let k = (self.next_source + i) % n;
             let at = self.sources[k];
             let flat = |p: &Vec3| (*p - at).with_y(0.0).length();
+            // (none out of a hole whose cover is shut, D-140's addition)
+            if self.source_covered(k) {
+                continue;
+            }
             if people.iter().any(|p| flat(p) < RISE_CLEAR) || things.iter().any(|p| flat(p) < 2.5) {
                 continue;
             }
@@ -5133,7 +5154,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -5144,6 +5165,8 @@ impl Game {
                     .map(|p| [p.x, p.y, p.z])
                     .collect::<Vec<_>>()
             ),
+            // (which sources' covers are shut, D-140's addition)
+            json!(self.covers.iter().map(|c| c.shut).collect::<Vec<_>>()),
             json!(self.dead_lights),
             json!(self.fires_out),
             // (which release this is, D-33: none run from the repo)
@@ -5599,6 +5622,10 @@ impl Game {
             if let Err(e) = self.make_lowrider() {
                 eprintln!("play: the lowrider: {e}");
             }
+            // (and the sources' manhole covers, D-140's addition)
+            if let Err(e) = self.make_covers() {
+                eprintln!("play: the manhole covers: {e}");
+            }
             // (and the trash trucks at their depot in the south-west, after everything, D-143)
             if let Err(e) = self.make_trash() {
                 eprintln!("play: the trash trucks: {e}");
@@ -5686,6 +5713,7 @@ impl Game {
         self.roller_demo();
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
+        self.cover_demo();
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
@@ -11136,7 +11164,8 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        assert_eq!((g.horde, g.sources.len()), (6, 2));
+        // (seven sources since D-140's addition: "let's add more zombie spawners")
+        assert_eq!((g.horde, g.sources.len()), (6, 7));
         for z in g.zombies.iter_mut() {
             z.brain = None;
         }

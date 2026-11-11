@@ -9,15 +9,22 @@
 //!   (`Gen::highway`'s mouths), and a cross street joins them between the district's two blocks.
 //! - **The hospital's block** (`HOSPITAL_BLOCK`), the town's next block north of the street you
 //!   start in, across the town's last street: the hospital (`hospital.rs`, moved as a whole by
-//!   `hospital::MOVED`, its helideck on its roof), its forecourt to the west, and a plaza before it
-//!   with the fountain (`things/fountain.toml`) where players start (`City::start`), the four
-//!   vehicles parked beside it, noses to the street.
+//!   `hospital::MOVED`; bigger since D-140's addition, its helipad painted on its roof, its red
+//!   cross on its front wall under the roof's edge), its forecourt to the west, and a plaza before
+//!   it with the fountain (`things/fountain.toml`) where players start (`City::start`), benches,
+//!   trees and lamps round it; the hospital's car park along the plaza's west side, its bays
+//!   painted, the jeep, the sedan and the motorbike each in a bay, the e-bikes' rack on the
+//!   pavement by them.
 //! - **The auto shop's block** (`SHOP_BLOCK`), north of the cross street: the auto shop (D-36,
 //!   `places.rs`), its door to the east street.
 //! - **The dealership and its car park** on the west side of the street you start in (D-128, as
 //!   they were); **the factory** east of the east street (`grow.rs`, the warehouse moved and
-//!   grown); **the junk yard's plot** east of the factory, kept clear for later but for the three
-//!   jump ramps along its south edge (`RAMPS`).
+//!   grown), its doors shut until E opens them; the race track's garage north of the factory, its
+//!   pit boxes along the lane under the bridge (`pits.rs`); **the junk yard's plot** east of the
+//!   factory, kept clear for later. The jump ramps (`RAMPS`) stand on the open band west of the
+//!   town's westmost street behind the dealership, rising west.
+//! - **The zombies' sources** (`play::manhole`): seven open manholes round the town and the
+//!   district, none near the race track, one up the street you start by; E shuts a cover.
 //! - **Where they were**: the hospital's lots on the middle block are paved (a plaza, joined to
 //!   the open paving north of the corner building); the auto shop's half of its block is paved and
 //!   kept clear for a court house (`COURT_HOUSE`).
@@ -44,9 +51,26 @@ pub const START: [f32; 2] = [-17.5, 166.0];
 /// The four beside it, parked noses to the street (heading, degrees, 0 along +z): a jeep and a
 /// motorbike from the two of each at the kerb where players started (`City::parked`), the car
 /// park's sedan, and the first e-bike rack (`play::ebike::RACKS`).
-pub const START_JEEP: [f32; 3] = [-26.0, 158.0, 270.0];
-pub const START_SEDAN: [f32; 3] = [-26.0, 162.5, 270.0];
-pub const START_BIKE: [f32; 3] = [-26.0, 169.5, 270.0];
+/// (Each in a bay of the hospital's car park since D-140's addition; the owner: "there cars by the
+/// fountain need to be parked more naturally in parking spots as of a real hospital".)
+pub const START_JEEP: [f32; 3] = [-26.0, 162.5, 270.0];
+pub const START_SEDAN: [f32; 3] = [-26.0, 159.5, 270.0];
+pub const START_BIKE: [f32; 3] = [-26.0, 165.5, 270.0];
+/// The hospital's car park (D-140's addition): a row of bays along the plaza's west side, their
+/// noses to the street: x0, x1 (6 m deep) and the bays' sides from z0 every `BAY_W` m.
+pub const PARK: [f32; 3] = [-29.0, -23.0, 152.0];
+pub const BAY_W: f32 = 3.0;
+const BAYS: usize = 10;
+/// The plaza's benches (x, z, turned: along x when true) and trees (x, z), round the fountain
+/// and in its corners (D-140's addition; the owner: "sure more to the plaza than just the
+/// fountain").
+const BENCHES: [(f32, f32, bool); 4] = [
+    (-10.0, 159.5, true),
+    (-10.0, 172.5, true),
+    (-8.0, 145.0, false),
+    (-8.0, 187.0, false),
+];
+const TREES: [[f32; 2]; 4] = [[-14.0, 141.0], [-2.0, 141.0], [-14.0, 190.0], [-2.0, 190.0]];
 /// The plot kept clear for the junk yard and its dirt course to come (x0, z0, x1, z1): east of the
 /// factory's ground, its south edge on the east street out of town (the town's last street, its
 /// edge at z 134).
@@ -58,16 +82,73 @@ pub const JUNK_YARD: [f32; 4] = [170.0, 136.0, 230.0, 236.0];
 /// middle).
 #[cfg_attr(not(test), allow(dead_code))]
 pub const COURT_HOUSE: [f32; 4] = [-110.0, -28.0, -54.0, -2.0];
-/// The jump ramps (D-26) on the junk yard's plot since D-140 (the owner, 2026-11-10: "might need to
-/// move the ramps to a new area to make way for the self driving cars"): each one's middle (x, z),
-/// rising north (+z), along the plot's south edge: a straight run-up from the street at its south
-/// edge, and north of each the rest of the plot and the open ground to the highway's corner to land
-/// on (no building, road or the highway nearer).
-pub const RAMPS: [[f32; 2]; 3] = [[180.0, 180.0], [192.0, 180.0], [204.0, 180.0]];
+/// The jump ramps (D-26), since D-140's addition on the open band west of the town's westmost
+/// street, behind the dealership (the owner, 2026-11-10: "let's make the ramps wider but also make
+/// them point into an area with lots of room to go and recover, not right into the highway curve
+/// and wall"): each one's middle (x, z), `city::RAMP_WIDE` across, rising west (-x). Their straight
+/// run-up east of them is the band, the street and the dealership's lot to the showroom's back wall
+/// (`RUNUP`: the showroom spans both ramps), and west of them is the band's bare ground to the
+/// highway's inner edge on its straight side (`RUNOUT` or more). Measured
+/// (`tests::north::ramp_runout`): from a standing start that far back the fastest, the cyber
+/// truck, leaves the lip at 116 km/h, touches down 40 m on and, braking hard from there, stands
+/// still 88 m past the lip; from 100 m back, 104 m.
+pub const RAMPS: [[f32; 2]; 2] = [[-156.5, 146.0], [-156.5, 158.0]];
+/// Which way they rise.
+pub const RAMP_WAY: Vec3 = Vec3::NEG_X;
+/// Their run-up from the showroom's back wall to their foot, and the room past their lip to the
+/// highway's inner edge that is kept clear (m; the cyber truck's 88 m and a margin).
+#[cfg_attr(not(test), allow(dead_code))]
+pub const RUNUP: f32 = 71.0;
+#[cfg_attr(not(test), allow(dead_code))]
+pub const RUNOUT: f32 = 100.0;
 /// The plaza's lamps (static, as the car park's): their places (x, z).
-const PLAZA_LAMPS: [[f32; 2]; 3] = [[-22.0, 150.0], [-22.0, 182.0], [-2.0, 186.0]];
+const PLAZA_LAMPS: [[f32; 2]; 4] = [[-22.0, 150.0], [-22.0, 184.0], [-2.0, 186.0], [-2.0, 146.0]];
 
 impl Gen {
+    /// The plaza's benches and trees (D-140's addition): things that move and break as the
+    /// parks' are, generated among the town's things before the places made last and made with
+    /// them (`ThingMark::last`); nothing drawn from the town's random numbers.
+    pub(super) fn plaza_things(&mut self) {
+        let y = KERB_HEIGHT;
+        for (x, z, along_x) in BENCHES {
+            let start = self.mark();
+            let rot = if along_x {
+                Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
+            } else {
+                Quat::IDENTITY
+            };
+            self.place("bench", Vec3::new(x, y, z), rot, &[], None, None);
+            self.thing(start, Thing::Bench, None);
+        }
+        for [x, z] in TREES {
+            let start = self.mark();
+            let dims: [(&str, f32); 13] = [
+                ("height", 4.5),
+                ("len1", 1.6),
+                ("yaw1", 20.0),
+                ("tilt1", 45.0),
+                ("rise1", 3.4),
+                ("len2", 1.4),
+                ("yaw2", 140.0),
+                ("tilt2", 50.0),
+                ("rise2", 3.9),
+                ("len3", 1.5),
+                ("yaw3", 260.0),
+                ("tilt3", 40.0),
+                ("rise3", 4.2),
+            ];
+            self.place(
+                "tree",
+                Vec3::new(x, y, z),
+                Quat::IDENTITY,
+                &dims,
+                None,
+                None,
+            );
+            self.thing(start, Thing::Tree, Some(Vec3::new(x, y, z)));
+        }
+    }
+
     /// The hospital's and the auto shop's blocks, the plaza and the fountain, the cross street;
     /// where players start (see the module's note). After the hospital, among its parts.
     pub(super) fn north_blocks(&mut self) {
@@ -89,6 +170,22 @@ impl Gen {
             self.flat(x, CROSS - 0.08, x + 3.0, CROSS + 0.08, 0.03, "paint", 9.0);
             x += 6.0;
         }
+        // the hospital's car park: its bays' lines, the aisle's edge
+        let [px0, px1, pz0] = PARK;
+        for k in 0..=BAYS {
+            let z = pz0 + BAY_W * k as f32;
+            // (to the aisle's edge line, not under it)
+            self.flat(px0, z - 0.06, px1 - 0.12, z + 0.06, 0.181, "stripe", 9.0);
+        }
+        self.flat(
+            px1 - 0.12,
+            pz0 - 0.06,
+            px1,
+            pz0 + BAY_W * BAYS as f32 + 0.06,
+            0.182,
+            "stripe",
+            9.0,
+        );
         // the fountain, its light, and the plaza's lamps
         let [fx, fz] = FOUNTAIN;
         self.place(
@@ -251,15 +348,47 @@ mod tests {
 
     /// The two plots kept for later stay clear (D-140): nothing standing on them (no box, turned
     /// box, cylinder or cone, no lamp, no thing, no car, wreck, crate, parked vehicle or home), the
-    /// junk yard's but for the three ramps along its south edge, each with a straight run-up of 40
-    /// m or more to it and nothing standing north of it to the highway; and the north district where
+    /// junk yard's and the jump ramps' run-up and run-out (`RAMPS`); and the north district where
     /// its decision says.
     #[test]
     fn the_kept_plots_stay_clear_and_the_district_stands_north() {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let props = take_props(&mut c.clone());
-            for (name, r) in [("junk yard", JUNK_YARD), ("court house", COURT_HOUSE)] {
+            let mut plots = vec![("junk yard", JUNK_YARD), ("court house", COURT_HOUSE)];
+            // the ramps west of the dealership, rising west: the showroom's back wall straight
+            // behind both, `RUNUP` m from their foot; past their lip `RUNOUT` m or more of the
+            // band to the highway's inner edge; nothing standing on the run-up or the run-out
+            assert_eq!(c.ramps.len(), RAMPS.len());
+            let h0 = c.half + HW_VERGE;
+            let (lip, foot) = (
+                c.ramps[0].0.x - RAMP[0] / 2.0,
+                c.ramps[0].0.x + RAMP[0] / 2.0,
+            );
+            let runout = (0..400)
+                .map(|k| lip - k as f32 * 0.5)
+                .find(|&x| out_of(Vec3::new(x, 0.0, c.ramps[0].0.z), h0) >= 0.0)
+                .map_or(0.0, |x| lip - x);
+            let (z0, z1) = (
+                c.ramps.iter().map(|r| r.0.z).fold(f32::MAX, f32::min) - RAMP_WIDE / 2.0,
+                c.ramps.iter().map(|r| r.0.z).fold(f32::MIN, f32::max) + RAMP_WIDE / 2.0,
+            );
+            for (at, way) in &c.ramps {
+                assert!(*way == RAMP_WAY && at.x - RAMP[0] / 2.0 == lip);
+            }
+            assert!(
+                (SHOWROOM[0] - foot - RUNUP).abs() < 0.01 && SHOWROOM[1] <= z0 && SHOWROOM[3] >= z1,
+                "seed {seed}: the run-up {} m, the showroom {SHOWROOM:?}, the ramps {z0}..{z1}",
+                SHOWROOM[0] - foot
+            );
+            assert!(runout >= RUNOUT, "seed {seed}: a run-out of {runout} m");
+            println!("NORTH seed {seed}: the ramps' lip at x {lip}, {runout} m of run-out");
+            plots.push(("ramps' run-up", [foot, z0, SHOWROOM[0] - 0.5, z1]));
+            plots.push((
+                "ramps' run-out",
+                [lip - runout + 1.0, z0 - 6.0, lip, z1 + 6.0],
+            ));
+            for (name, r) in plots {
                 let inside = |x: f32, z: f32| x > r[0] && x < r[2] && z > r[1] && z < r[3];
                 let over = |lo: [f32; 2], hi: [f32; 2]| {
                     lo[0] < r[2] && hi[0] > r[0] && lo[1] < r[3] && hi[1] > r[1]
@@ -308,32 +437,6 @@ mod tests {
                         && c.homes.iter().all(|h| !inside(h.at[0], h.at[2])),
                     "seed {seed}: a vehicle or a crate on the {name}'s plot"
                 );
-            }
-            // the ramps on the junk yard's plot, rising north from its south edge's run-up
-            assert_eq!(c.ramps.len(), 3);
-            let h0 = c.half + HW_VERGE;
-            for (at, way) in &c.ramps {
-                assert!(*way == Vec3::Z);
-                let foot = *at - *way * (RAMP[0] / 2.0);
-                assert!(
-                    foot.z - JUNK_YARD[1] >= 40.0,
-                    "seed {seed}: a run-up of {}",
-                    foot.z - JUNK_YARD[1]
-                );
-                assert!(at.x > JUNK_YARD[0] + RAMP[1] && at.x < JUNK_YARD[2] - RAMP[1]);
-                // nothing standing north of it to the highway's inner edge
-                let past = |x: f32, z: f32| (x - at.x).abs() < 6.0 && z > at.z + RAMP[0] / 2.0;
-                let clear_to = (h0 + HW_CORNER) / 2.0;
-                for p in &c.parts {
-                    if let Part::Box { b, .. } = p {
-                        let m = [(b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0];
-                        assert!(
-                            !(past(m[0], m[1]) && out_of(Vec3::new(m[0], 0.0, m[1]), h0) < 0.0),
-                            "seed {seed}: {b:?} north of a ramp"
-                        );
-                    }
-                }
-                let _ = clear_to;
             }
             // the street players started in clear between its cross streets: no crate there, no car
             // in its lanes (the owner: "let's clean up that one street of boxes and cars mid road")
