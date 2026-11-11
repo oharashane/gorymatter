@@ -341,6 +341,26 @@ impl Gen {
                     post: GATE_POST,
                 }
             })
+            .chain(super::pits::NORTH_GATES.iter().map(|&(x, name, opens)| {
+                // (the north side's: in the fence under the bridge's inner edge where a street or
+                // the garage's way runs under it, D-140's addition; made as the others are, the
+                // leaves as long as the opening asks and as heavy for their size, opening the way
+                // `NORTH_GATES` says)
+                let wide = super::pits::NORTH_GATE_WIDE;
+                let [gl, gh, gt] = GATE_LEAF;
+                let leaf = [wide / 2.0 - 0.06, gh, gt];
+                Gate {
+                    side: 1,
+                    name,
+                    mid: Vec3::new(x, 0.0, h0 - 0.2),
+                    out: Vec3::Z * opens,
+                    along: Vec3::X,
+                    wide,
+                    leaf,
+                    mass: GATE_MASS * leaf[0] / gl,
+                    post: GATE_POST,
+                }
+            }))
             .collect();
         self.c.track = Some(Track {
             gates,
@@ -1028,7 +1048,7 @@ mod tests {
     }
 
     #[test]
-    fn the_track_rings_the_highway_through_three_gates() {
+    fn the_track_rings_the_highway_through_its_gates() {
         // "race track, outside around the highway loop with gated entrances NSWE" (D-124, item 8);
         // the north one gone since the north straight is a bridge, the way through open under it
         // (D-140)
@@ -1038,12 +1058,25 @@ mod tests {
             let tr = c.track.as_ref().expect("the race track");
             // its parts the town's very last
             assert!(c.track_parts > 0 && c.track_parts < c.parts.len());
-            // three gates, one on each side but the north
-            assert_eq!(tr.gates.len(), 3);
+            // three gates in the closing wall, one on each side but the north, and three in the
+            // fence under the bridge's inner edge on the north side (D-140's addition), each where
+            // its decision says
+            assert_eq!(tr.gates.len(), 6);
             let mut sides: Vec<usize> = tr.gates.iter().map(|g| g.side).collect();
             sides.sort();
-            assert_eq!(sides, [0, 2, 3], "seed {seed}");
-            for g in &tr.gates {
+            assert_eq!(sides, [0, 1, 1, 1, 2, 3], "seed {seed}");
+            let north: Vec<&Gate> = tr.gates.iter().filter(|g| g.side == 1).collect();
+            for (g, (x, name, opens)) in north.iter().zip(pits::NORTH_GATES) {
+                assert!(
+                    g.name == name
+                        && (g.mid - Vec3::new(x, 0.0, h0 - 0.2)).length() < 1e-3
+                        && g.out == Vec3::Z * opens
+                        && g.wide == pits::NORTH_GATE_WIDE,
+                    "seed {seed}: the {} gate",
+                    g.name
+                );
+            }
+            for g in tr.gates.iter().filter(|g| g.side != 1) {
                 let wall = h0 + HW_WIDTH + HW_BARRIER.0 + HW_WALL_GAP + 0.2;
                 assert!(
                     (g.mid.dot(g.out) - wall).abs() < 1e-3,

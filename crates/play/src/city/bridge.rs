@@ -21,11 +21,11 @@
 use super::*;
 
 /// Where piers stand under the open span (x), each row three columns across the deck at
-/// `PIER_ACROSS` m out from its inner edge: in the gaps between the pits' buildings (the stand
-/// from x −80 to −52, the garage −28 to 28, race control 52 to 62) and the two streets that run
-/// on under it to the pits (x ±41, their kerbs 16 m apart), and clear of the pit lane (outside the
-/// deck's outer 4 m).
-const PIERS: [f32; 6] = [-90.0, -50.5, -30.5, 30.5, 50.5, 70.0];
+/// `PIER_ACROSS` m out from its inner edge: in the gaps between the stand (x −80 to −52), race
+/// control (−6 to 4), the pit boxes (−26.5 to 26.5), the two streets that run on under it to the
+/// pits (x ±41, their kerbs 16 m apart) and the way from the garage to the pit lane (x 71 to 87,
+/// D-140's addition), and clear of the pit lane (outside the deck's outer 4 m).
+const PIERS: [f32; 6] = [-90.0, -50.5, -30.5, 30.5, 50.5, 90.0];
 const PIER_ACROSS: [f32; 3] = [0.8, 10.8, 20.6];
 const PIER_HALF: f32 = 0.5;
 /// The deck's rows along the open span are about this far apart (m).

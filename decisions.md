@@ -14173,6 +14173,139 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   the hospital's helideck and the plaza before it, the fountain; the factory's size and its doors
   starting shut; the street cleared (the right one?); the ramps' place and their run-ups.
 
+- **Addition, the owner on the build played on dev** (his words: "let's move the red cross sign on
+  the hospital so it doesn't stick out the top, i keep hitting it with the helicopter blades / there
+  cars by the fountain need to be parked more naturally in parking spots as of a real hospital /
+  let's make the ramps wider but also make them point into an area with lots of room to go and
+  recover, not right into the highway curve and wall / i guess the audience with pedestrian bridge
+  and control tower can still exist on the outside of the loop, i mainly want the pit stop and
+  garages closer to the factory that creates cars / i do feel that the tall trucks still need to go
+  under the bridge somehow / yes correct street to clear i think from the pics / factory doors
+  closed / sure more to the plaza than just the fountain / let's add more zombie spawners but none
+  by the race track, we're still need gates protecting the track / but there should be one closer to
+  spawn / also i think pressing e on a spawner should close the manhole cover (or reopen it off
+  already closed) / not sure i like the oversized table on top of the hospital, can we're just make
+  the hospital bigger?"; and then, on the pits: "well the pit stop needs to be right along the
+  track, so maybe that can still exist under the bridge? or in a gap between race track and
+  bridge?"). Built on dev (D-122): `city/hospital.rs`, `city/north.rs`, `city/pits.rs`,
+  `city/track.rs`, `crates/play/src/manhole.rs`, the page's sources.
+  - *The hospital is bigger, its helipad painted on its roof.* The helideck is gone; the building is
+    24 by 30 m where it was 12 by 18 (`hospital.rs`'s `FRONT`, `BACK`, `SOUTH`, `NORTH`), its ground
+    floor's rooms as they were and the building wider and deeper round them, its windows as many as
+    its walls hold; the pad is painted in the roof's middle (`PAD_HALF` 7 m, 14 m across as the deck's
+    was) and a landing there heals who is aboard as before. The lift's house stands on the roof's
+    south-west corner and the cooling plant on its north-east, both clear of the pad; the lift and the
+    RACE PITS button work as they did. The red cross's board is on the front wall, its middle 8.6 m up,
+    below the roof's edge at 10.1 m: nothing stands out of the top.
+  - *The hospital's car park* along the plaza's west side: ten bays 3 m wide and 6 m deep, painted,
+    their noses to the street, an aisle's edge line before them. The jeep, the sedan and the motorbike
+    stand each squarely in a bay, noses to the street; the e-bikes' rack is on the pavement beside them.
+  - *More to the plaza*: four benches round the fountain, four trees in its corners (things that move
+    and break as the parks' do, made among the town's things, nothing drawn from the town's random
+    numbers) and four lamps.
+  - *The jump ramps west of the dealership, wider* (`north::RAMPS`, `RAMP_WAY`, `city::RAMP_WIDE`):
+    two, 8 m wide where they were 4 (7 m long and 1.3 m at the lip as before), side by side 12 m apart,
+    rising west on the bare band west of the town's westmost street. Straight behind them is the
+    dealership's showroom, its solid back wall 71 m from their foot (`RUNUP`): the band, the street and
+    the dealership's lot between. Past their lip is the band's bare ground to the highway's inner edge
+    on its straight west side, 113 m, nothing standing on it. The junk yard's plot had 52 m before the
+    highway's corner. Measured (`tests::north::ramp_runout`, a copy of the ramp on a floor of its own;
+    each car flat out from a standing start, shifting up as the tests' drivers do, braking hard from
+    where it touched down): from 71 m back the cyber truck, the fastest, left the lip at 116 km/h,
+    touched down 40 m on and stood still 88 m past the lip; the rally car 101 km/h, 34 m, 68 m; the track
+    car 104 km/h, 32 m, 59 m; the monster truck 90 km/h, 32 m, 61 m; the muscle car 57 m, the saloon 54 m,
+    the police car 45 m, the sedan 44 m, the jeep 34 m, the lowrider 34 m. The cyber truck from 40, 60,
+    80, 100 and 140 m back stood still 61, 78, 93, 104 and 124 m past the lip, so even 100 m of run-up
+    stops inside the 113 m. The city's test keeps 100 m (`RUNOUT`) clear past the lip and the run-up
+    clear to the showroom, seeds 1987, 7 and 42. The band's west side was kept bare for a suburb (D-54):
+    the ramps' run-up and run-out take a strip 30 m wide across it.
+  - *The garage by the factory; the pit boxes along the track.* The pit lane, its wall and its three
+    boxes stay under the bridge along the track's inner edge, as the owner's second word has it; race
+    control and the stand stay under the deck too. The garage (`pits::GARAGE`, `GARAGE_FRONT`) is south
+    of the bridge, 8 m off the factory's north wall: three bays open to the north, a door 8 m wide in
+    each bay's back, the third's before the factory's north-west door; the terminal in the middle bay,
+    its pad before it facing north. A car built there, or one out of the factory through a bay, drives
+    north through the pit garage's gate under the deck's inner edge, across the band under the deck,
+    to the pit lane.
+  - *Gates protecting the track under the bridge* (`pits::NORTH_GATES`): a fence 2.6 m high along the
+    deck's inner edge from one end of the open span to the other, between the district and the track,
+    and in it three gates 16 m wide, hung as the closing wall's gates are (two steel leaves, latched, E
+    on a leaf): where the north-west and the north-east streets run on under the deck, and on the
+    garage's way. They start shut, as the others do. The streets' swing open south into the
+    district, so that open they do not stand across the way under the deck along the fence; the
+    garage's north, so that they do not swing into what stands on its pad, 5.8 m before the fence.
+    The help points, the hospital's RACE PITS button and the race's clear switch set people down
+    along the way behind the stand and race control under the deck first, on the pits' side of the
+    fence, and then in the garage's bays.
+  - *The tall vehicles go under the bridge* (`tests::north::vehicle_heights`: each driven on flat
+    ground, its highest body's top). The deck's underside over each street (x ±33, ±41 and ±49) is
+    6.20 m up, on the garage's way (x 71 to 87) 5.3 to 6.2 m. The tractor and its trailer stand 4.18 m
+    high, the loader 3.75 m, the monster truck 3.60 m, the trash truck 3.38 m, the dump truck 2.97 m, the
+    bus 2.91 m, the helicopter on the ground 2.59 m, the dually with its plow up 2.33 m: every road
+    vehicle clears the streets by 2.02 m or more, the 18-wheeler the garage's way by 1.1 m.
+  - *More sources, none by the race track, one by the start* (`Game::sources`): seven where there
+    were two, round the town and the district, each moved along its road to where no car stands within
+    6 m; every one 100 m or more inside the highway's inner edge (the race track rings the highway
+    outside), the nearest to the start 35.0 m from it, up the street before the dealership.
+  - *E shuts a source's manhole* (`manhole.rs`): each source has its cover, a cast-iron disc 0.86 m
+    across and 4 cm thick, 60 kg, a body on a hinge at the hole's rim whose motor swings it; open it lies
+    flipped on the road beside its hole. E looking at it swings it shut over the hole, E again open.
+    While it is shut no zombie climbs out there; nothing but E moves its motor, and a zombie standing on
+    it leaves it as it is. The page draws the hole's iron ring flat on the road; shut, its glow, its
+    shaft of light, its spores and its hum are gone (the welcome's `shut`, the `cover` event).
+  - *As they were*: the factory's doors start shut; the street cleared is the right one.
+  - *Measured in the game* (play's tests, seed 1987): who joined stood at (-16.6, 0.15, 166.0),
+    6.6 m from the fountain's middle and 21.6 m from the hospital's doors (it was 28.6: the building
+    is wider toward the plaza); the motorbike 8.5 m off in the car park's fifth bay, the jeep 9.2 m in
+    its fourth, the sedan 10.7 m in its third, each 0.00 m off its bay's middle, the e-bike 10.4 m in
+    its rack, all still (0.002 m/s at most) two seconds on. The helicopter set down on the
+    hospital's pad: its rotor's hub 2.57 m over the roof, its disc 4.25 m round, nothing under the disc
+    but the roof, the nearest of the town as high as the hub (the lift's house) 14.5 m from the hub,
+    10.3 m past the disc's edge. E on the cover of the source by the start (from beside it, looking down)
+    shut it in 1.32 s, its middle over the hole's; every cover shut and the horde short, none climbed
+    out in 15 s; a city zombie set on the shut cover left it at 179.4 degrees at the least; E again
+    opened it, and two climbed out of it. The tractor and its trailer, the north-east street's gate
+    opened first, drove north at 20 km/h through it and under the deck into the pit lane, nothing struck,
+    coupled.
+  - *Tests.* New: play's `e_shuts_a_manhole_and_none_climb_out_of_it_shut`,
+    `the_sources_keep_off_the_track_and_one_stands_near_the_start`; the measures `ramp_runout`,
+    `vehicle_heights`, `hospital_rotor_clearance`, `north_map` (ignored). Changed, with the reason: the
+    kept plots' test checks the ramps' run-up and run-out where their three run-ups on the junk yard's
+    plot were; the track's test holds six gates (three in the fence under the deck where it said none on
+    the north side); the pits' test finds the terminal and the pad at the garage by the factory, and
+    counts fewer boxes under the deck (the garage left it); the start's test finds the three each in a
+    bay; the sources' count is seven; the 18-wheeler opens its street's gate. The first full suite on this
+    code before those (503 passed, 14 failed, 243 ignored) found more, none a flipped dice: the
+    pit garage's track car faces north and the 18-wheeler's trailer stands behind it to the south;
+    the rig and the sedan out of the pits to the track and the grid drive from the pad through the
+    pit garage's gate (opened first) into the lane; the walker under the bridge opens both streets'
+    gates; the help point's and the hospital's button's and the clear switch's tests find people set
+    down in the pits' ground again (the garage's bays, where they went first, left it); the track's
+    first-step test counts the fence's three gates and looks for the fence 2 m beside each opening;
+    the e-bike's rack test failed while the jeep stood in the bay beside the rack, and passes with
+    it a bay further on.
+  - *The town's print* made again (the seven files deleted, the test run once), against the first
+    round's: in each town the summary's parts 42 more, a light and a glowing box more (the plaza's
+    fourth lamp), things 8 more (the benches and the trees); the sums of the static slots (the
+    hospital's walls, glass and roof bigger, its helideck gone, the garage by the factory, the fence,
+    the car park's lines, the ramps), the lights', halos' and glows' channels and the signs; the
+    benches' and trees' kinds; the jeep's and the motorbike's homes in their bays. The posts, cars,
+    wrecks, crates, loose things, barrels and parked vehicles are as many as they were.
+  - *Departures from the reading, and why.* Two ramps, not three: both stand straight before the
+    showroom's back wall, which bounds their run-up; a third would have a run-up as long as the band.
+    The garage's way north crosses under the deck where its underside comes down toward the east ramp
+    (5.3 m at its lowest), still over the 18-wheeler with 1.1 m to spare.
+  - *Pictures* (`train/runs/north/r2/`, gitignored, the sun pinned on, `look.js`): `above`, `route`
+    (the garage by the factory, the fence and its gates under the deck, the way to the pit lane),
+    `garages`, `pitlane` (through the pit garage's gate), `hospital`, `roof`, `park` (the car park and
+    the plaza), `ramps`, `ramps-high` (their run-out to the highway), `truck`, `truck-side` (the
+    18-wheeler under the deck), `spawner-open`, `spawner-shut`.
+  - *For the owner to judge, by eye and by driving*: the hospital's size and its painted pad; the car
+    park and the plaza's benches and trees; the ramps' place behind the dealership (on the band kept for
+    a suburb) and a jump off them; the garage's place and the drive from it to the pit lane; the fence
+    and its gates under the deck (shut, they must be opened to drive under it); the sources' places;
+    how near the start the nearest is; the covers.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like

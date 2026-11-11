@@ -49,7 +49,7 @@ pub use laps::LapBoard;
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use north::{COURT_HOUSE, FOUNTAIN, JUNK_YARD};
+pub use north::{BAY_W, COURT_HOUSE, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK};
 pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -133,6 +133,9 @@ pub const HW_BARRIER: (f32, f32) = (0.4, 1.0);
 /// The jump ramps in the town (the owner, 2026-11-01: "a couple ramps in the middle of the
 /// city to intentionally go flying"): length, width and the height of the lip, metres.
 pub const RAMP: [f32; 3] = [7.0, 4.0, 1.3];
+/// How wide the jump ramps are since D-140's addition (m; the owner: "let's make the ramps
+/// wider"), where `RAMP` says 4.
+pub const RAMP_WIDE: f32 = 8.0;
 /// How far under the banked road's surface its solid fill's top is, metres.
 pub const SOLID_UNDER: f32 = 0.04;
 /// A street's width kerb line to kerb line, and the sidewalk's width along each block's side
@@ -1716,21 +1719,23 @@ impl Gen {
     /// (`streets`, `st` m wide) run on out to it as flat junctions. Built last, after the town,
     /// so the town is as it was.
     /// The jump ramps (`RAMP`), after the highway (so the town's own parts stay as they were): on
-    /// the junk yard's plot by the factory since D-140 (they stood mid-block in the middle of the
-    /// main streets, D-26; the owner, 2026-11-10: "might need to move the ramps to a new area to
-    /// make way for the self driving cars"), along its south edge, rising north, each with a
-    /// straight run-up from the street there and the plot and the open ground beyond it to land on
-    /// (`north::RAMPS`). Each a wedge, solid as drawn: hazard stripes up its slope, concrete sides
-    /// and back.
+    /// the open band west of the town behind the dealership since D-140's addition (they stood
+    /// mid-block in the middle of the main streets, D-26, then on the junk yard's plot; the owner,
+    /// 2026-11-10: "might need to move the ramps to a new area to make way for the self driving
+    /// cars", then "make them point into an area with lots of room to go and recover"), rising
+    /// west, each with a straight run-up from the showroom's back wall and the band's bare ground
+    /// to the highway beyond it to land on (`north::RAMPS`). Each a wedge, solid as drawn: hazard
+    /// stripes up its slope, concrete sides and back.
     fn ramps(&mut self) {
         for [x, z] in north::RAMPS {
-            self.ramp(Vec3::new(x, 0.0, z), Vec3::Z);
+            self.ramp(Vec3::new(x, 0.0, z), north::RAMP_WAY);
         }
     }
 
     /// A ramp centred at `at`, rising along `way`.
     fn ramp(&mut self, at: Vec3, way: Vec3) {
-        let [len, wide, lip] = RAMP;
+        let [len, _, lip] = RAMP;
+        let wide = RAMP_WIDE;
         let side = Vec3::new(-way.z, 0.0, way.x) * (wide / 2.0);
         let (foot, top) = (at - way * (len / 2.0), at + way * (len / 2.0));
         let up = Vec3::Y * lip;
@@ -4206,6 +4211,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.last = true;
         g.dealer_things();
         g.corner_things();
+        // (the north district's plaza's benches and trees, D-140's addition)
+        g.plaza_things();
         g.last = false;
         // (and the race track's leaderboard and timing tower by its start line, D-135: made at
         // the first step after everything else, the helicopter included)

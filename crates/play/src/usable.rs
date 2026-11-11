@@ -97,6 +97,8 @@ pub(crate) enum Use {
     Garage,
     /// A race track gate's leaves swung open or shut (D-129): gate `i`, by its leaf `l`.
     Gate(usize, usize),
+    /// A zombie source's manhole cover swung shut or open (D-140's addition).
+    Cover(usize),
     /// The range's lane `i`'s board cleared.
     Lane(usize),
     /// The sun switch downtown flipped (D-125).
@@ -308,6 +310,7 @@ impl Game {
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
+            Use::Cover(i) => self.cover_use(k, i),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
             Use::Key => self.turn_key(k),
@@ -762,6 +765,22 @@ impl Game {
                 );
             }
         }
+        // (the zombie sources' manhole covers, D-140's addition)
+        for (i, c) in self.covers.iter().enumerate() {
+            if c.at.distance(s.eye) > USE_REACH + 2.0 {
+                continue;
+            }
+            let Some((at, turn)) = pose(&self.world, c.body) else {
+                continue;
+            };
+            self.see(
+                s,
+                Form::Block(at, turn, Vec3::new(0.45, 0.08, 0.45)),
+                Owner::Body(c.body),
+                Use::Cover(i),
+                pick,
+            );
+        }
         // (the sun switch's box and lever, D-125)
         if let Some(sw) = &self.sun
             && let Some(body) = sw.body
@@ -975,6 +994,7 @@ impl Game {
             }),
             // (on the leaf looked at, by its latch, D-129)
             Use::Gate(i, l) => self.gate_glow(i, l),
+            Use::Cover(i) => self.cover_glow(i),
             Use::Lane(i) => self.range.lanes.get(i).map_or(
                 Value::Null,
                 |l| json!({"k": "board", "at": [l.board.x, l.board.y, l.board.z], "size": l.size}),
