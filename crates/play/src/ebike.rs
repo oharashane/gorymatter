@@ -516,10 +516,14 @@ fn part_box(p: &city::Part) -> Option<[f32; 6]> {
 pub(crate) const BIKE_TEAL: &str = "#1f9e8f";
 
 /// What the e-bike is drawn with that its physics does not have (D-119), on its body `part`
-/// ("chassis", "wheel" or a panel's id, whose centre is `centre` against the chassis's): the
-/// frame's tubes on its (hidden) frame box, each wheel's tyre, rim, spokes and hub, the basket's
-/// wires, the mudguards' ends, the rack's struts and its tail lamp. Every piece a plain box or
-/// cylinder, so the page draws them all in its batches, no draw of their own (D-67).
+/// ("chassis", "wheel" or a panel's id, whose centre is `centre` against the chassis's). Since
+/// D-151 (the owner: "lets simplify the ebike design, its too elaborate compared to the other
+/// models, and needs a retro futurism push as well") a few plain shapes, as the other vehicles
+/// are drawn, in D-144's retro-future look: a mono-beam frame in pearl white with a magenta stripe
+/// on its (hidden) frame box, plain fork legs and stays, the crank's disc; each wheel a disc
+/// wheel, its tyre black and a teal cover each side; the basket a smooth pearl pod with a lamp bar
+/// across its front; the rack's tail lamp a bar. Every piece a plain box or cylinder, so the page
+/// draws them all in its batches, no draw of their own (D-67).
 pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     let paint = |hex: &str| json!({"hex": hex});
     let tube = |a: [f32; 3], b: [f32; 3], r: f32, hex: &str| {
@@ -552,27 +556,38 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         rot: Quat::IDENTITY,
         colour,
     };
-    const R: f32 = 0.019;
+    const PEARL: &str = crate::retro::PEARL;
     const TEAL: &str = BIKE_TEAL;
     const DARK: &str = "#2b2d31";
-    const STEEL: &str = "#a9afb6";
+    const MAGENTA: &str = "#e0218a";
     // the axles where they ride, loaded (against the chassis's centre)
     let (ay, az) = (-0.035, 0.56);
     match part {
         "chassis" => {
-            let bb = [0.0, -0.07, -0.1];
+            let (head, bb, seat) = ([0.0, 0.4, 0.43], [0.0, -0.06, -0.09], [0.0, 0.46, -0.3]);
             let mut v = vec![
-                // the head tube, raked back, and the step-through down tube under the battery
-                tube([0.0, 0.25, 0.47], [0.0, 0.49, 0.395], 0.026, TEAL),
-                tube([0.0, 0.27, 0.465], [0.0, -0.02, 0.08], 0.03, TEAL),
-                tube([0.0, -0.02, 0.08], bb, 0.03, TEAL),
-                // the seat tube up to the saddle's post
-                tube(bb, [0.0, 0.47, -0.3], 0.024, TEAL),
-                tube([0.0, 0.47, -0.3], [0.0, 0.5, -0.33], 0.014, STEEL),
+                // the head tube, then one deep beam down to the crank and one up to the saddle
+                tube([0.0, 0.25, 0.47], [0.0, 0.49, 0.395], 0.03, PEARL),
+                strip(head, bb, 0.06, 0.1, PEARL),
+                strip(bb, seat, 0.05, 0.06, PEARL),
+                // the stripe along the deep beam, each side
+                strip(
+                    [0.031, 0.36, 0.38],
+                    [0.031, -0.02, -0.05],
+                    0.004,
+                    0.02,
+                    MAGENTA,
+                ),
+                strip(
+                    [-0.031, 0.36, 0.38],
+                    [-0.031, -0.02, -0.05],
+                    0.004,
+                    0.02,
+                    MAGENTA,
+                ),
                 // the stem up to the bars
                 tube([0.0, 0.49, 0.395], [0.0, 0.7, 0.36], 0.016, DARK),
-                // the chain's case on the right, the chainring under it, the cranks and pedals
-                boxed([-0.075, -0.045, -0.33], [0.02, 0.09, 0.5], paint(DARK)),
+                // the crank's disc and its pedals
                 Vis {
                     kind: "cyl",
                     dims: [0.012, 0.095, 0.0],
@@ -580,135 +595,68 @@ pub(crate) fn dress(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
                     rot: Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
                     colour: paint(DARK),
                 },
-                tube([-0.075, -0.07, -0.1], [-0.08, -0.22, -0.06], 0.012, STEEL),
-                tube([0.075, -0.07, -0.1], [0.08, 0.08, -0.14], 0.012, STEEL),
                 boxed([-0.13, -0.22, -0.06], [0.09, 0.02, 0.06], paint(DARK)),
                 boxed([0.13, 0.08, -0.14], [0.09, 0.02, 0.06], paint(DARK)),
             ];
             for s in [1.0f32, -1.0] {
-                // the fork's legs down to the front axle, the stays back to the rear's
-                v.push(tube(
+                // a fork leg down to the front axle, a stay back to the rear's
+                v.push(strip(
                     [s * 0.045, 0.25, 0.47],
                     [s * 0.05, ay, az],
-                    R * 0.85,
-                    TEAL,
+                    0.02,
+                    0.035,
+                    DARK,
                 ));
-                v.push(tube(
-                    [s * 0.03, -0.07, -0.12],
+                v.push(strip(
+                    [s * 0.03, -0.06, -0.12],
                     [s * 0.06, ay, -az],
-                    R * 0.8,
-                    TEAL,
-                ));
-                v.push(tube(
-                    [s * 0.02, 0.38, -0.27],
-                    [s * 0.06, ay, -az],
-                    R * 0.75,
-                    TEAL,
+                    0.02,
+                    0.03,
+                    PEARL,
                 ));
             }
             v
         }
         "wheel" => {
-            // its local y is the axle: the tyre and the rim rings of boxes round it, spokes,
-            // and the hub (the back wheel's motor, the front's drum: alike from outside)
-            let mut v = Vec::new();
-            let n = 14;
-            for i in 0..n {
-                let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
-                let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
-                let am = (a0 + a1) / 2.0;
-                let (r_tyre, r_rim) = (0.31, 0.275);
-                let chord = |r: f32| 2.0 * r * ((a1 - a0) / 2.0).sin() + 0.01;
-                let turn = Quat::from_rotation_y(-am);
-                v.push(Vis {
-                    kind: "box",
-                    dims: [0.022, 0.026, chord(r_tyre) / 2.0],
-                    at: turn * Vec3::new(r_tyre, 0.0, 0.0),
-                    rot: turn,
-                    colour: paint("#16161a"),
-                });
-                v.push(Vis {
-                    kind: "box",
-                    dims: [0.012, 0.016, chord(r_rim) / 2.0],
-                    at: turn * Vec3::new(r_rim, 0.0, 0.0),
-                    rot: turn,
-                    colour: paint(STEEL),
-                });
-            }
-            for i in 0..8 {
-                let a = i as f32 / 8.0 * std::f32::consts::TAU;
-                let turn = Quat::from_rotation_y(-a);
-                let side = if i % 2 == 0 { 0.012 } else { -0.012 };
-                v.push(Vis {
-                    kind: "box",
-                    dims: [0.17 / 2.0, 0.002, 0.002],
-                    at: turn * Vec3::new(0.08 + 0.17 / 2.0, side, 0.0),
-                    rot: turn,
-                    colour: paint("#8e949b"),
-                });
-            }
-            v.push(Vis {
+            // its local y is the axle: a disc wheel, the tyre black, a teal cover each side
+            let mut v = vec![Vis {
                 kind: "cyl",
-                dims: [0.045, 0.075, 0.0],
+                dims: [0.022, 0.31, 0.0],
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: paint("#3a3d42"),
-            });
+                colour: paint("#16161a"),
+            }];
+            for s in [1.0f32, -1.0] {
+                v.push(Vis {
+                    kind: "cyl",
+                    dims: [0.002, 0.26, 0.0],
+                    at: Vec3::new(0.0, s * 0.024, 0.0),
+                    rot: Quat::IDENTITY,
+                    colour: paint(TEAL),
+                });
+            }
             v
         }
-        "basket" => {
-            // wires: the floor, the four corners, the rim and a band round its middle
-            let (c, h) = (Vec3::new(0.0, 0.47, 0.66), Vec3::new(0.18, 0.11, 0.15));
-            let p = |x: f32, y: f32, z: f32| [c.x + x * h.x, c.y + y * h.y, c.z + z * h.z];
-            let mut v = vec![boxed(p(0.0, -1.0, 0.0), [0.36, 0.01, 0.3], paint(DARK))];
-            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                v.push(tube(p(x, -1.0, z), p(x, 1.0, z), 0.006, DARK));
-            }
-            for y in [1.0, 0.0] {
-                for (a, b) in [
-                    ((-1.0, -1.0), (1.0, -1.0)),
-                    ((1.0, -1.0), (1.0, 1.0)),
-                    ((1.0, 1.0), (-1.0, 1.0)),
-                    ((-1.0, 1.0), (-1.0, -1.0)),
-                ] {
-                    v.push(tube(p(a.0, y, a.1), p(b.0, y, b.1), 0.006, DARK));
-                }
-            }
-            // its stays to the head tube
-            v.push(tube(p(0.0, -1.0, -1.0), [0.0, 0.42, 0.42], 0.01, DARK));
-            v
-        }
-        "guard_f" | "guard_r" => {
-            // the guard's ends, round the tyre
-            let z = if part == "guard_f" { az } else { -az };
-            let at = |deg: f32| {
-                let a = deg.to_radians();
-                [0.0, ay + 0.365 * a.cos(), z + 0.365 * a.sin()]
-            };
-            let hex = TEAL;
-            vec![
-                strip(at(28.0), at(62.0), 0.07, 0.012, hex),
-                strip(at(62.0), at(95.0), 0.07, 0.012, hex),
-                strip(at(-28.0), at(-62.0), 0.07, 0.012, hex),
-                strip(at(-62.0), at(-100.0), 0.07, 0.012, hex),
-            ]
-        }
+        "basket" => vec![
+            // a smooth pod, a lamp bar across its front, its stay to the head tube
+            boxed([0.0, 0.47, 0.66], [0.36, 0.22, 0.3], paint(PEARL)),
+            boxed(
+                [0.0, 0.52, 0.812],
+                [0.3, 0.035, 0.008],
+                json!({"lamp": "head", "veh": veh}),
+            ),
+            tube([0.0, 0.36, 0.51], [0.0, 0.42, 0.42], 0.012, DARK),
+        ],
         "rack" => {
             let mut v = vec![boxed(
                 [0.0, 0.385, -0.725],
-                [0.08, 0.035, 0.015],
+                [0.16, 0.03, 0.015],
                 json!({"lamp": "tail", "veh": veh}),
             )];
             for s in [1.0f32, -1.0] {
                 v.push(tube(
                     [s * 0.07, 0.4, -0.68],
                     [s * 0.065, ay, -az],
-                    0.008,
-                    DARK,
-                ));
-                v.push(tube(
-                    [s * 0.07, 0.4, -0.4],
-                    [s * 0.03, 0.38, -0.28],
                     0.008,
                     DARK,
                 ));
