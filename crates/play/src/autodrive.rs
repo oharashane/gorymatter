@@ -69,6 +69,9 @@ const REROUTE: f32 = 8.0;
 /// Passing, the whole-town driver goes back into its lane once it is clear this far on (m), or
 /// this much past where it meant to (m) whatever.
 const LANE_CLEAR: f32 = 12.0;
+/// A kerb stop's line begins where the vehicle stands when its first stretch is further off than
+/// this (m).
+const START_FAR: f32 = 8.0;
 /// Backing out of a blocked street, it stops this far short of the junction behind it (m).
 const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
@@ -919,6 +922,19 @@ impl Driver {
                 path.push(on((along - 8.0).max(0.5), kerb));
                 // (its rear axle follows the line: it ends that far short, the middle at the stop)
                 path.push(on(along - self.stop_short, kerb));
+                // (from where it stands when its line's first stretch is far off, as it is turned
+                // back in a blocked street: far off its line it would only plan again)
+                let off_line = path.len() >= 2 && {
+                    let (a0, b0) = (path[0].with_y(0.0), path[1].with_y(0.0));
+                    let ab = b0 - a0;
+                    let t = ((p.with_y(0.0) - a0).dot(ab) / ab.length_squared().max(1e-6))
+                        .clamp(0.0, 1.0);
+                    (a0 + ab * t).distance(p.with_y(0.0)) > START_FAR
+                };
+                if off_line {
+                    let y = path[0].y;
+                    path.insert(0, p.with_y(y));
+                }
                 self.path = path;
             }
         }
