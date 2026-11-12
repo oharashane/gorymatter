@@ -81,6 +81,10 @@ pub(crate) enum Use {
     Dealer,
     /// The race track's pit garage's terminal (D-136).
     Pits,
+    /// The factory's order console by its line (D-149).
+    Factory,
+    /// The factory's crane's pendant (D-149).
+    Crane,
     /// The race track's switches (D-136): clearing the track, starting a race.
     RaceClear,
     RaceStart,
@@ -284,6 +288,10 @@ impl Game {
         let id = self.players[k].id;
         match u {
             Use::Drive { slot, .. } | Use::BusWheel(slot) => {
+                // (not one on the factory's line until it drives off it, D-149)
+                if self.on_line(slot) {
+                    return self.tell(id, "It's still on the line.");
+                }
                 if let Err(e) = self.enter_vehicle(k, slot) {
                     eprintln!("play: getting in: {e}");
                 }
@@ -305,6 +313,8 @@ impl Game {
             Use::Kiosk => self.open_kiosk(k),
             Use::Dealer => self.open_dealer(k),
             Use::Pits => self.open_pits(k),
+            Use::Factory => self.open_factory(k),
+            Use::Crane => self.crane_use(k),
             Use::RaceClear => self.race_clear(k),
             Use::RaceStart => self.race_start(k),
             Use::RaceLess => self.race_laps_button(k, false),
@@ -748,7 +758,13 @@ impl Game {
             self.city.dealer.as_ref().map(|t| (t.kiosk, Use::Dealer)),
             self.city.pits.as_ref().map(|t| (t.kiosk, Use::Pits)),
         ];
-        for (kiosk, what) in kiosks.into_iter().flatten() {
+        // (and the factory's order console by its line, D-149: the same post and head)
+        let factory = self
+            .factory
+            .line
+            .as_ref()
+            .map(|_| (crate::factory::CONSOLE, Use::Factory));
+        for (kiosk, what) in kiosks.into_iter().chain([factory]).flatten() {
             let k = Vec3::from(kiosk);
             let (bottom, top) = (k.y - 1.07, k.y + 0.26);
             let mid = k.with_y((bottom + top) / 2.0);
@@ -826,6 +842,19 @@ impl Game {
                     Form::Block(at, turn, half),
                     Owner::Body(leaf.body),
                     Use::Gate(i, l),
+                    pick,
+                );
+            }
+        }
+        // (the factory's crane's pendant, D-149)
+        if self.crane.is_some() {
+            let c = Vec3::from(crate::crane::PENDANT);
+            if c.distance(s.eye) <= USE_REACH + 2.0 {
+                self.see(
+                    s,
+                    Form::Block(c, Quat::IDENTITY, Vec3::new(0.2, 0.3, 0.25)),
+                    Owner::Ground,
+                    Use::Crane,
                     pick,
                 );
             }
@@ -1071,6 +1100,14 @@ impl Game {
             Use::Kiosk => json!({"k": "screen"}),
             Use::Dealer => json!({"k": "dealer"}),
             Use::Pits => json!({"k": "pits"}),
+            Use::Factory => {
+                let c = crate::factory::CONSOLE;
+                json!({"k": "switch", "at": [c[0] - 0.07, c[1], c[2]]})
+            }
+            Use::Crane => {
+                let c = crate::crane::PENDANT;
+                json!({"k": "switch", "at": [c[0] - 0.13, c[1], c[2]]})
+            }
             Use::Spot(i) => self
                 .city
                 .lot
