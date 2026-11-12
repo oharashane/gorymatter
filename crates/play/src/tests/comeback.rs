@@ -64,11 +64,21 @@ fn take_away(g: &mut Game, kind: Kind, n: usize) {
     }
 }
 
-/// How many of `model` stand in the world.
+/// How many of `model` stand in the world, the pit garage's ready ones left out.
 fn standing(g: &Game, model: &str) -> usize {
+    // (the pit garage's track cars standing ready are homes of their own, D-156: not counted)
+    let ready: Vec<usize> = g
+        .comebacks
+        .iter()
+        .filter(|c| c.kind == Kind::Ready)
+        .flat_map(|c| c.home.iter().chain(c.taken.iter().flatten()).copied())
+        .collect();
     g.vehs
         .iter()
-        .filter(|v| v.model == model && pose(&g.world, v.built.chassis).is_some())
+        .enumerate()
+        .filter(|(s, v)| {
+            v.model == model && !ready.contains(s) && pose(&g.world, v.built.chassis).is_some()
+        })
         .count()
 }
 
