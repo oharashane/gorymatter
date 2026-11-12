@@ -15180,7 +15180,9 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
 - **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
   a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
   first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
-  now drives round it over the street's middle, 5.5 m to its left (`DETOUR`), and leaves that street
+  now drives round it 5.5 m to its far side (`DETOUR`: past its left, over the street's middle, when
+  it stands right of the truck's line; past its right when it stands left of it, a corner's post the
+  truck cut toward turning in), and leaves that street
   out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
   with a car on its lift that tried to turn round in the street left the road): its way to the yard
   goes on to the junction ahead and from there by the shortest way without the street it came along

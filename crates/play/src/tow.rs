@@ -76,7 +76,7 @@ const JOB_MOST: f32 = 240.0;
 /// lane by the tallest building held it for minutes).
 const BLOCKED: f32 = 12.0;
 const BAN: f32 = 120.0;
-/// Round what blocks it this far to the left of it (m), over the street's middle.
+/// Round what blocks it this far to the side of it away from the truck's line (m).
 const DETOUR: f32 = 5.5;
 /// Where it comes along the street to the yard's east gate (the eastbound lane), and its rear
 /// axle at a drop (the car's middle then at one of `junk::DROPS`, the truck heading west).
@@ -1208,7 +1208,13 @@ impl Game {
                 let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
                 let side = autodrive::right_of(f);
                 let across = (o - p).with_y(0.0).dot(side);
-                let q = across - DETOUR;
+                // (on its far side from the truck's line: past its left if it is on the right,
+                // the street's middle; past its right if it is on the left, a kerb's corner cut)
+                let q = if across >= 0.0 {
+                    across - DETOUR
+                } else {
+                    across + DETOUR
+                };
                 let along = (o - p).with_y(0.0).dot(f).max(2.0);
                 let pts = vec![
                     p.with_y(0.0),
