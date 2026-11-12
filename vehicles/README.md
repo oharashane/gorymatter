@@ -123,6 +123,15 @@ file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
 `the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
 but its wheels: its outside corner has no wheel under it, and it tips.
 
+## One axle
+
+`front_wheels = 0` in `[wheels]` (D-155, the stretch limo's back half) is a vehicle on one axle at
+the back and none at the front: the pair at `-wheelbase / 2 + offset`, Jolt's wheels 0 (left) and 1
+(right), driving nothing (`drive = "none"`, as a trailer's), with no duals, tandem or front wheel
+sizes; with a `steer` its pair turns that far either way, by whatever steers it (the limo's tag
+axle, turned against its front wheels at a walk, play's `limo.rs`). Its front end is held up by a joint
+to another vehicle; on its own it lies on its front end. Nothing else changes for a file without it.
+
 ## A tandem, a trailer's axles, an engine that drives nothing
 
 D-112's 18-wheeler added these, each off by default, so every file before it builds the same
@@ -453,6 +462,10 @@ drives it must wake it (play's `drive_ebike` does while it is ridden). Play driv
 (`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
 the battery, and a rider who asks for no more lean than its bars can hold at its speed.
 
+Bolt-on kits (D-158, `kits/README.md`) add panels to a file when a car is built at a station:
+`gmat::kit` places them against the file's own nose, tail or roof and its ground, and play builds the
+car again where it stands with them.
+
 | file | what |
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 26 panels (22 until D-144), a crumple zone |
@@ -481,8 +494,11 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |
 | `roadster.toml` | an electric supercar of 2026 (D-145): a two-seat wedge with butterfly doors and a T-top, 1,690 kg, two rear motors of 1,000 kW together through one reduction, semi-slick tyres; cold-gas thrusters (play's) push it from behind, lift its corners in the air and press it round a corner |
 | `roadcop.toml` | the police roadster (D-145's addition): the roadster black and white, a light bar across its roof that flashes red and blue, its siren on L; the same weight |
+| `limo.toml` | the stretch limo's front half (D-155): a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, 4,622 kg with its back half, a 560 N·m V8 (1,008 in the game) to the middle axle through four gears; welded at the break to `limo_rear.toml` by a joint that snaps under a hard enough blow (play's `limo.rs`); in the game 0 to 100 km/h in 21.32 s, 134.0 km/h at the top, a turning circle of 27.8 m |
+| `limo_rear.toml` | the stretch limo's back half (D-155): the riders' room, a door each side, a bench of three across the back; one axle at its tail (`front_wheels = 0`), braked by the front half's pedal and steered against its front wheels at a walk |
 | `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
 | `roller.toml` | a single-drum steamroller (D-142): a smooth drum 1.5 m tall in two halves in front (`front_width`), both drum and tyres driven, a governed diesel, two speeds; its drum and tyres stand on panels (`over_panels`), crushing a zombie under them by the tyres' rule and tearing a car's roof off when it rolls up onto one |
+| `utility.toml` | a small open utility trailer (D-158): a steel bed 1.5 by 2.4 m with low sides and a tailgate, two small axles close together, no engine (`drive = "none"`), a tongue to a coupler 0.52 m over the ground and a jack leg; the trailer hitch kit (`kits/hitch.toml`) tows it by a ball joint |
 
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings

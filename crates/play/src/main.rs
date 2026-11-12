@@ -38,11 +38,14 @@ mod heli;
 mod hospital;
 mod ignition;
 mod instagib;
+mod kits;
 mod laps;
+mod limo;
 mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod paint;
 mod pickup;
 mod plow;
 mod prowl;
@@ -51,6 +54,7 @@ mod pvp;
 mod race;
 mod raised;
 mod range;
+mod ready;
 mod refuge;
 mod report;
 mod retro;
@@ -570,6 +574,9 @@ struct Input {
     /// A machine's levers held (D-142, `works.rs`): Z 1, X 2.
     #[serde(default)]
     work: u32,
+    /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
+    #[serde(default)]
+    kit: u8,
 }
 
 enum Out {
@@ -874,6 +881,8 @@ struct Veh {
     hyd: lowrider::Switches,
     /// The roadster's thrusters and the air in their vessel (D-145, `roadster`).
     air: roadster::Thrusters,
+    /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
+    kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
     spec: Option<factory::Spec>,
 }
@@ -1224,6 +1233,8 @@ struct Game {
     built_beams: Vec<(usize, u64)>,
     /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
     pit_rig: Option<(usize, usize)>,
+    /// The stretch limo the dealership's terminal built (D-155): its two halves' slots.
+    dealer_limo: Option<(usize, usize)>,
     /// What stands in each of the car lot's bays.
     lot: Vec<Option<lot::LotCar>>,
     /// The vehicle made at each of the city's homes (D-131: the showroom's two, the bus, the plow,
@@ -1318,6 +1329,21 @@ struct Game {
     homes: Vec<Option<(Vec3, f32)>>,
     /// Each trailer and the tractor it is coupled to (D-112).
     hitches: Vec<semi::Hitch>,
+    /// The bolt-on kits (D-158, `kits`): their files (`kits/*.toml`), the stations that fit them,
+    /// the small trailers coupled to tow balls, the winches' hooks and ropes, the roof saws, each
+    /// car's trailer by its slot, kit keys held for pictures, and the pictures' car.
+    kit_lib: Vec<(String, gmat::kit::KitFile)>,
+    stations: Vec<kits::Station>,
+    tows: Vec<kits::Tow>,
+    winches: Vec<kits::Winch>,
+    saws: Vec<kits::Saw>,
+    trailer_of: HashMap<usize, usize>,
+    kit_forced: HashMap<usize, u8>,
+    kit_demo_slot: Option<usize>,
+    kit_demo_wreck: Option<usize>,
+    kit_demo_grab: bool,
+    /// Each stretch limo's two halves and the weld at its middle (D-155).
+    limos: Vec<limo::Link>,
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
@@ -1970,6 +1996,7 @@ impl Game {
             beams: Vec::new(),
             built_beams: Vec::new(),
             pit_rig: None,
+            dealer_limo: None,
             lot: Vec::new(),
             spiders: Vec::new(),
             den,
@@ -2010,6 +2037,17 @@ impl Game {
             homes: Vec::new(),
             home_cars: Vec::new(),
             hitches: Vec::new(),
+            kit_lib: Vec::new(),
+            stations: Vec::new(),
+            tows: Vec::new(),
+            winches: Vec::new(),
+            saws: Vec::new(),
+            trailer_of: HashMap::new(),
+            kit_forced: HashMap::new(),
+            kit_demo_slot: None,
+            kit_demo_wreck: None,
+            kit_demo_grab: false,
+            limos: Vec::new(),
             alleys_made: false,
             sun: None,
             garage: None,
@@ -4839,7 +4877,14 @@ impl Game {
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
         let own = paint.as_deref().and_then(shop::clean_paint);
-        let painted: Vec<BodyId> = built
+        // (and on the panels in the colour its body is in: the 18-wheeler's navy cab, the trailer's
+        // white box, the hatch's yellow, the tuk tuk's and the e-bike's teal, D-156)
+        let body = paint::body_colours(model);
+        let stock: Vec<String> = paint::stock(model)
+            .into_iter()
+            .filter(|s| Some(s) != own.as_ref())
+            .collect();
+        let mut painted: Vec<BodyId> = built
             .panels
             .iter()
             .filter(|p| {
@@ -4851,10 +4896,14 @@ impl Game {
                         && file
                             .panels
                             .iter()
-                            .any(|q| q.id == p.id && (q.colour == "olive" || q.colour == "maroon")))
+                            .any(|q| q.id == p.id && body.contains(&q.colour.as_str())))
             })
             .map(|p| p.body)
             .collect();
+        // (the trailer's box is its chassis, D-156)
+        if own.is_some() && paint::chassis_painted(model) {
+            painted.push(built.chassis);
+        }
         // (a police car black, its doors and roof white, D-29)
         let white: Vec<BodyId> = built
             .panels
@@ -4915,7 +4964,8 @@ impl Game {
             {
                 json!({"hidden": true})
             } else if ebike_teal {
-                json!({"hex": ebike::BIKE_TEAL})
+                // (in a paint of its own if it has one, D-156)
+                json!({"hex": own.as_deref().unwrap_or(ebike::BIKE_TEAL)})
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
@@ -4936,11 +4986,17 @@ impl Game {
                                 | "rally"
                         ) && p.id.starts_with("windscreen_"))
                             || retro::smoked(model, &p.id)
+                            || limo::smoked(model, &p.id)
                             || roadster::tinted(model, &p.id))
                 });
-                // (the roadster's gold-tinted, D-145)
+                // (a limo's riders' room behind dark privacy glass, D-155; the roadster's gold-tinted,
+                // D-145)
+                let dark = built
+                    .panels
+                    .iter()
+                    .any(|p| Some(p.body) == t.body && limo::dark(model, &p.id));
                 let gold = side && roadster::is_roadster(model);
-                json!({"p": t.colour, "glass": if gold { json!("gold") } else if side { json!("tinted") } else { json!(true) }})
+                json!({"p": t.colour, "glass": if dark { json!("dark") } else if gold { json!("gold") } else if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let Some(c) = built
@@ -4949,6 +5005,7 @@ impl Game {
                 .find(|p| Some(p.body) == t.body)
                 .and_then(|p| {
                     lowrider::colour(model, &p.id)
+                        .or_else(|| limo::colour(model, &p.id))
                         .or_else(|| retro::colour(model, &p.id))
                         .or_else(|| roadster::colour(model, &p.id))
                 })
@@ -4997,6 +5054,17 @@ impl Game {
                     (None, Some(s)) => json!({"s": s}),
                     _ => json!({"p": 6}),
                 };
+            }
+            // (a paint of its own on whatever is drawn in the colour it comes in: the track car's
+            // tubes, the e-bike's frame, D-156)
+            if let Some(h) = &own {
+                for p in vis.iter_mut().filter(|p| {
+                    p.colour["hex"]
+                        .as_str()
+                        .is_some_and(|c| stock.iter().any(|s| c.eq_ignore_ascii_case(s)))
+                }) {
+                    p.colour["hex"] = json!(h);
+                }
             }
             // (a paint of its own on the cyber truck's steel)
             if let (Some(h), true) = (&own, unibody) {
@@ -5071,6 +5139,7 @@ impl Game {
             bounds,
             hyd: lowrider::Switches::default(),
             air: roadster::Thrusters::default(),
+            kits: Vec::new(),
             spec: None,
         };
         if slot < self.vehs.len() {
@@ -5093,8 +5162,12 @@ impl Game {
 
     /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
     fn despawn_vehicle(&mut self, slot: usize) {
-        // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119)
+        // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119; what its kits made,
+        // D-158)
         self.unhitch(slot);
+        self.kit_parts_out(slot);
+        // (a limo's weld at its middle, D-155)
+        self.unlink_limo(slot);
         self.unlock(slot);
         // (its passengers out first, D-82)
         self.riders_out(seats::Car::Jolt(slot));
@@ -5156,8 +5229,12 @@ impl Game {
                 // rotor's own turning, D-134)
                 // (its reversing camera's place in its chassis's frame, a car or a truck's,
                 // D-150)
-                if let Some(at) = v.file.rear_camera() {
+                if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
+                }
+                // (its bolt-on kits and their keys, for the help and the dash's line, D-158)
+                if !v.kits.is_empty() {
+                    e["kits"] = self.kits_json(slot);
                 }
                 if let Some(h) = v.built.heli.as_ref() {
                     let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
@@ -5495,6 +5572,8 @@ impl Game {
         let at = self.bus_board().unwrap_or(at);
         // (`PLAY_VAN_BOARD`, for pictures: standing in the lot's van's cargo box, D-118)
         let at = self.van_board().unwrap_or(at);
+        // (for pictures, standing in the limo's riders' room, D-155)
+        let at = self.limo_board().unwrap_or(at);
         let character = self.make_character(at);
         let colour = self.colour_for_joiner();
         self.players.push(Player {
@@ -5751,15 +5830,25 @@ impl Game {
             if let Err(e) = self.make_record_board() {
                 eprintln!("play: the record board: {e}");
             }
-            // (and the factory's line and its console, and the crane over its build bay, last
-            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
-            // court house's bodies and the record board are the last of a test's first step)
+            // (and the pit garage's cars standing ready, after the record board, D-156)
+            if let Err(e) = self.make_ready() {
+                eprintln!("play: the pit garage's ready cars: {e}");
+            }
+            // (and the stretch limo outside the court house after them, the last bodies of a test's
+            // first step, D-155)
+            if let Err(e) = self.make_limo() {
+                eprintln!("play: the limo: {e}");
+            }
+            // (and the factory's line and its console, and the crane over its build bay, last of
+            // all, D-149: a server's alone, a test's game makes them only if it asks)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
             if let Err(e) = self.make_crane() {
                 eprintln!("play: the factory's crane: {e}");
             }
+            // (and the bolt-on stations' terminals, drawn, no bodies, D-158)
+            self.make_stations();
             // (and the roadster in the dealership's showroom, after them, the last bodies of all,
             // D-145)
             if let Err(e) = self.make_roadster() {
@@ -5781,6 +5870,8 @@ impl Game {
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
         self.rig_demo();
+        // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
+        self.ready_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -5833,6 +5924,9 @@ impl Game {
         self.factory_demo();
         self.factory_tick();
         self.crane_tick();
+        // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
+        // engines are driven)
+        self.limo_demo();
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
         // a driver's inputs for one with a driver of its own, D-143)
         self.engines_before();
@@ -5841,6 +5935,8 @@ impl Game {
         // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
         self.monster_launch_demo();
         self.plow_demo();
+        // (for pictures, a car fitted with kits on the station's pad, D-158)
+        self.kit_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         // (for pictures, the roadster launched and jumped, D-145)
@@ -5852,11 +5948,16 @@ impl Game {
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.cover_demo();
+        self.covers_tick();
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
+        // (each limo's back half braked as its front half is, D-155)
+        self.limos_before();
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
         self.dump_tick();
+        // (the bolt-on kits' keys, winches, saws and small trailers, D-158)
+        self.kits_tick();
         // (the lowriders' switches, their rams' valves set from them, D-141)
         self.lowrider_tick();
         // (the roadsters' motors' torque split and their thrusters, D-145)
@@ -6023,6 +6124,10 @@ impl Game {
         self.engines_after();
         // (a trailer's coupling torn by a crash, D-112)
         self.hitches_after();
+        // (the kits' ropes, saws and couplings after the step, D-158)
+        self.kits_after();
+        // (a limo's weld at its middle snapped by a blow, D-155)
+        self.limos_after();
         self.tend_riders();
         self.run_over();
         self.spider_hits();
@@ -8023,8 +8128,8 @@ impl Game {
             if self.vehs[slot].model == dump::MODEL {
                 self.dump_key(k, slot);
             }
-            // (the dually's plow up or down, D-137)
-            if self.vehs[slot].model == plow::MODEL {
+            // (the dually's plow up or down, D-137; and a plow kit's on any vehicle, D-158)
+            if plow::has_plow(&self.vehs[slot]) {
                 self.plow_key(k, slot);
             }
             // (the trash truck's scoop down, or up and packing, D-143)
@@ -9769,6 +9874,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
         .or_else(|| lowrider::dress(model, part, centre, veh))
+        .or_else(|| limo::dress(model, part, centre, veh))
         .or_else(|| trash::dress(model, part, centre, veh))
         .or_else(|| works::dress(model, part, centre, veh))
         .or_else(|| roadster::dress(model, part, centre, veh))
@@ -9912,13 +10018,16 @@ mod tests {
     mod grip;
     mod heli;
     mod hospital;
+    mod kits;
     mod lamps;
     mod laps;
+    mod limo;
     mod lotbays;
     mod lowrider;
     mod mix;
     mod monster;
     mod north;
+    mod paint;
     mod pits;
     mod print;
     mod prowl;

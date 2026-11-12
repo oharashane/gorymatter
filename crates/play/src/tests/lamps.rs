@@ -68,6 +68,17 @@ impl Lamp {
 /// plus a beam car's index), in the frame of its pose on the page; and whether each is lit
 /// by the page's rule while that vehicle is driven (a Jolt car's: tagged with `veh`; a beam
 /// car's: on the object the page poses the car by).
+/// Whether every lamp of Jolt vehicle `veh` is tagged to light while vehicle `by` is driven.
+fn lamps_lit_by(g: &Game, veh: usize, by: usize) -> bool {
+    g.vehs[veh].objs.iter().all(|&o| {
+        g.objs[o]
+            .parts
+            .iter()
+            .filter(|p| p.colour["lamp"].as_str().is_some())
+            .all(|p| p.colour["veh"].as_u64() == Some(by as u64))
+    })
+}
+
 fn lamps_of(g: &Game, veh: usize) -> (Vec<Lamp>, bool) {
     let mut out = Vec::new();
     let mut lit = true;
@@ -155,8 +166,19 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
         }
         seen.push(model);
         let (lamps, lit) = lamps_of(&g, veh);
+        // (the stretch limo's back half's lamps are lit while its front half is driven, its slot
+        // before, D-155; its tail lamps are on its back half)
+        let lit = lit || (model == crate::limo::REAR && lamps_lit_by(&g, veh, veh - 1));
+        let tails = if model == crate::limo::FRONT {
+            lamps_of(&g, veh + 1)
+                .0
+                .iter()
+                .filter(|l| l.kind == "tail")
+                .count()
+        } else {
+            lamps.iter().filter(|l| l.kind == "tail").count()
+        };
         let heads: Vec<&Lamp> = lamps.iter().filter(|l| l.kind == "head").collect();
-        let tails = lamps.iter().filter(|l| l.kind == "tail").count();
         let offs: Vec<f32> = spots
             .get(model)
             .map(|s| {
@@ -175,8 +197,9 @@ fn every_car_has_its_lamps_and_its_spots_at_them() {
                 offs_s.join(", ")
             }
         );
-        // (the 18-wheeler's trailer, D-112: tail and marker lamps, no headlamps to light)
-        let trailer = model == "trailer";
+        // (the 18-wheeler's trailer, D-112: tail and marker lamps, no headlamps to light; nor the
+        // stretch limo's back half, D-155)
+        let trailer = model == "trailer" || model == crate::limo::REAR;
         if (heads.is_empty() && !trailer) || tails == 0 {
             wrong.push(format!("{model}: lamps missing"));
         }

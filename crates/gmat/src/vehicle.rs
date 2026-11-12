@@ -481,7 +481,10 @@ pub struct Wheels {
     pub offset: f32,
     /// The wheels at the front (D-109): 2, the default, or 1, a three-wheeler's one front wheel
     /// in the middle (Jolt's wheel 0, steered), its rear pair then wheels 1 (left) and 2
-    /// (right). Not with `dual`, and not a bike's.
+    /// (right). Not with `dual`, and not a bike's. Or 0 (D-155, the limo's back half): no front
+    /// axle at all, the rear pair alone at `-wheelbase / 2 + offset`, Jolt's wheels 0 (left) and 1
+    /// (right), driving nothing (`drive = "none"`) and steered as far as `steer` (0: not at all) by
+    /// whatever steers it: a section held up at its front by a joint to another vehicle.
     #[serde(default = "two")]
     pub front_wheels: u32,
     pub wheelbase: f32,
@@ -791,7 +794,7 @@ impl Default for Gearbox {
 /// and stays where it was pushed (a crash box crushing at a steady force); its mount tears
 /// off as a weld does, from the force across it or at the end of its travel. A panel `on`
 /// another is welded to that one instead of the chassis, and leaves with it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Panel {
     pub id: String,
@@ -1004,6 +1007,10 @@ impl VehicleFile {
         if self.single_front() {
             return 3;
         }
+        // (a single axle at the back, D-155)
+        if self.no_front() {
+            return 2;
+        }
         let duals = self.wheels.dual > 0.0;
         let per_rear = if duals { 4 } else { 2 };
         let tandem = if self.wheels.tandem > 0.0 {
@@ -1025,6 +1032,10 @@ impl VehicleFile {
         // (a tracked vehicle's: its driven wheels, D-142)
         if self.tracked().is_some() {
             return self.driven_wheels();
+        }
+        // (a single axle, D-155: its only pair)
+        if self.no_front() {
+            return vec![0, 1];
         }
         let duals = self.wheels.dual > 0.0;
         let mut rear: Vec<u32> = if duals { vec![2, 3, 4, 5] } else { vec![2, 3] };
@@ -1060,8 +1071,13 @@ impl VehicleFile {
         let w = &self.wheels;
         let n = self.wheel_count();
         let front = self.kind == "car"
-            && (i < if self.single_front() { 1 } else { 2 }
-                || (w.dual > 0.0 && w.front_dual && i + 2 >= n));
+            && (i < if self.single_front() {
+                1
+            } else if self.no_front() {
+                0
+            } else {
+                2
+            } || (w.dual > 0.0 && w.front_dual && i + 2 >= n));
         if front {
             (
                 w.front_radius.unwrap_or(w.radius),
@@ -1080,6 +1096,12 @@ impl VehicleFile {
     /// Whether it is a three-wheeler, one wheel at the front (D-109).
     pub fn single_front(&self) -> bool {
         self.kind == "car" && self.wheels.front_wheels == 1
+    }
+
+    /// Whether it stands on one axle at the back and none at the front (D-155, the limo's back
+    /// half): Jolt's wheels 0 (left) and 1 (right).
+    pub fn no_front(&self) -> bool {
+        self.kind == "car" && self.wheels.front_wheels == 0
     }
 
     /// A four-wheeled car's panels that reach into a wheel's sweep (D-132's `over_panels`), each
@@ -1117,12 +1139,14 @@ impl VehicleFile {
         let span = |attach: f32, r: f32| (attach + r, attach - w.suspension[1] - SWEEP_SPARE - r);
         let front = span(w.attach - (r - rf), rf);
         let rear = span(w.attach, r);
-        let wheels = [
+        let all = [
             (Vec3::new(xf, 0.0, zf), fx, fz, front),
             (Vec3::new(-xf, 0.0, zf), fx, fz, front),
             (Vec3::new(xr, 0.0, zr), hw, r, rear),
             (Vec3::new(-xr, 0.0, zr), hw, r, rear),
         ];
+        // (a single axle at the back is wheels 0 and 1, D-155)
+        let wheels = if self.no_front() { &all[2..] } else { &all[..] };
         let mut hits = Vec::new();
         for p in &self.panels {
             let [tx, ty, tz] = p.tilt.map(f32::to_radians);
@@ -1161,6 +1185,9 @@ impl VehicleFile {
         if let Some(t) = self.tracked() {
             return vec![t.driven as u32, (t.along.len() + t.driven) as u32];
         }
+        if self.no_front() {
+            return Vec::new();
+        }
         if self.single_front() {
             return match self.wheels.drive.as_str() {
                 "front" => vec![0],
@@ -1191,6 +1218,13 @@ impl VehicleFile {
         if !self.rear_view() {
             return None;
         }
+        Some(self.back_camera())
+    }
+
+    /// Where a reversing camera would sit at the back of its body as built, whether it carries
+    /// one or not (`rear_camera`'s place): the limo's front half carries its back half's while
+    /// the two are joined (D-155).
+    pub fn back_camera(&self) -> Vec3 {
         let mut pts = Vec::new();
         let boxes = |at: Vec3, size: [f32; 3], tilt: [f32; 3], pts: &mut Vec<Vec3>| {
             let [tx, ty, tz] = tilt.map(f32::to_radians);
@@ -1229,7 +1263,7 @@ impl VehicleFile {
             }
             boxes(Vec3::from(p.at), p.size, p.tilt, &mut pts);
         }
-        Some(rear_camera_at(&pts))
+        rear_camera_at(&pts)
     }
 }
 
@@ -1354,11 +1388,27 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             if !w.offset.is_finite() {
                 errors.push("wheels.offset must be a number".into());
             }
-            if !matches!(w.front_wheels, 1 | 2) {
-                errors.push("wheels.front_wheels: 2, or 1 for a three-wheeler".into());
+            if !matches!(w.front_wheels, 0..=2) {
+                errors.push(
+                    "wheels.front_wheels: 2, 1 for a three-wheeler, or 0 for a single axle at the back"
+                        .into(),
+                );
             } else if w.front_wheels == 1 && (w.dual != 0.0 || w.tandem != 0.0) {
                 errors.push(
                     "a three-wheeler (wheels.front_wheels 1) has no wheels.dual or wheels.tandem"
+                        .into(),
+                );
+            } else if w.front_wheels == 0
+                && (w.dual != 0.0
+                    || w.tandem != 0.0
+                    || w.front_dual
+                    || w.drive != "none"
+                    || w.front_radius.is_some()
+                    || w.front_width.is_some()
+                    || w.front_frequency.is_some())
+            {
+                errors.push(
+                    "a single axle (wheels.front_wheels 0) drives nothing (drive \"none\") and has no dual, tandem or front wheel sizes"
                         .into(),
                 );
             }
@@ -1565,8 +1615,50 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
     positive("gearbox.final", v.gearbox.final_ratio, &mut errors);
     positive("gearbox.clutch", v.gearbox.clutch, &mut errors);
+    errors.extend(panel_problems(&v.panels));
+    for sh in &v.sheets {
+        if !(sh.air >= 0.0 && sh.air <= 3.0) {
+            errors.push(format!("sheet {}.air: a coefficient, 0 to 3", sh.id));
+        }
+        match (sh.breaks, sh.sprung) {
+            (Some(b), _) if !(b > 0.0) => {
+                errors.push(format!("sheet {}.breaks must be positive", sh.id));
+            }
+            (None, Some(_)) => {
+                errors.push(format!("sheet {}.sprung: needs its breaks", sh.id));
+            }
+            (Some(b), Some([rise, held]))
+                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < b) =>
+            {
+                errors.push(format!(
+                    "sheet {}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]",
+                    sh.id
+                ));
+            }
+            _ => {}
+        }
+    }
+    if errors.is_empty() {
+        Ok(v)
+    } else {
+        Err(errors
+            .into_iter()
+            .map(|e| format!("{}: {e}", path.display()))
+            .collect())
+    }
+}
+
+/// What is wrong with a list of panels (a vehicle file's, or a kit's added to one, D-158): each
+/// problem found.
+pub fn panel_problems(panels: &[Panel]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let positive = |name: &str, x: f32, errors: &mut Vec<String>| {
+        if !(x > 0.0 && x.is_finite()) {
+            errors.push(format!("{name} must be positive, not {x}"));
+        }
+    };
     let mut ids = std::collections::HashSet::new();
-    for p in &v.panels {
+    for p in panels {
         if !ids.insert(&p.id) {
             errors.push(format!("panel {:?} twice", p.id));
         }
@@ -1576,7 +1668,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         positive(&format!("panel {}.mass", p.id), p.mass, &mut errors);
         positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
         if let Some(on) = &p.on {
-            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            let earlier = panels.iter().take_while(|q| q.id != p.id);
             if !earlier.clone().any(|q| &q.id == on) {
                 errors.push(format!(
                     "panel {}.on {on:?}: no panel of that id before it",
@@ -1656,7 +1748,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             }
         }
         if let Some(pin) = &p.pin {
-            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            let earlier = panels.iter().take_while(|q| q.id != p.id);
             if !earlier.clone().any(|q| q.id == pin.to) {
                 errors.push(format!(
                     "panel {}.pin.to {:?}: no panel of that id before it",
@@ -1715,36 +1807,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             ));
         }
     }
-    for sh in &v.sheets {
-        if !(sh.air >= 0.0 && sh.air <= 3.0) {
-            errors.push(format!("sheet {}.air: a coefficient, 0 to 3", sh.id));
-        }
-        match (sh.breaks, sh.sprung) {
-            (Some(b), _) if !(b > 0.0) => {
-                errors.push(format!("sheet {}.breaks must be positive", sh.id));
-            }
-            (None, Some(_)) => {
-                errors.push(format!("sheet {}.sprung: needs its breaks", sh.id));
-            }
-            (Some(b), Some([rise, held]))
-                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < b) =>
-            {
-                errors.push(format!(
-                    "sheet {}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]",
-                    sh.id
-                ));
-            }
-            _ => {}
-        }
-    }
-    if errors.is_empty() {
-        Ok(v)
-    } else {
-        Err(errors
-            .into_iter()
-            .map(|e| format!("{}: {e}", path.display()))
-            .collect())
-    }
+    errors
 }
 
 /// How a panel is held: welded, or on a crush slider.
@@ -2348,6 +2411,7 @@ pub fn spawn(
     let duals = !bike && w.dual > 0.0;
     // (a three-wheeler, D-109: one front wheel in the middle, wheel 0; its rear pair 1 and 2)
     let single = file.single_front();
+    let tag = file.no_front();
     let spring = SpringSettings::FrequencyAndDamping {
         frequency: w.frequency,
         damping: w.damping,
@@ -2379,7 +2443,13 @@ pub fn spawn(
             .suspension_min_length(w.suspension[0])
             .suspension_max_length(w.suspension[1])
             .suspension_spring(if front { front_spring } else { spring })
-            .max_steer_angle(if front { w.steer.to_radians() } else { 0.0 })
+            // (a single axle at the back steers by its own `steer` if it has one, D-155: the
+            // limo's tag axle)
+            .max_steer_angle(if front || tag {
+                w.steer.to_radians()
+            } else {
+                0.0
+            })
             .max_brake_torque(if front {
                 w.brake
             } else {
@@ -2416,6 +2486,9 @@ pub fn spawn(
             wheel(rx, zr, false),
             wheel(-rx, zr, false),
         ]
+    } else if file.no_front() {
+        // (a single axle at the back, D-155: wheels 0 and 1)
+        vec![wheel(rx, zr, false), wheel(-rx, zr, false)]
     } else {
         let mut four = vec![
             wheel(x, zf, true),
@@ -2477,6 +2550,7 @@ pub fn spawn(
         ],
         // (a trailer, D-112: Jolt's wheeled vehicle needs a differential, so its rear pair has
         // one, but nothing ever puts its gearbox in gear: its wheels roll free)
+        "none" if file.no_front() => vec![axle(0, 1, 1.0)],
         "none" => vec![axle(2, 3, 1.0)],
         "rear" if tandem => {
             let share = 1.0 / rear_axles.len() as f32;
@@ -2569,6 +2643,10 @@ pub fn spawn(
         // (a three-wheeler's one bar, across its rear pair)
         settings =
             settings.anti_roll_bars(vec![VehicleAntiRollBar::new(1, 2).stiffness(w.anti_roll)]);
+    } else if w.anti_roll > 0.0 && file.no_front() {
+        // (a single axle's one bar, D-155)
+        settings =
+            settings.anti_roll_bars(vec![VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll)]);
     } else if w.anti_roll > 0.0 && !bike {
         let mut bars = vec![
             VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll),

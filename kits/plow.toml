@@ -1,0 +1,61 @@
+# The plow blade (D-158): the dually's steel V-plow (D-53, D-69, raised on L since D-137) as a kit
+# for any car or truck. Its push frame stands on arms that pivot under the engine, a hinge whose
+# motor holds the plow down on its stop or lifts it 10 degrees with L at the wheel (play's
+# `plow.rs`, the dually's own code: the panels keep its ids); the ram and the two wings are welded
+# to the push frame. Placed against the vehicle's nose at the ground (`mount = "front"`: z forward
+# from its furthest panel, y up from the ground under it), drawn for the dually's width (its front
+# track and a tyre, 2.17 m) and scaled to another's, its masses by the square: on the dually it
+# would be the dually's plow, 280 kg, where the dually's nose and ground are. It comes with heavier
+# front springs, as a plow truck has them for the weight on its nose.
+name = "plow blade"
+about = "The dually's steel V-plow, scaled to the car: a push frame on a powered hinge under the engine, a ram, two wings swept back 50 degrees; L raises and lowers it."
+mount = "front"
+width = 2.17
+front_springs = 1.4
+keys = [["L", "the plow up, and L again down"]]
+
+[fits]
+kinds = ["car"]
+wheels = [3, 4, 6]
+not = ["tuktuk", "trailer", "utility", "semi", "bus", "monster", "roller", "loader", "limo", "limo_rear", "roadster", "roadcop"]
+clash = ["plow_frame"]
+
+[[panel]]
+id = "plow_frame"
+at = [0, 0.533, 0.125]
+size = [1.4, 0.18, 0.45]
+mass = 60
+breaks = 1500000
+hinge = { at = [0, 0.533, -2.095], axis = [-1, 0, 0], limits = [0, 10], motor = { torque = 200000, speed = 6, steps = [100, 20] } }
+colour = "black"
+
+[[panel]]
+id = "plow_ram"
+on = "plow_frame"
+at = [0, 0.603, 1.089]
+size = [0.2, 0.22, 1.518]
+mass = 20
+breaks = 1500000
+colour = "black"
+
+[[panel]]
+id = "plow_l"
+on = "plow_frame"
+at = [0.771, 0.665, 1.049]
+size = [2.374, 1.0, 0.05]
+tilt = [15.34, 48.97, -11.69]
+mass = 100
+breaks = 1500000
+friction = 0.1
+colour = "yellow"
+
+[[panel]]
+id = "plow_r"
+on = "plow_frame"
+at = [-0.771, 0.665, 1.049]
+size = [2.374, 1.0, 0.05]
+tilt = [15.34, -48.97, 11.69]
+mass = 100
+breaks = 1500000
+friction = 0.1
+colour = "yellow"

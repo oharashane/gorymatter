@@ -203,13 +203,13 @@ fn the_machines_wait_in_the_works_yard_and_come_home() {
         .count();
     println!("WORKS LIGHTS: {lit} of the town's lights over the yard");
     assert_eq!(lit, city::WORKS_LAMPS.len(), "its lamps lit");
-    // (the last vehicles made, after the race track's car park's, but the roadster after them,
-    // D-145)
+    // (the last vehicles made, after the race track's car park's, but the pit garage's ready cars,
+    // D-156, the stretch limo's two halves, D-155, and the roadster, D-145)
     let first = slots.iter().map(|s| s.0).min().unwrap();
     assert_eq!(
         first,
-        g.vehs.len() - slots.len() - 1,
-        "made last of all but the roadster"
+        g.vehs.len() - slots.len() - crate::ready::SPOTS.len() - 2 - 1,
+        "made last of all but the pit garage's ready cars, the limo and the roadster"
     );
     assert_eq!(g.vehs[g.vehs.len() - 1].model, crate::roadster::MODEL);
     // the bulldozer taken: driven off its place

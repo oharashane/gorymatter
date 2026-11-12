@@ -1,0 +1,31 @@
+# Cold-air boosters (D-158): the roadster's cold-gas thrusters (D-145) as a kit, a vessel of
+# compressed air in the boot and four nozzles under the tail pushing forward. The roadster is on its
+# own branch, not in the game yet, so this kit waits for its thrusters (`stub`): the menu lists it
+# and says why, and fits nothing. Its panels are here for when it does.
+name = "cold-air boosters"
+about = "The roadster's cold-gas thrusters: a vessel of compressed air in the boot and four nozzles under the tail. Waits for the roadster."
+mount = "rear"
+slot = "boosters"
+stub = "waits for the roadster's thrusters (D-145), not in the game yet"
+keys = [["Shift", "the launch: the air through the nozzles"]]
+
+[fits]
+kinds = ["car"]
+wheels = [4]
+not = ["limo", "limo_rear", "roadster", "roadcop"]
+
+[[panel]]
+id = "kit_boost_tank"
+at = [0, 0.55, 0.6]
+size = [0.36, 0.36, 0.7]
+mass = 130
+breaks = 150000
+colour = "steel"
+
+[[panel]]
+id = "kit_boost_nozzles"
+at = [0, 0.32, -0.04]
+size = [0.9, 0.1, 0.1]
+mass = 8
+breaks = 80000
+colour = "black"

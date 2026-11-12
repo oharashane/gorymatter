@@ -105,6 +105,13 @@ impl Rig {
             g.despawn_vehicle(t);
             g.respawn_rig_at(t, r, start, 0.0);
             slot = t;
+        } else if model == crate::limo::FRONT {
+            // (the stretch limo with its back half welded on, D-155)
+            let (f, r) = g.limo_slots().expect("the limo");
+            g.despawn_vehicle(r);
+            g.despawn_vehicle(f);
+            g.limo_into(f, r, start, 0.0).expect("a limo");
+            slot = f;
         } else {
             slot = g.vehs.iter().position(|v| v.model == model).expect("one");
             let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
