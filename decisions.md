@@ -15171,12 +15171,17 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   the road ahead, both dials, the gear and the top of the wheel clear (`tow-seat-sun.png`,
   `tow-seat-night.png`).
 - **The tow truck's specifications** (play's `tow_specs`, on the far floor, at the wheel, the tests'
-  driver shifting; in its file's table): {{SPECS}}
+  driver shifting; in its file's table): 6,638 kg; 9.81 m long with its wheel-lift,
+  2.66 m wide, 3.79 m high. On its own 0 to 30 km/h in 2.78 s, to 50 in 6.17 s, 80.9 km/h the most in
+  60 s, stopped from there in 30.0 m, 2.77 s. With a sedan on its lift (its chassis's middle lifted to
+  0.64 m) 0 to 30 km/h in 3.13 s and 72.6 km/h the most in 60 s; the lift's hold pulled 1.5 kN on
+  average and 8.8 kN at most: the crossbar carries the car's end on contact, and the hold only drags
+  it along.
 - **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
   a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
   first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
   now drives round it over the street's middle, 5.5 m to its left (`DETOUR`), and leaves that street
-  out of its roads for 2 minutes (`BAN`); and towing, it never turns back the way it faces (a truck
+  out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
   with a car on its lift that tried to turn round in the street left the road): its way to the yard
   goes on to the junction ahead and from there by the shortest way without the street it came along
   (`forward_route`).

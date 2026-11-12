@@ -819,9 +819,15 @@ impl Game {
             if t.driver.arrived || t.driver.stuck > 5.0 || t.blocked > BLOCKED * 0.5 {
                 self.tow.trucks[n].detour = false;
                 self.tow.trucks[n].driver.replan();
-                match job {
-                    Job::Tow(car) => self.tow_to_yard(n, car),
+                match &job {
+                    Job::Tow(car) => self.tow_to_yard(n, *car),
                     Job::Patrol => self.tow_patrol(n),
+                    // (passing a car to take: its approach planned again from here)
+                    Job::Line(a) => {
+                        let t = &mut self.tow.trucks[n];
+                        t.job = Job::Go(a.car);
+                        t.driver.ignore.clear();
+                    }
                     _ => {}
                 }
             } else {
@@ -1184,7 +1190,7 @@ impl Game {
             .body(self.vehs[slot].built.chassis)
             .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
         let job = self.tow.trucks[n].job.clone();
-        let roaming = matches!(job, Job::Patrol | Job::Go(_) | Job::Tow(_));
+        let roaming = matches!(job, Job::Patrol | Job::Go(_) | Job::Tow(_) | Job::Line(_));
         let t = &mut self.tow.trucks[n];
         if roaming && t.driver.ahead.is_some_and(|a| !a.moving) && speed < 0.2 {
             t.blocked += DT;
