@@ -45,6 +45,7 @@
 .court-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.court-acts span{color:#8a93ad}
 .court-acts button,.court-row button{font:11px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:4px 8px;cursor:pointer}
 .court-acts button[disabled]{opacity:.4;cursor:default}
+.rule{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:5px 12px;background:rgba(8,10,16,.72);border:1px solid #2a3350;color:#9fe8ff;font:12px ui-monospace,Menlo,monospace;letter-spacing:.04em;z-index:15;pointer-events:none}
 :root {
   /* Layout: the city fills the screen; the frame rate and the connection top right; the bunny-hop
      meter and your speed while it shows (D-103); the help in a popup over the pause screen (D-120) */
@@ -153,6 +154,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label" id="shop-line" hidden></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
+<div class="rule" id="rule" hidden></div>
 <div class="inv" id="kits" hidden><div class="inv-box">
   <div class="inv-head"><b id="kits-title">BOLT-ON KITS</b><span>E or Esc closes · free, fitted at once</span></div>
   <div class="inv-label" id="kits-veh"></div>
@@ -188,7 +190,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["mouse", "look"],
    ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, the terminal, a bay's square, a door"],
    ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or your sword. Looking at nothing, E does nothing."],
-   ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules (only the owner's own devices change them). The sun switch is in its hall, under the sunroof."],
+   ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules, and anyone standing there changes the ones that take hold without a restart. The sun switch is in its hall, under the sunroof."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
    ["Q", "the next of 1 to 3"],
@@ -4469,6 +4471,7 @@ function onEvent(e) {
   if (e.k === 'links') links = e.links;
   if (e.k === 'fade') { for (const id of e.objs || []) fadeObj(id, e.secs, e.left); return; } // (D-130's addition)
   if (e.k === 'sun' && e.by === you) soundSwitch(); // (your hand on the sun switch, D-125)
+  if (e.k === 'rule') ruleSaid(e.text); // (a rule changed at the court house, D-146's addition)
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
@@ -5349,6 +5352,9 @@ function connect() {
       craneOn = !!m.on;
     } else if (m.t === 'court') {
       openCourt(m);
+    } else if (m.t === 'court-said') {
+      // a change at a kiosk refused (D-146's addition): what was said, the rows as they were
+      if (courtOpen && courtMsg && courtMsg.kiosk === m.kiosk) { courtMsg.said = m.said; drawCourt(); }
     } else if (m.t === 'said') {
       // the terminal or the car lot answering you (an order it cannot fill, a car ready): said in
       // a bubble over where you asked, as the drive-through's man speaks, not over the screen (D-103)
@@ -5728,47 +5734,32 @@ function closeKits() {
 $('shop-paint').addEventListener('click', () => order('paint'));
 // The court house's kiosks (D-146): E at one opens its part of the world's settings, sent by the
 // server (`court`): each row's value now, its default and range, what it does and when a change
-// takes hold. Whether this page may change them is the settings' own gate's (D-75): the page asks
-// GET /lab/settings.json, and a change goes to POST /lab/settings with the settings page's own
-// header, as the wiki's settings page sends it, and the server decides. Anywhere else (another
-// player's device, gorymatter.com) they are read-only here, and it says why. A setting that takes
-// a restart is shown and never changed here.
-let courtOpen = false, courtMsg = null, courtMay = false, courtWhy = '', courtPinned = null;
+// takes hold. Since D-146's addition (the owner: "i think all switches in court room now available
+// to everyone, like the sun switch") anyone standing at the kiosk changes them, over the game's own
+// socket (`{"court": ...}`), and the server decides (`may`, and why: from gorymatter.com they only
+// read for now); it sends the rows back with what it said, and tells everyone (`rule`). A setting
+// that takes a restart is shown and never changed here. The lab's settings page is as it was.
+let courtOpen = false, courtMsg = null;
 const COURT_APPLIES = { now: 'now', 'new': 'for new things', restart: 'after a restart' };
 const COURT_NIGHTS = [['moonrise', 0], ['moon high', 0.3], ['moonset', 0.55], ['dark', 0.8]];
 function courtFmt(x, step) { const places = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)); return Number(x).toFixed(places); }
 function courtEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function openCourt(m) {
-  courtOpen = true; courtMsg = m; courtMay = false; courtWhy = '';
+  const again = courtOpen && courtMsg && courtMsg.kiosk === m.kiosk;
+  courtOpen = true; courtMsg = m;
   $('court').hidden = false;
-  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
-  if (document.exitPointerLock) document.exitPointerLock();
-  drawCourt('Asking the game server whether you may change these…');
-  fetch('/lab/settings.json', { cache: 'no-store' })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((v) => {
-      if (!courtOpen || courtMsg !== m) return;
-      // (`courtPinned`: for filming the menu as the owner sees it; a change still goes to the gate)
-      courtMay = courtPinned != null ? courtPinned : !!v.may_change;
-      courtWhy = courtPinned != null ? '(Pinned on this page for a picture; the server still decides every change.)' : v.why || '';
-      courtFresh(v); drawCourt();
-    })
-    .catch(() => { if (courtOpen && courtMsg === m) drawCourt('The game server did not say whether you may change these, so they are read-only here.'); });
+  if (!again) {
+    keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+  drawCourt();
 }
-// (the rows again from the settings' answer: the same rows, their values as they are now)
-function courtFresh(v) {
-  if (!courtMsg || !v || !Array.isArray(v.settings)) return;
-  courtMsg.rows = v.settings.filter((r) => r.group === courtMsg.group);
-  if (v.night != null) courtMsg.night = v.night;
-}
-function drawCourt(said) {
+function drawCourt() {
   const m = courtMsg; if (!m) return;
   $('court-title').textContent = `COURT HOUSE · ${m.title}`;
-  const may = courtMay && !said, who = $('court-who');
+  const may = !!m.may, who = $('court-who');
   who.className = 'court-who' + (may ? ' yes' : '');
-  who.innerHTML = said ? courtEsc(said) : may
-    ? '<b>You may change these.</b> ' + courtEsc(courtWhy)
-    : '<b>Read-only here.</b> Only the owner\'s own tailnet devices change the rules. ' + courtEsc(courtWhy);
+  who.innerHTML = (may ? '<b>Change them here.</b> ' : '<b>Read-only here.</b> ') + courtEsc(m.why || '') + (m.said ? '<br>' + courtEsc(m.said) : '');
   let h = '';
   if (m.group === 'World') {
     // the night's clock, set as the settings page sets it
@@ -5778,12 +5769,14 @@ function drawCourt(said) {
   h += '<div class="court-rows">';
   for (const r of m.rows || []) {
     const live = r.applies !== 'restart', can = may && live, changed = r.value !== r.default, unit = r.unit ? ' ' + courtEsc(r.unit) : '';
+    // (a kiosk holds some tighter than the settings page, D-146's addition: `kmin`, `kmax`)
+    const lo = Number.isFinite(r.kmin) ? r.kmin : r.min, hi = Number.isFinite(r.kmax) ? r.kmax : r.max;
     const shown = r.kind === 'bool' ? (r.value >= 0.5 ? 'on' : 'off') : courtFmt(r.value, r.step) + unit;
     const ctl = !can ? `<span class="court-val">${shown}</span>`
       : r.kind === 'bool' ? `<label class="court-val"><input type="checkbox" data-key="${courtEsc(r.key)}"${r.value >= 0.5 ? ' checked' : ''}> ${shown}</label>`
-        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${r.min}" max="${r.max}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
+        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${lo}" max="${hi}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
     const dflt = r.kind === 'bool' ? (r.default >= 0.5 ? 'on' : 'off') : courtFmt(r.default, r.step) + unit;
-    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(r.min, r.step)} to ${courtFmt(r.max, r.step)}`;
+    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(lo, r.step)} to ${courtFmt(hi, r.step)}${lo !== r.min || hi !== r.max ? ' here' : ''}`;
     h += `<div class="court-row${changed ? ' changed' : ''}"><div class="court-top"><label>${courtEsc(r.label)}</label>${ctl}</div>` +
       `<div class="court-meta">default ${dflt}${range} · takes hold ${courtEsc(COURT_APPLIES[r.applies] || r.applies)}${live ? '' : ' (not changed here)'} · ${courtEsc(r.decision)}` +
       (changed && can ? ` · <button data-reset="${courtEsc(r.key)}">back to ${dflt}</button>` : '') + '</div>' +
@@ -5793,22 +5786,25 @@ function drawCourt(said) {
   if (m.group === 'Vehicles') h += `<div class="court-acts" style="margin-top:8px"><button data-do="respawn-lot"${may ? '' : ' disabled'}>Make the lot's cars fresh</button></div>`;
   $('court-body').innerHTML = h;
   if (!may) return;
-  for (const inp of document.querySelectorAll('#court-body input[data-key]')) inp.addEventListener('change', () => courtSend({ set: { [inp.dataset.key]: inp.type === 'checkbox' ? inp.checked : Number(inp.value) } }));
-  for (const b of document.querySelectorAll('#court-body [data-reset]')) b.addEventListener('click', () => courtSend({ reset: [b.dataset.reset] }));
+  for (const inp of document.querySelectorAll('#court-body input[data-key]')) inp.addEventListener('change', () => courtSend({ key: inp.dataset.key, value: inp.type === 'checkbox' ? (inp.checked ? 1 : 0) : Number(inp.value) }));
+  for (const b of document.querySelectorAll('#court-body [data-reset]')) b.addEventListener('click', () => courtSend({ key: b.dataset.reset, reset: true }));
   for (const b of document.querySelectorAll('#court-body [data-night]')) b.addEventListener('click', () => courtSend({ night: Number(b.dataset.night) }));
   for (const b of document.querySelectorAll('#court-body [data-do]')) b.addEventListener('click', () => courtSend({ do: b.dataset.do }));
 }
-// a change, as the settings page sends it (D-75): JSON with its own header; the server decides
-function courtSend(body) {
-  fetch('/lab/settings', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
-    .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-    .then(({ ok, j }) => {
-      if (!courtOpen) return;
-      if (ok) { courtFresh(j); drawCourt(); if (j.said) $('court-who').insertAdjacentHTML('beforeend', ' ' + courtEsc(j.said)); return; }
-      courtMay = false; courtWhy = j.why || j.error || 'refused'; drawCourt();
-      $('court-who').innerHTML = '<b>Not changed.</b> ' + courtEsc(courtWhy);
-    })
-    .catch(() => { if (courtOpen) $('court-who').innerHTML = '<b>Not changed.</b> The game server did not answer.'; });
+// a change asked at this kiosk, over the game's socket; the server answers with the rows again
+function courtSend(ask) {
+  if (!courtMsg || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ court: Object.assign({ kiosk: courtMsg.kiosk }, ask) }));
+}
+// told to everyone: who changed which rule at the court house (D-146's addition), a line at the top
+// for a few seconds; a player's name is text, never markup
+let ruleTimer = 0;
+function ruleSaid(text) {
+  const el = $('rule');
+  el.textContent = String(text || '').slice(0, 160);
+  el.hidden = false;
+  clearTimeout(ruleTimer);
+  ruleTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 function closeCourt() {
   courtOpen = false; courtMsg = null; $('court').hidden = true;
@@ -9246,7 +9242,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
 window.__play.openShop = (m) => openShop(m);
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)

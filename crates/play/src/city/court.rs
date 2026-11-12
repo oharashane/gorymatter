@@ -14,8 +14,8 @@
 //!   a sunroof 12 by 8 m of clear glass, and under it the sun switch (`play::sun`), its face to the
 //!   doors, so whoever throws it looks up and sees the sky change. Eight kiosks along the side
 //!   walls, four a side, each under a lit board naming its part of the rules (`KIOSKS`): E on one
-//!   opens that part's settings, read live from the server and changed only from the owner's own
-//!   tailnet devices (`play::court`). At the back, the bench under `THE RULES` in neon.
+//!   opens that part's settings, read live from the server and changed there by anyone standing at
+//!   it (`play::court`, D-146's addition). At the back, the bench under `THE RULES` in neon.
 //! - **Made last**: its parts are the last of the places made last (`City::court_parts`, after the
 //!   corner building's in `City::last_parts`) and the game makes them solid at the very end of the
 //!   first step, after the works yard's machines (`Game::make_court`), so every body made before is
@@ -316,9 +316,11 @@ impl Gen {
             self.ceiling_light(-63.2, CEIL, z, false, 2.0, "#fff0d8", 0.8, 11.0);
         }
         // ---- inside: the strips under the ceiling, either side of the sunroof
+        // (in from the side walls, so the pale stone by the kiosks is not lit near white at night,
+        // D-146's addition)
         for x in [-95.0, -71.0] {
-            for z in [-20.0, -10.0] {
-                self.ceiling_light(x, CEIL, z, true, 3.0, "#eef4ff", 0.85, 14.0);
+            for z in [-18.0, -12.0] {
+                self.ceiling_light(x, CEIL, z, true, 3.0, "#eef4ff", 0.6, 13.0);
             }
         }
         // ---- the bench at the back, under its neon
@@ -418,8 +420,8 @@ impl Gen {
             FLOOR + 1.15,
             kz + face * 0.6,
             "#5fd0ff",
-            0.6,
-            5.0,
+            0.3,
+            3.0,
             STEADY,
             Lo {
                 halo: Some(0.7),

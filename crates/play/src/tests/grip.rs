@@ -490,7 +490,13 @@ fn the_shared_grip_setting_reaches_the_cars_it_names() {
                 model,
                 file,
                 group,
-                Vec3::new(3000.0 + 30.0 * slot as f32, 0.0, 2000.0),
+                // (in rows of 60: the town's vehicles are more than 66 since D-155 to D-158, and
+                // 30 m apart in one row they passed Jolt's 5 km)
+                Vec3::new(
+                    3000.0 + 30.0 * (slot % 60) as f32,
+                    0.0,
+                    2000.0 + 40.0 * (slot / 60) as f32,
+                ),
                 0.0,
                 false,
                 None,
