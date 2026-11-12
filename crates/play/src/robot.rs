@@ -117,6 +117,11 @@ const READY: [&str; 4] = [
     "Your ride has arrived! Beautiful, isn't it?",
     "Car's here! Hop in, hop in!",
 ];
+const ON_WAY: [&str; 3] = [
+    "Special delivery! Coming through!",
+    "On my way with a beautiful car!",
+    "Delivering! Nobody delivers like me.",
+];
 const BYE: [&str; 3] = [
     "Enjoy your car! Bye-bye!",
     "Drive safe! Poof!",
@@ -248,6 +253,15 @@ impl Robots {
     }
 }
 
+/// The models no robot sits in: the Teslas (the owner: "teslas self driving don't need a robot
+/// driver"; the cyber truck), and the tuk tuk, steered by bars, not a wheel (as the bikes are).
+pub(crate) const NO_ROBOT: [&str; 2] = ["cyber", "tuktuk"];
+
+/// Whether a robot sits in vehicle `v` when it drives itself.
+pub(crate) fn sits_in(v: &Veh) -> bool {
+    v.file.kind != "bike" && !NO_ROBOT.contains(&v.model)
+}
+
 /// Where a ray from `p` along `d` (unit) first enters a sphere about `c` of radius `r`: the
 /// distance along it, if it does.
 fn ray_sphere(p: Vec3, d: Vec3, c: Vec3, r: f32) -> Option<f32> {
@@ -287,8 +301,8 @@ impl Game {
     }
 
     /// A delivery (D-154): a robot at vehicle `slot`'s wheel drives it to `to` along the town's
-    /// roads (none: it waits where it stands) and waits there, its engine running and its hand
-    /// brake on, saying the car is ready to whoever comes near; E on its door and the robot blinks
+    /// roads and waits there, its engine running (`None`: something else drives it, as the
+    /// factory's deliveries are driven, D-149, or it waits where it stands), saying the car is ready to whoever comes near; E on its door and the robot blinks
     /// away, the car the player's.
     pub(crate) fn valet(&mut self, slot: usize, to: Option<Vec3>) {
         let Some(v) = self.vehs.get(slot) else {
@@ -309,9 +323,13 @@ impl Game {
                 31 + slot as u32,
             )
         });
-        let v = &mut self.vehs[slot];
-        v.ign.run = ignition::Run::On;
-        v.ign.parked = false;
+        // (driven in by its own robot: its engine running; a delivery something else drives, the
+        // factory's, D-149, as that leaves it)
+        if driver.is_some() {
+            let v = &mut self.vehs[slot];
+            v.ign.run = ignition::Run::On;
+            v.ign.parked = false;
+        }
         let tick = self.tick;
         self.robots
             .add(Mount::Seat { slot, chassis }, Role::Valet { driver }, tick);
@@ -656,6 +674,12 @@ impl Game {
                     _ => None,
                 };
                 if let Some(mut d) = driver {
+                    // (how high its chassis stands over what it drives on, as the factory's
+                    // deliveries' drivers have it, D-149: a car's look box from 1.2 m under it
+                    // dipped into the road and stopped it for the road itself)
+                    if let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) {
+                        d.rise = (p.y - self.floor_at(p.x, p.z, p.y)).clamp(0.2, 2.0);
+                    }
                     let roads = self.robots.roads.take().unwrap_or_default();
                     let c = self.auto_drive(slot, &mut d, &roads);
                     self.robots.roads = Some(roads);
@@ -820,7 +844,16 @@ impl Game {
         if !near || since(r.chat_at) < CHAT_EVERY {
             return;
         }
+        // (a delivery on its way says so; stopped, that the car is ready)
+        let moving = match r.mount {
+            Mount::Seat { chassis, .. } => self
+                .world
+                .body(chassis)
+                .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > 0.5),
+            Mount::Fixed { .. } => false,
+        };
         let lines: &[&str] = match &r.role {
+            Role::Valet { .. } if moving => &ON_WAY,
             Role::Valet { .. } => &READY,
             Role::Window => &WINDOW,
             Role::Driver => &CHAT,

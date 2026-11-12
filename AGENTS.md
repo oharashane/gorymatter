@@ -503,8 +503,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
   first step after everything else, at their depot in the south-west outskirts. The scoop picks up
   only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
-  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
-  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: a cross shaft on one
+  powered hinge carrying the outer arms; the bucket on one powered slide (`slide` in a panel,
+  `gmat::powered::PoweredSlide`) through the shaft's middle, drawn in by `trash::loader_tend` as the
+  arms lift; a broom spun under a hood on a free hinge; a narrow part holding others far from it is
+  refused by Jolt or twists apart; it sweeps along a line through the mess, `trash::sweep_line`,
+  lifting when 4 are in, and shoves empty wrecks, `trash::pushable_wrecks`), the
   second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.
@@ -530,11 +534,32 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   drives whenever nobody is at the wheel, blinks away as a player gets in and back 1.5 s after they
   are out; the trash trucks' `truck_ready` has it). **A delivery: `self.valet(slot, Some(to))`** (its
   robot drives the car to `to` on `Roads::town` and waits, engine running; E at either door and it
-  blinks away for good, the car the player's), or `self.valet(slot, None)` for a car set down where
-  it waits. Not in the cybercab or the roadster (the owner: "teslas self driving don't need a robot
+  blinks away for good, the car the player's), or `self.valet(slot, None)` for a car something else
+  drives or that waits where it stands (the factory's roll-off has it, `robot::sits_in` says which
+  models). Not in the cybercab or the roadster (the owner: "teslas self driving don't need a robot
   driver"). A driver of your own hands its inputs over by `auto_command`, which also turns the
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
   scenes for pictures; the snapshot's robots section is its very end.
+- The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
+  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  test's game makes neither** unless it sets `g.factory.on = true` before the first step
+  (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
+  whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
+  pinned to the carrier by a fixed joint, built again in place at the body station and the booth
+  (`rebuild_on_line`), and drives off on the D-143 driver with the factory's own `Roads`
+  (`factory::roads`: the town's streets and spurs to the garage, the pits and the dealership) and
+  `ignore` holding the carrier and the end ramp. A car's ordered numbers are `Veh::spec`, applied
+  after `tune` wherever it is built again (`rebuild_vehicle`, a bike got onto). The dealership's and
+  the pit garage's terminals open the order console when the line exists, their old instant builds
+  otherwise (and still for the beam jeeps and the 18-wheeler). Holding the crane's controls
+  (`Player::crane`) your walk keys drive it and you stand; the page sends Z and X then
+  (`craneOn`). `PLAY_FACTORY_DEMO=model[:place[:paint]],...` and `PLAY_CRANE_DEMO=1` for pictures.
+  Only the factory's console takes a `Spec` beyond stock (engine, power unit, gearing, springs, ride,
+  tyres; `shop::order_factory` knows which console by its place) and the pick-up place; the
+  dealership's and the pit garage's take a model, a paint and a place. The parts printer's plates
+  are real bodies printed while the chassis comes onto the line and removed at the body station
+  (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
+  console's canvas), its words the once-a-second `factory` event.
 - `cargo fmt` before committing.
