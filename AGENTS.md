@@ -524,4 +524,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
+  vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
+  through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
+  (a `plow_frame` panel) is what raises it on L; a car with rams is the lowrider's switches' whatever its
+  model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
+  trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
+  are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
 - `cargo fmt` before committing.

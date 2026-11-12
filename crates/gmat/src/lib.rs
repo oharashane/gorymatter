@@ -6,6 +6,7 @@ pub mod beamtools;
 pub mod brain;
 pub mod expr;
 pub mod heli;
+pub mod kit;
 pub mod powered;
 pub mod push;
 pub mod rope;

@@ -791,7 +791,7 @@ impl Default for Gearbox {
 /// and stays where it was pushed (a crash box crushing at a steady force); its mount tears
 /// off as a weld does, from the force across it or at the end of its travel. A panel `on`
 /// another is welded to that one instead of the chassis, and leaves with it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Panel {
     pub id: String,
@@ -1545,8 +1545,50 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     }
     positive("gearbox.final", v.gearbox.final_ratio, &mut errors);
     positive("gearbox.clutch", v.gearbox.clutch, &mut errors);
+    errors.extend(panel_problems(&v.panels));
+    for sh in &v.sheets {
+        if !(sh.air >= 0.0 && sh.air <= 3.0) {
+            errors.push(format!("sheet {}.air: a coefficient, 0 to 3", sh.id));
+        }
+        match (sh.breaks, sh.sprung) {
+            (Some(b), _) if !(b > 0.0) => {
+                errors.push(format!("sheet {}.breaks must be positive", sh.id));
+            }
+            (None, Some(_)) => {
+                errors.push(format!("sheet {}.sprung: needs its breaks", sh.id));
+            }
+            (Some(b), Some([rise, held]))
+                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < b) =>
+            {
+                errors.push(format!(
+                    "sheet {}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]",
+                    sh.id
+                ));
+            }
+            _ => {}
+        }
+    }
+    if errors.is_empty() {
+        Ok(v)
+    } else {
+        Err(errors
+            .into_iter()
+            .map(|e| format!("{}: {e}", path.display()))
+            .collect())
+    }
+}
+
+/// What is wrong with a list of panels (a vehicle file's, or a kit's added to one, D-158): each
+/// problem found.
+pub fn panel_problems(panels: &[Panel]) -> Vec<String> {
+    let mut errors = Vec::new();
+    let positive = |name: &str, x: f32, errors: &mut Vec<String>| {
+        if !(x > 0.0 && x.is_finite()) {
+            errors.push(format!("{name} must be positive, not {x}"));
+        }
+    };
     let mut ids = std::collections::HashSet::new();
-    for p in &v.panels {
+    for p in panels {
         if !ids.insert(&p.id) {
             errors.push(format!("panel {:?} twice", p.id));
         }
@@ -1556,7 +1598,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
         positive(&format!("panel {}.mass", p.id), p.mass, &mut errors);
         positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
         if let Some(on) = &p.on {
-            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            let earlier = panels.iter().take_while(|q| q.id != p.id);
             if !earlier.clone().any(|q| &q.id == on) {
                 errors.push(format!(
                     "panel {}.on {on:?}: no panel of that id before it",
@@ -1616,7 +1658,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             }
         }
         if let Some(pin) = &p.pin {
-            let earlier = v.panels.iter().take_while(|q| q.id != p.id);
+            let earlier = panels.iter().take_while(|q| q.id != p.id);
             if !earlier.clone().any(|q| q.id == pin.to) {
                 errors.push(format!(
                     "panel {}.pin.to {:?}: no panel of that id before it",
@@ -1675,36 +1717,7 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
             ));
         }
     }
-    for sh in &v.sheets {
-        if !(sh.air >= 0.0 && sh.air <= 3.0) {
-            errors.push(format!("sheet {}.air: a coefficient, 0 to 3", sh.id));
-        }
-        match (sh.breaks, sh.sprung) {
-            (Some(b), _) if !(b > 0.0) => {
-                errors.push(format!("sheet {}.breaks must be positive", sh.id));
-            }
-            (None, Some(_)) => {
-                errors.push(format!("sheet {}.sprung: needs its breaks", sh.id));
-            }
-            (Some(b), Some([rise, held]))
-                if !(rise > 0.0 && rise <= 1.0 && held > 0.0 && held < b) =>
-            {
-                errors.push(format!(
-                    "sheet {}.sprung: [rise 0 to 1 m, newtons above 0 and below its breaks]",
-                    sh.id
-                ));
-            }
-            _ => {}
-        }
-    }
-    if errors.is_empty() {
-        Ok(v)
-    } else {
-        Err(errors
-            .into_iter()
-            .map(|e| format!("{}: {e}", path.display()))
-            .collect())
-    }
+    errors
 }
 
 /// How a panel is held: welded, or on a crush slider.

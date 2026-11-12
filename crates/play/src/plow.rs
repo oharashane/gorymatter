@@ -11,6 +11,12 @@ use super::*;
 pub(crate) const MODEL: &str = "dually";
 pub(crate) const FRAME: &str = "plow_frame";
 
+/// Whether a vehicle has a plow: the dually's, or the plow kit on any (D-158, `kits/plow.toml`,
+/// whose panels keep the dually's ids).
+pub(crate) fn has_plow(v: &Veh) -> bool {
+    v.file.panels.iter().any(|p| p.id == FRAME)
+}
+
 impl Game {
     /// Whether dually `slot`'s plow is asked up.
     pub(crate) fn plow_up(&mut self, slot: usize) -> bool {
@@ -42,9 +48,10 @@ impl Game {
         let up = !self.plow_up(slot);
         self.plow_lift(slot, up);
         println!(
-            "play: player {} {} a dually's plow",
+            "play: player {} {} a {}'s plow",
             self.players[k].id,
-            if up { "raised" } else { "lowered" }
+            if up { "raised" } else { "lowered" },
+            self.vehs[slot].model
         );
     }
 }

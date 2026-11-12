@@ -1,0 +1,43 @@
+# Hydraulics (D-158): the lowrider's rams (D-141) as a kit for any four-wheeled car. A hydraulic
+# ram under each wheel's spring (`[hydraulics]`, `gmat::powered::Ram`), its pump driving it out and
+# the spring's seat with it, its dump valve letting it in, worked by the lowrider's switches (play's
+# `lowrider.rs`: F the front, B the back, Z the left, X the right, L all four unless a plow has L).
+# The rams' forces are the lowrider's for its 2,603 kg, times the car's mass over that; their
+# strokes and pump speeds are the lowrider's. The pumps and their batteries ride in the boot, 120 kg
+# (`mount = "rear"`, inside its tail). Its springs are the lowrider's, short and stiff (3.8 Hz on
+# 0.02 to 0.05 m of travel, as its file has them; the game's tune softens and lengthens every car's
+# alike), and the car keeps light dampers, as the lowrider does, so its rams can throw it: on the
+# sedan's own long soft springs a tap at the front lifted its front tyres 6 mm (D-158's measure).
+name = "hydraulics"
+about = "The lowrider's rams under all four springs and the pumps and batteries in the boot: F, B, Z, X and L work them as the lowrider's switches do."
+mount = "rear"
+slot = "springs"
+hydraulics_mass = 2603
+damping = 0.25
+frequency = 3.8
+suspension = [0.02, 0.05]
+keys = [["F, B", "the front, the back rams: held up, tapped a hop"], ["Z, X", "the left, the right side"], ["L", "all four (L is the plow's if one is on)"]]
+
+[fits]
+kinds = ["car"]
+wheels = [4]
+not = ["trailer", "utility", "monster", "roller"]
+
+[hydraulics]
+stroke = 0.25
+front_stroke = 0.4
+force = 24000
+front_force = 40000
+pump = 2.0
+front_pump = 5.0
+spin_up = 0.4
+spin_down = 2.0
+dump = 2.5
+
+[[panel]]
+id = "kit_hyd_pumps"
+at = [0, 0.42, 0.55]
+size = [0.9, 0.22, 0.45]
+mass = 120
+breaks = 200000
+colour = "steel"

@@ -544,7 +544,7 @@ impl Game {
     /// inertia over the radius squared there), through flesh `body` (see the module's note). What
     /// it gave it, N·s.
     #[allow(clippy::too_many_arguments)]
-    fn blade_through(
+    pub(crate) fn blade_through(
         &mut self,
         slot: usize,
         body: BodyId,
@@ -610,7 +610,8 @@ impl Game {
                     let _ = b.add_impulse((along * give).into());
                 }
                 println!(
-                    "play: a helicopter's rotor took a zombie's {} off at {speed:.0} m/s",
+                    "play: {} took a zombie's {} off at {speed:.0} m/s",
+                    blade_word(&self.vehs[slot].model),
                     h::PARTS[part].name
                 );
                 self.tally_zombie(z, was, "zombies_car", by);
@@ -621,7 +622,10 @@ impl Game {
                 if let Err(e) = self.gib_zombie(z, along * GIB_THROWN_SPEED, Some(slot)) {
                     eprintln!("play: a rotor through a zombie: {e}");
                 }
-                println!("play: a helicopter's rotor took a zombie apart at {speed:.0} m/s");
+                println!(
+                    "play: {} took a zombie apart at {speed:.0} m/s",
+                    blade_word(&self.vehs[slot].model)
+                );
                 self.tally_zombie(z, was, "zombies_car", by);
                 return (GIB_THROWN_MASS * GIB_THROWN_SPEED).min(full);
             }
@@ -658,6 +662,15 @@ impl Game {
             Some(p) if gore::limb(p) => self.limb_takes(p),
             _ => GIB_THROWN_MASS * GIB_THROWN_SPEED,
         }
+    }
+}
+
+/// What a blade through flesh is called in the log: the helicopter's rotor, or a roof saw (D-158).
+fn blade_word(model: &str) -> &'static str {
+    if model == MODEL {
+        "a helicopter's rotor"
+    } else {
+        "a roof saw"
     }
 }
 
