@@ -32,8 +32,9 @@ use std::collections::HashSet;
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
 /// but not the bus". And D-137, 2026-11-08: "dealership should stop producing police cars but not
 /// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership". And D-141's
-/// addition, 2026-11-10: "the dealership should be able to make one", the lowrider.)
-pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
+/// addition, 2026-11-10: "the dealership should be able to make one", the lowrider. And D-155: the
+/// stretch limo, built with its back half welded on, as the lowrider was added.)
+pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -55,6 +56,8 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
     ("van", "cargo van"),
     // (D-141's addition: the lowrider)
     ("lowrider", "lowrider"),
+    // (D-155: the stretch limo)
+    ("limo", "stretch limo"),
 ];
 /// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
@@ -113,6 +116,9 @@ const BEAM_KEY: usize = 1 << 20;
 /// The most cars the dealership's terminal has built that are kept: building another takes away
 /// the oldest nobody is in.
 const BUILT_MOST: usize = 6;
+/// How far behind the pad's middle a stretch limo built there reaches (m: its back half's bumper
+/// 8.08 m behind its front half's frame's middle, D-155), with room.
+const LIMO_BEHIND: f32 = 8.6;
 /// How far behind the pad's middle an 18-wheeler built there reaches (m: the tractor's rear and
 /// the 53 ft trailer behind it, D-112), with room.
 const RIG_BEHIND: f32 = 22.0;
@@ -409,6 +415,10 @@ impl Game {
         slot: usize,
         paint: Option<String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        // (a limo half: the whole limo, welded again, D-155)
+        if self.limo_of(slot).is_some() {
+            return self.rebuild_limo(slot, paint);
+        }
         // (an 18-wheeler coupled is made again whole, in its paint, still coupled, D-156)
         if let Some((t, r)) = self.coupled(slot) {
             return self.rebuild_rig(t, r, paint);
@@ -663,6 +673,9 @@ impl Game {
                 }
                 if model == "semi" {
                     return self.build_rig(id, &dealer, paint);
+                }
+                if model == crate::limo::FRONT {
+                    return self.build_limo(id, &dealer, paint);
                 }
                 let pad = Vec3::from(dealer.at);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
@@ -949,6 +962,71 @@ impl Game {
                 self.tell(id, "Your 18-wheeler is on the pad, its trailer coupled.");
             }
             Err(e) => eprintln!("play: building an 18-wheeler: {e}"),
+        }
+    }
+
+    /// The stretch limo built on the dealership's pad (D-155): its front half on the pad facing
+    /// out, its back half welded on behind, in the paint picked (its own pearl white if none). The
+    /// limo it built before, nobody in it, is taken away first; one being driven, or anything else
+    /// where the limo would stand, waits.
+    fn build_limo(&mut self, id: u32, pad: &Pad, paint: Option<String>) {
+        let at = Vec3::from(pad.at);
+        let way = Vec3::new(
+            pad.heading.to_radians().sin(),
+            0.0,
+            pad.heading.to_radians().cos(),
+        );
+        // (its length behind and ahead of its front half's frame's middle, and its half width
+        // with room)
+        let (behind, ahead, half) = (LIMO_BEHIND, 3.0, 1.6);
+        let on = |p: Vec3| {
+            let d = (p - at).with_y(0.0);
+            let along = d.dot(way);
+            (-behind..=ahead).contains(&along) && d.cross(way).y.abs() < half
+        };
+        let driven =
+            |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
+        let mine = self
+            .dealer_limo
+            .filter(|&(f, r)| f < self.vehs.len() && r < self.vehs.len());
+        if let Some((f, r)) = mine {
+            if driven(self, f) || self.occupied(f) || self.occupied(r) {
+                return self.tell(id, "The limo it built is in use.");
+            }
+        }
+        let theirs = |s: usize| mine.is_some_and(|(f, r)| s == f || s == r);
+        let in_the_way = (0..self.vehs.len()).any(|s| {
+            !theirs(s)
+                && self.vehs[s].objs.iter().any(|&o| self.objs[o].alive)
+                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| on(p))
+        }) || self.beams.iter().any(|c| on(c.body.frame().0));
+        if in_the_way {
+            return self.tell(id, "Something's where the limo goes: move it off first.");
+        }
+        let floor = self.floor_at(at.x, at.z, 3.0);
+        let place = Vec3::new(at.x, floor, at.z);
+        let made = match mine {
+            Some((f, r)) => {
+                self.despawn_vehicle(r);
+                self.despawn_vehicle(f);
+                self.limo_painted(f, r, place, pad.heading, paint)
+            }
+            None => {
+                let (f, r) = (self.vehs.len(), self.vehs.len() + 1);
+                self.limo_painted(f, r, place, pad.heading, paint)
+            }
+        };
+        match made {
+            Ok((f, r)) => {
+                self.dealer_limo = Some((f, r));
+                println!(
+                    "play: player {id} built a stretch limo at {} (slots {f} and {r})",
+                    pad.place
+                );
+                self.event("built", at, json!({"veh": f, "model": crate::limo::FRONT}));
+                self.tell(id, "Your stretch limo is on the pad.");
+            }
+            Err(e) => eprintln!("play: building a stretch limo: {e}"),
         }
     }
 

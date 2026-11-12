@@ -204,12 +204,12 @@ fn the_machines_wait_in_the_works_yard_and_come_home() {
     println!("WORKS LIGHTS: {lit} of the town's lights over the yard");
     assert_eq!(lit, city::WORKS_LAMPS.len(), "its lamps lit");
     // (the last vehicles made, after the race track's car park's, but the pit garage's ready cars,
-    // D-156)
+    // D-156, and the stretch limo's two halves, D-155)
     let first = slots.iter().map(|s| s.0).min().unwrap();
     assert_eq!(
         first,
-        g.vehs.len() - slots.len() - crate::ready::SPOTS.len(),
-        "made last of all but the pit garage's ready cars"
+        g.vehs.len() - slots.len() - crate::ready::SPOTS.len() - 2,
+        "made last of all but the pit garage's ready cars and the limo"
     );
     // the bulldozer taken: driven off its place
     let (slot, i) = slots[0];

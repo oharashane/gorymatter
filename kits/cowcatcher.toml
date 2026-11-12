@@ -10,7 +10,7 @@ width = 1.68
 [fits]
 kinds = ["car"]
 wheels = [3, 4, 6]
-not = ["trailer", "utility", "semi", "bus", "roller", "loader"]
+not = ["trailer", "utility", "semi", "bus", "roller", "loader", "limo", "limo_rear"]
 clash = ["plow_frame"]
 
 [[panel]]

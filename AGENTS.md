@@ -557,7 +557,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
-  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
+  (`make_factory`, `make_crane`), the very last bodies; **a
   test's game makes neither** unless it sets `g.factory.on = true` before the first step
   (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
   whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
@@ -583,4 +584,22 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
   trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
   are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
+  vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
+- The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
+  two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
+  torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half
+  on one (`[wheels] front_wheels = 0`), braked by the front half's inputs whoever drives it and steered
+  against its front wheels at a walk (a tag axle, `limos_before`). A floor carries a standing rider no
+  harder than footing and a wall moving into one from behind does not hold them, so its pull-away is
+  held under footing (`[gearbox] axle_torque`). Code that takes a vehicle out of the world takes its weld first
+  (`despawn_vehicle` calls `unlink_limo`); code that remakes one in place remakes both halves
+  (`limo_into`, `rebuild_limo`, `limo_back`), never one with `spawn_vehicle`. Its riders stand in the
+  room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
+  nobody's look takes the front half's wheel. The two halves are made at the end of the first step,
+  after the court house, the record board and the pit garage's ready cars, before a server's factory
+  line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
+  (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
+  helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
+  one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
 - `cargo fmt` before committing.

@@ -14,7 +14,7 @@ keys = [["Y", "the saw spun up, and Y again let run down"]]
 [fits]
 kinds = ["car"]
 wheels = [4, 6]
-not = ["trailer", "utility", "bus", "semi", "trackcar"]
+not = ["trailer", "utility", "bus", "semi", "trackcar", "limo", "limo_rear"]
 
 [points]
 hub = [0, 0.2, 0]
