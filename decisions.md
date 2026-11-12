@@ -15675,30 +15675,26 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   0.64 m) 0 to 30 km/h in 3.13 s and 72.6 km/h the most in 60 s; the lift's hold pulled 1.5 kN on
   average and 8.8 kN at most: the crossbar carries the car's end on contact, and the hold only drags
   it along.
-- **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
-  a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
-  first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
-  now drives round it 5.5 m to its far side (`DETOUR`: past its left, over the street's middle, when
-  it stands right of the truck's line; past its right when it stands left of it, a corner's post the
-  truck cut toward turning in), and leaves that street
-  out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
-  with a car on its lift that tried to turn round in the street left the road): its way to the yard
-  goes on to the junction ahead and from there by the shortest way without the street it came along
-  (`forward_route`).
-- **How it works the streets** (`tow.rs`, the D-143 driver, `autodrive.rs`): it leaves the yard by its
+- **What blocks it, and its driver** (redone 2026-11-12 on D-148's, below): the whole-town driver
+  passes what stands in its lane when the way past is clear and goes round a blocked street another
+  way; the tow truck never backs out of a blocked street (from a junction it turned round where it
+  stood, a truck this long into a block), but waits 40 s for a way past before turning round.
+- **How it works the streets** (`tow.rs`, D-148's whole-town driver, `autodrive.rs`): it leaves the yard by its
   west gate and patrols; every 2 s it looks for a car to take: **broken** (the tidying's rule) and left
   30 s with nobody within 10 m, or **abandoned** (a car that runs, moved more than 5 m from where the
   world first had it, standing in a street with nobody within 30 m for the world's `abandoned_after`,
   10 minutes by default); none of the town's trucks, the bus, the bikes, the helicopter or the
   machines. It takes the nearest one along its street; one across a street (its axis more than 37 degrees off
-  the street's way) or off the streets it leaves to the tidying, and says so. It drives to the end of that
-  street nearer to it, along it past the car on the side toward the street's middle, pulls in onto the
-  car's line 10 m beyond the hook's place and backs up straight; stopped short on the line it backs the
-  rest of the way. Under the car's near end (within 0.45 m along and 0.6 m across, its heading within
-  26 degrees of the car's line) it takes hold and lifts, then tows along the streets to the street
-  before the yard's east gate at 25 km/h, in through it, west along the lane to the first free drop,
-  sets the car down, lets go and leaves by the west gate. While both drops are taken it waits in the
-  street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
+  the street's way) or off the streets it leaves to the tidying, and says so. It drives by road to that
+  street, coming along it the way the car faces, to a stop in its lane 18 m short of it (the whole-town
+  driver's kerb stop), along it past the car on the side toward the street's middle, pulls in onto the
+  car's line 14 m beyond the hook's place and backs up straight, its line taken again from the car as it
+  stands then; stopped short on the line it backs the rest of the way. Under the car's nose (within
+  0.45 m along and 0.6 m across, its heading within 26 degrees of the car's line) it takes hold and
+  lifts, then tows by road at 20 km/h (40 on the highway) to the street before the yard's east gate,
+  coming east or west whichever way is the shorter, in through it, west along the lane to the first
+  free drop (held short of it under the crane's reach, there), sets the car down, lets go and leaves by
+  the west gate. While both drops are taken it waits in the street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
   and with a car on it sets it down and lets go) and hand it back: it goes on from where it stands, a
   car on it still on it. Wrecked, or stuck 40 s, with nobody near, a fresh one at home 60 s on. A job
   without a car on the lift taking over 240 s is given up and that car left to the tidying. The world's
@@ -15719,29 +15715,42 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
     the runners' row 82.6 s after. In a traced run with the first yard, holding a sedan, the magnet's
     hold carried 12.8 kN.
   - *Three wrecks in a row* (`the_tow_truck_tows_three_wrecks_to_the_yard`: a sedan, a wagon and a hatch
-    wrecked in three streets): hooked at 84.6, 199.8 and 491.9 s, dropped at the yard at 137.0, 283.8 and
-    567.4 s, each set in its place by the crane at 207.5, 358.3 and 654.7 s, so the drops were clear for
-    the next.
+    wrecked in three streets; on the D-148 driver, below): hooked at 55.0, 251.6 and 395.5 s (the wagon
+    first: it stood in the truck's lane on its way to the sedan, so it took the wagon), dropped at the
+    yard at 156.9, 313.1 and 473.1 s, each set in its place by the crane at 227.3, 388.5 and 559.6 s.
+    The same to the tenth on three runs.
   - *Ten minutes* (`tow_ten_minutes`: six wrecks and four cars left running in streets across the town,
-    `abandoned_after` at 1 minute): **1 of 10** brought to the yard, the sedan nearest the yard at 128
-    s. The rest went this way: going for a pickup left running in the street that runs north at the
-    town's east edge, the truck turned onto its line from across the junction, cut the corner into a
-    post 1.6 m high on the kerb there, drove round it and met it again, and gave the pickup up after 240
-    s; going for a wagon it was stuck at a corner and a fresh one was made at home; the other seven
-    were never reached in the time. The hook's most 24.2 kN, towing at most 24.8 km/h.
-  - *The ceiling*: one trip out, hooking, towing in and dropping took 137 to 284 s in the test above,
-    so even a truck that never snags brings about four cars in ten minutes, and the setting's two about
-    eight.
-  - *What was tried on top of it* (kept on the branch `junk-tow-wip`, not in this): turning into the
-    car's street from its junction before lining up, every turn swung wide, a car that blocks it taken
-    instead, backing off from right behind a car, and hooking every car by its nose (a probe showed a
-    pickup towed by its tail held the rig's turn so wide that it ran 26 m on past the street it was
-    turning into and stopped off the streets). With them the pickup was hooked every time, but in ten
-    minutes one truck still brought 1 of 10 and two trucks 2 of 10: towed cars ran on past turns and
-    trucks gave cars up after lining up for 240 s. The D-143 driver steers by pure pursuit on lane
-    points, which a rig 10 m long with a car behind it does not follow through the town's corners.
-    **The tow truck's driving is to be done again on D-148's driver** (the cybercabs': the whole
-    town's roads, passing and rerouting), with what worked here as a follower that knows it tows.
+    `abandoned_after` at 1 minute): **3 of 10** with one truck (at 141, 273 and 485 s, a fourth on its
+    lift at the end) and **4 of 10** with two (at 127, 202, 264 and 436 s). The hook's most 40.8 and
+    30.7 kN, towing at most 35.6 km/h (on the highway). Of the rest, one truck could not line up with a
+    wagon left running by a junction and left it to the tidying; the others were not reached in the
+    time. Before the redo, on the D-143 driver: 1 of 10, and 2 of 10 with two trucks.
+  - *A pull of 266 kN on the hook* (a run of the work in progress with two trucks): traced, the towed
+    pickup jammed while its truck sat stuck by the highway's east side, on a long way round to the
+    gate from the side the pickup faced, and the hook's pull, a tick's impulse (its rating is judged
+    over 6 ticks), peaked there; the gate taken from either side, no such pull since.
+  - *The ceiling*: one trip out, hooking, towing in and dropping takes 100 to 160 s, the routes being
+    long where a car must be come at the way it faces (from the yard to a hatch facing north on the
+    street at x 41, 423 m: that street's south end is a block of 328 m round whichever way; hooked by
+    its tail, a pickup's front wheels rolling behind held the rig's turn so wide it ran 26 m past the
+    street it turned into).
+- **The redo on D-148's driver** (2026-11-12, after the cabs landed; the good parts of the branch
+  `junk-tow-wip` kept): the tow truck drives on the whole town's roads with the whole-town driver
+  (`Roads::whole`, `Driver::whole`, the cabs' keep 3 m right of the middle); its own routing is gone
+  (its detour round what blocks it, its street bans, its no-turning-back route). What the driver gained
+  for it, all off for the cabs, the trash trucks and the deliveries (`autodrive.rs`): `Driver::wide`,
+  the corners of its kerb stops' lines laid out for a long rig (`widen`: from its lane 9 m short of
+  where the lanes cross onto the new street 9 m along it, a turn across the street half as far again
+  each way onto the new street 2 m left of its lane; turned on the lanes' crossing it cut a corner's
+  kerb, ran on over the far kerb, and with its nose swung out met the cars parked at the new street's
+  kerb), back in its lane before a corner once past what it passes, and looking along its line rather
+  than across its chord; `Driver::back_out`, off for the tow truck; `Driver::gap` and `pass_far`, the
+  plain driver's 6 and 14 m for the tow truck (the whole-town driver's 9 and 25 m held it for minutes
+  behind cars parked at the far kerb and by corners); `Driver::line_len`, to choose the gate's side.
+  The tow truck's own: the cabs' back-off when right against what stays, a back-off when stuck with
+  nothing seen (6 m, towing 3 m), the plain driver's nearer look in and out of the yard with its
+  gates' leaves not minded, a missed gate taken again by road, and its way out of the yard begun again
+  when held.
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
@@ -15767,7 +15776,10 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   hooked and towed in through the east gate of the yard as it is now and dropped); `crane-to-press.mp4`
   (2x: the magnet lifts a hulk off a stack and sets it on the press's table), `press-crushes.mp4` (real
   time: pushed in, crushed flat in 18 s, faded); `tow-seat-sun.png`, `tow-seat-night.png` (the driver's
-  eye). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
+  eye); `tow-three-in-a-row.mp4` (about 7 times as fast, on the D-148 driver: a server with the
+  test's three wrecks, `PLAY_TOW_DEMO` taking several now, the truck followed from game second 15 to
+  720 as it hooks the wagon, the hatch and the sedan and tows each in by the east gate) and
+  `tow-three-sheet.png` (twelve stills from it). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
   `PLAY_JUNK_DEMO`, `PLAY_TOW_DEMO` and `PLAY_TOW_HOLD`.
 - **For the owner to judge**: the yard's size now, and whether its east half should hold more rows;
   how the hulks look; the crane's and the press's speed; the tow truck's patience (30 s for a wreck, 10

@@ -79,6 +79,8 @@ const START_FAR: f32 = 8.0;
 /// Backing out of a blocked street, it stops this far short of the junction behind it (m).
 const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
+/// A long rig passing (`Driver::wide`) is back in its lane once a corner is this near (m).
+const CORNER_NEAR: f32 = 25.0;
 const AVOID_FOR: f32 = 90.0;
 /// What stands more than this over or under the road under its bumper is on another level, not in
 /// its way (m): under the bridge it crosses, on the bridge over the street, the helicopter on the
@@ -488,12 +490,14 @@ impl Roads {
     }
 }
 
-/// A line for a long rig (a tow truck with a car on its lift, D-147) at the corners toward the kerb
-/// (right turns, keeping right): those of more than 30 degrees with room on both sides taken into
-/// the new street `into` m along it and `out` m left of its lane, over its middle, and back into
-/// the lane after, as a lorry swings round a corner: from its lane such a turn is too tight for the
-/// rig, which cut the corner's kerb and the post on it with its car. A turn the other way, across
-/// the street, has room as it is (taken late and wide too, it ran on over the far kerb).
+/// A line for a long rig (a tow truck with a car on its lift, D-147) at its corners of more than 30
+/// degrees with room on both sides, begun early on the chord: a turn toward the kerb (right,
+/// keeping right) from its lane `into` m short of where the lanes cross onto the new street's lane
+/// `into` m along it; a turn across the street half as far again each way, onto the new street
+/// `out` m left of its lane. Turned on the lanes' crossing, the rig cut a corner's kerb and the post
+/// on it with its car, ran on over the far kerb, and with its nose swung out met the cars parked at
+/// the new street's kerb; swung over the new street's middle on a turn toward the kerb, it met
+/// those parked on its far side.
 pub(crate) fn widen(points: &[Vec3], out: f32, into: f32) -> Vec<Vec3> {
     if points.len() < 3 {
         return points.to_vec();
@@ -507,13 +511,20 @@ pub(crate) fn widen(points: &[Vec3], out: f32, into: f32) -> Vec<Vec3> {
             .with_y(0.0)
             .length()
             .min((b - c).with_y(0.0).length());
-        if d1.dot(d2) > 0.866 || room < into * 2.0 || d2.dot(right_of(d1)) <= 0.0 {
+        if d1.dot(d2) > 0.866 || room < into * 3.0 {
             line.push(c);
             continue;
         }
-        // (in its lane up to the corner, then round over the new street's middle)
-        line.push(c - d1 * into);
-        line.push(c + d2 * into - right_of(d2) * out);
+        // (a turn toward the kerb `into` m each way onto its lane, one across the street half as
+        // far again and `out` m left of the lane: each lands where the rig swinging wide ends up
+        // in the lane)
+        let (r, off) = if d2.dot(right_of(d1)) > 0.0 {
+            (into, 0.0)
+        } else {
+            (into * 1.5, out)
+        };
+        line.push(c - d1 * r);
+        line.push(c + d2 * r - right_of(d2) * off);
     }
     line.push(points[points.len() - 1]);
     line
@@ -642,6 +653,11 @@ pub(crate) struct Driver {
     /// Corners of its kerb stops' and points' lines taken late and wide, for a long rig (`widen`'s
     /// out and in, m; a tow truck's, D-147).
     pub(crate) wide: Option<(f32, f32)>,
+    /// How far short of what stays it stops (m), and how far on past it the way past must be clear
+    /// (m), when not the driver's own (a tow truck's, D-147: the whole-town driver's 9 and 25 m held
+    /// it behind cars parked at the far kerb and by corners for minutes).
+    pub(crate) gap: Option<f32>,
+    pub(crate) pass_far: Option<f32>,
     /// The tick it planned at (avoided streets lapse by it).
     now: u64,
 }
@@ -683,6 +699,8 @@ impl Driver {
             after_back: None,
             back_out: true,
             wide: None,
+            gap: None,
+            pass_far: None,
             now: 0,
         }
     }
@@ -777,6 +795,19 @@ impl Driver {
     /// The line it follows now.
     pub(crate) fn path(&self) -> &[Vec3] {
         &self.path
+    }
+
+    /// How long its line would be for `goal` from its rear axle at `p` heading `f` (m), planned
+    /// on a copy (to choose between two goals, D-147).
+    pub(crate) fn line_len(&self, roads: &Roads, goal: Goal, p: Vec3, f: Vec3) -> f32 {
+        let mut d = self.clone();
+        d.after_back = None;
+        d.goal = goal;
+        d.plan(roads, p, f);
+        d.path
+            .windows(2)
+            .map(|w| (w[1] - w[0]).with_y(0.0).length())
+            .sum()
     }
 
     fn next_rand(&mut self) -> u32 {
@@ -1153,6 +1184,30 @@ impl Game {
         };
         let (mut aim, u_aim) = along_at(d, reach);
         let done_dist = d.path_dist(seg, at_t);
+        // (a long rig, its corners laid out for it, back into its lane before a corner once its
+        // middle is past what it passed: passing still, it took the corner from the other lane, its offset carried round onto the new
+        // street's other side, and met what stood there)
+        if d.wide.is_some()
+            && d.offset != 0.0
+            && d.passing
+                .is_some_and(|q| (pos - q).with_y(0.0).dot(f) > (hi.z - lo.z) * 0.5)
+        {
+            let mut s = seg_len(seg) * (1.0 - at_t);
+            let mut k = seg;
+            while k + 2 < d.path.len() && s < CORNER_NEAR {
+                let u1 = (d.path[k + 1] - d.path[k]).with_y(0.0).normalize_or_zero();
+                let u2 = (d.path[k + 2] - d.path[k + 1])
+                    .with_y(0.0)
+                    .normalize_or_zero();
+                if u1.dot(u2) < 0.866 {
+                    d.offset = 0.0;
+                    d.passing = None;
+                    break;
+                }
+                k += 1;
+                s += seg_len(k);
+            }
+        }
         if d.offset != 0.0 && done_dist > d.pass_to {
             // (the whole-town driver back into its lane only once it is clear a little way on: a
             // row of cars parked in it is passed as one)
@@ -1245,7 +1300,10 @@ impl Game {
         if fresh {
             // (along the line it follows when it is given one, so merging onto a line beside a
             // kerb it does not look across the kerb; round the streets toward where it steers)
-            let look_way = if matches!(d.goal, Goal::Follow { .. }) && u_aim.length_squared() > 0.5
+            // (a long rig on its own corners too: across its chord over a junction it looked at the
+            // cars parked on the new street's far side)
+            let look_way = if (matches!(d.goal, Goal::Follow { .. }) || d.wide.is_some())
+                && u_aim.length_squared() > 0.5
             {
                 u_aim
             } else if to.length_squared() > 0.5 {
@@ -1274,6 +1332,8 @@ impl Game {
             // (the whole-town driver further back, room to steer round what stays)
             let gap = if matches!(a.what, What::Player | What::Creature) {
                 GAP_FLESH
+            } else if let Some(g) = d.gap {
+                g
             } else if d.whole {
                 GAP_WHOLE
             } else {
@@ -1647,7 +1707,7 @@ impl Game {
                 .on_road(pos)
                 .map_or(half_road, |(e, _, _)| roads.half[e]);
             let o = -2.0 * d.keep;
-            (h, vec![o, o - 1.2, o + 1.2], 25.0)
+            (h, vec![o, o - 1.2, o + 1.2], d.pass_far.unwrap_or(25.0))
         } else {
             (half_road, Vec::new(), 14.0)
         };

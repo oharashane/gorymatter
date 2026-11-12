@@ -385,6 +385,24 @@ fn tow_ten_minutes() {
                     .world
                     .constraint(j)
                     .map_or(0.0, |c| Vec3::from(c.total_lambda_position()).length() / DT);
+                if f > 150_000.0 && f > hook_most {
+                    let others: Vec<String> = g
+                        .tow
+                        .trucks
+                        .iter()
+                        .filter_map(|o| o.slot)
+                        .map(|s| {
+                            let q = g.body_at(g.vehs[s].built.chassis);
+                            format!("({:.0}, {:.0})", q.x, q.z)
+                        })
+                        .collect();
+                    println!(
+                        "JUNK {:.1} s: the hook's pull {:.0} kN, its truck {:?}, the trucks at {others:?}",
+                        (g.tick - t0) as f32 * DT,
+                        f / 1000.0,
+                        t.job
+                    );
+                }
                 hook_most = hook_most.max(f);
                 if matches!(t.job, crate::tow::Job::Tow(_)) {
                     let v = g

@@ -651,6 +651,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `autodrive::look_ahead` skips a vehicle whose chassis is in its `ignore` (the car a tow truck backs under).
   The tow truck takes no bolt-on kit (each kit's `not` names `tow`: its wheel-lift and hook are its own,
   and `refit` would remake it under a tow); a hulk is no vehicle, so no kit's list needs it.
-  `PLAY_JUNK_DEMO=at,again` and `PLAY_TOW_DEMO=x,z,heading` stage pictures; `train/runs/junk/chase.js`
-  follows a vehicle (`__play.objAt`).
+  The tow truck drives with D-148's whole-town driver on `Roads::whole`; the `Driver` fields it sets
+  (`wide`, `back_out` false, `gap`, `pass_far`) are off for every other driver, so a change to them is
+  the tow truck's alone; `Driver::line_len` plans a goal on a copy. `PLAY_JUNK_DEMO=at,again` and
+  `PLAY_TOW_DEMO=x,z,heading[,model]` (several split by `;`) stage pictures; `train/runs/junk/chase.js`
+  follows a vehicle (`__play.objAt`); `tests::junk::tow_turn_probe` and `tow_route_probe` trace a
+  tow (`PROBE_AT`, `PROBE_FROM`, `PROBE_CAR`, `PROBE_SECS`, `PROBE_PATHS`).
 - `cargo fmt` before committing.
