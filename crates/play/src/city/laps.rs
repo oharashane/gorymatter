@@ -238,9 +238,9 @@ impl Gen {
 mod tests {
     use super::*;
 
-    /// In every town the tests build: the leaderboard on the grass inside the north straight past
-    /// the line and the timing tower on the gravel outside it, each facing the race coming to the
-    /// line, a thing with one screen, one light and one halo, its screen the next after the
+    /// In every town the tests build: the leaderboard on the gravel outside the north straight
+    /// before the line, facing the race coming to it, and the timing tower in the stand's bay by
+    /// race control, facing the track; a thing with one screen, one light and one halo, its screen the next after the
     /// billboard's; their boxes off the track, short of the sound wall and the closing wall.
     #[test]
     fn the_lap_boards_stand_by_the_start_line() {
@@ -264,8 +264,8 @@ mod tests {
                 assert_eq!((s.state.as_str(), s.screen), ("screen", Some(first + i)));
                 assert_eq!(b.number, first + i);
                 // before the line (moved west past the footbridge, D-136's second addition); the
-                // leaderboard facing back up the straight, the timing tower across the track from
-                // the pits facing them (D-140)
+                // leaderboard facing back up the straight, the timing tower in the stand's bay
+                // facing the track (D-136, D-140's third addition)
                 assert!((b.anchor - tr.line[0]).dot(tr.forward) < 0.0, "seed {seed}");
                 let (n, _) = track::start_side();
                 if b.kind == Thing::LapBoard {
@@ -275,7 +275,13 @@ mod tests {
                 }
                 // where it stands across the ring, and its parts there
                 let d = b.anchor.z - h0;
-                let (lo, hi) = (TRACK_OUT, EDGE_IN);
+                // (the leaderboard on the gravel across the track, D-140; the timing tower in the
+                // stand's bay by race control since D-140's third addition, as in D-136's)
+                let (lo, hi) = if b.kind == Thing::LapBoard {
+                    (TRACK_OUT, EDGE_IN)
+                } else {
+                    (EDGE_IN, EDGE_IN + track::BAY_DEEP)
+                };
                 for p in &c.parts[t.made.parts.0..t.made.parts.1] {
                     let o = raised::aabb(p).expect("a box");
                     assert!(

@@ -14383,7 +14383,8 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     `over_the_footbridge_to_the_stand_outside_the_track`. Changed, with the reason: the track's test
     counts the bay's three walls' fences again; the pits' test finds the stand and race control in
     the bay and the footbridge over the track, and no longer counts boxes under the deck (nothing
-    but the fence stands there now).
+    but the fence stands there now); the lap boards' test finds the timing tower in the bay again
+    (it looked for it on the gravel, where it stood while race control was under the deck).
   - *Pictures* (`train/runs/north2/`, gitignored): `track-above-sun` (the bay, the stand, race
     control, the footbridge), `from-stand-sun` (from the stand's top tier over the track),
     `footbridge-sun`, `switches-sun` (the four switches by the pole box).
