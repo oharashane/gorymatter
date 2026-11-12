@@ -116,6 +116,11 @@ pub const PITS_DEEP: f32 = 30.0;
 /// stretch, 103 m either way), and how far out past the wall's inner face the world goes there.
 pub const BAY: [f32; 2] = [-12.0, 100.0];
 pub const BAY_DEEP: f32 = 30.0;
+/// The way in on foot from the track to the stand's bay since the footbridge went (D-140's fourth
+/// addition; the owner, 2026-11-12: "the race track over walk isn't needed anymore"): a gap in the
+/// barrier before the bay (from, to along the straight the ring's way, m), 1.5 m wide, a person's
+/// width and less than a car's, into the aisle between the stand's two parts.
+pub const BAY_GAP: [f32; 2] = [84.25, 85.75];
 const GRID: usize = 6;
 /// The corners in the race's order from the start line (D-135): north-west, south-west,
 /// south-east, north-east (corner `k` runs from side `k` into side `k + 1`).
@@ -248,13 +253,19 @@ fn checkpoints(h0: f32) -> Vec<Checkpoint> {
 /// Where a piece `a`-`b` along the start's straight, out past the track, crosses the stand's bay
 /// (D-136, D-140's third addition): what is left of it either side; none if it crosses no bay.
 pub fn bay_cut(a: Vec3, b: Vec3) -> Option<Vec<(Vec3, Vec3)>> {
+    span_cut(a, b, BAY)
+}
+
+/// Where a piece `a`-`b` along the start's straight, out past the track, crosses the span `[lo,
+/// hi]` along it: what is left of it either side; none if it crosses none.
+pub fn span_cut(a: Vec3, b: Vec3, [lo_s, hi_s]: [f32; 2]) -> Option<Vec<(Vec3, Vec3)>> {
     let (n, t) = side(START_SIDE);
     let (oa, ob) = (a.dot(n), b.dot(n));
     let (sa, sb) = (a.dot(t), b.dot(t));
     if (oa - ob).abs() > 1e-3 || oa <= HW_CORNER || (sa - sb).abs() < 1e-6 {
         return None;
     }
-    let (u0, u1) = ((BAY[0] - sa) / (sb - sa), (BAY[1] - sa) / (sb - sa));
+    let (u0, u1) = ((lo_s - sa) / (sb - sa), (hi_s - sa) / (sb - sa));
     let (lo, hi) = (u0.min(u1), u0.max(u1));
     if hi <= 0.0 || lo >= 1.0 {
         return None;
@@ -898,9 +909,11 @@ impl Gen {
                 p.dot(n) > HW_CORNER && p.dot(t).abs() <= HW_CORNER + 1e-3
             })
         };
+        // (cut for the way in on foot to the stand's bay, D-140's fourth addition)
         let pieces: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, d, 4.0)
             .into_iter()
             .filter(|(a, b)| on_straight(*a) && on_straight(*b))
+            .flat_map(|(a, b)| span_cut(a, b, BAY_GAP).unwrap_or_else(|| vec![(a, b)]))
             .collect();
         for (i, (a, b)) in pieces.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));

@@ -14393,6 +14393,56 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *For the owner to judge*: the stand's place and size, the footbridge's place, whether the
     leaderboard on the gravel before the stand's west part should move, the clear switch's reach.
 
+- **A fourth addition, the owner on that build** (his words, 2026-11-12: "the race track over walk
+  isn't needed anymore / let's remove some of the support beams under the high way bridge / and those
+  crash test poles by the dealership" and "by the hospital, the jeep is spawning on top of the
+  motorcycle"). Built on dev (D-122): `city/pits.rs`, `city/track.rs`, `city/bridge.rs`,
+  `city/lot.rs`, `city/north.rs`.
+  - *The footbridge is gone*, its landings, stairs, deck, rails and lamp. The way in to the stand's
+    bay on foot is a gap 1.5 m wide in the barrier before it (`track::BAY_GAP`), into the aisle
+    between the stand's two parts where the footbridge's stair came down: across the track from
+    inside the straight and through it. A person's width and less than a car's, so no car drives
+    into the stand's bay through it.
+  - *Fewer columns under the highway's bridge*: two to a row, under the deck's two edges, where there
+    were three; the six rows stand where they stood, so twelve columns where there were eighteen.
+    The deck is static (hulls down to its underside, D-140): it holds whatever stands on it, and the
+    columns hold nothing up but the eye.
+  - *The crash yard's poles are gone* (the four of four thicknesses beside its wall, D-41); the wall
+    stays.
+  - *The jeep and the motorbike by the fountain*: the motorbike a bay further on, an empty bay
+    between it and the jeep. Where the town puts them they did not meet before (play's `start_probe`:
+    the jeep's box, 1.76 m across, and the motorbike's, 0.70 m, side by side 3 m apart, 1.77 m
+    between them); now 4.77 m. Nothing in the town's own placing put one on the other in any of the
+    seven towns (below); whatever the owner saw, the two stand a bay apart now.
+  - *A vehicle made again where it stood waits for its place to be clear.* Of the ways the game makes
+    a vehicle again at its place, the coming home of the cars with homes (D-113) and the car lot's
+    bays (D-41) look first for anything standing there and wait; the vehicles the eraser took
+    (D-95), the jeep and the motorbike by the fountain among them, came back regardless, on whatever
+    stood there. Now they wait too, looked at again each second, while a vehicle, a crate, a
+    creature or a player stands where they would go (`Game::place_clear`: the vehicle's outline
+    across the ground, 0.3 m more each way). The half-hour clearing of wrecks (D-130) and the clear
+    switch make nothing; the 18-wheeler and the limo, made again whole at their homes, take their
+    other halves away first and are left as they were. Measured (play's
+    `an_erased_jeep_waits_for_the_motorbike_on_its_place`): the jeep by the fountain erased and the
+    motorbike left standing in its place, the jeep due back waited 5 s with nothing made there; the
+    motorbike taken off, the jeep stood in its place 0.97 s later.
+  - *Measured* (play's tests): `no_two_vehicles_start_in_one_place`, in each of the seven towns the
+    prints are made of, two steps in, every vehicle's box across the ground (turned as it stands,
+    0.15 m more each way) meets no other's, a coupled tractor and trailer and the limo's two halves
+    aside, and one more than 3 m over another (the helicopter on the dealership's roof over the
+    showroom's saloon) aside: 0 met among 71, 71, 71, 67, 69, 70 and 61 vehicles.
+    `through_the_barriers_gap_to_the_stand_outside_the_track`: a player walked from inside the
+    straight across the track, through the gap, round the stand to its front by race control, on
+    the ground all the way (0.01 m up at the most); 4 m to the side of the gap the barrier stopped
+    them 1.0 m short of its line. The jeep 9.2 m from the start in its bay, the motorbike 8.9 m in
+    its, each 0.01 m off its bay's middle at the most.
+  - *Tests.* New: `no_two_vehicles_start_in_one_place`,
+    `an_erased_jeep_waits_for_the_motorbike_on_its_place`, and
+    `through_the_barriers_gap_to_the_stand_outside_the_track` in place of the footbridge's walk.
+    Changed, with the reason: the pits' test finds the gap where the footbridge was.
+  - *Pictures* (`train/runs/north3/`, gitignored): `under-bridge-sun`, `bridge-side-sun`,
+    `bay-gap-sun`, `crash-yard-sun`, `start-park-sun`.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like

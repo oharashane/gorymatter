@@ -5,7 +5,7 @@
 //! in its own bay (the v3 and v4 jeeps side by side, to crash one into the other; the cyber truck
 //! beside the motorbike, D-52), a square painted at each bay's front corner where E brings a
 //! fresh one into the bay. At the back, a crash yard: a concrete wall to drive into square or half
-//! on, and a row of poles of four thicknesses. No signs in the lot (the owner, 2026-11-04: "we
+//! on (and a row of poles of four thicknesses until D-140's fourth addition). No signs in the lot (the owner, 2026-11-04: "we
 //! need to remove the signs in the car lot, they arent destructible and get in the way", D-93).
 //!
 //! Until D-128 it stood on the south half of the middle block, across the street from the auto
@@ -44,7 +44,8 @@ pub struct CarLot {
     /// z0, x1, z1 each), open paving now, kept out of what the generators and the spiders choose
     /// as it was.
     pub ground: Vec<[f32; 4]>,
-    /// The crash yard's wall (x0, z0, x1, z1) and poles (x, z, radius).
+    /// The crash yard's wall (x0, z0, x1, z1) and poles (x, z, radius; none since D-140's fourth
+    /// addition).
     pub wall: [f32; 4],
     pub poles: Vec<[f32; 3]>,
 }
@@ -298,14 +299,9 @@ impl Gen {
             "hazard",
             3.0,
         );
-        let poles: Vec<[f32; 3]> = [0.05f32, 0.1, 0.15, 0.25]
-            .iter()
-            .enumerate()
-            .map(|(k, r)| [x1 - 4.0, z0 + 17.5 + k as f32 * 3.5, *r])
-            .collect();
-        for p in &poles {
-            self.cyl(p[0], BASE, p[1], p[2], 2.4, 14, "hazard", true);
-        }
+        // (no poles beside it since D-140's fourth addition; the owner, 2026-11-12: "and those
+        // crash test poles by the dealership")
+        let poles: Vec<[f32; 3]> = Vec::new();
         self.c.lot = Some(CarLot {
             bays,
             ground,
