@@ -644,6 +644,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (D-117: the saloon's small sporting wheel, the rally car's near the driver, upright)
         "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
         "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
+        // (D-145: the roadster's small wheel low and near, under its dials)
+        "roadster" | "roadcop" => (v(0.38, 0.27, 0.22), 0.17, 0.5),
         "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
@@ -1363,6 +1365,7 @@ pub(crate) mod tests {
         for model in [
             "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini", "saloon", "rally",
             "pickup", "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "tow",
+            "roadster",
         ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
@@ -1566,7 +1569,7 @@ pub(crate) mod tests {
         for model in [
             "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
             "trackcar", "semi", "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider",
-            "limo", "trash", "loader", "tow",
+            "limo", "trash", "loader", "tow", "roadster",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

@@ -1,0 +1,484 @@
+# The police roadster (D-145's addition; the owner, 2026-10-29: "an electric super car (tesla's
+# roadster 2.0?) as police car"; and 2026-11-11, of the roadster: "yes let's see a police roadster,
+# and pit garage can create roadsters"): the roadster (`roadster.toml`), every piece of it, its
+# motors, its vessel and its thrusters, with a light bar across its roof's spine that flashes red and
+# blue as the police car's does (D-29, its lights on whether anyone drives it or not, D-137) until it
+# tears off, its siren on L. Black, its doors and its roof's spine white, as the police car's (D-29);
+# its stripe cyan and glowing as the police car's (D-144). No badge. The bar's 6 kg are taken off the
+# chassis, so it weighs what the roadster does.
+name = "roadcop"
+weld_window = 0.05
+about = "The roadster as a police car (D-145): the same two-seat electric wedge, its motors, vessel and thrusters, black and white, a light bar across its roof that flashes red and blue, its siren on L."
+
+[chassis]
+size = [1.72, 0.18, 3.2]         # the floor pan (the battery), full extents, metres
+mass = 1128
+centre_of_mass = [0, -0.06, 0.072]
+colour = "dark"
+
+[wheels]
+radius = 0.355                   # (20-inch rims on low tyres)
+width = 0.285
+track = 1.7
+wheelbase = 2.825
+attach = 0.13                    # (it sits low: its floor 0.43 m off the road)
+suspension = [0.06, 0.16]
+frequency = 2.6                  # Hz on the chassis alone (stiff: a supercar's)
+damping = 0.8
+steer = 34
+drive = "rear"                   # (a motor at each rear wheel)
+brake = 2400
+hand_brake = 3000
+anti_roll = 150                  # (light: Jolt hands a bar's push to the springs as a speed, D-111's addition)
+# (semi-slick tyres, near the track car's (2.2 along, 1.8 across): the real car's fans that suck it
+# to the road are not built, and on road tyres its rear pair spun up under its motors (D-145's
+# options: at 1.35 along a rim 60 m/s ahead of the road, 0 to 100 km/h in 4.85 s; at 2.0, 10 m/s
+# and 3.90 s))
+grip = 1.6
+grip_along = 2.0
+inertia = 1.6                    # each big wheel, its tyre and its carbon brake disc, kg·m²
+shared_tyre = { peak_along = 0.09 }  # (every car sharing its grip, D-110: a low-profile performance tyre, gripping most slipping 9%)
+
+# Two motors, one at each rear wheel, as one here: their torque together from a standstill up to
+# where it meets their power, that power held above, nothing past their top revs. Split between the
+# wheels by the game (`roadster.rs`), as each motor's controller splits it.
+[engine]
+electric = true
+torque = 700                     # N·m at the motors together, through 7.6 to 1 at the wheels
+power = 1000                     # kW (the real car's "over 1,000 kW")
+rpm = [0, 20000]                 # the motors' top: 340 km/h at the wheels
+inertia = 0.1
+
+[gearbox]
+ratios = [1.0]                   # one fixed reduction, all of it in the differential
+reverse = [-1.0]
+final = 7.6
+limited_slip = 0.0               # (two motors, no differential between them: open)
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.09, its ends at z = ±1.6; +X
+# is the car's left), sizes full extents, as the sports saloon's (`saloon.toml`). Its seats, its
+# driver's eyes and its roof's height are the saloon's.
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.96, 0.1, -0.965]
+size = [0.06, 0.4, 0.87]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.96, 0.1, -0.965]
+size = [0.06, 0.4, 0.87]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+# (butterfly doors: hinged at the screen's pillar's foot along a line up and back along the pillar,
+# so a door let go swings up and out)
+[[panel]]
+id = "door_l"
+at = [0.96, 0.1, 0.15]
+size = [0.06, 0.4, 1.36]
+mass = 18
+breaks = 22000
+hinge = { at = [0.96, 0.25, 0.83], axis = [-0.3, 0.5, -0.8], limits = [-70, 0], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.96, 0.1, 0.15]
+size = [0.06, 0.4, 1.36]
+mass = 18
+breaks = 22000
+hinge = { at = [-0.96, 0.25, 0.83], axis = [0.3, 0.5, -0.8], limits = [0, 70], bends = 6, latch = 7000 }
+colour = "maroon"
+
+# (raked back 60 degrees, its foot at the bonnet's back edge, its head at the roof)
+[[panel]]
+id = "windscreen"
+at = [0, 0.54, 0.736]
+size = [1.48, 0.84, 0.04]
+tilt = [-60.0, 0, 0]
+mass = 9
+breaks = 3000
+colour = "steel"
+
+# (a fastback: the rear glass laid down 70 degrees)
+[[panel]]
+id = "rear_windscreen"
+at = [0, 0.62, -0.83]
+size = [1.32, 0.64, 0.04]
+tilt = [70.0, 0, 0]
+mass = 6
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.75, 0.54, 0.736]
+size = [0.07, 0.84, 0.07]
+tilt = [-60.0, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.75, 0.54, 0.736]
+size = [0.07, 0.84, 0.07]
+tilt = [-60.0, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+# (buttresses either side of the rear glass)
+[[panel]]
+id = "pillar_rl"
+at = [0.74, 0.62, -0.83]
+size = [0.14, 0.64, 0.05]
+tilt = [70.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.74, 0.62, -0.83]
+size = [0.14, 0.64, 0.05]
+tilt = [70.0, 0, 0]
+mass = 4
+breaks = 9000
+colour = "maroon"
+
+# (the T-top's spine, in the car's paint; its two glass panels are the last of the cabin's)
+[[panel]]
+id = "roof"
+at = [0, 0.8, -0.06]
+size = [0.26, 0.05, 0.86]
+mass = 4
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.38, -0.045, -0.2]
+size = [0.5, 0.15, 0.5]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.38, -0.045, -0.2]
+size = [0.5, 0.15, 0.5]
+mass = 8
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.38, 0.25, -0.47]
+size = [0.5, 0.45, 0.08]
+mass = 5
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.38, 0.25, -0.47]
+size = [0.5, 0.45, 0.08]
+mass = 5
+breaks = 12000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27), as the saloon's ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.08, 1.75]
+size = [1.1, 0.1, 0.3]
+mass = 30
+breaks = 400000
+bend = { at = [0, -0.06, 1.6], limits = [5, 10, 15], bends = 25000 }
+colour = "dark"
+
+# (a deep black splitter and lower nose)
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.15, 2.18]
+size = [1.94, 0.14, 0.12]
+mass = 12
+breaks = 50000
+crush = [0.42, 30000]
+colour = "black"
+
+# (a slot of an intake across the nose under the blade)
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.0, 2.17]
+size = [1.1, 0.1, 0.05]
+mass = 2
+breaks = 9000
+crush = [0.45, 6000]
+colour = "black"
+
+# (the headlamps hidden in slits in the blade's edge)
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.62, 0.1, 2.15]
+size = [0.42, 0.04, 0.04]
+mass = 1
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.62, 0.1, 2.15]
+size = [0.42, 0.04, 0.04]
+mass = 1
+breaks = 1200
+colour = "steel"
+
+# (no engine in front: a front trunk's tub, a crash box)
+[[panel]]
+id = "frunk"
+on = "frame_front"
+at = [0, 0.02, 1.85]
+size = [0.9, 0.22, 0.5]
+mass = 18
+breaks = 60000
+crush = [0.4, 60000]
+colour = "dark"
+
+# (the wings sloped down 10 degrees to the blade, their tops along the bonnet's edges)
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.97, 0.06, 1.69]
+size = [0.06, 0.42, 1.0]
+tilt = [10.0, 0, 0]
+mass = 6
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.97, 0.06, 1.69]
+size = [0.06, 0.42, 1.0]
+tilt = [10.0, 0, 0]
+mass = 6
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+# The bonnet folds as the saloon's (D-25, D-45): two halves, the back one sloped 8 degrees and the
+# front 12 down to the blade, hinged at the screen and in the middle, its front edge pinned to the
+# intake; the air on both, the hinge and the latch sprung.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.3, 1.4]
+size = [1.86, 0.05, 0.6]
+tilt = [8.0, 0, 0]
+mass = 6
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.33, 1.1], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.2, 1.97]
+size = [1.86, 0.05, 0.54]
+tilt = [12.0, 0, 0]
+mass = 5
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.26, 1.7], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.1, 2.15], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.08, -1.75]
+size = [1.1, 0.1, 0.3]
+mass = 30
+breaks = 400000
+bend = { at = [0, -0.06, -1.6], limits = [5, 10, 15], bends = 22000 }
+colour = "dark"
+
+# (the drive unit: the two motors and their inverters, between the rear wheels; a crush mount, so
+# a hard knock from behind takes their power as a crushed engine's is taken, D-25)
+[[panel]]
+id = "engine"
+on = "frame_rear"
+at = [0, 0.0, -1.55]
+size = [0.8, 0.3, 0.45]
+mass = 110
+breaks = 90000
+crush = [0.3, 120000]
+colour = "dark"
+
+# (the carbon-wrapped vessel of compressed air over the drive unit, 56 kg and its 94 kg of air:
+# torn off, the thrusters have nothing to fire)
+[[panel]]
+id = "tank"
+at = [0, 0.3, -1.3]
+size = [0.9, 0.3, 0.56]
+mass = 150
+breaks = 60000
+colour = "dark"
+
+# (a black diffuser)
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.13, -2.16]
+size = [1.92, 0.16, 0.12]
+mass = 10
+breaks = 40000
+crush = [0.35, 25000]
+colour = "black"
+
+# (the tail, black, the light bar across it, the thrusters' nozzles under it)
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.32, -2.17]
+size = [1.86, 0.3, 0.04]
+mass = 5
+breaks = 6000
+crush = [0.42, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.97, 0.16, -1.77]
+size = [0.06, 0.48, 0.86]
+mass = 7
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.97, 0.16, -1.77]
+size = [0.06, 0.48, 0.86]
+mass = 7
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+# The deck lid folds as the bonnet does, pinned to the tail; the wing on its back half, which goes
+# with it.
+[[panel]]
+id = "trunk_front"
+at = [0, 0.52, -1.42]
+size = [1.8, 0.05, 0.6]
+tilt = [-3.0, 0, 0]
+mass = 5
+breaks = 20000
+hinge = { at = [0, 0.5, -1.12], axis = [1, 0, 0], limits = [0, 70], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "trunk_rear"
+at = [0, 0.5, -1.95]
+size = [1.8, 0.05, 0.46]
+mass = 5
+breaks = 16000
+on = "trunk_front"
+hinge = { at = [0, 0.52, -1.72], axis = [1, 0, 0], limits = [-150, 0], bends = 120 }
+pin = { to = "tail", at = [0, 0.45, -2.15], breaks = 9000 }
+colour = "maroon"
+
+# (its wing, on two struts drawn under it)
+[[panel]]
+id = "spoiler"
+on = "trunk_rear"
+at = [0, 0.64, -2.04]
+size = [1.6, 0.03, 0.26]
+tilt = [-6.0, 0, 0]
+mass = 3
+breaks = 2500
+colour = "black"
+
+# --- the glass (D-101): the side windows on the doors and the sides, leaning in at their tops;
+# the T-top's two panels either side of the spine
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.87, 0.53, 0.2]
+size = [0.03, 0.42, 0.9]
+tilt = [0, 0, 12.0]
+mass = 3
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.87, 0.53, 0.2]
+size = [0.03, 0.42, 0.9]
+tilt = [0, 0, -12.0]
+mass = 3
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.87, 0.52, -0.72]
+size = [0.03, 0.36, 0.4]
+tilt = [0, 0, 12.0]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.87, 0.52, -0.72]
+size = [0.03, 0.36, 0.4]
+tilt = [0, 0, -12.0]
+mass = 2
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_tl"
+at = [0.43, 0.795, -0.06]
+size = [0.6, 0.035, 0.84]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_tr"
+at = [-0.43, 0.795, -0.06]
+size = [0.6, 0.035, 0.84]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+# --- the light bar, across the roof's spine
+[[panel]]
+id = "lightbar"
+on = "roof"
+at = [0, 0.865, -0.06]
+size = [1.2, 0.08, 0.26]
+mass = 6
+breaks = 2500
+colour = "black"
