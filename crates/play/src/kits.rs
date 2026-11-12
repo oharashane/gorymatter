@@ -9,7 +9,8 @@
 //!   pad and stop; E at the terminal lists the kits (`kits/*.toml`, `gmat::kit`) that fit it, those
 //!   on it, and why the others do not; pick one and it is fitted, pick one on it and it comes off.
 //!   The first stands in the auto shop: its paint bay is the pad, its terminal at the bay's back
-//!   end (`make_stations`). Another is a `Station` more: a pad and a terminal anywhere.
+//!   end; the second in the factory's build bay by the crane's pendant (`BAY_PAD`), when the
+//!   factory is made (`make_stations`). Another is a `Station` more: a pad and a terminal anywhere.
 //! - **Fitting is a rebuild** (`refit`): `gmat::vehicle::spawn` welds every panel as it builds a
 //!   vehicle, and a kit's rams and springs are Jolt's vehicle's own, made then too, so the car is
 //!   built again where it stands with the kit's panels at the end of its file's list, as the auto
@@ -58,6 +59,10 @@ const PIECE: f32 = 0.5;
 pub(crate) const SAW_SPEED: f32 = 31.4;
 const SAW_TORQUE: f32 = 400.0;
 const SAW_AGAIN: u32 = 15;
+
+/// The factory's build bay's station's pad (x0, z0, x1, z1), by the crane's pendant (`crane::PENDANT`)
+/// inside its bay (`crane::BAY`).
+pub(crate) const BAY_PAD: [f32; 4] = [108.0, 212.0, 114.0, 224.0];
 
 /// A station: a pad (x0, z0, x1, z1) a vehicle stands on to be fitted, and its terminal's screen.
 #[derive(Clone, Debug)]
@@ -126,6 +131,19 @@ impl Game {
             pad,
             screen,
         });
+        // the factory's build bay (D-149), when the crane is over it: a pad by the crane's pendant,
+        // under the crane's reach, so it can lift a part onto the car on it, the terminal at the
+        // pad's west end
+        if self.crane.is_some() {
+            let pad = BAY_PAD;
+            let (x, z) = (pad[0] - 1.2, (pad[1] + pad[3]) / 2.0);
+            let floor = self.floor_at(x, z, 4.0);
+            self.add_station(Station {
+                name: "the factory's build bay",
+                pad,
+                screen: Vec3::new(x, floor + 1.07, z),
+            });
+        }
     }
 
     /// A station added where it says, its terminal drawn: a post, a head facing the pad and a lit
@@ -366,6 +384,11 @@ impl Game {
             println!("play: a kit left off the {model}: {why}");
         }
         tune(&mut file);
+        // (the numbers it was ordered with at the factory, D-149, after the tune as it has them)
+        let spec = self.vehs[slot].spec;
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
         self.despawn_vehicle(slot);
         let floor = self.floor_at(p.x, p.z, p.y + 1.5);
         self.spawn_vehicle(
@@ -385,6 +408,7 @@ impl Game {
         self.vehs[slot].gear = gear;
         self.vehs[slot].want = gear;
         self.vehs[slot].kits = fitted;
+        self.vehs[slot].spec = spec;
         self.kit_parts_in(slot);
         if saw_on {
             for s in self.saws.iter_mut().filter(|s| s.car == slot) {
@@ -1137,7 +1161,8 @@ impl Game {
 impl Game {
     /// For pictures, `PLAY_KIT_DEMO=kit[+kit...]@model[,secs[,again]]`: at `secs` s in (5 by
     /// default), and every `again` s after if given, a `model` is made where `PLAY_KIT_AT` says (`shop`,
-    /// the auto shop's station's pad facing into the shop, the default; `track`, the race track's
+    /// the auto shop's station's pad facing into the shop, the default; `bay`, the factory's build
+    /// bay's pad facing north; `track`, the race track's
     /// first grid box facing up the straight; or `x,z,heading`) and the kits fitted, as the terminal
     /// fits them, the last round's car, trailer and wreck taken away first. Seconds after that:
     /// - `PLAY_KIT_DRIVE=f,s@from-to[;...]`: its driver's pedal (W 1, S -1; `k25` holds 25 km/h) and
@@ -1148,7 +1173,7 @@ impl Game {
     /// - `PLAY_KIT_CRATES=n,ahead`: a row of `n` crates across its way `ahead` m in front of it;
     /// - `PLAY_KIT_ZOMBIES=n,ahead,gap,side`: `n` zombies standing in its way from `ahead` m on, `gap`
     ///   m apart, `side` m off its middle to the left and right in turn;
-    /// - `PLAY_KIT_MENU=secs`: the first station's menu sent to every page;
+    /// - `PLAY_KIT_MENU=secs`: the menu of the station it stands on sent to every page;
     /// - `PLAY_KIT_WRECK=behind`: a sedan parked `behind` m behind it, the winch's hook on its bonnet
     ///   and holding it.
     pub(crate) fn kit_demo(&mut self) {
@@ -1193,6 +1218,17 @@ impl Game {
                 }
             }
             let (at, heading) = match env("PLAY_KIT_AT").as_deref() {
+                Some("bay") => match self.stations.iter().find(|s| s.name.contains("factory")) {
+                    Some(st) => (
+                        Vec3::new(
+                            (st.pad[0] + st.pad[2]) / 2.0,
+                            0.0,
+                            (st.pad[1] + st.pad[3]) / 2.0,
+                        ),
+                        0.0,
+                    ),
+                    None => return,
+                },
                 Some("track") => match self
                     .city
                     .track
@@ -1293,13 +1329,13 @@ impl Game {
         let Some(slot) = self.kit_demo_slot else {
             return;
         };
-        // (`PLAY_KIT_MENU=secs`: the first station's menu sent to everyone then, as E at its
+        // (`PLAY_KIT_MENU=secs`: the menu of the station it stands on sent to everyone then, as E at its
         // terminal sends it to whoever pressed it)
         if let Some(m) = env("PLAY_KIT_MENU").and_then(|m| m.parse::<f32>().ok())
             && (t - m).abs() < DT * 0.5
-            && !self.stations.is_empty()
+            && let Some(st) = (0..self.stations.len()).find(|&s| self.on_station(s) == Some(slot))
         {
-            let msg = self.kits_menu(0).to_string();
+            let msg = self.kits_menu(st).to_string();
             for p in &self.players {
                 let _ = p.tx.send(Out::Text(msg.clone()));
             }
