@@ -622,6 +622,8 @@ enum Out {
 enum Cmd {
     Join {
         tx: net::Outbox,
+        /// The name it plays under, given before it is let in (D-157's second addition).
+        name: String,
         reply: Sender<u32>,
     },
     Name {
@@ -779,34 +781,7 @@ fn at_of(world: &PhysicsWorld, body: BodyId) -> Vec3 {
     pose(world, body).map_or(Vec3::ZERO, |p| p.0)
 }
 
-/// A made-up name for a player who has none yet (D-157's addition; the owner: "these player N
-/// things are dumb"): a retro-future word and a creature or a thing ("Neon Wrench", "Chrome
-/// Possum"), drawn from the player's id, none an online player already goes by. The page keeps the
-/// one it is given and sends it back, so it sticks until they type their own.
-pub(crate) fn made_up_name(id: u32, taken: &[&str]) -> String {
-    const FIRST: [&str; 24] = [
-        "Neon", "Chrome", "Turbo", "Laser", "Atomic", "Cosmic", "Pixel", "Rocket", "Static",
-        "Plasma", "Hyper", "Sonic", "Quantum", "Vector", "Disco", "Radar", "Fusion", "Orbit",
-        "Nova", "Retro", "Synth", "Volt", "Jet", "Mega",
-    ];
-    const SECOND: [&str; 24] = [
-        "Wrench", "Possum", "Llama", "Toaster", "Badger", "Comet", "Gecko", "Walrus", "Pickle",
-        "Otter", "Moose", "Muffin", "Beetle", "Pigeon", "Yeti", "Wombat", "Noodle", "Ferret",
-        "Raccoon", "Turnip", "Hamster", "Lobster", "Goose", "Sprocket",
-    ];
-    let n = FIRST.len() * SECOND.len();
-    let start = (id.wrapping_mul(2_654_435_761) >> 7) as usize % n;
-    let name = |k: usize| {
-        let k = k % n;
-        format!("{} {}", FIRST[k % FIRST.len()], SECOND[k / FIRST.len()])
-    };
-    (0..n)
-        .map(|j| name(start + j * 7))
-        .find(|c| !taken.contains(&c.as_str()))
-        .unwrap_or_else(|| name(start))
-}
-
-fn clean_name(raw: &str) -> Option<String> {
+pub(crate) fn clean_name(raw: &str) -> Option<String> {
     let kept: String = raw
         .chars()
         .filter(|c| c.is_alphanumeric() || " -_.'!?".contains(*c))
@@ -1078,8 +1053,9 @@ struct Player {
     /// Your body (D-27): its parts' objects, and how it is posed.
     puppet: Vec<usize>,
     stride: Stride,
-    /// Shown over your head to the others: a made-up one (`made_up_name`) until the page sends
-    /// the one it keeps (D-157's addition), and whether it has (only those are kept in the files).
+    /// Shown over your head to the others: the one their page gave to join (D-157's second
+    /// addition), and whether it is theirs (only those are kept in the files; a test's player
+    /// joined without one is not).
     name: String,
     named: bool,
     /// When their name last changed (a tick), and the latest asked for since if that was less
@@ -5699,7 +5675,20 @@ impl Game {
         self.players[k].vel = Vec3::ZERO;
     }
 
+    /// A player in, unnamed: a test's, which names them itself if it wants them in the files
+    /// (`set_name`); a page never joins so (`join_named`, D-157's second addition), and the name
+    /// held meanwhile is nobody's ("player N", never in a file, never shown to a page's player).
     fn join(&mut self, tx: impl Into<net::Outbox>) -> u32 {
+        self.join_as(tx, None)
+    }
+
+    /// A page's player in under the name it gave (cleaned, `net::Session::open`; D-157's second
+    /// addition: no one plays without a name), theirs from the start, with the colour that name had.
+    fn join_named(&mut self, tx: impl Into<net::Outbox>, name: &str) -> u32 {
+        self.join_as(tx, clean_name(name))
+    }
+
+    fn join_as(&mut self, tx: impl Into<net::Outbox>, name: Option<String>) -> u32 {
         let tx: net::Outbox = tx.into();
         let id = self.next_id;
         self.next_id += 1;
@@ -5782,15 +5771,8 @@ impl Game {
             crane: false,
             puppet: Vec::new(),
             stride: Stride::default(),
-            name: made_up_name(
-                id,
-                &self
-                    .players
-                    .iter()
-                    .map(|p| p.name.as_str())
-                    .collect::<Vec<_>>(),
-            ),
-            named: false,
+            named: name.is_some(),
+            name: name.unwrap_or_else(|| format!("player {id}")),
             named_at: None,
             name_wait: None,
             name_kept: false,
@@ -5809,6 +5791,10 @@ impl Game {
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
+        // (a name given back the colour it had, D-78)
+        if self.players[k].named {
+            self.set_colour(id, None);
+        }
         self.make_puppet(k);
         self.test_guns(k);
         self.lanes_news();
@@ -5832,7 +5818,7 @@ impl Game {
         let mut told = false;
         if let Some(name) = clean_name(raw) {
             if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
-                // (the page's own name, a made-up one it kept included, is theirs: D-157's addition)
+                // (the page's own name is theirs, D-157's addition)
                 if p.name != name || !p.named {
                     p.name = name;
                     p.named = true;
@@ -9950,8 +9936,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
         while Instant::now() < until {
             match cmd_rx.try_recv() {
-                Ok(Cmd::Join { tx, reply }) => {
-                    let id = game.join(tx);
+                Ok(Cmd::Join { tx, name, reply }) => {
+                    let id = game.join_named(tx, &name);
                     // (its socket gave up waiting: out again at once, D-159)
                     if reply.send(id).is_err() {
                         game.leave(id);
@@ -14264,23 +14250,26 @@ mod tests {
         let (one, two) = (last(&rx).unwrap(), last(&rx2).unwrap());
         eprintln!("NAMES: {two}");
         assert!(one.contains("\"Shane\"") && two.contains("\"Shane\""));
-        // (the other, unnamed, goes by a made-up name, D-157's addition, never "player N")
-        let made_up = g.players[1].name.clone();
-        assert!(
-            !made_up.starts_with("player ") && made_up.contains(' '),
-            "{made_up}"
+        // (and a page's player joins under the name it gave, theirs from the start, D-157's
+        // second addition; one it gave that cleans to nothing is never let in, `net`)
+        let (tx3, rx3) = mpsc::channel();
+        let c = g.join_named(tx3, "  Bo  ");
+        let k = g.players.iter().position(|p| p.id == c).unwrap();
+        assert_eq!(
+            (g.players[k].name.as_str(), g.players[k].named),
+            ("Bo", true)
         );
-        assert!(two.contains(&format!("\"{made_up}\"")));
-        // made up from the id, none taken twice
-        let taken: Vec<String> = (0..600u32).map(|i| made_up_name(i, &[])).collect();
-        assert!(
-            taken
-                .iter()
-                .all(|n| n.len() <= NAME_MOST && clean_name(n).as_deref() == Some(n.as_str()))
-        );
-        assert_ne!(
-            made_up_name(7, &[]),
-            made_up_name(7, &[made_up_name(7, &[]).as_str()])
+        assert!(last(&rx3).unwrap().contains("\"Bo\""));
+        assert_eq!(net::name_in_query("name=Ann%20Lee&x=1"), "Ann Lee");
+        assert_eq!(net::name_in_query("x=1&name=Neon+Wrench"), "Neon Wrench");
+        assert_eq!(net::name_in_query("name=%3Cb%3E"), "<b>");
+        assert_eq!(net::name_in_query("name=%zz%"), "%zz%");
+        assert_eq!(net::name_in_query(""), "");
+        assert_eq!(net::name_in_query("name="), "");
+        assert_eq!(clean_name(&net::name_in_query("name=%20%20")), None);
+        assert_eq!(
+            net::name_in_query(&format!("name={}", "a".repeat(100_000))).len(),
+            192
         );
     }
 
