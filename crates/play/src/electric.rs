@@ -35,8 +35,8 @@ impl Game {
         let (gas, pedal) = (if running { f.max(0.0) } else { 0.0 }, (-f).max(0.0));
         // (stopped in the auto shop's repair bay, it is held there while it is fixed, D-36)
         let held = self.repairing.contains_key(&slot) && gas <= 0.0;
-        // (its battery's size, the world's setting, D-74)
-        let capacity = self.settings.get(settings::K::Battery);
+        // (its battery's size, the world's setting, D-74; the roadster's its own, D-145)
+        let capacity = battery::capacity(&self.settings, self.vehs[slot].model);
         let (ups, downs) = match k {
             Some(k) => presses(&mut self.players[k], input),
             None => (0, 0),

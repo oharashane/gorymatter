@@ -302,9 +302,9 @@ fn press_e(g: &mut Game, k: usize) {
 /// The owner: "self driving tesla cybercabs that can take you places on command (menu) (no
 /// steering wheel)". In at its rank by the fountain: the keys move nothing (no wheel, no pedals);
 /// the dealership picked, it drives there by road and stops at its kerb; E gets you out; empty, it
-/// drives back to its rank and parks there.
+/// goes off cruising for a fare (D-148's third addition).
 #[test]
-fn a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank() {
+fn a_cab_takes_its_rider_to_the_dealership_and_drives_off_for_hire() {
     let mut g = town(1.0);
     let (slot, p0, _) = cab_at(&g, 0);
     let rank = Vec3::from(crate::cab::RANKS[0].0);
@@ -335,15 +335,18 @@ fn a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank() {
     steps(&mut g, 0.5);
     let out = g.players[0].mode == Mode::Walk;
     crate::tests::smart::put(&mut g, Vec3::from(p.at) + Vec3::new(-6.0, 0.0, 0.0));
-    let home = until(&mut g, 120.0, |g| {
-        g.cabs.cabs[0].job == crate::cab::Job::Rank
+    // (looking away from it, so as not to hail it again)
+    g.players[0].input.yaw = std::f32::consts::FRAC_PI_2;
+    let off_for_hire = until(&mut g, 20.0, |g| {
+        g.cabs.cabs[0].job == crate::cab::Job::Cruise
     });
-    steps(&mut g, 2.0);
-    let (_, back, _) = cab_at(&g, 0);
-    let parked = (back - rank).with_y(0.0).length();
+    steps(&mut g, 15.0);
+    let (_, gone, _) = cab_at(&g, 0);
+    let away = (gone - at).with_y(0.0).length();
     println!(
-        "CAB RIDE: the keys crept it {crept:.2} m; at the dealership in {t:.1} s, {:.2} m from its stop, {across:.2} m across, {v:.2} m/s; out {out}; back at its rank in {home:.1} s, {parked:.2} m from its place; the screen {:?}",
+        "CAB RIDE: the keys crept it {crept:.2} m; at the dealership in {t:.1} s, {:.2} m from its stop, {across:.2} m across, {v:.2} m/s; out {out}; off cruising {off_for_hire:.1} s on, {away:.1} m away 15 s after; its battery {:.2}; the screen {:?}",
         off.length(),
+        g.vehs[slot].battery.charge,
         rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>()
     );
     assert!(crept < 0.3, "the keys moved it {crept:.2} m");
@@ -354,8 +357,177 @@ fn a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank() {
     );
     assert!(rows[4].1.contains("DEALERSHIP") && rows[4].0 == crate::screen::ink::YELLOW);
     assert!(out, "E did not get them out");
-    assert!(home < 100.0, "not back at its rank in {home:.1} s");
-    assert!(parked < 1.5, "parked {parked:.2} m from its rank's place");
+    assert!(
+        off_for_hire < 10.0,
+        "not off cruising in {off_for_hire:.1} s"
+    );
+    assert!(away > 20.0, "only {away:.1} m on 15 s after");
+    assert!(g.vehs[slot].battery.charge > 0.99, "its battery ran down");
+    let _ = rank;
+}
+
+/// Player 0 at `stand` on foot looking at cab `n`'s middle: the yaw and pitch set.
+fn look_at_cab(g: &mut Game, n: usize) {
+    let slot = g.cabs.cabs[n].slot.expect("a cab");
+    let at = cab_at_slot(g, slot).0 + Vec3::Y * 0.4;
+    let (eye, _) = g.look_of(0).expect("looking");
+    let d = at - eye;
+    g.players[0].input.yaw = (-d.x).atan2(-d.z);
+    g.players[0].input.pitch = d.y.atan2(d.with_y(0.0).length());
+}
+
+/// The owner (2026-11-12): "you should be able to stand on a sidewalk or road and look in the
+/// direction of a cyber cab to hail it". Standing on the sidewalk 40 m down the street from a cab
+/// at its rank, looking at it: it is hailed after a second (not before), says so, comes to the
+/// kerb beside you and waits; E gets you in, and the screen's places take you on as before.
+#[test]
+fn looking_at_a_cab_from_the_sidewalk_hails_it_and_it_pulls_over_beside_you() {
+    let mut g = town(1.0);
+    let (slot, _, _) = cab_at(&g, 0);
+    let stand = Vec3::new(-31.0, 0.0, 147.0);
+    crate::tests::smart::put(&mut g, stand);
+    steps(&mut g, 0.3);
+    look_at_cab(&mut g, 0);
+    steps(&mut g, 0.6);
+    let early = g.cabs.cabs[0].job;
+    let hailed = 0.9
+        + until(&mut g, 3.0, |g| {
+            matches!(g.cabs.cabs[0].job, crate::cab::Job::Fetch(..))
+        });
+    let said = g.events.iter().any(|e| e["k"] == "cabhail");
+    g.players[0].input.yaw = 0.0;
+    let there = until(&mut g, 60.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Greet(..))
+    });
+    steps(&mut g, 1.0);
+    let (at, v) = cab_at_slot(&g, slot);
+    let feet = g.players[0]
+        .character
+        .and_then(|c| g.world.character(c).ok())
+        .map(|c| Vec3::from(c.position()))
+        .unwrap();
+    let beside = (at - feet).with_y(0.0).length();
+    let rows = g.cab_rows(0, slot);
+    g.enter_vehicle(0, slot).expect("in");
+    steps(&mut g, 1.0);
+    let waiting = g.cabs.cabs[0].job;
+    g.cab_pick(0, "1");
+    steps(&mut g, 1.0);
+    println!(
+        "CAB HAIL: {early:?} after 0.9 s of looking; hailed at {hailed:.1} s, the event {said}; beside you {there:.1} s on, {beside:.1} m from your feet at {v:.2} m/s, its screen {:?}; in, {waiting:?}, then {:?}",
+        rows[rows.len() - 2].1,
+        g.cabs.cabs[0].job
+    );
+    assert!(
+        matches!(early, crate::cab::Job::Rank(_)),
+        "hailed early: {early:?}"
+    );
+    assert!(hailed < 1.5, "not hailed in {hailed:.1} s");
+    assert!(said, "no hail event");
+    assert!(there < 40.0, "not beside them in {there:.1} s");
+    assert!(
+        beside < 8.0 && v < 0.5,
+        "{beside:.1} m from them at {v:.2} m/s"
+    );
+    assert!(rows[rows.len() - 2].1.contains("E TO GET IN"));
+    assert_eq!(waiting, crate::cab::Job::Wait(None));
+    assert_eq!(g.cabs.cabs[0].job, crate::cab::Job::Ride(0));
+}
+
+/// Hailing at different places (`cab_hail_times`): a cab set down cruising at `from` facing
+/// `heading`, a player at `stand` looking at it until hailed: the seconds from the hail to its stop
+/// beside them, and how far from their feet it stopped.
+fn hail_once(from: Vec3, heading: f32, stand: Vec3) -> (bool, f32, f32) {
+    let mut g = town(1.0);
+    g.place_cab(0, from, heading).expect("a cab");
+    g.cab_cruise(0);
+    crate::tests::smart::put(&mut g, stand);
+    steps(&mut g, 0.3);
+    let mut hailed = None;
+    for _ in 0..(5.0 / DT) as usize {
+        look_at_cab(&mut g, 0);
+        g.step();
+        if matches!(g.cabs.cabs[0].job, crate::cab::Job::Fetch(..)) {
+            hailed = Some(g.tick);
+            break;
+        }
+    }
+    let Some(_) = hailed else {
+        return (false, 0.0, 0.0);
+    };
+    g.players[0].input.yaw += std::f32::consts::PI;
+    let t = until(&mut g, 120.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Greet(..))
+    });
+    let slot = g.cabs.cabs[0].slot.unwrap();
+    let at = cab_at_slot(&g, slot).0;
+    let feet = g.players[0]
+        .character
+        .and_then(|c| g.world.character(c).ok())
+        .map(|c| Vec3::from(c.position()))
+        .unwrap();
+    (t < 120.0, t, (at - feet).with_y(0.0).length())
+}
+
+/// From the hail to the pick-up at six places: on the cab's kerb ahead of it, across the street
+/// ahead, behind it, on the road, round a corner, and downtown across the main street.
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_hail_times -- --ignored --nocapture"]
+fn cab_hail_times() {
+    let spots: [(&str, Vec3, f32, Vec3); 6] = [
+        (
+            "its kerb ahead",
+            Vec3::new(-37.0, 0.0, 186.0),
+            180.0,
+            Vec3::new(-31.0, 0.0, 150.0),
+        ),
+        (
+            "across ahead",
+            Vec3::new(-37.0, 0.0, 186.0),
+            180.0,
+            Vec3::new(-51.0, 0.0, 150.0),
+        ),
+        (
+            "behind it",
+            Vec3::new(-37.0, 0.0, 160.0),
+            180.0,
+            Vec3::new(-31.0, 0.0, 190.0),
+        ),
+        (
+            "on the road",
+            Vec3::new(-37.0, 0.0, 186.0),
+            180.0,
+            Vec3::new(-40.0, 0.0, 140.0),
+        ),
+        (
+            "round a corner",
+            Vec3::new(-37.0, 0.0, 100.0),
+            180.0,
+            Vec3::new(-20.0, 0.0, 128.0),
+        ),
+        (
+            "downtown across",
+            Vec3::new(10.0, 0.0, -38.0),
+            90.0,
+            Vec3::new(-5.0, 0.0, -50.0),
+        ),
+    ];
+    let mut times = Vec::new();
+    for (name, from, heading, stand) in spots {
+        let (ok, t, off) = hail_once(from, heading, stand);
+        println!(
+            "CAB HAIL {name}: picked up {ok} {t:.1} s after the hail, {off:.1} m from their feet"
+        );
+        if ok {
+            times.push(t);
+        }
+    }
+    println!(
+        "CAB HAILS: {} of {} picked up, {:.1} s on average",
+        times.len(),
+        spots.len(),
+        times.iter().sum::<f32>() / times.len().max(1) as f32
+    );
 }
 
 /// A pick on the way plans again from where it is; X pulls it over at the kerb ahead; E in a moving

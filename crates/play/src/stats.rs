@@ -1283,7 +1283,7 @@ mod tests {
         }
         let unnamed = g.players[3].name.clone();
         assert!(
-            !g.players[3].named && !unnamed.starts_with("player "),
+            !g.players[3].named && unnamed == format!("player {}", g.players[3].id),
             "{unnamed}"
         );
         // away from the town and its horde: a floor of its own

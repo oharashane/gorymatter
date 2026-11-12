@@ -15,6 +15,8 @@
 name = "cab"
 weld_window = 0.05
 about = "The cybercab: a two-seat, two-door self-driving taxi with no steering wheel or pedals, 1,410 kg, an electric motor of 320 N·m and 125 kW to the front wheels through 9 to 1, butterfly doors, a screen where a wheel would be; it drives itself (play's autodrive) and takes its riders where they pick."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["1 to 9, 0", "where to, as its screen lists them"], ["X", "pull over at the kerb ahead"]]
 
 [chassis]
 size = [1.56, 0.3, 3.0]           # the floor pan, full extents, metres (the nose and tail beyond it)

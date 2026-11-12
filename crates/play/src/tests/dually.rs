@@ -893,16 +893,23 @@ fn the_dually_plows_a_street() {
             0.0,
         ));
     }
-    assert_eq!(count(&runs, "stopped"), 0, "it never stopped");
-    assert!(
-        count(&runs, "cleared") >= PLOW_CLEARS,
-        "every car off to a side at {} of 33 runs",
-        count(&runs, "cleared")
+    // (its bar as it was, but known flaky, D-145's addition: the owner, 2026-11-12, "you can make
+    // the tests as known flaky (because i want to try the roadster), but [we] need to fix the
+    // flakiness soon"; the count of bodies made before it turns it, D-60's chaos at one speed)
+    const NAME: &str = "tests::dually::the_dually_plows_a_street";
+    let stopped = count(&runs, "stopped");
+    super::known_flaky(NAME, stopped == 0, &format!("it stopped in {stopped} runs"));
+    let cleared = count(&runs, "cleared");
+    super::known_flaky(
+        NAME,
+        cleared >= PLOW_CLEARS,
+        &format!("every car off to a side at {cleared} of 33 runs (at least {PLOW_CLEARS})"),
     );
     let on_cars = runs.iter().filter(|(_, r)| on_a_car(r)).count();
-    assert!(
+    super::known_flaky(
+        NAME,
         on_cars <= PLOW_ON_CARS,
-        "a wheel on a car in {on_cars} runs"
+        &format!("a wheel on a car in {on_cars} runs (at most {PLOW_ON_CARS})"),
     );
 }
 

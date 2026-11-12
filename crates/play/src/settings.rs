@@ -163,8 +163,11 @@ pub(crate) enum K {
     AbandonedAfter,
     // (D-146's addition: the court house's kill switch)
     CourtClosed,
+    // (D-145: the roadster's battery and its air's refill)
+    RoadsterBattery,
+    RoadsterRefill,
 }
-pub(crate) const COUNT: usize = 87;
+pub(crate) const COUNT: usize = 89;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -465,6 +468,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::CourtClosed, "court_closed", "Court house", "the court house's kiosks only read", "", Bool, (0.0, 0.0, 1.0, 1.0),
         "On, nobody changes a setting at the court house's kiosks (they show them read-only); off, anyone in the game standing at one changes its settings that take hold without a restart, held to the kiosks' own ranges. GORYMATTER_COURT_CLOSED=1 in the server's environment holds them read-only whatever this says. What was changed there is listed below, and can be put back.",
         "D-146", Now),
+    // (D-145)
+    row(K::RoadsterBattery, "roadster_battery", "Vehicles", "the roadster's battery", "kWh", Num, (crate::roadster::BATTERY, 1.0, 50.0, 0.5),
+        "What a full battery holds in the roadster; applies to its capacity now (its charge stays the share of full it was). Flat out from a standstill it limps at 5% left. A charging post fills it in the same time as the cyber truck's.",
+        "D-145", Now),
+    row(K::RoadsterRefill, "roadster_refill", "Vehicles", "the roadster's air refills from empty in", "s", Num, (crate::roadster::REFILL_SECS, 5.0, 600.0, 5.0),
+        "Its compressor fills the vessel that feeds its thrusters while its motor is on and no thruster has fired for a moment.",
+        "D-145", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

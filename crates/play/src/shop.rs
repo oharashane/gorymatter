@@ -34,7 +34,7 @@ use std::collections::HashSet;
 /// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership". And D-141's
 /// addition, 2026-11-10: "the dealership should be able to make one", the lowrider. And D-155: the
 /// stretch limo, built with its back half welded on, as the lowrider was added.)
-pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
+pub(crate) const SHOP_MODELS: [(&str, &str); 20] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -58,12 +58,14 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
     ("lowrider", "lowrider"),
     // (D-155: the stretch limo)
     ("limo", "stretch limo"),
+    // (D-145: the roadster, the showroom's own)
+    ("roadster", "roadster"),
 ];
 /// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
 /// racing helicopters"): the track car and the rally car first, the dealership's list, and the
 /// 18-wheeler (`semi`, built with its trailer coupled). Never the helicopter.
-pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
+pub(crate) const PIT_MODELS: [(&str, &str); 21] = [
     ("trackcar", "track car"),
     ("rally", "rally car"),
     ("muscle", "muscle car"),
@@ -84,6 +86,9 @@ pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
     ("jeep3", "jeep, v3 (beams)"),
     ("jeep4", "jeep, v4 (beams)"),
     ("semi", "18-wheeler"),
+    // (D-145's addition, the owner: "yes let's see a police roadster, and pit garage can create
+    // roadsters")
+    ("roadster", "roadster"),
 ];
 /// Where a terminal builds: its pad's middle on the floor, the way a car built there faces
 /// (degrees), what it builds, and what to call it.
@@ -693,10 +698,20 @@ impl Game {
                 else {
                     return self.tell(id, "Walk up to a terminal first.");
                 };
-                let Some(&(model, name)) = dealer
+                // (and one not on the list: a terminal that builds the roadster builds the police
+                // one too, asked for by name, D-145's addition)
+                let hidden = (o.model.as_deref() == Some(crate::roadster::POLICE)
+                    && dealer
+                        .models
+                        .iter()
+                        .any(|(m, _)| *m == crate::roadster::MODEL))
+                .then_some((crate::roadster::POLICE, "police roadster"));
+                let Some((model, name)) = dealer
                     .models
                     .iter()
                     .find(|(m, _)| Some(*m) == o.model.as_deref())
+                    .copied()
+                    .or(hidden)
                 else {
                     return;
                 };
@@ -825,7 +840,16 @@ impl Game {
         // available in the factory itself": elsewhere a model, its paint and where it goes)
         let factory = at == 0;
         let models = line_models();
-        let Some(&(model, name)) = models.iter().find(|(m, _)| Some(*m) == o.model.as_deref())
+        // (and one not on the list: where the line builds the roadster it builds the police one
+        // too, asked for by name, D-145's addition)
+        let hidden = (o.model.as_deref() == Some(crate::roadster::POLICE)
+            && models.iter().any(|(m, _)| *m == crate::roadster::MODEL))
+        .then_some((crate::roadster::POLICE, "police roadster"));
+        let Some((model, name)) = models
+            .iter()
+            .find(|(m, _)| Some(*m) == o.model.as_deref())
+            .copied()
+            .or(hidden)
         else {
             return self.tell(id, "The line doesn't build that one.");
         };
