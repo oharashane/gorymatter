@@ -61,6 +61,16 @@ const END = Number(process.env.END || 12);
   }, [MODEL, CAM, LOOK]);
   // MEASURE=1: no pictures, only the page's time a frame, quiet (0.6 to QUIET s) and firing (FIRE_FROM s
   // to END), the camera held on the car
+  // STILL=secs: one picture STILL s into the round (OUTDIR/still.png), the camera as CAM says
+  if (process.env.STILL) {
+    await until(t0 + Number(process.env.STILL));
+    await follow(); await sleep(800);
+    await page.screenshot({ path: path.join(out, 'still.png') });
+    console.log('seen', JSON.stringify(await page.evaluate(() => { const me = window.__play.me(); const v = me ? window.__play.vehicles()[me.veh] : null; const el = document.getElementById('car-keys'); return { mode: me && me.mode, veh: me && me.veh, kits: v && v.kits, keys: v && v.keys, hidden: el.hidden, text: el.textContent.slice(0, 200) }; })));
+    console.log('page errors:', JSON.stringify(errs));
+    await browser.close();
+    return;
+  }
   if (process.env.MEASURE === '1') {
     const QUIET = Number(process.env.QUIET || 3), FIRE_FROM = Number(process.env.FIRE_FROM || 5);
     const med = (a) => { const t = a.slice().sort((x, y) => x - y); return t.length ? +t[Math.floor(t.length / 2)].toFixed(2) : null; };
