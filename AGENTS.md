@@ -528,4 +528,24 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
+  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  test's game makes neither** unless it sets `g.factory.on = true` before the first step
+  (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
+  whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
+  pinned to the carrier by a fixed joint, built again in place at the body station and the booth
+  (`rebuild_on_line`), and drives off on the D-143 driver with the factory's own `Roads`
+  (`factory::roads`: the town's streets and spurs to the garage, the pits and the dealership) and
+  `ignore` holding the carrier and the end ramp. A car's ordered numbers are `Veh::spec`, applied
+  after `tune` wherever it is built again (`rebuild_vehicle`, a bike got onto). The dealership's and
+  the pit garage's terminals open the order console when the line exists, their old instant builds
+  otherwise (and still for the beam jeeps and the 18-wheeler). Holding the crane's controls
+  (`Player::crane`) your walk keys drive it and you stand; the page sends Z and X then
+  (`craneOn`). `PLAY_FACTORY_DEMO=model[:place[:paint]],...` and `PLAY_CRANE_DEMO=1` for pictures.
+  Only the factory's console takes a `Spec` beyond stock (engine, power unit, gearing, springs, ride,
+  tyres; `shop::order_factory` knows which console by its place) and the pick-up place; the
+  dealership's and the pit garage's take a model, a paint and a place. The parts printer's plates
+  are real bodies printed while the chassis comes onto the line and removed at the body station
+  (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
+  console's canvas), its words the once-a-second `factory` event.
 - `cargo fmt` before committing.
