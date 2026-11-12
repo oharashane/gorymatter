@@ -43,7 +43,7 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 25] = [
+pub(crate) const CLOSED: [&str; 26] = [
     "sedan",
     "police",
     "dually",
@@ -66,7 +66,9 @@ pub(crate) const CLOSED: [&str; 25] = [
     "loader", // (and the stretch limo's two halves, D-155)
     "limo",
     "limo_rear", // (and the tow truck, D-147)
-    "tow",       // (and the roadster, the police one too, D-145)
+    "tow",
+    // (and the cybercab, D-148)
+    "cab", // (and the roadster, the police one too, D-145)
     "roadster",
     "roadcop",
 ];

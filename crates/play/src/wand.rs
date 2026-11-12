@@ -528,7 +528,8 @@ pub(crate) mod tests {
     /// lasers, D-91's addition, the last): each row's id, what, charge and point.
     pub(crate) fn wands_in(snap: &[u8]) -> Vec<(u16, u8, u8, Vec3)> {
         let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
-        let n = back(back(snap.len()));
+        // (the robots' section last since D-154)
+        let n = back(back(crate::robot::before_robots(snap)));
         let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
         let mut o = n - 2 - len;
         let rows = snap[o] as usize;

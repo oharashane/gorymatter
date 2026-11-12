@@ -205,7 +205,8 @@ fn the_machines_wait_in_the_works_yard_and_come_home() {
     assert_eq!(lit, city::WORKS_LAMPS.len(), "its lamps lit");
     // (the last vehicles made, after the race track's car park's, but the pit garage's ready cars,
     // D-156, the stretch limo's two halves, D-155, the junk yard's second monster truck, D-147 (a
-    // test's game makes no tow truck), and the roadster, D-145)
+    // test's game makes no tow truck, and no cybercab, D-148, made after everything in a server), and
+    // the roadster, D-145)
     let first = slots.iter().map(|s| s.0).min().unwrap();
     let yard = g
         .city

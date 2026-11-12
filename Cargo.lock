@@ -272,6 +272,7 @@ dependencies = [
 name = "play"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "glam",
  "gmat",
  "lab",

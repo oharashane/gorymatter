@@ -40,12 +40,26 @@
 //! with exactly its own body, and nothing the client sends after that is passed on; the play
 //! server answers one request a connection anyway (D-75). An upgrade carries the cookie like any
 //! request and, once upgraded, the connection is one page's WebSocket, not requests.
+//!
+//! Limits (D-159; the owner, 2026-11-11: "do a review for any potential security or denial of
+//! service vulnerabilities we're might have"): the public listener knows a visitor by
+//! Cloudflare's `CF-Connecting-IP` (only cloudflared reaches it: it listens on loopback, and the
+//! tunnel's daemon is the one thing pointed at it; Cloudflare sets it whatever a client sent), an
+//! IPv6 one by its /64, and passes it on to the build, which knows its players by it too; on the
+//! other listeners, which nothing from Cloudflare reaches, a client's own copy is taken out. One visitor
+//! gets `PER_IP_CONNS` connections at once, `GUESSES_BURST` wrong invite words and then one a
+//! minute (a guess past it is refused before it is compared), and `BYTES_BURST` of answers that
+//! are not a WebSocket and then `BYTES_RATE` a second; the public listener holds `PUBLIC_CONNS`
+//! connections at once and the others `BIND_CONNS`; a public head must come within
+//! `PUBLIC_HEAD_WAIT`, and a write to a client that does not read gives up after `WRITE_WAIT`.
 
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// The tailnet peer a request came from (`crates/play/src/settings.rs` reads it by this name).
 const STAMP: &str = "x-gorymatter-tailnet";
@@ -56,6 +70,27 @@ const HEAD_WAIT: Duration = Duration::from_secs(10);
 const COOKIE: &str = "gmgof_key";
 /// The longest request body the public listener passes on (bytes); the lab's largest is 8 kB.
 const BODY_MOST: usize = 64 * 1024;
+/// Who a public request is from (D-159): the visitor's address as Cloudflare saw it, passed on
+/// by the public listener, taken out on the others.
+const CLIENT: &str = "cf-connecting-ip";
+/// A public connection's first head must come within this (D-159: the tunnel's daemon sends a
+/// head at once; ten seconds held a thread for anyone who sent nothing).
+const PUBLIC_HEAD_WAIT: Duration = Duration::from_secs(5);
+/// A write to a client gives up after this (a client that never reads held a thread for good).
+const WRITE_WAIT: Duration = Duration::from_secs(30);
+/// Connections at once: the public listener's, from one visitor there, and the other listeners'
+/// (each is two or three threads here).
+const PUBLIC_CONNS: usize = 256;
+const PER_IP_CONNS: usize = 48;
+const BIND_CONNS: usize = 512;
+/// Wrong invite words from one visitor: this many, then one a minute (a guess past it gets a
+/// 429 without being compared: 1,440 a day at most from one address).
+const GUESSES_BURST: f64 = 10.0;
+const GUESSES_RATE: f64 = 1.0 / 60.0;
+/// Bytes of answers that are not a WebSocket to one visitor: this many at once, then this many a
+/// second (the game page is 0.6 MB, the world's file 1.3 MB gzipped, a replay a few MB).
+const BYTES_BURST: f64 = 200e6;
+const BYTES_RATE: f64 = 200e3;
 /// The page asking for the word (gmgof's, titled gorymatter): it sends the word as `?key=`.
 const ASK: &str = r#"<!doctype html><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1">
 <title>gorymatter</title>
@@ -80,8 +115,9 @@ fn tailnet(ip: IpAddr) -> bool {
     }
 }
 
-/// A request head (through its blank line) with every line naming the stamp taken out, a line
-/// folded under another as well, and, for a tailnet peer, the stamp added as its last header.
+/// A request head (through its blank line) with every line naming the stamp or Cloudflare's
+/// address for a visitor taken out (nothing from Cloudflare comes this way, D-159), a line folded
+/// under another as well, and, for a tailnet peer, the stamp added as its last header.
 fn rewrite(head: &[u8], peer: Option<IpAddr>) -> Vec<u8> {
     let body = head.strip_suffix(b"\r\n\r\n").unwrap_or(head);
     let mut out = Vec::with_capacity(head.len() + 64);
@@ -91,9 +127,11 @@ fn rewrite(head: &[u8], peer: Option<IpAddr>) -> Vec<u8> {
             .iter()
             .position(|b| *b != b' ' && *b != b'\t')
             .unwrap_or(line.len());
-        let named = line[start..]
-            .get(..STAMP.len())
-            .is_some_and(|n| n.eq_ignore_ascii_case(STAMP.as_bytes()));
+        let named = [STAMP, CLIENT].iter().any(|name| {
+            line[start..]
+                .get(..name.len())
+                .is_some_and(|n| n.eq_ignore_ascii_case(name.as_bytes()))
+        });
         if i > 0 && named {
             continue;
         }
@@ -109,8 +147,8 @@ fn rewrite(head: &[u8], peer: Option<IpAddr>) -> Vec<u8> {
 
 /// The first request's head from a client, and whatever came after it in the same reads; none
 /// if it never ends, is too long or the client goes.
-fn first_head(client: &mut TcpStream) -> Option<(Vec<u8>, Vec<u8>)> {
-    let _ = client.set_read_timeout(Some(HEAD_WAIT));
+fn first_head(client: &mut TcpStream, wait: Duration) -> Option<(Vec<u8>, Vec<u8>)> {
+    let _ = client.set_read_timeout(Some(wait));
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     let end = loop {
@@ -153,9 +191,17 @@ fn backend(state: &Path) -> Option<TcpStream> {
     None
 }
 
-/// Copies one way until the source closes, then closes the other side's writing half.
-fn pipe(mut from: TcpStream, mut to: TcpStream) {
+/// Copies one way until the source closes, then closes the other side's writing half; the
+/// bytes copied. A write that waits `WRITE_WAIT` gives up.
+fn pipe(from: TcpStream, to: TcpStream) -> u64 {
+    pipe_counting(from, to, |_| {})
+}
+
+/// `pipe`, telling `each` every piece's length as it goes.
+fn pipe_counting(mut from: TcpStream, mut to: TcpStream, mut each: impl FnMut(usize)) -> u64 {
+    let _ = to.set_write_timeout(Some(WRITE_WAIT));
     let mut buf = [0u8; 16 * 1024];
+    let mut copied = 0u64;
     loop {
         match from.read(&mut buf) {
             Ok(0) | Err(_) => break,
@@ -163,11 +209,29 @@ fn pipe(mut from: TcpStream, mut to: TcpStream) {
                 if to.write_all(&buf[..n]).is_err() {
                     break;
                 }
+                copied += n as u64;
+                each(n);
             }
         }
     }
     let _ = to.shutdown(Shutdown::Write);
     let _ = from.shutdown(Shutdown::Read);
+    copied
+}
+
+/// Both ways until the build's side ends; then both connections ended, so the client's side
+/// stops waiting too (a client that never closed held its thread for good). The bytes the build
+/// sent.
+fn both_ways(client: TcpStream, server: TcpStream) -> Option<u64> {
+    let (c2, s2) = (client.try_clone().ok()?, server.try_clone().ok()?);
+    let up = std::thread::spawn(move || pipe(client, server));
+    let (c3, s3) = (c2.try_clone().ok(), s2.try_clone().ok());
+    let down = pipe(s2, c2);
+    for s in [c3, s3].into_iter().flatten() {
+        let _ = s.shutdown(Shutdown::Both);
+    }
+    let _ = up.join();
+    Some(down)
 }
 
 /// A connection to a listener: stamped if the listener is the tailnet's and the peer on it.
@@ -180,7 +244,7 @@ fn handle(client: TcpStream, state: &Path, on_tailnet: bool) {
 /// The client's first head rewritten (`rewrite`), then everything copied both ways.
 fn forward(mut client: TcpStream, state: &Path, stamp: Option<IpAddr>) {
     let _ = client.set_nodelay(true);
-    let Some((head, rest)) = first_head(&mut client) else {
+    let Some((head, rest)) = first_head(&mut client, HEAD_WAIT) else {
         return;
     };
     let Some(mut server) = backend(state) else {
@@ -199,15 +263,164 @@ fn forward(mut client: TcpStream, state: &Path, stamp: Option<IpAddr>) {
     if server.write_all(&first).is_err() {
         return;
     }
-    let (Ok(c2), Ok(s2)) = (client.try_clone(), server.try_clone()) else {
-        return;
-    };
-    let up = std::thread::spawn(move || pipe(client, server));
-    pipe(s2, c2);
-    let _ = up.join();
+    both_ways(client, server);
 }
 
 // ---------------------------------------------------------------- the public listener (D-114)
+
+/// A token bucket: `burst` at most, `rate` a second back.
+#[derive(Clone, Debug)]
+struct Bucket {
+    tokens: f64,
+    burst: f64,
+    rate: f64,
+    last: Instant,
+}
+
+impl Bucket {
+    fn new(burst: f64, rate: f64) -> Bucket {
+        Bucket {
+            tokens: burst,
+            burst,
+            rate,
+            last: Instant::now(),
+        }
+    }
+
+    fn now(&mut self) -> f64 {
+        let t = Instant::now();
+        self.tokens = (self.tokens
+            + t.saturating_duration_since(self.last).as_secs_f64() * self.rate)
+            .min(self.burst);
+        self.last = t;
+        self.tokens
+    }
+
+    fn spend(&mut self, n: f64) {
+        self.now();
+        self.tokens -= n;
+    }
+}
+
+/// One visitor of the public listener (D-159): connections open, wrong words left, bytes left.
+struct Visitor {
+    conns: usize,
+    guesses: Bucket,
+    bytes: Bucket,
+}
+
+/// What the public listener keeps of its visitors, by address (in memory only, never printed).
+struct Limits {
+    conns: AtomicUsize,
+    by: Mutex<HashMap<String, Visitor>>,
+    /// The limits (the constants; a test's own).
+    most: (usize, usize, f64, f64, f64, f64),
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            conns: AtomicUsize::new(0),
+            by: Mutex::new(HashMap::new()),
+            most: (
+                PUBLIC_CONNS,
+                PER_IP_CONNS,
+                GUESSES_BURST,
+                GUESSES_RATE,
+                BYTES_BURST,
+                BYTES_RATE,
+            ),
+        }
+    }
+}
+
+/// A public connection, counted while it lasts, and its visitor's once the head says who.
+struct Held {
+    limits: Arc<Limits>,
+    ip: Option<String>,
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.limits.conns.fetch_sub(1, Ordering::Relaxed);
+        if let Some(ip) = &self.ip {
+            let mut by = self.limits.by.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(v) = by.get_mut(ip) {
+                v.conns = v.conns.saturating_sub(1);
+            }
+        }
+    }
+}
+
+impl Limits {
+    /// One more public connection, if there is room.
+    fn hold(self: &Arc<Self>) -> Option<Held> {
+        let n = self.conns.fetch_add(1, Ordering::Relaxed);
+        let h = Held {
+            limits: self.clone(),
+            ip: None,
+        };
+        (n < self.most.0).then_some(h)
+    }
+
+    /// `f` on the visitor at `ip` (made if new; those with nothing open and nothing owed are
+    /// forgotten past a thousand).
+    fn visitor<T>(&self, ip: &str, f: impl FnOnce(&mut Visitor) -> T) -> T {
+        let mut by = self.by.lock().unwrap_or_else(|e| e.into_inner());
+        if by.len() > 1000 {
+            by.retain(|_, v| {
+                v.conns > 0 || v.guesses.now() < v.guesses.burst || v.bytes.now() < v.bytes.burst
+            });
+        }
+        let m = self.most;
+        let v = by.entry(ip.to_string()).or_insert_with(|| Visitor {
+            conns: 0,
+            guesses: Bucket::new(m.2, m.3),
+            bytes: Bucket::new(m.4, m.5),
+        });
+        f(v)
+    }
+
+    /// The connection held counted as `ip`'s, if it has room for another.
+    fn as_visitor(&self, held: &mut Held, ip: &str) -> bool {
+        let most = self.most.1;
+        let ok = self.visitor(ip, |v| {
+            if v.conns >= most {
+                return false;
+            }
+            v.conns += 1;
+            true
+        });
+        if ok {
+            held.ip = Some(ip.to_string());
+        }
+        ok
+    }
+}
+
+/// An address as a visitor's key: an IPv6 one by its /64 (one household's whole block).
+fn visitor_key(ip: IpAddr) -> String {
+    match ip.to_canonical() {
+        IpAddr::V4(a) => a.to_string(),
+        IpAddr::V6(a) => {
+            let s = a.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+    }
+}
+
+/// Who a public request is from, as a key: Cloudflare's `CF-Connecting-IP` (one, an address),
+/// else the connection's own peer (this machine).
+fn visitor_of(req: &Asked, peer: Option<IpAddr>) -> String {
+    let named: Vec<&str> = req.all(CLIENT).collect();
+    let ip = match named[..] {
+        [one] => one.parse::<IpAddr>().ok(),
+        _ => None,
+    }
+    .or(peer)
+    .unwrap_or(IpAddr::from([127, 0, 0, 1]));
+    visitor_key(ip)
+}
 
 /// The public listener's gate: the invite word, and a machine's bearer key if one is set.
 /// Neither is ever printed or logged.
@@ -489,13 +702,23 @@ fn body_then_end(mut client: TcpStream, mut server: TcpStream, mut n: usize) {
 }
 
 /// A connection to the public listener: its first head through the gate, then to a build as
-/// one request (or one WebSocket), never stamped.
-fn public(mut client: TcpStream, state: &Path, gate: &Gate) {
+/// one request (or one WebSocket), never stamped; within its visitor's limits (D-159).
+fn public(mut client: TcpStream, state: &Path, gate: &Gate, limits: &Arc<Limits>) {
     let _ = client.set_nodelay(true);
-    let Some((head, rest)) = first_head(&mut client) else {
+    let _ = client.set_write_timeout(Some(WRITE_WAIT));
+    let text = "text/plain; charset=utf-8";
+    let Some(mut held) = limits.hold() else {
+        return say(
+            client,
+            "503 Service Unavailable",
+            "Retry-After: 5\r\n",
+            text,
+            "too many connections: try again in a moment",
+        );
+    };
+    let Some((head, rest)) = first_head(&mut client, PUBLIC_HEAD_WAIT) else {
         return;
     };
-    let text = "text/plain; charset=utf-8";
     let Some(req) = Asked::parse(&head) else {
         return say(
             client,
@@ -505,9 +728,41 @@ fn public(mut client: TcpStream, state: &Path, gate: &Gate) {
             "not a request this takes",
         );
     };
+    let peer = client.peer_addr().ok().map(|a| a.ip());
+    let ip = visitor_of(&req, peer);
+    if !limits.as_visitor(&mut held, &ip) {
+        return say(
+            client,
+            "429 Too Many Requests",
+            "Retry-After: 5\r\n",
+            text,
+            "too many connections from where you are",
+        );
+    }
+    // (one that carries a word: a key, the invite's cookie or a bearer; past its visitor's wrong
+    // guesses it is refused before it is compared, D-159)
+    let (_, query) = req.target.split_once('?').unwrap_or((req.target, ""));
+    let guessing = query.split('&').any(|kv| kv.starts_with("key="))
+        || req
+            .all("cookie")
+            .flat_map(|v| v.split(';'))
+            .any(|c| c.trim().split('=').next() == Some(COOKIE))
+        || req.all("authorization").next().is_some();
+    if guessing && limits.visitor(&ip, |v| v.guesses.now() < 1.0) {
+        return say(
+            client,
+            "429 Too Many Requests",
+            "Retry-After: 60\r\n",
+            text,
+            "too many wrong words: try again in a few minutes",
+        );
+    }
     match gate.judge(&req) {
         Verdict::Pass => {}
         Verdict::Ask => {
+            if guessing {
+                limits.visitor(&ip, |v| v.guesses.spend(1.0));
+            }
             return say(
                 client,
                 "401 Unauthorized",
@@ -551,6 +806,16 @@ fn public(mut client: TcpStream, state: &Path, gate: &Gate) {
     if len > BODY_MOST {
         return say(client, "413 Payload Too Large", "", text, "too long");
     }
+    // (past its visitor's bytes, only the game's socket, D-159)
+    if !upgrade && limits.visitor(&ip, |v| v.bytes.now() <= 0.0) {
+        return say(
+            client,
+            "429 Too Many Requests",
+            "Retry-After: 60\r\n",
+            text,
+            "a lot downloaded from where you are: try again in a few minutes",
+        );
+    }
     let Some(mut server) = backend(state) else {
         return say(
             client,
@@ -562,20 +827,18 @@ fn public(mut client: TcpStream, state: &Path, gate: &Gate) {
     };
     let _ = server.set_nodelay(true);
     let mut first = public_head(&head, upgrade);
-    let (Ok(c2), Ok(s2)) = (client.try_clone(), server.try_clone()) else {
-        return;
-    };
     if upgrade {
         // (a WebSocket: one page's, both ways until either side closes)
         first.extend_from_slice(&rest);
         if server.write_all(&first).is_err() {
             return;
         }
-        let up = std::thread::spawn(move || pipe(client, server));
-        pipe(s2, c2);
-        let _ = up.join();
+        both_ways(client, server);
         return;
     }
+    let (Ok(c2), Ok(s2)) = (client.try_clone(), server.try_clone()) else {
+        return;
+    };
     // one request: its head and exactly its body (anything after it in the same reads is
     // dropped); then the answer, until the build closes
     let now = rest.len().min(len);
@@ -587,7 +850,10 @@ fn public(mut client: TcpStream, state: &Path, gate: &Gate) {
     let Ok(c3) = client.try_clone() else {
         return;
     };
-    pipe(server, c3);
+    // (the visitor's bytes spent as they go)
+    pipe_counting(server, c3, |n| {
+        limits.visitor(&ip, |v| v.bytes.spend(n as f64))
+    });
     let _ = client.shutdown(Shutdown::Both);
     let _ = up.join();
 }
@@ -655,10 +921,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         );
         let state = state.clone();
+        let limits = Arc::new(Limits::default());
         threads.push(std::thread::spawn(move || {
             for c in listener.incoming().flatten() {
-                let (state, gate) = (state.clone(), gate.clone());
-                std::thread::spawn(move || public(c, &state, &gate));
+                let (state, gate, limits) = (state.clone(), gate.clone(), limits.clone());
+                std::thread::spawn(move || public(c, &state, &gate, &limits));
             }
         }));
     }
@@ -670,10 +937,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // (a listener on a tailnet address is the tailnet's: its peers get the stamp)
         let on_tailnet = listener.local_addr().is_ok_and(|a| tailnet(a.ip()));
         let state = state.clone();
+        let open = Arc::new(AtomicUsize::new(0));
         threads.push(std::thread::spawn(move || {
             for c in listener.incoming().flatten() {
-                let state = state.clone();
-                std::thread::spawn(move || handle(c, &state, on_tailnet));
+                // (past `BIND_CONNS` open, one more is closed as it comes, D-159)
+                if open.fetch_add(1, Ordering::Relaxed) >= BIND_CONNS {
+                    open.fetch_sub(1, Ordering::Relaxed);
+                    continue;
+                }
+                let (state, open) = (state.clone(), open.clone());
+                std::thread::spawn(move || {
+                    handle(c, &state, on_tailnet);
+                    open.fetch_sub(1, Ordering::Relaxed);
+                });
             }
         }));
     }
@@ -873,15 +1149,23 @@ mod tests {
         Gate::new(Some(WORD.into()), key.then(|| KEY.into())).unwrap()
     }
 
-    /// A public listener in front of the releases in `state`.
+    /// A public listener in front of the releases in `state` (wrong words without end: the
+    /// gate's own tests guess many times from one place).
     fn public_front(state: PathBuf, gate: Gate) -> std::net::SocketAddr {
+        let mut limits = Limits::default();
+        limits.most.2 = 1e9;
+        public_front_with(state, gate, Arc::new(limits))
+    }
+
+    /// The same with these limits (D-159's tests).
+    fn public_front_with(state: PathBuf, gate: Gate, limits: Arc<Limits>) -> std::net::SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let at = l.local_addr().unwrap();
         let gate = Arc::new(gate);
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
-                let (state, gate) = (state.clone(), gate.clone());
-                std::thread::spawn(move || public(c, &state, &gate));
+                let (state, gate, limits) = (state.clone(), gate.clone(), limits.clone());
+                std::thread::spawn(move || public(c, &state, &gate, &limits));
             }
         });
         at
@@ -1252,6 +1536,200 @@ mod tests {
         assert_eq!(ask(&mut c, "another"), "blue: another");
         let (status, ..) = fetch(at, &get("/ws", ws));
         assert!(status.starts_with("HTTP/1.1 401"), "{status}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ------------------------------------------------------------ D-159's limits
+
+    /// Limits for a test: (connections, from one visitor, wrong words, a minute's, bytes, a
+    /// second's).
+    fn limits(most: (usize, usize, f64, f64, f64, f64)) -> Arc<Limits> {
+        let mut l = Limits::default();
+        l.most = most;
+        Arc::new(l)
+    }
+
+    fn behind_with(
+        name: &str,
+        most: (usize, usize, f64, f64, f64, f64),
+    ) -> (std::net::SocketAddr, std::sync::mpsc::Receiver<String>) {
+        let dir = temp(name);
+        let (port, seen) = build();
+        std::fs::write(dir.join("current"), format!("{port} b1")).unwrap();
+        (public_front_with(dir, gate(false), limits(most)), seen)
+    }
+
+    /// Cloudflare's address for a visitor goes on to the build from the public listener as it
+    /// came; on the other listeners, which nothing from Cloudflare reaches, a client's own copy
+    /// is taken out, so the build never takes one for a visitor's.
+    #[test]
+    fn cloudflare_s_address_reaches_the_build_only_from_the_public_listener() {
+        let (at, _) = behind("client-name", false);
+        let cookie = format!("Cookie: gmgof_key={WORD}\r\n");
+        let cf = "CF-Connecting-IP: 2001:db8:1:2::5\r\n";
+        let (status, _, body, _) = fetch(at, &get("/lab/", &format!("{cookie}{cf}")));
+        assert!(status.starts_with("HTTP/1.1 200"), "{status}");
+        assert!(body.contains("CF-Connecting-IP: 2001:db8:1:2::5"), "{body}");
+        // the loopback listener and the tailnet's: a client's copy out, folded or not
+        let dir = temp("client-bind");
+        let blue = release("blue");
+        std::fs::write(dir.join("current"), format!("{blue} b1")).unwrap();
+        let forged =
+            "CF-Connecting-IP: 192.0.2.99\r\ncf-connecting-ip : 192.0.2.98\r\nAccept: */*\r\n";
+        let at = front(dir.clone(), None);
+        let (_, got) = connect(at, forged);
+        assert_eq!(got, ["GET / HTTP/1.1", "Host: game", "Accept: */*"]);
+        let peer: IpAddr = "100.64.7.8".parse().unwrap();
+        let at = front(dir.clone(), Some(peer));
+        let (_, got) = connect(at, forged);
+        assert_eq!(
+            got,
+            [
+                "GET / HTTP/1.1",
+                "Host: game",
+                "Accept: */*",
+                "x-gorymatter-tailnet: 100.64.7.8"
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Past a visitor's wrong words, a guess is refused before it is compared (the right word
+    /// too), for that visitor only; a visit with no word is never counted.
+    #[test]
+    fn wrong_words_past_the_limit_are_refused_before_they_are_compared() {
+        let (at, seen) = behind_with("guesses", (64, 64, 3.0, 1.0 / 60.0, 1e9, 1e9));
+        let from = |ip: &str| format!("CF-Connecting-IP: {ip}\r\n");
+        let a = from("192.0.2.10");
+        for _ in 0..5 {
+            let (status, ..) = fetch(at, &get("/", &a));
+            assert!(
+                status.starts_with("HTTP/1.1 401"),
+                "no word: asked, {status}"
+            );
+        }
+        for i in 0..3 {
+            let (status, ..) = fetch(at, &get(&format!("/?key=wrong{i}"), &a));
+            assert!(status.starts_with("HTTP/1.1 401"), "{status}");
+        }
+        for (what, extra) in [
+            ("a fourth wrong word", get("/?key=wrong4", &a)),
+            ("the right word", get(&format!("/?key={WORD}"), &a)),
+            (
+                "the right cookie",
+                get("/", &format!("{a}Cookie: gmgof_key={WORD}\r\n")),
+            ),
+        ] {
+            let (status, _, body, _) = fetch(at, &extra);
+            assert!(status.starts_with("HTTP/1.1 429"), "{what}: {status}");
+            assert!(!body.contains(WORD));
+        }
+        assert!(seen.try_recv().is_err(), "nothing reached the build");
+        // another visitor is not held to the first's
+        let (status, ..) = fetch(at, &get(&format!("/?key={WORD}"), &from("192.0.2.11")));
+        assert!(status.starts_with("HTTP/1.1 302"), "{status}");
+        // (and a v6 visitor's whole /64 is one)
+        let b = from("2001:db8:5:6::1");
+        for i in 0..3 {
+            let _ = fetch(at, &get(&format!("/?key=no{i}"), &b));
+        }
+        let (status, ..) = fetch(at, &get("/?key=no", &from("2001:db8:5:6::ffff")));
+        assert!(status.starts_with("HTTP/1.1 429"), "{status}");
+    }
+
+    /// Past a visitor's bytes, answers that are not a WebSocket are refused for a while.
+    #[test]
+    fn a_visitor_past_its_bytes_waits() {
+        let (at, _) = behind_with("bytes", (64, 64, 10.0, 0.0, 600.0, 1.0));
+        let req = |ip: &str| {
+            get(
+                "/lab/",
+                &format!("Cookie: gmgof_key={WORD}\r\nCF-Connecting-IP: {ip}\r\n"),
+            )
+        };
+        let mut ok = 0;
+        let mut refused = 0;
+        for _ in 0..6 {
+            let (status, ..) = fetch(at, &req("192.0.2.20"));
+            if status.starts_with("HTTP/1.1 200") {
+                ok += 1;
+            } else if status.starts_with("HTTP/1.1 429") {
+                refused += 1;
+            }
+        }
+        // (each answer is about 150 bytes: 600 pass four or five, then none)
+        assert!((2..6).contains(&ok) && refused >= 1, "{ok} {refused}");
+        let (status, ..) = fetch(at, &req("192.0.2.21"));
+        assert!(
+            status.starts_with("HTTP/1.1 200"),
+            "another visitor: {status}"
+        );
+    }
+
+    /// A visitor holds so many connections at once, the listener so many in all; one that sends
+    /// nothing is let go after `PUBLIC_HEAD_WAIT`.
+    #[test]
+    fn connections_are_held_to_their_limits_and_a_silent_one_let_go() {
+        let dir = temp("public-conns");
+        let blue = release("blue");
+        std::fs::write(dir.join("current"), format!("{blue} b1")).unwrap();
+        let at = public_front_with(
+            dir.clone(),
+            gate(false),
+            limits((3, 2, 10.0, 0.0, 1e9, 1e9)),
+        );
+        let ws = format!(
+            "Upgrade: websocket\r\nConnection: Upgrade\r\nCookie: gmgof_key={WORD}\r\nCF-Connecting-IP: 192.0.2.30\r\n"
+        );
+        let (mut one, _) = connect(at, &ws);
+        let (mut two, _) = connect(at, &ws);
+        assert_eq!(ask(&mut one, "a"), "blue: a");
+        assert_eq!(ask(&mut two, "b"), "blue: b");
+        let (status, ..) = fetch(at, &get("/", &ws));
+        assert!(
+            status.starts_with("HTTP/1.1 429"),
+            "a third from one place: {status}"
+        );
+        let other = ws.replace("192.0.2.30", "192.0.2.31");
+        let (mut three, _) = connect(at, &other);
+        assert_eq!(ask(&mut three, "c"), "blue: c");
+        let (status, ..) = fetch(at, &get("/", &other));
+        assert!(
+            status.starts_with("HTTP/1.1 503"),
+            "a fourth in all: {status}"
+        );
+        drop(one);
+        // (its place back once the router sees it gone)
+        let mut back = false;
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(20));
+            let c = TcpStream::connect(at).unwrap();
+            c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            (&c).write_all(get("/", &other).as_bytes()).unwrap();
+            let mut r = std::io::BufReader::new(c);
+            let mut line = String::new();
+            let _ = r.read_line(&mut line);
+            if line.contains(" 101") || line.starts_with("GET") {
+                back = true;
+                break;
+            }
+        }
+        assert!(back, "a place again once one closed");
+        drop((two, three));
+        // a connection that sends nothing
+        std::thread::sleep(Duration::from_millis(200));
+        let c = TcpStream::connect(at).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let t0 = Instant::now();
+        let mut buf = [0u8; 16];
+        let n = (&c).read(&mut buf).unwrap_or(0);
+        let waited = t0.elapsed();
+        assert_eq!(n, 0, "closed without an answer");
+        assert!(
+            waited >= PUBLIC_HEAD_WAIT - Duration::from_millis(200)
+                && waited < PUBLIC_HEAD_WAIT + Duration::from_secs(3),
+            "{waited:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

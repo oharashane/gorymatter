@@ -218,6 +218,13 @@ fn a_sedan_is_built_on_the_line_and_drives_itself_into_the_garage() {
     assert!(door_opened && shut);
     assert!(v.ign.parked && v.ign.run == ignition::Run::Off);
     assert_eq!(v.paint.as_deref(), Some("#1f5fbf"));
+    // (its robot at the wheel, waiting for whoever comes for it, D-154)
+    let robot = g
+        .robots
+        .in_seat(d.slot)
+        .is_some_and(|i| g.robots.list[i].present);
+    println!("FACTORY sedan: a robot at its wheel {robot}");
+    assert!(robot, "no robot at the delivered car's wheel");
 }
 
 /// D-149: the order's numbers are on the car built (the engine's torque, the final drive, the

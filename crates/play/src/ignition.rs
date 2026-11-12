@@ -30,6 +30,7 @@
 //!   stalling if something slows it.
 
 use super::*;
+use crate::autodrive::AutoSeat;
 use seats::Car;
 
 /// The starter turns a dead engine this long before it catches (s); one that will not catch,
@@ -462,15 +463,20 @@ impl Game {
     pub(crate) fn engines_before(&mut self) {
         let blank = Input::default();
         // (inputs for a vehicle someone has got into since are not used, D-143)
+        // (but one driving itself with someone in its seat, D-148)
         let mine: Vec<usize> = self.auto.keys().copied().collect();
         for slot in mine {
-            if self.vehs.get(slot).is_none_or(|v| v.driver.is_some()) {
+            if self
+                .vehs
+                .get(slot)
+                .is_none_or(|v| v.driver.is_some() && v.auto_seat != AutoSeat::On)
+            {
                 self.auto.remove(&slot);
             }
         }
         for slot in 0..self.vehs.len() {
             // (not one taken out of the world, erased and due back, D-95)
-            if self.vehs[slot].driver.is_none()
+            if (self.vehs[slot].driver.is_none() || self.vehs[slot].auto_seat == AutoSeat::On)
                 && !self.vehs[slot].ign.parked
                 && self.world.body(self.vehs[slot].built.chassis).is_ok()
             {

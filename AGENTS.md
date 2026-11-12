@@ -257,7 +257,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
   `/lab/settings.json`; a change needs the router's tailnet stamp (`x-gorymatter-tailnet`, set
   only on its tailnet listener, client copies stripped) and the same Tailscale user as this
-  machine. Never print a tailnet address or name; a refusal is logged by its reason.
+  machine. Never print a tailnet address or name; a refusal is logged by its reason. The court
+  house's kiosks (D-146's addition) also change the live ones, in the game, for anyone standing at
+  one, over the game's socket (`court::Ask`), never one that takes a restart, held to
+  `court::kiosk_range` and its rate, as a layer over the owner's settings in memory
+  (`Live::court_set`), never written to the file; the `court_closed` setting or
+  `GORYMATTER_COURT_CLOSED=1` makes them only read, and the owner undoes them from the settings page
+  (`{"do": "court-undo"}`).
 - The router's public listener (`--public`, D-114) is gorymatter.com's way in: nothing passes
   without the invite (`GORYMATTER_INVITE`; gmgof's `gmgof_key` cookie), never printed or logged;
   one guess a request; it never stamps, strips every `x-gorymatter-*` header, `Authorization`
@@ -265,6 +271,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   different visitors' requests down one kept-alive connection. Keep the play server's one
   request a connection (D-75) too. Never send a forged stamp to the live router: test against a
   router and a server of your own.
+- The network's limits (D-159, `crates/play/src/net.rs`): a page's socket is a `net::Session`
+  (read on its thread, written by another); each kind of message has a bucket there, the input is
+  kept as the latest (`Pipe::input`, read once a tick), never a command; the commands' channel is
+  bounded and drained 4 ms a tick. What the game sends a player goes through `net::Outbox`: `send`
+  for what must arrive, `offer` for a snapshot (dropped when the page is behind). Who a connection
+  is (`net::Client`) is the court house's identity: the tailnet stamp, else `CF-Connecting-IP`, a
+  v6 one by its /64. A test that sends a player something uses `p.tx.send` as before; a test's
+  `g.join(tx)` takes a plain `mpsc::Sender<Out>`. Orders wait `shop::ORDER_GAP` a player, names
+  `NAME_GAP`, a template `tidy::TAKE_GAP`: a test that orders twice steps between. The welcome names
+  the world's file (`Game::world_file`, `/world/<key>.json`) only in a server; a test's welcome
+  carries the town and the meshes.
 - Feedback and "something weird" reports (D-76, `crates/play/src/report.rs`) are kept in the
   state folder (`feedback.jsonl`, `weird/weird-N.json` and `.bin`), from tailnet players and
   devices and from the family playing at gorymatter.com behind the invite (D-114's addition; a
@@ -556,6 +573,57 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The robot driver (D-154, `crates/play/src/robot.rs`) is drawn, never a body: the page builds it at a
+  vehicle's `DASH` eye with its hands on that wheel, so a model it drives needs a `DASH` row. **To put
+  one in a self-driving vehicle, one line where the vehicle is made: `self.give_robot(slot)`** (it
+  drives whenever nobody is at the wheel, blinks away as a player gets in and back 1.5 s after they
+  are out; the trash trucks' `truck_ready` has it, and the tow trucks' `tow_ready`). On a machine that is not
+  a vehicle: `self.robot_on(body, eye, facing)` (the junk yard's crane has one riding its portal). **A delivery: `self.valet(slot, Some(to))`** (its
+  robot drives the car to `to` on `Roads::town` and waits, engine running; E at either door and it
+  blinks away for good, the car the player's), or `self.valet(slot, None)` for a car something else
+  drives or that waits where it stands (the factory's roll-off has it, `robot::sits_in` says which
+  models). Not in the cybercab or the roadster (the owner: "teslas self driving don't need a robot
+  driver"). A driver of your own hands its inputs over by `auto_command`, which also turns the
+  robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
+  front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
+  shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
+  scenes for pictures; the snapshot's robots section is its very end.
+- The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
+  is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
+  streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
+  the north straight's bridge; its edges' own `speed`), Dock Road, and the north district's main
+  streets to the fence under the bridge with the cross street; never the race track. Its roads are
+  `hilly`: a road over or under another is told apart by height (`LEVEL`), and a driver made by
+  `Driver::whole` tells the road rising ahead from a solid (a raycast down from each static hit),
+  takes each edge at its speed up to `top`, slows for a long
+  bend by its radius, and looks `look_most` m ahead. Every driver's look-ahead box stands on the road
+  under its bumper, found by a ray down (`floor_at`), whatever its chassis's height, and minds nothing more than
+  `LEVEL_OFF` (4 m) over or under that road: one rule for the trash trucks, the cabs and the factory's
+  deliveries (it replaced D-149's `Driver::rise` and D-152's 3 m for vehicles, which kept the
+  helicopter on the dealership's roof from stopping the showroom's delivery). `Goal::Stop { at, way }` drives to a kerb
+  stop (a way of zero: either way along the street, the kerb on the right as it comes, `kerb_in` m in).
+  It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
+  until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
+  behind (`after_back`) and leaves that street alone a while (`avoid`); `CAB_TRACE=1` prints a cab's
+  driver every half second. No driver looks for players on foot or for creatures since D-148's
+  addition (the owner's word): every self-driving vehicle drives through them, the trash trucks too;
+  it stops for vehicles, solids and loose bodies over `HEAVY` (150 kg), and the dead only when its
+  `through_dead` is off (the trash trucks').
+  The trash trucks' driver (`Driver::new`, `Roads::town`) is as it was to the digit (`trash_specs`
+  prints the same as before the cabs): every new way is behind `whole`. **Seated self-drive** is the small hook any vehicle with a driver of its own uses:
+  `Game::allow_self_drive(slot, on)` gives it the hook (`Veh::auto_seat`, `AutoSeat::{None, Off,
+  On}`); its owner works out its `Command` each tick while `may_auto_drive(slot)` (nobody at the
+  controls, or `On`) and hands it in by `auto_command`; `engines_before` drives it on those inputs with
+  someone in its seat while it is `On`. `Game::drive` calls `seated_auto` first: the seated player
+  takes over the moment they touch W, S, A, D or Space (where `has_controls`), and T (`Input::autos`)
+  hands it back, in a vehicle wearing no bolt-on kit (T is a kit's key, D-158; the cab takes none:
+  every kit's `not` lists it). The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
+  have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
+  step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
+  step's very end, after everything else (the junk yard and its tow trucks included): new bodies go
+  last, so every other keeps its index. A rider's pick is its own message
+  (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
+  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a
@@ -632,6 +700,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `autodrive::look_ahead` skips a vehicle whose chassis is in its `ignore` (the car a tow truck backs under).
   The tow truck takes no bolt-on kit (each kit's `not` names `tow`: its wheel-lift and hook are its own,
   and `refit` would remake it under a tow); a hulk is no vehicle, so no kit's list needs it.
-  `PLAY_JUNK_DEMO=at,again` and `PLAY_TOW_DEMO=x,z,heading` stage pictures; `train/runs/junk/chase.js`
-  follows a vehicle (`__play.objAt`).
+  The tow truck drives with D-148's whole-town driver on `Roads::whole`; the `Driver` fields it sets
+  (`wide`, `back_out` false, `gap`, `pass_far`) are off for every other driver, so a change to them is
+  the tow truck's alone; `Driver::line_len` plans a goal on a copy. `PLAY_JUNK_DEMO=at,again` and
+  `PLAY_TOW_DEMO=x,z,heading[,model]` (several split by `;`) stage pictures; `train/runs/junk/chase.js`
+  follows a vehicle (`__play.objAt`); `tests::junk::tow_turn_probe` and `tow_route_probe` trace a
+  tow (`PROBE_AT`, `PROBE_FROM`, `PROBE_CAR`, `PROBE_SECS`, `PROBE_PATHS`).
 - `cargo fmt` before committing.

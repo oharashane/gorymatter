@@ -21,7 +21,7 @@ keys = [["F, B", "the front, the back rams: held up, tapped a hop"], ["Z, X", "t
 [fits]
 kinds = ["car"]
 wheels = [4]
-not = ["trailer", "utility", "monster", "roller", "limo", "limo_rear", "tow", "roadster", "roadcop"]
+not = ["trailer", "utility", "monster", "roller", "limo", "limo_rear", "tow", "cab", "roadster", "roadcop"]
 
 [hydraulics]
 stroke = 0.25

@@ -46,6 +46,7 @@
 .court-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.court-acts span{color:#8a93ad}
 .court-acts button,.court-row button{font:11px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:4px 8px;cursor:pointer}
 .court-acts button[disabled]{opacity:.4;cursor:default}
+.rule{position:fixed;top:14px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:5px 12px;background:rgba(8,10,16,.72);border:1px solid #2a3350;color:#9fe8ff;font:12px ui-monospace,Menlo,monospace;letter-spacing:.04em;z-index:15;pointer-events:none}
 :root {
   /* Layout: the city fills the screen; the frame rate and the connection top right; the bunny-hop
      meter and your speed while it shows (D-103); the help in a popup over the pause screen (D-120) */
@@ -154,6 +155,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label" id="shop-line" hidden></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
+<div class="rule" id="rule" hidden></div>
 <div class="inv" id="kits" hidden><div class="inv-box">
   <div class="inv-head"><b id="kits-title">BOLT-ON KITS</b><span>E or Esc closes · free, fitted at once</span></div>
   <div class="inv-label" id="kits-veh"></div>
@@ -189,7 +191,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["mouse", "look"],
    ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, the terminal, a bay's square, a door"],
    ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or your sword. Looking at nothing, E does nothing."],
-   ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules (only the owner's own devices change them). The sun switch is in its hall, under the sunroof."],
+   ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules, and anyone standing there changes the ones that take hold without a restart. The sun switch is in its hall, under the sunroof."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
    ["Q", "the next of 1 to 3"],
@@ -267,6 +269,15 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Q", "off"],
    ["W", "its motor, building slowly; S brakes, and stopped walks it back"],
    ["", "No key and no gears. Its speed and its battery are on the little display on its bars."]]},
+  {"title": "The cybercab", "rows": [
+   ["E", "in, at its rank or wherever it stands; a second rider takes the other seat"],
+   ["1 to 9, 0", "where to, as its screen lists them: it drives you there and stops at the kerb"],
+   ["X", "pull over at the kerb ahead"],
+   ["E", "out: stopped, at once; moving, it pulls over and lets you out"],
+   ["", "No wheel and no pedals: it drives itself. A new pick on the way and it goes there instead. Empty, it goes back to its rank."]]},
+  {"title": "A car that drives itself", "rows": [
+   ["W, S, A, D, Space", "take it over"],
+   ["T", "hand it back"]]},
   {"title": "The lowrider", "rows": [
    ["L", "all four rams: held, it rises and stays up; tapped, it hops and comes down"],
    ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
@@ -915,6 +926,54 @@ function screenRows(i, rows, dead) {
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
 }
+// ---------------------------------------------------------------- the cybercabs' screens (D-148)
+// "self driving tesla cybercabs that can take you places on command (menu) (no steering wheel)"
+// (the owner, 2026-11-10). Each cab has a screen in the middle of its dash where a wheel would be:
+// rows of text from the server (`cabscreen` events, every cab's in the welcome), drawn as the
+// billboard's are (`drawScreen`), on a plane over the screen panel's face in the chassis's frame,
+// unlit, for anyone near to read. In a cab a number picks a place and X has it pull over (`cabPick`).
+const CAB_COLS = 36, CAB_LINES = 14;
+// the screen's face in the cab's frame (vehicles/cab.toml's `screen`: its middle, its top leaning 20°
+// away so its face looks up at the seats)
+const CAB_SCREEN = { at: [0, 0.43, 0.68], tilt: 20 * Math.PI / 180, w: 0.48, h: 0.266, out: 0.017 };
+const cabScreens = new Map();
+function cabScreenOf(veh) {
+  let s = cabScreens.get(veh);
+  if (s) return s;
+  s = { i: 'cab' + veh, cols: CAB_COLS, lines: CAB_LINES, rows: [], dead: false, pix: document.createElement('canvas'), out: document.createElement('canvas') };
+  s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
+  s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
+  s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
+  s.mesh = new T.Mesh(new T.PlaneGeometry(CAB_SCREEN.w, CAB_SCREEN.h), new T.MeshBasicMaterial({ map: s.tex, toneMapped: false }));
+  s.mesh.visible = false; s.mesh.matrixAutoUpdate = false; s.mesh.renderOrder = 2;
+  scene.add(s.mesh);
+  cabScreens.set(veh, s);
+  drawScreen(s);
+  return s;
+}
+function cabScreenRows(veh, rows) {
+  const s = cabScreenOf(veh);
+  s.rows = Array.isArray(rows) ? rows : [];
+  drawScreen(s);
+}
+// (the plane turned to face back, tilted with the panel: about x by the tilt, then about y by a
+// half turn, on the panel's face toward the seats)
+const cabScreenLocal = new T.Matrix4().makeRotationX(CAB_SCREEN.tilt).multiply(new T.Matrix4().makeRotationY(Math.PI)).setPosition(
+  new T.Vector3(CAB_SCREEN.at[0], CAB_SCREEN.at[1], CAB_SCREEN.at[2]).add(new T.Vector3(0, 0, -CAB_SCREEN.out).applyAxisAngle(new T.Vector3(1, 0, 0), CAB_SCREEN.tilt)));
+const cabP = new T.Vector3(), cabQ = new T.Quaternion(), cabOne = new T.Vector3(1, 1, 1), cabM = new T.Matrix4();
+function updateCabScreens() {
+  for (const [veh, s] of cabScreens) {
+    const v = vehicles[veh];
+    const shown = !!v && v.model === 'cab' && v.chassis != null && poseAt(v.chassis, cabP, cabQ) && cabP.distanceToSquared(camera.position) < 60 * 60;
+    s.mesh.visible = shown;
+    if (!shown) continue;
+    cabM.compose(cabP, cabQ, cabOne);
+    s.mesh.matrix.multiplyMatrices(cabM, cabScreenLocal);
+    s.mesh.matrixWorldNeedsUpdate = true;
+  }
+}
+function myVeh() { const me = playersAt().find((q) => q.id === you); return me && me.veh != null ? vehicles[me.veh] : null; }
+function cabPick(key) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ cab: key })); }
 // screen i's glass whole again (D-157's addition): drawn from its rows again on the signs wearing it
 function screenMend(i) {
   const s = screenOf(i);
@@ -951,7 +1010,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], limo: [0, 0.43, 0.02], tow: [0, 0.522, 0.081] , roadster: [0, 0.286, -0.035], roadcop: [0, 0.286, -0.035]};
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], limo: [0, 0.43, 0.02], tow: [0, 0.522, 0.081], cab: [0, 0.316, -0.035] , roadster: [0, 0.286, -0.035], roadcop: [0, 0.286, -0.035]};
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -970,6 +1029,7 @@ HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowride
 HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
 HEADLIGHTS.roadcop = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the police roadster's, the roadster's, D-145's addition)
 HEADLIGHTS.limo = [[0.47, 0.42, 2.34], [-0.47, 0.42, 2.34]]; // (the stretch limo's slit of lamps over its grille, D-155)
+HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
 HEADLIGHTS.loader = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the front loader's, the same, D-143's addition)
 HEADLIGHTS.tow = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the tow truck's, the dump truck's cab, D-147)
@@ -1000,7 +1060,7 @@ const runOf = (i) => ((vehicles[i] || {}).run | 0);
 // the build that replaced this one, once told (D-33)
 let newerBuild = null, build = '', restarting = false;
 // the connection as the dot shows it (D-103): closed, the last snapshot's time, and its title
-let wsClosed = false, lastSnap = 0, connWhy = 'connecting';
+let wsClosed = false, lastSnap = 0, connWhy = 'connecting', byeWord = '', byeWhy = '';
 // each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
 const sheetPts = new Map();
 let sheetSeq = 0;
@@ -1934,6 +1994,27 @@ function onSnapshot(buf) {
       if (q) { q.laser = at; q.laserHit = hit; }
     }
   }
+  // each robot shown (D-154, past the lasers' length, the snapshot's last): its id, where (a
+  // vehicle's slot, or its eyes and heading), the wheel's turn, its look, hurt, head's tilt, a
+  // window's arm, the ticks/2 since it began talking (255 not) and its silly animation
+  robotRecs = [];
+  if (o + 3 < dv.byteLength) {
+    o += 2;
+    const nr = dv.getUint8(o); o += 1;
+    for (let i = 0; i < nr && o + 3 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
+      const r = { id, kind };
+      if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
+      if (o + 10 > dv.byteLength) break;
+      r.steer = dv.getInt8(o) / 127; r.yaw = dv.getInt8(o + 1) / 127 * 1.3; r.pitch = dv.getInt8(o + 2) / 127 * 0.5;
+      r.hurt = dv.getUint8(o + 3) / 255; r.roll = dv.getInt8(o + 4) / 127 * 0.6; r.tip = dv.getInt8(o + 5) / 127 * 0.6;
+      r.arm = dv.getUint8(o + 6) / 255; r.talk = dv.getUint8(o + 7); r.anim = dv.getUint8(o + 8); o += 9;
+      robotRecs.push(r);
+      // (the wheel it turns, on the dash too)
+      if (kind === 0 && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -2269,6 +2350,12 @@ const SOUNDS = {
   ring: (out, t, e) => ringInto(out, t + camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])) / 343, e.size),
   plate_down: (out, t) => { clank(out, t, 0.35, 260); noise(out, t, 0.2, 'lowpass', 500, 1, 0.3); },
   plate_up: (out, t) => { tone(out, t, 0.5, 'sawtooth', 70, 120, 0.04); clank(out, t + 0.5, 0.2, 340); },
+  // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
+  // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
+  robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
+  robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
+  robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
+  robot_honk: (out, t) => { for (const dt of [0, 0.22]) { tone(out, t + dt, 0.16, 'sawtooth', 415, 405, 0.13); tone(out, t + dt, 0.16, 'sawtooth', 523, 515, 0.1); } },
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => dryInto(out, t),
   reload: (out, t) => reloadInto(out, t),
@@ -2293,6 +2380,10 @@ const SOUNDS = {
     else clank(out, t + 0.04, 0.7, 150);
   },
   fire_out: (out, t) => noise(out, t, 0.8, 'highpass', 1800, 0.7, 0.18, 4000),
+  // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
+  // or taken over: one note up or down
+  cabpick: (out, t) => { tone(out, t, 0.16, 'sine', 880, 880, 0.07); tone(out, t + 0.14, 0.28, 'sine', 1320, 1320, 0.07); },
+  autodrive: (out, t, e) => tone(out, t, 0.22, 'sine', e.on ? 990 : 660, e.on ? 1320 : 440, 0.06),
   rise: (out, t) => { clank(out, t, 0.7, 170); noise(out, t, 0.5, 'lowpass', 320, 1, 0.6); groanInto(out, t + 0.25, 1.0); },
   snarl: (out, t) => snarl(out, t, 1.1),
   swish: (out, t, e) => swishInto(out, t, e.v || 8),
@@ -2817,6 +2908,8 @@ ENGINES.van = { div: 20, t1: 'sawtooth', t2: 'sine', second: 0.5, cut: 620, perR
 // rumble an octave under, a deep lope at half the firing rate fading as it revs, as the muscle
 // car's, louder, the low pass opening wide to its 7,500 red line)
 ENGINES.monster = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 420, perRpm: 0.15, lope: 0.55, lopeDiv: 2, lopeTo: 3500, gain: 1.9, red: 7500 };
+// (the cybercab's motor, D-148: the cyber truck's whine, softer and higher)
+ENGINES.cab = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.28, red: 9500, whineX: 7 };
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
 // (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
 ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
@@ -4484,6 +4577,7 @@ function onEvent(e) {
   if (e.k === 'links') links = e.links;
   if (e.k === 'fade') { for (const id of e.objs || []) fadeObj(id, e.secs, e.left); return; } // (D-130's addition)
   if (e.k === 'sun' && e.by === you) soundSwitch(); // (your hand on the sun switch, D-125)
+  if (e.k === 'rule') ruleSaid(e.text); // (a rule changed at the court house, D-146's addition)
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   if (e.k === 'selection' && e.by === you) { carrying = e.carried; selected = new Set(e.ids); }
   if (e.k === 'connect-start' && e.by === you) firstEnd = e.end;
@@ -4515,7 +4609,8 @@ function onEvent(e) {
   // was written for its driver; then the shower and the sound when it is done, D-103)
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
-  if (e.k === 'say') say(e.text, e.at);
+  if (e.k === 'say') say(e.text, e.at, e.robot);
+  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
   if (e.k === 'record' && e.text) sayNews(String(e.text));
@@ -4615,6 +4710,7 @@ function onEvent(e) {
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
   if (e.k === 'screen') screenRows(e.i, e.rows, false);
+  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows); // (a cybercab's screen, D-148)
   if (e.k === 'tear' && e.screen != null) { screenRows(e.screen, [], true); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
   if (e.k === 'tear' && e.blow) burst(gore, e.at, 70, 1.2, [0, -0.3, 0], 1, [0.62, 0.78, 0.86], 1.2, 9.8, { size: 0.035 });
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
@@ -4765,6 +4861,7 @@ VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
 VIEW_DIP.roadster = -0.06; // (the roadster, D-145)
 VIEW_DIP.roadcop = -0.06;
 VIEW_DIP.limo = -0.06; // (the stretch limo, D-155)
+VIEW_DIP.cab = -0.1; // (the cybercab, D-148: the road and its screen in view)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
 VIEW_DIP.loader = -0.06; // (the front loader, D-143's addition)
 VIEW_DIP.tow = -0.06; // (the tow truck's, the dump truck's cab, D-147)
@@ -5357,9 +5454,31 @@ function connect() {
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
+  // (the welcome's town and meshes come from the world's file, fetched once and kept by the
+  // browser, D-159: what comes meanwhile waits for it, in order)
+  let held = null;
   ws.onmessage = (ev) => {
+    if (held) { held.push(ev); return; }
     if (typeof ev.data !== 'string') { onSnapshot(ev.data); return; }
     const m = JSON.parse(ev.data);
+    if (m.t === 'welcome' && m.world && !m.city) {
+      held = [];
+      fetch('/world/' + m.world + '.json').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((w) => {
+        m.city = w.city; m.meshes = (w.meshes || []).concat(m.meshes || []);
+        onText(m);
+        const q = held; held = null;
+        for (const e of q) ws.onmessage(e);
+      }).catch(() => { held = null; byeWord = 'no world'; byeWhy = 'the world did not load: reload to rejoin'; ws.close(); });
+      return;
+    }
+    onText(m);
+  };
+  const onText = (m) => {
+    if (m.t === 'bye') {
+      // let go by the server, and why (D-159: the game full, joining too often, idle)
+      byeWord = String(m.word || ''); byeWhy = String(m.why || '');
+      return;
+    }
     if (m.t === 'welcome') {
       you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || []; noteArmBuild(m.arms);
       deadLights.clear(); for (const i of m.dead_lights || []) deadLights.add(i);
@@ -5370,6 +5489,7 @@ function connect() {
       buildChargers(m.city.chargers || []);
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
+      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows); // (the cybercabs', D-148)
       for (const o of m.objs) addObj(o);
       build = m.build || '';
       shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null; pitsAt = m.city.pits || null;
@@ -5390,6 +5510,9 @@ function connect() {
       craneOn = !!m.on;
     } else if (m.t === 'court') {
       openCourt(m);
+    } else if (m.t === 'court-said') {
+      // a change at a kiosk refused (D-146's addition): what was said, the rows as they were
+      if (courtOpen && courtMsg && courtMsg.kiosk === m.kiosk) { courtMsg.said = m.said; drawCourt(); }
     } else if (m.t === 'said') {
       // the terminal or the car lot answering you (an order it cannot fill, a car ready): said in
       // a bubble over where you asked, as the drive-through's man speaks, not over the screen (D-103)
@@ -5615,7 +5738,7 @@ const FREE_LOOK_KMH = 5;
 let freeLook = false;
 // (half as quick as it was: the owner, 2026-11-01, "too much")
 const STEER_PER_PX = 0.0018;
-let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
+let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, lookYaw = 0, lookPitch = 0, jumps = 0, acts = 0, quits = 0, autos = 0, meMode = -1, grabbing = false, throws = 0, clicks = 0, reel = 0;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
 // sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
@@ -5797,47 +5920,32 @@ function closeKits() {
 $('shop-paint').addEventListener('click', () => order('paint'));
 // The court house's kiosks (D-146): E at one opens its part of the world's settings, sent by the
 // server (`court`): each row's value now, its default and range, what it does and when a change
-// takes hold. Whether this page may change them is the settings' own gate's (D-75): the page asks
-// GET /lab/settings.json, and a change goes to POST /lab/settings with the settings page's own
-// header, as the wiki's settings page sends it, and the server decides. Anywhere else (another
-// player's device, gorymatter.com) they are read-only here, and it says why. A setting that takes
-// a restart is shown and never changed here.
-let courtOpen = false, courtMsg = null, courtMay = false, courtWhy = '', courtPinned = null;
+// takes hold. Since D-146's addition (the owner: "i think all switches in court room now available
+// to everyone, like the sun switch") anyone standing at the kiosk changes them, over the game's own
+// socket (`{"court": ...}`), and the server decides (`may`, and why: from gorymatter.com they only
+// read for now); it sends the rows back with what it said, and tells everyone (`rule`). A setting
+// that takes a restart is shown and never changed here. The lab's settings page is as it was.
+let courtOpen = false, courtMsg = null;
 const COURT_APPLIES = { now: 'now', 'new': 'for new things', restart: 'after a restart' };
 const COURT_NIGHTS = [['moonrise', 0], ['moon high', 0.3], ['moonset', 0.55], ['dark', 0.8]];
 function courtFmt(x, step) { const places = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)); return Number(x).toFixed(places); }
 function courtEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function openCourt(m) {
-  courtOpen = true; courtMsg = m; courtMay = false; courtWhy = '';
+  const again = courtOpen && courtMsg && courtMsg.kiosk === m.kiosk;
+  courtOpen = true; courtMsg = m;
   $('court').hidden = false;
-  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
-  if (document.exitPointerLock) document.exitPointerLock();
-  drawCourt('Asking the game server whether you may change these…');
-  fetch('/lab/settings.json', { cache: 'no-store' })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((v) => {
-      if (!courtOpen || courtMsg !== m) return;
-      // (`courtPinned`: for filming the menu as the owner sees it; a change still goes to the gate)
-      courtMay = courtPinned != null ? courtPinned : !!v.may_change;
-      courtWhy = courtPinned != null ? '(Pinned on this page for a picture; the server still decides every change.)' : v.why || '';
-      courtFresh(v); drawCourt();
-    })
-    .catch(() => { if (courtOpen && courtMsg === m) drawCourt('The game server did not say whether you may change these, so they are read-only here.'); });
+  if (!again) {
+    keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+  drawCourt();
 }
-// (the rows again from the settings' answer: the same rows, their values as they are now)
-function courtFresh(v) {
-  if (!courtMsg || !v || !Array.isArray(v.settings)) return;
-  courtMsg.rows = v.settings.filter((r) => r.group === courtMsg.group);
-  if (v.night != null) courtMsg.night = v.night;
-}
-function drawCourt(said) {
+function drawCourt() {
   const m = courtMsg; if (!m) return;
   $('court-title').textContent = `COURT HOUSE · ${m.title}`;
-  const may = courtMay && !said, who = $('court-who');
+  const may = !!m.may, who = $('court-who');
   who.className = 'court-who' + (may ? ' yes' : '');
-  who.innerHTML = said ? courtEsc(said) : may
-    ? '<b>You may change these.</b> ' + courtEsc(courtWhy)
-    : '<b>Read-only here.</b> Only the owner\'s own tailnet devices change the rules. ' + courtEsc(courtWhy);
+  who.innerHTML = (may ? '<b>Change them here.</b> ' : '<b>Read-only here.</b> ') + courtEsc(m.why || '') + (m.said ? '<br>' + courtEsc(m.said) : '');
   let h = '';
   if (m.group === 'World') {
     // the night's clock, set as the settings page sets it
@@ -5847,12 +5955,14 @@ function drawCourt(said) {
   h += '<div class="court-rows">';
   for (const r of m.rows || []) {
     const live = r.applies !== 'restart', can = may && live, changed = r.value !== r.default, unit = r.unit ? ' ' + courtEsc(r.unit) : '';
+    // (a kiosk holds some tighter than the settings page, D-146's addition: `kmin`, `kmax`)
+    const lo = Number.isFinite(r.kmin) ? r.kmin : r.min, hi = Number.isFinite(r.kmax) ? r.kmax : r.max;
     const shown = r.kind === 'bool' ? (r.value >= 0.5 ? 'on' : 'off') : courtFmt(r.value, r.step) + unit;
     const ctl = !can ? `<span class="court-val">${shown}</span>`
       : r.kind === 'bool' ? `<label class="court-val"><input type="checkbox" data-key="${courtEsc(r.key)}"${r.value >= 0.5 ? ' checked' : ''}> ${shown}</label>`
-        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${r.min}" max="${r.max}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
+        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${lo}" max="${hi}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
     const dflt = r.kind === 'bool' ? (r.default >= 0.5 ? 'on' : 'off') : courtFmt(r.default, r.step) + unit;
-    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(r.min, r.step)} to ${courtFmt(r.max, r.step)}`;
+    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(lo, r.step)} to ${courtFmt(hi, r.step)}${lo !== r.min || hi !== r.max ? ' here' : ''}`;
     h += `<div class="court-row${changed ? ' changed' : ''}"><div class="court-top"><label>${courtEsc(r.label)}</label>${ctl}</div>` +
       `<div class="court-meta">default ${dflt}${range} · takes hold ${courtEsc(COURT_APPLIES[r.applies] || r.applies)}${live ? '' : ' (not changed here)'} · ${courtEsc(r.decision)}` +
       (changed && can ? ` · <button data-reset="${courtEsc(r.key)}">back to ${dflt}</button>` : '') + '</div>' +
@@ -5862,22 +5972,25 @@ function drawCourt(said) {
   if (m.group === 'Vehicles') h += `<div class="court-acts" style="margin-top:8px"><button data-do="respawn-lot"${may ? '' : ' disabled'}>Make the lot's cars fresh</button></div>`;
   $('court-body').innerHTML = h;
   if (!may) return;
-  for (const inp of document.querySelectorAll('#court-body input[data-key]')) inp.addEventListener('change', () => courtSend({ set: { [inp.dataset.key]: inp.type === 'checkbox' ? inp.checked : Number(inp.value) } }));
-  for (const b of document.querySelectorAll('#court-body [data-reset]')) b.addEventListener('click', () => courtSend({ reset: [b.dataset.reset] }));
+  for (const inp of document.querySelectorAll('#court-body input[data-key]')) inp.addEventListener('change', () => courtSend({ key: inp.dataset.key, value: inp.type === 'checkbox' ? (inp.checked ? 1 : 0) : Number(inp.value) }));
+  for (const b of document.querySelectorAll('#court-body [data-reset]')) b.addEventListener('click', () => courtSend({ key: b.dataset.reset, reset: true }));
   for (const b of document.querySelectorAll('#court-body [data-night]')) b.addEventListener('click', () => courtSend({ night: Number(b.dataset.night) }));
   for (const b of document.querySelectorAll('#court-body [data-do]')) b.addEventListener('click', () => courtSend({ do: b.dataset.do }));
 }
-// a change, as the settings page sends it (D-75): JSON with its own header; the server decides
-function courtSend(body) {
-  fetch('/lab/settings', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
-    .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-    .then(({ ok, j }) => {
-      if (!courtOpen) return;
-      if (ok) { courtFresh(j); drawCourt(); if (j.said) $('court-who').insertAdjacentHTML('beforeend', ' ' + courtEsc(j.said)); return; }
-      courtMay = false; courtWhy = j.why || j.error || 'refused'; drawCourt();
-      $('court-who').innerHTML = '<b>Not changed.</b> ' + courtEsc(courtWhy);
-    })
-    .catch(() => { if (courtOpen) $('court-who').innerHTML = '<b>Not changed.</b> The game server did not answer.'; });
+// a change asked at this kiosk, over the game's socket; the server answers with the rows again
+function courtSend(ask) {
+  if (!courtMsg || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ court: Object.assign({ kiosk: courtMsg.kiosk }, ask) }));
+}
+// told to everyone: who changed which rule at the court house (D-146's addition), a line at the top
+// for a few seconds; a player's name is text, never markup
+let ruleTimer = 0;
+function ruleSaid(text) {
+  const el = $('rule');
+  el.textContent = String(text || '').slice(0, 160);
+  el.hidden = false;
+  clearTimeout(ruleTimer);
+  ruleTimer = setTimeout(() => { el.hidden = true; }, 6000);
 }
 function closeCourt() {
   courtOpen = false; courtMsg = null; $('court').hidden = true;
@@ -5885,14 +5998,22 @@ function closeCourt() {
 }
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
-function say(text, at) {
+// A robot's (D-154) rides over its head, one a robot; a long line of one goes on two.
+function say(text, at, robot) {
   // (a line a row; a long one, as a lap record's news is, set smaller until it fits, D-157)
-  const lines = String(text).split('\n'), extra = 44 * (lines.length - 1);
-  const c = document.createElement('canvas'); c.width = 768; c.height = 112 + extra;
+  const c = document.createElement('canvas'); c.width = 768;
   const g = c.getContext('2d');
   const font = (px) => { g.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`; };
-  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
   let size = 34; font(size);
+  let lines = String(text).split('\n');
+  if (lines.length === 1 && g.measureText(lines[0]).width > 712) {
+    const words = lines[0].split(' '); let best = null;
+    for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; }
+    if (best) lines = [best[1], best[2]];
+  }
+  const extra = 44 * (lines.length - 1);
+  c.height = 112 + extra; font(size);
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
   while (widest() > 712 && size > 16) { size -= 2; font(size); }
   const w = Math.min(752, widest() + 40);
   g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
@@ -5903,8 +6024,11 @@ function say(text, at) {
   const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
   sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
   scene.add(sp);
-  for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
-  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112 });
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    if ((bubbles[i].robot ?? null) !== (robot ?? null)) continue;
+    const b = bubbles[i]; scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1);
+  }
+  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112, robot: robot ?? null });
 }
 // The consoles' feed of the line (D-149's addition; the owner: "73s is ok if there is a camera
 // feed showing progress, your place in queue, and overall status"): while an order console is
@@ -6000,6 +6124,298 @@ function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    // (a robot's over its head as it moves, D-154)
+    if (b.robot != null) { const at = robotHead(b.robot); if (at) b.sp.position.set(at.x, at.y + 0.55, at.z); }
+    const d = camera.position.distanceTo(b.sp.position);
+    const k = 0.32 * Math.min(Math.max(d / 5, 1), 6) * (b.aspect ? 6.86 / b.aspect : 1);
+    b.sp.scale.set(k * (b.aspect || 6.9), k, 1);
+  }
+}
+// ---------------------------------------------------------------- the robot driver (D-154)
+// The owner: "search up the robot taxi driver from the old total recall movie, i want something
+// like that to drive/operate some of the self driving cars ... and let's give him a face that looks
+// like trump"; "the johnny can trump head should spin around and make silly animations when it
+// talks". A mannequin's torso in a chauffeur's peaked cap and a navy jacket with brass buttons, a
+// long red tie and white gloves, its moulded face a cartoon caricature (an orange tan, pale round
+// squinting eyes, pursed lips, a swoop of blond hair under the cap), chrome at its neck, ears and
+// wrists. It sits where a driver sits (the vehicle's `DASH` eye), its hands on the wheel's rim at
+// ten and two turning with it in robotic steps; behind a counter it stands on a chrome post. The
+// server says where its head looks, how hurt it is (smoke and sparks off it, its head knocked
+// askew) and when it talks (the jaw flapping, the brows going, and one of five silly animations of
+// its head: a spin, a double spin, a bobble, a side to side, an owl's look back and forth).
+let robotRecs = [];
+const robotVis = new Map();
+const ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
+const ROBOT_SHOULDER = [0.2, -0.25, -0.11], ROBOT_NECK = [0, -0.11, -0.09], ROBOT_HEAD_UP = 0.13;
+const robotMat = {};
+function rMat(name, hex, extra) { return robotMat[name] || (robotMat[name] = new T.MeshLambertMaterial(Object.assign({ color: hex, flatShading: true }, extra || {}))); }
+const robotGeo = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 14, 10), cyl: new T.CylinderGeometry(1, 1, 1, 12), limb: new T.CylinderGeometry(1, 0.85, 1, 10) };
+// its face, drawn: the tan, pale round the eyes, the squint, brows, a small nose, rosy cheeks and
+// pursed lips (open: talking); `brows` raised
+function robotFaceTex(open, brows) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(128, 118, 20, 128, 128, 135);
+  gr.addColorStop(0, '#ffa857'); gr.addColorStop(1, '#e0772c');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(128, 132, 120, 124, 0, 0, Math.PI * 2); g.fill();
+  // (the mask's moulded edge)
+  g.strokeStyle = 'rgba(90, 40, 20, 0.55)'; g.lineWidth = 4; g.stroke();
+  // the jowls and the chin
+  g.strokeStyle = 'rgba(140, 60, 25, 0.55)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(52, 176); g.quadraticCurveTo(64, 222, 104, 236); g.stroke();
+  g.beginPath(); g.moveTo(204, 176); g.quadraticCurveTo(192, 222, 152, 236); g.stroke();
+  g.beginPath(); g.moveTo(100, 226); g.quadraticCurveTo(128, 240, 156, 226); g.stroke();
+  // rosy cheeks
+  g.fillStyle = 'rgba(236, 92, 58, 0.4)';
+  for (const x of [62, 194]) { g.beginPath(); g.ellipse(x, 160, 28, 20, 0, 0, Math.PI * 2); g.fill(); }
+  // pale round the eyes, where the tan stops; the squint under heavy lids
+  g.fillStyle = '#fbe3c8';
+  for (const x of [80, 176]) { g.beginPath(); g.ellipse(x, 108, 38, 24, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#2a211c';
+  for (const x of [82, 174]) { g.beginPath(); g.ellipse(x, 110, 16, 6, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#7fb0d8';
+  for (const x of [82, 174]) { g.beginPath(); g.arc(x, 110, 4, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#d07a44'; g.lineWidth = 3;
+  for (const x of [82, 174]) { g.beginPath(); g.moveTo(x - 22, 106); g.quadraticCurveTo(x, 96, x + 22, 106); g.stroke(); }
+  // brows: blond, thick, knitted (raised: up and arched)
+  const by = brows ? 70 : 82;
+  g.strokeStyle = '#e6c25e'; g.lineWidth = 13; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(48, by + 6); g.quadraticCurveTo(82, by - (brows ? 14 : 6), 114, by + (brows ? 2 : 10)); g.stroke();
+  g.beginPath(); g.moveTo(142, by + (brows ? 2 : 10)); g.quadraticCurveTo(174, by - (brows ? 14 : 6), 208, by + 6); g.stroke();
+  // the nose
+  g.strokeStyle = 'rgba(130, 55, 25, 0.7)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(130, 118); g.quadraticCurveTo(118, 146, 120, 156); g.quadraticCurveTo(130, 164, 142, 156); g.stroke();
+  // the mouth: pursed and pushed out, or open talking
+  if (open) {
+    g.fillStyle = '#c0584a'; g.beginPath(); g.ellipse(128, 192, 30, 22, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a1410'; g.beginPath(); g.ellipse(128, 193, 21, 14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4efe6'; g.fillRect(112, 180, 32, 6);
+  } else {
+    g.fillStyle = '#c0584a'; g.beginPath(); g.ellipse(128, 190, 22, 14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6e2a22'; g.beginPath(); g.ellipse(128, 190, 9, 5, 0, 0, Math.PI * 2); g.fill();
+  }
+  // the fringe: a blond swoop across the forehead under the cap, from its right over to its left
+  g.fillStyle = '#f2d56a'; g.strokeStyle = '#c9a43c'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(16, 62); g.bezierCurveTo(40, 6, 150, -6, 246, 30); g.bezierCurveTo(226, 52, 160, 40, 120, 52); g.bezierCurveTo(80, 62, 40, 74, 16, 62); g.closePath(); g.fill(); g.stroke();
+  for (const k of [0, 1, 2]) { g.beginPath(); g.moveTo(40 + k * 50, 56 - k * 6); g.quadraticCurveTo(110 + k * 40, 20, 230, 30 + k * 4); g.stroke(); }
+  const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  return t;
+}
+let robotFaces = null;
+function robotFaceMats() {
+  // (a little lit by itself, so the face reads in the cab's shade and at night)
+  if (!robotFaces) robotFaces = [[false, false], [true, false], [false, true], [true, true]].map(([o, b]) => { const t = robotFaceTex(o, b); return new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0x4a4a4a, transparent: true, alphaTest: 0.5 }); });
+  return robotFaces;
+}
+function rPart(parent, geo, mat, at, scale, rot) {
+  const m = new T.Mesh(robotGeo[geo], mat);
+  m.position.set(at[0], at[1], at[2]); m.scale.set(scale[0], scale[1], scale[2]);
+  if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+  m.castShadow = true; parent.add(m);
+  return m;
+}
+// (each robot's still parts drawn as one mesh a group, in their colours: two robots were 112 draw
+// calls a frame part by part)
+const robotVC = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+function mergeParts(group, skip) {
+  group.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(group.matrixWorld).invert(), m = new T.Matrix4(), meshes = [];
+  const walk = (o) => { for (const c of o.children) { if (skip.includes(c)) continue; if (c.isMesh && !c.material.map) meshes.push(c); walk(c); } };
+  walk(group);
+  const pos = [], nor = [], col = [];
+  for (const o of meshes) {
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = o.material.color;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); }
+    g.dispose(); o.parent.remove(o);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  const one = new T.Mesh(geo, robotVC); one.castShadow = true; group.add(one);
+  return one;
+}
+// one robot's meshes: the root at its eyes (x its left, y up, z ahead), the head on a pivot at the
+// neck, the arms laid each frame
+function makeRobot(kind) {
+  const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
+  root.add(body); body.add(pivot); pivot.add(head);
+  pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
+  const jacket = rMat('jacket', 0x262c44), gold = rMat('gold', 0xd2a72c), chrome = rMat('chrome', 0xb9bec7), skin = rMat('skin', 0xe8914f);
+  const hair = rMat('hair', 0xefce62), cap = rMat('cap', 0x1d2236), black = rMat('black', 0x0d0d11), white = rMat('white', 0xf3f3ef), tie = rMat('tie', 0xc0201c);
+  // the torso: the jacket, round shoulders, the shirt's front and the tie, buttons, epaulettes
+  rPart(body, 'box', jacket, [0, -0.44, -0.13], [0.4, 0.48, 0.24]);
+  for (const sx of [1, -1]) {
+    rPart(body, 'ball', jacket, [sx * 0.19, -0.245, -0.12], [0.085, 0.065, 0.11]);
+    rPart(body, 'box', gold, [sx * 0.19, -0.185, -0.12], [0.1, 0.012, 0.09]);
+    for (const y of [-0.46, -0.56]) rPart(body, 'ball', gold, [sx * 0.07, y, -0.008], [0.013, 0.013, 0.008]);
+  }
+  rPart(body, 'box', white, [0, -0.29, -0.012], [0.12, 0.17, 0.01]);
+  rPart(body, 'box', tie, [0, -0.38, -0.004], [0.045, 0.29, 0.012]);
+  rPart(body, 'box', tie, [0, -0.225, -0.004], [0.05, 0.035, 0.016]);
+  rPart(body, 'cyl', chrome, [0, -0.15, -0.1], [0.045, 0.08, 0.045]);
+  rPart(body, 'cyl', chrome, [0, -0.195, -0.1], [0.075, 0.03, 0.065]);
+  if (kind === 0) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
+  else { rPart(body, 'cyl', chrome, [0, -0.68 - (ROBOT_WINDOW_EYE - 0.7) / 2, -0.12], [0.06, ROBOT_WINDOW_EYE - 0.7, 0.06]); rPart(body, 'cyl', chrome, [0, -ROBOT_WINDOW_EYE + 0.02, -0.12], [0.2, 0.04, 0.2]); }
+  // the head: the moulded shell, the face on its front, chrome ears, the hair's swoop, the cap
+  rPart(head, 'ball', skin, [0, 0, 0], [0.112, 0.138, 0.122]);
+  const faceGeo = new T.CylinderGeometry(0.124, 0.118, 0.25, 18, 1, true, -1.0, 2.0);
+  const face = new T.Mesh(faceGeo, robotFaceMats()[0]); face.position.set(0, -0.01, -0.005); head.add(face);
+  for (const sx of [1, -1]) rPart(head, 'cyl', chrome, [sx * 0.112, -0.005, -0.01], [0.03, 0.02, 0.04], [0, 0, Math.PI / 2]);
+  rPart(head, 'ball', hair, [-0.01, 0.075, 0.095], [0.12, 0.04, 0.05], [0.25, 0.25, -0.12]);
+  rPart(head, 'ball', hair, [0.05, 0.085, 0.07], [0.08, 0.035, 0.06], [0.1, 0, 0.2]);
+  for (const sx of [1, -1]) rPart(head, 'ball', hair, [sx * 0.104, 0.05, -0.03], [0.03, 0.06, 0.085]);
+  rPart(head, 'ball', hair, [0, 0.05, -0.085], [0.11, 0.075, 0.06]);
+  const capG = new T.Group(); capG.position.set(0, 0.105, -0.01); capG.rotation.x = -0.12; head.add(capG);
+  rPart(capG, 'cyl', black, [0, 0, 0], [0.122, 0.035, 0.13]);
+  rPart(capG, 'cyl', cap, [0, 0.045, -0.005], [0.14, 0.06, 0.15]);
+  rPart(capG, 'box', gold, [0, 0.01, 0.13], [0.045, 0.028, 0.01]);
+  rPart(capG, 'box', gold, [0, -0.012, 0.128], [0.17, 0.008, 0.01]);
+  const brim = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), black);
+  brim.position.set(0, -0.02, 0.06); brim.scale.set(1, 1, 0.75); brim.rotation.x = 0.28; capG.add(brim);
+  // the arms: upper arms and forearms laid between joints each frame; chrome wrists; white gloves
+  mergeParts(body, [pivot]); mergeParts(head, [face]);
+  const arms = [1, -1].map((sx) => ({ sx, up: rPart(root, 'limb', jacket, [0, 0, 0], [0.045, 1, 0.045]), fore: rPart(root, 'limb', jacket, [0, 0, 0], [0.04, 1, 0.04]), wrist: rPart(root, 'ball', chrome, [0, 0, 0], [0.032, 0.032, 0.032]), hand: rPart(root, 'ball', white, [0, 0, 0], [0.045, 0.04, 0.055]), aim: null }));
+  scene.add(root);
+  return { root, body, pivot, head, face, arms, kind, show: 0, here: false, seenAt: 0, steer: 0, steerTo: 0, steerAt: 0, yaw: 0, pitch: 0, lookTo: [0, 0], lookAt: 0, talk0: null, rec: null, smokeT: 0 };
+}
+const rA = new T.Vector3(), rB = new T.Vector3(), rC = new T.Vector3(), rD = new T.Vector3(), rUp = new T.Vector3(0, 1, 0), rQ = new T.Quaternion(), rM = new T.Matrix4();
+function layLimb(m, a, b) {
+  rD.subVectors(b, a); const len = rD.length();
+  m.position.addVectors(a, b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(rUp, rD.multiplyScalar(1 / (len || 1)));
+  m.scale.y = len;
+}
+// an arm from the shoulder `s` to the hand `h` (its frame): the elbow down and out
+function layArm(arm, s, h, long) {
+  rA.copy(h).sub(s); let d = rA.length();
+  // (behind a counter its arms reach further: they telescope out to the window, D-154)
+  const a = ROBOT_UPPER * (long || 1), b = ROBOT_FORE * (long || 1);
+  d = Math.min(Math.max(d, Math.abs(a - b) + 0.01), a + b - 0.005);
+  rA.normalize();
+  const hand = rB.copy(s).addScaledVector(rA, d);
+  const x = (a * a - b * b + d * d) / (2 * d), y = Math.sqrt(Math.max(0, a * a - x * x));
+  rC.set(arm.sx * 0.6, -1, -0.15); rC.addScaledVector(rA, -rC.dot(rA)).normalize();
+  const elbow = rD.copy(s).addScaledVector(rA, x).addScaledVector(rC, y).clone();
+  layLimb(arm.up, s, elbow); layLimb(arm.fore, elbow, hand);
+  arm.wrist.position.copy(hand).addScaledVector(rA, -0.03);
+  arm.hand.position.copy(hand); arm.hand.quaternion.copy(arm.fore.quaternion);
+}
+const ease3 = (x) => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
+// what a silly animation does to the head at `t` s into a line: [yaw, pitch, roll, lift]
+function robotAnim(anim, t) {
+  const fade = 1 - ease3((t - 2.0) / 0.6);
+  switch (anim) {
+    case 0: return [Math.PI * 2 * ease3(t / 1.0), 0.15 * Math.sin(t * 12) * (t > 1 ? fade : 0), 0, 0.02 * Math.abs(Math.sin(t * 9)) * fade];
+    case 1: return [Math.PI * 4 * ease3(t / 1.5), -0.12 * Math.sin(Math.min(t / 1.5, 1) * Math.PI), 0, 0.04 * Math.sin(Math.min(t / 1.5, 1) * Math.PI)];
+    case 2: return [0.15 * Math.sin(t * 7) * fade, 0.28 * Math.sin(t * 15) * fade, 0.22 * Math.sin(t * 9) * fade, 0.03 * Math.abs(Math.sin(t * 15)) * fade];
+    case 3: return [0, 0.08 * Math.sin(t * 5) * fade, 0.5 * Math.sin(t * 6) * fade, 0];
+    default: return [Math.PI * 0.95 * Math.sin(t * 2.4) * fade, 0, 0, 0.015 * Math.sin(t * 10) * fade];
+  }
+}
+const robotP = new T.Vector3(), robotQ = new T.Quaternion(), robotHeadQ = new T.Quaternion(), robotE = new T.Euler(0, 0, 0, 'YXZ');
+function updateRobots(dt) {
+  const now = performance.now() / 1000;
+  const seen = new Set();
+  for (const r of robotRecs) {
+    seen.add(r.id);
+    let R = robotVis.get(r.id);
+    if (!R) { R = makeRobot(r.kind); robotVis.set(r.id, R); }
+    R.rec = r; R.here = true;
+    if (r.talk === 255) R.talk0 = null;
+    else if (R.talk0 === null || R.talkAnim !== r.anim) { R.talk0 = now - r.talk * 2 / 60; R.talkAnim = r.anim; }
+  }
+  for (const [id, R] of robotVis) {
+    if (!seen.has(id)) R.here = false;
+    // (blinking in and out: drawn thin and tall as it goes, and gone)
+    R.show = Math.min(1, Math.max(0, R.show + (R.here ? dt : -dt) / 0.35));
+    if (!R.here && R.show <= 0) {
+      if (now - R.seenAt > 30) { scene.remove(R.root); robotVis.delete(id); continue; }
+      R.root.visible = false; continue;
+    }
+    if (R.here) R.seenAt = now;
+    const r = R.rec;
+    let model = null;
+    if (r.kind === 0) {
+      const v = vehicles[r.veh];
+      if (!v || v.chassis == null || !DASH[v.model] || !poseAt(v.chassis, robotP, robotQ)) { R.root.visible = false; continue; }
+      model = v.model;
+      R.root.position.fromArray(DASH[model].eye).applyQuaternion(robotQ).add(robotP);
+      R.root.quaternion.copy(robotQ);
+    } else {
+      R.root.position.fromArray(r.at);
+      R.root.quaternion.setFromAxisAngle(rUp, r.facing);
+    }
+    const far = robotsHidden || R.root.position.distanceToSquared(camera.position) > 120 * 120;
+    R.root.visible = !far;
+    if (far) continue;
+    const s = ease3(R.show);
+    R.root.scale.set(Math.max(0.02, s), 1 + (1 - s) * 1.6, Math.max(0.02, s));
+    // jerky: the wheel's turn and the look taken up in steps, each reached quickly
+    if (now - R.steerAt > 0.2) { R.steerTo = Math.round(r.steer * 10) / 10; R.steerAt = now; }
+    R.steer += (R.steerTo - R.steer) * (1 - Math.exp(-dt * 22));
+    if (now - R.lookAt > 0.3) { R.lookTo = [r.yaw, r.pitch]; R.lookAt = now; }
+    const k = 1 - Math.exp(-dt * 16);
+    R.yaw += (R.lookTo[0] - R.yaw) * k; R.pitch += (R.lookTo[1] - R.pitch) * k;
+    // the head: its look, a silly animation while it talks, knocked askew, a twitch when hurt
+    let [ay, ap, ar, al] = [0, 0, 0, 0];
+    const tt = R.talk0 === null ? null : now - R.talk0;
+    if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
+    const twitch = r.hurt > 0.35 && Math.random() < dt * 6 * r.hurt ? (Math.random() - 0.5) * 0.5 * r.hurt : 0;
+    robotE.set(-(R.pitch + ap) + r.tip, R.yaw + ay + twitch, r.roll + ar);
+    R.pivot.quaternion.setFromEuler(robotE);
+    R.pivot.position.set(ROBOT_NECK[0], ROBOT_NECK[1] + al, ROBOT_NECK[2]);
+    R.body.position.z = r.kind === 1 ? 0.18 * r.arm : 0;
+    // the jaw flapping and the brows going while it talks
+    const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
+    const open = talking && Math.sin(tt * 44) > 0, brows = talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
+    R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
+    // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
+    // turn); behind a counter, resting on it, the right one out with the burger as it serves
+    for (const arm of R.arms) {
+      const sh = rA.set(arm.sx * ROBOT_SHOULDER[0], ROBOT_SHOULDER[1], ROBOT_SHOULDER[2]).clone();
+      let hand;
+      if (model && DASH[model].wheel) {
+        const d = DASH[model], e = d.eye, a = Math.max(-1.3, Math.min(1.3, R.steer * 2.4));
+        hand = new T.Vector3(arm.sx * 0.5 * d.r, 0.866 * d.r, -0.02).applyAxisAngle(new T.Vector3(0, 0, 1), a).applyAxisAngle(new T.Vector3(1, 0, 0), d.tilt);
+        hand.add(new T.Vector3(d.wheel[0] - e[0], d.wheel[1] - e[1], d.wheel[2] - e[2]));
+      } else if (r.kind === 1 && arm.sx < 0 && r.arm > 0.02) {
+        // (the drive-through's hand as D-36 had his: his shoulder 0.34 to his right and 1.43 up,
+        // the arm raised `arm` of a right angle, 0.68 long, leaning in)
+        const raise = r.arm * Math.PI / 2;
+        hand = new T.Vector3(-0.34, 1.43 - 0.68 * Math.cos(raise) - ROBOT_WINDOW_EYE, 0.68 * Math.sin(raise) + 0.18 * r.arm);
+      } else hand = new T.Vector3(arm.sx * 0.22, -0.62, 0.22);
+      // (leaning in to the window as it serves, as D-36's man did)
+      if (r.kind === 1) sh.z += 0.18 * r.arm;
+      layArm(arm, sh, hand, r.kind === 1 ? 1.45 : 1);
+    }
+    // hurt: smoke from its neck and sparks off it, more the worse it is
+    if (r.hurt > 0.02 && R.show > 0.9) {
+      R.head.getWorldPosition(rB);
+      if (Math.random() < dt * 14 * r.hurt) burst(gore, [rB.x, rB.y - 0.12, rB.z], 1, 0.5, [0, 1, 0], 0.4, [0.22, 0.22, 0.24], 1.6, -0.6, { size: 0.09 + 0.06 * r.hurt, drag: 1.4 });
+      if (Math.random() < dt * 4 * r.hurt) burst(sparks, [rB.x + (Math.random() - 0.5) * 0.2, rB.y - Math.random() * 0.5, rB.z + (Math.random() - 0.5) * 0.2], 6, 2.2, null, 1, SPARK, 0.3, 6, { size: 0.025 });
+    }
+  }
+}
+// where robot `id`'s head is, if it is drawn
+function robotHead(id) {
+  const R = robotVis.get(id);
+  if (!R || !R.root.visible) return null;
+  return R.head.getWorldPosition(new T.Vector3());
+}
+// struck: sparks and a puff of smoke where the round met it; blinking: a sparkle and a flash
+function robotEvent(e) {
+  if (e.k === 'robot_hit') {
+    burst(sparks, e.at, 26, 4.5, null, 1, SPARK, 0.4, 6, { size: 0.032 });
+    burst(sparks, e.at, 10, 2.5, null, 1, [0.6, 0.85, 1], 0.25, 4, { size: 0.025 });
+    burst(gore, e.at, 8, 0.9, [0, 1, 0], 0.6, [0.3, 0.3, 0.32], 1.4, -0.6, { size: 0.12, drag: 1.4 });
+  } else if (e.k === 'robot_blink') {
+    burst(sparks, e.at, 70, 2.2, [0, 0.4, 0], 1, [0.75, 0.9, 1], 0.7, -0.5, { size: 0.035, drag: 1.2 });
+    burst(sparks, [e.at[0], e.at[1] - 0.4, e.at[2]], 50, 1.6, [0, 1, 0], 0.5, [1, 0.9, 0.55], 0.9, -1.2, { size: 0.03, drag: 1.0 });
+  } else if (e.k === 'robot_healed') {
+    burst(sparks, e.at, 24, 1.2, [0, 1, 0], 0.6, [0.5, 1, 0.6], 0.6, -0.8, { size: 0.025, drag: 1.2 });
     if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
     const d = camera.position.distanceTo(b.sp.position);
     const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
@@ -6031,6 +6447,15 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') { if (meMode === 1) quits++; else pick(slot % 3 + 1); }
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
   if (e.code === 'KeyC' && meMode === 1) downs++;
+  // (in a cybercab, D-148: a number picks a place on its screen, X has it pull over, T hands a
+  // car that drives itself back its wheel)
+  const inCab = (meMode === 1 || meMode === 4) && myVeh() && myVeh().model === 'cab';
+  if (inCab && !e.shiftKey) {
+    const d = /^Digit([0-9])$/.exec(e.code);
+    if (d) { cabPick(d[1]); return; }
+    if (e.code === 'KeyX') { cabPick('stop'); return; }
+  }
+  if (e.code === 'KeyT' && meMode === 1) autos++;
   const digit = /^Digit([1-7])$/.exec(e.code);
   // (1 with a gun already in hand: the next gun you carry, D-66)
   if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
@@ -6186,8 +6611,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -6443,7 +6867,7 @@ function showConn() {
   const now = performance.now();
   let cls = '', why, word = '';
   if (restarting) { why = 'the world is restarting: back in a moment'; word = 'restarting'; }
-  else if (wsClosed) { cls = 'down'; why = 'disconnected: reload to rejoin'; word = 'disconnected'; }
+  else if (wsClosed) { cls = 'down'; why = byeWhy || 'disconnected: reload to rejoin'; word = byeWord || 'disconnected'; }
   else if (!lastSnap) why = 'connecting';
   else if (now - lastSnap > 2000) why = `no word from the server for ${Math.round((now - lastSnap) / 1000)} s`;
   else { cls = 'live'; why = connWhy; }
@@ -8547,6 +8971,7 @@ HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its
 HANDLE.roadster = [1.0, 0.24, -0.4]; // (the roadster's driver's door, at its back, D-145)
 HANDLE.roadcop = HANDLE.roadster;
 HANDLE.limo = [1.015, 0.6, -0.45]; // (the stretch limo's driver's door, at its back, D-155)
+HANDLE.cab = [0.885, 0.4, -0.35]; // (the cybercab's left door, flush at its back, D-148)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
 HANDLE.loader = [1.17, 0.9, 0.36]; // (the front loader's, D-143's addition)
 HANDLE.tow = [1.17, 0.9, 0.36]; // (the tow truck's, the dump truck's cab, D-147)
@@ -8763,6 +9188,8 @@ function render(dt) {
   // lamps lit on every driven vehicle (a beam car's by the object it is posed by, D-64); and
   // where each driven car's headlamps are now, so a spot goes out with its lamp torn off
   const driven = new Set(ps.filter((p) => p.mode === 1).map((p) => p.veh));
+  // (and every vehicle driving itself, the cybercabs, D-148)
+  vehicles.forEach((v, i) => { if (v && v.auto) driven.add(i); });
   const drivenObj = new Set([...driven].map((i) => (vehicles[i] || {}).chassis));
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
@@ -8784,6 +9211,8 @@ function render(dt) {
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
+  updateRobots(dt); // (the robot drivers, D-154)
+  updateCabScreens(); // (the cybercabs' screens, D-148)
   updatePuffs(dt); // (the roadsters' thrusters' plumes, D-145)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
@@ -9098,7 +9527,8 @@ function render(dt) {
     } else if (me.mode === 1 && heliChase(me, dt)) {
       // (the helicopter seen from behind: `heliChase` placed the camera, D-134)
     } else if (me.mode === 1 && poseAt(me.eye, tmpP, tmpQ, true)) {
-      const free = mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH;
+      // (in a cybercab, which has no wheel, the mouse always looks, D-148)
+      const free = (mouseSteer && runOf(me.veh) !== 1 && (me.kmh || 0) < FREE_LOOK_KMH) || (vehicles[me.veh] || {}).model === 'cab';
       if (free && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; steerX = 0; }
       freeLook = free;
       if (mouseSteer && !freeLook) { lookYaw = -steerX * 0.3; lookPitch = 0; }
@@ -9305,7 +9735,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
 window.__play.openShop = (m) => openShop(m);
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
@@ -9336,6 +9766,8 @@ window.__play.dashAngle = dialAngle;
 window.__play.eGlow = () => ({ kind: eShown, at: [eHalo, eSquare, eFrame].find((m) => m.visible)?.position.toArray() || null });
 window.__play.shop = () => shopAt;
 window.__play.dealer = () => dealerAt;
+window.__play.seatLook = (y, p) => { lookYaw = y; lookPitch = p; }; // (a seated look, for pictures, D-148)
+window.__play.cabRows = (veh) => (cabScreens.get(veh) || { rows: [] }).rows; // (a cab's screen, D-148)
 window.__play.pits = () => pitsAt;
 window.__play.screenRows = (i) => { const s = screens.get(i); return s ? s.rows : null; };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
@@ -9360,6 +9792,12 @@ window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visi
 window.__play.lampView = () => ({ objs, spots, vehicles });
 // (for pictures, D-144: every vehicle's lamps drawn lit, driven or not)
 window.__play.lampsOn = (on) => { lampsForce = !!on; };
+// (the robot drivers, D-154: each drawn, where its head is, and all of them hidden for a frame-cost
+// comparison)
+let robotsHidden = false;
+window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here, shown: R.root.visible, show: R.show, at: R.root.position.toArray(), head: R.head.getWorldPosition(new T.Vector3()).toArray(), rec: R.rec }));
+window.__play.robotsShow = (on) => { robotsHidden = !on; };
+window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
 

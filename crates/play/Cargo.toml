@@ -13,3 +13,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # The browser client's link to the server: a WebSocket, plain and synchronous, one thread
 # a connection. The only network dependency; HTTP for the page itself is a few lines here.
 tungstenite = "0.29"
+# gzip for the welcome's parts that never change, served once as a file the page fetches and the
+# browser keeps (D-159: 7 of the welcome's 8.4 MB, sent to every join over the home line, 1.2 MB
+# gzipped). Already in the lock as oxijolt-sys's build dependency: no new code.
+flate2 = "1"

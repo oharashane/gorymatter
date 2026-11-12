@@ -17,7 +17,7 @@ keys = [["L", "the plow up, and L again down"]]
 [fits]
 kinds = ["car"]
 wheels = [3, 4, 6]
-not = ["tuktuk", "trailer", "utility", "semi", "bus", "monster", "roller", "loader", "limo", "limo_rear", "tow", "roadster", "roadcop"]
+not = ["tuktuk", "trailer", "utility", "semi", "bus", "monster", "roller", "loader", "limo", "limo_rear", "tow", "cab", "roadster", "roadcop"]
 clash = ["plow_frame"]
 
 [[panel]]

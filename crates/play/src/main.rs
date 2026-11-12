@@ -14,6 +14,7 @@ mod beamcar;
 mod beamtools;
 mod breakables;
 mod bus;
+mod cab;
 mod city;
 mod colours;
 mod comeback;
@@ -46,6 +47,7 @@ mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod net;
 mod paint;
 mod pickup;
 mod plow;
@@ -62,6 +64,7 @@ mod retro;
 mod riding;
 mod roadkill;
 mod roadster;
+mod robot;
 mod saber;
 mod screen;
 mod seats;
@@ -94,7 +97,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::time::{Duration, Instant};
 
 use glam::{Quat, Vec3};
@@ -576,9 +579,38 @@ struct Input {
     /// A machine's levers held (D-142, `works.rs`): Z 1, X 2.
     #[serde(default)]
     work: u32,
+    /// Presses of T in a vehicle you drive that can drive itself: the wheel handed back to it
+    /// (D-148, `autodrive::AutoSeat`).
+    #[serde(default)]
+    autos: u32,
     /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
     #[serde(default)]
     kit: u8,
+}
+
+/// No number a page sends is bigger than this (rad, keys, m/s: a page's own are within a few
+/// hundred; D-159).
+const INPUT_MOST: f32 = 1.0e6;
+
+impl Input {
+    /// Every number in it finite and within `INPUT_MOST` (D-159: serde reads 1e39 as an infinite
+    /// f32, and an infinite yaw was a NaN in every sum it reached). One that is not is dropped.
+    fn sane(&self) -> bool {
+        let mut all = vec![
+            self.f,
+            self.s,
+            self.yaw,
+            self.pitch,
+            self.reel,
+            self.charge,
+            self.lean,
+        ];
+        all.extend(self.sway);
+        all.extend(self.look);
+        all.extend(self.stick);
+        all.extend(self.aimed.into_iter().flatten());
+        all.iter().all(|x| x.is_finite() && x.abs() <= INPUT_MOST)
+    }
 }
 
 enum Out {
@@ -589,12 +621,8 @@ enum Out {
 /// What the connections ask of the game loop (`Settings`: a settings page's read or change, D-75).
 enum Cmd {
     Join {
-        tx: Sender<Out>,
+        tx: net::Outbox,
         reply: Sender<u32>,
-    },
-    Input {
-        id: u32,
-        input: Input,
     },
     Name {
         id: u32,
@@ -604,6 +632,17 @@ enum Cmd {
     Order {
         id: u32,
         order: shop::Order,
+    },
+    /// A change asked at a court house kiosk (D-146's addition), and who asked.
+    Court {
+        id: u32,
+        ask: court::Ask,
+        from: court::From,
+    },
+    /// A cybercab's rider's pick from its screen (D-148).
+    Pick {
+        id: u32,
+        pick: cab::Pick,
     },
     /// An order at the factory's order console (D-149).
     FactoryOrder {
@@ -633,6 +672,10 @@ struct Hello {
 /// A name as shown over a head: letters, digits, spaces and a little punctuation, trimmed, at
 /// most `NAME_MOST` characters; none if nothing is left.
 const NAME_MOST: usize = 16;
+/// A player's name changes at most once in this many ticks (5 s; D-159: every change sent the
+/// names to everyone, and each name held a second was kept for good); one asked sooner waits
+/// and the latest is taken when the time is up.
+const NAME_GAP: u64 = 300;
 /// Paddle presses since the last tick (up, down), and remembered for the next.
 fn presses(p: &mut Player, input: Input) -> (u32, u32) {
     let ups = input.ups.wrapping_sub(p.ups).min(8);
@@ -883,6 +926,8 @@ struct Veh {
     hyd: lowrider::Switches,
     /// The roadster's thrusters and the air in their vessel (D-145, `roadster`).
     air: roadster::Thrusters,
+    /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
+    auto_seat: autodrive::AutoSeat,
     /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
     kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
@@ -931,7 +976,8 @@ enum Mode {
 
 struct Player {
     id: u32,
-    tx: Sender<Out>,
+    /// The way to their page, its queue bounded (D-159).
+    tx: net::Outbox,
     input: Input,
     acts: u32,
     /// Q presses seen (D-96).
@@ -1016,6 +1062,8 @@ struct Player {
     posed: bool,
     /// The siren presses seen (D-29).
     sirens: u32,
+    /// T presses seen (D-148).
+    autos: u32,
     /// The machine's levers held last tick (D-142).
     work_was: u32,
     /// Holding the factory's crane's controls (D-149): you stand, and your keys drive it.
@@ -1027,6 +1075,17 @@ struct Player {
     /// the one it keeps (D-157's addition), and whether it has (only those are kept in the files).
     name: String,
     named: bool,
+    /// When their name last changed (a tick), and the latest asked for since if that was less
+    /// than `NAME_GAP` ago: taken when the gap is up (D-159).
+    named_at: Option<u64>,
+    name_wait: Option<(String, Option<String>)>,
+    /// Their name is written to the stats' files: held `stats::KEEP_AFTER` or died under
+    /// (D-159).
+    name_kept: bool,
+    /// When their last order at a terminal was taken (D-159: `shop::ORDER_GAP`).
+    ordered_at: Option<u64>,
+    /// When they last took a contraption out (D-159: `tidy::TAKE_GAP`).
+    took_at: Option<u64>,
     /// How far you lean out (−1 left to 1 right), what the walls leave of it; and the room
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
@@ -1154,6 +1213,9 @@ struct Game {
     world: PhysicsWorld,
     city: city::City,
     city_json: String,
+    /// The world's file a page fetches the town and the meshes from, its key and how many meshes
+    /// it holds (D-159; none in a test's game: the welcome carries them).
+    world_file: Option<(String, usize)>,
     objs: Vec<Obj>,
     vehs: Vec<Veh>,
     /// The repository, for a vehicle's file when one is spawned later.
@@ -1229,6 +1291,8 @@ struct Game {
     /// terminal built (slot, tick); the one at the drive-through's window.
     repairing: HashMap<usize, u32>,
     built: Vec<(usize, u64)>,
+    /// When a terminal last took an order from anyone (D-159: `shop::ORDER_BUSY`).
+    ordered_last: Option<u64>,
     worker: Option<shop::Worker>,
     /// The cars of points and beams (D-39), and those the terminal built (car, tick).
     beams: Vec<beamcar::BeamCar>,
@@ -1349,6 +1413,12 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// The court house's kiosks only read (`GORYMATTER_COURT_CLOSED=1`, the kill switch), and
+    /// the changes made at them, the last `court::REMEMBER` (D-146's addition).
+    court_closed: bool,
+    court_log: std::collections::VecDeque<court::Changed>,
+    /// Since when the server has had nobody in it (ticks), for the court house's changes.
+    court_empty: Option<u64>,
     /// The sun switch downtown (D-125), if the town had room for it.
     sun: Option<sun::Switch>,
     /// The garage the track car hides in (D-110), made at the first step after the alleys.
@@ -1362,6 +1432,8 @@ struct Game {
     tidy: tidy::Tidy,
     /// The trash trucks: their depot, their jobs, their drivers (D-143).
     trash: trash::Trash,
+    /// The cybercabs (D-148).
+    cabs: cab::Cabs,
     /// The junk yard: its crane, its press, its wrecks (D-147).
     junk: junk::Junk,
     /// The tow trucks: their jobs, their drivers (D-147).
@@ -1369,6 +1441,8 @@ struct Game {
     /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
     /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
     auto: std::collections::BTreeMap<usize, Input>,
+    /// The robot drivers, the drive-through's robot and what has broken off them (D-154).
+    robots: robot::Robots,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
@@ -1957,6 +2031,7 @@ impl Game {
             world,
             city,
             city_json,
+            world_file: None,
             objs: Vec::new(),
             vehs: Vec::new(),
             root: root.to_path_buf(),
@@ -1998,6 +2073,7 @@ impl Game {
             launched: HashMap::new(),
             repairing: HashMap::new(),
             built: Vec::new(),
+            ordered_last: None,
             worker: None,
             beams: Vec::new(),
             built_beams: Vec::new(),
@@ -2055,6 +2131,9 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            court_closed: court::closed_from_env(),
+            court_log: std::collections::VecDeque::new(),
+            court_empty: None,
             sun: None,
             garage: None,
             comebacks: Vec::new(),
@@ -2064,12 +2143,17 @@ impl Game {
                 on: !cfg!(test),
                 ..trash::Trash::default()
             },
+            cabs: cab::Cabs {
+                on: !cfg!(test),
+                ..cab::Cabs::default()
+            },
             junk: junk::Junk::default(),
             tow: tow::Tow {
                 on: !cfg!(test),
                 ..tow::Tow::default()
             },
             auto: std::collections::BTreeMap::new(),
+            robots: robot::Robots::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
@@ -4835,6 +4919,7 @@ impl Game {
         let paint = paint.or_else(|| (model == "bus").then(|| bus::YELLOW.to_string()));
         // (the everyday cars in their retro-futuristic paints unless painted, D-144)
         let paint = paint.or_else(|| retro::paint(model));
+        let paint = paint.or_else(|| (model == cab::MODEL).then(|| cab::PAINT.to_string()));
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -4862,7 +4947,11 @@ impl Game {
         let glass: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| p.id.contains("windscreen") || retro::canopy(model, &p.id))
+            .filter(|p| {
+                p.id.contains("windscreen")
+                    || retro::canopy(model, &p.id)
+                    || cab::canopy(model, &p.id)
+            })
             .map(|p| p.body)
             .collect();
         // A car's paint goes on its paint panels.
@@ -4997,6 +5086,7 @@ impl Game {
                                 | "rally"
                         ) && p.id.starts_with("windscreen_"))
                             || retro::smoked(model, &p.id)
+                            || cab::smoked(model, &p.id)
                             || limo::smoked(model, &p.id)
                             || roadster::tinted(model, &p.id))
                 });
@@ -5018,6 +5108,7 @@ impl Game {
                     lowrider::colour(model, &p.id)
                         .or_else(|| limo::colour(model, &p.id))
                         .or_else(|| retro::colour(model, &p.id))
+                        .or_else(|| cab::colour(model, &p.id))
                         .or_else(|| roadster::colour(model, &p.id))
                 })
             {
@@ -5150,6 +5241,7 @@ impl Game {
             bounds,
             hyd: lowrider::Switches::default(),
             air: roadster::Thrusters::default(),
+            auto_seat: autodrive::AutoSeat::None,
             kits: Vec::new(),
             spec: None,
         };
@@ -5240,6 +5332,10 @@ impl Game {
                 // rotor's own turning, D-134)
                 // (its reversing camera's place in its chassis's frame, a car or a truck's,
                 // D-150)
+                // (driving itself whoever sits in it, D-148: its lamps lit as a driven car's)
+                if v.auto_seat == autodrive::AutoSeat::On {
+                    e["auto"] = json!(true);
+                }
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }
@@ -5300,15 +5396,10 @@ impl Game {
             .collect()
     }
 
-    fn welcome(&self, you: u32) -> String {
-        let objs: Vec<Value> = (0..self.objs.len())
-            .filter(|&i| self.objs[i].alive)
-            .map(|i| self.obj_json(i))
-            .collect();
-        let vehicles = self.vehicles_json(true);
-        // The zombies' part meshes, low-poly, flat-shaded: positions, colours (0 to 1), faces.
-        // (the players' body's meshes are drawn in their own colours, not a zombie's)
-        // (and the kinds drawn in their model's own colours, `OWN_COLOURS`)
+    /// The zombies' part meshes from the `from`th on, low-poly, flat-shaded: positions, colours
+    /// (0 to 1), faces. (the players' body's meshes are drawn in their own colours, not a
+    /// zombie's; and the kinds drawn in their model's own colours, `OWN_COLOURS`)
+    fn meshes_json(&self, from: usize) -> Vec<Value> {
         let human: Vec<u32> = self
             .pkit
             .as_ref()
@@ -5322,7 +5413,7 @@ impl Game {
                     .flat_map(|k| k.meshes.iter().copied()),
             )
             .collect();
-        let meshes: Vec<Value> = (0..self.zrec.mesh_count())
+        (from..self.zrec.mesh_count())
             .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
             .map(|(i, m)| {
                 let v: Vec<f32> = m
@@ -5338,10 +5429,34 @@ impl Game {
                 let f: Vec<u32> = m.faces.iter().flatten().copied().collect();
                 json!({"v": v, "c": c, "f": f, "h": human.contains(&(i as u32))})
             })
+            .collect()
+    }
+
+    /// The parts of the welcome that do not change while the world runs (D-159): the town and
+    /// the meshes known now, as `/world/<key>.json` serves them; and how many meshes that is.
+    fn world_json(&self) -> (String, usize) {
+        let meshes = serde_json::to_string(&self.meshes_json(0)).unwrap_or_default();
+        (
+            format!("{{\"city\":{},\"meshes\":{meshes}}}", self.city_json),
+            self.zrec.mesh_count(),
+        )
+    }
+
+    fn welcome(&self, you: u32) -> String {
+        let objs: Vec<Value> = (0..self.objs.len())
+            .filter(|&i| self.objs[i].alive)
+            .map(|i| self.obj_json(i))
             .collect();
+        let vehicles = self.vehicles_json(true);
+        // the town and the meshes: the world's file when the server made one (D-159), with the
+        // meshes made since it was; else in the welcome itself
+        let (world, city, from) = match &self.world_file {
+            Some((key, n)) => (json!(key), "null", *n),
+            None => (Value::Null, self.city_json.as_str(), 0),
+        };
+        let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{}}}",
-            self.city_json,
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5364,7 +5479,9 @@ impl Game {
             // (the garage's door and spot, for the glow of E, D-110)
             self.garage.as_ref().map_or(Value::Null, |g| g.json()),
             // (the screens' rows as they stand, D-126)
-            self.screens_json()
+            self.screens_json(),
+            // (the cybercabs' screens, D-148)
+            self.cabs_json()
         )
     }
 
@@ -5566,7 +5683,8 @@ impl Game {
         self.players[k].vel = Vec3::ZERO;
     }
 
-    fn join(&mut self, tx: Sender<Out>) -> u32 {
+    fn join(&mut self, tx: impl Into<net::Outbox>) -> u32 {
+        let tx: net::Outbox = tx.into();
         let id = self.next_id;
         self.next_id += 1;
         let _ = tx.send(Out::Text(self.welcome(id)));
@@ -5643,6 +5761,7 @@ impl Game {
             posed: false,
             use_told: Value::Null,
             sirens: 0,
+            autos: 0,
             work_was: 0,
             crane: false,
             puppet: Vec::new(),
@@ -5656,6 +5775,11 @@ impl Game {
                     .collect::<Vec<_>>(),
             ),
             named: false,
+            named_at: None,
+            name_wait: None,
+            name_kept: false,
+            ordered_at: None,
+            took_at: None,
             lean: 0.0,
             room: [1.0, 1.0],
             line: None,
@@ -5680,6 +5804,15 @@ impl Game {
     /// Player `id` names themselves, and picks a colour or gets back the one their name had
     /// (D-78); everyone is told.
     fn set_name(&mut self, id: u32, raw: &str, colour: Option<&str>) {
+        // (one change every `NAME_GAP` ticks: one asked sooner waits, the latest kept, D-159)
+        let tick = self.tick;
+        if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
+            if p.named_at.is_some_and(|t| tick < t + NAME_GAP) {
+                p.name_wait = Some((raw.to_string(), colour.map(str::to_string)));
+                return;
+            }
+            p.named_at = Some(tick);
+        }
         let mut told = false;
         if let Some(name) = clean_name(raw) {
             if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
@@ -5687,6 +5820,7 @@ impl Game {
                 if p.name != name || !p.named {
                     p.name = name;
                     p.named = true;
+                    p.name_kept = false;
                     self.stats.dirty = true;
                     told = true;
                 }
@@ -5698,6 +5832,20 @@ impl Game {
         }
         if told {
             self.send_names();
+        }
+    }
+
+    /// The names that waited out their gap (`set_name`, D-159), taken now.
+    fn names_due(&mut self) {
+        let tick = self.tick;
+        let due: Vec<(u32, String, Option<String>)> = self
+            .players
+            .iter_mut()
+            .filter(|p| p.named_at.is_none_or(|t| tick >= t + NAME_GAP))
+            .filter_map(|p| p.name_wait.take().map(|(n, c)| (p.id, n, c)))
+            .collect();
+        for (id, name, colour) in due {
+            self.set_name(id, &name, colour.as_deref());
         }
     }
 
@@ -5845,13 +5993,14 @@ impl Game {
             if let Err(e) = self.make_ready() {
                 eprintln!("play: the pit garage's ready cars: {e}");
             }
-            // (and the stretch limo outside the court house after them, the last bodies of a test's
-            // first step, D-155)
+            // (and the stretch limo outside the court house after them, D-155)
             if let Err(e) = self.make_limo() {
                 eprintln!("play: the limo: {e}");
             }
-            // (and the factory's line and its console, and the crane over its build bay, last of
-            // all, D-149: a server's alone, a test's game makes them only if it asks)
+            // (and the factory's line and its console, and the crane over its build bay, last
+            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
+            // court house's bodies, the record board, the ready cars and the limo are the last of
+            // a test's first step)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -5867,6 +6016,11 @@ impl Game {
             }
             if let Err(e) = self.make_tow() {
                 eprintln!("play: the tow trucks: {e}");
+            }
+            // (and the cybercabs at their ranks after everything else, a server's alone, D-148:
+            // new bodies go at the end of the first step, so every other keeps its index)
+            if let Err(e) = self.make_cabs() {
+                eprintln!("play: the cybercabs: {e}");
             }
             // (and the roadster in the dealership's showroom, after them, the last bodies of all,
             // D-145: so every body of master's is made as it was)
@@ -5884,6 +6038,9 @@ impl Game {
         self.dump_demo();
         // (for pictures, a trash truck picking up the dead, D-143)
         self.trash_demo();
+        // (for pictures, a delivery driven in by its robot, and a robot shot at, D-154)
+        self.valet_demo();
+        self.robot_shoot_demo();
         // (for pictures, the junk yard's press and a tow, D-147)
         self.junk_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
@@ -5904,6 +6061,8 @@ impl Game {
         self.settings_tick();
         // (the sun switch's sun setting when its time is up, D-125)
         self.sun_tick();
+        // (the court house's changes gone once the server has stood empty a while, D-146's addition)
+        self.court_tick();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -5941,6 +6100,8 @@ impl Game {
         }
         // (the trash trucks' jobs and their drivers' inputs, D-143)
         self.trash_tick();
+        // (the cybercabs' jobs and their drivers' inputs, riders in them or not, D-148)
+        self.cabs_tick();
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
         self.factory_demo();
         self.factory_tick();
@@ -5948,6 +6109,8 @@ impl Game {
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)
         self.tow_tick();
         self.junk_tick();
+        // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
+        self.robots_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -6006,8 +6169,12 @@ impl Game {
         self.clear_remains();
         // (wrecks and the dead left long enough, unseen, clear out, D-130)
         self.tidy_up();
+        // (and what players made and the guns dropped, past their caps or left long, D-159)
+        self.tidy_made();
         self.bites();
         self.spider_bites();
+        // (a name that waited out its gap, D-159)
+        self.names_due();
         self.tend_stats();
         // (lap times on the race track, D-135)
         self.tend_laps();
@@ -7732,7 +7899,28 @@ impl Game {
         if index >= self.players[k].inventory.len() {
             return;
         }
-        let item = if self.players[k].inventory[index].template {
+        // a template is made anew at each take: one a second, and only with room under the caps
+        // on what players make, the oldest taken away to make it (D-159)
+        let template = self.players[k].inventory[index].template;
+        let by = self.players[k].id;
+        if template {
+            let tick = self.tick;
+            if self.players[k]
+                .took_at
+                .is_some_and(|t| tick < t + tidy::TAKE_GAP)
+            {
+                return;
+            }
+            let n = self.players[k].inventory[index].pieces.len();
+            if !self.room_to_make(by, n) {
+                return self.tell(
+                    by,
+                    "Too many things made are out and in hands: put some away first.",
+                );
+            }
+            self.players[k].took_at = Some(tick);
+        }
+        let item = if template {
             self.players[k].inventory[index].clone()
         } else {
             self.players[k].inventory.remove(index)
@@ -7784,6 +7972,9 @@ impl Game {
             let id = self.add_obj(Some(body), None, vis);
             self.objs[id].mat = piece.mat;
             bodies.push(body);
+            if template {
+                self.note_made(id, Some(by));
+            }
         }
         for &(a, pa, b, pb, rope) in &item.ties {
             let _ = self.link(
@@ -8133,6 +8324,11 @@ impl Game {
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
+        // (a vehicle driving itself with you in its seat, D-148: its own driver's inputs, until
+        // you touch its controls)
+        if self.seated_auto(k, slot) {
+            return;
+        }
         let input = self.players[k].input;
         if input.siren != self.players[k].sirens {
             self.players[k].sirens = input.siren;
@@ -8713,6 +8909,8 @@ impl Game {
         let id = self.players[k].id;
         // (an e-bike in its rack is let go, D-119)
         self.unlock(slot);
+        // (a robot at its wheel blinks away: a delivery's for good, D-154)
+        self.robot_makes_way(slot);
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
@@ -9307,8 +9505,10 @@ impl Game {
         out.extend(self.wands_sent());
         // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
         out.extend(self.engines_sent());
-        // each rifle's laser: where it lands (D-91 addition), its length last; the very end
+        // each rifle's laser: where it lands (D-91 addition), its length last
         out.extend(self.lasers_sent());
+        // each robot shown (D-154), its length last; the very end
+        out.extend(self.robots_sent());
         out
     }
 
@@ -9370,39 +9570,83 @@ fn hub(page: &Path) -> String {
     HUB.replacen("<!--logo-->", logo(&text), 1)
 }
 
-fn serve(listener: TcpListener, cmds: Sender<Cmd>, page: PathBuf) {
+fn serve(listener: TcpListener, lines: net::Lines, page: PathBuf) {
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
-        let (cmds, page) = (cmds.clone(), page.clone());
-        std::thread::spawn(move || connection(stream, cmds, &page));
+        // (one past `net::CONNS_MOST` open is closed as it comes, D-159)
+        let Some(conn) = lines.admit.conn() else {
+            continue;
+        };
+        let (lines, page) = (lines.clone(), page.clone());
+        std::thread::spawn(move || {
+            let _conn = conn;
+            connection(stream, &lines, &page)
+        });
     }
 }
+
+/// How long a connection may take to send its request (D-159: a peek with no limit held a
+/// thread for good).
+const REQUEST_WAIT: Duration = Duration::from_secs(10);
 
 /// One request a connection, answered and closed (every reply says `Connection: close`): keep it
 /// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
 /// client's own stamp only from it (D-75); a second request on the same connection would carry
 /// whatever stamp its sender wrote, so serving more than one would open the world's settings to
 /// anyone the tunnels let in.
-fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
+fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
     let _ = stream.set_nodelay(true);
+    let _ = stream.set_read_timeout(Some(REQUEST_WAIT));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut buf = [0u8; 4096];
     let n = stream.peek(&mut buf).unwrap_or(0);
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         // (whether it came over the tailnet, the router's stamp: a report says so, D-76)
-        let tailnet = settings::Head::parse(&buf[..n]).is_some_and(|h| h.stamped().is_some());
-        session(stream, cmds, tailnet);
+        let head = settings::Head::parse(&buf[..n]);
+        let tailnet = head.as_ref().is_some_and(|h| h.stamped().is_some());
+        // (who it is for the court house's rate and its log, D-146's addition: the tailnet peer,
+        // else the address Cloudflare saw, which the router's public listener, bound to loopback
+        // for the tunnel alone, passes on; salted and hashed, never kept as it is)
+        let client = head.as_ref().and_then(court::client_of);
+        // (and from the same two, for the socket's limits, D-159: an IPv6 address by its /64,
+        // one household's block, in memory only)
+        let who = net::Client::of(head.as_ref());
+        session(stream, lines, tailnet, client, who);
         return;
     }
     // the world's settings (D-75): anyone reads them; only the owner's tailnet devices change
     // them (`settings`), so the request is read whole there
     if settings::is_route(&head) {
-        settings::serve(stream, &cmds);
+        settings::serve(stream, lines);
         return;
     }
     let _ = stream.read(&mut buf);
     let path = head.split_whitespace().nth(1).unwrap_or("/");
     let path = path.split('?').next().unwrap_or("/");
+    // the welcome's parts that never change while the world runs, gzipped (D-159)
+    if let Some(key) = path
+        .strip_prefix("/world/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match lines.world.gz_of(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
     // Everything gorymatter shows, from one place (D-22): the game, the lab's replay player
     // and its replays, the prototypes, and a way to the design document.
     let demo = page
@@ -9420,20 +9664,33 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
         Some("jsonl") | Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     };
-    let file = |p: PathBuf, kind: &'static str| match std::fs::read(&p) {
-        Ok(b) => ("200 OK", b, kind, None),
-        Err(_) => ("404 Not Found", b"not here".to_vec(), "text/plain", None),
+    // (a file is sent as it is read, never whole in memory: D-159, a replay is megabytes)
+    enum Body {
+        Bytes(Vec<u8>),
+        File(std::fs::File, u64),
+    }
+    let file = |p: PathBuf, kind: &'static str| match std::fs::File::open(&p)
+        .and_then(|f| Ok((f.metadata()?.len(), f)))
+    {
+        Ok((n, f)) if p.is_file() => ("200 OK", Body::File(f, n), kind, None),
+        _ => (
+            "404 Not Found",
+            Body::Bytes(b"not here".to_vec()),
+            "text/plain",
+            None,
+        ),
     };
-    let (status, body, kind, location): (&str, Vec<u8>, &str, Option<&str>) = match path {
+    let bytes = |status, b: Vec<u8>, kind, location| (status, Body::Bytes(b), kind, location);
+    let (status, body, kind, location): (&str, Body, &str, Option<&str>) = match path {
         "/" => file(page.to_path_buf(), "text/html; charset=utf-8"),
-        "/hub" | "/hub/" => (
+        "/hub" | "/hub/" => bytes(
             "200 OK",
             hub(page).into_bytes(),
             "text/html; charset=utf-8",
             None,
         ),
-        "/design" | "/design/" => ("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
-        "/lab" => ("302 Found", Vec::new(), "text/plain", Some("/lab/")),
+        "/design" | "/design/" => bytes("302 Found", Vec::new(), "text/plain", Some(DESIGN_URL)),
+        "/lab" => bytes("302 Found", Vec::new(), "text/plain", Some("/lab/")),
         // the lab is the wiki (D-73), its data made from the repo at deploy; the replay player
         // is one of its pages, and its replays stay where they were
         "/lab/" => file(demo.join("wiki/index.html"), "text/html; charset=utf-8"),
@@ -9447,77 +9704,108 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
         p if p.starts_with("/prototypes/") && plain(&p[12..]) => {
             file(demo.join("prototypes").join(&p[12..]), kind_of(&p[12..]))
         }
-        _ => ("404 Not Found", b"not here".to_vec(), "text/plain", None),
+        _ => bytes("404 Not Found", b"not here".to_vec(), "text/plain", None),
     };
     let location = location.map_or(String::new(), |l| format!("Location: {l}\r\n"));
+    let len = match &body {
+        Body::Bytes(b) => b.len() as u64,
+        Body::File(_, n) => *n,
+    };
     let _ = write!(
         stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{location}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {len}\r\n{location}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
     );
-    let _ = stream.write_all(&body);
+    match body {
+        Body::Bytes(b) => {
+            let _ = stream.write_all(&b);
+        }
+        Body::File(f, n) => {
+            let _ = std::io::copy(&mut f.take(n), &mut stream);
+        }
+    }
 }
 
-fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
-    let Ok(mut ws) = tungstenite::accept(stream) else {
+/// The largest message a page's socket takes (bytes; D-146's addition).
+const WS_MOST: usize = 64 * 1024;
+
+/// A page's socket (D-159: `net::Session`): its messages each through their own bucket (the court
+/// house's at its own gap), its input kept as the latest for the game's next tick, the game's
+/// answers written by a thread of their own; let go when it closes, floods, idles or falls behind.
+fn session(
+    stream: TcpStream,
+    lines: &net::Lines,
+    tailnet: bool,
+    client: Option<u64>,
+    who: net::Client,
+) {
+    // (a page sends small messages: its keys, a name, an order, a report of 2,000 characters at
+    // most, a court house change; anything past `WS_MOST` closes the socket, not the server's
+    // memory, D-146's addition: tungstenite's own limit is 64 MiB a message)
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(WS_MOST))
+        .max_frame_size(Some(WS_MOST));
+    let Some(mut s) = net::Session::open(stream, config, lines, &who) else {
         return;
     };
-    let (tx, rx) = mpsc::channel::<Out>();
-    let (rtx, rrx) = mpsc::channel();
-    if cmds.send(Cmd::Join { tx, reply: rtx }).is_err() {
-        return;
-    }
-    let Ok(id) = rrx.recv() else { return };
-    let _ = ws
-        .get_ref()
-        .set_read_timeout(Some(Duration::from_millis(3)));
-    'live: loop {
-        loop {
-            let sent = match rx.try_recv() {
-                Ok(Out::Text(s)) => ws.send(tungstenite::Message::Text(s.into())),
-                Ok(Out::Bin(b)) => ws.send(tungstenite::Message::Binary(b.into())),
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => break 'live,
-            };
-            if sent.is_err() {
-                break 'live;
+    let id = s.id;
+    while let Some(t) = s.next_text() {
+        if let Ok(hello) = serde_json::from_str::<Hello>(&t) {
+            if s.allow(net::Kind::Name) {
+                s.send(Cmd::Name {
+                    id,
+                    name: hello.name,
+                    colour: hello.colour,
+                });
+            }
+        } else if let Ok(order) = serde_json::from_str::<shop::FactoryOrder>(&t)
+            && order.order == "factory"
+        {
+            // (an order at a console: the orders' bucket, as the terminals' are, D-159)
+            if s.allow(net::Kind::Order) {
+                s.send(Cmd::FactoryOrder { id, order });
+            }
+        } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
+            if s.allow(net::Kind::Order) {
+                s.send(Cmd::Order { id, order });
+            }
+        } else if t.len() <= court::MESSAGE_MOST
+            && let Ok(said) = serde_json::from_str::<court::Said>(&t)
+        {
+            // a change at a court house kiosk (D-146's addition): the game decides; one that
+            // comes sooner than `MESSAGE_GAP_MS` after the last is dropped here (its bucket,
+            // D-159)
+            if s.allow(net::Kind::Court) {
+                s.send(Cmd::Court {
+                    id,
+                    ask: said.court,
+                    from: court::From {
+                        public: !tailnet,
+                        client,
+                    },
+                });
+            }
+        } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
+            // (a rider's pick on a cab's screen: the bucket for the rest, D-159)
+            if s.allow(net::Kind::Other) {
+                s.send(Cmd::Pick { id, pick });
+            }
+        } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
+            // feedback and "something weird" from the pause screen (D-76), its rate kept by
+            // where it came from (D-159)
+            if s.allow(net::Kind::Report)
+                && let Some(req) = said.req(id, tailnet, who.rate_key())
+            {
+                let (reply, _) = mpsc::channel();
+                s.send(Cmd::Settings(settings::Ask { req, reply }));
+            }
+        } else if let Ok(input) = serde_json::from_str::<Input>(&t) {
+            // (the latest kept for the game's next tick; one with a number no page sends is
+            // dropped, D-159)
+            if input.sane() {
+                s.input(input);
             }
         }
-        match ws.read() {
-            Ok(tungstenite::Message::Text(t)) => {
-                if let Ok(hello) = serde_json::from_str::<Hello>(&t) {
-                    let _ = cmds.send(Cmd::Name {
-                        id,
-                        name: hello.name,
-                        colour: hello.colour,
-                    });
-                } else if let Ok(order) = serde_json::from_str::<shop::FactoryOrder>(&t)
-                    && order.order == "factory"
-                {
-                    let _ = cmds.send(Cmd::FactoryOrder { id, order });
-                } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
-                    let _ = cmds.send(Cmd::Order { id, order });
-                } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
-                    // feedback and "something weird" from the pause screen (D-76)
-                    if let Some(req) = said.req(id, tailnet) {
-                        let (reply, _) = mpsc::channel();
-                        let _ = cmds.send(Cmd::Settings(settings::Ask { req, reply }));
-                    }
-                } else if let Ok(input) = serde_json::from_str::<Input>(&t) {
-                    let _ = cmds.send(Cmd::Input { id, input });
-                }
-            }
-            Ok(tungstenite::Message::Close(_)) => break,
-            Ok(_) => {}
-            Err(tungstenite::Error::Io(e))
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                ) => {}
-            Err(_) => break,
-        }
     }
-    let _ = cmds.send(Cmd::Leave { id });
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -9552,13 +9840,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut game = Game::new(seed, &root)?;
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
+    // (written by a thread of its own, D-159)
+    game.stats.write_off_thread();
     // and the race track's lap records (D-135)
     game.records = laps::Records::open(laps::path_from_env());
-    let (cmd_tx, cmd_rx): (Sender<Cmd>, Receiver<Cmd>) = mpsc::channel();
+    // the game's commands, bounded (D-159): a flood of them is dropped, not queued without end
+    let (cmd_tx, cmd_rx): (SyncSender<Cmd>, Receiver<Cmd>) = mpsc::sync_channel(net::CMDS_MOST);
+    let lines = net::Lines::new(cmd_tx);
+    // the welcome's parts that never change while the world runs, made once, gzipped for the
+    // pages to fetch (D-159)
+    {
+        let (json, meshes) = game.world_json();
+        let mb = json.len() as f64 / 1e6;
+        let key = lines.world.set(json);
+        println!("play: the world's file is {mb:.1} MB before gzip, {meshes} meshes");
+        game.world_file = Some((key, meshes));
+    }
     for b in &binds {
         let listener = TcpListener::bind(b)?;
-        let (tx, page) = (cmd_tx.clone(), page.clone());
-        std::thread::spawn(move || serve(listener, tx, page));
+        let (lines, page) = (lines.clone(), page.clone());
+        std::thread::spawn(move || serve(listener, lines, page));
     }
     println!(
         "play: listening on {} address(es), port {}",
@@ -9637,25 +9938,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        loop {
+        // the commands waiting, for `net::DRAIN_MS` at most (D-159: a flood drained whole
+        // before the step stopped the step); the rest wait for the next tick
+        let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
+        while Instant::now() < until {
             match cmd_rx.try_recv() {
                 Ok(Cmd::Join { tx, reply }) => {
                     let id = game.join(tx);
-                    let _ = reply.send(id);
-                }
-                Ok(Cmd::Input { id, input }) => {
-                    if let Some(p) = game.players.iter_mut().find(|p| p.id == id) {
-                        p.input = input;
+                    // (its socket gave up waiting: out again at once, D-159)
+                    if reply.send(id).is_err() {
+                        game.leave(id);
                     }
                 }
                 Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
+                Ok(Cmd::Court { id, ask, from }) => game.court_ask(id, ask, from),
+                Ok(Cmd::Pick { id, pick }) => {
+                    if let Some(k) = game.players.iter().position(|p| p.id == id) {
+                        game.cab_pick(k, &pick.cab);
+                    }
+                }
                 Ok(Cmd::FactoryOrder { id, order }) => game.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(game.lab_cmd(ask.req));
                 }
                 Err(_) => break,
+            }
+        }
+        // each page's latest input (D-159: kept by its socket, not a command each)
+        for p in game.players.iter_mut() {
+            if let Some(i) = p.tx.take_input() {
+                p.input = i;
             }
         }
         let t0 = Instant::now();
@@ -9706,7 +10020,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         p.posed = true;
                     }
                     _ => {
-                        let _ = p.tx.send(Out::Bin(snap.clone()));
+                        // (dropped for a page that is behind: the next carries what moved, D-159)
+                        let _ = p.tx.offer(Out::Bin(snap.clone()));
                     }
                 }
             }
@@ -9883,6 +10198,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if model == "cyber" {
         return cyber::dress(part, veh);
     }
+    // (the cybercab in D-144's look, D-148)
+    if let Some(v) = cab::dress(model, part, centre, veh) {
+        return v;
+    }
     // (the jeeps, the sedan, the police car, the pickup and the dually in their retro-futuristic
     // look, every part of theirs, D-144)
     if let Some(v) = retro::dress(model, part, centre, veh) {
@@ -10027,10 +10346,22 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 mod tests {
     use super::*;
 
+    /// A bar the owner has let a test fail without failing the suite (D-145's addition; the owner,
+    /// 2026-11-12: "you can make the tests as known flaky (because i want to try the roadster), but
+    /// [we] need to fix the flakiness soon"): the test still runs and prints all it measured, and its
+    /// bar is still judged; missed, one line says what failed, and the test passes. For a test whose
+    /// result the count of bodies made before it turns (D-60's chaos at one speed), until it is fixed.
+    pub(crate) fn known_flaky(name: &str, ok: bool, why: &str) {
+        if !ok {
+            println!("KNOWN FLAKY (D-60, owner's yes 2026-11-12): {name}: {why}");
+        }
+    }
+
     mod beamfix;
     mod breakables;
     mod bus;
     mod busroll;
+    mod cabs;
     mod comeback;
     mod corner;
     mod court;
@@ -10044,6 +10375,7 @@ mod tests {
     mod fastcars;
     mod fishtail;
     mod grip;
+    mod harden;
     mod heli;
     mod hospital;
     mod junk;
@@ -10065,6 +10397,7 @@ mod tests {
     mod risers;
     mod roadkill;
     mod roadster;
+    mod robot;
     mod semi;
     mod smallcars;
     pub(crate) mod smart;
@@ -10074,7 +10407,7 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
-    mod trash;
+    pub(crate) mod trash;
     mod trucks2;
     mod workcars;
     mod works;
