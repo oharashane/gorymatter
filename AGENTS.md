@@ -708,4 +708,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_TOW_DEMO=x,z,heading[,model]` (several split by `;`) stage pictures; `train/runs/junk/chase.js`
   follows a vehicle (`__play.objAt`); `tests::junk::tow_turn_probe` and `tow_route_probe` trace a
   tow (`PROBE_AT`, `PROBE_FROM`, `PROBE_CAR`, `PROBE_SECS`, `PROBE_PATHS`).
+- A vehicle's own keys (D-162, `crates/play/src/keys.rs`): a vehicle file's top-level `keys` (`[[key, what]]`)
+  says what its keys are beyond everyone's; play sends them as the vehicle's `keys` with its objects only
+  (`vehicles_json(true)`: the welcome, and whenever objects come or go, a kit fitted among them), with
+  `name` and `riders` (a cab's keys are its riders'), and the page keeps them between. A vehicle that
+  drives itself adds T's hand-back there (`keys_json`); a kit's keys are its file's, sent as `kits`. The
+  page's reminder (`carKeysNow`, `carKeysTick`) lists them low at the left for `CAR_KEYS_MS` as you get
+  in, a kit goes on or off, or the game comes back from the pause; the help lists them at its top while
+  you drive (`helpCar`). A new key for a vehicle: a row in its file, or in its kit's. The factory's
+  crane's are `keys::CRANE`, sent with its `crane` message. `PLAY_SEAT=model[,secs]` (or `kits`) puts the
+  first player at a wheel, for pictures (`train/runs/keys/scenes.sh`).
 - `cargo fmt` before committing.

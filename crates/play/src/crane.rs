@@ -378,9 +378,9 @@ impl Game {
                 c.by = Some(id);
                 c.sirens = self.players[k].input.siren;
                 self.players[k].crane = true;
-                let _ = self.players[k]
-                    .tx
-                    .send(Out::Text(json!({"t": "crane", "on": true}).to_string()));
+                let _ = self.players[k].tx.send(Out::Text(
+                    json!({"t": "crane", "on": true, "keys": crate::keys::CRANE}).to_string(),
+                ));
                 self.tell(
                     id,
                     "The crane: walk keys move it the way you look, Z lowers, X raises, L the magnet, E lets go.",

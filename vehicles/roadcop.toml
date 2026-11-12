@@ -9,6 +9,7 @@
 name = "roadcop"
 weld_window = 0.05
 about = "The roadster as a police car (D-145): the same two-seat electric wedge, its motors, vessel and thrusters, black and white, a light bar across its roof that flashes red and blue, its siren on L."
+keys = [["Shift", "held: the rear thrusters, a launch on cold air"], ["F", "held: corner thrusters, level in the air, pressed round a corner on the road"], ["L", "the siren on, off"]]
 
 [chassis]
 size = [1.72, 0.18, 3.2]         # the floor pan (the battery), full extents, metres

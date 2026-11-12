@@ -19,6 +19,8 @@
 # chassis's own mass), its centre of mass back under the body.
 name = "school bus"
 about = "A full-size school bus: about 11,300 kg, a diesel of 560 N·m (1,008 in the game), red line 2,600 rpm, six gears, rear drive on six tyres; 113 pieces, a sheet-metal bonnet; walk about inside while it drives."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["E", "looking right at its folding door: open, shut"]]
 weld_window = 0.1
 
 [chassis]
