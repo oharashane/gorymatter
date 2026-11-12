@@ -56,6 +56,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
+## Landing a change
+
+- **The multiplayer check** (D-161), `node train/runs/mp/mp.js [PORT]` (a port of the brief's; it
+  starts and stops its own server of `target/release/play`): before every stable deploy, and before
+  dev whenever the network, the sessions, the snapshot or the page's syncing changes (`net.rs`,
+  `serve` and `session`, `Game::snapshot`, `Game::take_commands` and `Game::send_out`, the page's
+  `onSnapshot`, `playersAt` and `poseRaw`). Its last line is `mp: N passed, M failed, K waived`; a
+  WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
+  time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
+
 ## Gotchas
 
 - Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the

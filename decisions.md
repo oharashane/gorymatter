@@ -17362,7 +17362,7 @@ Bo's chest, both were sent him dead and then on foot again; Ann was told he left
   slow server, not a fault of the network; it is why the timing checks wait for a server at real time.
 - A colour picked is kept bright enough to read at night (`colours::clamp`): two of the page's own
   swatches, `#6a3fa0` and `#2f8f3a`, come back to everyone as `#9055d9` and `#47d958`. As designed;
-  the owner may want the swatches to be the colours they become.
+  the owner may want the swatches to be the colours they become (they now are: the additions).
 - E inside a car turns its engine on or off (D-96), so a test that starts an engine left running
   stops it; and four seconds of the sedan's gas from where it parks takes it into the dealership's
   wall, which moved its seats. Both were this check's own mistakes, mended in it.
@@ -17376,3 +17376,8 @@ covered inside the game by the tests above).
   `paint-b-sees-c-car.png`, `ride-c-sees-a-drive-b-ride.png`, `ride-b-in-a-car.png`,
   `drive-a-sees-b-drive.png`, `pvp-a-aims.png`, `pvp-a-sees-b-dead.png`; each phase's samples as
   `phase-N.json` beside them.
+- **Additions** (the coordinator, after the first look): the colour swatches are the colours they
+  become (the page runs a pick through the same clamp, and its swatches are already as kept: play's
+  `colours::tests::the_pages_swatches_are_as_kept`), so what you pick is what everyone sees; and the
+  check runs before every stable deploy, and on dev whenever the network, the sessions, the snapshot
+  or the page's syncing changes (AGENTS.md, Landing a change).
