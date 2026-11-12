@@ -15,6 +15,7 @@ mod beamtools;
 mod breakables;
 mod bus;
 mod cab;
+mod cabshell;
 mod city;
 mod colours;
 mod comeback;
@@ -817,6 +818,15 @@ fn vis_reach(rot: Quat, v: &Vis) -> f32 {
             up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
         }
         "cap" => m.y_axis.y.abs() * v.dims[0] + v.dims[1],
+        // (flat faces by their points, turned: a cab's shell, D-148's second addition)
+        "poly" => v.colour["pts"].as_array().map_or(0.0, |p| {
+            p.chunks(3)
+                .filter_map(|c| {
+                    let f = |i: usize| c.get(i).and_then(Value::as_f64).map(|x| x as f32);
+                    Some((rot * Vec3::new(f(0)?, f(1)?, f(2)?)).y.abs())
+                })
+                .fold(0.0f32, f32::max)
+        }),
         _ => v.dims.iter().fold(0.0f32, |a, &d| a.max(d)),
     }
 }
@@ -5035,6 +5045,13 @@ impl Game {
                 || ebike_hidden
                 // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
                 || retro::hides(model, t.body == Some(built.chassis), headlight)
+                // (the cybercab's painted panels, drawn as its one-piece shell, D-148)
+                || t.body.is_some_and(|b| {
+                    built
+                        .panels
+                        .iter()
+                        .any(|p| p.body == b && cabshell::hides(model, &p.id))
+                })
                 || bar
                 || frame
                 || skid
@@ -5127,12 +5144,19 @@ impl Game {
                 }
             }
             // (a wheel cover in the car's own paint, D-144)
+            // (a shell's faces keep their points and how they are drawn, D-148's second addition)
             for p in vis.iter_mut().filter(|p| p.colour[retro::BODY] == true) {
-                p.colour = match (&own, &paint) {
+                let mut c = match (&own, &paint) {
                     (Some(h), _) => json!({"hex": h}),
                     (None, Some(s)) => json!({"s": s}),
                     _ => json!({"p": 6}),
                 };
+                for k in ["pts", "idx", "metal", "fixed"] {
+                    if let Some(v) = p.colour.get(k) {
+                        c[k] = v.clone();
+                    }
+                }
+                p.colour = c;
             }
             // (a paint of its own on whatever is drawn in the colour it comes in: the track car's
             // tubes, the e-bike's frame, D-156)
