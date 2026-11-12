@@ -15891,6 +15891,100 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   north kerb, is between the yard's two gates in its south fence: 15 m east of the out gate (x 175
   to 185) and 45 m short of the in gate (x 245 to 255). The tow trucks cross that kerb only at
   the gates.
+- **Second addition, 2026-11-12: one shell, gold metal.** The owner: "i think the cybercabs need to
+  look more like a one piece exoskeleton, even if it's just tight seams. but the gold color is right.
+  any chance we can make it more metallic looking? some kind of reflection effect? (i want to be
+  careful with fps, maybe it gets disabled when moving to 75/50% resolution)".
+  - **The shell** (`crates/play/src/cabshell.rs`): only what is drawn changed. Each painted panel's
+    box is hidden, and in its place is that panel's share of one shell, laid out once in the
+    chassis's frame and cut along the panels' edges with seams 7 mm wide (`SEAM`). The panels are
+    the doors, the fixed sides, the quarters, the wings, the sails, the windscreen's pillars, the
+    bonnet's halves, the fastback, the canopy's rails, and the faces across the tail and the nose.
+    The bodies, hinges, crush mounts and masses are as they were, and no panel was added: the doors
+    still swing up, the wings and quarters still crush, the frunk lid still opens, and each piece
+    moves with its panel.
+    - Down each side, from the sill: a facet leaning out to a crease with a glowing cyan line along
+      it, a facet leaning in to the belt, then upright round the glass to the roof's edge.
+    - Over the top: the bonnet and the fastback, each flat in the middle with a chamfer down to each
+      side; rails over the canopy's glass from the windscreen's pillars back.
+    - The wheels sit in faceted arches under dark charcoal covers, 0.6 of the tyre's radius (in the
+      paint they read as cream wheels against the shell).
+    - 792 faces in all. `the_cab_is_one_shell_with_tight_seams` casts rays every 13 mm square on at
+      the sides (sill or arch to belt, all along) and from above across the bonnet and the fastback.
+      They met the shell at 17,496 of 17,520 (99.9%) and 16,700 of 16,800 (99.4%), the rest at the
+      seams; it also holds each piece's place and tilt to its panel's in the file.
+    - The cab passes D-156's paint audit, 26 parts in the paint.
+  - **The metal** (the page's `metal`, `metalPair`, `metalFrame`): a part whose colour says `metal`
+    is drawn with a standard material, metalness 0.92 and roughness 0.17. Its colour is the paint's
+    hue at 1.7 times its saturation and 0.82 of its lightness (`metalTone`, about #d6a842 from the
+    paint's #cdbb8e).
+    - It reflects one small picture of the sky all round, made from the sky's own colours: deeper
+      overhead, a bright band at the horizon (the town's warm glow at night), the dark street below,
+      and the sun's or the moon's disc where it stands. The picture is prefiltered for roughness
+      (three's PMREM), shared by every metal part, and made again only when the sky has changed,
+      once a second at most.
+    - So the facets catch different light: the flats facing the sky and sun bright with its
+      highlight, the facets below the crease dark with the street. At night it reads as bronze
+      under the lamps.
+    - Only at full resolution. At 75%, 50% or any auto step under full, each part is drawn with the
+      cheaper material the cars have, in the same deeper gold without the reflections, so the cheaper
+      pictures cost nothing more.
+    - Any part can opt in with `metal` in its colour; only the cab's shell does yet.
+    - Frame time on the page's timer (`__frameMs`, 4 s a view, the machine's load average 50 to 88),
+      metal against the old material in the same views: the medians differed by -2.1 to +0.6 ms
+      across eight sun and night pairs, about -0.5 ms on average. Within the noise at that load.
+      The timer is the page's own time a frame; what the GPU spends after it is not all in it.
+- **Third addition, 2026-11-12: hailed from the street, busy when not hired.** The owner:
+  "cybercab should be electric (no gears) but should have unlimited battery due to being completely ai
+  controlled / you should be able to stand on a sidewalk or road and look in the direction of a cyber
+  cab to hail it, they otherwise drive around or pull over and keep themselves busy".
+  - **Electric, no gears, never runs down.** It was already one fixed reduction from an electric
+    motor. Now its battery is full every tick, so it never runs down or needs charging, and its
+    screen says SELF-DRIVING where it showed the battery. The ranks' pads no longer fill it.
+  - **Hailing** (`cab_hails`): a player on foot on a street (its road or its sidewalks, within the
+    road's half and `SIDEWALK` and 0.5 m of a street's middle line) looking within `HAIL_CONE` (15°)
+    of a cab for hire, `HAIL_FAR` (60 m) off at most, with nothing static between their eyes and it,
+    for `HAIL_HOLD` (1 s), hails it. A cab is for hire at its rank, cruising or pulled over, with
+    nobody in it.
+    - It chirps twice (`cabhail`), says "On my way!" over itself, and drives to the kerb beside them:
+      on the nearest street, on their side, its way along so that side is on its right, kept
+      `OVER_SHORT` from the junctions (`kerb_beside`).
+    - Stopped there, it says "Hello! E to get in." and its screen says so. E gets them in, and the
+      screen's places take them on as before.
+    - It waits `GREET_WAIT` (40 s), or until they are `GREET_AWAY` (30 m) off, then goes back to
+      cruising. It gives up a fetch after `FETCH_MOST` (150 s).
+  - **Keeping busy:** not hired, a cab is made at its rank and waits there 5 to 25 s (`RANK_WAIT`).
+    Then it cruises to a kerb on a street picked at random (not the highway, 16 m from the junctions
+    at least, either way along), pulls over there 15 to 60 s (`REST`), and cruises on. Empty after a
+    ride, it cruises too: no cab goes back to its rank but a fresh one. The ranks are where the cabs
+    are made and replaced, and the first place each waits. The count is the world's `cabs`, as
+    before.
+  - **Tests and measure.** `looking_at_a_cab_from_the_sidewalk_hails_it_and_it_pulls_over_beside_you`:
+    standing on the sidewalk 40 m down the street from a cab at its rank, looking at it, it was
+    still at its rank after 0.9 s of looking and hailed at 1.3 s. It was beside them 8.7 s on,
+    3.3 m from their feet, stopped. In, it waited for a pick, and the hospital's number took it on.
+    `a_cab_takes_its_rider_to_the_dealership_and_drives_off_for_hire` (was `..._goes_back_to_its_rank`):
+    off cruising 2.5 s after they got out, 97.2 m away 15 s on, its battery full. `cab_hail_times`,
+    from the hail to the stop beside them, a cab set down cruising and a player looking at it: 6 of
+    6 picked up, 20.3 s on average.
+
+    | where they stood | hail to pick-up | from their feet |
+    |---|---|---|
+    | on its kerb, ahead of it | 6.9 s | 3.3 m |
+    | across the street, ahead | 15.4 s | 3.3 m |
+    | behind it | 32.3 s | 5.7 m |
+    | on the road | 8.0 s | 5.7 m |
+    | round a corner | 44.7 s | 1.7 m |
+    | downtown, across the main street | 14.4 s | 2.3 m |
+
+  - **Pictures** (`train/runs/cabs2/`, gitignored):
+    - `cab-hail-sun.mp4` (`hail.js`): from a player's eyes on the sidewalk south of the fountain's
+      rank as a cab sets off down the street (`PLAY_CAB_DEMO=hail`: the first cab waits at its rank
+      until a player jumps, then cruises past). Looked at, it is hailed and pulls in beside them; E
+      gets them in.
+    - `cab-pass-sun.mp4` (`pass.js`): a cab driving past from the roadside.
+    - `pics5/` (`shell.js`): the shell close up from the front, the side and the back, in sun and at
+      night, with the metal on and forced off. `pics2/*-75.png`: the same at 75%, as before.
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps

@@ -623,7 +623,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   step's very end, after everything else (the junk yard and its tow trucks included): new bodies go
   last, so every other keeps its index. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
-  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
+  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`). Not hired, a cab cruises to random
+  kerbs and rests there (`Job::Cruise`, `Job::Rest`); a player on foot on a street looking at one
+  for hire for a second hails it (`cab_hails`: cone, distance and a static ray between), and it comes
+  to the kerb beside them (`kerb_beside`, `Job::Fetch`, `Job::Greet`). Its battery is kept full.
+  `PLAY_CAB_DEMO=hail` holds the first cab at its rank until a player jumps, then sends it down the
+  street you start in (pictures). Its painted panels' boxes are hidden and drawn as one faceted shell
+  (`crates/play/src/cabshell.rs`, each panel's share a `poly` in its own frame, `fixed`, `metal`):
+  only the drawing; the bodies are the file's. On the page, a part whose colour has `metal` is drawn
+  with a shared sky reflection at full resolution and as Lambert below it (`metalPair`, `metalFrame`;
+  `__play.metal(on)` forces it, `__play.metalState()` reads it).
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a
