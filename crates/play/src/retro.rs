@@ -123,6 +123,12 @@ pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
     }
 }
 
+/// The jeeps' targa roof (D-153): where it sat, its middle's height over the frame's middle, and
+/// how far it was raised so the driver's head is under it (their files'); the posts that hold it
+/// are drawn between.
+const TARGA_WAS: f32 = 1.215;
+const TARGA_UP: f32 = 0.312;
+
 /// Whether a glass panel of one of the six is smoked: every pane but the windscreen.
 pub(crate) fn smoked(model: &str, part: &str) -> bool {
     MODELS.contains(&model) && part != "windscreen"
@@ -435,7 +441,27 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         }
         // (no lamp bar along the targa roof's leading edge since D-153: the owner, "the top bar of
         // the windshield is right in the view of the driver blocking driving, maybe we just remove
-        // the top bar?"; it crossed the driver's view 3.5 to 9.5 degrees down, the whole width)
+        // the top bar?"; it crossed the driver's view 3.5 to 9 degrees down, the whole width)
+        // The targa roof stands over the driver's head since D-153 (it was under the eyes, the
+        // head through the glass): four black posts hold it at its corners, from where it sat
+        ("jeep" | "jeep2", "windscreen_roof") => {
+            let (front, back) = if model == "jeep2" {
+                (0.455, -0.93)
+            } else {
+                (0.318, -0.832)
+            };
+            for x in [0.53f32, -0.53] {
+                for z in [front, back] {
+                    v.push(Vis {
+                        kind: "cyl",
+                        dims: [(TARGA_UP - 0.015) / 2.0, 0.016, 0.0],
+                        at: Vec3::new(x, TARGA_WAS + (TARGA_UP - 0.015) / 2.0, z) - centre,
+                        rot: Quat::IDENTITY,
+                        colour: black(),
+                    });
+                }
+            }
+        }
         // the v2's spare: a tyre, round, black, on the box that is its body
         ("jeep2", "spare") => v.push(round([0.0, 0.5, -1.41], 0.31, 0.2, black())),
         // ---- the pickup ----

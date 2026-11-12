@@ -31,6 +31,10 @@
 //! - **The wheel's top**: the rim's top and 12 degrees either side of it in plain sight and in the
 //!   view's height, where the vehicle has a wheel.
 //!
+//! - **Headroom**: the top of the driver's drawn head (its mesh as posed) under whatever of the
+//!   vehicle stands over it, glass too, along the vehicle's up through the eye and through the
+//!   head's middle, from under the chin (`NECK`): a head through a roof fails.
+//!
 //! The driver's own arms are not counted (the page draws them, holding the rim at ten and two):
 //! the pictures show them.
 //!
@@ -63,6 +67,8 @@ const DASH_MOST: f32 = 0.5;
 const HORIZON: f32 = 3.0;
 /// The rim's top and either side of it, degrees round the wheel.
 const RIM_SPREAD: f32 = 12.0;
+/// The headroom's lines start this far under the eye (m): the chin, under a roof the eyes are over.
+const NECK: f32 = 0.15;
 /// Where the measures stand: a floor of their own, far from the town.
 const FLOOR: Vec3 = Vec3::new(1000.0, 0.0, -1200.0);
 
@@ -304,6 +310,8 @@ pub(crate) struct Piece {
     pub solid: Solid,
     pub role: Role,
     pub what: String,
+    /// Glass: seen through, but a head does not go through it.
+    pub glass: bool,
 }
 
 /// Where the ray from `o` along unit `d` first meets the outside of `s` (one-sided pieces: from
@@ -441,9 +449,10 @@ fn parts_of(
     let mut out = Vec::new();
     for (i, v) in o.parts.iter().enumerate() {
         let c = &v.colour;
-        if c["hidden"] == true || (!c["glass"].is_null() && c["glass"] != false) {
+        if c["hidden"] == true {
             continue;
         }
+        let glass = !c["glass"].is_null() && c["glass"] != false;
         let what = match names.get(i) {
             Some(n) => format!("{name}'s {n}"),
             None if i == 0 => name.to_string(),
@@ -456,6 +465,7 @@ fn parts_of(
                 solid,
                 role: Role::Vehicle,
                 what: what.clone(),
+                glass,
             })
         };
         match v.kind {
@@ -607,6 +617,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             solid,
             role,
             what: format!("dash: {what}"),
+            glass: false,
         })
     };
     let px = |x: f32, y: f32| ((x - cell_w / 2.0) * s, (cell_h / 2.0 - y) * s);
@@ -851,7 +862,10 @@ fn hidden_by<'a>(
     except: &[Role],
 ) -> Option<&'a Piece> {
     let mut best: Option<(f32, &Piece)> = None;
-    for p in pieces.iter().filter(|p| !except.contains(&p.role)) {
+    for p in pieces
+        .iter()
+        .filter(|p| !p.glass && !except.contains(&p.role))
+    {
         let Some(t) = meets(&p.solid, eye, dir) else {
             continue;
         };
@@ -900,6 +914,11 @@ pub(crate) struct View {
     pub dials_in_view: (f32, f32),
     pub rim_hidden: Vec<(String, String)>,
     pub rim_n: usize,
+    /// The driver's head's top under whatever stands over it (m; negative, through it), and
+    /// how far that top is over the eyes.
+    pub head_clear: Option<f32>,
+    pub head_under: String,
+    pub head_rise: f32,
     /// The rim's top's lowest place in the view, degrees from its middle.
     pub rim_in_view: f32,
     pub no_dash: bool,
@@ -964,6 +983,12 @@ impl View {
             out.push(format!(
                 "the dials out of the view ({:.1}° to {:.1}° from its middle, the view ±{half}°)",
                 self.dials_in_view.0, self.dials_in_view.1
+            ));
+        }
+        if let Some(c) = self.head_clear.filter(|&c| c < 0.0) {
+            out.push(format!(
+                "the driver's head {:.3} m through {} (its top {:.3} m over the eyes)",
+                -c, self.head_under, self.head_rise
             ));
         }
         if self.rim_n > 0 && self.rim_in_view < -half {
@@ -1133,6 +1158,8 @@ pub(crate) struct Scene {
     pub cam: Quat,
     pub turn: Quat,
     pub eye_known: bool,
+    /// The top of the driver's drawn head (its mesh as posed), and the head's middle.
+    pub head: Option<(Vec3, Vec3)>,
 }
 
 impl Scene {
@@ -1154,7 +1181,49 @@ impl Scene {
             quick,
         );
         view.eye_known = self.eye_known;
+        let room = self.headroom();
+        view.head_clear = room.as_ref().map(|r| r.0);
+        view.head_under = room.map(|r| r.1).unwrap_or_default();
+        view.head_rise = self
+            .head
+            .map_or(0.0, |(top, _)| (top - self.eye).dot(self.turn * Vec3::Y));
         view
+    }
+
+    /// How far the top of the driver's drawn head is under whatever of the vehicle stands over
+    /// it (m; negative, through it): along the vehicle's up through the eye and through the
+    /// head's middle, from `NECK` under the eye up, against every drawn part of the vehicle, glass
+    /// too, but a bike's rider, which is the driver. `None` with nothing over the head.
+    fn headroom(&self) -> Option<(f32, String)> {
+        let (top, mid) = self.head?;
+        let up = self.turn * Vec3::Y;
+        // where the head's top is along each line, from where the line starts
+        let head = NECK + (top - self.eye).dot(up).max(0.0);
+        let mut least: Option<(f32, String)> = None;
+        for at in [self.eye, mid] {
+            // (each line starts `NECK` under the eye's height)
+            let from = at + up * ((self.eye - at).dot(up) - NECK);
+            for p in self.pieces.iter().filter(|p| !p.what.starts_with("rider")) {
+                if let Some(t) = meets(&p.solid, from, up) {
+                    let clear = t - head;
+                    if std::env::var("SIGHT_DEBUG").is_ok() {
+                        let inv = self.frame.inverse();
+                        println!(
+                            "ROOF {} {}: from {:?} t {t:.3} head {head:.3}; eye {:?} solid {:?}",
+                            self.model,
+                            p.what,
+                            inv.transform_point3(from),
+                            inv.transform_point3(self.eye),
+                            p.solid
+                        );
+                    }
+                    if least.as_ref().is_none_or(|(l, _)| clear < *l) {
+                        least = Some((clear, p.what.clone()));
+                    }
+                }
+            }
+        }
+        least
     }
 }
 
@@ -1315,6 +1384,19 @@ pub(crate) fn scenes(page: &Page, models: &[String]) -> Vec<Scene> {
                 Mat4::from_rotation_translation(fr, fp)
             }
         };
+        // the driver's drawn head as posed (as `seats::heads_sit_under_the_roofs` reads it): its
+        // mesh's highest point and its middle
+        let head = g.players[k].stride.pose.as_ref().and_then(|posed| {
+            let (c, r) = posed[h::HEAD];
+            let mesh = g.pkit.as_ref()?.meshes[h::HEAD].and_then(|m| g.zrec.mesh(m as usize))?;
+            let up = er * Vec3::Y;
+            let top = mesh
+                .vertices
+                .iter()
+                .map(|(v, _)| c + r * *v)
+                .max_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))?;
+            Some((top, c))
+        });
         out.push(Scene {
             model: model.clone(),
             pieces,
@@ -1323,6 +1405,7 @@ pub(crate) fn scenes(page: &Page, models: &[String]) -> Vec<Scene> {
             cam,
             turn: er,
             eye_known: known,
+            head,
         });
     }
     out
@@ -1343,7 +1426,7 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
             .cloned()
             .unwrap_or_default();
         println!(
-            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden, {:.1}° in the view: {}",
+            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden, {:.1}° in the view; the head's top {} under what is over it: {}",
             v.model,
             v.eye.x,
             v.eye.y,
@@ -1361,6 +1444,10 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
             v.rim_hidden.len(),
             v.rim_n,
             v.rim_in_view,
+            v.head_clear.map_or("nothing".to_string(), |c| format!(
+                "{c:.3} m ({})",
+                v.head_under
+            )),
             if fails.is_empty() {
                 "clear".to_string()
             } else {

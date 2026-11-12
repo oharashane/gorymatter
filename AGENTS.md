@@ -299,7 +299,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (D-153, `crates/play/src/tests/sightlines.rs`): every drivable file (an engine driving wheels or
   a rotor) and the beam cars, from the eye the page places (its `EYE`, `VIEW_DIP` and `DASH`, read
   from the page), against what the server sends the page of the vehicle and the dash the page
-  builds: no bar across the road, the dials, the gear and the wheel's top in sight. A new vehicle,
+  builds: no bar across the road, the dials, the gear and the wheel's top in sight, the driver's
+  head under any roof. A new vehicle,
   panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
   move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):

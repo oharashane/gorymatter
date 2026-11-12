@@ -15312,7 +15312,7 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
   the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
   7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
-  in an open jeep): the head is through the glass. The wheel's top is in the view in every one,
+  in an open jeep): the head is through the glass (raised in the addition below). The wheel's top is in the view in every one,
   but in the high cabs and the jeeps only at its bottom edge: 33.6 to 35.6 degrees under the
   view's middle in the dump truck's family, the dually, the van, the bus, the jeeps, the 18-wheeler
   and the beam jeeps (the view reaches 36): a look down shows it. Holding it further in would
@@ -15323,3 +15323,24 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   driver's seat at the corner building's kerb facing east, in the sun:
   `train/runs/sightlines/<model>-before-after.png` for each vehicle moved (before above, after
   below) and `train/runs/sightlines/every-driver-view-after.png`.
+
+**Addition, 2026-11-11: the first jeeps' targa roof over the driver's head, and a headroom check.**
+The coordinating session, of the head through the jeep's glass roof (above): a bug, to be fixed.
+
+- **The check** (in the same test): the top of the driver's drawn head (its mesh as posed, as
+  `seats::heads_sit_under_the_roofs` reads it) must be under whatever of the vehicle stands over it,
+  glass too, along the vehicle's up through the eye and through the head's middle, from 0.15 m
+  under the eye. On the merged branch, before the fix, two failed: the jeep and the jeep v2, each
+  head 0.262 m through its targa roof (the head's top 0.157 m over the eyes). Every other driver's
+  head is under its roof: the least room 0.022 m (the rally car), the sedan's family 0.027 m, the
+  helicopter 0.024 m, the monster truck 0.049 m; nothing over the bikes, the track car and the beam
+  jeeps.
+- **The fix**: both jeeps' `windscreen_roof` raised 0.312 m (its middle from 1.215 to 1.527 m over the
+  frame's middle), its underside now 0.050 m over the head's top in both. Still the last body but
+  three of each file's list, the same size and 8 kg; it rose with its 8 kg, so each chassis's centre of
+  mass is lowered by 8 × 0.312 / its mass (the jeep's 783 kg, the v2's 640): each jeep weighs what it
+  did (1,164 and 1,118 kg over chassis and panels) with its centre of mass where it was, to a
+  millionth of a millimetre by the files. Four thin black posts are drawn at its corners from where
+  it sat up to it (`retro::dress`), never bodies; the one at the driver's left front stands 25
+  degrees left of straight ahead, at the road fan's edge.
+- Pictures: `train/runs/sightlines/roof/jeep-sun.png`, `jeep2-sun.png` (from the driver's seat).

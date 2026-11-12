@@ -14,6 +14,11 @@
 # of mass moved so the jeep weighs 1,164 kg with its centre of mass where it was. The rest is drawn
 # (`crates/play/src/retro.rs`): the lamp bars, the band and the two stripes, the bonnet's black
 # panel; its wheels and spare black.
+#
+# D-153: the targa roof raised 0.312 m (its middle 1.527 m over the frame's middle), its underside
+# 5 cm over the top of the seated driver's head, which went through it; drawn posts hold it at
+# its corners. Its 8 kg rose with it, so the chassis's centre of mass is lowered 8 x 0.312 / its
+# mass to keep the jeep's where it was.
 name = "open-top jeep"
 weld_window = 0.05                # seconds a weld's force is averaged over
 about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 26 pieces, its nose a crumple zone."
@@ -21,7 +26,7 @@ about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 26 pieces,
 [chassis]
 size = [1.1, 0.35, 2.6]          # the frame and floor, full extents, metres
 mass = 783                       # kg; the panels bring it to about 1,170
-centre_of_mass = [0, -0.171768838, 0.004671775]   # low in the frame
+centre_of_mass = [0, -0.174956577, 0.004671775]   # low in the frame
 colour = "dark"
 
 [wheels]
@@ -240,7 +245,7 @@ colour = "black"
 
 [[panel]]
 id = "windscreen_roof"
-at = [0, 1.215, -0.257]
+at = [0, 1.527, -0.257]
 size = [1.1, 0.03, 1.19]
 mass = 8
 breaks = 2500

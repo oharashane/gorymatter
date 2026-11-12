@@ -18,6 +18,11 @@
 # jeep's, a raked screen or a lighter chassis each changed what the sheet does (measured over rolls,
 # D-144). The rest is drawn: the band and the magenta stripe, which glows; its wheels and spare
 # black.
+#
+# D-153: the targa roof raised 0.312 m (its middle 1.527 m over the frame's middle), its underside
+# 5 cm over the top of the seated driver's head, which went through it; drawn posts hold it at
+# its corners. Its 8 kg rose with it, so the chassis's centre of mass is lowered 8 x 0.312 / its
+# mass to keep the jeep's where it was.
 name = "open-top jeep, v2"
 weld_window = 0.05
 about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 36 pieces and a sheet, five gears."
@@ -26,7 +31,7 @@ about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet o
 # The tub's floor: its ends at z = ±1.0, the frame's ends beyond.
 size = [1.1, 0.32, 2.0]
 mass = 640
-centre_of_mass = [0, -0.160328125, -0.01760938]
+centre_of_mass = [0, -0.164228125, -0.01760938]
 colour = "dark"
 
 [wheels]
@@ -357,7 +362,7 @@ colour = "olive"
 
 [[panel]]
 id = "windscreen_roof"
-at = [0, 1.215, -0.2375]
+at = [0, 1.527, -0.2375]
 size = [1.1, 0.03, 1.425]
 mass = 8
 breaks = 2500
