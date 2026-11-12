@@ -15264,6 +15264,13 @@ kept a standard color, not new ones / also i don't like the custom color picker 
   `trackcar-before-after.png`, `rally-before-after.png` (each built at the pit garage's terminal in
   #14e0a8, master's build above, this one's below), `picker.png` (the terminal's menu, a colour
   dragged on its strips), `picker-start.png` (the start screen's picker open).
+- *Checks*: on 4ab8a7f, play's full suite 538 passed, 6 failed, 257 ignored, every failure a count:
+  the four comeback tests that counted every track car standing (the two ready ones among them; run
+  with `PLAY_NO_READY=1` and without, `both_driven_no_third` behaved the same, no third and a fresh one
+  0.47 s after the first was left empty) and the dump truck's and the works yard's order of making
+  (the six are made after the machines); on 67b71fa, those counts leaving the ready cars out, the
+  comeback, dump, works and paint tests 14 passed. gmat 51 passed; the wiki's 7 passed and its check
+  found no problems; the page check 40 snaps, no errors.
 - **For the owner to judge**: the six's place (the west bay, beside the terminal) and the 10 s wait;
   the motorbikes' frames in their paint; the trailer's box in the cab's paint (a white box was what
   trailers often are); whether greys and muted colours want a third strip (the strips make full colours
