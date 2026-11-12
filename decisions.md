@@ -14890,6 +14890,133 @@ too". Between his two, the coordinator chose one truck of each.
   its open body onto the road (four removed). The tests now assert what holds whichever way the dice
   fall: at least 3 of 7 in, and nothing left in a truck once its time is up.
 
+**D-143's second addition: the front loader's broom and telescoping arms (2026-11-11).**
+
+The owner, 2026-11-11: "the trash trucks are fun, but i think they need some improvements: a broom
+mechanism to sweep items into the loader that gets dumped into the back, and the loader arms should
+shrink when it goes up so that it doesnt have to empty so high above the truck. that should help with
+cleaning up debris". Built on the front loader, on dev's way (D-122).
+
+- **The arms telescope.** A cross shaft between the posts' tops turns on the powered hinge (the
+  motor as before, 90 kN·m at 35 degrees a second), and two outer tubes are welded to it. The bucket's
+  back wall runs along them on a **powered slide**, which is new to gmat's vehicle format: a panel's
+  `slide = { at, axis, limits, motor = { force, speed } }`, `powered::PoweredSlide`, Jolt's slider
+  motor in velocity mode, as the powered hinge is. The slide carries the inner arms, which are welded
+  to the back wall inside the tubes, and with it the cross tube, the bucket and the broom. It runs
+  40 kN at 1.5 m/s and draws in up to 4.6 m. Each tick, every front loader's slide is aimed where
+  the arms' angle has it (play's `trash::loader_tend`): all the way out up to 40 degrees, where the
+  bucket is still in front of the cab, and all the way in by 88 degrees, before what is in the
+  bucket starts to slide out. While the slide is more than 0.3 m from that, the arms swing at
+  2 degrees a second at most, so the bucket is never swung over the cab drawn in.
+  The first build put each arm on its own hinge and its own slide. The two arms twisted 12 degrees
+  apart and tore off, because a thin rod carrying the bucket by its end is a lever the solver cannot
+  hold. So there is one hinge and one slide, and the slide's line runs through the shaft's middle.
+  The cross tube between the inner arms was moved below the back wall's top edge: at the edge, with
+  the arms tipping slowly, it caught a dead zombie and a bonnet, which rode back down in the bucket.
+  The arms now tip to 128 degrees (118 before), where what lies on the back wall slides off.
+- **The broom.** A brush lies across the bucket's mouth: a core on a powered hinge with no limits,
+  spun as the helicopter's rotor is (D-134), 15 rad/s with up to 2.5 kN·m. Four rows of stiff
+  bristles reach 0.45 m out, to 2 cm over the road just ahead of the lip's edge, so its tips sweep
+  backward under it at 6.75 m/s, faster than the truck drives in. It spins while the arms are within
+  4 degrees of the road and is braked otherwise. It hangs under a **hood on a free hinge** at the
+  bucket's front posts, resting on its stop by its weight, so the brush floats up over what it meets.
+  Bolted to the bucket at first, the bucket's weight pressed it onto a bonnet: it stalled at once
+  (0.01 rad/s), and the bonnet was pushed 11.3 m at the lip.
+- **Measured** (`wreck_probe`: the debris scene, a sedan blown up 55 m ahead on the south street and
+  left 25 s, 20 pieces of debris, with the pickup test's seven dead laid 10 m short of the wreck and
+  left 2 s; the front loader alone; master's code against this):
+
+  | front loader | before | after |
+  |---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m |
+  | the highest each piece was over the road going in | 9.6 to 10.4 m | 6.0 to 7.0 m |
+
+  After, every run it made ended with the piece in the bucket (seven goes in 300 s, the trace). It
+  went for the debris before the dead, and so the dead mostly still lay there at 300 s. The rear
+  loader's file and job are untouched: it took 0 of 20 pieces and 0 of 7 dead by 300 s in the same
+  scene on master's code (not run again after).
+  A bonnet laid across its way and driven into at 2.5 m/s (`panel_push_probe`) went in and was
+  dumped into the body with master's bucket too (moved 0.19 m), and with the broom (0.32 m). That
+  probe does not tell them apart. `loader_probe`: a dead zombie lifted rose to 8.44 m in the truck's
+  frame before, thrown out at 93 to 101 degrees; now to 5.32 m, and it slides out at 127 degrees.
+  `loader_specs`: 7,071 kg (6,852), 10.19 m long with the bucket carried (9.79), 2.80 m wide, 3.82 m
+  high. Its arms come down from carry in 0.57 s, the lip's lowest corner 0.000 m from the road. Up
+  and over to 128 degrees takes 9.00 s (5.83 s to 118), and it is held and back to carry 7.60 s
+  later (5.27 s). The lift is slower because the arms wait for the slide.
+  `the_front_loader_picks_up_the_dead_ahead`: 6 of 7 in, all 6 removed, none left (6 of 7 before).
+- **The rear loader and a broom**: it could, physically. Its scoop pushes flat panels along its lip
+  at any speed (11 m at 2.5 and 4 m/s), and a floating brush on that lip, turning toward the truck,
+  would sweep them up onto the plate as the front's does. But the scoop swings up 175 degrees and
+  shuts as the hopper's lid, so a brush at its lip would end up in the hopper's mouth, in the way of
+  what slides off and of the packer. It would need to fold away or sit elsewhere. Not cheap, not built.
+- **Pictures** (`train/runs/trash2/`): `front-loader-broom-follow-sun.mp4`, the debris scene with the
+  camera riding beside the front loader (`film-follow.js`), 100 s. It shows the broom down and
+  spinning under its hood, panels swept in, the arms drawing in as they lift, and the bucket tipping
+  just above the body. `front-loader-broom-sun.mp4` is the same scene from beside the street, 210 s.
+  Stills: `front-broom-down.png`, `front-short-dump.png`, `front-short-dump-2.png`.
+- (Superseded below: the owner judged this round's clip.)
+
+**D-143's second addition, its second round: the front loader sweeps (2026-11-11).** Of the clip
+above, the owner: "based on the video, the trash truck s are still struggling picking things up?"
+He was right: 9 of 20 pieces of debris and 1 of 7 dead in 5 minutes, and a 9 s lift.
+
+- **Where the time went** (`wreck_probe`'s phase times, this addition's first round, b7a382c, 300 s;
+  phases overlap where a job and the arms run at once). Patrolling with nothing to go at took 95 s,
+  approaches 45 s, the run at each piece 39 s, and the lift, tip and return 115 s: seven lifts, one
+  for each go, each 9 s up, 2.5 s held and 5 s down. Every run ended with its piece in the bucket;
+  the time went in going at one piece at a time.
+- **It sweeps.** Its bucket down and its broom turning, it drives on at 2.5 m/s along the line of
+  what it went for, through everything lying within 3 m of that line up to 30 m beyond the first
+  piece, in order along it, each passed with the lip over it (`trash::sweep_line`). It lifts once 4
+  pieces are in the bucket, or nothing is left ahead of it on the line (counted only after 4 s of
+  sweeping: what lies under its nose is not ahead, and at first it lifted at once, again and again),
+  or after 60 s. It goes on from where the sweep ended. Something well ahead of its lip and near its
+  line, it lowers where it stands and sweeps on; otherwise it backs off for a run, as before. At
+  4 m/s instead of 2.5 it took 11 of 20 and 4 of 7 in the same scene (the pickup test: 5 of 7), so
+  2.5 stays.
+- **A faster lift.** The slide runs 60 kN at 3 m/s (40 kN at 1.5), and the arms swing over the top
+  at 20 degrees a second (8): drawn in, the bucket is moving at about a metre a second there. They
+  tip to 145 degrees (the hinge now turns to 150), and the bucket holds there until nothing is left
+  in it (at least 1.5 s), shaking 15 degrees down and back each 0.8 s if something still is, for at
+  most 7 s. The back wall is slicker (friction 0.1, was 0.35). The broom turns free while the bucket
+  lifts: braked, its bristles held a dead zombie's legs against the lip. `loader_specs`: up and over
+  to 145 degrees in 7.12 s (9.00 s to 128 in the first round, 5.83 s to 118 before the arms
+  telescoped); held and back to carry 6.72 s later, empty.
+- **It shoves wrecks.** Going at the mess, the front loader does not wait for a wreck no one is in
+  (a blown-up car counts as one for good): it drives into it and pushes it (`trash::pushable_wrecks`,
+  the driver's look skipping vehicles it is told to). A burnt-out sedan in its lane beside its
+  debris had held it 30 s short of each piece, five times. Nor does it stop for the mess itself,
+  some of which is heavy enough to count as a solid. It gives up an approach after 15 s (30).
+- **Measured** (`wreck_probe`, the same scene as above, the front loader alone):
+
+  | front loader | master | first round (b7a382c) | sweeping |
+  |---|---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 | 10 / 13 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 | 4 / 5 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m | 5.51 to 5.71 m |
+
+  Its 300 s now: patrolling 39 s, approaches 62 s, sweeping 76 s, lifting, tipping and back 119 s
+  (eight lifts, 59 s of them going up). Left at the end: five pieces 4 to 15 m off the line it swept
+  (in the far lane, by the kerbs), one 50 m on, and two dead pushed along 20 m ahead of the bucket.
+  The same code run again gave the same numbers (the world is deterministic). The last two changes
+  (not stopping for the mess; 15 s approaches) left them as they were; they came from the filmed run,
+  where a heavy thing in the road held an approach.
+- **What it costs elsewhere**: `the_front_loader_picks_up_the_dead_ahead` (a body and a gibbed one
+  lying together, seven pieces) now takes 4 of 7 (6 of 7 before), all 4 removed and none left in
+  the truck. Its first sweep took the body and three pieces by 48.8 s; a small piece left under its
+  nose was ridden over by the lip at 2.5 m/s, again on each go. The test's bar is 3 of 7, unchanged.
+  `loader_probe`, which lays a dead zombie into the lowered bucket and lifts it: at the tip the body
+  hangs over the back wall's top edge and stays, through the shaking, and rides back down with the
+  bucket. In the swept scenes the dead went in. A body draped over the edge is the open fault.
+- **Pictures** (`train/runs/trash2/`): `front-loader-sweeps-follow-sun.mp4`, the demo scene
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), real time, 180 s, the camera riding
+  beside it. The demo scene is not the test's wreck scene: its debris lies otherwise. In it the
+  truck took in 7 pieces in the 180 s, in five lifts. It sweeps through the dead and their blood
+  and shoves the burnt-out sedan along. It also stands 15 s short of a piece it backed off for, held
+  by a heavy thing in the road it does not count as mess (the trace: "a Thing" 5.7 m behind it).
+
 ## D-144 — The everyday cars in a retro-futuristic look: the jeeps, the sedan, the police car, the pickup and the dually as the 80s and 90s drew the 2030s; wedge noses, fins and wings, smoked canopies, lamp bars that wrap round the corners, a glowing stripe on three (2026-11-10)
 
 The owner: "let's also give the existing cars (jeeps, sedans, police cars, trucks) a retro futuristic
@@ -15016,6 +15143,106 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
+## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed only from the owner's own tailnet devices; the sun switch moves into its hall, under a sunroof (2026-11-11)
+
+The owner asked earlier for a court house on main street where you walk in to read and change the
+game's rules and settings, those that take hold without a restart (as relayed by the coordinating
+session; D-140 kept its plot), and on 2026-11-10: "so the sun switch should get moved to the court
+house (include a window or sunroof nearby to see)". Then, 2026-11-11: "no need to conserve tokens any
+more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122).
+`crates/play/src/city/court.rs` (the building), `crates/play/src/court.rs` (the game's side), the
+page's kiosk menu in `index.html`.
+
+- **Where**: on the plot D-140 kept for it, the auto shop's old half of the block west across the
+  street players started in, its front to that street: the hall's walls stand from x -100 to -66 and z
+  -25 to -5, the podium and the steps out to x -58.2, inside the plot (-110, -28) to (-54, -2). The
+  corner building is across the street to the east, and the sun switch stood on that street's far
+  sidewalk.
+- **The building**: a civic hall in the town's retro-future look. A stone podium four steps up from
+  the pavement (0.15 m risers on 0.45 m treads, the hall's whole width, each under the 0.25 m where a
+  zombie's step-up begins, D-108); a portico of six columns under a deep flat canopy, a cyan line of neon
+  along the canopy's edge and a magenta one along the fascia over it, the sign `COURT HOUSE` in cyan
+  neon on the fascia's dark front; behind the columns a glass front of clear glass (the showroom's,
+  D-131) from near the floor to 6.3 m, with three open doorways, the middle one 3 m wide and the two
+  beside it 2.2 m, a steel lintel over each and glass over that; tall narrow windows of clear glass
+  down both sides, seven a side; a flat roof inside a fascia 1.1 m high. Its walls are real walls:
+  a player walks in by any of the three doorways and the glass where there is no doorway stops him.
+  Its doors are open doorways, as the corner building's are (D-131).
+- **Inside**: one hall 33 by 19 m and 7 m high, its floor terrazzo, lit by four strips under the
+  ceiling; the portico lit by three lamps under its canopy. In the roof over the hall's middle a
+  sunroof 12 by 8 m of clear glass on two steel bars, and under its middle pane the sun switch. Eight
+  kiosks, four along each side wall, each drawn as the dealership's terminal (a post, a sloped head,
+  a lit screen, a small blue lamp) under a lit board on the wall naming its part of the rules. At the
+  back, the bench under `THE RULES` in amber neon.
+- **The kiosks and what each shows**: the eight groups the world's settings already have (D-75,
+  `settings::SPECS`), one a kiosk, each group at one kiosk only: ZOMBIES (the horde), HEARING (how
+  far they hear, D-105), SPIDERS, PLAYERS, HANDS & WAND, VEHICLES, RULES (guns, barrels, blasts,
+  stuck hunters) and THE WORLD (the night, the fog, the gore, the sun switch's time, the clearing of
+  wrecks and the dead, a race's laps, the seed). E on one, looking at it within reach (D-115), sends
+  that player alone that group's rows as the settings page has them: each one's value now, its
+  default and range, what it does, its decision and when a change takes hold; the page draws them
+  over the game as the terminals' menus are drawn, E or Esc closes it. THE WORLD's also sets the
+  night's clock to moonrise, moon high, moonset or dark, and VEHICLES' makes the lot's cars fresh, as
+  the settings page does. A setting that takes a restart (the seed, the zombies at the start, the
+  spiders) is shown and never changed at a kiosk.
+- **Who may change them: the rule as it was.** The game's socket takes no change of a setting; the
+  server only sends the rows (anyone may read them at `/lab/settings.json`). The page asks
+  `/lab/settings.json` whether it may change them and sends a change to `/lab/settings` with the
+  settings page's own header, as the wiki's settings page does, and the settings' gate decides as it
+  always has (D-75: the router's tailnet stamp, the same Tailscale user as this machine, the page at
+  this machine's tailnet name; from gorymatter.com never, D-114). Anywhere else the kiosk shows the
+  values read-only, says "Read-only here. Only the owner's own tailnet devices change the rules." and
+  gives the server's reason. Nothing new can write a setting.
+- **The sun switch moves inside.** It stood from D-125 on the sidewalk of the middle block's west
+  side by the crossing players started at, its face to the street: at (-31.5, 0.15, -23.0) in seed
+  1987's town. Now it stands in the hall at (-83.0, 0.75, -15.0), on the hall's floor under the
+  sunroof's middle pane, its face to the doors, 17.0 m in from the middle doorway: whoever throws it
+  looks up and sees the sky change through the glass. Its behaviour is as it was: E on it, by
+  anyone, brings the sun for `sun_secs`, E again puts it out (D-125). Its solid keeps its turn in
+  the first step, so the bodies made after it are made as they were.
+- **Made last**: the court house's parts are the last of the places made last (`City::court_parts`,
+  after the corner building's in `last_parts`), and the game makes them solid at the very end of the
+  first step, after the works yard's machines (`Game::make_court`), as static compounds by 48 m square
+  of ground (`compounds`, the race track's); `PLAY_NO_COURT=1` leaves them out. Nothing in it draws
+  from the town's random numbers.
+- **The town's print** changes only by the court house (its parts, its lights, its signs and its
+  slots: `marble` and `terrazzo` are new on the page), so the prints were made again. In seed 1987's
+  town: 133 parts more (10,884 to 11,017), 17 lights more (564 to 581: four strips in the hall,
+  three under the canopy, eight kiosks' lamps, the two neon signs'), 10 signs more (23 to 33: the
+  eight kiosks' boards and the two neon signs; the sun switch's board is placed by the game, as
+  before). Its solids are 127 shapes in 3 static bodies (7,456 bodies against 7,453 with
+  `PLAY_NO_COURT=1`).
+- **What it costs** (the machine's load 38 to 49 from other agents' suites throughout, so these
+  are rough). The page (`train/runs/court/town.js`: retro's three views over the town plus the court
+  house from the main street and from inside its doors, sun and night, frames not held to the
+  screen; master's build and page and this one in turn, two runs each): triangles 0.9% more in every
+  view (550,420 against 545,482 from the street before it), draw calls 13 more looking at it (146
+  against 133) and 10 more from inside (132 against 122), the same elsewhere; the median frame
+  looking at it 12.4 to 12.9 ms here against 11.6 to 12.1 on master, from inside 11.5 to 13.2 against
+  11.8 to 12.7, over the town's three views 12.6 to 14.0 against 12.2 to 13.9. The server's step
+  (`step_time`, with the court house and with `PLAY_NO_COURT=1` in turn, twice): 9.95 and
+  10.26 ms of CPU a step with it, 10.07 and 10.55 without: no difference this load lets one see.
+- **Tests** (`crates/play/src/tests/court.rs`, `tests/sun.rs`): up the steps and in by each of the
+  three doorways onto the hall's floor, and a pane of the front stops you; E at each of the eight
+  kiosks sends that kiosk's group, the very rows of `SPECS`, every group at one kiosk, and a change
+  made through the settings shows at the next look; the page's kiosk reads `/lab/settings.json` and
+  sends a change only to `/lab/settings` with the settings page's header, nothing over the game's
+  socket; the sun switch in the hall on its floor, a metre and more inside the sunroof's edges, with
+  nothing over it but the sunroof's clear glass, its room its own, out of reach from the street; the
+  sun's own two tests as they were. The kept plots' test now asks that nothing but the court house
+  stands on its plot; the town's faces (D-94) and glows (D-102) for every seed.
+- **Pictures** (`train/runs/court/pics/`, gitignored, `shots.js`): `front`, `street`, `above`,
+  `hall`, `sunroof`, each `-sun` and `-night`; `kiosk-look.png`, `kiosk-menu-world.png` (as a page
+  with no tailnet stamp is answered: read-only, with the server's reason), `kiosk-menu-world-owner.png`
+  (the same menu pinned on the page to may-change, `__play.courtPin`, for the look the owner's own
+  device gets; a change from it still goes to the gate); `switch-look-night.png` and
+  `switch-sunroof.mp4` (E at the switch at night, the view lifted to the sunroof as the day comes
+  up).
+- **For the owner to judge**: the building's look (white stone and neon, the columns, the dark
+  fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
+  whether the sun switch should stay usable by anyone, as it has been since D-125.
+
+
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
 
 The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
@@ -15076,6 +15303,60 @@ not bikes". Built on dev (D-122).
   back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
 - **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
   car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
+v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
+US driver would see it)".
+
+- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
+  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
+  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
+  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
+  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
+  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
+  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
+  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
+- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
+  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
+  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
+  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
+  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
+  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+
+## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
+
+The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
+needs a retro futurism push as well / and the motorbike needs updating, some retro futurism".
+Built on dev (D-122), as D-144's look on the cars.
+
+- **The e-bike** (`ebike::dress`): drawn in a few plain shapes, as the other vehicles are. Its frame
+  one deep pearl beam from the head tube to the crank and one up to the saddle, a magenta stripe
+  along the deep one, plain fork legs and stays (eight tubes before); each wheel at first a disc
+  wheel, its tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub
+  before; open again since the addition below);
+  the basket a smooth pearl pod with a lamp bar across its front (a floor, 12 wires and a stay
+  before); the rack's tail lamp a wider bar on two struts; the mudguards plain, their curved ends
+  gone. About 70 drawn pieces became about 20.
+- **Addition, 2026-11-11** (the owner, of the first pictures: "ebike: yeah let's drop the crank and
+  pedals, and keep the wheels empty/spoked / motorbike style can be just drawn on"): the e-bike's
+  crank disc and pedals are gone (drawn only, so no body moved), and its wheels are open again, a
+  black tyre and a thin rim each a ring of ten boxes, six spokes and a hub (27 pieces; 37 before
+  D-151), no disc covers. The motorbike stays drawn on, as below.
+- **The motorbike** (`retro::motorbike`): an 80s or 90s concept bike, drawn on its frame, whose own
+  box is hidden: a wedge of a nose fairing raked back 20 degrees with a slit of a head lamp across
+  its face (its square lamp's box hidden inside it) and a smoked screen leaning back over it, side
+  fairings with a cyan and a magenta stripe, a gunmetal engine block under them, a tail cowl over
+  the back wheel with a lamp bar across its end, forks, a swing arm and an exhaust. Its tank and
+  fairings in its paint, pearl unless painted (`retro::paint`); its wheels black. Its old tail lamp
+  on the seat went with the cowl's.
+- **Physics as it was**: neither file's numbers changed (only their `about` text, the wiki's), no
+  body was added or removed, so mass, centre of mass, handling, the crash figures and every body's
+  number are master's. Night draw calls in the pictures' views 155 and 216 before and after, but the
+  e-bike's rear view, 213 against 216; about 4,000 triangles fewer. No light added.
+- **The rider's view** (`train/runs/bikes/fp.js`, the eye where the page puts it): the road clear
+  on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
+- Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
+  `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
 
 ## D-148 — Self-driving cybercabs: a small two-seat taxi with no wheel and no pedals waits at a rank, E gets you in, a number on the screen in its dash picks a place and it drives you there by road and stops at the kerb; the road driver knows the whole town now, the highway and its bridge included, never the race track; a vehicle can drive itself with someone in its seat (2026-11-11)
 

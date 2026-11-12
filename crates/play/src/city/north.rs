@@ -348,7 +348,8 @@ mod tests {
 
     /// The two plots kept for later stay clear (D-140): nothing standing on them (no box, turned
     /// box, cylinder or cone, no lamp, no thing, no car, wreck, crate, parked vehicle or home), the
-    /// junk yard's and the jump ramps' run-up and run-out (`RAMPS`); and the north district where
+    /// junk yard's and the jump ramps' run-up and run-out (`RAMPS`), and on the court house's plot
+    /// nothing but the court house (D-146: its parts and its lamps); and the north district where
     /// its decision says.
     #[test]
     fn the_kept_plots_stay_clear_and_the_district_stands_north() {
@@ -388,14 +389,25 @@ mod tests {
                 "ramps' run-out",
                 [lip - runout + 1.0, z0 - 6.0, lip, z1 + 6.0],
             ));
+            // (the court house's own parts, D-146)
+            let court_end = c.parts.len() - c.track_parts;
+            let court = court_end - c.court_parts..court_end;
+            assert!(
+                c.court_parts > 0 && c.court.is_some(),
+                "seed {seed}: no court house"
+            );
             for (name, r) in plots {
                 let inside = |x: f32, z: f32| x > r[0] && x < r[2] && z > r[1] && z < r[3];
+                let its = name == "court house";
                 let over = |lo: [f32; 2], hi: [f32; 2]| {
                     lo[0] < r[2] && hi[0] > r[0] && lo[1] < r[3] && hi[1] > r[1]
                 };
                 // (standing: anything up past a kerb's height but the block's sidewalk round it)
                 let up = 0.25;
                 for (pi, p) in c.parts.iter().enumerate() {
+                    if its && court.contains(&pi) {
+                        continue;
+                    }
                     let hit = match p {
                         Part::Box { b, .. } => b[4] > up && over([b[0], b[2]], [b[3], b[5]]),
                         Part::Rbox { c: m, h, s, .. } if s != "sidewalk" => {
@@ -417,7 +429,7 @@ mod tests {
                     );
                 }
                 assert!(
-                    c.lights.iter().all(|l| !inside(l.x, l.z)),
+                    its || c.lights.iter().all(|l| !inside(l.x, l.z)),
                     "seed {seed}: a lamp"
                 );
                 assert!(

@@ -18,6 +18,7 @@ mod cab;
 mod city;
 mod colours;
 mod comeback;
+mod court;
 mod cyber;
 mod dark;
 mod dealer;
@@ -4871,6 +4872,8 @@ impl Game {
             let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
+                // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
+                || retro::hides(model, t.body == Some(built.chassis), headlight)
                 || bar
                 || frame
                 || skid
@@ -5694,11 +5697,15 @@ impl Game {
             if let Err(e) = self.make_trash() {
                 eprintln!("play: the trash trucks: {e}");
             }
-            // (and the works yard's machines, last of all, D-142)
+            // (and the works yard's machines, D-142)
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
             }
-            // (and the cybercabs at their ranks after those, D-148)
+            // (and the court house's walls, D-146)
+            if let Err(e) = self.make_court() {
+                eprintln!("play: the court house: {e}");
+            }
+            // (and the cybercabs at their ranks, last of all, D-148)
             if let Err(e) = self.make_cabs() {
                 eprintln!("play: the cybercabs: {e}");
             }
@@ -9714,7 +9721,6 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             boxed([0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
             boxed([-0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
         ],
-        ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
         // the school bus (D-111): its tail lamps and its red flashers high on the back, the red
         // flashers over its windscreen, the black rails along its sides, the posts between its
         // windows, its stop arm folded against its side, the wells over its rear wheels
@@ -9820,6 +9826,7 @@ mod tests {
     mod cabs;
     mod comeback;
     mod corner;
+    mod court;
     mod dealer;
     mod driving;
     mod dually;

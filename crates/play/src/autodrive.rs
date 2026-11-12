@@ -1403,8 +1403,8 @@ impl Game {
     }
 
     /// The nearest thing in a box `len` m long and `half` m either side, from `from` along `way`:
-    /// players on foot, creatures, the dead (but `ignore`'s), other vehicles, and solids (static,
-    /// or heavier than `HEAVY`) from its knees to above its roof.
+    /// the dead when `dead` (but `ignore`'s), other vehicles, and solids (static, or heavier than
+    /// `HEAVY`) from its knees to above its roof; never players on foot or creatures (D-148).
     pub(crate) fn look_ahead(
         &self,
         slot: usize,
@@ -1494,7 +1494,7 @@ impl Game {
             }
         }
         for (k, o) in self.vehs.iter().enumerate() {
-            if k == slot {
+            if k == slot || ignore.contains(&o.built.chassis) {
                 continue;
             }
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {
