@@ -2011,6 +2011,7 @@ function onSnapshot(buf) {
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
+  if (mpTap) mpTap.snap(snaps[snaps.length - 1]); // (the multiplayer tests', D-161)
 }
 const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = new T.Quaternion();
 // A running engine rumbles (D-96; the owner: "the bigger clue should be the sound it makes, and a
@@ -4489,6 +4490,7 @@ const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.7
 // the motors' speed and when it was said (ms)
 const pumpsNow = new Map();
 function onEvent(e) {
+  if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
@@ -9661,6 +9663,25 @@ window.__play.robotsShow = (on) => { robotsHidden = !on; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
+// For the multiplayer tests (D-161, `train/runs/mp/mp.js`): each snapshot as it is heard and each
+// event (`tap`), what this page draws (`renderT`, a pose at it, a player's part, the names and their
+// tags), and a player's own doings as their keys and mouse do them (a name and a colour, a click).
+let mpTap = null;
+window.__play.tap = (snap, ev) => { mpTap = snap || ev ? { snap: snap || (() => {}), ev: ev || (() => {}) } : null; };
+window.__play.renderT = () => renderT;
+window.__play.drawnPose = (id) => { const p = new T.Vector3(), q = new T.Quaternion(); return poseRaw(id, p, q) ? [p.x, p.y, p.z, q.x, q.y, q.z, q.w] : null; };
+window.__play.part = (who, name) => { const id = puppetPart(who, name), o = id != null ? objs.get(id) : null; return o && o.group.visible ? o.group.position.toArray() : null; };
+window.__play.partId = (who, name) => puppetPart(who, name) ?? null;
+window.__play.hasObj = (id) => objs.has(id);
+window.__play.names = () => ({ names: Object.fromEntries(names), colours: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]) });
+window.__play.objColours = (id) => { const o = objs.get(id); return o ? o.mats.filter((m) => m.c).map((m) => '#' + colourOf(m.c).getHexString()) : null; };
+window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
+window.__play.setName = (n, c) => { nameEl.value = n; madeUp = false; if (c) colourPick = c; sendName(); };
+window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
+window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
+window.__play.hold = (on) => { grabbing = !!on; };
+window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 })();
 </script>
