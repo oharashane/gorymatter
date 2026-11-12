@@ -16769,6 +16769,32 @@ lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/
 - **For the owner to judge**: the record board's size and place; the made-up names' words; whether
   the personal bests belong on the leaderboard by the line too.
 
+- **Second addition, 2026-11-12: a name is needed to play, no made-up names** (the owner: "i don't
+  like made up [names] either, it should just expect you to add a name to play"). The made-up
+  names above are gone (`made_up_name` with them).
+  - *The start screen*: with no name in its box, "Click to play" reads "Name to play", dimmed, and
+    the line under the box says "type your name to play: it goes over your head"; a click anywhere
+    on the screen puts the cursor in the box and does nothing else. With something typed, it is
+    "Click to play" again and the line goes. A page with a name kept from before goes in at once,
+    as before; one without connects only once a name is typed and play clicked (Enter in the box
+    too), and its dot says "waiting for your name" meanwhile.
+  - *A made-up name kept from before* (a browser holding `gm-name-made=1`) is no name: the page
+    clears it and the flag, and asks.
+  - *The server*: a page asks to join with its name in the address (`/ws?name=…`,
+    `net::name_in_query`: `%XX` and `+` undone, at most 192 bytes read). The name is cleaned as a
+    rename is (`clean_name`); one that cleans to nothing is refused after its seat is taken (so a
+    page trying again and again counts against the joins as any other, D-159), told why ("Type
+    your name to play.", the word "name" by its dot) and closed; nothing is made for it. A page's
+    player joins under its name from the start (`Game::join_named`), theirs at once (kept in the
+    files), with the colour that name had (D-78). D-159's limits are as they were: the socket, the
+    seats and the joins counted before the name is looked at, renames one a `NAME_GAP`. A test's
+    player made by `g.join` alone, which no page can be, holds "player N" (never in a file).
+  - *Old names*: the paint picker (D-156) and the name kept in a cookie shared by the host's ports
+    stay as they were. No lap record was ever set under a made-up name (neither state folder has a
+    `laps.json`); dev's counts file holds one made-up name ("Laser Llama", a page from the day made-up
+    names were on dev), left as it is: it is a name a player went by. A record under "player N"
+    from before still shows as "unknown".
+
 ## D-158 — Bolt-on kits at a station: drive a car onto the auto shop's paint bay, and its terminal fits a plow blade, hydraulics, a trailer hitch with a small trailer, a rear winch, a roof saw or a cow-catcher, free and at once, welded on with their mass; cold-air boosters wait for the roadster (2026-11-11)
 
 The owner, his words: "the factory needs to be big and used for building other contraptions"
