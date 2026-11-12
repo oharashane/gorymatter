@@ -257,8 +257,9 @@ impl Robots {
 }
 
 /// The models no robot sits in: the Teslas (the owner: "teslas self driving don't need a robot
-/// driver"; the cyber truck), and the tuk tuk, steered by bars, not a wheel (as the bikes are).
-pub(crate) const NO_ROBOT: [&str; 2] = ["cyber", "tuktuk"];
+/// driver": the cybercab, D-148, the roadster, the cyber truck), and the tuk tuk, steered by bars,
+/// not a wheel (as the bikes are).
+pub(crate) const NO_ROBOT: [&str; 4] = ["cab", "roadster", "cyber", "tuktuk"];
 
 /// Whether a robot sits in vehicle `v` when it drives itself.
 pub(crate) fn sits_in(v: &Veh) -> bool {
@@ -677,12 +678,6 @@ impl Game {
                     _ => None,
                 };
                 if let Some(mut d) = driver {
-                    // (how high its chassis stands over what it drives on, as the factory's
-                    // deliveries' drivers have it, D-149: a car's look box from 1.2 m under it
-                    // dipped into the road and stopped it for the road itself)
-                    if let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) {
-                        d.rise = (p.y - self.floor_at(p.x, p.z, p.y)).clamp(0.2, 2.0);
-                    }
                     let roads = self.robots.roads.take().unwrap_or_default();
                     let c = self.auto_drive(slot, &mut d, &roads);
                     self.robots.roads = Some(roads);
