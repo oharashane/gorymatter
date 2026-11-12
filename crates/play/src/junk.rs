@@ -120,7 +120,7 @@ pub(crate) const TOW_HOMES: [[f32; 3]; 2] = [[174.8, 166.0, 180.0], [174.8, 178.
 /// bridge's ends (z: an outreach south over the lane) and its girder's height; how far the trolley
 /// travels; the magnet's lowest and highest (its face over the ground), and carried this high.
 const RAIL_Z: [f32; 2] = [147.0, 204.0];
-const GANTRY_X: [f32; 2] = [181.5, 249.0];
+pub(crate) const GANTRY_X: [f32; 2] = [181.5, 249.0];
 const BRIDGE_Z: [f32; 2] = [136.5, 205.5];
 const GIRDER_Y: f32 = 12.0;
 /// Each leg's two posts this far either side of the bridge's middle (m).
@@ -2573,8 +2573,9 @@ fn squashed(v: &Vis, s: f32) -> Vis {
 
 impl Game {
     /// For pictures: `PLAY_JUNK_DEMO=at,again` sends the crane, `at` s in and every `again` s
-    /// after, with the oldest wreck it can reach to the press; `PLAY_TOW_DEMO=x,z,heading` sets a
-    /// wrecked sedan down in the street there at the first step for a tow truck to take.
+    /// after, with the oldest wreck it can reach to the press; `PLAY_TOW_DEMO=x,z,heading[,model]`
+    /// (several split by `;`) sets a wrecked sedan (or that model) down in the street there at the
+    /// first step for a tow truck to take.
     pub(crate) fn junk_demo(&mut self) {
         if !self.junk.made {
             return;
@@ -2582,31 +2583,48 @@ impl Game {
         if self.tick == 2
             && let Ok(v) = std::env::var("PLAY_TOW_DEMO")
         {
-            let n: Vec<f32> = v.split(',').filter_map(|s| s.parse().ok()).collect();
-            if let [x, z, heading] = n[..]
-                && let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path("sedan")))
-            {
-                tune(&mut file);
-                let floor = self.floor_at(x, z, 3.0);
-                let group = self.vehs.len() as u32 + 1;
-                if let Ok(s) = self.spawn_vehicle(
-                    "sedan",
-                    file,
-                    group,
-                    Vec3::new(x, floor, z),
-                    heading,
-                    false,
-                    None,
-                ) {
-                    if let Some(p) = self.vehs[s]
-                        .built
-                        .panels
-                        .iter_mut()
-                        .find(|p| p.id == "engine")
-                    {
-                        p.detach(&mut self.world);
+            // (`x,z,heading[,model]`, several split by `;`)
+            for one in v.split(';') {
+                let parts: Vec<&str> = one.split(',').collect();
+                let n: Vec<f32> = parts
+                    .iter()
+                    .take(3)
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
+                let model: &'static str = match parts.get(3).copied() {
+                    Some("wagon") => "wagon",
+                    Some("hatch") => "hatch",
+                    Some("mini") => "mini",
+                    Some("pickup") => "pickup",
+                    _ => "sedan",
+                };
+                if let [x, z, heading] = n[..]
+                    && let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(model)))
+                {
+                    tune(&mut file);
+                    let floor = self.floor_at(x, z, 3.0);
+                    let group = self.vehs.len() as u32 + 1;
+                    if let Ok(s) = self.spawn_vehicle(
+                        model,
+                        file,
+                        group,
+                        Vec3::new(x, floor, z),
+                        heading,
+                        false,
+                        None,
+                    ) {
+                        if let Some(p) = self.vehs[s]
+                            .built
+                            .panels
+                            .iter_mut()
+                            .find(|p| p.id == "engine")
+                        {
+                            p.detach(&mut self.world);
+                        }
+                        println!(
+                            "play: PLAY_TOW_DEMO: a wrecked {model} at ({x:.0}, {z:.0}), slot {s}"
+                        );
                     }
-                    println!("play: PLAY_TOW_DEMO: a wrecked sedan at ({x:.0}, {z:.0}), slot {s}");
                 }
             }
         }

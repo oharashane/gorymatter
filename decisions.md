@@ -879,7 +879,6 @@ town its radiator was 8.1 cm in and its engine's health 0.87; standing on a floo
   crushes 0.46 m at 50 km/h (26 g); jeep2's grille 0.26 m at 30 and 0.37 m at 50, its bonnet
   folded and left 0.24 and 0.26 m up.
 
-
 ## D-35 — Down the sights A and D lean you out; the pistol kicks (2026-11-02)
 
 The owner: "for the pistol, when in aiming mode, i want A and D keys to move only slightly, but
@@ -1042,7 +1041,6 @@ further, trying different things. the goal isn't a full beamng car, but maybe a 
   it); players on foot are Jolt characters, which neither see it nor are seen by it; no two
   beam cars meet yet; nothing of it but the engine is solid to the rest of it; its engine does
   not lose power when crushed; the shop's terminal cannot build one.
-
 
 ## D-40 — The v3 jeep meets itself, other beam cars, poles and people (2026-11-02)
 
@@ -11270,7 +11268,6 @@ further), with dark alleys kept" [D-19]; and of the spiders, "mostly prefer dark
   lighter now in the town and still near black out on the rough ground, keep "the moon sets, it
   gets bad"; the sky going black when the moon sets, which this leaves as it was.
 
-
 ## D-122 — Stable and dev: gorymatter.com and the tailnet's 8090 stay on the build the owner has played; new work goes to a second router on the tailnet's 8091; the sandbox plan is the game's second major revision (2026-11-07)
 
 The owner, on the sandbox plan: "i like the plan, let's keep current version as stable on the
@@ -11300,7 +11297,6 @@ public url, and treat a tailscale instance as dev, and accept this as a major re
 - **The sandbox plan is the second major revision.** Its work lands on dev; the public site stays
   on the first revision until the owner moves it.
 
-
 ## D-123 — The city zombie's get-up from the back, trained on across a step's edge through the night: knocked off a step backwards it gets up in 44 of 48, against 40 (2026-11-07)
 
 The night D-116 prepared ran from midnight to 07:36 on cores 8 and 9: each get-up resumed from
@@ -11327,7 +11323,6 @@ zombie's brain in the game against the get-ups that ship, then the two were trie
   same thing twice. Why it sticks is for a trace (`getup_trace`) before another night on it.
 - **Tests**: play's step-up, brain and get-up tests, 5 passed, 7 ignored (the measures). To dev
   only (D-122); stable keeps the get-up it had until the owner has played this one.
-
 
 ## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
 
@@ -11366,7 +11361,6 @@ and accept this as a major revision" (D-122), then its questions, by number:
 Contraptions (the plan's phase 1) wait for his own try of wands 4 and 5: "i still haven't gotten
 to contraptions and stuff, hopefully later today, so you can save those for after my feedback".
 Work begins on dev (D-122) with the foundation and the sun switch.
-
 
 ## D-125 — A sun switch downtown: E on it brings the sun up for five minutes, the lamps dimmed; E again or the time up, the night and its moon come back as they were (2026-11-07)
 
@@ -13211,7 +13205,6 @@ dev (D-122). Generic, as every new vehicle is: no name, no badge.
   **Not yet**: the sling; downwash on the ground and on what is under it; a lit pad; a tail rotor
   that strikes (it is a panel, met by Jolt as one).
 
-
 ## D-135 — Lap times on the race track: west over the start line, past a checkpoint at every corner's middle in turn, and over it again, timed in ticks; the best of each name in each vehicle kept in the state folder across restarts; a leaderboard and a timing tower by the line (2026-11-08)
 
 The owner, on the sandbox plan's fifth question (D-124): "records, leader board". The plan's words
@@ -13385,7 +13378,6 @@ times on the race track (D-129, whose `Track::crossed` was left ready for them).
   its record again by D-69's draws, or keep it and find the plow a better street.
   **Not yet**: the plan's other records (deliveries, lives saved); a race against others (a start,
   a count of laps); sectors' times; lights over the line.
-
 
 ## D-136 — The race track's gates at their sides' middles, a brighter gate lamp either side of each; the start line at the north gate; pits in a bay behind it (a pit lane whose boxes repair, a garage whose terminal builds cars, the 18-wheeler among them, race control, a stand of drawn spectators); a footbridge over the track; no helicopter laps (2026-11-08)
 
@@ -13717,7 +13709,6 @@ wheelers (maybe) / no racing helicopters". Built on dev (D-122): `crates/play/sr
     lights 544, no page error.
   - *Pictures* (`train/runs/laps4/`, `shots.js`, by night): `gantrylegs`, `aisle`, `help` and
     `helpalong`, `liftdoor`, `roofhouse`, `pitsroom`.
-
 
 ## D-137 — Police cars keep their lights on; the dealership builds no police car; the monster truck wheelies in first; the dump truck on big tyres, low and slow; the plow rises and falls on L (2026-11-08)
 
@@ -15546,30 +15537,26 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   0.64 m) 0 to 30 km/h in 3.13 s and 72.6 km/h the most in 60 s; the lift's hold pulled 1.5 kN on
   average and 8.8 kN at most: the crossbar carries the car's end on contact, and the hold only drags
   it along.
-- **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
-  a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
-  first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
-  now drives round it 5.5 m to its far side (`DETOUR`: past its left, over the street's middle, when
-  it stands right of the truck's line; past its right when it stands left of it, a corner's post the
-  truck cut toward turning in), and leaves that street
-  out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
-  with a car on its lift that tried to turn round in the street left the road): its way to the yard
-  goes on to the junction ahead and from there by the shortest way without the street it came along
-  (`forward_route`).
-- **How it works the streets** (`tow.rs`, the D-143 driver, `autodrive.rs`): it leaves the yard by its
+- **What blocks it, and its driver** (redone 2026-11-12 on D-148's, below): the whole-town driver
+  passes what stands in its lane when the way past is clear and goes round a blocked street another
+  way; the tow truck never backs out of a blocked street (from a junction it turned round where it
+  stood, a truck this long into a block), but waits 40 s for a way past before turning round.
+- **How it works the streets** (`tow.rs`, D-148's whole-town driver, `autodrive.rs`): it leaves the yard by its
   west gate and patrols; every 2 s it looks for a car to take: **broken** (the tidying's rule) and left
   30 s with nobody within 10 m, or **abandoned** (a car that runs, moved more than 5 m from where the
   world first had it, standing in a street with nobody within 30 m for the world's `abandoned_after`,
   10 minutes by default); none of the town's trucks, the bus, the bikes, the helicopter or the
   machines. It takes the nearest one along its street; one across a street (its axis more than 37 degrees off
-  the street's way) or off the streets it leaves to the tidying, and says so. It drives to the end of that
-  street nearer to it, along it past the car on the side toward the street's middle, pulls in onto the
-  car's line 10 m beyond the hook's place and backs up straight; stopped short on the line it backs the
-  rest of the way. Under the car's near end (within 0.45 m along and 0.6 m across, its heading within
-  26 degrees of the car's line) it takes hold and lifts, then tows along the streets to the street
-  before the yard's east gate at 25 km/h, in through it, west along the lane to the first free drop,
-  sets the car down, lets go and leaves by the west gate. While both drops are taken it waits in the
-  street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
+  the street's way) or off the streets it leaves to the tidying, and says so. It drives by road to that
+  street, coming along it the way the car faces, to a stop in its lane 18 m short of it (the whole-town
+  driver's kerb stop), along it past the car on the side toward the street's middle, pulls in onto the
+  car's line 14 m beyond the hook's place and backs up straight, its line taken again from the car as it
+  stands then; stopped short on the line it backs the rest of the way. Under the car's nose (within
+  0.45 m along and 0.6 m across, its heading within 26 degrees of the car's line) it takes hold and
+  lifts, then tows by road at 20 km/h (40 on the highway) to the street before the yard's east gate,
+  coming east or west whichever way is the shorter, in through it, west along the lane to the first
+  free drop (held short of it under the crane's reach, there), sets the car down, lets go and leaves by
+  the west gate. While both drops are taken it waits in the street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
   and with a car on it sets it down and lets go) and hand it back: it goes on from where it stands, a
   car on it still on it. Wrecked, or stuck 40 s, with nobody near, a fresh one at home 60 s on. A job
   without a car on the lift taking over 240 s is given up and that car left to the tidying. The world's
@@ -15590,29 +15577,42 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
     the runners' row 82.6 s after. In a traced run with the first yard, holding a sedan, the magnet's
     hold carried 12.8 kN.
   - *Three wrecks in a row* (`the_tow_truck_tows_three_wrecks_to_the_yard`: a sedan, a wagon and a hatch
-    wrecked in three streets): hooked at 84.6, 199.8 and 491.9 s, dropped at the yard at 137.0, 283.8 and
-    567.4 s, each set in its place by the crane at 207.5, 358.3 and 654.7 s, so the drops were clear for
-    the next.
+    wrecked in three streets; on the D-148 driver, below): hooked at 55.0, 251.6 and 395.5 s (the wagon
+    first: it stood in the truck's lane on its way to the sedan, so it took the wagon), dropped at the
+    yard at 156.9, 313.1 and 473.1 s, each set in its place by the crane at 227.3, 388.5 and 559.6 s.
+    The same to the tenth on three runs.
   - *Ten minutes* (`tow_ten_minutes`: six wrecks and four cars left running in streets across the town,
-    `abandoned_after` at 1 minute): **1 of 10** brought to the yard, the sedan nearest the yard at 128
-    s. The rest went this way: going for a pickup left running in the street that runs north at the
-    town's east edge, the truck turned onto its line from across the junction, cut the corner into a
-    post 1.6 m high on the kerb there, drove round it and met it again, and gave the pickup up after 240
-    s; going for a wagon it was stuck at a corner and a fresh one was made at home; the other seven
-    were never reached in the time. The hook's most 24.2 kN, towing at most 24.8 km/h.
-  - *The ceiling*: one trip out, hooking, towing in and dropping took 137 to 284 s in the test above,
-    so even a truck that never snags brings about four cars in ten minutes, and the setting's two about
-    eight.
-  - *What was tried on top of it* (kept on the branch `junk-tow-wip`, not in this): turning into the
-    car's street from its junction before lining up, every turn swung wide, a car that blocks it taken
-    instead, backing off from right behind a car, and hooking every car by its nose (a probe showed a
-    pickup towed by its tail held the rig's turn so wide that it ran 26 m on past the street it was
-    turning into and stopped off the streets). With them the pickup was hooked every time, but in ten
-    minutes one truck still brought 1 of 10 and two trucks 2 of 10: towed cars ran on past turns and
-    trucks gave cars up after lining up for 240 s. The D-143 driver steers by pure pursuit on lane
-    points, which a rig 10 m long with a car behind it does not follow through the town's corners.
-    **The tow truck's driving is to be done again on D-148's driver** (the cybercabs': the whole
-    town's roads, passing and rerouting), with what worked here as a follower that knows it tows.
+    `abandoned_after` at 1 minute): **3 of 10** with one truck (at 141, 273 and 485 s, a fourth on its
+    lift at the end) and **4 of 10** with two (at 127, 202, 264 and 436 s). The hook's most 40.8 and
+    30.7 kN, towing at most 35.6 km/h (on the highway). Of the rest, one truck could not line up with a
+    wagon left running by a junction and left it to the tidying; the others were not reached in the
+    time. Before the redo, on the D-143 driver: 1 of 10, and 2 of 10 with two trucks.
+  - *A pull of 266 kN on the hook* (a run of the work in progress with two trucks): traced, the towed
+    pickup jammed while its truck sat stuck by the highway's east side, on a long way round to the
+    gate from the side the pickup faced, and the hook's pull, a tick's impulse (its rating is judged
+    over 6 ticks), peaked there; the gate taken from either side, no such pull since.
+  - *The ceiling*: one trip out, hooking, towing in and dropping takes 100 to 160 s, the routes being
+    long where a car must be come at the way it faces (from the yard to a hatch facing north on the
+    street at x 41, 423 m: that street's south end is a block of 328 m round whichever way; hooked by
+    its tail, a pickup's front wheels rolling behind held the rig's turn so wide it ran 26 m past the
+    street it turned into).
+- **The redo on D-148's driver** (2026-11-12, after the cabs landed; the good parts of the branch
+  `junk-tow-wip` kept): the tow truck drives on the whole town's roads with the whole-town driver
+  (`Roads::whole`, `Driver::whole`, the cabs' keep 3 m right of the middle); its own routing is gone
+  (its detour round what blocks it, its street bans, its no-turning-back route). What the driver gained
+  for it, all off for the cabs, the trash trucks and the deliveries (`autodrive.rs`): `Driver::wide`,
+  the corners of its kerb stops' lines laid out for a long rig (`widen`: from its lane 9 m short of
+  where the lanes cross onto the new street 9 m along it, a turn across the street half as far again
+  each way onto the new street 2 m left of its lane; turned on the lanes' crossing it cut a corner's
+  kerb, ran on over the far kerb, and with its nose swung out met the cars parked at the new street's
+  kerb), back in its lane before a corner once past what it passes, and looking along its line rather
+  than across its chord; `Driver::back_out`, off for the tow truck; `Driver::gap` and `pass_far`, the
+  plain driver's 6 and 14 m for the tow truck (the whole-town driver's 9 and 25 m held it for minutes
+  behind cars parked at the far kerb and by corners); `Driver::line_len`, to choose the gate's side.
+  The tow truck's own: the cabs' back-off when right against what stays, a back-off when stuck with
+  nothing seen (6 m, towing 3 m), the plain driver's nearer look in and out of the yard with its
+  gates' leaves not minded, a missed gate taken again by road, and its way out of the yard begun again
+  when held.
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
@@ -15638,7 +15638,10 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   hooked and towed in through the east gate of the yard as it is now and dropped); `crane-to-press.mp4`
   (2x: the magnet lifts a hulk off a stack and sets it on the press's table), `press-crushes.mp4` (real
   time: pushed in, crushed flat in 18 s, faded); `tow-seat-sun.png`, `tow-seat-night.png` (the driver's
-  eye). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
+  eye); `tow-three-in-a-row.mp4` (about 7 times as fast, on the D-148 driver: a server with the
+  test's three wrecks, `PLAY_TOW_DEMO` taking several now, the truck followed from game second 15 to
+  720 as it hooks the wagon, the hatch and the sedan and tows each in by the east gate) and
+  `tow-three-sheet.png` (twelve stills from it). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
   `PLAY_JUNK_DEMO`, `PLAY_TOW_DEMO` and `PLAY_TOW_HOLD`.
 - **For the owner to judge**: the yard's size now, and whether its east half should hold more rows;
   how the hulks look; the crane's and the press's speed; the tow truck's patience (30 s for a wreck, 10
@@ -15892,7 +15895,6 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
   whenever it is on.
-
 
 ## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
 
@@ -16269,6 +16271,120 @@ stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`deal
   helicopter; `film.js`).
 - **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
   (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
+
+## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
+
+The owner: "search up the robot taxi driver from the old total recall movie, i want something like
+that to drive/operate some of the self driving cars (trash, tow, crane, mcdonalds drive through), and
+let's give him a face that looks like trump. you can shoot and damage the robot (smoke, small debris,
+sparks) but it self heals quickly"; "teslas self driving don't need a robot driver"; "i'm not sure
+about what delivers the other cars? maybe a robot that teleports away when you click e on them?";
+and, while it was being built, "the johnny can trump head should spin around and make silly
+animations when it talks and says your car is ready or burger is ready or if you are in its way on
+the road or any other fun message".
+
+- **What it is** (`crates/play/src/robot.rs`, the page's `makeRobot`): our own robot in the spirit of
+  the film's Johnny Cab (an animatronic mannequin's torso in the driver's seat, cheerful, its moulded
+  head turning to talk, its arms jerky on the wheel), none of the film's look copied: a navy
+  chauffeur's jacket with brass buttons and gold epaulettes, a white shirt front and a long red tie, a
+  peaked cap with a gold badge, white gloves, chrome at its neck, its ears and its wrists. Its face is
+  a cartoon caricature drawn on a canvas and moulded round the front of its head: an orange tan, pale
+  round squinting eyes, thick blond brows, pursed lips, jowls, and a swoop of blond hair across the
+  forehead under the cap and out at the sides. It sits where a driver sits (the vehicle's `DASH` eye,
+  the seat's `seats::eye_on_seat`), its hands on the wheel's rim at ten and two turning with it (past a
+  third of a turn they slip), its head turning now and then to the nearest player within 20 m for 1.5
+  to 3 s; the wheel's turn and the look are taken up in steps a fifth and a third of a second apart,
+  each reached quickly, so it moves like a machine. It is **drawn, not a body**: what is physical is
+  what a round does to it and what breaks off it.
+- **Switched on by one line** where a self-driving vehicle is made: `self.give_robot(slot)`, a driver
+  whenever nobody is at the wheel (the trash trucks' `truck_ready` has it); `self.valet(slot,
+  Some(to))`, a delivery. The other branches (the tow truck, the cranes) add that line when they
+  merge (AGENTS.md). Not in the cybercab or the roadster: "teslas self driving
+  don't need a robot driver". A model it drives needs a `DASH` row on the page.
+- **Out of the way.** A player getting in at its wheel (E at the door, either door when nobody
+  drives): it blinks away (a shimmer of sparks, a rising tone, drawn thin and tall as it goes), and
+  1.5 s after they are out it blinks back into the seat and drives on (`BACK_AFTER`).
+- **Deliveries** (`Role::Valet`): its robot drives the car along the town's roads (`Roads::town`, the
+  trash trucks' driver) to its place and waits there, the engine running; to a player within 8 m it
+  says the car is ready; E at a door and it blinks away for good, saying goodbye, the player at the
+  wheel. The factory's deliveries (D-149) have it: as a car rolls off the line its robot sits at the wheel
+  (`valet(slot, None)`: the factory's own driver drives it), says it is on its way to a player near,
+  waits where it is left saying the car is ready, and blinks away at E; not on a bike, the tuk tuk
+  (bars, not a wheel) or the cyber truck. Its own driver (`valet(slot, Some(to))`) takes its
+  chassis's height over the floor as the factory's does (`Driver::rise`): from the trash truck's 1.2
+  m a car's look box dipped into the road and stopped it for the road itself 2.4 m ahead.
+- **Shot** (`round_meets_robot`, `wounds::End::Robot`): a round meets its head or its torso (a sphere
+  0.14 m and three of 0.19 m down its middle) after the glass in front of it, nearer than any player
+  or thing on its line, and stops there; the rifle's laser ends there too. Each round: sparks and a
+  puff of smoke, a clank, 0.4 hurt at its head or 0.25 at its torso (to 1 at most), at its head the
+  head knocked up to 0.35 rad over each way (0.6 at most), and one or two small pieces broken off, at
+  most four a shot and forty about: real bodies 2.4 to 6 cm across and 80 g, its face's tan, its
+  hair's blond, chrome or its jacket's navy, flung back off the strike and up, spinning; they lie 5 s
+  (`BIT_SECS`), fade 1.5 s and are gone. While hurt it smokes from its neck and sparks, more the worse
+  it is, and its head twitches past 0.35. It says "ouch" in one of five ways, once in 4 s at most.
+- **It heals itself**: from `HEAL_WAIT` (1 s) after the last hit its hurt and its head's tilt go back
+  at a steady rate, whole `HEAL_SECS` (6 s) after the worst; whole, it chimes and says so. It never
+  dies, never leaves its seat for damage, and **a shot robot keeps driving** (no pause: a truck that
+  stopped in the road for each shot would be a game of stopping it).
+- **The drive-through** (D-36's window): the one at the window is now the robot, on a chrome post
+  behind the counter where he stood, facing the window; D-36's box man is kept but not drawn, so
+  every object is numbered as it was. It holds the burger out as he did (his arm's place, given to the
+  robot's right hand), looks at the car it serves, and says D-36's lines with the owner's new ones
+  ("Your burger is ready! Hot and cheesy." among them); no money, no ordering, as before. D-36 said
+  "he is not something to shoot"; this robot, as the owner now asks, is, and heals.
+- **What it says**: short cheerful lines in a bubble that rides over its head (one bubble a robot, a
+  long line on two): chatter to a player within 8 m once in 15 s at most; a delivery's "your car is
+  ready" lines; the window's welcome; "ouch" lines; "all better" lines; and a player on foot in a self-driving
+  vehicle's way (up to 14 m ahead of its nose, no further aside than its half width and 0.6 m, it
+  moving faster than 2 m/s) gets a two-blast horn and a cheeky line, once in 6 s at most, and it drives
+  on: the robot's own look, whatever its driver does with players. Nothing about politics.
+- **Silly animations as it talks** (the owner's addition): one of five, picked by the world's dice
+  and the same on every page: a full turn of its head, two turns, a bobble, a tilt from side to side,
+  an owl's look back and forth; 2.6 s, its jaw flapping and its brows going.
+- **Tests that assert** (play's `tests/robot.rs`, the town of 1987, focused runs on this work's code):
+  `a_robot_drives_the_trash_truck_and_makes_way_for_a_player` (the front loader patrolling the south
+  street at 24.3 km/h with its robot shown; a player in: one blink out, the robot away and not sent;
+  out again: back in its seat 1.47 s later with a blink in); `a_shot_robot_sparks_sheds_pieces_and_
+  heals_and_keeps_driving` (the truck stopped, a player 3.5 m out from its driver's side firing a
+  pistol at its head through the side window four times 0.2 s apart: four hits, hurt 1.00, the head
+  0.51 rad over each way, four pieces broken off, all bodies, flung up to 2.97 m in a second; whole
+  7.00 s after the last hit; the pieces gone after fading; a round at its torso from the side met the
+  door below the window, not the robot; shot again while driving, it went on 45.0 m in 8 s);
+  `a_delivery_arrives_and_its_robot_blinks_away_at_e` (a sedan handed to a delivery 46 m down the
+  south street: there and stopped in 9.9 s, 1.1 m from its place, 24.7 km/h at most; "Your car is
+  ready! Press E. It's yours." to the player at its door; E: one blink, the player at the wheel, the
+  robot gone, and none back after they got out and stood 3 s); `the_drive_through_has_its_robot_at_
+  the_window` (its eyes 1.74 m up, 0.80 m from the window, facing it); `a_robot_honks_at_a_player_
+  in_its_way` (a player standing in the truck's lane 50 m on: the horn 5.9 s on, 19.6 m from them at
+  24.3 km/h, "Beep beep! Coming through!").
+- **What it costs the page** (`train/runs/robot/cost.js`: the page check's headless Chromium, 1280 by
+  720, night, a camera 6 m off the first trash truck's cab with both trucks in view 13.2 m apart and
+  their robots driving; the page's own render, 120 renders with the GPU finished, robots drawn and
+  hidden by turns, four rounds): drawn 5.45, 4.85, 4.99, 5.47 ms a render, hidden 4.87, 4.81, 4.75,
+  4.76 ms; 229 draw calls against 196, 14,148 more triangles; their update a frame (`updateRobots`)
+  0.008 to 0.066 ms drawn. Each robot's still parts are one mesh a group (its torso, its head, in
+  their colours), its face and its arms apart: drawn part by part the two had cost 112 draw calls
+  (308 against 196) and 5.07 to 5.98 ms against 4.73 to 5.15. On the server a robot is no body and
+  its work a tick is a few looks and sums; its pieces are bodies only while they lie.
+- **Pictures** (`train/runs/robot/`, gitignored; `film.js`, `encode.sh`): `robot-truck-sun.png`,
+  `robot-truck-night.png` (at the rear loader's wheel, close, through the windscreen, as it drives
+  the south street), `robot-truck-driving-sun.mp4` (riding beside the cab as it drives, its hands on
+  the wheel, its head turning), `robot-shot-heal-sun.mp4` with `robot-shot-sun.png` and
+  `robot-smoking-sun.png` (a delivered sedan's robot shot six times through its side window by
+  `PLAY_ROBOT_SHOOT`: sparks, smoke, pieces on the road, its head knocked over, "Sparks! I love
+  sparks. Not these ones.", whole again 7.00 s after the last hit), `robot-valet-sun.mp4` (a sedan
+  driven in by `PLAY_VALET_DEMO`, one round of five meeting it, "Car's here! Hop in, hop in!", then E at its door: "It's
+  all yours! Toodle-oo!" and it blinks away, the player at the wheel), `robot-drive-through-sun.mp4`
+  and `robot-drive-through-sun.png` (behind the burger place's window, leaning in with the burger
+  held out, `PLAY_DINER_DEMO`).
+- **Departures from the brief**: the robot is drawn, not a body (the brief's own "drawn otherwise");
+  melee (the sword, the wand's pulse) does not reach it yet, only rounds; E on the robot itself is E
+  at the car's door (the robot sits behind it); the tow truck, the cranes and the factory's
+  deliveries are on other branches and switch it on when they merge; the drive-through's lines keep
+  D-36's cheeseburger handed over.
+- **For the owner to judge**: the face (a caricature from a canvas, cartoonish on purpose); its
+  uniform; how fast it heals (whole 7 s after the worst); that it keeps driving shot; the blink; the
+  silly animations; the lines.
 
 ## D-155 — A stretch limo: a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, a bench across the back; two halves welded at the middle that snap in two under a hard enough blow, each on its own wheels; its back axle steers at a walk; it waits outside the court house and the dealership builds it (2026-11-11)
 
@@ -16729,119 +16845,6 @@ menu, keys and help.
   one vehicle where it stands, and a limo half is only ever remade together with its other half
   (`rebuild_limo`), so every kit's `not` names `limo` and `limo_rear`; `rebuild_vehicle` sends a limo to
   `rebuild_limo` and a coupled 18-wheeler to `rebuild_rig` before `refit`.
-## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
-
-The owner: "search up the robot taxi driver from the old total recall movie, i want something like
-that to drive/operate some of the self driving cars (trash, tow, crane, mcdonalds drive through), and
-let's give him a face that looks like trump. you can shoot and damage the robot (smoke, small debris,
-sparks) but it self heals quickly"; "teslas self driving don't need a robot driver"; "i'm not sure
-about what delivers the other cars? maybe a robot that teleports away when you click e on them?";
-and, while it was being built, "the johnny can trump head should spin around and make silly
-animations when it talks and says your car is ready or burger is ready or if you are in its way on
-the road or any other fun message".
-
-- **What it is** (`crates/play/src/robot.rs`, the page's `makeRobot`): our own robot in the spirit of
-  the film's Johnny Cab (an animatronic mannequin's torso in the driver's seat, cheerful, its moulded
-  head turning to talk, its arms jerky on the wheel), none of the film's look copied: a navy
-  chauffeur's jacket with brass buttons and gold epaulettes, a white shirt front and a long red tie, a
-  peaked cap with a gold badge, white gloves, chrome at its neck, its ears and its wrists. Its face is
-  a cartoon caricature drawn on a canvas and moulded round the front of its head: an orange tan, pale
-  round squinting eyes, thick blond brows, pursed lips, jowls, and a swoop of blond hair across the
-  forehead under the cap and out at the sides. It sits where a driver sits (the vehicle's `DASH` eye,
-  the seat's `seats::eye_on_seat`), its hands on the wheel's rim at ten and two turning with it (past a
-  third of a turn they slip), its head turning now and then to the nearest player within 20 m for 1.5
-  to 3 s; the wheel's turn and the look are taken up in steps a fifth and a third of a second apart,
-  each reached quickly, so it moves like a machine. It is **drawn, not a body**: what is physical is
-  what a round does to it and what breaks off it.
-- **Switched on by one line** where a self-driving vehicle is made: `self.give_robot(slot)`, a driver
-  whenever nobody is at the wheel (the trash trucks' `truck_ready` has it); `self.valet(slot,
-  Some(to))`, a delivery. The other branches (the tow truck, the cranes) add that line when they
-  merge (AGENTS.md). Not in the cybercab or the roadster: "teslas self driving
-  don't need a robot driver". A model it drives needs a `DASH` row on the page.
-- **Out of the way.** A player getting in at its wheel (E at the door, either door when nobody
-  drives): it blinks away (a shimmer of sparks, a rising tone, drawn thin and tall as it goes), and
-  1.5 s after they are out it blinks back into the seat and drives on (`BACK_AFTER`).
-- **Deliveries** (`Role::Valet`): its robot drives the car along the town's roads (`Roads::town`, the
-  trash trucks' driver) to its place and waits there, the engine running; to a player within 8 m it
-  says the car is ready; E at a door and it blinks away for good, saying goodbye, the player at the
-  wheel. The factory's deliveries (D-149) have it: as a car rolls off the line its robot sits at the wheel
-  (`valet(slot, None)`: the factory's own driver drives it), says it is on its way to a player near,
-  waits where it is left saying the car is ready, and blinks away at E; not on a bike, the tuk tuk
-  (bars, not a wheel) or the cyber truck. Its own driver (`valet(slot, Some(to))`) takes its
-  chassis's height over the floor as the factory's does (`Driver::rise`): from the trash truck's 1.2
-  m a car's look box dipped into the road and stopped it for the road itself 2.4 m ahead.
-- **Shot** (`round_meets_robot`, `wounds::End::Robot`): a round meets its head or its torso (a sphere
-  0.14 m and three of 0.19 m down its middle) after the glass in front of it, nearer than any player
-  or thing on its line, and stops there; the rifle's laser ends there too. Each round: sparks and a
-  puff of smoke, a clank, 0.4 hurt at its head or 0.25 at its torso (to 1 at most), at its head the
-  head knocked up to 0.35 rad over each way (0.6 at most), and one or two small pieces broken off, at
-  most four a shot and forty about: real bodies 2.4 to 6 cm across and 80 g, its face's tan, its
-  hair's blond, chrome or its jacket's navy, flung back off the strike and up, spinning; they lie 5 s
-  (`BIT_SECS`), fade 1.5 s and are gone. While hurt it smokes from its neck and sparks, more the worse
-  it is, and its head twitches past 0.35. It says "ouch" in one of five ways, once in 4 s at most.
-- **It heals itself**: from `HEAL_WAIT` (1 s) after the last hit its hurt and its head's tilt go back
-  at a steady rate, whole `HEAL_SECS` (6 s) after the worst; whole, it chimes and says so. It never
-  dies, never leaves its seat for damage, and **a shot robot keeps driving** (no pause: a truck that
-  stopped in the road for each shot would be a game of stopping it).
-- **The drive-through** (D-36's window): the one at the window is now the robot, on a chrome post
-  behind the counter where he stood, facing the window; D-36's box man is kept but not drawn, so
-  every object is numbered as it was. It holds the burger out as he did (his arm's place, given to the
-  robot's right hand), looks at the car it serves, and says D-36's lines with the owner's new ones
-  ("Your burger is ready! Hot and cheesy." among them); no money, no ordering, as before. D-36 said
-  "he is not something to shoot"; this robot, as the owner now asks, is, and heals.
-- **What it says**: short cheerful lines in a bubble that rides over its head (one bubble a robot, a
-  long line on two): chatter to a player within 8 m once in 15 s at most; a delivery's "your car is
-  ready" lines; the window's welcome; "ouch" lines; "all better" lines; and a player on foot in a self-driving
-  vehicle's way (up to 14 m ahead of its nose, no further aside than its half width and 0.6 m, it
-  moving faster than 2 m/s) gets a two-blast horn and a cheeky line, once in 6 s at most, and it drives
-  on: the robot's own look, whatever its driver does with players. Nothing about politics.
-- **Silly animations as it talks** (the owner's addition): one of five, picked by the world's dice
-  and the same on every page: a full turn of its head, two turns, a bobble, a tilt from side to side,
-  an owl's look back and forth; 2.6 s, its jaw flapping and its brows going.
-- **Tests that assert** (play's `tests/robot.rs`, the town of 1987, focused runs on this work's code):
-  `a_robot_drives_the_trash_truck_and_makes_way_for_a_player` (the front loader patrolling the south
-  street at 24.3 km/h with its robot shown; a player in: one blink out, the robot away and not sent;
-  out again: back in its seat 1.47 s later with a blink in); `a_shot_robot_sparks_sheds_pieces_and_
-  heals_and_keeps_driving` (the truck stopped, a player 3.5 m out from its driver's side firing a
-  pistol at its head through the side window four times 0.2 s apart: four hits, hurt 1.00, the head
-  0.51 rad over each way, four pieces broken off, all bodies, flung up to 2.97 m in a second; whole
-  7.00 s after the last hit; the pieces gone after fading; a round at its torso from the side met the
-  door below the window, not the robot; shot again while driving, it went on 45.0 m in 8 s);
-  `a_delivery_arrives_and_its_robot_blinks_away_at_e` (a sedan handed to a delivery 46 m down the
-  south street: there and stopped in 9.9 s, 1.1 m from its place, 24.7 km/h at most; "Your car is
-  ready! Press E. It's yours." to the player at its door; E: one blink, the player at the wheel, the
-  robot gone, and none back after they got out and stood 3 s); `the_drive_through_has_its_robot_at_
-  the_window` (its eyes 1.74 m up, 0.80 m from the window, facing it); `a_robot_honks_at_a_player_
-  in_its_way` (a player standing in the truck's lane 50 m on: the horn 5.9 s on, 19.6 m from them at
-  24.3 km/h, "Beep beep! Coming through!").
-- **What it costs the page** (`train/runs/robot/cost.js`: the page check's headless Chromium, 1280 by
-  720, night, a camera 6 m off the first trash truck's cab with both trucks in view 13.2 m apart and
-  their robots driving; the page's own render, 120 renders with the GPU finished, robots drawn and
-  hidden by turns, four rounds): drawn 5.45, 4.85, 4.99, 5.47 ms a render, hidden 4.87, 4.81, 4.75,
-  4.76 ms; 229 draw calls against 196, 14,148 more triangles; their update a frame (`updateRobots`)
-  0.008 to 0.066 ms drawn. Each robot's still parts are one mesh a group (its torso, its head, in
-  their colours), its face and its arms apart: drawn part by part the two had cost 112 draw calls
-  (308 against 196) and 5.07 to 5.98 ms against 4.73 to 5.15. On the server a robot is no body and
-  its work a tick is a few looks and sums; its pieces are bodies only while they lie.
-- **Pictures** (`train/runs/robot/`, gitignored; `film.js`, `encode.sh`): `robot-truck-sun.png`,
-  `robot-truck-night.png` (at the rear loader's wheel, close, through the windscreen, as it drives
-  the south street), `robot-truck-driving-sun.mp4` (riding beside the cab as it drives, its hands on
-  the wheel, its head turning), `robot-shot-heal-sun.mp4` with `robot-shot-sun.png` and
-  `robot-smoking-sun.png` (a delivered sedan's robot shot six times through its side window by
-  `PLAY_ROBOT_SHOOT`: sparks, smoke, pieces on the road, its head knocked over, "Sparks! I love
-  sparks. Not these ones.", whole again 7.00 s after the last hit), `robot-valet-sun.mp4` (a sedan
-  driven in by `PLAY_VALET_DEMO`, one round of five meeting it, "Car's here! Hop in, hop in!", then E at its door: "It's
-  all yours! Toodle-oo!" and it blinks away, the player at the wheel), `robot-drive-through-sun.mp4`
-  and `robot-drive-through-sun.png` (behind the burger place's window, leaning in with the burger
-  held out, `PLAY_DINER_DEMO`).
-- **Departures from the brief**: the robot is drawn, not a body (the brief's own "drawn otherwise");
-  melee (the sword, the wand's pulse) does not reach it yet, only rounds; E on the robot itself is E
-  at the car's door (the robot sits behind it); the tow truck, the cranes and the factory's
-  deliveries are on other branches and switch it on when they merge; the drive-through's lines keep
-  D-36's cheeseburger handed over.
-- **For the owner to judge**: the face (a caricature from a canvas, cartoonish on purpose); its
-  uniform; how fast it heals (whole 7 s after the worst); that it keeps driving shot; the blink; the
-  silly animations; the lines.
 
 ## D-159 — The server hardened against floods and stalls: what one page may send and be sent, who gets in and how often, orders, renames and contraptions in turn and under caps; the town sent once as a gzipped file; the router counts each visitor by Cloudflare's address (2026-11-12)
 
