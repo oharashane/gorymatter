@@ -1399,11 +1399,11 @@ fn respond(stream: &mut TcpStream, status: &str, body: &Value) {
 }
 
 /// A settings request from its first byte: read whole (head and body), checked, answered.
-pub(crate) fn serve(stream: TcpStream, cmds: &Sender<Cmd>) {
-    answer(stream, cmds, &Cli)
+pub(crate) fn serve(stream: TcpStream, lines: &net::Lines) {
+    answer(stream, lines, &Cli)
 }
 
-pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet) {
+pub(crate) fn answer(mut stream: TcpStream, lines: &net::Lines, t: &dyn Tailnet) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -1423,11 +1423,18 @@ pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet)
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
         }
     };
+    // (to the game, unless it has too many commands waiting, D-159)
     let ask = |req: Req| -> Option<Value> {
         let (reply, rx) = mpsc::channel();
-        cmds.send(Cmd::Settings(Ask { req, reply })).ok()?;
+        lines
+            .cmds
+            .try_send(Cmd::Settings(Ask { req, reply }))
+            .ok()?;
         rx.recv_timeout(Duration::from_secs(5)).ok()
     };
+    // (the stats and the settings as the game made them within the last second: every reader
+    // shares one answer, D-159)
+    let lab = &lines.lab;
     // the body of a POST, read whole (at most `BODY_MOST`)
     let mut body = |stream: &mut TcpStream| -> Option<Vec<u8>> {
         let len = head.content_length();
@@ -1460,7 +1467,7 @@ pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet)
     match (head.method.as_str(), head.path.as_str()) {
         ("GET", "/lab/settings.json") => {
             let verdict = may(&head, false, t);
-            let Some(mut v) = ask(Req::Settings(None)) else {
+            let Some(mut v) = lab.get(net::LabRead::Settings, || ask(Req::Settings(None))) else {
                 return respond(&mut stream, "503 Service Unavailable", &gone);
             };
             v["may_change"] = json!(verdict.is_ok());
@@ -1485,11 +1492,12 @@ pub(crate) fn answer(mut stream: TcpStream, cmds: &Sender<Cmd>, t: &dyn Tailnet)
             let Some(mut v) = ask(Req::Settings(Some(change))) else {
                 return respond(&mut stream, "503 Service Unavailable", &gone);
             };
+            lab.put(net::LabRead::Settings, &v);
             v["may_change"] = json!(true);
             v["why"] = json!(why::MAY);
             respond(&mut stream, "200 OK", &v);
         }
-        ("GET", "/lab/stats.json") => match ask(Req::Stats) {
+        ("GET", "/lab/stats.json") => match lab.get(net::LabRead::Stats, || ask(Req::Stats)) {
             Some(v) => respond(&mut stream, "200 OK", &v),
             None => respond(&mut stream, "503 Service Unavailable", &gone),
         },
@@ -1894,7 +1902,7 @@ mod tests {
     /// real `Live`, the fake Tailscale; a refused change and an allowed one.
     #[test]
     fn a_request_over_the_wire() {
-        let (tx, rx) = mpsc::channel::<Cmd>();
+        let (tx, rx) = mpsc::sync_channel::<Cmd>(64);
         std::thread::spawn(move || {
             let mut live = Live::default();
             while let Ok(cmd) = rx.recv() {
@@ -1926,9 +1934,10 @@ mod tests {
         let t = std::sync::Arc::new(fake());
         {
             let t = t.clone();
+            let lines = net::Lines::new(tx);
             std::thread::spawn(move || {
                 for s in l.incoming().flatten() {
-                    answer(s, &tx, t.as_ref());
+                    answer(s, &lines, t.as_ref());
                 }
             });
         }

@@ -43,11 +43,15 @@ pub(crate) const NOTE_MOST: usize = 500;
 /// Ticks between one sender's feedback, and all feedback in an hour.
 const FEEDBACK_GAP: u64 = 20 * 60;
 const FEEDBACK_HOUR: usize = 60;
+/// Of those, from outside the tailnet at most (D-159).
+const FEEDBACK_HOUR_OUTSIDE: usize = 20;
 /// The feedback file stops growing at this size (bytes).
 const FILE_MOST: u64 = 5_000_000;
 /// Ticks between one sender's weird reports, all of them in an hour, and how many are kept.
 const WEIRD_GAP: u64 = 60 * 60;
 const WEIRD_HOUR: usize = 10;
+/// Of those, from outside the tailnet at most (D-159).
+const WEIRD_HOUR_OUTSIDE: usize = 4;
 const WEIRD_KEEP: usize = 40;
 /// How much of the world the ring keeps (s), a whole snapshot every `KEY_EVERY` ticks, where
 /// everyone is every `WHERE_EVERY` ticks.
@@ -65,8 +69,14 @@ const HOUR: u64 = 60 * 60 * 60;
 /// Where a report came from (never an address).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum By {
-    /// A player in the game; whether their connection came over the tailnet.
-    Game { id: u32, tailnet: bool },
+    /// A player in the game; whether their connection came over the tailnet; where it came
+    /// from, as a key for the rates only (D-159: a visitor's address, kept in memory, never
+    /// written).
+    Game {
+        id: u32,
+        tailnet: bool,
+        rate: Option<String>,
+    },
     /// The lab, from a tailnet device: whether it is the owner's; `key` (its address) only
     /// keys its rate, in memory.
     Lab { owner: bool, key: String },
@@ -78,6 +88,21 @@ impl By {
             By::Game { id, .. } => format!("player {id}"),
             By::Lab { key, .. } => format!("lab {key}"),
         }
+    }
+
+    /// What one sender's gap is kept by: where a player's connection came from, so a page opened
+    /// again is the same sender (D-159), else as `key`.
+    fn rate(&self) -> String {
+        match self {
+            By::Game { rate: Some(r), .. } => r.clone(),
+            _ => self.key(),
+        }
+    }
+
+    /// From outside the tailnet (gorymatter.com): their own share of the hour's reports, so
+    /// nobody there can use up the owner's (D-159).
+    fn outside(&self) -> bool {
+        matches!(self, By::Game { tailnet: false, .. })
     }
 }
 
@@ -161,6 +186,9 @@ pub(crate) struct Lab {
     last_weird: HashMap<String, u64>,
     hour_feedback: VecDeque<u64>,
     hour_weird: VecDeque<u64>,
+    /// The same, from outside the tailnet (D-159).
+    hour_feedback_outside: VecDeque<u64>,
+    hour_weird_outside: VecDeque<u64>,
     /// The weird reports saved here: id, by whom, when (a note may follow).
     saved: Vec<(u64, String, u64)>,
     pub(crate) restart_at: Option<u64>,
@@ -234,8 +262,8 @@ struct NoteSaid {
 
 impl Said {
     /// What player `id` asked (their connection over the tailnet or not).
-    pub(crate) fn req(self, id: u32, tailnet: bool) -> Option<settings::Req> {
-        let from = By::Game { id, tailnet };
+    pub(crate) fn req(self, id: u32, tailnet: bool, rate: Option<String>) -> Option<settings::Req> {
+        let from = By::Game { id, tailnet, rate };
         if let Some(text) = self.feedback {
             return Some(settings::Req::Feedback { from, text });
         }
@@ -305,7 +333,7 @@ impl Game {
     /// Who a report is from, as the files say it (a name, never an address).
     fn reporter(&self, from: &By) -> (String, &'static str, bool, bool) {
         match from {
-            By::Game { id, tailnet } => {
+            By::Game { id, tailnet, .. } => {
                 let name = self
                     .players
                     .iter()
@@ -334,14 +362,21 @@ impl Game {
             return answer(false, "Nothing to send.");
         }
         let now = self.tick;
-        let key = from.key();
+        let key = from.rate();
         if let Some(t) = self.lab.last_feedback.get(&key)
             && now.saturating_sub(*t) < FEEDBACK_GAP
         {
             let wait = (FEEDBACK_GAP - (now - t)) / 60 + 1;
             return answer(false, &format!("One at a time: again in {wait} s."));
         }
-        if !under(&mut self.lab.hour_feedback, now, FEEDBACK_HOUR) {
+        if !under(&mut self.lab.hour_feedback, now, FEEDBACK_HOUR)
+            || (from.outside()
+                && !under(
+                    &mut self.lab.hour_feedback_outside,
+                    now,
+                    FEEDBACK_HOUR_OUTSIDE,
+                ))
+        {
             return answer(false, "A lot has been sent this hour: again later.");
         }
         let Some(dir) = self.lab.dir.clone() else {
@@ -374,6 +409,9 @@ impl Game {
         }
         self.lab.last_feedback.insert(key, now);
         self.lab.hour_feedback.push_back(now);
+        if from.outside() {
+            self.lab.hour_feedback_outside.push_back(now);
+        }
         println!(
             "play: feedback kept ({} characters, from the {via}{})",
             text.chars().count(),
@@ -476,14 +514,16 @@ impl Game {
     /// "Something weird just happened": the ring's last `RING_SECS` written down; its id.
     pub(crate) fn weird(&mut self, from: &By, note: &str, view: Value) -> Value {
         let now = self.tick;
-        let key = from.key();
-        if let Some(t) = self.lab.last_weird.get(&key)
+        let rate = from.rate();
+        if let Some(t) = self.lab.last_weird.get(&rate)
             && now.saturating_sub(*t) < WEIRD_GAP
         {
             let wait = (WEIRD_GAP - (now - t)) / 60 + 1;
             return answer(false, &format!("One kept a minute: again in {wait} s."));
         }
-        if !under(&mut self.lab.hour_weird, now, WEIRD_HOUR) {
+        if !under(&mut self.lab.hour_weird, now, WEIRD_HOUR)
+            || (from.outside() && !under(&mut self.lab.hour_weird_outside, now, WEIRD_HOUR_OUTSIDE))
+        {
             return answer(false, "A lot has been kept this hour: again later.");
         }
         let Some(dir) = self.lab.dir.clone() else {
@@ -595,9 +635,12 @@ impl Game {
             }
             prune(&dir);
         });
-        self.lab.last_weird.insert(key.clone(), now);
+        self.lab.last_weird.insert(rate, now);
         self.lab.hour_weird.push_back(now);
-        self.lab.saved.push((id, key, now));
+        if from.outside() {
+            self.lab.hour_weird_outside.push_back(now);
+        }
+        self.lab.saved.push((id, from.key(), now));
         println!(
             "play: weird #{id} kept ({kb} kB, {seconds} s, {n_events} events, from the {via})"
         );
@@ -884,7 +927,7 @@ mod tests {
         let r = |t: &str| {
             serde_json::from_str::<Said>(t)
                 .ok()
-                .and_then(|s| s.req(3, false))
+                .and_then(|s| s.req(3, false, None))
         };
         assert!(matches!(
             r(r#"{"feedback": "hi"}"#),
@@ -917,7 +960,11 @@ mod tests {
         let id = g.join(tx);
         g.set_name(id, "kid", None);
         // (from gorymatter.com, behind the invite: not over the tailnet)
-        let kid = By::Game { id, tailnet: false };
+        let kid = By::Game {
+            id,
+            tailnet: false,
+            rate: None,
+        };
         let v = g.lab_cmd(Req::Feedback {
             from: kid.clone(),
             text: "the spider <b>flew</b>\u{7}".into(),
@@ -993,7 +1040,11 @@ mod tests {
         assert!(span <= (RING_SECS * 60 + KEY_EVERY), "{span}");
         assert_eq!(g.lab.ring.frames.front().unwrap().is, Is::Key);
         // (a family player's from gorymatter.com, not over the tailnet, kept too: D-114's addition)
-        let me = By::Game { id, tailnet: false };
+        let me = By::Game {
+            id,
+            tailnet: false,
+            rate: None,
+        };
         let v = g.lab_cmd(Req::Weird {
             from: me.clone(),
             note: "".into(),
@@ -1017,6 +1068,7 @@ mod tests {
         let other = By::Game {
             id: id + 1,
             tailnet: false,
+            rate: None,
         };
         assert_eq!(
             g.lab_cmd(Req::WeirdNote {
