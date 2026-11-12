@@ -1320,6 +1320,94 @@ function colourOf(c) {
   if (c && c.s !== undefined) { const v = slots[S(c.s)][colorMode]; return new T.Color(v[0], v[1], v[2]); }
   return new T.Color(PALETTE[c && c.p] || 0x6a6a6a);
 }
+// Metal (D-148's second addition; the owner, 2026-11-12: "any chance we can make it more metallic
+// looking? some kind of reflection effect? (i want to be careful with fps, maybe it gets disabled
+// when moving to 75/50% resolution)"). A part drawn with `metal` (only the cybercab's shell yet)
+// is a standard material, mostly metal and a little rough, that reflects the sky: one small
+// picture of the sky all round (its colour overhead, a paler horizon, the ground, the sun's or the
+// moon's disc where it stands, the town's glow low at night), prefiltered for its roughness (PMREM)
+// and shared by every metal part, made again only when the sky has changed and not more than once
+// a second. Only at full resolution: at any less (75%, 50%, the auto steps), each part is drawn
+// with the cheaper material the cars have (Lambert) in the same deeper gold, without reflections.
+// Any part can opt in with `metal` in its colour; `metalPair` makes the two.
+// (polished: mostly mirror, a little blur; its colour the paint's own hue made deeper and richer,
+// `metalTone`, as gold leaf is to cream paint)
+const METAL = { metalness: 0.92, roughness: 0.17, env: 1.35, every: 1000, sat: 1.7, light: 0.82 };
+const metalParts = [];
+let metalOn = false, metalForce = null, metalEnv = null, metalPmrem = null, metalKey = '', metalAt = -1e9;
+const metalCanvas = document.createElement('canvas'); metalCanvas.width = 128; metalCanvas.height = 64;
+const metalTmp = [new T.Color(), new T.Color(), new T.Color(), new T.Vector3()];
+// (the two materials for a part, its colour: kept on the Lambert one, which is returned)
+function metalPair(albedo) {
+  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
+  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true, metalness: METAL.metalness, roughness: METAL.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: METAL.env });
+  lam.userData.metal = { lam, met };
+  return lam;
+}
+function metalWanted() { return metalForce !== null ? metalForce : renderShare() >= 1; }
+// a paint's colour as polished metal: its hue kept, its saturation raised, a little darker
+function metalTone(c) { const hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * METAL.sat), hsl.l * METAL.light); }
+// the sky all round, drawn: up (y) is the canvas's top, round (x) as three's equirect maps it
+function metalPaint() {
+  const W = metalCanvas.width, H = metalCanvas.height, c = metalCanvas.getContext('2d');
+  const [sky, hor, gnd] = metalTmp;
+  sky.copy(scene.background);
+  // (by day a pale haze at the horizon and the sunlit street under it; by night the town's warm
+  // glow low down and the lamplit street)
+  hor.copy(sky).lerp(new T.Color(1, 0.97, 0.9), 0.75 * sunK).lerp(new T.Color(0.42, 0.3, 0.18), 0.7 * (1 - sunK));
+  gnd.setRGB(0.2, 0.19, 0.18).multiplyScalar(sunK).add(new T.Color(0.09, 0.07, 0.05).multiplyScalar(1 - sunK));
+  const css = (col) => `rgb(${Math.round(Math.min(1, col.r) * 255)},${Math.round(Math.min(1, col.g) * 255)},${Math.round(Math.min(1, col.b) * 255)})`;
+  const g = c.createLinearGradient(0, 0, 0, H);
+  // (the sky deepening overhead, a bright band at the horizon, the dark street below it)
+  const zen = metalTmp[2].clone().copy(sky).multiplyScalar(0.7);
+  g.addColorStop(0, css(zen)); g.addColorStop(0.3, css(sky)); g.addColorStop(0.47, css(hor)); g.addColorStop(0.5, css(hor)); g.addColorStop(0.53, css(gnd)); g.addColorStop(1, css(gnd));
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const disc = (dir, col, r, glow) => {
+    const u = Math.atan2(dir.z, dir.x) / (2 * Math.PI) + 0.5, v = Math.asin(Math.max(-1, Math.min(1, dir.y))) / Math.PI + 0.5;
+    const x = u * W, y = (1 - v) * H;
+    for (const dx of [-W, 0, W]) {
+      const rg = c.createRadialGradient(x + dx, y, 0, x + dx, y, glow);
+      rg.addColorStop(0, col); rg.addColorStop(r / glow, col); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = rg; c.fillRect(x + dx - glow, y - glow, glow * 2, glow * 2);
+    }
+  };
+  if (sunK > 0.01) disc(sunDir, `rgba(255,248,232,${sunK})`, 5, 20);
+  if (moon.intensity > 0.01) disc(metalTmp[3].copy(moon.position).sub(camera.position).normalize(), `rgba(200,212,255,${Math.min(1, moon.intensity * 2)})`, 1.5, 6);
+}
+function metalSky(now) {
+  const b = scene.background, q = (v) => Math.round(v * 40);
+  const key = [q(b.r), q(b.g), q(b.b), q(sunK), q(moon.intensity)].join();
+  if (key === metalKey || now - metalAt < METAL.every) return;
+  metalKey = key; metalAt = now;
+  metalPaint();
+  if (!metalPmrem) metalPmrem = new T.PMREMGenerator(renderer);
+  const tex = new T.CanvasTexture(metalCanvas); tex.mapping = T.EquirectangularReflectionMapping;
+  const rt = metalPmrem.fromEquirectangular(tex);
+  tex.dispose();
+  const first = !metalEnv;
+  if (metalEnv) metalEnv.dispose();
+  metalEnv = rt;
+  for (const p of metalParts) { const met = p.m.userData.metal.met; met.envMap = rt.texture; if (first) met.needsUpdate = true; }
+}
+function metalFrame(now) {
+  for (let i = metalParts.length - 1; i >= 0; i--) { const p = metalParts[i], o = objs.get(p.id); if (!o || p.m.parent !== o.group) metalParts.splice(i, 1); }
+  const on = metalWanted();
+  if (on !== metalOn) {
+    metalOn = on;
+    for (const p of metalParts) {
+      const want = on ? p.m.userData.metal.met : p.m.userData.metal.lam;
+      if (p.m.material === want) continue;
+      p.m.material = want; p.entry.mat = want;
+    }
+  }
+  // (its colour the paint's made deeper and richer, metal or not: at less than full resolution the
+  // same gold, without the reflections)
+  for (const p of metalParts) {
+    const want = metalTone(colourOf(p.entry.c));
+    if (!p.entry.albedo.equals(want)) { p.entry.albedo.copy(want); p.entry.mat.color.copy(want); }
+  }
+  if (on && metalParts.length) metalSky(now);
+}
 // a beam car's rods (D-39): a unit cylinder stretched between two of its points
 const rodGeom = new T.CylinderGeometry(1, 1, 1, 6);
 const rodA = new T.Vector3(), rodB = new T.Vector3(), rodUp = new T.Vector3(0, 1, 0);
@@ -1467,7 +1555,10 @@ function addObj(o) {
       // colour drawn flat over them; or its rods (the roll bar, the axles), stretched between.
       // A `poly` is flat faces fixed on their body, drawn the same way (the cyber truck, D-52)
       const n = p.d[0];
-      if (!sheet) sheet = { geoms: [], rods: [], n, at: -1 };
+      // (flat faces fixed on their body for good, a cab's shell's, D-148's second addition: no
+      // points to move, so the rest of its body's parts still go in the batches)
+      const fixed = p.k === 'poly' && !!p.c.fixed;
+      if (!sheet && !fixed) sheet = { geoms: [], rods: [], n, at: -1 };
       const pts = new Float32Array(n * 3);
       pts.set((p.c.pts || []).slice(0, n * 3));
       const glass = !!p.c.glass;
@@ -1481,6 +1572,8 @@ function addObj(o) {
         ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })
         : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
+        : p.c.metal
+        ? metalPair(albedo)
         : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
       if (p.k === 'beam' || p.k === 'poly') {
         const geom = new T.BufferGeometry();
@@ -1491,9 +1584,17 @@ function addObj(o) {
         // `STRETCH_HIDE` its size: a torn-off point is debris, not a sheet to it, D-71)
         if (p.k === 'beam') geom.userData.built = { pts: pts.slice(), idx: (p.c.idx || []).slice(), shown: (p.c.idx || []).length };
         const m = new T.Mesh(geom, mat);
-        m.castShadow = !glass && !lamp; m.receiveShadow = !lamp; m.frustumCulled = false;
+        m.castShadow = !glass && !lamp; m.receiveShadow = !lamp; m.frustumCulled = fixed;
         group.add(m);
-        sheet.geoms.push(geom);
+        if (!fixed) sheet.geoms.push(geom);
+        if (mat.userData.metal) {
+          // (drawn as metal or as before as the resolution allows: `metalFrame`)
+          const entry = { mat: metalOn ? mat.userData.metal.met : mat, albedo, c: p.c };
+          m.material = entry.mat; m.userData.metal = mat.userData.metal;
+          metalParts.push({ m, entry, id: o.id });
+          mats.push(entry);
+          continue;
+        }
         if (lamp) {
           geom.userData.unlit = true;
           lamps.push({ mat, kind: p.c.lamp, obj: o.id });
@@ -1850,7 +1951,7 @@ function removeObj(id) {
   unbatchObj(o); // (D-67)
   scene.remove(o.group);
   if (o.flame) { scene.remove(o.flame); o.flame.geometry.dispose(); }
-  o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); } });
+  o.group.traverse((m) => { if (m.isMesh) { if (!m.geometry.userData.shared) m.geometry.dispose(); m.material.dispose(); if (m.userData.metal) { m.userData.metal.lam.dispose(); m.userData.metal.met.dispose(); } } });
   objs.delete(id);
   eThings.delete(id);
   sheetPts.delete(id);
@@ -2400,6 +2501,8 @@ const SOUNDS = {
   fire_out: (out, t) => noise(out, t, 0.8, 'highpass', 1800, 0.7, 0.18, 4000),
   // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
   // or taken over: one note up or down
+  // a cybercab hailed (D-148's third addition): two quick chirps from it, as a car answers its key
+  cabhail: (out, t) => { tone(out, t, 0.07, 'square', 1760, 1760, 0.05); tone(out, t + 0.13, 0.07, 'square', 1760, 1760, 0.05); },
   cabpick: (out, t) => { tone(out, t, 0.16, 'sine', 880, 880, 0.07); tone(out, t + 0.14, 0.28, 'sine', 1320, 1320, 0.07); },
   autodrive: (out, t, e) => tone(out, t, 0.22, 'sine', e.on ? 990 : 660, e.on ? 1320 : 440, 0.06),
   rise: (out, t) => { clank(out, t, 0.7, 170); noise(out, t, 0.5, 'lowpass', 320, 1, 0.6); groanInto(out, t + 0.25, 1.0); },
@@ -9727,6 +9830,7 @@ function render(dt) {
   tipM.rotation.z += dt * 1.6;
   if (crystal) { crystal.rotation.y += dt * 1.3; crystal.position.y = crystalAt[1] + Math.sin(U.time.value * 1.7) * 0.25; }
   perfFrame(dt); // (the batches, the resolution, the readout: D-67)
+  metalFrame(performance.now()); // (metal at full resolution, its sky made again as it changes)
   renderer.info.reset(); // (the frame's draw calls, the reversing camera's too: `info.autoReset` off)
   renderer.render(scene, camera);
   drawRear(me); // (in reverse, the reversing camera, D-150)
@@ -9888,6 +9992,10 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (metal forced on or off for a measure, `null` as the resolution has it; the resolution's share)
+window.__play.metal = (on) => { metalForce = on; return { on: metalOn, parts: metalParts.length, env: !!metalEnv }; };
+window.__play.metalState = () => ({ on: metalOn, force: metalForce, parts: metalParts.length, env: !!metalEnv, share: renderShare() });
+window.__play.scale = (v) => { gfx.scale = String(v); resize(); return renderShare(); };
 // (the reminder of what you drive's keys, D-162: brought up again, and what it shows)
 window.__play.carKeys = (again) => { if (again) carKeysAgain(); return { key: carKeysKey, shown: !carKeysEl.hidden, fading: carKeysEl.classList.contains('fade'), text: carKeysEl.innerText, box: carKeysEl.hidden ? null : carKeysEl.getBoundingClientRect().toJSON() }; };
 // (for pictures from far off, the whole race track from above, D-129: the fog pinned thinner; null

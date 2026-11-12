@@ -36,7 +36,7 @@
 # | Braking | from 50 km/h in 10.7 m, from 100 km/h in 40.3 m |
 # | Turning circle | 27.8 m kerb to kerb |
 # | Riders | a room 1.88 m clear under the raised roof, about 6.8 m from the partition to the back bench (its files'), a door each side, three seats on the back bench and room to stand |
-# | Its middle | welded rigid (bent at most 0.056° in any turn measured); it snaps above 290 kN·m bending up or down, 350 to a side, 200 twisting or 600 kN (its files' and `limo.rs`'s): an 18-wheeler's tractor into its side at 40 km/h breaks it, the dually at 50; a sedan at 80 km/h does not; falling 1 m across a barrier on its middle breaks it, half a metre does not; kerbs struck at up to 70 km/h, the ramp jumped and every turn leave it whole |
+# | Its middle | welded rigid (bent at most 0.056° in any turn measured); it snaps above 290 kN·m bending up or down, 175 to a side, 200 twisting or 600 kN (its files' and `limo.rs`'s): a sedan into its side at its middle at 50 km/h breaks it, at 40 it does not, and the dually and an 18-wheeler's tractor at any speed tried; falling 1 m across a barrier on its middle breaks it, half a metre does not; kerbs struck at up to 70 km/h, the ramp jumped and every turn leave it whole |
 name = "stretch limo"
 weld_window = 0.05
 about = "A full-size SUV stretched into a limousine, raised roof over the riders' room: a big V8 to the middle axle, four gears; the front half of two joined at the middle by a weld that snaps under a hard enough blow."
