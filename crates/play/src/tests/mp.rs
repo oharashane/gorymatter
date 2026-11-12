@@ -251,7 +251,8 @@ impl Page {
             .send(Message::Text(v.to_string().into()));
     }
 
-    /// Until `f` says, `secs` at most.
+    /// Until `f` says, `secs` at most (generous: each returns once it holds, and on a loaded machine
+    /// the server runs well below real time).
     fn wait<T>(&self, secs: f32, f: impl Fn(&Heard) -> Option<T>) -> Option<T> {
         let t0 = Instant::now();
         while t0.elapsed().as_secs_f32() < secs {
@@ -305,7 +306,7 @@ fn names_of(h: &Heard) -> Option<(HashMap<u32, String>, HashMap<u32, String>)> {
 /// Until the server has stepped `ticks` more, as `p` hears it.
 fn ticks(p: &Page, n: u32) {
     let from = p.latest_tick();
-    p.wait(n as f32 / 30.0 + 10.0, |h| {
+    p.wait(120.0, |h| {
         h.snaps.last().filter(|s| s.tick >= from + n).map(|_| ())
     });
 }
@@ -358,7 +359,7 @@ fn two_players_see_each_other_through_the_sockets() {
     a.send(json!({"name": "Ann", "colour": "#ff5fb0"}));
     b.send(json!({"name": "Bo", "colour": "#e8731c"}));
     let told = |p: &Page| {
-        p.wait(10.0, |h| {
+        p.wait(60.0, |h| {
             let (n, c) = names_of(h)?;
             (n.get(&ia).map(String::as_str) == Some("Ann")
                 && n.get(&ib).map(String::as_str) == Some("Bo")
@@ -371,7 +372,7 @@ fn two_players_see_each_other_through_the_sockets() {
     let (a_told, b_told) = (told(&a), told(&b));
     // ---- each in the other's snapshots, and B's body (its parts, the page draws by `who`) sent to A
     let seen = a
-        .wait(5.0, |h| {
+        .wait(60.0, |h| {
             h.snaps
                 .last()?
                 .players
@@ -380,7 +381,7 @@ fn two_players_see_each_other_through_the_sockets() {
                 .then_some(())
         })
         .is_some()
-        && b.wait(5.0, |h| {
+        && b.wait(60.0, |h| {
             h.snaps
                 .last()?
                 .players
@@ -470,7 +471,7 @@ fn two_players_see_each_other_through_the_sockets() {
     let chassis = car["chassis"].as_u64().expect("the chassis an object") as u16;
     b.send(json!({"yaw": car["yaw"], "pitch": car["pitch"], "act": 1}));
     let rode = a
-        .wait(5.0, |h| {
+        .wait(60.0, |h| {
             let s = h.snaps.last()?;
             let r = |id| s.players.iter().find(|r| r.id == id).copied();
             (r(ia)?.mode == 1 && r(ia)?.veh == slot && r(ib)?.mode == 4 && r(ib)?.veh == slot)
@@ -552,7 +553,7 @@ fn two_players_see_each_other_through_the_sockets() {
     ticks(&a, 10);
     let mark = b.heard.lock().unwrap().texts.len();
     a.send(json!({"order": "build", "model": "sedan", "paint": paint}));
-    let painted = b.wait(5.0, |h| {
+    let painted = b.wait(60.0, |h| {
         let n = h.texts[mark..]
             .iter()
             .filter(|t| t["t"] == "objs")
@@ -584,7 +585,13 @@ fn two_players_see_each_other_through_the_sockets() {
                 .map(|c| Vec3::from(c.position()))
                 .unwrap()
         };
-        let chest = feet(g, kb) + Vec3::Y * 1.3;
+        // (the chest as drawn, from B's pose: the one everyone is sent, D-27)
+        let chest = g.players[kb]
+            .stride
+            .pose
+            .as_ref()
+            .and_then(|q| q.get(h::CHEST).map(|p| p.0))
+            .unwrap_or(feet(g, kb) + Vec3::Y * 1.3);
         let (eye, _) = g.look_of(ka).expect("A's eyes");
         let d = chest - eye;
         let (yaw, pitch) = ((-d.x).atan2(-d.z), d.y.atan2(d.with_y(0.0).length()));
@@ -596,7 +603,7 @@ fn two_players_see_each_other_through_the_sockets() {
     ticks(&a, 20);
     a.send(json!({"yaw": yaw, "pitch": pitch, "slot": 1, "aim": true, "clicks": 1, "aimed": [yaw, pitch]}));
     let dead_to = |p: &Page| {
-        p.wait(3.0, |h| {
+        p.wait(60.0, |h| {
             h.snaps
                 .last()?
                 .players
@@ -614,7 +621,7 @@ fn two_players_see_each_other_through_the_sockets() {
         .find(|e| e["k"] == "strike" && e["player"] == ib)
         .map(|e| e["zone"].clone());
     let back = a
-        .wait(DEAD_FOR + 4.0, |h| {
+        .wait(120.0, |h| {
             h.snaps
                 .last()?
                 .players
@@ -635,7 +642,7 @@ fn two_players_see_each_other_through_the_sockets() {
     let mark_a = a.heard.lock().unwrap().texts.len();
     b.leave();
     let gone = a
-        .wait(5.0, |h| {
+        .wait(60.0, |h| {
             let (n, _) = names_of(h)?;
             let removed: Vec<u64> = h.texts[mark_a..]
                 .iter()

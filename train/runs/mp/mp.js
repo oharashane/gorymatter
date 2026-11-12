@@ -4,17 +4,21 @@
 //
 //   node train/runs/mp/mp.js [PORT]        (PORT 8450 unless given; the server is started here)
 //
-// Starts a server of this build (target/release/play), then three players, each the real page in
-// its own headless Chromium context (three devices: no cookie or storage shared): Ann (A) and Bo (B)
-// beside the parked sedan near the start, Cy (C) at the dealership's terminal. From each page's own
-// point of view it checks that they see each other join with the names and colours picked; that
-// Bo's walk on Ann's and Cy's screens tracks Bo's own (the error and the lag measured); Cy buying a
-// car in a paint and the others seeing that paint; Ann getting in and driving with Bo riding, every
-// page drawing the same car pose; Bo then taking the wheel and driving it while the others watch;
-// Ann shooting Bo (a leg: injured) and cutting him with the sword (dead), Bo starting again; and Bo
-// leaving, the others seeing him go. Prints a PASS or FAIL line for each check with the numbers it
-// measured, a last line `mp: N passed, M failed`, and exits 1 if anything failed. Pictures (PNG)
-// into train/runs/mp/out/ (MP_OUT). MP_BIN names another server binary.
+// Starts a server of this build (target/release/play, no state folder), then three players, each the
+// real page in its own headless Chromium context (three devices: no cookie or storage shared), each
+// joining under its own name: Ann (A) and Bo (B) beside the parked sedan nearest the start, Cy (C) at
+// the dealership's terminal; then D ("Dee"), a raw socket client (proto.js) that draws nothing and is
+// the reference for what the server sent and when. From each one's own point of view it checks that
+// they see each other join with their names and colours; that Bo's walk is got and drawn as the
+// server had it (the error and the lag measured); Cy buying a car in a paint and the others drawing
+// that paint; Ann at the wheel with Bo riding, every page drawing the same car pose; Bo then at the
+// wheel backing it out while the others watch; Ann shooting Bo (a leg: injured) and cutting him with
+// the sword, Bo dead and starting again; and Bo leaving, the others seeing him go. Every wait is in
+// the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
+// lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
+// measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
+// (PNG) and each phase's samples (phase-N.json) into train/runs/mp/out/ (MP_OUT). MP_BIN names
+// another server binary, PLAYWRIGHT another playwright.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -166,6 +170,7 @@ function sampler() {
       ps: P.players().map((p) => [p.id, p.mode, p.veh, p.feet[0], p.feet[1], p.feet[2]]),
       cars: mp.track.map((id) => P.drawnPose(id)),
       body: mp.who.map((w) => [P.part(w, 'pelvis'), P.part(w, 'foot_l'), P.part(w, 'foot_r')]),
+      eye: (() => { const me = P.me(); return me && me.eye != null && me.eye !== 65535 ? P.drawnPose(me.eye) : null; })(),
       cam: P.camPos(),
     });
   };
@@ -417,8 +422,6 @@ function lookAtPart(p, id, part) {
 function drawnPlayer(p, id) {
   return p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? [q.mode, q.veh, q.feet] : null; }, id);
 }
-// a camera beside and above a point, looking at it (for pictures)
-function camNear(p, back = [6, 3.5, 6]) { return [p[0] + back[0], p[1] + back[1], p[2] + back[2], p[0], p[1] + 0.8, p[2]]; }
 
 // ---------------------------------------------------------------- the run
 let D = null; // the raw socket client
@@ -518,6 +521,7 @@ async function phase(pages, track, who) {
       const ph = await phase(everyone, [], [B.id]);
       await B.keys(['KeyW']);
       await waitServer(1.2);
+      await A.ev((id) => { const P = window.__play, o = P.part(id, 'chest'); if (o) P.lookAt(o); }, B.id);
       await A.shot('walk-a-sees-b.png', null);
       await waitServer(1.3);
       await B.keys(['KeyS'], ['KeyW']);
@@ -584,7 +588,8 @@ async function phase(pages, track, who) {
       const okModes = modes.every(([a, b]) => a && b && a[0] === 1 && a[1] === slot && b[0] === 4 && b[1] === slot);
       check('ride: every page and D have A driving and B riding in that car', okModes, modes.map((m, i) => `${['A', 'B', 'C', 'D'][i]}: A ${JSON.stringify(m[0])} B ${JSON.stringify(m[1])}`).join('; '));
       const ph = await phase(everyone, [chassis], [A.id, B.id]);
-      const going = drive(A, 4, 0);
+      // (2.5 s of the gas: 4 s took it 30 m, into the dealership's wall, and the crash moved its seats)
+      const going = drive(A, 2.5, 0);
       await waitServer(2.5);
       const carAt = await C.ev((id) => { const c = window.__play.drawnPose(id); return c ? c.slice(0, 3) : null; }, chassis);
       if (carAt) await C.shot('ride-c-sees-a-drive-b-ride.png', [carAt[0] + 4, carAt[1] + 2.5, carAt[2] - 7, carAt[0], carAt[1] + 0.5, carAt[2]]);
@@ -600,7 +605,7 @@ async function phase(pages, track, who) {
       timed('ride: each page draws the car soon after', speed, r.out.every((o) => o.lag.med < 200 && o.lag.p95 < 350),
         `${['A', 'B', 'C'].map((l, i) => `${l} ${ms(r.out[i].lag.med)} (p95 ${ms(r.out[i].lag.p95)}) after D heard it, ${f2(r.out[i].errNow.med)} m behind (p95 ${f2(r.out[i].errNow.p95)})`).join('; ')}`);
       timed('ride: driver, rider and onlooker draw the car alike at the same moment', speed, r.between.every((x) => x.p95 < 0.5), `A against B ${f3(r.between[0].med)} m (median, p95 ${f3(r.between[0].p95)}), A against C ${f3(r.between[1].med)} m (p95 ${f3(r.between[1].p95)})`);
-      const camIn = stats(b.frames.filter((f) => f.cars[0]).map((f) => dist(f.cam, f.cars[0])));
+      const camIn = stats(b.frames.filter((f) => f.cars[0] && f.eye).map((f) => dist(f.cam, f.cars[0])));
       const seated = stats(c.frames.filter((f) => f.cars[0] && f.body[0][0] && f.body[1][0]).map((f) => Math.max(dist(f.body[0][0], f.cars[0]), dist(f.body[1][0], f.cars[0]))));
       check('ride: B looks out from the seat, C sees both seated', camIn.n > 30 && camIn.p95 < 2.0 && seated.n > 30 && seated.p95 < 2.0, `B's camera ${f2(camIn.med)} m (median, p95 ${f2(camIn.p95)}, most ${f2(camIn.max)}) from the chassis; C draws A's and B's pelvises ${f2(seated.med)} m (median, p95 ${f2(seated.p95)}, most ${f2(seated.max)}) from it`);
     }
@@ -614,10 +619,14 @@ async function phase(pages, track, who) {
       const inB = bOut ? await getIn(B, slot, -1, 1) : null;
       check('drive: A gets out, B gets out and takes the wheel', aOut && bOut && inB !== null, `A out ${aOut}, B out ${bOut}, B at the wheel ${inB !== null ? `in ${ms(inB)}` : `no (E offered ${offered(B)})`}`);
       const rpm = inB !== null ? await startEngine(B) : 0;
+      // (A's drive ends with the car's nose by the dealership's wall: B backs it out the way it came,
+      // C twice from first through neutral into reverse, as the paddles go, D-22)
+      for (let i = 0; i < 2; i++) { await B.page.keyboard.press('KeyC'); await waitServer(0.3); }
+      const gear = await until(2, async () => { const m = await B.me(); return m && m.gear < 0 ? m.gear : null; });
       await A.ev((id) => { const P = window.__play, c = P.drawnPose(id); if (c) P.lookAt(c); }, chassis);
       const ph = await phase(everyone, [chassis], [B.id]);
-      note(`engine ${Math.round(rpm)} rpm; B drives`);
-      const going = drive(B, 4, 0.25);
+      note(`engine ${Math.round(rpm)} rpm, gear ${gear}; B drives`);
+      const going = drive(B, 4, 0);
       await waitServer(1.5);
       const dials = await B.ev(() => { const m = window.__play.me(); return m ? { rpm: Math.round(m.rpm), gear: m.gear, kmh: +m.kmh.toFixed(1) } : null; });
       note(`B's dials 1.5 s in: ${JSON.stringify(dials)}`);
@@ -643,34 +652,46 @@ async function phase(pages, track, who) {
       const dRec = () => D.last().players.find((q) => q.id === B.id) || {};
       const deadYet = () => D.snaps.some((x) => x.at >= pw0 && x.players.some((q) => q.id === B.id && q.mode === 3));
       const outB = (await B.mode()) === 0;
-      await walkTo(A, B.id, 7);
+      // (B steps away from the car, out in the open, so nothing of it is between them)
+      await B.ev((id) => { const P = window.__play, c = P.drawnPose(id), me = P.me(); if (c && me) P.setView(Math.atan2(-(me.feet[0] - c[0]), -(me.feet[2] - c[2])), 0); }, chassis);
+      await B.keys(['KeyW']);
+      await waitServer(1.5);
+      await B.keys([], ['KeyW']);
+      await walkTo(A, B.id, 5);
       await A.ev(() => window.__play.slot(1));
       await lookAtPart(A, B.id, 'shin_l');
       await waitServer(1.2); // (the gun's swing settles after the look)
       const aim = await lookAtPart(A, B.id, 'shin_l');
       await waitServer(0.2);
+      await A.shot('pvp-a-aims.png', null);
       await A.ev(() => window.__play.click());
       await waitServer(0.8);
-      const hurtB = await B.ev(() => window.__play.hurt());
+      const hurtB = !!(await until(2, async () => (await B.ev(() => window.__play.hurt())) || dRec().mode === 3)) && (await B.ev(() => window.__play.hurt()));
       const strikes = async () => (await A.ev(() => window.__mp.ev.slice())).filter((e) => e.k === 'strike' && e.player === B.id);
       const shot = (await strikes())[0];
       check('pvp: A shoots B and B takes it', !!shot && (hurtB || dRec().mode === 3), `from ${aim ? f2(aim[2]) : '?'} m at B's knee: A's page heard the strike ${shot ? `in B's ${shot.zone}` : 'not at all'}; B's page ${hurtB ? 'hurt' : dRec().mode === 3 ? 'dead' : 'not hurt'}${outB ? '' : ' (B was not on foot)'}`);
       // the sword: up close, lit looking away, swept across B's chest
       let near = null, cut = null;
       if (!deadYet()) {
-        near = await walkTo(A, B.id, 1.6, 4);
+        near = await walkTo(A, B.id, 1.2, 4);
         await A.ev(() => window.__play.slot(2));
         await waitServer(0.3);
-        const toward = await lookAtPart(A, B.id, 'chest');
-        if (toward) {
-          await A.ev((y) => { window.__play.setYaw(y + 1.4); window.__play.hold(true); }, toward[0]);
+        // (a swing across, and back if it missed: each a second of the server's, 160 degrees)
+        let lit = 0;
+        for (let sweep = 0; sweep < 3 && !cut && !deadYet(); sweep++) {
+          if (sweep) near = await walkTo(A, B.id, 1.2, 3);
+          const toward = await lookAtPart(A, B.id, 'chest');
+          if (!toward) break;
+          const from = sweep ? -1.4 : 1.4;
+          await A.ev((y) => { window.__play.setYaw(y); window.__play.hold(true); }, toward[0] + from);
           await waitServer(0.6);
-          for (let k = 0; k <= 30; k++) { await A.ev(([y, p]) => window.__play.setView(y, p), [toward[0] + 1.4 - (2.8 * k) / 30, toward[1]]); await waitServer(1 / 30); }
+          lit = Math.max(lit, await A.ev(() => window.__play.blade()));
+          for (let k = 0; k <= 30; k++) { await A.ev(([y, p]) => window.__play.setView(y, p), [toward[0] + from - (2 * from * k) / 30, toward[1]]); await waitServer(1 / 30); }
           await A.ev(() => window.__play.hold(false));
+          await waitServer(0.5);
+          cut = (await strikes())[1] || null;
         }
-        await waitServer(0.5);
-        cut = (await strikes())[1] || null;
-        check('pvp: A cuts B with the sword', !!cut, cut ? `from ${f2(near)} m, struck in B's ${cut.zone}` : `from ${f2(near)} m, no second strike on B`);
+        check('pvp: A cuts B with the sword', !!cut, cut ? `from ${f2(near)} m, struck in B's ${cut.zone}` : `from ${f2(near)} m, no second strike on B (the blade drawn out to ${f2(lit)})`);
       }
       // dead (the leg's wound kills in 10 s if the sword did not), then starting again
       const died = deadYet() || (await until(12, async () => deadYet()));

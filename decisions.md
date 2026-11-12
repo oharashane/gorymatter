@@ -17006,3 +17006,104 @@ with the review's probe; the live ports were never touched.
   after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
+
+## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
+
+The owner: "do we have tests around multiplayer? interacting, seeing updates, seeing players move
+correctly, seeing other players drive, being in a car driven by others, etc?"
+
+**What there was.** Play's tests put several players in one game often, but checked one player's
+effect on another only inside the game: riders and passengers (the sedan, the v4 jeep, the tuk tuk's
+bench, the bus's standing riders, the limo, the helicopter, the monster truck; a passenger thrown in a
+crash, healed at the hospital), shooting and cutting a player (each gun at each zone, a passenger
+shooting out, a rider cutting the driver, a thrown sword), being run down, blown up, grabbed and
+shocked, the lobby a dead player starts again in, races and the lap boards, and the names message
+with its colours. What no test read was what a second player is sent: the snapshot's records and
+poses, the objects and events, the welcome, what a leave tells the others. The network's tests
+(D-159) opened many sockets against a stand-in loop with no game behind it. Nothing ran two real
+clients against a real game, and nothing ran the page with another player in it. Players cannot talk
+to each other (no chat; the bubbles are the drive-through's and the robots').
+
+**The end-to-end check** (`node train/runs/mp/mp.js [PORT]`, 8450 unless given; it starts and stops
+its own server of `target/release/play`, with no state folder). Three players, each the real page in
+a headless Chromium context of its own (three devices: nothing kept is shared): Ann beside the sedan
+parked nearest the start, Bo beside her, Cy at the dealership's terminal (`PLAY_START`, from where the
+town put them, read first from a server started for it), and D, a raw socket client speaking the
+game's protocol (`train/runs/mp/proto.js`: the welcome, the world's file, the snapshot's bytes),
+which draws nothing, so what it heard and when is what the server sent and when. From each one's own
+point of view it checks: everyone sees each one who joins after them, with the name and colour they
+joined under (the tags over their heads in that colour, their bodies drawn); Bo's walk out and back
+as Ann, Cy and D get it, tick by tick to the bit, and as Ann and Cy draw it; Cy buying a sedan in a
+paint and the others drawing it in that paint; Ann in at the wheel of the parked sedan and Bo in beside
+her by E at the passenger door, every page and D having Ann driving and Bo riding, the car's pose the
+same to the bit at every tick and drawn where the server had it on every page, Bo's eyes in his seat
+and Cy drawing both seated; Ann out, Bo out by his door and in again at the wheel by the same door,
+backing the car out while Ann and Cy watch; Ann shooting Bo in the leg from a few metres (injured) and
+cutting him with the sword, all four seeing him dead in the same snapshot and on foot again where he
+started; and Bo leaving, the others told and his name, tag, record and body gone. A drawing is held
+against D's record at the render time the page drew (or the newest it had, when its clock ran past
+it), how far behind D's latest record it was, and how long after D heard of it; the timing checks are
+held only while the server keeps 90% of real time, and waived, said so and counted apart, below it.
+The pages draw with the page's own code: a few test hooks were added to `window.__play` (each
+snapshot and event as heard, the render time, a pose as drawn, a player's part, the names and their
+tags, a name and colour set, a click as the mouse makes it).
+
+**Measured** on this machine while it was loaded (a load average near 60 on 12 cores; the server at
+14% to 19% of real time, so the timing checks were waived): 34 checks passed, none failed and 4
+waived, in 366 s (most of it waits counted in the server's own time). Each later joiner was first in an
+earlier page's snapshot 239 to 1,283 ms after its socket opened (the page fetching the world's file
+meanwhile), D 16 to 26 ms after its welcome; every page and D had the names and colours as joined.
+The walk: Ann, Bo and Cy matched D's record of Bo at 165 and 166 snapshots to the bit, each heard 26
+to 29 ms (median) after D; Ann and Cy drew Bo 0.000 m (p95) from his record at the time shown over
+1,821 and 1,890 frames, his pelvis 0.08 m across from his feet and his feet apart 0.01 to 0.96 m as
+they swung, 191 and 194 ms (median) after D heard it. The paint: Ann and Bo drew the new sedan in it
+297 and 285 ms after the order; D was sent 18 of the 44 objects carrying it. The ride: Ann in at the
+wheel in 809 ms, Bo beside her in 1,060 ms; the car went 17.67 m, its pose the same to the bit at 366
+snapshots, drawn 0.000 m and 0.03 degrees (p95) from it on every page; at the same moment Ann's
+drawing and Bo's 0.000 m apart (median, 0.091 m p95), Bo's camera 0.81 m from the chassis and Cy
+drawing both pelvises 0.39 m from it (p95; once 2.27 m, the first frame after they were shown).
+Bo at the wheel in 1,050 ms, backing it 32.64 m, its pose the same at 528 snapshots. Ann's round from
+3.79 m at Bo's knee struck his leg and his page showed him hurt; her sword from 1.02 m struck his arm;
+the snapshot of tick 2,678 first had him dead, Ann, Bo and Cy heard it 26 to 49 ms after D and Ann and
+Cy drew him dead 83 and 47 ms after; he was on foot again 4.03 s of the server's later, at (6.30,
+166.00), drawn there 52 and 56 ms after D heard it. Bo's page closed: his name, tag, record and body
+were gone from Ann's and Cy's 423 and 444 ms later, from D's names and snapshot 317 ms later.
+
+**A two-player socket test in play's suite** (`tests::mp::two_players_see_each_other_through_the_sockets`):
+a game behind this build's own network (`serve`, `net::Session`, and the game loop's own
+`Game::take_commands` and `Game::send_out`, which `main` now calls too), stepped at 60 ticks a
+second, and two clients on real sockets speaking the page's protocol. They join under names and
+colours and each is told both; each is in the other's snapshot and Bo's fourteen body parts are sent
+to Ann; Bo walks and both are sent the same record at every tick, his body where he is; Ann drives a
+sedan with Bo beside her (E at its door through his socket), both sent the same car pose at every
+tick and Bo's seat with it; Ann orders a painted sedan at the dealership and Bo is sent its objects in
+that paint; Ann shoots Bo in the chest through her socket's input and both are sent him dead, then on
+foot again; Bo's socket closes and Ann is told he left, his body taken away. On the loaded machine it took 68 s: both told both
+names, Bo's fourteen parts sent to Ann; Bo walked 6.83 m and both were sent his record at 61 ticks,
+none apart, his pelvis 0.08 m across from his feet; the car went 11.02 m, its pose the same to both at
+75 ticks, Bo's seat at most 0.56 m from the chassis; Bo sent 18 objects in the paint; the round struck
+Bo's chest, both were sent him dead and then on foot again; Ann was told he left.
+
+**Found.**
+- No bug in what a second player is sent or draws: at every tick each page and the raw client had the
+  same records and poses, and each page drew them at its render time to the millimetre.
+- Under a server slower than real time (a loaded machine) the page's render clock runs at wall speed
+  and passes the newest snapshot: what moves is drawn standing at the newest snapshot, then the clock
+  is pulled back (5% a frame, or reset past 0.3 s) and it jumps on. That is how a page lives with a
+  slow server, not a fault of the network; it is why the timing checks wait for a server at real time.
+- A colour picked is kept bright enough to read at night (`colours::clamp`): two of the page's own
+  swatches, `#6a3fa0` and `#2f8f3a`, come back to everyone as `#9055d9` and `#47d958`. As designed;
+  the owner may want the swatches to be the colours they become.
+- E inside a car turns its engine on or off (D-96), so a test that starts an engine left running
+  stops it; and four seconds of the sedan's gas from where it parks takes it into the dealership's
+  wall, which moved its seats. Both were this check's own mistakes, mended in it.
+
+**Not covered yet**: talking between players (there is none), throwing or carrying another player
+with the wand, a player run down by another's car through the page, standing in the bus or the van
+while another drives through the page, and the helicopter with a passenger through the page (each is
+covered inside the game by the tests above).
+
+- **Pictures**: `train/runs/mp/out/` (gitignored): `names-a-sees-b.png`, `walk-a-sees-b.png`,
+  `paint-b-sees-c-car.png`, `ride-c-sees-a-drive-b-ride.png`, `ride-b-in-a-car.png`,
+  `drive-a-sees-b-drive.png`, `pvp-a-aims.png`, `pvp-a-sees-b-dead.png`; each phase's samples as
+  `phase-N.json` beside them.
