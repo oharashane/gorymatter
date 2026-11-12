@@ -83,8 +83,8 @@ impl Lap {
     /// any of those is missing.
     fn read(v: &Value) -> Option<Lap> {
         let name = clean_name(v.get("name")?.as_str()?)?;
-        // (a record kept before players had made-up names, under "player N", is nobody's now:
-        // D-157's addition)
+        // (a record kept under "player N", before every player had a name of their own, is nobody's
+        // now: D-157's additions)
         let name = match name.strip_prefix("player ") {
             Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
                 UNKNOWN.to_string()
@@ -1611,7 +1611,7 @@ pub(crate) mod tests {
             [
                 ("rally".into(), "Bo".into()),
                 ("sedan".into(), "Bo".into()),
-                // (a record kept under "player N", before made-up names, is nobody's now)
+                // (a record kept under "player N", from before names were needed, is nobody's now)
                 ("van".into(), UNKNOWN.into())
             ]
         );
@@ -1754,14 +1754,7 @@ pub(crate) mod tests {
         g.lap_done(ann, "sedan", 3456);
         g.lap_done(ann, FOOT, 25_000);
         g.lap_done(unnamed, "muscle", 3000);
-        let made_up = g
-            .players
-            .iter()
-            .find(|p| p.id == unnamed)
-            .unwrap()
-            .name
-            .clone();
-        assert!(!made_up.starts_with("player "), "{made_up}");
+
         assert_eq!(g.records.bests().len(), 3);
         drop(g);
         let mut h = Game::new(1987, &repo_root()).expect("a game again");
@@ -1791,7 +1784,8 @@ pub(crate) mod tests {
         assert_eq!(
             held,
             [
-                ("muscle".into(), made_up.clone(), 3000),
+                // (a test's player joined with no name, as no page's can be: its record is nobody's)
+                ("muscle".into(), UNKNOWN.into(), 3000),
                 ("sedan".into(), "Ann".into(), 3456),
                 (FOOT.into(), "Ann".into(), 25_000)
             ]
