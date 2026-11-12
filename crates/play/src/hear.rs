@@ -148,6 +148,9 @@ impl Game {
             // while they run)
             "pump" if more["n"].as_u64().unwrap_or(0) > 0 => (s(K::HearKnock), "knock"),
             "dump" => (s(K::HearKnock), "knock"),
+            // (the roadster's thrusters, D-145: compressed air let go through nozzles, as loud as
+            // the hardest crash while they fire)
+            "thrust" if more["on"].as_u64().unwrap_or(0) > 0 => (s(K::HearCrash), "crash"),
             _ => return None,
         };
         (r.0 >= 1.0).then_some(r)

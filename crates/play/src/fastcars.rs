@@ -54,6 +54,10 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "heli" => Some(crate::heli::PAINT.into()),
         // (the lowrider a deep candy teal, D-141)
         "lowrider" => Some(crate::lowrider::PAINT.into()),
+        // (the roadster pearl white, D-145)
+        "roadster" => Some(crate::roadster::PAINT.into()),
+        // (the police roadster black and white, as the police car, D-145's addition)
+        "roadcop" => Some("copblack".into()),
         // (the stretch limo black, both its halves, D-155's addition)
         "limo" | "limo_rear" => Some(crate::limo::PAINT.into()),
         // (the works yard's machines a works yellow, D-142)
