@@ -179,7 +179,7 @@ fn a_knocked_down_board_stands_again_a_minute_later() {
         .position(|s| s.glass.is_some_and(|q| q.0 == body))
         .expect("its screen");
     assert_eq!(screen, g.screens.len() - 1);
-    assert_eq!(g.screens[screen].feed, screen::Feed::Laps);
+    assert_eq!(g.screens[screen].feed, screen::Feed::Records);
     // shot out: the leaderboard's glass
     let lbody = g.things[lb].body;
     let li = g
@@ -294,7 +294,11 @@ fn a_knocked_down_board_stands_again_a_minute_later() {
     assert!((q * Vec3::Y).y > 0.9999);
     assert!(!g.dead_lights.contains(&lights[0]), "its light still out");
     assert!(!g.screens[screen].dead && !g.screens[screen].rows.is_empty());
-    assert!(g.screens[screen].rows[0].1.contains("LAP RECORDS"));
+    let title = &g.screens[screen].rows[0].1;
+    assert!(
+        title.contains("LAP RECORDS") || title.contains("YOUR BESTS"),
+        "{title}"
+    );
     let mended: Vec<&Value> = g.events[n..]
         .iter()
         .filter(|e| e["k"] == "mended")

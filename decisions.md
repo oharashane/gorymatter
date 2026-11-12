@@ -15250,8 +15250,8 @@ lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/
   set later, does not). On foot is a class of its own, as before; the helicopter still laps nothing
   (D-136). A car never lapped is not listed.
 - **Kept whoever set it.** A record is written to `laps.json` (its `records`, version 2) whoever set
-  it, a player who never named themselves too, under the name the boards gave them ("player 3"). An
-  unnamed player's own bests stay off the file, as D-135 had it. Each named player's best in each car
+  it, a player who never named themselves too, under the name the boards gave them (since the
+  addition below, a made-up one). An unnamed player's own bests stay off the file, as D-135 had it. Each named player's best in each car
   and the last lap set are kept as before (the timing tower's "best in it"). A file from before has
   no records: each car's fastest best becomes its record when it is read. A release from before this
   one, during a deploy's overlap, writes the file without records; a release of this one writes back
@@ -15297,6 +15297,34 @@ lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/
   server's log says so once a minute. The start gantry over the line and the photo finish board,
   asked for after, stand up again the same way (the gantry's place is the box it fills, over the
   track too, so it waits for a car under it to move on).
+- **Names that follow you, and no more "player N"** (D-157's addition; the owner: "can we're just
+  make the name save from public? / these player N things are dumb / yes let's keep personal bests
+  as well").
+  - *Where the name is kept*: the page keeps the name (and the colour) in a cookie as well as in its
+    storage. A browser keeps a page's storage apart per port but shares a host's cookies across its
+    ports, so a name given on stable's port on the tailnet (8090) is the name on dev's (8091), and
+    the other way round; a name kept only in storage from before is read once and put in the
+    cookie. gorymatter.com is a host of its own, so there the cookie is its own: a name given there
+    follows the player there. Weighed and not built: remembering a name by the Tailscale identity
+    (`tailscale whois`, as the settings' owner check uses it). The owner's family's devices may be
+    signed in as one Tailscale user, so a name by user would be one name for all of them; by device
+    it would only add a second browser on the same machine; and gorymatter.com's players come
+    through the tunnel with no tailnet identity at all, so it could not carry a name between the
+    public site and the tailnet either. No file, no unit change, no Tailscale login seen by anyone.
+  - *A made-up name*: a player who has not named themselves goes by a made-up name (`made_up_name`):
+    one of 24 retro-future words and one of 24 creatures or things ("Neon Wrench", "Chrome Possum",
+    "Quantum Sprocket"), drawn from their id, none an online player already goes by, never a real
+    person's. The page keeps the one it is given (in the cookie) and sends it back, so it sticks to
+    them between visits and between stable and dev, and the start screen says under the name box "a
+    made-up name: type your own" until they do. A name the page sends, a kept made-up one included,
+    counts as theirs (`Player::named`): their deaths, counts and bests are kept in the files under
+    it. A player whose page never sends one (a test's, a bot's) still goes by a made-up name but is
+    kept on that server only, as "player N" was (D-72).
+  - *Old records*: a record kept under "player N" before this shows as "unknown".
+  - *Personal bests on a board*: the record board behind the start switch turns between its pages
+    of records and a page "YOUR BESTS": the bests of whoever stands within 30 m of it, each player's
+    cars fastest first, a best that is the car's record in yellow ("nobody here has a lap yet" when
+    none). The bests stay in the file and on the stats page.
 - **Measured** (play's `a_knocked_down_board_stands_again_a_minute_later`, seed 1987's town): the
   record board pushed at its frame's top with 200 kN gave at the second tick (50.3 kN, 276.6 kN·m
   against its 60 and 80); 2 s on it lay on its side (its up 0.00 upright), its light out. The start
@@ -15327,8 +15355,9 @@ lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/
   `GORYMATTER_LAPS` naming a scratch file), each at night and with the sun pinned up: `board-*`,
   the leaderboard square on; `straight-*`, it from down the straight; `fromswitch-*`, from the
   start switch; `tower-*`, the timing tower; `billboard*-*`, the billboard's pages; `bubble-*`, a
-  record said. The names and times on the boards are the scratch file's (Alpha, Bravo, Charlie,
-  Delta, Echo, Foxtrot, Golf, "player 3"), not anyone's laps.
-- **For the owner to judge**: whether a record set by a player who never named themselves should
-  stand under "player N" (as built) or wait for a name; the record board's size and place; whether the personal bests list (gone from
-  the leaderboard, kept on the stats page) belongs on a board too.
+  record said; `bests-*`, the record board's page of the bests of whoever stands by it (a headless
+  player, Kilo, set by the switch); `startscreen-madeup.png`, the start screen of a page with no name
+  kept, its made-up name in the box and the line under it. The names and times on the boards are the scratch file's (Alpha, Bravo, Charlie,
+  Delta, Echo, Foxtrot, Golf, and an old "player 3" shown as "unknown"), not anyone's laps.
+- **For the owner to judge**: the record board's size and place; the made-up names' words; whether
+  the personal bests belong on the leaderboard by the line too.

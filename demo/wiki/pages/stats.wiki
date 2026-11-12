@@ -9,7 +9,7 @@ The owner: "i'm very interested in the lab ui showing stats in the game, what ev
 
 ## What is counted
 
-- **Deaths by name**: every player's deaths by creature, car, gun and other, "most deaths first" [D-72], kept across deploys. A player who never named themselves is "counted on that server's board only, never in the file" [D-72].
+- **Deaths by name**: every player's deaths by creature, car, gun and other, "most deaths first" [D-72], kept across deploys. A player who never named themselves is "counted on that server's board only, never in the file" [D-72]. Nobody goes by a numbered name any more: a player with no name goes by "a made-up name" [D-157], a retro-future word and a creature, that their page keeps and sends back, so it sticks and counts as theirs until they type their own.
 - **Lap records**: each car's record and each named player's best in each car, with their dates ([[records]]): "each model's record is its fastest lap" [D-157]; "The file keeps the best lap of each name in each model, and the last lap set." [D-135]
 - **The server's health**: how long a step takes, who is playing, how much the snapshots send, how long it has been up, its build and seed, and what keeping the last half minute costs [D-76]: "4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep" [D-76].
 

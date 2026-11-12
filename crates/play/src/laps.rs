@@ -58,8 +58,12 @@ const NO_LAPS: [&str; 1] = [crate::heli::MODEL];
 const SYNC_EVERY: u64 = 300;
 /// The timing tower's laps under way.
 const UNDER_WAY: usize = 8;
+/// How near the record board a player stands for their bests to be on it (m, D-157).
+const NEAR_BOARD: f32 = 30.0;
 /// The leaderboard's cars a page (D-157).
 const CARS_A_PAGE: usize = screen::LINES - 4;
+/// Who an old record set under "player N" is shown as (D-157's addition).
+pub(crate) const UNKNOWN: &str = "unknown";
 /// What a lap on foot is kept under, as a vehicle's model.
 pub(crate) const FOOT: &str = "foot";
 
@@ -79,6 +83,14 @@ impl Lap {
     /// any of those is missing.
     fn read(v: &Value) -> Option<Lap> {
         let name = clean_name(v.get("name")?.as_str()?)?;
+        // (a record kept before players had made-up names, under "player N", is nobody's now:
+        // D-157's addition)
+        let name = match name.strip_prefix("player ") {
+            Some(n) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => {
+                UNKNOWN.to_string()
+            }
+            _ => name,
+        };
         let model = v.get("model")?.as_str()?;
         let plain = !model.is_empty()
             && model.len() <= 16
@@ -680,7 +692,7 @@ impl Game {
         }
         for t in things {
             let i = self.build_thing(&t, None)?;
-            self.hang_screens(&t, self.things[i].body, screen::Feed::Laps)?;
+            self.hang_screens(&t, self.things[i].body, screen::Feed::Records)?;
         }
         Ok(())
     }
@@ -844,6 +856,98 @@ impl Game {
             rows.push(footer(p + 1));
             pages.push(rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect());
         }
+        pages
+    }
+
+    /// The record board's pages (D-157): each car's record, as the leaderboard's, then the bests
+    /// of the players within `NEAR_BOARD` m of it (the owner: "yes let's keep personal bests as
+    /// well"), each player's cars fastest first, the players by name.
+    pub(crate) fn record_board_pages(&self) -> Vec<Vec<Row>> {
+        use ink::*;
+        let mut pages = self.laps_pages();
+        let at = self
+            .city
+            .record_board
+            .as_ref()
+            .map_or(Vec3::ZERO, |b| b.anchor);
+        let mut near: Vec<String> = (0..self.players.len())
+            .filter(|&k| {
+                self.player_at(k)
+                    .is_some_and(|p| p.with_y(0.0).distance(at.with_y(0.0)) < NEAR_BOARD)
+            })
+            .map(|k| self.players[k].name.clone())
+            .collect();
+        near.sort();
+        near.dedup();
+        let bests = self.records.bests();
+        let mut rows: Vec<Row> = vec![
+            (
+                PINK,
+                format!(" GORY MATTER{:>w$}", "YOUR BESTS", w = COLS - 12),
+            ),
+            (
+                BRIGHT_CYAN,
+                format!(" {:<12} {:<12} {:>7} {:>5}", "NAME", "CAR", "TIME", "SET"),
+            ),
+        ];
+        let mut any = false;
+        for name in &near {
+            for l in bests.iter().filter(|l| &l.name == name) {
+                // (a best that is the car's record in yellow)
+                let c = if self.records.record(&l.model).as_ref() == Some(l) {
+                    YELLOW
+                } else {
+                    WHITE
+                };
+                let day = l.date.get(5..10).unwrap_or("");
+                rows.push((
+                    c,
+                    format!(
+                        " {:<12} {:<12} {:>7} {:>5}",
+                        cut(&l.name, 12),
+                        label(&l.model),
+                        lap_time(l.ticks),
+                        day
+                    ),
+                ));
+                any = true;
+            }
+        }
+        if !any {
+            rows.push((DARK, " nobody here has a lap yet".into()));
+        }
+        rows.truncate(LINES - 2);
+        while rows.len() < LINES - 2 {
+            rows.push((BLACK, String::new()));
+        }
+        rows.push((BRIGHT_GREEN, " THE BESTS OF WHOEVER STANDS HERE".into()));
+        let n = pages.len() + 1;
+        let left = " STAND BY THE SWITCH TO SEE YOURS";
+        let right = format!("{n}/{n}");
+        rows.push((
+            DARK,
+            format!(
+                "{left}{}{right}",
+                " ".repeat(COLS.saturating_sub(left.len() + right.len()))
+            ),
+        ));
+        // (the records' pages count this one too)
+        for page in &mut pages {
+            if let Some(last) = page.last_mut() {
+                if let Some(cut_at) = last.1.rfind(' ') {
+                    let p: Vec<&str> = last.1[cut_at + 1..].split('/').collect();
+                    if p.len() == 2 {
+                        let left = last.1[..cut_at + 1].trim_end().to_string();
+                        let right = format!("{}/{n}", p[0]);
+                        last.1 = format!(
+                            "{left}{}{right}",
+                            " ".repeat(COLS.saturating_sub(left.len() + right.len()))
+                        );
+                    }
+                }
+            }
+        }
+        pages.push(rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect());
         pages
     }
 
@@ -1371,7 +1475,7 @@ pub(crate) mod tests {
         a.lap(lap("Ann", "sedan", 3600, 3), true);
         b.lap(lap("Bo", "muscle", 3300, 4), true);
         b.lap(lap("Ann", "foot", 20_000, 5), true);
-        a.lap(lap("player 3", "sedan", 3000, 6), false);
+        a.lap(lap("Neon Wrench", "sedan", 3000, 6), false);
         let c = Records::open(Some(path.clone()));
         let rows: Vec<(String, String, u64)> = c
             .bests()
@@ -1396,13 +1500,13 @@ pub(crate) mod tests {
         assert_eq!(
             held,
             [
-                ("sedan".into(), "player 3".into(), 3000),
+                ("sedan".into(), "Neon Wrench".into(), 3000),
                 ("muscle".into(), "Bo".into(), 3300),
                 ("foot".into(), "Ann".into(), 20_000),
             ]
         );
         // the unnamed lap's best on a's boards only, and a's last lap is its own
-        assert_eq!(a.bests()[0].name, "player 3");
+        assert_eq!(a.bests()[0].name, "Neon Wrench");
         assert_eq!(a.last().map(|l| l.at), Some(6));
         // a sees b's laps once it looks
         a.sync();
@@ -1412,7 +1516,7 @@ pub(crate) mod tests {
         // the unnamed only among the records
         let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["version"], 2);
-        assert_eq!(v["records"][0]["name"], "player 3");
+        assert_eq!(v["records"][0]["name"], "Neon Wrench");
         assert_eq!(v["records"][0]["model"], "sedan");
         assert_eq!(v["best"][0]["name"], "Bo");
         assert_eq!(v["best"][0]["time"], lap_time(3300));
@@ -1422,7 +1526,7 @@ pub(crate) mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .all(|l| l["name"] != "player 3"),
+                .all(|l| l["name"] != "Neon Wrench"),
             "an unnamed best in the file"
         );
         let _ = fs::remove_dir_all(&dir);
@@ -1451,8 +1555,11 @@ pub(crate) mod tests {
             "another car's first"
         );
         assert_eq!(holder(&r, "sedan"), Some(("Ann".into(), 4000)));
-        assert!(r.lap(lap("player 2", "sedan", 3990, 5), false), "faster");
-        assert_eq!(holder(&r, "sedan"), Some(("player 2".into(), 3990)));
+        assert!(
+            r.lap(lap("Chrome Possum", "sedan", 3990, 5), false),
+            "faster"
+        );
+        assert_eq!(holder(&r, "sedan"), Some(("Chrome Possum".into(), 3990)));
         assert!(
             !r.lap(lap("Ann", "sedan", 3995, 6), true),
             "her best, not the record"
@@ -1486,7 +1593,7 @@ pub(crate) mod tests {
                 lap("Ann", "sedan", 3500, 1).json(),
                 lap("Bo", "sedan", 3400, 2).json(),
                 lap("Bo", "rally", 3300, 3).json(),
-            ], "last": null})
+            ], "records": [lap("player 7", "van", 5100, 4).json()], "last": null})
             .to_string(),
         )
         .unwrap();
@@ -1498,12 +1605,17 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(
             held_old,
-            [("rally".into(), "Bo".into()), ("sedan".into(), "Bo".into())]
+            [
+                ("rally".into(), "Bo".into()),
+                ("sedan".into(), "Bo".into()),
+                // (a record kept under "player N", before made-up names, is nobody's now)
+                ("van".into(), UNKNOWN.into())
+            ]
         );
         // a release from before D-157 writes the file with bests alone: the records this server
         // knew are written back at its next lap, the unnamed one's among them
         let mut s = Records::open(Some(path.clone()));
-        s.lap(lap("player 4", "van", 5000, 9), false);
+        s.lap(lap("Turbo Gecko", "van", 5000, 9), false);
         fs::write(
             &path,
             json!({"version": 1, "best": [lap("Ann", "sedan", 3995, 6).json()], "last": null})
@@ -1511,10 +1623,13 @@ pub(crate) mod tests {
         )
         .unwrap();
         s.sync();
-        assert_eq!(s.record("van").map(|l| l.name), Some("player 4".into()));
+        assert_eq!(s.record("van").map(|l| l.name), Some("Turbo Gecko".into()));
         s.lap(lap("Ann", "wagon", 4400, 10), true);
         let again = Records::open(Some(path.clone()));
-        assert_eq!(again.record("van").map(|l| l.name), Some("player 4".into()));
+        assert_eq!(
+            again.record("van").map(|l| l.name),
+            Some("Turbo Gecko".into())
+        );
         assert_eq!(again.record("sedan").map(|l| l.name), Some("Cy".into()));
         assert_eq!(again.by_model().len(), 5);
         let _ = fs::remove_dir_all(&dir);
@@ -1636,6 +1751,14 @@ pub(crate) mod tests {
         g.lap_done(ann, "sedan", 3456);
         g.lap_done(ann, FOOT, 25_000);
         g.lap_done(unnamed, "muscle", 3000);
+        let made_up = g
+            .players
+            .iter()
+            .find(|p| p.id == unnamed)
+            .unwrap()
+            .name
+            .clone();
+        assert!(!made_up.starts_with("player "), "{made_up}");
         assert_eq!(g.records.bests().len(), 3);
         drop(g);
         let mut h = Game::new(1987, &repo_root()).expect("a game again");
@@ -1665,7 +1788,7 @@ pub(crate) mod tests {
         assert_eq!(
             held,
             [
-                ("muscle".into(), format!("player {unnamed}"), 3000),
+                ("muscle".into(), made_up.clone(), 3000),
                 ("sedan".into(), "Ann".into(), 3456),
                 (FOOT.into(), "Ann".into(), 25_000)
             ]
@@ -1708,7 +1831,7 @@ pub(crate) mod tests {
                 screen::Feed::PhotoTop,
                 screen::Feed::PhotoSide,
                 // (the record board behind the start switch, D-157)
-                screen::Feed::Laps
+                screen::Feed::Records
             ]
         );
         // twelve bests, two of them Ann's in two models
@@ -1799,6 +1922,42 @@ pub(crate) mod tests {
                     .all(|(c, s)| *c < 16 && s.chars().count() <= COLS)
             );
         }
+        // the record board behind the start switch (D-157): the records, then the bests of whoever
+        // stands near it: Ann set down by it, Bo far off
+        let ka = g.players.iter().position(|p| p.id == ann).unwrap();
+        let near = g.city.record_board.as_ref().unwrap().anchor + Vec3::new(0.0, 1.0, 5.0);
+        g.set_down(ka, near);
+        let rb = g.record_board_pages();
+        for (p, rows) in rb.iter().enumerate() {
+            for (c, t) in rows {
+                eprintln!("RECORD BOARD {} {c:>2} |{t:<40}|", p + 1);
+            }
+        }
+        assert_eq!(rb.len(), 2);
+        assert_eq!(rb[0], {
+            let mut p = pages[0].clone();
+            p[LINES - 1].1 = p[LINES - 1].1.replace("1/1", "1/2");
+            p
+        });
+        let yours = &rb[1];
+        assert!(yours[0].1.contains("YOUR BESTS"));
+        assert_eq!(yours.len(), LINES);
+        // her sedan (the car's record, in yellow) and her rally car; nothing of Bo's or Cy's
+        assert_eq!(yours[2].0, ink::YELLOW);
+        assert!(yours[2].1.starts_with(" Ann          sedan ") && yours[2].1.contains("0:50.83"));
+        assert!(
+            yours[3].1.starts_with(" Ann          rally car ") && yours[3].1.contains("1:40.00")
+        );
+        assert_eq!(yours[3].0, ink::WHITE);
+        assert!(yours[4].1.is_empty());
+        assert!(yours[LINES - 1].1.ends_with("2/2"));
+        // nobody near: it says so
+        g.set_down(ka, near + Vec3::new(0.0, 0.0, 200.0));
+        assert!(
+            g.record_board_pages()[1][2]
+                .1
+                .contains("nobody here has a lap yet")
+        );
         // the billboard downtown: a car's record over the standing numbers, the next car's at
         // each turn of its pages
         let models = g.records.by_model();
