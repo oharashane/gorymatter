@@ -507,7 +507,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   powered hinge carrying the outer arms; the bucket on one powered slide (`slide` in a panel,
   `gmat::powered::PoweredSlide`) through the shaft's middle, drawn in by `trash::loader_tend` as the
   arms lift; a broom spun under a hood on a free hinge; a narrow part holding others far from it is
-  refused by Jolt or twists apart), the
+  refused by Jolt or twists apart; it sweeps along a line through the mess, `trash::sweep_line`,
+  lifting when 4 are in, and shoves empty wrecks, `trash::pushable_wrecks`), the
   second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.

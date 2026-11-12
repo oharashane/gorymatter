@@ -521,7 +521,7 @@ size = [2.76, 0.3, 0.3]
 mass = 120
 breaks = 3000000
 twist = 1500000
-hinge = { at = [0, 2.6, -1.6], axis = [-1, 0, 0], limits = [0, 135], motor = { torque = 90000, speed = 35, steps = [100, 20] } }
+hinge = { at = [0, 2.6, -1.6], axis = [-1, 0, 0], limits = [0, 150], motor = { torque = 90000, speed = 35, steps = [100, 20] } }
 colour = "steel"
 
 [[panel]]
@@ -554,8 +554,8 @@ size = [2.4, 1.0, 0.06]
 mass = 80
 breaks = 3000000
 twist = 1500000
-friction = 0.35
-slide = { at = [0, 2.6, -1.6], axis = [0, -0.503, 0.864], limits = [-4.6, 0], motor = { force = 40000, speed = 1.5 } }
+friction = 0.1
+slide = { at = [0, 2.6, -1.6], axis = [0, -0.503, 0.864], limits = [-4.6, 0], motor = { force = 60000, speed = 3.0 } }
 colour = "steel"
 
 # (the inner arms, from inside the tubes out to the bucket)

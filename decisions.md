@@ -14956,8 +14956,66 @@ cleaning up debris". Built on the front loader, on dev's way (D-122).
   spinning under its hood, panels swept in, the arms drawing in as they lift, and the bucket tipping
   just above the body. `front-loader-broom-sun.mp4` is the same scene from beside the street, 210 s.
   Stills: `front-broom-down.png`, `front-short-dump.png`, `front-short-dump-2.png`.
-- **For the owner to judge**: the look (the hood takes the truck's green; the brush is four rows of
-  black bristles); the slower lift; and that it still takes the debris before the dead.
+- (Superseded below: the owner judged this round's clip.)
+
+**D-143's second addition, its second round: the front loader sweeps (2026-11-11).** Of the clip
+above, the owner: "based on the video, the trash truck s are still struggling picking things up?"
+He was right: 9 of 20 pieces of debris and 1 of 7 dead in 5 minutes, and a 9 s lift.
+
+- **Where the time went** (`wreck_probe`'s phase times, this addition's first round, b7a382c, 300 s;
+  phases overlap where a job and the arms run at once). Patrolling with nothing to go at took 95 s,
+  approaches 45 s, the run at each piece 39 s, and the lift, tip and return 115 s: seven lifts, one
+  for each go, each 9 s up, 2.5 s held and 5 s down. Every run ended with its piece in the bucket;
+  the time went in going at one piece at a time.
+- **It sweeps.** Its bucket down and its broom turning, it drives on at 2.5 m/s along the line of
+  what it went for, through everything lying within 3 m of that line up to 30 m beyond the first
+  piece, in order along it, each passed with the lip over it (`trash::sweep_line`). It lifts once 4
+  pieces are in the bucket, or nothing is left ahead of it on the line (counted only after 4 s of
+  sweeping: what lies under its nose is not ahead, and at first it lifted at once, again and again),
+  or after 60 s. It goes on from where the sweep ended. Something well ahead of its lip and near its
+  line, it lowers where it stands and sweeps on; otherwise it backs off for a run, as before. At
+  4 m/s instead of 2.5 it took 11 of 20 and 4 of 7 in the same scene (the pickup test: 5 of 7), so
+  2.5 stays.
+- **A faster lift.** The slide runs 60 kN at 3 m/s (40 kN at 1.5), and the arms swing over the top
+  at 20 degrees a second (8): drawn in, the bucket is moving at about a metre a second there. They
+  tip to 145 degrees (the hinge now turns to 150), and the bucket holds there until nothing is left
+  in it (at least 1.5 s), shaking 15 degrees down and back each 0.8 s if something still is, for at
+  most 7 s. The back wall is slicker (friction 0.1, was 0.35). The broom turns free while the bucket
+  lifts: braked, its bristles held a dead zombie's legs against the lip. `loader_specs`: up and over
+  to 145 degrees in 7.12 s (9.00 s to 128 in the first round, 5.83 s to 118 before the arms
+  telescoped); held and back to carry 6.72 s later, empty.
+- **It shoves wrecks.** Going at the mess, the front loader does not wait for a wreck no one is in
+  (a blown-up car counts as one for good): it drives into it and pushes it (`trash::pushable_wrecks`,
+  the driver's look skipping vehicles it is told to). A burnt-out sedan in its lane beside its
+  debris had held it 30 s short of each piece, five times. Nor does it stop for the mess itself,
+  some of which is heavy enough to count as a solid. It gives up an approach after 15 s (30).
+- **Measured** (`wreck_probe`, the same scene as above, the front loader alone):
+
+  | front loader | master | first round (b7a382c) | sweeping |
+  |---|---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 | 10 / 13 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 | 4 / 5 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m | 5.51 to 5.71 m |
+
+  Its 300 s now: patrolling 39 s, approaches 62 s, sweeping 76 s, lifting, tipping and back 119 s
+  (eight lifts, 59 s of them going up). Left at the end: five pieces 4 to 15 m off the line it swept
+  (in the far lane, by the kerbs), one 50 m on, and two dead pushed along 20 m ahead of the bucket.
+  The same code run again gave the same numbers (the world is deterministic). The last two changes
+  (not stopping for the mess; 15 s approaches) left them as they were; they came from the filmed run,
+  where a heavy thing in the road held an approach.
+- **What it costs elsewhere**: `the_front_loader_picks_up_the_dead_ahead` (a body and a gibbed one
+  lying together, seven pieces) now takes 4 of 7 (6 of 7 before), all 4 removed and none left in
+  the truck. Its first sweep took the body and three pieces by 48.8 s; a small piece left under its
+  nose was ridden over by the lip at 2.5 m/s, again on each go. The test's bar is 3 of 7, unchanged.
+  `loader_probe`, which lays a dead zombie into the lowered bucket and lifts it: at the tip the body
+  hangs over the back wall's top edge and stays, through the shaking, and rides back down with the
+  bucket. In the swept scenes the dead went in. A body draped over the edge is the open fault.
+- **Pictures** (`train/runs/trash2/`): `front-loader-sweeps-follow-sun.mp4`, the demo scene
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), real time, 180 s, the camera riding
+  beside it. The demo scene is not the test's wreck scene: its debris lies otherwise. In it the
+  truck took in 7 pieces in the 180 s, in five lifts. It sweeps through the dead and their blood
+  and shoves the burnt-out sedan along. It also stands 15 s short of a piece it backed off for, held
+  by a heavy thing in the road it does not count as mess (the trace: "a Thing" 5.7 m behind it).
 
 ## D-144 — The everyday cars in a retro-futuristic look: the jeeps, the sedan, the police car, the pickup and the dually as the 80s and 90s drew the 2030s; wedge noses, fins and wings, smoked canopies, lamp bars that wrap round the corners, a glowing stripe on three (2026-11-10)
 

@@ -969,6 +969,34 @@ fn loader_probe() {
     g.trash_arm(FRONT, false);
     for i in 0..24 {
         steps(&mut g, 0.5);
+        if i == 15 && std::env::var_os("TRASH_PARTS").is_some() {
+            let (bp, br) = pose(&g.world, panel(&g, slot, "bucket_back")).unwrap();
+            for &part in &g.zombies[dead].body.parts {
+                let q = br.inverse() * (g.body_at(part) - bp);
+                println!(
+                    "TRASH PART in the bucket's frame ({:.2}, {:.2}, {:.2})",
+                    q.x, q.y, q.z
+                );
+            }
+            for p in &g.vehs[slot].built.panels {
+                if [
+                    "broom_hood",
+                    "broom",
+                    "bucket_floor",
+                    "bucket_lip",
+                    "arm_tube",
+                    "arm_l_in",
+                ]
+                .contains(&p.id.as_str())
+                {
+                    let q = br.inverse() * (g.body_at(p.body) - bp);
+                    println!(
+                        "TRASH PANEL {} in the bucket's frame ({:.2}, {:.2}, {:.2})",
+                        p.id, q.x, q.y, q.z
+                    );
+                }
+            }
+        }
         let (p, r) = frame(&g, slot);
         let q = r.inverse() * (g.body_at(b) - p);
         println!(
@@ -1357,12 +1385,21 @@ fn wreck_probe() {
     let all: Vec<BodyId> = debris.iter().chain(&dead).copied().collect();
     let mut first: Vec<Option<f32>> = vec![None; all.len()];
     let mut high = vec![0.0f32; all.len()];
+    let start: Vec<Vec3> = all.iter().map(|&b| g.body_at(b)).collect();
     let mut tips: Vec<f32> = Vec::new();
     let mut tip = 0.0f32;
     let mut tipping = false;
+    // (the seconds spent in each job and each arm's state)
+    let mut phases: std::collections::BTreeMap<String, f32> = Default::default();
     for i in 0..(secs / DT) as usize {
         g.step();
         let t = i as f32 * DT;
+        let job = format!("{:?}", g.trash.trucks[n].job);
+        let job = job.split('(').next().unwrap_or("").to_string();
+        let arm = format!("{:?}", g.trash.trucks[n].arm);
+        let arm = arm.split('(').next().unwrap_or("").to_string();
+        *phases.entry(format!("job {job}")).or_default() += DT;
+        *phases.entry(format!("arm {arm}")).or_default() += DT;
         for (k, &b) in all.iter().enumerate() {
             if g.world.body(b).is_err() {
                 continue;
@@ -1413,6 +1450,30 @@ fn wreck_probe() {
         nk - nd,
         by(nd, nk, 150.0),
         by(nd, nk, 300.0)
+    );
+    for (k, &b) in all.iter().enumerate() {
+        let end = if g.world.body(b).is_ok() {
+            g.body_at(b)
+        } else {
+            Vec3::NAN
+        };
+        println!(
+            "TRASH WRECK PIECE {} {k}: lay at ({:.1}, {:.1}), in at {}, now at ({:.1}, {:.1})",
+            if k < nd { "debris" } else { "dead" },
+            start[k].x,
+            start[k].z,
+            first[k].map_or("-".into(), |t| format!("{t:.0} s")),
+            end.x,
+            end.z
+        );
+    }
+    println!(
+        "TRASH WRECK PROBE time: {}",
+        phases
+            .iter()
+            .map(|(k, v)| format!("{k} {v:.0} s"))
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     println!(
         "TRASH WRECK PROBE highest over the road going in (m): {}; the bucket's back wall's top at each tip (m): {}",
