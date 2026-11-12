@@ -15746,7 +15746,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   lamp strip over the windscreen, a wing over the back glass, a chrome line low along the sides and a
   glowing cyan stripe over it, chrome bumpers and running boards, a chrome band either side of the
   break, the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
-  glass smoked and the windscreen clear. All black (`limo::PAINT`, the owner's "it should start in all
+  glass smoked and the windscreen clear. All black (`limo::PAINT`, its stock paint in
+  `fastcars::paint_of` for both halves, so a paint of the player's own covers it, D-156, the owner's "it should start in all
   black"; it was pearl white), and any paint the dealership's terminal is given. A big V8 of 560 N·m in
   its file (1,008 as the game drives it) red-lined at 5,000 rpm, four gears, to the middle axle, its
   controller letting no more than 4,600 N·m through to it (`[gearbox] axle_torque`: at the whole of
@@ -15774,7 +15775,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   the court house (D-146), on its side, facing along it with its right side to the kerb, its riders'
   doors by the steps: the first clear of `LIMO_ZS`; in seed 1987's town (−47.4, −9.5). Its home is the
   last home and its two halves the last bodies of a test's game, made at the end of the first step after the
-  court house and the record board (D-157), before a server's factory line and crane (D-149)
+  court house, the record board (D-157) and the pit garage's ready cars (D-156), before a server's
+  factory line and crane (D-149)
   (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), so every body made before is made as it
   was. Parked, off, in first, its hand brake on, asleep until driven; it comes home as the showroom's
   cars do, both halves (`comeback::Kind::Limo`): taken 30 m off and left, a fresh one at home 60.5 s
@@ -15835,6 +15837,94 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   standing riders keep their feet); how easily it breaks (the tractor from 40 km/h, the dually from 50,
   never a sedan up to 80, a fall of a metre across a barrier, never a blast); whether riders want more
   seats than the back bench's three.
+
+## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
+
+The owner: "let's have a few more prebuilt options available in the pit garage - 2 track cars, 2
+motorcycles, 2 rally cars ... red and blue each, if someone takes them the new ones are orange and
+green, then back to red and blue, alternating". And: "let's also make sure the color changes are
+working (it felt like the 18 wheeler and track car and maybe the rally car and maybe others mostly
+kept a standard color, not new ones / also i don't like the custom color picker as a browser popup
+(only mac?) it needs to be inline or not at all". Built on dev (D-122): `crates/play/src/ready.rs`,
+`crates/play/src/paint.rs`.
+
+- **Six standing ready** (`ready.rs`): in the pit garage's west bay, beside the middle bay's terminal
+  and its pad, a row facing north out of the bay toward the bridge and the pit lane's gate: from the
+  west wall the two motorbikes, the two rally cars, the two track cars, each pair red and then blue
+  (the shop's red and blue), a metre between their outlines, each one's middle 3 m in from the open
+  front. They are cars standing ready, not orders: parked, off, their hand brakes on, as the lot's are.
+- **Taken, one comes again**: each spot is a home (`comeback::Kind::Ready`, the homes' rule of D-113):
+  the one in it driven or pushed more than 5 m off it, or burning, for 10 s (`ready::AFTER`, the homes'
+  minute shortened), a fresh one comes there, parked, in the spot's next paint: the red spots' orange,
+  then red again; the blue spots' green, then blue. Not into anything standing in the spot, at most two
+  of a spot's in the world, the oldest nobody is in taken away only with nobody within 30 m of it.
+- **Measured** (play's `ready_cars_stand_and_come_back_in_turn`): the six stood 0.01 m or less off
+  their spots, upright, inside the bay, in red and blue, after 2 s; the red rally car driven out of its
+  spot at half throttle (8 m in 2.35 s, then braked, 10.7 m off), its driver out and gone far off, and a
+  fresh rally car came in orange 10.2 s after the first was 5 m out, 0.01 m off its spot, upright, the
+  driven one still standing where it was left and the blue one still blue; that one taken too (set down
+  40 m off), the next came red, 10.5 s after.
+- **Paint that shows** (`paint.rs`; play's `every_vehicle_takes_its_paint`: every file in `vehicles/`
+  and the beam jeeps made in a paint none comes in, #14e0a8, and what the page is sent read back: every
+  panel in its body's colour in the paint, nothing anywhere left in the colour it comes in). On master
+  (7ca9a2e) seven failed, and the beam jeeps: the 18-wheeler's cab took the paint on its doors and roof
+  alone (3 parts; its bonnet, fenders, firewall, pillars and sleeper stayed navy) and its trailer on
+  nothing, and the pit garage's terminal built the rig in no paint at all whatever was picked; the track
+  car's 42 frame tubes stayed its green; the e-bike's teal (0 parts), the tuk tuk's teal cowl, fender
+  and tail, the hatch's yellow rear pillars, the motorbike's frame (its tank was all of it in the
+  paint); and the beam jeeps were built "in its own colours" whatever was picked. The rally car took its
+  paint already (12 parts; its livery's band, pin stripe and roundels stay, as they are meant to). Now
+  every one passes: the paint goes on the panels in the colour the body is in (most are maroon or olive;
+  the 18-wheeler's navy, the trailer's white box and skirts, the hatch's yellow, the tuk tuk's and the
+  e-bike's teal), on the trailer's box (its chassis), and on every drawn piece in the colour the car comes in (the
+  track car's tubes, the e-bike's frame): the semi 12 parts, its trailer 3, the track car 49, the
+  e-bike 20, the tuk tuk 6, the hatch 14, the motorbike 2 (its frame with its tank, until D-151).
+  Merged with D-151's bikes: the motorbike's frame is hidden inside its fairings, which are drawn in
+  its paint (5 parts, its tank and the fairings); the e-bike's new pearl frame and front carrier and
+  its teal guard take the paint (8 parts). Glass,
+  tyres, chrome, lamps, black trim and the deliberate second tones (the police car's white, the
+  lowrider's top and chrome, the restyled cars' bands, the dually's plow) keep theirs.
+- **The 18-wheeler and the beam jeeps on the terminals** (play's `the_terminals_paint_the_rig_and_the_beam_jeeps`):
+  the pit garage's terminal builds the rig in the paint picked, tractor and trailer (12 and 3 parts in
+  red, coupled); the auto shop's repaint of a coupled rig makes the two again where the tractor stands,
+  its trailer coupled straight behind (until now it made the tractor alone again, uncoupled), 12 and 3
+  parts green, coupled; the dealership's v3 jeep in blue and the next order of one in orange (made
+  again in the same beam car, its mesh sent to the pages again in the new paint).
+- **The build lists, for the factory's merge (D-149)**: their models are as they were. The terminals'
+  `order` passes the paint picked to `build_beam` and `build_rig` (each takes a `paint` now; the rig is
+  made by `spawn_rig_painted` / `respawn_rig_at_painted`, a beam jeep by `spawn_beam_painted` or
+  `repaint_beam`), and `rebuild_vehicle` makes a coupled rig again whole (`semi::rebuild_rig`).
+- **The colour pickers are inline** (the page's `inlinePicker`, the page's one picker: merged with
+  D-149, the factory's order consoles use it too, in place of their strip of hue swatches): the
+  terminals' paints and your own colour on the start screen (D-78) are a row of swatches (the shop's eleven and "as it comes"; for
+  your colour eleven of the same kind) and, under them, a hue strip and a lightness strip drawn in the
+  page, dragged or tapped with a mouse or a finger (pointer events, no touch scrolling on them); the
+  last swatch is the colour of your own the strips make. The swatch beside your name opens it under the
+  name and closes it again. No `input type=color` is left anywhere (play's `no_colour_dialog_on_the_page`).
+- They are made at the first step after everything else, the court house's walls included
+  (`make_ready`), so every body made before is made as it was; `PLAY_NO_READY=1` leaves them out.
+  `PLAY_READY_DEMO=secs` rolls the red rally car out of its spot for pictures.
+- **Pictures** (`train/runs/paint/`, `shots.js`): `ready/garage-sun.png`, `ready/garage-night.png` (the
+  six in their bay), `ready/replaced-sun.png`, `ready/replaced-night.png` (the red rally car rolled out
+  onto the apron and the fresh one in its spot in orange), `semi-before-after.png`,
+  `trackcar-before-after.png`, `rally-before-after.png` (each built at the pit garage's terminal in
+  #14e0a8, master's build above, this one's below), `picker.png` (the terminal's menu, a colour
+  dragged on its strips), `picker-start.png` (the start screen's picker open).
+- *Checks*: on 4ab8a7f, play's full suite 538 passed, 6 failed, 257 ignored, every failure a count:
+  the four comeback tests that counted every track car standing (the two ready ones among them; run
+  with `PLAY_NO_READY=1` and without, `both_driven_no_third` behaved the same, no third and a fresh one
+  0.47 s after the first was left empty) and the dump truck's and the works yard's order of making
+  (the six are made after the machines); on 67b71fa, those counts leaving the ready cars out, the
+  comeback, dump, works and paint tests 14 passed. gmat 51 passed; the wiki's 7 passed and its check
+  found no problems; the page check 40 snaps, no errors. On a25ba9d (master bae1ff3 merged: the
+  factory D-149, the bikes D-151): play's full suite 550 passed, 0 failed, 260 ignored; gmat 51
+  passed; the wiki's 7 passed, its check 252 pages and no problems; the page check 40 snaps, no
+  errors. Merged with D-157, your colour is kept in its cookie as your name is (`keptSet`), still
+  picked inline, and the made-up name's hint shows beside it.
+- **For the owner to judge**: the six's place (the west bay, beside the terminal) and the 10 s wait;
+  the trailer's box in the cab's paint (a white box was what
+  trailers often are); whether greys and muted colours want a third strip (the strips make full colours
+  from black to white; the swatches have the greys).
 
 ## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 

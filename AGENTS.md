@@ -557,7 +557,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
-  step after the works yard's machines, the court house, the record board and the stretch limo's two halves
+  step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a
   test's game makes neither** unless it sets `g.factory.on = true` before the first step
   (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
@@ -588,7 +588,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`limo_into`, `rebuild_limo`, `limo_back`), never one with `spawn_vehicle`. Its riders stand in the
   room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
   nobody's look takes the front half's wheel. The two halves are made at the end of the first step,
-  after the court house and the record board, before a server's factory line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
+  after the court house, the record board and the pit garage's ready cars, before a server's factory
+  line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
   (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
   helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
   one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.

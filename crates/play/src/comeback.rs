@@ -58,6 +58,9 @@ pub(crate) enum Kind {
     Car,
     /// An e-bike, its home a rack (D-119): `ebike::RACK_AFTER` s, `ebike::RACK_MOST` of a rack's.
     Ebike,
+    /// A car standing ready in the pit garage (D-156, `ready.rs`): `ready::AFTER` s, a home each,
+    /// each fresh one in the next of its spot's paints.
+    Ready,
     /// The stretch limo (D-155): its front half and its back half, welded, outside the court house.
     Limo,
 }
@@ -67,6 +70,7 @@ impl Kind {
     fn after(self) -> f32 {
         match self {
             Kind::Ebike => crate::ebike::RACK_AFTER,
+            Kind::Ready => crate::ready::AFTER,
             _ => AFTER,
         }
     }
@@ -100,6 +104,10 @@ pub(crate) struct Comeback {
     /// What a single one is made from (the track car's, the bus's and a car's: model, place,
     /// heading).
     bay: Option<city::Bay>,
+    /// The paints a fresh one comes in, in turn, and how many have come (D-156: the pit garage's
+    /// ready cars; none, each in its own paint).
+    pub(crate) paints: Vec<String>,
+    pub(crate) turn: usize,
 }
 
 impl Game {
@@ -144,7 +152,7 @@ impl Game {
         }
         // (one home of a kind, but the e-bikes' racks and the single cars', each its own, D-119,
         // D-131)
-        let each = matches!(kind, Kind::Ebike | Kind::Car);
+        let each = matches!(kind, Kind::Ebike | Kind::Car | Kind::Ready);
         self.comebacks
             .retain(|c| c.kind != kind || (each && c.at.distance(at) > 0.01));
         self.comebacks.push(Comeback {
@@ -158,6 +166,8 @@ impl Game {
             waited: 0,
             foot,
             bay,
+            paints: Vec::new(),
+            turn: 0,
         });
     }
 
@@ -373,10 +383,20 @@ impl Game {
         let heading = self.comebacks[i].heading;
         let floor = self.floor_at(at.x, at.z, at.y + 2.0);
         let made = match kind {
-            Kind::Track | Kind::Bus | Kind::Car => {
+            Kind::Track | Kind::Bus | Kind::Car | Kind::Ready => {
                 let bay = self.comebacks[i].bay.clone().expect("a single one's bay");
                 let slot = reuse.map_or(self.vehs.len(), |g| g[0]);
-                match self.lot_vehicle(&bay, slot) {
+                // (the next of its paints, D-156: red, then orange, then red again...)
+                let c = &mut self.comebacks[i];
+                let paint = (!c.paints.is_empty()).then(|| {
+                    c.turn += 1;
+                    c.paints[c.turn % c.paints.len()].clone()
+                });
+                let made = match paint {
+                    Some(p) => self.lot_vehicle_painted(&bay, slot, Some(p)),
+                    None => self.lot_vehicle(&bay, slot),
+                };
+                match made {
                     Ok(s) => {
                         if kind == Kind::Track {
                             if let Some(g) = self.garage.as_mut() {
@@ -472,7 +492,7 @@ impl Game {
             Kind::Track => "trackcar",
             Kind::Rig => "semi",
             Kind::Bus => "bus",
-            Kind::Car => self.vehs[slots[0]].model,
+            Kind::Car | Kind::Ready => self.vehs[slots[0]].model,
             Kind::Ebike => "ebike",
             Kind::Limo => crate::limo::FRONT,
         };
