@@ -736,6 +736,15 @@ fn tow_route_probe() {
         .unwrap_or(120.0);
     for k in 0..(secs / DT) as usize {
         g.step();
+        if k == 60 || (k % 600 == 0 && std::env::var_os("PROBE_PATHS").is_some()) {
+            let path: Vec<[i32; 2]> = g.tow.trucks[0]
+                .driver
+                .path()
+                .iter()
+                .map(|q| [q.x.round() as i32, q.z.round() as i32])
+                .collect();
+            println!("PROBE path {path:?}; streets {:?}", g.city.streets);
+        }
         if k % 30 == 0 {
             let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
             let fw = r * Vec3::Z;
