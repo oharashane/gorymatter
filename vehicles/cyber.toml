@@ -5,7 +5,8 @@
 # four wheels through one fixed reduction: full torque from a standstill, its power held above
 # the speed where torque and power meet, nothing past its top rpm. The game drives it with no
 # gearbox, no clutch, no idle and no red line (play's `electric.rs`), from a battery (play's
-# `battery.rs`, D-74).
+# `battery.rs`, D-74): 14.5 kWh by default since D-145 (the owner: "and move the cybertruck to more
+# like a 90sec battery"; it was 6); a charging post still fills it from empty in 20 s.
 #
 # Its frame's centre is on the ground under the middle of the truck as it stands (`attach`
 # puts the tops of the wheels' travel 0.64 m up), so every height here is above the ground.

@@ -10,7 +10,7 @@ name = "roof turret"
 about = "A ring on the roof with a gunner's seat, a turntable that turns a whole way round and a gun on it: a passenger gets in with E at the roof, aims with the mouse and fires with the left button."
 mount = "roof"
 slot = "roof"
-keys = [["E", "at the roof: into the turret, as its gunner"], ["mouse, left button", "the gunner aims, and fires held"]]
+keys = [["E", "at the roof: into the turret's seat"], ["left click", "held: fire the turret (the mouse aims it)"]]
 
 [fits]
 kinds = ["car"]

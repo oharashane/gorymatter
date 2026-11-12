@@ -25,7 +25,7 @@ use gmat::kit::GunSpec;
 
 /// The key that fires a mounted gun, as the page sends it: the left button held (`Input::fire`).
 /// Kept here, the one place, for the in-car key scheme to remap.
-pub(crate) const FIRE: &str = "left button";
+pub(crate) const FIRE: &str = "left click";
 /// A gun cools at this share of its `cool` while its trigger is held.
 pub(crate) const COOL_FIRING: f32 = 0.2;
 

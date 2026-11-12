@@ -12,7 +12,7 @@ name = "chain gun"
 about = "A rotary gun on the bonnet that aims where the driver looks within 50 degrees either way: left button held spins it up and fires; it overheats if held too long."
 mount = "bonnet"
 slot = "bonnet"
-keys = [["left button", "held: the chain gun spins up and fires (R shifts up)"], ["M", "the mouse aims it (A D steer)"]]
+keys = [["left click", "held: fire the chain gun (it spins up first; R shifts up)"], ["M", "the mouse aims it, A D steer"]]
 
 [fits]
 kinds = ["car"]
