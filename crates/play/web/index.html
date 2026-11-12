@@ -5548,13 +5548,30 @@ function inlinePicker(host, o) {
 const colourEl = $('colour'), colourPickEl = $('colour-pick');
 let colourPick = keptGet('gm-colour');
 if (colourPick) keptSet('gm-colour', colourPick);
-const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
+// A colour as the server keeps it (`colours::clamp`, D-78, D-90): bright enough to read at night
+// (its value at least 0.85), or black when nearly black and grey; so what you pick is what everyone
+// sees (D-161's addition). The swatches are already as kept (play's test holds them to it).
+const nightColour = (c) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+  const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  const h = d <= 1e-6 ? 0 : hi === r ? 60 * ((((g - b) / d) % 6 + 6) % 6) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  const s = hi > 0 ? d / hi : 0;
+  if (hi < 0.25 && hi * s < 0.06) return '#000000';
+  const v = Math.max(hi, 0.85), hh = ((h % 360) + 360) % 360 / 60, cc = v * s, x = cc * (1 - Math.abs(hh % 2 - 1)), m = v - cc;
+  const [R, G, B] = [[cc, x, 0], [x, cc, 0], [0, cc, x], [0, x, cc], [x, 0, cc], [cc, 0, x]][Math.min(5, Math.floor(hh))];
+  return '#' + [R, G, B].map((f) => Math.round(Math.min(1, Math.max(0, f + m)) * 255).toString(16).padStart(2, '0')).join('');
+};
+const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#236cd9', '#9055d9', '#ff5fb0', '#d92e24', '#e8731c', '#e8c21c', '#47d958', '#2ad9d2', '#000000'];
+// (one kept from before as picked: as kept now)
+if (colourPick) { colourPick = nightColour(colourPick); keptSet('gm-colour', colourPick); }
 let colourShown = colourPick || '#4fd8ff';
 const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
 showColour(colourShown);
 const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
   if (!c) return;
-  colourPick = c; showColour(c);
+  c = nightColour(c);
+  colourPick = c; showColour(c); colourPicker.set(c);
   keptSet('gm-colour', colourPick);
   sendName();
 } });
