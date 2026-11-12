@@ -488,6 +488,39 @@ impl Roads {
     }
 }
 
+/// A line turned late and wide at each corner, for a long rig (a tow truck with a car on its lift
+/// swings its car in toward the corner as it turns, and a truck turning on the lanes' crossing cut
+/// a corner's kerb and the post on it, D-147): each corner of more than 30 degrees with room on
+/// both sides taken round a point `out` m out from where the lanes cross, away from the corner,
+/// onto the new way `into` m along it.
+pub(crate) fn widen(points: &[Vec3], out: f32, into: f32) -> Vec<Vec3> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let mut line = vec![points[0]];
+    for k in 1..points.len() - 1 {
+        let (a, c, b) = (points[k - 1], points[k], points[k + 1]);
+        let d1 = (c - a).with_y(0.0).normalize_or_zero();
+        let d2 = (b - c).with_y(0.0).normalize_or_zero();
+        let room = (c - a)
+            .with_y(0.0)
+            .length()
+            .min((b - c).with_y(0.0).length());
+        if d1.dot(d2) > 0.866 || room < into * 2.0 {
+            line.push(c);
+            continue;
+        }
+        // (round a point out from the crossing away from the corner, then onto the new way: on
+        // past the crossing first, the next point lay back behind the rig's way, a turn of 135
+        // degrees it overran)
+        let outward = (d1 - d2).normalize_or_zero();
+        line.push(c + outward * out);
+        line.push(c + d2 * into);
+    }
+    line.push(points[points.len() - 1]);
+    line
+}
+
 /// The way to the right of `u` on the ground (+X is a vehicle's left facing +Z).
 pub(crate) fn right_of(u: Vec3) -> Vec3 {
     Vec3::new(-u.z, 0.0, u.x)
@@ -604,6 +637,12 @@ pub(crate) struct Driver {
     pub(crate) avoid: Vec<(usize, u64)>,
     /// Backing out of a blocked street to the junction behind it: the goal it goes on to then.
     after_back: Option<Goal>,
+    /// Whether the whole-town driver backs out of a street it finds blocked (a tow truck with a
+    /// car on its lift does not: it turns round where it stands, D-147).
+    pub(crate) back_out: bool,
+    /// Corners of its kerb stops' and points' lines taken late and wide, for a long rig (`widen`'s
+    /// out and in, m; a tow truck's, D-147).
+    pub(crate) wide: Option<(f32, f32)>,
     /// The tick it planned at (avoided streets lapse by it).
     now: u64,
 }
@@ -643,6 +682,8 @@ impl Driver {
             stop_short: 0.0,
             avoid: Vec::new(),
             after_back: None,
+            back_out: true,
+            wide: None,
             now: 0,
         }
     }
@@ -947,6 +988,11 @@ impl Driver {
                 }
                 self.path = path;
             }
+        }
+        if let Some((out, into)) = self.wide
+            && matches!(self.goal, Goal::To(_) | Goal::Stop { .. })
+        {
+            self.path = widen(&self.path, out, into);
         }
         if self.whole {
             self.seg_speed = self.speeds(roads);
@@ -1295,7 +1341,7 @@ impl Game {
                 (roads.nodes[eb], -ue)
             };
             let to = (from + u * BACK_CLEAR + right_of(u) * d.keep).with_y(r_axle.y);
-            if (r_axle - to).with_y(0.0).dot(u) > 2.0 && d.after_back.is_none() {
+            if d.back_out && (r_axle - to).with_y(0.0).dot(u) > 2.0 && d.after_back.is_none() {
                 d.after_back = Some(d.goal.clone());
                 d.goal = Goal::Follow {
                     points: vec![r_axle, to],
