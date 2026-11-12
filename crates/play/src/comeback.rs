@@ -174,7 +174,7 @@ impl Game {
     }
 
     /// Where player `k` is: on foot, or the vehicle they are in (none dead).
-    fn player_at(&self, k: usize) -> Option<Vec3> {
+    pub(crate) fn player_at(&self, k: usize) -> Option<Vec3> {
         let p = &self.players[k];
         match p.mode {
             Mode::Walk => p
