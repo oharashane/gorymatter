@@ -276,7 +276,11 @@ impl Game {
 
     /// Gate `i` (`g`): its two posts either side of the opening, and a leaf on each, hinged at
     /// the post's outer face, shut and latched, its motor holding it so.
-    fn hang_gate(&mut self, i: usize, g: &city::Gate) -> Result<(), Box<dyn std::error::Error>> {
+    pub(crate) fn hang_gate(
+        &mut self,
+        i: usize,
+        g: &city::Gate,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
         let group = oxijolt::CollisionGroup::new(&table, GROUP + i as u32, 0)?;
         let (n, t) = (g.out, g.along);

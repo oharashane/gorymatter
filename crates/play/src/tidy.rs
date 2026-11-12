@@ -105,8 +105,36 @@ pub(crate) struct Fading {
     pub(crate) sinks: bool,
 }
 
+/// Bodies players made (the contraption wand's templates taken out, D-23) kept at once, by
+/// everyone and by one player (D-159: each take of a template made its pieces anew, up to
+/// `SELECT_MOST` a take, one a tick, and nothing cleared them). Past either, the oldest nobody has
+/// in hand goes to make room; with no room to make, the take is refused.
+pub(crate) const MADE_MOST: usize = 300;
+pub(crate) const MADE_EACH: usize = 120;
+/// One template taken out a player every this many ticks (1 s).
+pub(crate) const TAKE_GAP: u64 = 60;
+/// Guns dropped by the dead (`drop_guns`) lying about at once, and how long one lies untouched
+/// (ticks, 10 min) before it goes once nobody is near it or looking its way (D-159: nothing
+/// cleared them).
+pub(crate) const DROPPED_MOST: usize = 24;
+pub(crate) const DROPPED_LIES: u64 = 10 * 60 * 60;
+
+/// A body a player made, or a gun the dead dropped (D-159): its object and body, who made it
+/// (none for a gun), and its clock: when it last moved or was in use, and where it lay then.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Made {
+    pub(crate) obj: usize,
+    pub(crate) body: BodyId,
+    pub(crate) by: Option<u32>,
+    since: u64,
+    at: Vec3,
+}
+
 /// What the tidying keeps between looks.
 pub(crate) struct Tidy {
+    /// What players made and the guns dropped, oldest first (D-159).
+    pub(crate) made: Vec<Made>,
+    pub(crate) dropped: Vec<Made>,
     clocks: Vec<Clock>,
     /// The bodies fading out now.
     pub(crate) fading: Vec<Fading>,
@@ -122,6 +150,8 @@ pub(crate) struct Tidy {
 impl Default for Tidy {
     fn default() -> Self {
         Tidy {
+            made: Vec::new(),
+            dropped: Vec::new(),
             clocks: Vec::new(),
             fading: Vec::new(),
             hits: Vec::new(),
@@ -496,6 +526,21 @@ impl Game {
     /// The bodies players have in hand or in use: held, gripped by the wand's line or its grab,
     /// picked out or carried by the contraption wand, tied by the connector wand, thrown with.
     fn bodies_in_use(&self) -> Vec<BodyId> {
+        let mut used = self.bodies_in_hand();
+        for l in &self.links {
+            for e in &l.ends {
+                if let Anchor::On(b, _) = e {
+                    used.push(*b);
+                }
+            }
+        }
+        used.sort();
+        used.dedup();
+        used
+    }
+
+    /// The same but the connector's ties (D-159: a contraption's own ties are part of it).
+    fn bodies_in_hand(&self) -> Vec<BodyId> {
         let mut used: Vec<BodyId> = Vec::new();
         for p in &self.players {
             used.extend(p.held);
@@ -513,16 +558,198 @@ impl Game {
                 used.push(body);
             }
         }
-        for l in &self.links {
-            for e in &l.ends {
-                if let Anchor::On(b, _) = e {
-                    used.push(*b);
-                }
-            }
-        }
         used.sort();
         used.dedup();
         used
+    }
+
+    // ---------------------------------------------------------------- what players make (D-159)
+
+    /// Whether `m` is still in the world as it was made.
+    fn standing_made(&self, m: &Made) -> bool {
+        self.objs
+            .get(m.obj)
+            .is_some_and(|o| o.alive && o.body == Some(m.body))
+    }
+
+    /// Room for `n` more bodies made by player `by`: the oldest made (theirs first, then
+    /// anyone's) that nobody has in hand go until there is room under `MADE_EACH` and
+    /// `MADE_MOST`; false if there cannot be (all in hand, or `n` more than the caps).
+    pub(crate) fn room_to_make(&mut self, by: u32, n: usize) -> bool {
+        self.tidy.made.retain(|m| {
+            self.objs
+                .get(m.obj)
+                .is_some_and(|o| o.alive && o.body == Some(m.body))
+        });
+        if n > MADE_EACH {
+            return false;
+        }
+        let held = self.bodies_in_hand();
+        let free = |g: &Game, m: &Made| held.binary_search(&m.body).is_err() && g.standing_made(m);
+        let mine = |m: &Made| m.by == Some(by);
+        let count_mine = |g: &Game| g.tidy.made.iter().filter(|m| mine(m)).count();
+        // what can go, oldest first: theirs for their own cap, anyone's for everyone's
+        let theirs: Vec<Made> = self
+            .tidy
+            .made
+            .iter()
+            .filter(|m| mine(m) && free(self, m))
+            .copied()
+            .collect();
+        let over_mine = (count_mine(self) + n).saturating_sub(MADE_EACH);
+        if over_mine > theirs.len() {
+            return false;
+        }
+        let mut gone: Vec<usize> = theirs.iter().take(over_mine).map(|m| m.obj).collect();
+        let left = self.tidy.made.len() - gone.len();
+        let over_all = (left + n).saturating_sub(MADE_MOST);
+        let anyone: Vec<usize> = self
+            .tidy
+            .made
+            .iter()
+            .filter(|m| free(self, m) && !gone.contains(&m.obj))
+            .map(|m| m.obj)
+            .collect();
+        if over_all > anyone.len() {
+            return false;
+        }
+        gone.extend(anyone.into_iter().take(over_all));
+        if !gone.is_empty() {
+            println!(
+                "play: {} things players made taken away for player {by}'s new {n} (the oldest, past the caps)",
+                gone.len()
+            );
+        }
+        for obj in gone {
+            if let Some(i) = self.tidy.made.iter().position(|m| m.obj == obj) {
+                let m = self.tidy.made.remove(i);
+                self.clear_made(&m);
+            }
+        }
+        true
+    }
+
+    /// A body player `by` made just now (none: a gun dropped by the dead).
+    pub(crate) fn note_made(&mut self, obj: usize, by: Option<u32>) {
+        let Some(body) = self.objs.get(obj).and_then(|o| o.body) else {
+            return;
+        };
+        let at = self.body_at(body);
+        let m = Made {
+            obj,
+            body,
+            by,
+            since: self.tick,
+            at,
+        };
+        if by.is_some() {
+            self.tidy.made.push(m);
+        } else {
+            self.tidy.dropped.push(m);
+        }
+    }
+
+    /// One thing made or dropped taken out of the world, quietly, and its ties with it.
+    fn clear_made(&mut self, m: &Made) {
+        if !self.standing_made(m) {
+            return;
+        }
+        let tied: Vec<usize> = self
+            .links
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                l.ends
+                    .iter()
+                    .any(|e| matches!(e, Anchor::On(b, _) if *b == m.body))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        for i in tied.into_iter().rev() {
+            let l = self.links.remove(i);
+            self.unlink(l);
+        }
+        if let Some(i) = self.guns.iter().position(|g| g.0 == m.obj) {
+            self.guns.remove(i);
+        }
+        self.remove_obj(m.obj);
+    }
+
+    /// Every `EVERY` ticks: what players made and the guns dropped, those gone forgotten; their
+    /// clocks started again when moved or in hand; past `DROPPED_MOST` the oldest guns go; and
+    /// those left long enough (made things the world's `wrecks_clear`, guns `DROPPED_LIES`) go
+    /// once nobody sees them (D-159).
+    pub(crate) fn tidy_made(&mut self) {
+        if self.tick % EVERY != 0 || (self.tidy.made.is_empty() && self.tidy.dropped.is_empty()) {
+            return;
+        }
+        let tick = self.tick;
+        let held = self.bodies_in_hand();
+        let mut made = std::mem::take(&mut self.tidy.made);
+        let mut dropped = std::mem::take(&mut self.tidy.dropped);
+        for list in [&mut made, &mut dropped] {
+            list.retain(|m| self.standing_made(m));
+            for m in list.iter_mut() {
+                let now = self.body_at(m.body);
+                if held.binary_search(&m.body).is_ok() || now.distance(m.at) > MOVED {
+                    m.since = tick;
+                    m.at = now;
+                }
+            }
+        }
+        // (past the guns' cap, the oldest nobody holds)
+        let mut gone: Vec<Made> = Vec::new();
+        while dropped.len() > DROPPED_MOST {
+            match dropped
+                .iter()
+                .position(|m| held.binary_search(&m.body).is_err())
+            {
+                Some(i) => gone.push(dropped.remove(i)),
+                None => break,
+            }
+        }
+        let wrecks = self.settings.get(settings::K::WrecksClear);
+        let made_after = (wrecks > 0.0).then(|| (wrecks * 60.0 / DT).round().max(1.0) as u64);
+        let due = |m: &Made, after: Option<u64>| after.is_some_and(|a| tick >= m.since + a);
+        let mut views = Vec::with_capacity(self.players.len());
+        let mut known = true;
+        for k in 0..self.players.len() {
+            match self.view_for_tidy(k) {
+                Some(v) => views.push(v),
+                None => known = false,
+            }
+        }
+        if known {
+            let depth = seen_depth(self.settings.get(settings::K::Fog));
+            let near = self.tidy.near;
+            let unseen = |g: &Game, m: &Made| {
+                let at = g.body_at(m.body);
+                !views
+                    .iter()
+                    .any(|&(eye, look)| seen_from(eye, look, near, depth, (at, 1.0)))
+            };
+            for (list, after) in [(&mut made, made_after), (&mut dropped, Some(DROPPED_LIES))] {
+                let mut i = 0;
+                while i < list.len() {
+                    if due(&list[i], after) && unseen(self, &list[i]) {
+                        gone.push(list.remove(i));
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        for m in &gone {
+            self.clear_made(m);
+        }
+        if !gone.is_empty() {
+            println!(
+                "play: {} things players made or guns dropped cleared (past their caps or left long, unseen)",
+                gone.len()
+            );
+        }
+        self.tidy.made = made;
+        self.tidy.dropped = dropped;
     }
 
     /// Every wreck and every body of the dead as this look finds them, in a fixed order: the
@@ -533,7 +760,9 @@ impl Game {
         let mut out = Vec::new();
         let gone: Vec<usize> = self.gone.iter().map(|g| g.slot).collect();
         for s in 0..self.vehs.len() {
-            if gone.contains(&s) || !self.standing(s) || !self.wrecked(s) {
+            // (one the junk yard holds or a tow truck takes is theirs, D-147: the tidying is the
+            // backstop for the wrecks no tow truck reaches)
+            if gone.contains(&s) || !self.standing(s) || !self.wrecked(s) || self.junk_keeps(s) {
                 continue;
             }
             let v = &self.vehs[s];

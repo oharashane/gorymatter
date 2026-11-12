@@ -1,0 +1,39 @@
+# A roof saw (D-158), new: a steel bar 2.4 m from tip to tip, out past the car's sides on a short mast on the roof, spun about
+# the mast by its motor (a powered hinge with no limits, as the helicopter's rotor turns, D-134;
+# `gmat::powered`'s `spin`): Y at the wheel spins it up to 300 rpm, Y again lets it run down. The
+# bar is a panel like any other: it meets walls, cars and lamp posts and stalls against them, its
+# motor giving no more than its torque. What its sweep meets of flesh it cuts as the helicopter's
+# blades do (play's `kits.rs`, the rotor's `blade_through`): at head height on a car, a zombie's
+# head, an arm. Drawn for a car 1.68 m wide (the sedan's), scaled to another's.
+name = "roof saw"
+about = "A two-bladed steel bar 2.4 m across on a mast on the roof, spun by its motor at 300 rpm: Y spins it up and lets it run down; it cuts what it sweeps through."
+mount = "roof"
+width = 1.68
+keys = [["Y", "the saw spun up, and Y again let run down"]]
+
+[fits]
+kinds = ["car"]
+wheels = [4, 6]
+not = ["trailer", "utility", "bus", "semi", "trackcar", "limo", "limo_rear", "tow", "cab"]
+
+[points]
+hub = [0, 0.2, 0]
+
+[[panel]]
+id = "kit_saw_mast"
+at = [0, 0.09, 0]
+size = [0.14, 0.18, 0.14]
+mass = 16
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "kit_saw_blade"
+on = "kit_saw_mast"
+at = [0, 0.2, 0]
+size = [2.4, 0.025, 0.14]
+mass = 26
+breaks = 300000
+hinge = { at = [0, 0.2, 0], axis = [0, 1, 0], limits = [-180, 180], motor = { torque = 400, speed = 360 } }
+friction = 0.3
+colour = "steel"

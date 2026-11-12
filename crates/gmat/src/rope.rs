@@ -148,6 +148,21 @@ impl Rope {
         self.link = Link::Snapped;
     }
 
+    /// Its length set outright (m, no shorter than a winch reels in to), in Jolt's constraint too.
+    pub fn set_length(&mut self, world: &mut PhysicsWorld, length: f32) {
+        self.length = length.max(SHORTEST);
+        if let Link::Solver(weld) = self.link {
+            if let Ok(mut c) = world.constraint_mut(weld) {
+                let _ = c.set_distance(0.0, self.length);
+            }
+        }
+    }
+
+    /// Where its two ends are tied.
+    pub fn ends(&self) -> [Anchor; 2] {
+        self.ends
+    }
+
     pub fn broken(&self) -> bool {
         matches!(self.link, Link::Snapped)
     }

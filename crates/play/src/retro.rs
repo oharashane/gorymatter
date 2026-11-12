@@ -62,6 +62,8 @@ pub(crate) fn paint(model: &str) -> Option<String> {
             "jeep2" => TEAL,
             "sedan" | "pickup" => PEARL,
             "dually" => GUNMETAL,
+            // (the motorbike's tank and fairings, D-151)
+            "motorbike" => PEARL,
             _ => return None,
         }
         .to_string(),
@@ -123,6 +125,127 @@ pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
     }
 }
 
+/// Whether a body of a model is drawn by its dress alone, its own box hidden: the motorbike's
+/// frame and head lamp, inside its fairing (D-151).
+pub(crate) fn hides(model: &str, chassis: bool, headlight: bool) -> bool {
+    model == "motorbike" && (chassis || headlight)
+}
+
+/// The motorbike as an 80s or 90s concept bike (D-151; the owner: "the motorcycle needs updating,
+/// some retro futurism"), drawn on the bodies it had: on its frame (`chassis`, its own box hidden)
+/// a wedge of a nose fairing with a slit of a head lamp across its face and a smoked screen over
+/// it, side fairings with the two stripes, the engine's block under them, a tail cowl over the
+/// back wheel with a lamp bar across its end, the forks, the swing arm and the exhaust. Its tank
+/// is in its paint (pearl unless painted), as the fairings are; its wheels black.
+fn motorbike(part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
+    if part != "chassis" {
+        return Vec::new();
+    }
+    let hex = |h: &str| json!({ "hex": h });
+    let body = || json!({ BODY: true });
+    let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    let boxed = |at: [f32; 3], size: [f32; 3], colour: Value| Vis {
+        kind: "box",
+        dims: [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0],
+        at: Vec3::from(at) - centre,
+        rot: Quat::IDENTITY,
+        colour,
+    };
+    // a box turned `deg` about the bike's crosswise axis (positive: its front end down), with
+    // whatever sits on it at `on` in its own frame
+    let turned = |at: [f32; 3], deg: f32, on: [f32; 3], size: [f32; 3], colour: Value| {
+        let rot = Quat::from_rotation_x(-deg.to_radians());
+        Vis {
+            kind: "box",
+            dims: [size[0] / 2.0, size[1] / 2.0, size[2] / 2.0],
+            at: Vec3::from(at) + rot * Vec3::from(on) - centre,
+            rot,
+            colour,
+        }
+    };
+    let rod = |a: [f32; 3], b: [f32; 3], r: f32, colour: Value| {
+        let (a, b) = (Vec3::from(a), Vec3::from(b));
+        let d = b - a;
+        Vis {
+            kind: "cyl",
+            dims: [d.length() / 2.0, r, 0.0],
+            at: (a + b) / 2.0 - centre,
+            rot: Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+            colour,
+        }
+    };
+    let nose = [0.0, 0.28, 0.58];
+    let tail = [0.0, 0.3, -0.62];
+    let mut v = vec![
+        // the nose: a wedge, its face raked back 20 degrees, the head lamp a slit across it
+        turned(nose, -20.0, [0.0; 3], [0.34, 0.26, 0.3], body()),
+        turned(
+            nose,
+            -20.0,
+            [0.0, 0.0, 0.152],
+            [0.3, 0.04, 0.01],
+            lamp("head"),
+        ),
+        turned(
+            nose,
+            -20.0,
+            [0.0, -0.08, 0.152],
+            [0.26, 0.05, 0.008],
+            hex(GUNMETAL),
+        ),
+        // its smoked screen, leaning back over it
+        turned(
+            [0.0, 0.48, 0.52],
+            -40.0,
+            [0.0; 3],
+            [0.32, 0.26, 0.012],
+            json!({"p": 9, "glass": "tinted"}),
+        ),
+        // the engine's block, gunmetal, under all of it
+        boxed([0.0, -0.09, 0.02], [0.24, 0.2, 0.72], hex(GUNMETAL)),
+        // the tail cowl over the back wheel, rising to its end, a lamp bar across the end
+        turned(tail, 10.0, [0.0; 3], [0.22, 0.11, 0.4], body()),
+        turned(
+            tail,
+            10.0,
+            [0.0, 0.0, -0.201],
+            [0.2, 0.035, 0.01],
+            lamp("tail"),
+        ),
+        // the exhaust, low on the right
+        rod(
+            [-0.14, -0.12, -0.05],
+            [-0.14, -0.02, -0.66],
+            0.04,
+            hex(CHARCOAL),
+        ),
+    ];
+    for s in [1.0f32, -1.0] {
+        // the side fairings, the stripes along them (cyan under magenta)
+        v.push(boxed([s * 0.16, 0.12, 0.2], [0.03, 0.2, 0.7], body()));
+        v.push(boxed([s * 0.177, 0.15, 0.2], [0.006, 0.02, 0.7], hex(CYAN)));
+        v.push(boxed(
+            [s * 0.177, 0.18, 0.2],
+            [0.006, 0.02, 0.7],
+            hex(MAGENTA),
+        ));
+        // the forks and the swing arm
+        v.push(rod(
+            [s * 0.09, 0.32, 0.6],
+            [s * 0.09, -0.1, 0.725],
+            0.022,
+            hex(CHARCOAL),
+        ));
+        v.push(rod(
+            [s * 0.08, -0.1, -0.25],
+            [s * 0.08, -0.12, -0.725],
+            0.025,
+            hex(GUNMETAL),
+        ));
+    }
+    v
+}
+
 /// Whether a glass panel of one of the six is smoked: every pane but the windscreen.
 pub(crate) fn smoked(model: &str, part: &str) -> bool {
     MODELS.contains(&model) && part != "windscreen"
@@ -145,6 +268,9 @@ type Strip = (f32, f32, Value);
 /// its box; `None` for any other model. Positions are against the chassis's centre, as in the
 /// files, but a tilted panel's (`own`), which are in the panel's own frame.
 pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
+    if model == "motorbike" {
+        return Some(motorbike(part, centre, veh));
+    }
     if !MODELS.contains(&model) {
         return None;
     }
@@ -564,7 +690,19 @@ impl Game {
         if self.tick < t0 || (self.tick - t0) % every != 0 {
             return;
         }
-        let model = MODELS[((self.tick - t0) / every) as usize % MODELS.len()];
+        // (`PLAY_RETRO_MODELS=a,b` for others than the six: the bikes', D-151)
+        let only: Vec<&'static str> = std::env::var("PLAY_RETRO_MODELS")
+            .ok()
+            .map(|s| {
+                ["ebike", "motorbike"]
+                    .into_iter()
+                    .chain(MODELS)
+                    .filter(|m| s.split(',').any(|w| w.trim() == *m))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let models: &[&str] = if only.is_empty() { &MODELS } else { &only };
+        let model = models[((self.tick - t0) / every) as usize % models.len()];
         let Ok(mut file) = vehicle::load(&self.root.join(vehicle::model_path(model))) else {
             return;
         };

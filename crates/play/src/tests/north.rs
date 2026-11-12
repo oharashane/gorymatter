@@ -4,7 +4,7 @@
 //!
 //!     cargo test -p play --release north:: -- --test-threads=3
 
-use super::pits::{drive_marks, put};
+use super::pits::{drive_marks, put, walk_marks};
 use super::*;
 use crate::usable::Use;
 
@@ -684,12 +684,20 @@ fn the_sources_keep_off_the_track_and_one_stands_near_the_start() {
 #[ignore = "a measure"]
 fn hospital_rotor_clearance() {
     let (mut g, _) = game();
+    // (`ROTOR_PAD=dealer` the dealership's roof's, D-152)
+    let dealer = std::env::var("ROTOR_PAD").is_ok_and(|v| v == "dealer");
     let i = g
         .city
         .helipads
         .iter()
-        .position(|p| p.heals)
-        .expect("the hospital's pad");
+        .position(|p| {
+            if dealer {
+                p.name == "on the dealership's roof"
+            } else {
+                p.heals
+            }
+        })
+        .expect("the pad");
     let p = g.city.helipads[i];
     let mut slot = g
         .vehs
@@ -736,10 +744,225 @@ fn hospital_rotor_clearance() {
         }
     }
     println!(
-        "HOSPITAL ROTOR: the pad's floor {floor:.2} m up; the hub {:.2} m up, {:.2} over the floor, its disc {radius:.2} m round; the highest under the disc {under:.2} m up ({:.2} m under the hub); the nearest reaching within 0.5 m of the hub's height {near:.2} m from it (the disc's edge {:.2} m)",
+        "ROTOR ({}): the pad's floor {floor:.2} m up; the hub {:.2} m up, {:.2} over the floor, its disc {radius:.2} m round; the highest under the disc {under:.2} m up ({:.2} m under the hub); the nearest reaching within 0.5 m of the hub's height {near:.2} m from it (the disc's edge {:.2} m)",
+        p.name,
         hub.y,
         hub.y - floor,
         hub.y - under,
         radius
     );
+}
+
+/// A shut manhole does not stay shut (D-140's second addition; the owner: "lets say that closing
+/// the manhole lid only last 5-10 minutes (maybe randomly in between), and the zombies can reopen
+/// it themselves"): shut, each cover's time to be pushed open is between 5 and 10 minutes off,
+/// drawn differently for each; at its time a zombie pushes it up from under it, which you standing
+/// on it hold down; stepped off, it is pushed open, it swings over onto the road, and with the
+/// horde short a zombie climbs out of it.
+#[test]
+fn a_zombie_pushes_a_shut_manhole_open_after_its_time() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let start = Vec3::from(g.city.start);
+    let i = (0..g.sources.len())
+        .min_by(|&a, &b| {
+            let d = |j: usize| (g.sources[j] - start).with_y(0.0).length();
+            d(a).total_cmp(&d(b))
+        })
+        .unwrap();
+    let at = g.sources[i];
+    let side = g.source_ways[i].cross(Vec3::Y).normalize();
+    put(&mut g, k, at.x - side.x * 12.0, at.z - side.z * 12.0);
+    let shut_at = g.tick;
+    for j in 0..g.covers.len() {
+        g.set_cover(j, true);
+    }
+    let after: Vec<f32> = g
+        .covers
+        .iter()
+        .map(|c| (c.reopen_at.unwrap() - shut_at) as f32 * DT)
+        .collect();
+    for _ in 0..90 {
+        g.step();
+    }
+    let covered = (0..g.covers.len()).all(|j| g.source_covered(j));
+    // (its time brought on, so the test need not wait minutes for it): you standing on it hold it
+    // shut against the push; stepped off, it opens
+    put(&mut g, k, at.x, at.z);
+    g.covers[i].reopen_at = Some(g.tick + 1);
+    let mut held = f32::MAX;
+    for _ in 0..90 {
+        g.step();
+        held = held.min(g.cover_angle(i).unwrap());
+    }
+    let pushing = g.covers[i].pushing;
+    put(&mut g, k, at.x - side.x * 12.0, at.z - side.z * 12.0);
+    g.horde = 100;
+    g.events.clear();
+    let (mut opened, mut over, mut rose) = (None, None, None);
+    let every = g.settings.ticks(settings::K::RiseEvery) as usize;
+    for t in 0..(20.0 / DT) as usize + every {
+        g.step();
+        let s = t as f32 * DT;
+        if opened.is_none() && !g.source_covered(i) {
+            opened = Some(s);
+        }
+        if over.is_none() && g.cover_angle(i).is_some_and(|a| a < 5.0) {
+            over = Some(s);
+        }
+        if rose.is_none()
+            && g.events.iter().any(|e| {
+                e["k"] == "rise"
+                    && (Vec3::new(
+                        e["at"][0].as_f64().unwrap_or(0.0) as f32,
+                        0.0,
+                        e["at"][2].as_f64().unwrap_or(0.0) as f32,
+                    ) - at.with_y(0.0))
+                    .length()
+                        < 1.0
+            })
+        {
+            rose = Some(s);
+        }
+        if rose.is_some() && over.is_some() {
+            break;
+        }
+    }
+    let others = (0..g.covers.len())
+        .filter(|&j| j != i && g.source_covered(j))
+        .count();
+    eprintln!(
+        "MANHOLE PUSHED: the covers' times to be pushed open {:?} s; all covered {covered}; you standing on it, pushed at {pushing}, it stood at {held:.1}° at the least in 3 s; stepped off, source {i}'s pushed open (out of covered) {opened:?} s after its time, lying open on the road at {over:?} s, a zombie out of it at {rose:?} s; {others} others still covered",
+        after
+            .iter()
+            .map(|a| (a * 10.0).round() / 10.0)
+            .collect::<Vec<_>>()
+    );
+    assert!(after.iter().all(|a| (300.0..=600.0).contains(a)));
+    assert!(
+        after.windows(2).any(|w| (w[0] - w[1]).abs() > 1.0),
+        "all the same"
+    );
+    assert!(covered && others == g.covers.len() - 1);
+    assert!(pushing && held > 150.0, "not held shut by you on it");
+    assert!(opened.is_some_and(|s| s < 5.0) && over.is_some() && rose.is_some());
+}
+
+/// The helicopter's home on the dealership's roof (D-152; the owner: "lets move the helicopter to
+/// be on top of the dealership building, with outdoor stairs to access"): it stands there on its
+/// skids, upright and still; a player walks up the outdoor stair from its foot by the showroom's
+/// north-west corner, on the steps all the way, onto the roof through the parapet's gap and to the
+/// helicopter's door.
+#[test]
+fn up_the_dealerships_stair_to_the_helicopter_on_its_roof() {
+    let (mut g, id) = game();
+    for _ in 0..120 {
+        g.step();
+    }
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == crate::heli::MODEL)
+        .expect("the helicopter");
+    let (hp, hr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let still = Vec3::from(
+        g.world
+            .body(g.vehs[slot].built.chassis)
+            .unwrap()
+            .linear_velocity(),
+    )
+    .length();
+    let pad = Vec3::new(crate::heli::PAD[0], crate::heli::PAD_Y, crate::heli::PAD[1]);
+    let [_, _, _, sz1] = city::SHOWROOM;
+    let z = sz1 + 0.15 + 0.8;
+    let marks = [
+        Vec3::new(-81.0, 0.0, z),
+        Vec3::new(-70.5, 0.0, z),
+        Vec3::new(-69.5, 0.0, z - 3.0),
+        Vec3::new(-64.0, 0.0, 158.0),
+    ];
+    put(&mut g, k, -84.0, z);
+    for _ in 0..10 {
+        g.step();
+    }
+    let feet = |g: &Game| {
+        Vec3::from(
+            g.world
+                .character(g.players[k].character.unwrap())
+                .unwrap()
+                .position(),
+        )
+    };
+    let (m, highest, _, end) = walk_marks(&mut g, k, &marks, f32::MAX, 40.0);
+    let ground = g.floor_at(end.x, end.z, end.y + 1.0);
+    let _ = feet;
+    println!(
+        "DEALER ROOF: the helicopter at ({:.1}, {:.2}, {:.1}), {:.2} m from the pad's middle, up {:.4}, {still:.3} m/s; walked {m} of {} marks up the stair, ended at ({:.1}, {:.2}, {:.1}) on {ground:.2}, {highest:.2} at the highest",
+        hp.x,
+        hp.y,
+        hp.z,
+        hp.with_y(0.0).distance(pad.with_y(0.0)),
+        (hr * Vec3::Y).y,
+        marks.len(),
+        end.x,
+        end.y,
+        end.z
+    );
+    assert!(
+        hp.with_y(0.0).distance(pad.with_y(0.0)) < 0.5
+            && hp.y > pad.y
+            && (hr * Vec3::Y).y > 0.999
+            && still < 0.05
+    );
+    assert_eq!(m, marks.len(), "never got up the stair");
+    assert!((end.y - pad.y).abs() < 0.3, "not on the roof");
+}
+
+/// The stand and race control back outside the track (D-140's third addition; the owner: "i lost
+/// track of the track updates, did the audience and the tower get moved back outside the track
+/// loop? i'd like that please"): a player walks from the pits' ground inside the north straight
+/// along the grass to the footbridge's stair, up it, over the track on its deck, down into the
+/// stand's bay, and to the stand's front by race control, on their feet all the way.
+#[test]
+fn over_the_footbridge_to_the_stand_outside_the_track() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let p = g.city.pits.clone().unwrap();
+    let h0 = g.city.half + city::HW_VERGE;
+    let [fx0, fz0, fx1, fz1] = p.bridge;
+    let fx = (fx0 + fx1) / 2.0;
+    let inner = fz0 - 1.5;
+    let e = h0 + city::EDGE_IN;
+    let w = h0 + city::WALL_OUT;
+    let marks = [
+        Vec3::new(fx0 - 14.0, 0.0, w + 1.0),
+        Vec3::new(fx0 - 14.0, 0.0, inner),
+        Vec3::new(fx, 0.0, inner),
+        Vec3::new(fx, 0.0, fz1 + 1.0),
+        Vec3::new(fx, 0.0, fz1 + 15.0),
+        Vec3::new(fx1 + 1.2, 0.0, fz1 + 15.0),
+        Vec3::new(fx1 + 1.2, 0.0, e + 6.0),
+        Vec3::new(-30.0, 0.0, e + 6.0),
+    ];
+    put(&mut g, k, -60.0, w + 1.0);
+    for _ in 0..10 {
+        g.step();
+    }
+    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, h0 + city::TRACK_IN + 8.0, 90.0);
+    println!(
+        "FOOTBRIDGE: {m} of {} marks; over the track's middle {over:?} m up, {highest:.2} at the highest (the deck {:.1}); ended at ({:.1}, {:.2}, {:.1}) in the bay {:?}",
+        marks.len(),
+        p.deck,
+        end.x,
+        end.y,
+        end.z,
+        p.bay
+    );
+    assert_eq!(m, marks.len(), "stuck");
+    assert!(
+        over.is_some_and(|y| (y - p.deck).abs() < 0.3),
+        "not over on the deck"
+    );
+    assert!(end.z > e && end.y < 0.5, "not down in the bay");
 }

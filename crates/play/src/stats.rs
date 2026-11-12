@@ -33,6 +33,7 @@ use super::*;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
+use std::sync::mpsc;
 use std::time::SystemTime;
 
 /// What killed a player (D-72).
@@ -114,6 +115,16 @@ const SYNC_EVERY: u64 = 300;
 const WRITE_EVERY: u64 = 600;
 /// How often the distances and the time played are added up by name, ticks (1 s).
 const FOLD_EVERY: u64 = 60;
+/// A name is written to the files once it has been held this long (ticks, 60 s) or died under
+/// (D-159: every name held across a second's tally was kept for good, so a page renaming itself
+/// wrote a name a second); until then its counts stay on this server, as an unnamed player's do.
+pub(crate) const KEEP_AFTER: u64 = 60 * 60;
+/// Names each file keeps at most: past it, those with the least (time played, then everything
+/// else; deaths in `stats.json`) are dropped at the write (D-159).
+pub(crate) const NAMES_MOST: usize = 200;
+/// Names this server keeps of its own (unnamed and not yet kept) at most: past it, those not
+/// playing now with the least go (D-159).
+pub(crate) const SESSION_MOST: usize = 100;
 
 /// Every counter kept besides deaths (D-77), in the order the lab's stats page lists them
 /// (`Stats::lab`): its key (in `counts.json`), its group, its column on the group's board by
@@ -359,6 +370,43 @@ pub(crate) struct Stats {
     counts_session: BTreeMap<String, Row>,
     counts_seen: Option<(SystemTime, u64)>,
     live: BTreeMap<u32, Live>,
+    /// The thread that writes the files (D-159: the writes took the lock, read, wrote and
+    /// synced on the game's thread every 10 s and at every death), and what it has not yet
+    /// written; none: written here (the tests, a release retiring).
+    writer: Option<Writer>,
+}
+
+/// What one write adds to the files: the deaths and the counters counted since the last.
+#[derive(Clone, Default)]
+struct Job {
+    deaths: BTreeMap<String, Deaths>,
+    counts: Counts,
+}
+
+impl Job {
+    fn plus(&mut self, o: Job) {
+        for (name, d) in o.deaths {
+            self.deaths.entry(name).or_default().plus(&d);
+        }
+        self.counts.plus(&o.counts);
+    }
+}
+
+/// What a write found: the files as they now stand (each if it was written), or the job back.
+enum Done {
+    Wrote {
+        deaths: Option<(BTreeMap<String, Deaths>, Option<(SystemTime, u64)>)>,
+        counts: Option<(Counts, Option<(SystemTime, u64)>)>,
+    },
+    Failed(Job, String),
+}
+
+/// The writing thread's ends, and the jobs it has (oldest first).
+struct Writer {
+    jobs: mpsc::Sender<Job>,
+    /// How many jobs each write took, and what it found.
+    done: mpsc::Receiver<(usize, Done)>,
+    inflight: VecDeque<Job>,
 }
 
 /// Where the counts are kept: `GORYMATTER_STATS`, else `stats.json` in `GORYMATTER_STATE`;
@@ -421,6 +469,96 @@ pub(crate) fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// The names past `NAMES_MOST` with the least, by `size`, dropped (D-159).
+fn prune<T>(map: &mut BTreeMap<String, T>, size: impl Fn(&T) -> f64) {
+    if map.len() <= NAMES_MOST {
+        return;
+    }
+    let mut v: Vec<(f64, String)> = map.iter().map(|(n, t)| (size(t), n.clone())).collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let over = map.len() - NAMES_MOST;
+    for (_, n) in v.into_iter().take(over) {
+        map.remove(&n);
+    }
+}
+
+/// One write: under the lock, each file with something to add read again, it added, the names
+/// past `NAMES_MOST` with the least dropped, a temp file written and renamed over it.
+fn write_files(path: &Path, job: &Job) -> io::Result<Done> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        fs::create_dir_all(dir)?;
+    }
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(with_suffix(path, ".lock"))?;
+    lock.lock()?;
+    let mut counts_out = None;
+    if !job.counts.is_empty() {
+        let cpath = counts_path(path);
+        let mut now = match Counts::read(&cpath) {
+            Ok(c) => c.unwrap_or_default(),
+            Err(e) => {
+                let bad = with_suffix(&cpath, ".bad");
+                eprintln!(
+                    "play: {} did not read ({e}); set aside as {}",
+                    cpath.display(),
+                    bad.display()
+                );
+                fs::rename(&cpath, &bad)?;
+                Counts::default()
+            }
+        };
+        now.plus(&job.counts);
+        // (by time played, then all else counted)
+        prune(&mut now.players, |r| {
+            r.get("played_s").copied().unwrap_or(0.0) * 1e6 + r.values().sum::<f64>()
+        });
+        let text = serde_json::to_string_pretty(&now.json()).map_err(io::Error::other)?;
+        write_whole(&cpath, &text)?;
+        counts_out = Some((now, stamp(&cpath)));
+    }
+    let mut deaths_out = None;
+    if !job.deaths.is_empty() {
+        let mut now = match read_file(path) {
+            Ok(d) => d.unwrap_or_default(),
+            Err(e) => {
+                let bad = with_suffix(path, ".bad");
+                eprintln!(
+                    "play: {} did not read ({e}); set aside as {}",
+                    path.display(),
+                    bad.display()
+                );
+                fs::rename(path, &bad)?;
+                BTreeMap::new()
+            }
+        };
+        for (name, d) in &job.deaths {
+            now.entry(name.clone()).or_default().plus(d);
+        }
+        prune(&mut now, |d| d.total() as f64);
+        let deaths: serde_json::Map<String, Value> = now
+            .iter()
+            .map(|(name, d)| {
+                (
+                    name.clone(),
+                    json!({"creature": d.creature, "car": d.car, "gun": d.gun, "other": d.other}),
+                )
+            })
+            .collect();
+        let text = serde_json::to_string_pretty(&json!({"version": 1, "deaths": deaths}))
+            .map_err(io::Error::other)?;
+        write_whole(path, &text)?;
+        deaths_out = Some((now, stamp(path)));
+    }
+    drop(lock);
+    Ok(Done::Wrote {
+        deaths: deaths_out,
+        counts: counts_out,
+    })
+}
+
 impl Stats {
     /// The counts kept at `path` (none: memory only).
     pub(crate) fn open(path: Option<PathBuf>) -> Stats {
@@ -468,13 +606,12 @@ impl Stats {
             return;
         }
         self.pending.entry(name.to_string()).or_default().add(cause);
-        if let Err(e) = self.flush() {
-            eprintln!("play: deaths not written ({e}); kept to try again at the next");
-        }
+        self.flush_soon();
     }
 
     /// What was counted here into the file: under the lock, the file read again, these added,
-    /// a temp file written and renamed over it.
+    /// a temp file written and renamed over it. Here, on this thread (`flush_soon` hands it to
+    /// the writer).
     fn flush(&mut self) -> io::Result<()> {
         let Some(path) = self.path.clone() else {
             for (name, d) in std::mem::take(&mut self.pending) {
@@ -487,73 +624,190 @@ impl Stats {
         if self.pending.is_empty() && self.counts_pending.is_empty() {
             return Ok(());
         }
-        if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            fs::create_dir_all(dir)?;
-        }
-        let lock = fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(with_suffix(&path, ".lock"))?;
-        lock.lock()?;
-        if !self.counts_pending.is_empty() {
-            let cpath = counts_path(&path);
-            let mut now = match Counts::read(&cpath) {
-                Ok(c) => c.unwrap_or_default(),
-                Err(e) => {
-                    let bad = with_suffix(&cpath, ".bad");
-                    eprintln!(
-                        "play: {} did not read ({e}); set aside as {}",
-                        cpath.display(),
-                        bad.display()
-                    );
-                    fs::rename(&cpath, &bad)?;
-                    Counts::default()
-                }
-            };
-            now.plus(&self.counts_pending);
-            let text = serde_json::to_string_pretty(&now.json()).map_err(io::Error::other)?;
-            write_whole(&cpath, &text)?;
-            self.counts_seen = stamp(&cpath);
-            self.counts_disk = now;
-            self.counts_pending = Counts::default();
-        }
-        if self.pending.is_empty() {
-            return Ok(());
-        }
-        let mut now = match read_file(&path) {
-            Ok(d) => d.unwrap_or_default(),
-            Err(e) => {
-                let bad = with_suffix(&path, ".bad");
-                eprintln!(
-                    "play: {} did not read ({e}); set aside as {}",
-                    path.display(),
-                    bad.display()
-                );
-                fs::rename(&path, &bad)?;
-                BTreeMap::new()
-            }
+        let job = Job {
+            deaths: std::mem::take(&mut self.pending),
+            counts: std::mem::take(&mut self.counts_pending),
         };
-        for (name, d) in &self.pending {
-            now.entry(name.clone()).or_default().plus(d);
+        match write_files(&path, &job) {
+            Ok(done) => {
+                self.took(done);
+                Ok(())
+            }
+            Err(e) => {
+                self.give_back(job);
+                Err(e)
+            }
         }
-        let deaths: serde_json::Map<String, Value> = now
-            .iter()
-            .map(|(name, d)| {
-                (
-                    name.clone(),
-                    json!({"creature": d.creature, "car": d.car, "gun": d.gun, "other": d.other}),
-                )
-            })
-            .collect();
-        let text = serde_json::to_string_pretty(&json!({"version": 1, "deaths": deaths}))
-            .map_err(io::Error::other)?;
-        write_whole(&path, &text)?;
-        self.seen = stamp(&path);
-        self.disk = now;
-        self.pending.clear();
-        drop(lock);
-        Ok(())
+    }
+
+    /// What a write found taken as the files now stand.
+    fn took(&mut self, done: Done) {
+        match done {
+            Done::Wrote { deaths, counts } => {
+                if let Some((d, seen)) = deaths {
+                    self.disk = d;
+                    self.seen = seen;
+                }
+                if let Some((c, seen)) = counts {
+                    self.counts_disk = c;
+                    self.counts_seen = seen;
+                }
+            }
+            Done::Failed(job, e) => {
+                eprintln!("play: stats not written ({e}); kept to try again");
+                self.give_back(job);
+            }
+        }
+    }
+
+    /// A job not written, counted again for the next write.
+    fn give_back(&mut self, job: Job) {
+        for (name, d) in job.deaths {
+            self.pending.entry(name).or_default().plus(&d);
+        }
+        self.counts_pending.plus(&job.counts);
+    }
+
+    /// The files written from now on by a thread of their own (D-159).
+    pub(crate) fn write_off_thread(&mut self) {
+        let Some(path) = self.path.clone() else {
+            return;
+        };
+        let (jobs, rx) = mpsc::channel::<Job>();
+        let (tx, done) = mpsc::channel::<(usize, Done)>();
+        let spawned = std::thread::Builder::new()
+            .name("stats".into())
+            .spawn(move || {
+                // (the jobs waiting, written as one: a burst of deaths is one write)
+                while let Ok(mut job) = rx.recv() {
+                    let mut n = 1;
+                    while let Ok(more) = rx.try_recv() {
+                        job.plus(more);
+                        n += 1;
+                    }
+                    let d = match write_files(&path, &job) {
+                        Ok(d) => d,
+                        Err(e) => Done::Failed(job, e.to_string()),
+                    };
+                    if tx.send((n, d)).is_err() {
+                        break;
+                    }
+                }
+            });
+        if spawned.is_ok() {
+            self.writer = Some(Writer {
+                jobs,
+                done,
+                inflight: VecDeque::new(),
+            });
+        }
+    }
+
+    /// What was counted handed to the writer (here if there is none).
+    pub(crate) fn flush_soon(&mut self) {
+        let Some(w) = self.writer.as_mut() else {
+            if let Err(e) = self.flush() {
+                eprintln!("play: stats not written ({e}); kept to try again");
+            }
+            return;
+        };
+        if self.pending.is_empty() && self.counts_pending.is_empty() {
+            return;
+        }
+        let job = Job {
+            deaths: std::mem::take(&mut self.pending),
+            counts: std::mem::take(&mut self.counts_pending),
+        };
+        w.inflight.push_back(job.clone());
+        if w.jobs.send(job).is_err() {
+            let job = w.inflight.pop_back().unwrap_or_default();
+            self.writer = None;
+            self.give_back(job);
+        }
+    }
+
+    /// What the writer has done since, taken (each tick).
+    pub(crate) fn poll(&mut self) {
+        loop {
+            let Some(w) = self.writer.as_mut() else {
+                return;
+            };
+            let Ok((n, d)) = w.done.try_recv() else {
+                return;
+            };
+            for _ in 0..n {
+                w.inflight.pop_front();
+            }
+            self.took(d);
+        }
+    }
+
+    /// Until the writer has written what it has (at most `wait`); true if it has.
+    pub(crate) fn settle(&mut self, wait: Duration) -> bool {
+        let until = std::time::Instant::now() + wait;
+        loop {
+            self.poll();
+            if self.writer.as_ref().is_none_or(|w| w.inflight.is_empty()) {
+                return true;
+            }
+            if std::time::Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The deaths and counters handed to the writer and not yet written (on the boards meanwhile).
+    fn inflight(&self) -> impl Iterator<Item = &Job> {
+        self.writer.iter().flat_map(|w| w.inflight.iter())
+    }
+
+    /// Past `SESSION_MOST` names of this server's own, those not in `online` with the least go.
+    fn prune_session(&mut self, online: &[&str]) {
+        if self.session.len() > SESSION_MOST {
+            let mut v: Vec<(u64, String)> = self
+                .session
+                .iter()
+                .filter(|(n, _)| !online.contains(&n.as_str()))
+                .map(|(n, d)| (d.total(), n.clone()))
+                .collect();
+            v.sort();
+            let over = self.session.len() - SESSION_MOST;
+            for (_, n) in v.into_iter().take(over) {
+                self.session.remove(&n);
+            }
+        }
+        if self.counts_session.len() > SESSION_MOST {
+            let mut v: Vec<(f64, String)> = self
+                .counts_session
+                .iter()
+                .filter(|(n, _)| !online.contains(&n.as_str()))
+                .map(|(n, r)| (r.values().sum::<f64>(), n.clone()))
+                .collect();
+            v.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+            let over = self.counts_session.len() - SESSION_MOST;
+            for (_, n) in v.into_iter().take(over) {
+                self.counts_session.remove(&n);
+            }
+        }
+    }
+
+    /// `name`'s counts on this server moved to what is written: their name is kept now
+    /// (`KEEP_AFTER`, D-159).
+    pub(crate) fn keep_name(&mut self, name: &str) {
+        if let Some(row) = self.counts_session.remove(name) {
+            add_row(
+                self.counts_pending
+                    .players
+                    .entry(name.to_string())
+                    .or_default(),
+                &row,
+            );
+        }
+        if let Some(d) = self.session.remove(name) {
+            self.pending.entry(name.to_string()).or_default().plus(&d);
+        }
+        self.dirty = true;
     }
 
     /// Reads the file again if it changed since this server last read or wrote it (the other
@@ -589,7 +843,8 @@ impl Stats {
     /// deaths first, then by name.
     pub(crate) fn board(&self, online: &[&str]) -> Vec<(String, Deaths)> {
         let mut all: BTreeMap<String, Deaths> = self.disk.clone();
-        for (name, d) in self.pending.iter().chain(&self.session) {
+        let inflight = self.inflight().flat_map(|j| j.deaths.iter());
+        for (name, d) in self.pending.iter().chain(&self.session).chain(inflight) {
             all.entry(name.clone()).or_default().plus(d);
         }
         for name in online {
@@ -642,6 +897,9 @@ impl Stats {
     pub(crate) fn counts(&self) -> Counts {
         let mut c = self.counts_disk.clone();
         c.plus(&self.counts_pending);
+        for j in self.inflight() {
+            c.plus(&j.counts);
+        }
         for (name, row) in &self.counts_session {
             add_row(c.players.entry(name.clone()).or_default(), row);
         }
@@ -734,12 +992,29 @@ impl Game {
     /// The name the player with id `by` goes by, and whether they named themselves.
     pub(crate) fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
         let p = self.players.iter().find(|p| Some(p.id) == by)?;
-        Some((p.name.clone(), p.name != format!("player {}", p.id)))
+        Some((p.name.clone(), p.named))
+    }
+
+    /// Player `k`'s own name kept from now on (D-159): what it counted here so far with it.
+    pub(crate) fn keep_name(&mut self, k: usize) {
+        let p = &mut self.players[k];
+        if p.name_kept || !p.named {
+            return;
+        }
+        p.name_kept = true;
+        let name = p.name.clone();
+        self.stats.keep_name(&name);
     }
 
     /// `v` more of counter `key` (D-77), credited to the player with id `by` if any.
     pub(crate) fn tally(&mut self, by: Option<u32>, key: &str, v: f64) {
-        let who = self.credited(by);
+        // (their name written to the files once it is kept: held `KEEP_AFTER` or died under,
+        // D-159; until then counted on this server's board)
+        let who = self
+            .players
+            .iter()
+            .find(|p| Some(p.id) == by)
+            .map(|p| (p.name.clone(), p.named && p.name_kept));
         self.stats
             .count(who.as_ref().map(|(n, own)| (n.as_str(), *own)), key, v);
     }
@@ -777,12 +1052,24 @@ impl Game {
     /// What was walked, driven and played since last added up, by name; departed players'
     /// to the world only.
     fn fold_live(&mut self) {
+        // (a name held `KEEP_AFTER` is kept, D-159)
+        let tick = self.tick;
+        for k in 0..self.players.len() {
+            if self.players[k]
+                .named_at
+                .is_some_and(|t| tick >= t + KEEP_AFTER)
+            {
+                self.keep_name(k);
+            }
+        }
         let live = std::mem::take(&mut self.stats.live);
         for (id, l) in live {
             let here = self.players.iter().any(|p| p.id == id);
             // (one not yet named, a moment after joining or for good, is added up when named,
-            // or to the world alone when they leave: "player N" is not a person)
-            if here && self.credited(Some(id)).is_some_and(|c| !c.1) {
+            // or to the world alone when they leave: "player N" is not a person; one named
+            // whose name is not kept yet is added up on this server's board, D-159)
+            let unnamed = self.players.iter().any(|p| p.id == id && !p.named);
+            if here && unnamed {
                 self.stats.live.insert(id, l);
                 continue;
             }
@@ -805,6 +1092,8 @@ impl Game {
     /// Everything counted written now (a release retiring).
     pub(crate) fn save_stats(&mut self) {
         self.fold_live();
+        // (what the writer has first, then the rest here)
+        self.stats.settle(Duration::from_secs(5));
         if let Err(e) = self.stats.flush() {
             eprintln!("play: stats not written ({e})");
         }
@@ -812,8 +1101,10 @@ impl Game {
 
     /// Player `k` died of `cause` (from `kill`, D-72).
     pub(crate) fn count_death(&mut self, k: usize, cause: Cause) {
+        // (a death keeps the name it came under, D-159)
+        self.keep_name(k);
         let p = &self.players[k];
-        let own = p.name != format!("player {}", p.id);
+        let own = p.named;
         let name = p.name.clone();
         self.stats.died(&name, own, cause);
     }
@@ -821,6 +1112,7 @@ impl Game {
     /// Each tick: now and then the file read again for the other release's deaths, and the
     /// board sent to everyone when it changed (a death, a join, a leave, a new name).
     pub(crate) fn tend_stats(&mut self) {
+        self.stats.poll();
         if self.tick % SYNC_EVERY == 0 {
             self.stats.sync();
         }
@@ -854,11 +1146,11 @@ impl Game {
         }
         if self.tick % FOLD_EVERY == 0 {
             self.fold_live();
+            let online: Vec<&str> = self.players.iter().map(|p| p.name.as_str()).collect();
+            self.stats.prune_session(&online);
         }
         if self.tick % WRITE_EVERY == 0 {
-            if let Err(e) = self.stats.flush() {
-                eprintln!("play: stats not written ({e}); kept to try again");
-            }
+            self.stats.flush_soon();
         }
         if !self.stats.dirty || self.players.is_empty() {
             return;
@@ -990,7 +1282,10 @@ mod tests {
             g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
-        assert_eq!(unnamed, format!("player {}", g.players[3].id));
+        assert!(
+            !g.players[3].named && !unnamed.starts_with("player "),
+            "{unnamed}"
+        );
         // away from the town and its horde: a floor of its own
         g.world
             .create_body(

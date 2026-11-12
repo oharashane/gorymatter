@@ -45,7 +45,8 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
         "cyber" => Vec3::new(0.0, 0.408, 0.012),
-        "sedan" | "police" | "wagon" => Vec3::new(0.0, 0.316, -0.035),
+        // (D-148: the cybercab's riders sit as the sedan's)
+        "sedan" | "police" | "wagon" | "cab" => Vec3::new(0.0, 0.316, -0.035),
         "muscle" => Vec3::new(0.0, 0.24, -0.04),
         // (D-141: the lowrider's driver low under its long roof, as the muscle car's)
         "lowrider" => Vec3::new(0.0, 0.24, -0.04),
@@ -62,12 +63,14 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         // upright as the dually's)
         "pickup" => Vec3::new(0.0, 0.43, 0.02),
         "van" => Vec3::new(0.0, 0.522, 0.081),
+        // (D-155: the stretch limo's driver upright high in its cab, as the pickup's)
+        "limo" => Vec3::new(0.0, 0.43, 0.02),
         // (D-132: the monster truck's driver upright high in its cab)
         "monster" => Vec3::new(0.0, 0.43, 0.06),
         // (D-133: the dump truck's driver upright on its bench, as the dually's)
         "dump" => Vec3::new(0.0, 0.522, 0.081),
         // (D-143: the trash truck's cab is the dump truck's)
-        "trash" | "loader" => Vec3::new(0.0, 0.522, 0.081),
+        "trash" | "loader" | "tow" => Vec3::new(0.0, 0.522, 0.081),
         // (D-134: the helicopter's pilot upright in a low seat under the bubble)
         "heli" => Vec3::new(0.0, 0.43, 0.06),
         // (D-142: the machines' drivers upright on their seats, as the dump truck's)
@@ -99,7 +102,8 @@ pub(crate) fn sit(model: &str) -> Sit {
         knee: -1.5,
     };
     match model {
-        "sedan" | "police" | "wagon" => Sit {
+        // (D-148: the cybercab's riders sit as the sedan's)
+        "sedan" | "police" | "wagon" | "cab" => Sit {
             drop: 0.35,
             recline: 0.30,
             ahead: 0.14,
@@ -139,7 +143,7 @@ pub(crate) fn sit(model: &str) -> Sit {
         },
         // (D-118: the pickup's bench, upright but for a little lean back; the van's as the
         // dually's)
-        "pickup" => Sit {
+        "pickup" | "limo" => Sit {
             drop: 0.26,
             recline: 0.18,
             ahead: 0.10,
@@ -152,7 +156,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             knee: -0.5,
         },
         // (D-134: the helicopter's seats, as the dump truck's bench)
-        "dump" | "heli" | "trash" | "loader" | "dozer" | "roller" => Sit {
+        "dump" | "heli" | "trash" | "loader" | "tow" | "dozer" | "roller" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -776,10 +780,15 @@ pub(crate) mod tests {
         let at = Vec3::new(1000.0, 0.0, -1450.0);
         // (a test's game makes the trash trucks only when asked, D-143)
         g.trash.on = crate::trash::is_truck(model);
+        // (and a cybercab, D-148: made at its rank and let go, so it is the one set down here)
+        g.cabs.on = model == crate::cab::MODEL;
+        // (and the tow trucks, D-147)
+        g.tow.on = crate::tow::is_tow(model);
         // (the muscle car and the track car are made at the first step, D-110)
         if !g.vehs.iter().any(|v| v.model == model) && !beamcar::BEAM_MODELS.contains(&model) {
             g.step();
         }
+        g.cabs.cabs.clear();
         let car = if beamcar::BEAM_MODELS.contains(&model) {
             let c = g.beams.iter().position(|b| b.model == model).expect("one");
             g.reset_beam(c, at + Vec3::Y * 0.1, 0.0);
@@ -1336,7 +1345,8 @@ pub(crate) mod tests {
         let mut worst = f32::MAX;
         for model in [
             "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
-            "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider", "trash", "loader",
+            "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider", "limo", "trash",
+            "loader", "tow", "cab",
         ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
@@ -1495,7 +1505,8 @@ pub(crate) mod tests {
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
             "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi", "saloon", "rally", "pickup",
-            "van", "monster", "dump", "lowrider", "trash", "loader", "dozer", "roller",
+            "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "tow", "dozer",
+            "roller", "cab",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();
