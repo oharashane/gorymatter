@@ -1148,19 +1148,29 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
     // turn it had there, D-140)
     let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len()) + g.city.start_cars.len();
     // (and the lowrider after them, D-141, then the works yard's machines, D-142, then the pit
-    // garage's ready cars, D-156, then the stretch limo's two halves, D-155, then the roadster, the
-    // last of all, D-145; a test's game makes no trash truck, D-143)
+    // garage's ready cars, D-156, then the stretch limo's two halves, D-155, then the junk yard's
+    // second monster truck, D-147, then the roadster, the last of all, D-145; a test's game makes no
+    // trash truck, D-143, nor tow truck)
     let ready = crate::ready::SPOTS.len();
+    let yard = g
+        .city
+        .homes
+        .iter()
+        .filter(|h| h.kind == city::HomeKind::Yard)
+        .count();
     assert_eq!(
         g.vehs.len() - heli - 1,
-        parked + 1 + city::WORKS.len() + ready + 2 + 1,
-        "the car park's after it, then the lowrider, the works yard's machines, the ready cars, the limo and the roadster"
+        parked + 1 + city::WORKS.len() + ready + 2 + yard + 1,
+        "the car park's after it, then the lowrider, the works yard's machines, the ready cars, the limo, the junk yard's and the roadster"
     );
     assert_eq!(
-        g.vehs[g.vehs.len() - 1 - city::WORKS.len() - ready - 2 - 1].model,
+        g.vehs[g.vehs.len() - 1 - city::WORKS.len() - ready - 2 - yard - 1].model,
         crate::lowrider::MODEL
     );
-    assert_eq!(g.vehs[g.vehs.len() - 3].model, crate::limo::FRONT);
+    assert_eq!(
+        g.vehs[g.vehs.len() - 2 - yard - 1].model,
+        crate::limo::FRONT
+    );
     assert_eq!(g.vehs[g.vehs.len() - 1].model, crate::roadster::MODEL);
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();

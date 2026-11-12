@@ -878,7 +878,8 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
     // (the last home but the trash trucks' bays, D-143, and the lowrider's, D-141, after it, and the
     // stretch limo's, D-155)
     assert!(
-        // (but the works yard's machines', D-142)
+        // (but the works yard's machines', D-142, and the junk yard's tow trucks and second monster
+        // truck, D-147)
         g.city
             .homes
             .iter()
@@ -890,6 +891,8 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
                         | city::HomeKind::Limo
+                        | city::HomeKind::Tow
+                        | city::HomeKind::Yard
                         | city::HomeKind::Roadster
                 )
             })

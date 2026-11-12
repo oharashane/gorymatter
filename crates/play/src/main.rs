@@ -38,6 +38,7 @@ mod heli;
 mod hospital;
 mod ignition;
 mod instagib;
+mod junk;
 mod kits;
 mod laps;
 mod limo;
@@ -79,6 +80,7 @@ mod sun;
 mod swing;
 mod throw;
 mod tidy;
+mod tow;
 mod track;
 mod trash;
 mod usable;
@@ -1360,6 +1362,10 @@ struct Game {
     tidy: tidy::Tidy,
     /// The trash trucks: their depot, their jobs, their drivers (D-143).
     trash: trash::Trash,
+    /// The junk yard: its crane, its press, its wrecks (D-147).
+    junk: junk::Junk,
+    /// The tow trucks: their jobs, their drivers (D-147).
+    tow: tow::Tow,
     /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
     /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
     auto: std::collections::BTreeMap<usize, Input>,
@@ -2057,6 +2063,11 @@ impl Game {
             trash: trash::Trash {
                 on: !cfg!(test),
                 ..trash::Trash::default()
+            },
+            junk: junk::Junk::default(),
+            tow: tow::Tow {
+                on: !cfg!(test),
+                ..tow::Tow::default()
             },
             auto: std::collections::BTreeMap::new(),
             factory: factory::Factory {
@@ -5849,8 +5860,16 @@ impl Game {
             }
             // (and the bolt-on stations' terminals, drawn, no bodies, D-158)
             self.make_stations();
+            // (and the junk yard, its crane and press, its wrecks, the derby course and its
+            // tow trucks, after them all, the very last bodies, D-147)
+            if let Err(e) = self.make_junk() {
+                eprintln!("play: the junk yard: {e}");
+            }
+            if let Err(e) = self.make_tow() {
+                eprintln!("play: the tow trucks: {e}");
+            }
             // (and the roadster in the dealership's showroom, after them, the last bodies of all,
-            // D-145)
+            // D-145: so every body of master's is made as it was)
             if let Err(e) = self.make_roadster() {
                 eprintln!("play: the roadster: {e}");
             }
@@ -5865,6 +5884,8 @@ impl Game {
         self.dump_demo();
         // (for pictures, a trash truck picking up the dead, D-143)
         self.trash_demo();
+        // (for pictures, the junk yard's press and a tow, D-147)
+        self.junk_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
@@ -5924,6 +5945,9 @@ impl Game {
         self.factory_demo();
         self.factory_tick();
         self.crane_tick();
+        // (the tow trucks' jobs and the junk yard's crane and press, D-147)
+        self.tow_tick();
+        self.junk_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -8136,6 +8160,10 @@ impl Game {
             if self.vehs[slot].model == trash::MODEL {
                 self.trash_key(k, slot);
             }
+            // (the tow truck's wheel-lift, D-147)
+            if self.vehs[slot].model == tow::MODEL {
+                self.tow_key(k, slot);
+            }
         }
         // (a machine's levers, D-142)
         self.work_keys(k, slot);
@@ -10018,6 +10046,7 @@ mod tests {
     mod grip;
     mod heli;
     mod hospital;
+    mod junk;
     mod kits;
     mod lamps;
     mod laps;

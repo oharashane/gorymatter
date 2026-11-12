@@ -461,39 +461,31 @@ fn home_monster(g: &Game) -> (city::Home, usize) {
 }
 
 #[test]
-fn the_monster_truck_waits_by_the_track_and_comes_home() {
-    // the race track's grass inside the north straight, east of the pits since they moved inside
-    // the track (D-140: it waited between the north gate's road and the grid, where the pit lane
-    // runs now), beyond their lane's way in; parked and asleep, as the lot's are; driven off and
-    // left, a fresh one at home a minute after
+fn the_monster_truck_waits_by_the_derby_course_and_comes_home() {
+    // at the derby course's west end by the junk yard since D-147 (the owner: "that's where a
+    // couple monster trucks sit"; on the race track's grass until then), facing east into it;
+    // parked and asleep, as the lot's are; driven off and left, a fresh one at home a minute after
     let mut g = floor(1);
     for _ in 0..180 {
         g.step();
     }
     let (h, slot) = home_monster(&g);
-    let h0 = g.city.half + city::HW_VERGE;
-    let pits = g.city.pits.clone().expect("the pits");
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
     let off = (p - Vec3::from(h.at)).with_y(0.0).length();
     let upright = (r * Vec3::Y).y;
-    // between the sound wall's face and the track's inner edge, past the pits' east end
-    let out = p.z - (h0 + city::WALL_OUT);
-    let east = p.x - pits.ground[2];
     let f = r * Vec3::Z;
     let v = &g.vehs[slot];
     let parked = v.ign.run == ignition::Run::Off && v.gear == 1;
     let asleep = g.world.body(v.built.chassis).is_ok_and(|b| !b.is_active());
+    let [ax0, az0, ax1, az1] = crate::junk::ARENA;
+    let inside = p.x > ax0 + 3.0 && p.x < ax1 - 3.0 && p.z > az0 + 3.0 && p.z < az1 - 3.0;
     println!(
-        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, {out:.1} m out of the sound wall's face, {east:.1} m east of the pits, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
+        "MONSTER at home ({:.1}, {:.1}): {off:.2} m from its place, upright {upright:.3}, in the derby course {inside}, facing ({:.2}, {:.2}), parked {parked}, asleep {asleep}",
         h.at[0], h.at[2], f.x, f.z
     );
     assert!(off < 0.3 && upright > 0.99 && parked && asleep, "at home");
-    assert!(
-        out > 2.0 && p.z < h0 + city::TRACK_IN - 2.0,
-        "on the grass: {out:.1} m out"
-    );
-    assert!(east > 3.0 + 3.0, "clear of the pits' way in");
-    assert!(f.x < -0.99, "facing the race's way");
+    assert!(inside, "in the derby course");
+    assert!(f.x > 0.99, "facing into it");
     // nothing else stands there: no body but its own in its footprint from 0.2 m over the grass to
     // over its roof, its bumpers and tyres and half a metre more all round
     let floor_y = g.floor_at(h.at[0], h.at[2], 3.0);

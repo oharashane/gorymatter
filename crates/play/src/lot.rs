@@ -164,6 +164,8 @@ impl Game {
                         | city::HomeKind::Works
                         | city::HomeKind::Roadster
                         | city::HomeKind::Limo
+                        | city::HomeKind::Tow
+                        | city::HomeKind::Yard
                 )
             {
                 self.make_home_car(i)?;

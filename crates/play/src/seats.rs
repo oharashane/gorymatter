@@ -71,7 +71,7 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         // (D-133: the dump truck's driver upright on its bench, as the dually's)
         "dump" => Vec3::new(0.0, 0.522, 0.081),
         // (D-143: the trash truck's cab is the dump truck's)
-        "trash" | "loader" => Vec3::new(0.0, 0.522, 0.081),
+        "trash" | "loader" | "tow" => Vec3::new(0.0, 0.522, 0.081),
         // (D-134: the helicopter's pilot upright in a low seat under the bubble)
         "heli" => Vec3::new(0.0, 0.43, 0.06),
         // (D-142: the machines' drivers upright on their seats, as the dump truck's)
@@ -156,7 +156,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             knee: -0.5,
         },
         // (D-134: the helicopter's seats, as the dump truck's bench)
-        "dump" | "heli" | "trash" | "loader" | "dozer" | "roller" => Sit {
+        "dump" | "heli" | "trash" | "loader" | "tow" | "dozer" | "roller" => Sit {
             drop: 0.18,
             recline: 0.10,
             ahead: 0.08,
@@ -780,6 +780,8 @@ pub(crate) mod tests {
         let at = Vec3::new(1000.0, 0.0, -1450.0);
         // (a test's game makes the trash trucks only when asked, D-143)
         g.trash.on = crate::trash::is_truck(model);
+        // (and the tow trucks, D-147)
+        g.tow.on = crate::tow::is_tow(model);
         // (the muscle car and the track car are made at the first step, D-110)
         if !g.vehs.iter().any(|v| v.model == model) && !beamcar::BEAM_MODELS.contains(&model) {
             g.step();
@@ -1341,7 +1343,7 @@ pub(crate) mod tests {
         for model in [
             "sedan", "police", "dually", "cyber", "muscle", "wagon", "hatch", "mini", "tuktuk",
             "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider", "limo", "trash",
-            "loader", "roadster",
+            "loader", "tow", "roadster",
         ] {
             let (mut g, car) = two_aboard(model);
             press_e(&mut g, 1);
@@ -1500,8 +1502,8 @@ pub(crate) mod tests {
         for model in [
             "dually", "jeep", "jeep2", "jeep3", "jeep4", "sedan", "police", "cyber", "muscle",
             "trackcar", "wagon", "hatch", "mini", "tuktuk", "semi", "saloon", "rally", "pickup",
-            "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "dozer", "roller",
-            "roadster", "roadcop",
+            "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "tow", "dozer",
+            "roller", "roadster", "roadcop",
         ] {
             let key = format!(" {model}: [");
             let at = line.find(&key).expect("an eye for the model") + key.len();
