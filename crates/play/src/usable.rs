@@ -112,6 +112,10 @@ pub(crate) enum Use {
     Sun,
     /// The court house's kiosk `i`: its part of the world's settings (D-146).
     Court(usize),
+    /// Bolt-on station `i`'s terminal (D-158, `kits`).
+    Kits(usize),
+    /// Car `slot`'s tow ball, on foot: its trailer coupled or uncoupled (D-158).
+    Hitch(usize),
     /// The driver's key: the engine on or off.
     Key,
     /// The driver out by the door (a ride with no door, on the side looked at).
@@ -330,6 +334,8 @@ impl Game {
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
             Use::Court(i) => self.open_court(k, i),
+            Use::Kits(i) => self.open_kits(k, i),
+            Use::Hitch(slot) => self.hitch_use(k, slot),
             Use::Key => self.turn_key(k),
             // (out of a moving cybercab once it has pulled over, D-148)
             Use::Out | Use::Leave if self.cab_let_out(k) => {}
@@ -376,6 +382,7 @@ impl Game {
         self.limos_seen(&s, &mut pick);
         self.things_seen(k, &s, &mut pick);
         self.places_seen(&s, &mut pick);
+        self.kits_seen(&s, &mut pick);
         pick.best()
     }
 
@@ -512,7 +519,7 @@ impl Game {
     fn cars_seen(&self, s: &Sight, pick: &mut Pick) {
         for slot in 0..self.vehs.len() {
             let v = &self.vehs[slot];
-            if matches!(v.model, "bus" | "trailer") {
+            if matches!(v.model, "bus" | "trailer" | crate::kits::TRAILER) {
                 continue;
             }
             // (riders in a van's cargo box are never put in a seat by their look, D-118)
@@ -746,6 +753,38 @@ impl Game {
                 Form::Ball(at, SMALL),
                 Owner::Body(t.body),
                 Use::Sword(i),
+                pick,
+            );
+        }
+    }
+
+    /// The bolt-on stations' terminals and the tow balls (D-158).
+    fn kits_seen(&self, s: &Sight, pick: &mut Pick) {
+        for i in 0..self.stations.len() {
+            let (mid, half) = self.station_box(i);
+            if mid.distance(s.eye) > USE_REACH + 2.0 {
+                continue;
+            }
+            self.see(
+                s,
+                Form::Block(mid, Quat::IDENTITY, half),
+                Owner::Ground,
+                Use::Kits(i),
+                pick,
+            );
+        }
+        for slot in 0..self.vehs.len() {
+            let Some(ball) = self.ball_of(slot) else {
+                continue;
+            };
+            if ball.distance(s.eye) > USE_REACH + 1.0 {
+                continue;
+            }
+            self.see(
+                s,
+                Form::Ball(ball, 0.3),
+                Owner::Veh(slot),
+                Use::Hitch(slot),
                 pick,
             );
         }
@@ -1141,6 +1180,15 @@ impl Game {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
             }),
+            // (the glow on a bolt-on station's screen, and on a tow ball, D-158)
+            Use::Kits(i) => self.stations.get(i).map_or(
+                Value::Null,
+                |st| json!({"k": "door", "at": [st.screen.x, st.screen.y, st.screen.z]}),
+            ),
+            Use::Hitch(slot) => self.ball_of(slot).map_or(
+                Value::Null,
+                |b| json!({"k": "switch", "at": [b.x, b.y, b.z]}),
+            ),
             // (the glow on the kiosk's screen, D-146)
             Use::Court(i) => self
                 .city

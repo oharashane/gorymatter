@@ -1,0 +1,119 @@
+# A small open utility trailer (D-158), what the trailer hitch kit (`kits/hitch.toml`) tows: a steel
+# bed 1.5 m wide and 2.4 m long with low sides and a drop tailgate, on a tandem of two small axles
+# close together under its middle (`drive = "none"`: its wheels roll free, as the 18-wheeler's
+# trailer's do, D-112), fenders over them, an A-frame tongue to a coupler 1.2 m ahead of the bed and
+# a jack leg under the tongue that it rests on uncoupled. Its centre of mass is 0.25 m ahead of its
+# axles' middle, so about a tenth of its weight is on the tongue, as a trailer should be loaded. The
+# coupler is 0.52 m over the ground standing level, the kit's ball's height: play's `kits.rs` holds
+# the coupler (`COUPLER`, (0, 0.085, 2.4) against the bed's middle) to the ball by a ball joint.
+# Coordinates against the bed's middle, +X its left, +Z its nose.
+name = "utility trailer"
+about = "A small open utility trailer: a steel bed 1.5 by 2.4 m with low sides and a tailgate, 330 kg, two small axles, a tongue to a coupler; towed by the trailer hitch kit."
+
+[chassis]
+size = [1.5, 0.12, 2.4]
+mass = 210
+centre_of_mass = [0, -0.02, 0]
+colour = "dark"
+
+[wheels]
+radius = 0.28
+width = 0.17
+track = 1.72
+wheelbase = 0.7
+offset = -0.25
+attach = 0.0
+suspension = [0.05, 0.16]
+frequency = 2.5
+damping = 0.6
+steer = 0
+drive = "none"
+brake = 300
+hand_brake = 1500
+anti_roll = 500
+
+[engine]
+torque = 1
+rpm = [600, 2000]
+shift = [1800, 1000]
+
+[gearbox]
+ratios = [1.0]
+reverse = [-1.0]
+final = 1.0
+
+# --- the bed's sides, its front and its tailgate ---
+[[panel]]
+id = "side_l"
+at = [0.73, 0.24, 0]
+size = [0.04, 0.36, 2.4]
+mass = 22
+breaks = 60000
+colour = "steel"
+
+[[panel]]
+id = "side_r"
+at = [-0.73, 0.24, 0]
+size = [0.04, 0.36, 2.4]
+mass = 22
+breaks = 60000
+colour = "steel"
+
+[[panel]]
+id = "front"
+at = [0, 0.24, 1.18]
+size = [1.42, 0.36, 0.04]
+mass = 14
+breaks = 60000
+colour = "steel"
+
+[[panel]]
+id = "tailgate"
+at = [0, 0.24, -1.18]
+size = [1.42, 0.36, 0.04]
+mass = 14
+breaks = 40000
+hinge = { at = [0, 0.06, -1.18], axis = [1, 0, 0], limits = [0, 90], latch = 6000 }
+colour = "steel"
+
+# --- the fenders over its wheels, outside the sides ---
+[[panel]]
+id = "fender_l"
+at = [0.86, 0.2, -0.25]
+size = [0.22, 0.04, 1.4]
+mass = 6
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "fender_r"
+at = [-0.86, 0.2, -0.25]
+size = [0.22, 0.04, 1.4]
+mass = 6
+breaks = 20000
+colour = "black"
+
+# --- the tongue: an A-frame to the coupler, and the jack leg under it ---
+[[panel]]
+id = "tongue"
+at = [0, 0.06, 1.74]
+size = [0.12, 0.1, 1.18]
+mass = 26
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "tongue_brace"
+at = [0, 0.04, 1.3]
+size = [1.1, 0.08, 0.08]
+mass = 8
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "jack"
+at = [0, -0.17, 2.0]
+size = [0.06, 0.42, 0.06]
+mass = 4
+breaks = 80000
+colour = "black"

@@ -452,6 +452,10 @@ drives it must wake it (play's `drive_ebike` does while it is ridden). Play driv
 (`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
 the battery, and a rider who asks for no more lean than its bars can hold at its speed.
 
+Bolt-on kits (D-158, `kits/README.md`) add panels to a file when a car is built at a station:
+`gmat::kit` places them against the file's own nose, tail or roof and its ground, and play builds the
+car again where it stands with them.
+
 | file | what |
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 26 panels (22 until D-144), a crumple zone |
@@ -482,6 +486,7 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `limo_rear.toml` | the stretch limo's back half (D-155): the riders' room, a door each side, a bench of three across the back; one axle at its tail (`front_wheels = 0`), braked by the front half's pedal and steered against its front wheels at a walk |
 | `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
 | `roller.toml` | a single-drum steamroller (D-142): a smooth drum 1.5 m tall in two halves in front (`front_width`), both drum and tyres driven, a governed diesel, two speeds; its drum and tyres stand on panels (`over_panels`), crushing a zombie under them by the tyres' rule and tearing a car's roof off when it rolls up onto one |
+| `utility.toml` | a small open utility trailer (D-158): a steel bed 1.5 by 2.4 m with low sides and a tailgate, two small axles close together, no engine (`drive = "none"`), a tongue to a coupler 0.52 m over the ground and a jack leg; the trailer hitch kit (`kits/hitch.toml`) tows it by a ball joint |
 
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings

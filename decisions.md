@@ -15556,6 +15556,12 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   last 8 m in and 4 m on. From each of the four ranks to the court house (`cab_routes`, `CAB_ONLY=8`):
   4 of 4 arrived, 47.2 s on average, 0.10 to 0.11 m from the stop. Made at the first step: the court
   house, the record board, the ready cars, the limo, then the cabs.
+- **With the bolt-on kits (D-158), merged 2026-11-12.** No kit goes on a cab: "cab" is in the `not`
+  list of each of the six kits that have one, as the limo's halves are. The hitch goes only on the
+  models it names, and the cab is not one. T, the key that hands a vehicle's wheel back to its own
+  driver, is also the first kit's key, so it hands nothing back in a vehicle wearing a kit. The page
+  was sending its inputs twice a tick, once with the kit keys and once with the crane's work keys.
+  It sends them once now, with both and T's presses.
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
@@ -16290,3 +16296,109 @@ lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/
   Delta, Echo, Foxtrot, Golf, and an old "player 3" shown as "unknown"), not anyone's laps.
 - **For the owner to judge**: the record board's size and place; the made-up names' words; whether
   the personal bests belong on the leaderboard by the line too.
+
+## D-158 — Bolt-on kits at a station: drive a car onto the auto shop's paint bay, and its terminal fits a plow blade, hydraulics, a trailer hitch with a small trailer, a rear winch, a roof saw or a cow-catcher, free and at once, welded on with their mass; cold-air boosters wait for the roadster (2026-11-11)
+
+The owner, his words: "the factory needs to be big and used for building other contraptions"
+(2026-11-10), and "im not sure yet what contraptions, give some suggestions, try some things out,
+maybe stuff that we already have code for (like adding blades or cold air boosters to other cars? or
+plows, or trailer hitches?), maybe stuff we dont have yet?" He would rather not have money, mining or
+crafting: a kit costs nothing and goes on at once. Built on dev (D-122): `crates/gmat/src/kit.rs`,
+`kits/*.toml` (`kits/README.md`), `crates/play/src/kits.rs`, `vehicles/utility.toml`, the page's kits
+menu, keys and help.
+
+- **Kits are text files** (`kits/`, read by `gmat::kit`, D-127's way): a kit's panels are vehicle
+  panels, placed against a mount the vehicle's own file gives (its nose, its tail or its roof, at the
+  ground's height under it standing), drawn for one width and scaled to another's (0.6 to 1.25, the
+  masses by the square), what it changes beyond them (rams, springs, dampers), the points the game
+  works it by, and what it fits (kinds, wheel counts, models, never these, and not a vehicle that has
+  the panel already, as the dually its plow). One kit to a slot (the nose, the tail, the roof, the
+  springs). Its springs go in before any kit's panels are placed, so the mounts are where it stands.
+- **The station** (`kits::Station`): a pad and a terminal, placeable anywhere; the first is the auto
+  shop's paint bay with a terminal drawn at the bay's back end (a post, a lit amber screen, a lamp
+  bar; drawn, no body, so no body made before it moves). Drive a car into the bay and stop; E at the
+  terminal lists every kit, those on it, and why the others do not fit ("not for this one", "the plow
+  blade is in its place", "waits for the roadster's thrusters"); Fit it or Take it off. The second is in
+  the factory's build bay (D-149), once the factory is made: a pad 6 by 12 m by the crane's pendant,
+  under the crane's reach so it can lift a part onto the car on it, its terminal at the pad's west end
+  (`kits::BAY_PAD`). A car the factory built keeps its ordered numbers (`Veh::spec`) when a kit goes on.
+- **Fitting is a rebuild in place**, measured: `gmat::vehicle::spawn` welds every panel as it builds a
+  vehicle, and a kit's rams and springs are Jolt's vehicle constraint's own, made at the build too, so
+  the car is built again where it stands with the kit's panels at the end of its list, as the auto
+  shop's painting and repair bay build it (D-36, D-128). In play's
+  `a_kit_goes_on_at_the_station_and_comes_off`: a sedan of 1,227 kg on the pad, 1,395 kg with the plow
+  blade and 1,515 kg with the hydraulics too; the fitting took 4.6 ms; its chassis moved 0.000 m
+  across by it (it is made 0.210 m up, the spawn's own drop, and settles). A panel welded to a car at
+  runtime, as the connector wand welds, would be a body outside the vehicle's collision group and
+  panel layer and its tearing rules, and rams or springs cannot be added that way at all: a rebuild is
+  what works, and it repairs the car while it is in. The kits stay on through every rebuild after (the
+  repair bay's, the painting's: `Veh::kits`); a car made anew elsewhere (it comes home, the lot) comes
+  without them.
+- **The plow blade** (`kits/plow.toml`): the dually's V-plow (D-53, D-69, D-137) on any car or truck
+  but the bikes, the bus, the 18-wheeler, the tuk tuk, the monster truck, the roller and the loader,
+  its panels keeping the dually's ids so play's `plow.rs` raises it on L for any vehicle with a
+  `plow_frame`; 168 kg on the sedan (scaled 0.77), with front springs 1.4 times stiffer. Measured
+  (`kits_measured`, the sedan at 30 km/h into five crates in a row across its way): its wings' lowest
+  corner 0.077 m over the floor down and 0.382 m up; the crates put aside 2.85, 2.91, 0.01, 2.58 and
+  3.21 m from its way (the middle one carried on its point), the sedan without it 2.08, 1.35, 0.01, 1.26
+  and 2.10 m.
+- **Hydraulics** (`kits/hydraulics.toml`): the lowrider's rams (D-141) under any four-wheeled car's
+  springs, their forces the lowrider's times the car's mass over its 2,603 kg, the lowrider's short
+  stiff springs and light dampers, 120 kg of pumps and batteries in the boot; its switches the
+  lowrider's (F, B, Z, X, and L for all four unless a plow has L). On the sedan's own long soft springs
+  a tap at the front lifted its front tyres 0.006 m, so the kit puts in the lowrider's springs too.
+  Measured: L held 2 s lifted the sedan's frame 0.323 m and let down it came back to -0.002 m; F tapped
+  0.2 s threw its front tyres 0.092 m off the floor, off for 0.32 s (the wagon 0.323 m, 0.102 m).
+- **The trailer hitch** (`kits/hitch.toml`) on the pickups, the dually, the jeeps, the van and the cyber
+  truck: a receiver, a ball mount and a ball, and fitted, a small open utility trailer
+  (`vehicles/utility.toml`: a steel bed 1.5 by 2.4 m, two small axles close together, a tongue and a
+  jack leg, 332 kg) made behind it and coupled by a ball joint from the ball to its coupler, torn off
+  past 120 kN averaged over 0.1 s as a weld is judged. E at the ball, on foot, uncouples it, and with the
+  ball under its coupler couples it again. Its wheels roll free coupled, and its hand brake holds it
+  standing alone. Measured: the pickup pulled it to 40.8 km/h, through a held turn at 30 and to a stop,
+  coupled at the end, the coupler at most 0.001 m off the ball, the joint at most 3.0 kN; uncoupled, it
+  sat 0.064 m from the ball on its jack and coupled again.
+- **The rear winch** (`kits/winch.toml`), new: a drum on the tail and a steel hook on 12 m of wire rope
+  (`gmat::rope`, a distance constraint that pulls taut and goes slack, its pull 40 kN, holding 120 kN),
+  drawn as the factory's crane draws its rope. T at the wheel has the hook take hold of what moves that
+  it touches (not flesh), by a point joint, or let go; G held reels in at 1 m/s, V held pays out.
+  Measured: the hook set on a parked sedan's bonnet 8 m behind a pickup took hold, and driven off 8 s at
+  up to 15 km/h the pickup dragged the sedan (1,227 kg, its hand brake on) 26.2 m, the rope pulling at
+  most 13.3 kN, still holding.
+- **The roof saw** (`kits/saw.toml`), new: a steel bar 2.4 m from tip to tip on a mast on the roof, a
+  powered hinge with no limits spun by its motor (`powered::spin`, as the helicopter's rotor turns,
+  D-134), Y to spin it up and Y again to let it run down, and it stops with the engine. It is a panel
+  as any other: walls, cars and posts stop it. Its sweep through flesh is the rotor's
+  (`gmat::heli::blade_lines`, `blade_through`). At 1.6 m long it reached no further than the sedan's
+  sides; 2.4 m reaches past them. Its hub stood 0.32 m over the roof, 1.58 m up on the sedan:
+  there, parked and spinning, a zombie set 1.02 m to its side (out of its body's reach, in its blade's
+  1.20 m) lost its head in 2 s, but in a picture zombies leaning in at the car kept their heads under it
+  and only the car's body struck them, so it stands 0.2 m over the roof. Measured there: spun to 302
+  rpm in 1 s and 300 rpm in 3 s (300 asked), its hub 1.46 m up on the sedan; parked, the zombie set
+  1.02 m to its side was taken apart, its head and every limb off, in one stroke; driven past four
+  zombies standing beside its way at 20 km/h it struck 9 times, each of the four left missing a part.
+- **The cow-catcher** (`kits/cowcatcher.toml`), new: a steel V low on the nose on a cross bar, three
+  spikes ahead of it, 92 kg on the sedan, no key. Measured, the sedan at 40 km/h into three zombies in
+  its way: with it, none still alive after, its crush mounts in 0.046 m and a frame end bent 0.5°;
+  without it, none alive either, its crush mounts in 0.148 m and a frame end bent 1.2°.
+- **Cold-air boosters** (`kits/boosters.toml`): the roadster's thrusters (D-145) as a vessel in the
+  boot and nozzles under the tail, a stub until the roadster is in the game: the menu lists it and says
+  it waits.
+- **The keys and the page**: the kits' keys go with each vehicle to the pages (`kits`), and a line at
+  the bottom left lists the kits on the car you drive and their keys for ten seconds after you get in or
+  one goes on; the help has a part for them. The kit keys the page sends while you drive (`kit`): T, G,
+  V and Y.
+- **Pictures**: `PLAY_KIT_DEMO` and its knobs (`kits::kit_demo`); `train/runs/contraptions/film.js`,
+  `scenes.sh`.
+- **Further ideas for the owner** (none built): a lift kit (bigger wheels and longer springs, a file's
+  numbers, easy; the factory's ride height and tyres do some of it); a parachute brake (a light plate
+  that feels the air, D-45's, packed on a weld and let go on a key, on a rope behind; medium); side
+  blades (welded arms out the sides cutting by the saw's sweep at the car's speed; medium); a front
+  scoop (the trash front loader's bucket on its powered hinge, D-143, once it lands; medium); a boom
+  with the crane's magnet (D-149's) on a pickup's bed, a powered hinge and a point joint; medium); a
+  battering ram on a powered slider that punches forward (the factory's slider motors; medium); armour
+  plates and a roll cage (heavier panels on stronger welds; easy).
+- With the stretch limo (D-155), on merging: neither of the limo's halves takes a kit. `kits::refit` remakes
+  one vehicle where it stands, and a limo half is only ever remade together with its other half
+  (`rebuild_limo`), so every kit's `not` names `limo` and `limo_rear`; `rebuild_vehicle` sends a limo to
+  `rebuild_limo` and a coupled 18-wheeler to `rebuild_rig` before `refit`.

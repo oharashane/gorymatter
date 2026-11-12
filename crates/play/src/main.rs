@@ -39,6 +39,7 @@ mod heli;
 mod hospital;
 mod ignition;
 mod instagib;
+mod kits;
 mod laps;
 mod limo;
 mod lot;
@@ -577,6 +578,9 @@ struct Input {
     /// (D-148, `autodrive::AutoSeat`).
     #[serde(default)]
     autos: u32,
+    /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
+    #[serde(default)]
+    kit: u8,
 }
 
 enum Out {
@@ -886,6 +890,8 @@ struct Veh {
     hyd: lowrider::Switches,
     /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
     auto_seat: autodrive::AutoSeat,
+    /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
+    kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
     spec: Option<factory::Spec>,
 }
@@ -1334,6 +1340,19 @@ struct Game {
     homes: Vec<Option<(Vec3, f32)>>,
     /// Each trailer and the tractor it is coupled to (D-112).
     hitches: Vec<semi::Hitch>,
+    /// The bolt-on kits (D-158, `kits`): their files (`kits/*.toml`), the stations that fit them,
+    /// the small trailers coupled to tow balls, the winches' hooks and ropes, the roof saws, each
+    /// car's trailer by its slot, kit keys held for pictures, and the pictures' car.
+    kit_lib: Vec<(String, gmat::kit::KitFile)>,
+    stations: Vec<kits::Station>,
+    tows: Vec<kits::Tow>,
+    winches: Vec<kits::Winch>,
+    saws: Vec<kits::Saw>,
+    trailer_of: HashMap<usize, usize>,
+    kit_forced: HashMap<usize, u8>,
+    kit_demo_slot: Option<usize>,
+    kit_demo_wreck: Option<usize>,
+    kit_demo_grab: bool,
     /// Each stretch limo's two halves and the weld at its middle (D-155).
     limos: Vec<limo::Link>,
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
@@ -2031,6 +2050,16 @@ impl Game {
             homes: Vec::new(),
             home_cars: Vec::new(),
             hitches: Vec::new(),
+            kit_lib: Vec::new(),
+            stations: Vec::new(),
+            tows: Vec::new(),
+            winches: Vec::new(),
+            saws: Vec::new(),
+            trailer_of: HashMap::new(),
+            kit_forced: HashMap::new(),
+            kit_demo_slot: None,
+            kit_demo_wreck: None,
+            kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
             sun: None,
@@ -5130,6 +5159,7 @@ impl Game {
             bounds,
             hyd: lowrider::Switches::default(),
             auto_seat: autodrive::AutoSeat::None,
+            kits: Vec::new(),
             spec: None,
         };
         if slot < self.vehs.len() {
@@ -5152,8 +5182,10 @@ impl Game {
 
     /// Takes a vehicle out of the world: its constraints, its panels, its chassis.
     fn despawn_vehicle(&mut self, slot: usize) {
-        // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119)
+        // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119; what its kits made,
+        // D-158)
         self.unhitch(slot);
+        self.kit_parts_out(slot);
         // (a limo's weld at its middle, D-155)
         self.unlink_limo(slot);
         self.unlock(slot);
@@ -5223,6 +5255,10 @@ impl Game {
                 }
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
+                }
+                // (its bolt-on kits and their keys, for the help and the dash's line, D-158)
+                if !v.kits.is_empty() {
+                    e["kits"] = self.kits_json(slot);
                 }
                 if let Some(h) = v.built.heli.as_ref() {
                     let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
@@ -5843,6 +5879,8 @@ impl Game {
             if let Err(e) = self.make_crane() {
                 eprintln!("play: the factory's crane: {e}");
             }
+            // (and the bolt-on stations' terminals, drawn, no bodies, D-158)
+            self.make_stations();
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5926,6 +5964,8 @@ impl Game {
         // (for pictures, the monster truck's wheelie and the plow up and down, D-137)
         self.monster_launch_demo();
         self.plow_demo();
+        // (for pictures, a car fitted with kits on the station's pad, D-158)
+        self.kit_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         self.retro_demo();
@@ -5943,6 +5983,8 @@ impl Game {
         self.limos_before();
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
         self.dump_tick();
+        // (the bolt-on kits' keys, winches, saws and small trailers, D-158)
+        self.kits_tick();
         // (the lowriders' switches, their rams' valves set from them, D-141)
         self.lowrider_tick();
         for v in self.vehs.iter_mut() {
@@ -6107,6 +6149,8 @@ impl Game {
         self.engines_after();
         // (a trailer's coupling torn by a crash, D-112)
         self.hitches_after();
+        // (the kits' ropes, saws and couplings after the step, D-158)
+        self.kits_after();
         // (a limo's weld at its middle snapped by a blow, D-155)
         self.limos_after();
         self.tend_riders();
@@ -8114,8 +8158,8 @@ impl Game {
             if self.vehs[slot].model == dump::MODEL {
                 self.dump_key(k, slot);
             }
-            // (the dually's plow up or down, D-137)
-            if self.vehs[slot].model == plow::MODEL {
+            // (the dually's plow up or down, D-137; and a plow kit's on any vehicle, D-158)
+            if plow::has_plow(&self.vehs[slot]) {
                 self.plow_key(k, slot);
             }
             // (the trash truck's scoop down, or up and packing, D-143)
@@ -10009,6 +10053,7 @@ mod tests {
     mod grip;
     mod heli;
     mod hospital;
+    mod kits;
     mod lamps;
     mod laps;
     mod limo;

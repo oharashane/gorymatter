@@ -584,7 +584,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   controls, or `On`) and hands it in by `auto_command`; `engines_before` drives it on those inputs with
   someone in its seat while it is `On`. `Game::drive` calls `seated_auto` first: the seated player
   takes over the moment they touch W, S, A, D or Space (where `has_controls`), and T (`Input::autos`)
-  hands it back. The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
+  hands it back, in a vehicle wearing no bolt-on kit (T is a kit's key, D-158; the cab takes none:
+  every kit's `not` lists it). The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
   have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
   step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
   step after the court house's walls, the record board, the pit garage's ready cars and the limo, before
@@ -612,6 +613,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   are real bodies printed while the chassis comes onto the line and removed at the body station
   (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
   console's canvas), its words the once-a-second `factory` event.
+- Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
+  vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
+  through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
+  (a `plow_frame` panel) is what raises it on L; a car with rams is the lowrider's switches' whatever its
+  model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
+  trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
+  are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
+  vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
   two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
   torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half

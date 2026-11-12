@@ -1731,7 +1731,8 @@ impl Game {
 
     /// Player `k` seated at vehicle `slot`'s controls this tick (from `drive`): true while it
     /// drives itself (their keys left alone, `engines_before` drives it on its own driver's
-    /// inputs); they take over the moment they touch its controls, and T hands it back.
+    /// inputs); they take over the moment they touch its controls, and T hands it back (in a
+    /// vehicle wearing no bolt-on kit: T is a kit's key, D-158).
     pub(crate) fn seated_auto(&mut self, k: usize, slot: usize) -> bool {
         let input = self.players[k].input;
         let seat = self.vehs[slot].auto_seat;
@@ -1743,7 +1744,9 @@ impl Game {
             return false;
         }
         if seat == AutoSeat::Off {
-            if t {
+            // (T is a bolt-on kit's key in a vehicle wearing one, D-158: there it hands nothing
+            // back)
+            if t && self.vehs[slot].kits.is_empty() {
                 self.vehs[slot].auto_seat = AutoSeat::On;
                 println!(
                     "play: player {id} handed a {} back to itself",

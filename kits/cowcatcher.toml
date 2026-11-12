@@ -1,0 +1,71 @@
+# A cow-catcher (D-158), new: a steel V of two plates low on the nose, swept back 40 degrees, on a
+# cross bar, and three spikes forward of it; welded on. What it meets low down (a zombie's legs, a
+# crate, a cone) is thrown up and to the side, the car's nose spared; the spikes meet first. Drawn
+# for a car 1.68 m wide (the sedan's), scaled to another's; 92 kg on the sedan. No key.
+name = "cow-catcher"
+about = "A steel V low on the nose with three spikes ahead of it: what it meets low down is thrown up and aside."
+mount = "front"
+width = 1.68
+
+[fits]
+kinds = ["car"]
+wheels = [3, 4, 6]
+not = ["trailer", "utility", "semi", "bus", "roller", "loader", "limo", "limo_rear", "cab"]
+clash = ["plow_frame"]
+
+[[panel]]
+id = "kit_cc_bar"
+at = [0, 0.42, 0.04]
+size = [1.3, 0.1, 0.12]
+mass = 20
+breaks = 600000
+colour = "black"
+
+[[panel]]
+id = "kit_cc_l"
+on = "kit_cc_bar"
+at = [0.385, 0.42, 0.34]
+size = [1.0, 0.5, 0.04]
+tilt = [0, 39.8, 0]
+mass = 30
+breaks = 600000
+friction = 0.2
+colour = "steel"
+
+[[panel]]
+id = "kit_cc_r"
+on = "kit_cc_bar"
+at = [-0.385, 0.42, 0.34]
+size = [1.0, 0.5, 0.04]
+tilt = [0, -39.8, 0]
+mass = 30
+breaks = 600000
+friction = 0.2
+colour = "steel"
+
+[[panel]]
+id = "kit_cc_spike"
+on = "kit_cc_bar"
+at = [0, 0.5, 0.88]
+size = [0.05, 0.05, 0.46]
+mass = 4
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "kit_cc_spike_l"
+on = "kit_cc_bar"
+at = [0.42, 0.5, 0.6]
+size = [0.05, 0.05, 0.42]
+mass = 4
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "kit_cc_spike_r"
+on = "kit_cc_bar"
+at = [-0.42, 0.5, 0.6]
+size = [0.05, 0.05, 0.42]
+mass = 4
+breaks = 300000
+colour = "steel"
