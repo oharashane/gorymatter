@@ -19,6 +19,14 @@
 //! - **The air on the dash** and the puffs on the page: a `thrust` event with what fires and the air
 //!   left, every few ticks while anything fires and now and then while someone is in it.
 //!
+//! **The police roadster** (`POLICE`, `vehicles/roadcop.toml`; the owner, 2026-11-11: "police
+//! roadster should be an ester egg, mostly hidden, a special option you might overlook when selecting
+//! a police car maybe? or roadster?") is on no terminal's list and in no help: on the menu of a
+//! terminal that builds the roadster (the dealership's, the pits' garage's), the roadster's button
+//! carries a tiny dim star in its bottom right corner (the page's `.egg`); a click on the star itself,
+//! not the button, picks it (the star lights) and builds the police one (`shop::order` takes
+//! `POLICE` where the list has `MODEL`).
+//!
 //! Its home is the dealership's showroom (`city::homes`, `HomeKind::Roadster`), made at the first
 //! step after everything else (`make_roadster`); `PLAY_NO_ROADSTER=1` leaves it out. It comes home as
 //! the showroom's cars do (`comeback::Kind::Car`), and the dealership's terminal builds one.

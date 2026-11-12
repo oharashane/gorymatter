@@ -19,6 +19,7 @@
 .inv-cell small{color:#ffb050}
 .shop-models{display:flex;flex-wrap:wrap;gap:6px}.shop-models button,.shop-acts button{font:13px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:8px 12px;cursor:pointer}
 .shop-models button.on{border-color:#4fd8ff;color:#e8f6ff;background:#13283a}
+.shop-models button{position:relative}.shop-models .egg{position:absolute;right:2px;bottom:0;font-size:8px;line-height:10px;color:#6a7690;opacity:.35;padding:0 1px}.shop-models .egg.on{opacity:.95;color:#4fd8ff}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
 .shop-paints input{width:40px;height:32px;padding:0;border:0;background:none;cursor:pointer}
@@ -225,7 +226,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["R, left click", "shift up, off the gas"],
    ["C, right click", "shift down, off the gas: first, neutral, reverse (the motorbike stops at neutral)"],
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
-   ["L", "siren (the police car, the police roadster); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the helicopter: its searchlight; the lowrider: all four rams"],
+   ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the helicopter: its searchlight; the lowrider: all four rams"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
    ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."]]},
   {"title": "The cyber truck", "rows": [
@@ -5461,8 +5462,15 @@ function openShop(m) {
   $('shop-paint').hidden = build; $('shop-bay').hidden = build;
   const models = m.models || [];
   if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
-  $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel ? 'on' : ''}">${name}</button>`).join('');
-  for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', () => { shopModel = b.dataset.m; for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b); });
+  // (D-145's addition: a small thing tucked into the roadster's corner, picked on its own)
+  if (shopModel === 'roadcop' && !models.some((x) => x[0] === 'roadster')) shopModel = models.length ? models[0][0] : shopModel;
+  $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel || (id === 'roadster' && shopModel === 'roadcop') ? 'on' : ''}">${name}${id === 'roadster' ? `<span class="egg${shopModel === 'roadcop' ? ' on' : ''}">&#10022;</span>` : ''}</button>`).join('');
+  for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', (ev) => {
+    const egg = ev.target.classList && ev.target.classList.contains('egg');
+    shopModel = egg ? 'roadcop' : b.dataset.m;
+    for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b);
+    for (const e of document.querySelectorAll('#shop-models .egg')) e.classList.toggle('on', egg);
+  });
   const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}${c === shopPaint ? ' on' : ''}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
   $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<input type="color" id="shop-own" value="${shopPaint || '#3fa0ff'}" title="a colour of your own">`;
   const mark = () => { for (const o of document.querySelectorAll('#shop-paints i')) o.classList.toggle('on', (o.dataset.c || null) === shopPaint); };

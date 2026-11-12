@@ -654,10 +654,36 @@ fn the_police_roadster_flashes_wails_and_thrusts() {
     let spent = r.g.vehs[slot].air.spent;
     println!("ROADSTER police: lit, siren toggled, {spent:.2} kg of air in 1 s of Shift");
     assert!(spent > 1.0, "its thrusters fire");
-    for m in [MODEL, POLICE] {
-        assert!(
-            crate::shop::PIT_MODELS.iter().any(|p| p.0 == m),
-            "{m} on the pits' list"
-        );
+    // the pits' garage lists the roadster and not the police one (the owner: "police roadster
+    // should be an ester egg, mostly hidden")
+    assert!(crate::shop::PIT_MODELS.iter().any(|p| p.0 == MODEL));
+    for list in [&crate::shop::PIT_MODELS[..], &crate::shop::SHOP_MODELS[..]] {
+        assert!(list.iter().all(|p| p.0 != POLICE), "on no list");
     }
+}
+
+/// The police roadster asked for by name at the pits' garage's terminal, which lists the roadster
+/// (the page's star in the roadster's corner asks so): one is built.
+#[test]
+fn the_police_roadster_is_built_when_asked_for_where_the_roadster_is() {
+    use crate::roadster::POLICE;
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let id = crate::laps::tests::joined(&mut g, "Ann");
+    g.step();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let p = g.city.pits.clone().unwrap();
+    super::pits::put(&mut g, k, p.kiosk[0], p.kiosk[2] - 1.0);
+    let count = |g: &Game| g.vehs.iter().filter(|v| v.model == POLICE).count();
+    assert_eq!(count(&g), 0);
+    g.order(
+        id,
+        crate::shop::Order {
+            order: "build".into(),
+            model: Some(POLICE.into()),
+            paint: None,
+        },
+    );
+    let n = count(&g);
+    println!("ROADSTER police at the pits' terminal: {n} built");
+    assert_eq!(n, 1, "built");
 }

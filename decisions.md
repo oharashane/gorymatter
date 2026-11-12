@@ -15393,25 +15393,26 @@ seated self-drive hook the taxis are getting (D-148), and is not in this commit.
   force pulling it down, not built), the gold glass, the look; whether a post should fill a bigger
   battery more slowly.
 
-**Addition, 2026-11-11: a police roadster, and the pits' garage builds both.** The owner, of the
-questions above: "yes let's see a police roadster, and pit garage can create roadsters".
+**Addition, 2026-11-11: a police roadster, and the pits' garage builds the roadster.** The owner, of
+the questions above: "yes let's see a police roadster, and pit garage can create roadsters"; then,
+of the police one: "police roadster should be an ester egg, mostly hidden, a special option you might
+overlook when selecting a police car maybe? or roadster?".
 
-- **The police roadster** (`vehicles/roadcop.toml`, `roadster::POLICE`, "police roadster"): the roadster,
-  every piece of it, its motors, its vessel and its thrusters, with a light bar across its roof's
-  spine (6 kg, on the spine, torn off at its rating as the police car's), the 6 kg taken off its
-  chassis, so 1,690 kg and 44.0% on the front as the file's sums give it. Black, its doors and the
-  roof's spine white, as the police car (D-29: play's `is_police`, which the police car and it
-  answer); its stripe the police car's glowing cyan (D-144) in place of the gold, its rims ringed
-  cyan; no badge. Its bar flashes red and blue whether anyone drives it or not (D-137), its siren
-  comes on as you set off in it and **L** turns it off and on, as the police car's (D-30). The
-  self-driving keeps off L: the taxis' hook hands the wheel back on a key of its own (D-148's T), so
-  nothing of the roadster's needs L but the police one's siren. It has no home: the pits' garage builds
-  it (the dealership builds no police car, D-137); where one should wait is the owner's to say.
-- **The pits' garage builds both** (`shop::PIT_MODELS`, as they stand on master; the factory's
-  ordered and delivered cars, D-149, keep the lists).
+- **The police roadster** (`vehicles/roadcop.toml`, `roadster::POLICE`): the roadster, every piece of
+  it, its motors, its vessel and its thrusters, with a light bar across its roof's spine (6 kg, the
+  6 kg taken off its chassis: 1,690 kg and 44.0% on the front as the file's sums give it). Black, its
+  doors and the roof's spine white, as the police car (D-29: play's `is_police`, which both answer);
+  its stripe the police car's glowing cyan (D-144); no badge. Its bar flashes red and blue whether
+  anyone drives it or not (D-137), its siren comes on as you set off in it and **L** turns it off and
+  on, as the police car's (D-30). The self-driving keeps off L: the taxis' hook hands the wheel back
+  on a key of its own (D-148's T). It has no home and is on no terminal's list and in no help. There
+  may be more to the roadster than meets the eye.
+- **The pits' garage builds the roadster** (`shop::PIT_MODELS`, as the list stands on master; the
+  factory's ordered and delivered cars, D-149, keep the lists).
 - **Measured** (play's `the_police_roadster_flashes_wails_and_thrusts`, on a floor of its own):
   made fresh and set off in, its bar lit and its siren on; L, off, the bar still lit; L, on again;
-  Shift and W held 1 s, 22.86 kg of air spent; both on the pits' list.
+  Shift and W held 1 s, 22.86 kg of air spent; on no list. `the_police_roadster_is_built_when_asked_for_
+  where_the_roadster_is`: one built at the pits' garage's terminal.
 - **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
   `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
   `PLAY_ROADSTER_DEMO_POLICE=1`).

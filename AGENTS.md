@@ -539,6 +539,6 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`, `show`) drives it for pictures
   (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one). The police roadster (`vehicles/roadcop.toml`,
   `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
-  `is_police` (its bar, its siren on L, its white doors and roof); no home, the pits' garage builds
-  it.
+  `is_police` (its bar, its siren on L, its white doors and roof); no home and on no list: how it is
+  reached is `roadster.rs`'s module note, and nowhere for players.
 - `cargo fmt` before committing.
