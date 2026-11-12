@@ -4303,6 +4303,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.works_lights();
         // and the factory's line's and build bay's after them (D-149)
         g.factory_lights();
+        // and the junk yard's after them (D-147)
+        g.junk_lights();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

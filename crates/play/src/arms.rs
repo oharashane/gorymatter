@@ -672,6 +672,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "roller" => (v(0.0, 1.4, 0.6), 0.18, 0.6),
         // (D-143: the trash truck's cab is the dump truck's)
         "trash" | "loader" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
+        // (D-147: the tow truck's cab is the dump truck's)
+        "tow" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
         _ => return None,
     })
 }
@@ -1360,7 +1362,7 @@ pub(crate) mod tests {
     fn seated_hands_hold_the_wheel_inside_the_car() {
         for model in [
             "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini", "saloon", "rally",
-            "pickup", "van", "monster", "dump", "lowrider", "limo", "trash", "loader",
+            "pickup", "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "tow",
         ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
@@ -1564,7 +1566,7 @@ pub(crate) mod tests {
         for model in [
             "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
             "trackcar", "semi", "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider",
-            "limo", "trash", "loader",
+            "limo", "trash", "loader", "tow",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

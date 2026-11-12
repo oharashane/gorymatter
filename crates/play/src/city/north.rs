@@ -21,7 +21,7 @@
 //!   they were); **the factory** east of the east street (`grow.rs`, the warehouse moved and
 //!   grown), its doors shut until E opens them; the race track's garage north of the factory, its
 //!   pit boxes along the lane under the bridge (`pits.rs`); **the junk yard's plot** east of the
-//!   factory, kept clear for later. The jump ramps (`RAMPS`) stand on the open band west of the
+//!   factory (the junk yard and its derby course since D-147, `play::junk`). The jump ramps (`RAMPS`) stand on the open band west of the
 //!   town's westmost street behind the dealership, rising west.
 //! - **The zombies' sources** (`play::manhole`): seven open manholes round the town and the
 //!   district, none near the race track, one up the street you start by; E shuts a cover.
@@ -71,9 +71,9 @@ const BENCHES: [(f32, f32, bool); 4] = [
     (-8.0, 187.0, false),
 ];
 const TREES: [[f32; 2]; 4] = [[-14.0, 141.0], [-2.0, 141.0], [-14.0, 190.0], [-2.0, 190.0]];
-/// The plot kept clear for the junk yard and its dirt course to come (x0, z0, x1, z1): east of the
-/// factory's ground, its south edge on the east street out of town (the town's last street, its
-/// edge at z 134).
+/// The plot kept for the junk yard and its dirt course (x0, z0, x1, z1): east of the factory's
+/// ground, its south edge on the east street out of town (the town's last street, its edge at z
+/// 134); built on since D-147 (`play::junk`).
 #[cfg_attr(not(test), allow(dead_code))]
 pub const JUNK_YARD: [f32; 4] = [170.0, 136.0, 230.0, 236.0];
 /// The plot downtown kept clear for a court house: the auto shop's half of its block, on the street
@@ -356,7 +356,8 @@ mod tests {
         for seed in [1987, 7, 42] {
             let c = generate(seed);
             let props = take_props(&mut c.clone());
-            let mut plots = vec![("junk yard", JUNK_YARD), ("court house", COURT_HOUSE)];
+            // (the junk yard stands on its plot since D-147: its lamps and homes are its own)
+            let mut plots = vec![("court house", COURT_HOUSE)];
             // the ramps west of the dealership, rising west: the showroom's back wall straight
             // behind both, `RUNUP` m from their foot; past their lip `RUNOUT` m or more of the
             // band to the highway's inner edge; nothing standing on the run-up or the run-out

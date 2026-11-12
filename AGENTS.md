@@ -588,8 +588,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   every kit's `not` lists it). The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
   have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
   step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
-  step after the court house's walls, the record board, the pit garage's ready cars and the limo, before
-  the factory's line and crane. A rider's pick is its own message
+  step's very end, after everything else (the junk yard and its tow trucks included): new bodies go
+  last, so every other keeps its index. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
   (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
@@ -638,4 +638,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
   helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
   one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
+- The junk yard (D-147, `crates/play/src/junk.rs`, `crates/play/src/tow.rs`, `vehicles/tow.toml`) is on
+  the north district's kept plot (`city::JUNK_YARD`): its fence, gates, gantry crane, press, stocked hulks,
+  derby course, lamp masts and the second monster truck are made at the first step after the works yard's
+  machines, the limo's two halves and the factory's line and crane (`make_junk`, then `make_tow`), the very last bodies (its monster truck the last vehicle, after the limo's halves, its home and the tow trucks' the last homes, so a test counting vehicles after the works yard's counts it too); `PLAY_NO_JUNK=1` leaves it all out. Its
+  lamps are town lights after the works yard's (`Gen::junk_lights`, in the props' print). The first monster
+  truck's home moved there (its index as it was). A hulk is a wreck as one body (`junk::Hulk`); a car the
+  press bears on past 5 kN becomes one (`hulk_of_vehicle`: the vehicle is despawned as the tidying clears a
+  wreck, its slot kept). The crane's and the press's motors are Jolt sliders in velocity mode tended before
+  each step (`junk::Axis`). **A test's game makes no tow truck** unless it sets `g.tow.on` (`tests/junk.rs`'s
+  `yard_town`); the tidying leaves alone what the yard holds or a tow truck is after (`junk_keeps`).
+  `autodrive::look_ahead` skips a vehicle whose chassis is in its `ignore` (the car a tow truck backs under).
+  The tow truck takes no bolt-on kit (each kit's `not` names `tow`: its wheel-lift and hook are its own,
+  and `refit` would remake it under a tow); a hulk is no vehicle, so no kit's list needs it.
+  `PLAY_JUNK_DEMO=at,again` and `PLAY_TOW_DEMO=x,z,heading` stage pictures; `train/runs/junk/chase.js`
+  follows a vehicle (`__play.objAt`).
 - `cargo fmt` before committing.

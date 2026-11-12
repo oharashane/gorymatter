@@ -13,7 +13,7 @@ keys = [["T", "the hook takes hold of what it touches, or lets go"], ["G", "held
 [fits]
 kinds = ["car", "tracked"]
 wheels = [0, 4, 6]
-not = ["tuktuk", "trailer", "utility", "bus", "semi", "limo", "limo_rear", "cab"]
+not = ["tuktuk", "trailer", "utility", "bus", "semi", "limo", "limo_rear", "tow", "cab"]
 
 [points]
 fairlead = [0, 0.62, -0.18]
