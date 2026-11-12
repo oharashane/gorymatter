@@ -576,3 +576,38 @@ fn tow_probe() {
         }
     }
 }
+
+/// The race track's clear switch never reaches the junk yard or the derby course: every corner of
+/// both lies inside the highway's inner edge, and the switch clears only from the highway's sound
+/// wall outward (`race::race_clear`'s `in_fences`), or in the stand's bay outside the track.
+#[test]
+fn the_clear_switch_never_reaches_the_junk_yard() {
+    let c = city::generate(1987);
+    let h0 = c.half + city::HW_VERGE;
+    let [x0, z0, x1, z1] = crate::junk::YARD;
+    let [ax0, az0, ax1, az1] = crate::junk::ARENA;
+    let [[cx, cz], [nx, _]] = crate::junk::YARD_CUT;
+    let corners = [
+        [x0, z0],
+        [x1, z0],
+        [cx, cz],
+        [nx, z1],
+        [x0, z1],
+        [ax0, az0],
+        [ax1, az0],
+        [ax1, az1],
+        [ax0, az1],
+    ];
+    let mut most = f32::MIN;
+    for [x, z] in corners {
+        let p = Vec3::new(x, 0.0, z);
+        let d = city::out_of(p, h0);
+        most = most.max(d);
+        assert!(!city::in_stand_bay(p, 0.0), "({x}, {z}) in the stand's bay");
+    }
+    println!(
+        "JUNK the yard's and the course's corners at most {most:.1} m out of the highway's inner edge; the clear switch from {:.1} m",
+        city::WALL_OUT
+    );
+    assert!(most < 0.0 && most < city::WALL_OUT);
+}

@@ -21,12 +21,16 @@
 .shop-models button.on{border-color:#4fd8ff;color:#e8f6ff;background:#13283a}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
-.shop-paints input{width:40px;height:32px;padding:0;border:0;background:none;cursor:pointer}
+.shop-paints i.own{position:relative;background:var(--own,#3fa0ff)}.shop-paints i.own::after{content:'+';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font:bold 15px ui-monospace,Menlo,monospace;text-shadow:0 0 2px #000}
+/* the inline colour picker (D-156): swatches, a hue strip and a lightness strip drawn in the page, no browser dialog; mouse and touch */
+.pk{display:grid;gap:7px}.pk-strip{position:relative;height:22px;border:2px solid #232a3e;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.pk-hue{background:linear-gradient(to right,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00)}
+.pk-strip b{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;background:#fff;border:1px solid #000;pointer-events:none}
+.pk-what{font-size:11px;color:#8d97ad;letter-spacing:.06em}
 .shop-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.shop-acts button:hover,.shop-models button:hover{border-color:#4fb8e8}
 .shop-acts button[disabled]{opacity:.4;cursor:default}
 #shop .inv-box{max-height:calc(100vh - 32px);overflow-y:auto}.shop-models button.bike{opacity:.75}.shop-models button[disabled]{opacity:.35;cursor:default}
 .shop-feed{display:flex;gap:12px;align-items:flex-start;margin:4px 0 10px}.shop-feed canvas{width:320px;max-width:48vw;height:auto;border:2px solid #0a0a0a;background:#000}#shop-feed-text{font-size:12px;line-height:1.5;color:#cfd6e6;white-space:pre-line}#shop-feed-text b{color:#ffd27a;font-weight:normal}
-.shop-hues{display:grid;grid-template-columns:repeat(12,18px);gap:3px;margin-left:6px}.shop-hues i{width:18px!important;height:12px!important;border-width:1px!important}
 .shop-spec .off{color:#5a6278;font-size:11px}
 .shop-spec{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.shop-spec b{font-weight:normal;color:#8a93a8;font-size:11px}
 /* the court house's kiosks (D-146): a part of the world's settings, read-only unless the settings' gate says otherwise */
@@ -107,7 +111,14 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .help dd.note { grid-column: 1 / -1; color: var(--dim); }
 .lock .who { display: block; margin: 4px 0 10px; color: var(--dim); }
 .lock .who input { font: inherit; width: 11em; margin-left: 6px; padding: 3px 8px; background: rgba(0, 0, 0, 0.5); color: #fff; border: 1px solid var(--line); text-align: center; }
-.lock .who input[type=color] { width: 2.2em; height: 1.75em; padding: 1px 2px; vertical-align: middle; cursor: pointer; }
+.lock .who .who-colour { display: inline-block; width: 2.2em; height: 1.75em; margin-left: 6px; vertical-align: middle; border: 1px solid var(--line); cursor: pointer; padding: 0; }
+.lock .who-pick { width: min(360px, calc(100vw - 32px)); margin: 8px auto 0; padding: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid var(--line); text-align: left; }
+.lock .who-pick .shop-paints i { width: 24px; height: 24px; }
+.lock .who-pick div { padding: 0; background: none; border: 0; text-align: left; }
+.lock .who-pick div.pk-strip { border: 2px solid #232a3e; }
+.lock .who-pick div.pk-hue { background: linear-gradient(to right,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00); }
+.lock .who .name-hint { display: block; margin-top: 4px; color: #ffd36a; font-size: 0.85em; }
+.lock .who .name-hint[hidden] { display: none; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
 .turnfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: rgb(150, 0, 0); mix-blend-mode: multiply; }
@@ -130,7 +141,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="inv" id="shop" hidden><div class="inv-box">
   <div class="inv-head"><b id="shop-title">AUTO SHOP</b><span>E or Esc closes</span></div>
   <div class="inv-label" id="shop-models-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
-  <div class="inv-label" id="shop-paints-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
+  <div class="inv-label" id="shop-paints-label">ITS PAINT</div><div id="shop-paints"></div>
   <div class="shop-feed" id="shop-feed" hidden><canvas id="shop-feed-pic" width="320" height="180"></canvas><div id="shop-feed-text"></div></div>
   <div class="inv-label" id="shop-spec-label" hidden>ITS ENGINE, GEARING, SPRINGS, RIDE, TYRES AND POWER (AT THE FACTORY ALONE)</div><div class="shop-spec" id="shop-spec" hidden></div>
   <div class="inv-label" id="shop-to-label" hidden>DELIVERED TO (IT DRIVES ITSELF THERE)</div><div class="shop-models" id="shop-to" hidden></div>
@@ -151,7 +162,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      chrome, neon or slasher; the hub (/hub) cuts it from here. -->
 <div class="lock" id="lock"><div>
 <svg class="gm-logo chrome" viewBox="0 0 600 300" role="img" aria-label="Gory Matter"><style>.gm-logo{display:block;width:100%;height:auto}.gm-logo .look{display:none}.gm-logo.chrome .chrome,.gm-logo.neon .neon,.gm-logo.slasher .slasher{display:inline}</style><defs><path id="gm-gory" d="M18 0L66 0L84 18L84 33L61 33L61 23L29 23L23 29L23 71L29 77L61 77L61 70L39.5 70L39.5 47L84 47L84 82L66 100L18 100L0 82L0 18ZM111 0L159 0L177 18L177 82L159 100L111 100L93 82L93 18ZM116 29L116 71L122 77L148 77L154 71L154 29L148 23L122 23ZM186 0L250 0L268 18L268 44L259 53L268 62L268 100L245 100L245 64L209 64L209 100L186 100ZM209 41L245 41L245 29L239 23L209 23ZM277 0L300 0L300 38L340 38L340 0L363 0L363 51L351 63L331.5 63L331.5 100L308.5 100L308.5 63L289 63L277 51Z"/><path id="gm-matter" d="M0 100L0 18L18 0L86 0L104 18L104 100L81 100L81 23L63.5 23L63.5 86L40.5 86L40.5 23L23 23L23 100ZM113 100L113 18L131 0L179 0L197 18L197 100L174 100L174 64L136 64L136 100ZM136 29L136 41L174 41L174 29L168 23L142 23ZM206 0L286 0L286 23L257.5 23L257.5 100L234.5 100L234.5 23L206 23ZM295 0L375 0L375 23L346.5 23L346.5 100L323.5 100L323.5 23L295 23ZM402 0L454 0L454 23L407 23L407 38.5L444 38.5L444 61.5L407 61.5L407 77L454 77L454 100L402 100L384 82L384 18ZM463 0L527 0L545 18L545 44L536 53L545 62L545 100L522 100L522 64L486 64L486 100L463 100ZM486 41L522 41L522 29L516 23L486 23Z"/><clipPath id="gm-clip-gory"><use href="#gm-gory"/></clipPath><linearGradient id="gm-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a4a"/><stop offset=".22" stop-color="#3f7fe0"/><stop offset=".5" stop-color="#d9f4ff"/><stop offset=".53" stop-color="#2a1608"/><stop offset=".62" stop-color="#7a3d14"/><stop offset=".88" stop-color="#f0b35c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient><linearGradient id="gm-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff36b"/><stop offset=".45" stop-color="#ff9a45"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe45a"/><stop offset=".55" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-blood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a2a"/><stop offset=".5" stop-color="#c00012"/><stop offset="1" stop-color="#6e000b"/></linearGradient><linearGradient id="gm-bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#efe4c8"/><stop offset="1" stop-color="#b49c6c"/></linearGradient><linearGradient id="gm-toxic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ff7a"/><stop offset=".5" stop-color="#9dff2e"/><stop offset="1" stop-color="#2fa80c"/></linearGradient><radialGradient id="gm-fade" cy=".62" r=".5"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="gm-fade-m"><rect width="600" height="300" fill="url(#gm-fade)"/></mask><radialGradient id="gm-wall"><stop offset="0" stop-color="#5a1a6e" stop-opacity=".45"/><stop offset="1" stop-color="#5a1a6e" stop-opacity="0"/></radialGradient><linearGradient id="gm-ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".15" stop-color="#fff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="gm-ends-m" maskUnits="userSpaceOnUse" x="-20" y="-40" width="640" height="80"><rect x="-20" y="-40" width="640" height="80" fill="url(#gm-ends)"/></mask><mask id="gm-sun-m"><rect width="600" height="300" fill="#fff"/><rect y="122" width="600" height="3"/><rect y="135" width="600" height="4.6"/><rect y="148" width="600" height="6.2"/><rect y="161" width="600" height="7.8"/><rect y="174" width="600" height="9.4"/><rect y="187" width="600" height="11"/><rect y="200" width="600" height="12.6"/><rect y="213" width="600" height="14.2"/></mask><filter id="gm-glow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs><g class="look chrome"><circle cx="300" cy="116" r="110" fill="url(#gm-sun)" mask="url(#gm-sun-m)"/><g mask="url(#gm-fade-m)"><rect y="186" width="600" height="114" fill="#1a0630" opacity=".85"/><path d="M219 186L-330 300M228 186L-260 300M237 186L-190 300M246 186L-120 300M255 186L-50 300M264 186L20 300M273 186L90 300M282 186L160 300M291 186L230 300M300 186L300 300M309 186L370 300M318 186L440 300M327 186L510 300M336 186L580 300M345 186L650 300M354 186L720 300M363 186L790 300M372 186L860 300M381 186L930 300M0 190H600M0 195.8H600M0 204.2H600M0 216.4H600M0 234.1H600M0 259.7H600M0 296.9H600" stroke="#ff3fa4" stroke-width="1.6" fill="none" opacity=".8"/><path d="M0 186H600" stroke="#ffd0ea" stroke-width="2"/></g><use href="#gm-gory" transform="translate(8 8) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(7 7) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(6 6) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(5 5) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(4 4) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(3 3) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(2 2) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(1 1) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="url(#gm-chrome)" stroke="#12051f" stroke-width="8.1" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" clip-path="url(#gm-clip-gory)"><path d="M89 -6H181V9Q176 14 171 10C169.5 32 168.8 41 168.8 41A3.1 3.5 0 1 1 163.2 41C163.2 22 162.5 12 161 10Q156 14 151 10C149.8 16 149.2 9.6 149.2 9.6A2.5 2.8 0 1 1 144.8 9.6C144.8 6 144.2 12 143 10Q137 14 131 10C129.5 18.5 128.8 14 128.8 14A3.1 3.5 0 1 1 123.2 14C123.2 8.5 122.5 12 121 10Q115 14 109 10C107.2 41 106.3 58.4 106.3 58.4A3.7 4.2 0 1 1 99.7 58.4C99.7 31 98.8 12 97 10Q95 6 89 9Z" fill="url(#gm-blood)"/></g><use href="#gm-matter" transform="translate(6 6) translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#12051f" stroke="#12051f" stroke-width="9.7" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="url(#gm-hot)" stroke="#12051f" stroke-width="8.5" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" opacity=".8"/><path d="M263 259.6C266.1 262.6 268.6 268 268.4 280.2A4.5 5.2 0 1 0 273.8 280.2C273.5 268 276 262.6 279.2 259.6ZM408.5 259.6C410.6 262.6 412.3 264.1 412.1 271A3 3.4 0 1 0 415.7 271C415.6 264.1 417.2 262.6 419.3 259.6ZM499.9 259.6C503.4 262.6 506.2 271.5 505.9 289.6A5 5.8 0 1 0 511.9 289.6C511.7 271.5 514.4 262.6 517.9 259.6Z" fill="url(#gm-blood)" stroke="#2a0005" stroke-width="1.2"/><path d="M524.4 21L526.8 33.6L539.4 36L526.8 38.4L524.4 51L522 38.4L509.4 36L522 33.6Z" fill="#fff"/><circle cx="524.4" cy="36" r="3" fill="#fff"/></g><g class="look neon"><ellipse cx="300" cy="150" rx="290" ry="140" fill="url(#gm-wall)"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#ff3fa4" fill-opacity=".1" stroke="#ff3fa4" stroke-width="7.3" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ff3fa4" stroke-width="4" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ffd3ec" stroke-width="1.3" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#38f2ff" fill-opacity=".1" stroke="#38f2ff" stroke-width="10.9" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#38f2ff" stroke-width="6.1" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#d8fdff" stroke-width="1.9" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)"><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff1a2a" filter="url(#gm-glow)"/><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff2a3a" stroke="#ffc0c8" stroke-width="1.1"/></g></g><g class="look slasher"><g transform="translate(0 212) rotate(-4 300 0)" mask="url(#gm-ends-m)"><rect x="-20" y="0" width="640" height="7" fill="#ff1f2e"/><rect x="-20" y="11" width="640" height="7" fill="#ff7a00"/><rect x="-20" y="22" width="640" height="7" fill="#ffd400"/></g><use href="#gm-gory" transform="translate(7 8) translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="#000" stroke="#000" stroke-width="9.2" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="url(#gm-bone)" stroke="#000" stroke-width="6.9" stroke-linejoin="round" paint-order="stroke"/><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" clip-path="url(#gm-clip-gory)"><path d="M-4 -6H367V12Q362.5 17 358 13C356.2 28 355.3 26.4 355.3 26.4A3.7 4.2 0 1 1 348.7 26.4C348.7 15 347.8 15 346 13Q320.5 17 295 13C292.9 39 291.9 47.8 291.9 47.8A4.3 4.9 0 1 1 284.1 47.8C284.1 26 283.1 15 281 13Q272 17 263 13C261.2 32 260.3 34.4 260.3 34.4A3.7 4.2 0 1 1 253.7 34.4C253.7 19 252.8 15 251 13Q242 17 233 13C231.5 22 230.8 15 230.8 15A3.1 3.5 0 1 1 225.2 15C225.2 9 224.5 15 223 13Q213.5 17 204 13C201.9 55 200.8 79.8 200.8 79.8A4.3 4.9 0 1 1 193.2 79.8C193.2 42 192.1 15 190 13Q180.5 17 171 13C169.2 33 168.3 36.4 168.3 36.4A3.7 4.2 0 1 1 161.7 36.4C161.7 20 160.8 15 159 13Q149.5 17 140 13C138.5 20.5 137.8 12 137.8 12A3.1 3.5 0 1 1 132.2 12C132.2 7.5 131.5 15 130 13Q120.5 17 111 13C108.9 42 107.8 53.8 107.8 53.8A4.3 4.9 0 1 1 100.2 53.8C100.2 29 99.1 15 97 13Q87.5 17 78 13C76.2 28 75.3 26.4 75.3 26.4A3.7 4.2 0 1 1 68.7 26.4C68.7 15 67.8 15 66 13Q55.5 17 45 13C43.5 21 42.8 13 42.8 13A3.1 3.5 0 1 1 37.2 13C37.2 8 36.5 15 35 13Q26.5 17 18 13C15.9 52 14.9 73.8 14.9 73.8A4.3 4.9 0 1 1 7.1 73.8C7.1 39 6.1 15 4 13Q2 9 -4 12Z" fill="url(#gm-blood)"/></g><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)"><path d="M3.8 99C6.6 102 8.8 105 8.6 113.2A4 4.6 0 1 0 13.4 113.2C13.2 105 15.4 102 18.2 99ZM190.7 99C193.2 102 195.1 103.9 194.9 110.8A3.5 4 0 1 0 199.1 110.8C198.9 103.9 200.8 102 203.3 99ZM306.6 99C308.7 102 310.4 102.8 310.2 108.4A3 3.4 0 1 0 313.8 108.4C313.6 102.8 315.3 102 317.4 99Z" fill="url(#gm-blood)" stroke="#000" stroke-width="1.5"/></g><use href="#gm-matter" transform="translate(6 7) translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="url(#gm-toxic)" stroke="#000" stroke-width="9.2" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="none" stroke="#f6ffe0" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/></g></svg>
-<header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><input id="colour" type="color" title="your colour: your blade, zaps, shield and name; black is the dark blade"></label></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
+<header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>a made-up name: type your own</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
 <section class="help-pop" id="help-pop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title"><article class="help-box"><header class="help-head"><h2 id="help-title">Help</h2><button class="help-close" id="help-close" type="button" title="close (Esc)">close <kbd>Esc</kbd></button></header><section class="help" id="help"></section></article></section></div>
 <!-- The help (D-103), drawn in its popup over the pause screen (D-120) and read by the wiki's controls page
      (crates/lab/src/bin/wiki.rs): JSON, columns of parts, each part a title and its rows, a row
@@ -618,6 +629,26 @@ function unbake(i) {
   L.dead = true;
   geo.getAttribute('b' + L.ch).needsUpdate = true;
 }
+// a light lit again (D-157's addition: a board stood up again): back in the baking, exactly what
+// it took out
+function reviveLight(i) {
+  if (!deadLights.has(i)) return;
+  deadLights.delete(i);
+  const q = killQueue.indexOf(i);
+  if (q >= 0) killQueue.splice(q, 1);
+  const L = lights[i];
+  if (!L || !L.dead || !cityBake) return;
+  const { pos, nrm, baked, geo } = cityBake;
+  const a = baked[L.ch], nv = pos.length / 3;
+  L.dead = false;
+  for (let v = 0; v < nv; v++) {
+    const v3 = v * 3;
+    const w = lightShare(L, pos[v3], pos[v3 + 1], pos[v3 + 2], nrm[v3], nrm[v3 + 1], nrm[v3 + 2]);
+    if (!w) continue;
+    a[v3] += L.r * w; a[v3 + 1] += L.g * w; a[v3 + 2] += L.b * w;
+  }
+  geo.getAttribute('b' + L.ch).needsUpdate = true;
+}
 
 
 // C
@@ -859,6 +890,13 @@ function screenRows(i, rows, dead) {
   if (dead) s.dead = true;
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
+}
+// screen i's glass whole again (D-157's addition): drawn from its rows again on the signs wearing it
+function screenMend(i) {
+  const s = screenOf(i);
+  if (!s.dead) return;
+  s.dead = false; s.rows = []; drawScreen(s);
+  for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
 }
 function fillColors(geo, slot) {
   const a = geo.getAttribute('color'), arr = a.array;
@@ -1694,7 +1732,7 @@ function paintColours() {
 }
 window.__tintMode = (m) => { if (m) { tintMode = m; paintColours(); } return tintMode; };
 // (the tests: the colours as told, the name tags drawn, the bolts in flight, the shields shown)
-window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourEl.value, accents: accentInfo });
+window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourShown, accents: accentInfo });
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
   if (bodyParts.delete(id)) puppetIndex = null;
@@ -4368,6 +4406,9 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at);
+  // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
+  // stays there while you drive on, for a few seconds
+  if (e.k === 'record' && e.text) sayNews(String(e.text));
   // the factory's line (D-149): its progress over the car on it, and the paint booth's mist
   if (e.k === 'factory') { factoryPanel(e.text, e.at); if (e.status !== undefined) { lineState = e; if (shopOpen) feedText(); } }
   if (e.k === 'paint') { const pc = new T.Color(/^#[0-9a-f]{6}$/i.test(e.c || '') ? e.c : '#c8ccd0'); burst(gore, e.at, 14, 1.4, [0, -0.2, 0], 1.5, [pc.r, pc.g, pc.b], 0.9, 0.5, { size: 0.06, drag: 2.5 }); }
@@ -4410,6 +4451,11 @@ function onEvent(e) {
   // a lamp's post down (D-29): its lights out, sparks from its head; a barrel moved, its light
   // with it; a barrel's fire out
   if (e.k === 'post_down' || e.k === 'light_off' || e.k === 'gave') for (const i of e.lights || []) killLight(i);
+  // a board stood up again a minute after it fell (D-157's addition): its lights lit, its glass whole
+  if (e.k === 'mended') {
+    for (const i of e.lights || []) reviveLight(i);
+    for (const k of e.screens || []) screenMend(k);
+  }
   // a thing broken away (D-102): sparks where it was lit
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
@@ -5203,7 +5249,13 @@ function connect() {
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
       colours = new Map(Object.entries(m.colours || {}).map(([k, v]) => [Number(k), String(v)]));
-      if (colours.has(you) && document.activeElement !== colourEl) colourEl.value = colours.get(you);
+      // no name of your own yet: the one the server made up for you, kept and sent back so it
+      // sticks (D-157's addition), until you type yours
+      if (!nameEl.value.trim() && names.has(you) && document.activeElement !== nameEl) {
+        nameEl.value = names.get(you); madeUp = true; nameHint.hidden = false;
+        keptSet('gm-name-made', '1'); sendName();
+      }
+      if (colours.has(you) && colourPickEl.hidden) { showColour(colours.get(you)); colourPicker.set(colours.get(you)); }
       paintColours();
       showStats(null);
     } else if (m.t === 'sky') {
@@ -5252,28 +5304,107 @@ function connect() {
   };
 }
 $('newer').addEventListener('click', () => location.reload());
-// your name, typed on the start screen and kept in this browser
-const nameEl = $('name');
-try { nameEl.value = localStorage.getItem('gm-name') || ''; } catch (e) { /* none kept */ }
+// your name, typed on the start screen and kept in this browser: in a cookie, which the host's
+// every port shares (stable's and dev's on the tailnet, D-157's addition), and as before in its
+// storage, which each port keeps apart (a name kept only there is read once and put in the cookie)
+function keptGet(k) {
+  const m = document.cookie.split('; ').find((c) => c.startsWith(k + '='));
+  if (m) { try { return decodeURIComponent(m.slice(k.length + 1)); } catch (e) { /* torn */ } }
+  try { return localStorage.getItem(k); } catch (e) { return null; }
+}
+function keptSet(k, v) {
+  document.cookie = `${k}=${encodeURIComponent(v || '')}; path=/; max-age=${v ? 315360000 : 0}; SameSite=Lax`;
+  try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* not kept */ }
+}
+const nameEl = $('name'), nameHint = $('name-hint');
+nameEl.value = keptGet('gm-name') || '';
+// a name the server made up for you (D-157's addition: no more "player N"), kept until you type yours
+let madeUp = !!nameEl.value && keptGet('gm-name-made') === '1';
+nameHint.hidden = !madeUp;
+if (nameEl.value) keptSet('gm-name', nameEl.value);
+// The inline colour picker (D-156; the owner: "i don't like the custom color picker as a browser
+// popup (only mac?) it needs to be inline or not at all"): a row of swatches, then a hue strip and a
+// lightness strip drawn in the page itself, dragged with a mouse or a finger. `host` is emptied and
+// filled; `o.swatches` the colours offered, `o.factory` a first swatch for "as it comes" (null),
+// `o.value` the colour to start on, `o.pick(c)` told each colour picked. Its `set(c)` shows `c`.
+// (hue in degrees and lightness 0 to 1 at full saturation, in the page's own sRGB, as CSS's hsl())
+const hexOf = (h, l) => {
+  const a = Math.min(l, 1 - l), f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return '#' + [f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+};
+const hueLitOf = (c) => {
+  const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  let h = 0;
+  if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, l, d];
+};
+function inlinePicker(host, o) {
+  let val = o.value || null, hue = 210, lit = 0.62;
+  // (a grey keeps the hue the strip had)
+  const from = (c) => { if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return; const [h, l, d] = hueLitOf(c); if (d > 0) hue = h; lit = l; };
+  from(val);
+  const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
+  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}<i class="own" data-own="1" title="a colour of your own: the strips below"></i></div>`
+    + `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div></div>`;
+  const hueEl = host.querySelector('.pk-hue'), litEl = host.querySelector('.pk-lit'), own = host.querySelector('i.own');
+  const draw = () => {
+    hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
+    litEl.firstChild.style.left = (lit * 100) + '%';
+    litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
+    own.style.setProperty('--own', hexOf(hue, lit));
+    const mine = val && !o.swatches.includes(val);
+    for (const i of host.querySelectorAll('.shop-paints i')) i.classList.toggle('on', i.dataset.own ? !!mine : (i.dataset.c || null) === val);
+  };
+  const choose = (c) => { val = c; draw(); o.pick(c); };
+  for (const i of host.querySelectorAll('.shop-paints i')) i.addEventListener('click', (e) => { e.stopPropagation(); if (i.dataset.own) choose(hexOf(hue, lit)); else { from(i.dataset.c); choose(i.dataset.c || null); } });
+  const drag = (el, at) => {
+    const go = (e) => { const r = el.getBoundingClientRect(); at(Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)))); choose(hexOf(hue, lit)); };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* none */ } go(e); el.onpointermove = go; });
+    const end = () => { el.onpointermove = null; };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('click', (e) => e.stopPropagation());
+  };
+  drag(hueEl, (k) => { hue = k * 360; });
+  drag(litEl, (k) => { lit = k; });
+  host.addEventListener('click', (e) => e.stopPropagation());
+  draw();
+  return { set: (c) => { val = c; from(c); draw(); } };
+}
 // and your colour (D-78), picked beside it, else the one the server gives; sent with the name
-const colourEl = $('colour');
-let colourPick = null;
-try { colourPick = localStorage.getItem('gm-colour'); } catch (e) { /* none kept */ }
-if (colourPick) colourEl.value = colourPick;
+// (picked inline since D-156: the swatch beside your name opens the picker under it; kept as the
+// name is, D-157)
+const colourEl = $('colour'), colourPickEl = $('colour-pick');
+let colourPick = keptGet('gm-colour');
+if (colourPick) keptSet('gm-colour', colourPick);
+const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
+let colourShown = colourPick || '#4fd8ff';
+const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
+showColour(colourShown);
+const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
+  if (!c) return;
+  colourPick = c; showColour(c);
+  keptSet('gm-colour', colourPick);
+  sendName();
+} });
 function sendName() {
   const name = nameEl.value.trim().slice(0, 16);
-  try { localStorage.setItem('gm-name', name); } catch (e) { /* not kept */ }
+  keptSet('gm-name', name);
   if ((name || colourPick) && ws && ws.readyState === 1) ws.send(JSON.stringify({ name, colour: colourPick }));
 }
-colourEl.addEventListener('click', (e) => e.stopPropagation());
-colourEl.addEventListener('input', () => { colourPick = colourEl.value; try { localStorage.setItem('gm-colour', colourPick); } catch (e) { /* not kept */ } sendName(); });
+// you typed your own: no longer the made-up one
+function ownName() {
+  if (!madeUp) return;
+  madeUp = false; nameHint.hidden = true; keptSet('gm-name-made', '');
+}
+colourEl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); colourPickEl.hidden = !colourPickEl.hidden; });
 nameEl.addEventListener('click', (e) => e.stopPropagation());
 nameEl.addEventListener('keyup', (e) => e.stopPropagation());
 nameEl.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Enter') { sendName(); nameEl.blur(); lockEl.click(); }
+  if (e.key === 'Enter') { ownName(); sendName(); nameEl.blur(); lockEl.click(); }
 });
-nameEl.addEventListener('change', sendName);
+nameEl.addEventListener('change', () => { ownName(); sendName(); });
 // a name over each other player's head: drawn once to a canvas, a sprite that walls hide,
 // grown with distance from 6 m so it stays readable to about 30 m, faded out from 60 to 90 m
 function nameTag(text, colour = '#f2f2f2') {
@@ -5391,12 +5522,8 @@ function openShop(m) {
   if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
   $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel ? 'on' : ''}">${name}</button>`).join('');
   for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', () => { shopModel = b.dataset.m; for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b); });
-  const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}${c === shopPaint ? ' on' : ''}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<input type="color" id="shop-own" value="${shopPaint || '#3fa0ff'}" title="a colour of your own">`;
-  const mark = () => { for (const o of document.querySelectorAll('#shop-paints i')) o.classList.toggle('on', (o.dataset.c || null) === shopPaint); };
-  for (const i of document.querySelectorAll('#shop-paints i')) i.addEventListener('click', () => { shopPaint = i.dataset.c || null; mark(); });
-  $('shop-own').addEventListener('input', (e) => { shopPaint = e.target.value; mark(); });
-  mark();
+  // (the paints and a colour of your own, picked inline, D-156)
+  paintRow();
   // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
   const bay = !build && Array.isArray(m.bay) ? m.bay : null;
   $('shop-paint').disabled = !bay;
@@ -5438,17 +5565,10 @@ function openOrder(m, pad) {
   $('shop-line').textContent = m.line || '';
   feedText();
 }
+// (the paints and a colour of your own, picked inline, never the browser's own picker in a popup:
+// the page's one picker, D-156, as the shops' and your own colour are)
 function paintRow() {
-  const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}${c === shopPaint ? ' on' : ''}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  // (a colour of one's own from an inline strip of hues, light to dark, never the browser's own
-  // picker in a popup: D-149's addition, the owner: "i don't like the custom color picker as a
-  // browser popup (only mac?) it needs to be inline or not at all")
-  const hues = [];
-  for (const l of [0.7, 0.5, 0.3]) for (let h = 0; h < 12; h++) hues.push('#' + new T.Color().setHSL(h / 12, 0.75, l).getHexString());
-  $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<span class="shop-hues">${hues.map(sw).join('')}</span>`;
-  const mark = () => { for (const o of document.querySelectorAll('#shop-paints i')) o.classList.toggle('on', (o.dataset.c || null) === shopPaint); };
-  for (const i of document.querySelectorAll('#shop-paints i')) i.addEventListener('click', () => { shopPaint = i.dataset.c || null; mark(); });
-  mark();
+  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, value: shopPaint, pick: (c) => { shopPaint = c; } });
 }
 function orderCar() {
   if (!ws || ws.readyState !== 1) return;
@@ -5559,19 +5679,25 @@ function closeCourt() {
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
 function say(text, at) {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 112;
+  // (a line a row; a long one, as a lap record's news is, set smaller until it fits, D-157)
+  const lines = String(text).split('\n'), extra = 44 * (lines.length - 1);
+  const c = document.createElement('canvas'); c.width = 768; c.height = 112 + extra;
   const g = c.getContext('2d');
-  g.font = 'bold 34px ui-monospace, Menlo, Consolas, monospace';
-  const w = Math.min(752, g.measureText(text).width + 40);
+  const font = (px) => { g.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`; };
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
+  let size = 34; font(size);
+  while (widest() > 712 && size > 16) { size -= 2; font(size); }
+  const w = Math.min(752, widest() + 40);
   g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
-  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76, 18) : g.rect(384 - w / 2, 8, w, 76); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(370, 82); g.lineTo(384, 106); g.lineTo(398, 82); g.closePath(); g.fill();
-  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 384, 47);
+  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76 + extra, 18) : g.rect(384 - w / 2, 8, w, 76 + extra); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(370, 82 + extra); g.lineTo(384, 106 + extra); g.lineTo(398, 82 + extra); g.closePath(); g.fill();
+  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, 384, 47 + 44 * i));
   const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
   sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
   scene.add(sp);
   for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
-  bubbles.push({ sp, until: performance.now() + 4000 });
+  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112 });
 }
 // The consoles' feed of the line (D-149's addition; the owner: "73s is ok if there is a camera
 // feed showing progress, your place in queue, and overall status"): while an order console is
@@ -5650,13 +5776,27 @@ function sayHere(text) {
   if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
   say(text, at);
 }
+// news for everyone (a lap record, D-157): a bubble that rides before your eyes, high in the view
+// and clear of the road, for six seconds, whatever you are doing or driving
+function sayNews(text) {
+  // (its heading on one line, who and how fast on the next)
+  say(text.replace(': ', ':\n'), newsAt());
+  const b = bubbles[bubbles.length - 1];
+  if (b) { b.follow = true; b.until = performance.now() + 6000; }
+}
+function newsAt() {
+  camera.getWorldDirection(tmpV);
+  const up = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  return camera.position.clone().addScaledVector(tmpV, 3).addScaledVector(up, 0.3).toArray();
+}
 function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
     const d = camera.position.distanceTo(b.sp.position);
     const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
-    b.sp.scale.set(k * 6.9, k, 1);
+    b.sp.scale.set(k * 6.9, k * (b.tall || 1), 1);
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
@@ -8940,6 +9080,8 @@ window.__paperNear = () => { if (!rangeView) return null; let best = null; for (
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
 window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+// (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
+window.__play.openShop = (m) => openShop(m);
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });

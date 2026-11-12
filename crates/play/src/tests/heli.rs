@@ -1375,7 +1375,7 @@ fn a_landing_on_the_hospital_roof_heals_and_on_its_own_pad_does_not() {
         .expect("the hospital's pad");
     let own = pads
         .iter()
-        .position(|p| p.name == "on the helicopter's pad")
+        .position(|p| p.name == "on the dealership's roof")
         .expect("its own pad");
     let (aloft, top, down, healed, alive) = land_hurt(hospital);
     println!(
