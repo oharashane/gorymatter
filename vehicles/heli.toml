@@ -34,6 +34,8 @@
 # | Blades | each holds 10.3 kN·m at its root; a zombie's head off at 119 m/s and its blades whole; a wall struck at the disc's edge snaps one, and the mast with it |
 name = "helicopter"
 about = "A small two-seat helicopter: a glass cab on skids, a 90 kW piston engine turning a two-bladed rotor 8.5 m across at 400 rpm, a tail rotor on a boom; flown by its rotor's lift and its tail rotor's push, its rotor a real spinning body that cuts and breaks."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["W, S", "climb, descend; nothing pressed, it holds its height"], ["A, D", "turn"], ["mouse", "tilt it: forward flies forward, the middle hovers"], ["L", "the searchlight on, off"], ["wheel", "the view nearer, farther"]]
 kind = "heli"
 
 [chassis]
