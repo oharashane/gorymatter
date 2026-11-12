@@ -1575,6 +1575,48 @@ impl Gen {
         o.gates = gates;
     }
 
+    /// The factory's line and its build bay lit (D-149; "light it"): a high-bay lamp hung over each
+    /// of the line's four stations and the paint booth's lit inside, and six over the build bay in
+    /// two rows, cool white down onto the floor, on the ends of the town's lists after the works
+    /// yard's (no body: their housings are the town's glowing boxes). `PLAY_NO_FACTORY_LIGHTS=1`
+    /// leaves them out, for comparing the page's cost.
+    pub(super) fn factory_lights(&mut self) {
+        if self.c.outskirts.is_none() || std::env::var_os("PLAY_NO_FACTORY_LIGHTS").is_some() {
+            return;
+        }
+        // (their hangers up to the trusses are the game's, drawn with the line: a part here would
+        // come after the race track's, which the slices of the town's parts count from the end)
+        let at = crate::factory::lamps();
+        for (lx, y, lz, reach, strength) in at {
+            self.e_box(
+                STEADY,
+                lx - 0.5,
+                y,
+                lz - 0.2,
+                lx + 0.5,
+                y + 0.12,
+                lz + 0.2,
+                "#f2f6ff",
+            );
+            self.light(
+                lx,
+                y - 0.2,
+                lz,
+                "#e8eeff",
+                strength,
+                reach,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.2,
+                    ci: 0.7,
+                    halo: Some(2.5),
+                    ..Lo::default()
+                },
+            );
+        }
+    }
+
     // ------------------------------------------------------------ the off-road ground
     /// The rough ground south-east and east of the town: its surface (earth, grass, the
     /// track's loose dirt, mud), solid under it, the creek's water, rocks, the trailheads.
