@@ -819,6 +819,9 @@ pub struct Panel {
     /// Held by a joint that bends instead of a weld (`Bend`): a frame's end.
     #[serde(default)]
     pub bend: Option<Bend>,
+    /// Run in and out on a powered slide instead of a weld (`Slide`): a telescoping arm.
+    #[serde(default)]
+    pub slide: Option<Slide>,
     /// The share of the force along the vehicle's up that its mount does not count (0 by
     /// default): a rider's legs take a landing, so it is thrown by a crash, not a jump (D-30).
     #[serde(default)]
@@ -872,6 +875,23 @@ pub struct Hinge {
     /// (the dump truck's bed, tipped by its driver's key). Not with a latch or a spring.
     #[serde(default)]
     pub motor: Option<crate::powered::Motor>,
+}
+
+/// A panel's powered slide (D-143's second addition, `crate::powered::PoweredSlide`): a slider
+/// through its centre (or `at`) along `axis` (in the chassis's frame, as built), to the chassis or the panel
+/// it is `on`, running from `limits[0]` to `limits[1]` m of where it was built (at most 0, at least
+/// 0), driven by its `motor` (`{ force, speed }`, N and m/s), which holds it where it was built
+/// until the game asks it for another place (the front loader's arms drawn in as they lift). It
+/// tears off as a weld does, from the force across it or at its stops.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct Slide {
+    /// A point of its line (against the chassis's centre, as a panel's `at`); its centre if none.
+    #[serde(default)]
+    pub at: Option<[f32; 3]>,
+    pub axis: [f32; 3],
+    pub limits: [f32; 2],
+    pub motor: crate::powered::SlideMotor,
 }
 
 /// Turns a hinge's motor into a spring of `opens` N·m toward the limit that is not 0.
@@ -1202,7 +1222,7 @@ impl VehicleFile {
         // the trash truck's scoop lying on the road behind it does)
         let mut tools: Vec<&str> = Vec::new();
         for p in &self.panels {
-            let powered = p.hinge.as_ref().is_some_and(|h| h.motor.is_some());
+            let powered = p.hinge.as_ref().is_some_and(|h| h.motor.is_some()) || p.slide.is_some();
             if powered || p.on.as_deref().is_some_and(|o| tools.contains(&o)) {
                 tools.push(&p.id);
                 continue;
@@ -1596,6 +1616,26 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
                 }
             }
         }
+        if let Some(sl) = &p.slide {
+            if p.hinge.is_some() || p.crush.is_some() || p.bend.is_some() {
+                errors.push(format!(
+                    "panel {}: a slide, bend, hinge or crush, one only",
+                    p.id
+                ));
+            }
+            if Vec3::from(sl.axis).length() < 1e-3 {
+                errors.push(format!("panel {}.slide.axis: a direction", p.id));
+            }
+            if !(sl.limits[0] <= 0.0 && sl.limits[1] >= 0.0 && sl.limits[1] - sl.limits[0] > 0.0) {
+                errors.push(format!(
+                    "panel {}.slide.limits: [at most 0, at least 0] m, apart",
+                    p.id
+                ));
+            }
+            if let Some(e) = sl.motor.problems() {
+                errors.push(format!("panel {}.slide.motor: {e}", p.id));
+            }
+        }
         if let Some(b) = &p.bend {
             if p.hinge.is_some() || p.crush.is_some() {
                 errors.push(format!("panel {}: a bend, hinge or crush, one only", p.id));
@@ -1714,6 +1754,8 @@ pub enum Mount {
     Crush(ConstraintId<SliderConstraint>),
     Hinge(ConstraintId<HingeConstraint>),
     Bend(ConstraintId<SixDofConstraint>),
+    /// A powered slide (D-143's second addition).
+    Slide(ConstraintId<SliderConstraint>),
 }
 
 /// A hold besides a panel's mount (a hinge's latch, a pin), what it holds the panel to, its
@@ -1772,6 +1814,8 @@ pub struct PanelBody {
     pub latch: Option<Latched>,
     /// A hinge with a motor (D-133): what turns it, tended before each step (`tend_motors`).
     pub powered: Option<crate::powered::PoweredHinge>,
+    /// A powered slide (D-143's second addition): what runs it, tended with the hinges.
+    pub slide: Option<crate::powered::PoweredSlide>,
     pub pin: Option<Hold<PointConstraint>>,
     /// A crush mount (D-32: crushed metal stays crushed), welded while its car is parked: when
     /// the car moves (`CRUSH_MOVING`) or a blow pushes it past its rating (`crush_force`, N
@@ -1956,6 +2000,7 @@ impl PanelBody {
             Some(Mount::Crush(c)) => world.remove_constraint(c),
             Some(Mount::Hinge(c)) => world.remove_constraint(c),
             Some(Mount::Bend(c)) => world.remove_constraint(c),
+            Some(Mount::Slide(c)) => world.remove_constraint(c),
             None => Ok(()),
         };
         self.latch = None;
@@ -2645,9 +2690,28 @@ pub fn spawn(
             || FixedConstraintSettings::new(point, (rot * Vec3::X).into(), (rot * Vec3::Y).into());
         let latched = p.hinge.as_ref().is_some_and(|h| h.latch.is_some());
         let mut powered = None;
+        let mut slide = None;
         let weld = match (&p.hinge, p.crush) {
             // a bend: welded until it bends (see `BendHold`)
             _ if p.bend.is_some() => Mount::Weld(world.create_constraint(base, body, &fixed())?),
+            // a powered slide (D-143's second addition) through its centre
+            _ if p.slide.is_some() => {
+                let sl = p.slide.as_ref().expect("a slide");
+                let axis = rot * Vec3::from(sl.axis).normalize();
+                let at = sl.at.map_or(pos, |a| centre + rot * Vec3::from(a));
+                let id = world.create_constraint(
+                    base,
+                    body,
+                    &SliderConstraintSettings::new(
+                        RVec3::new(at.x, at.y, at.z),
+                        axis.into(),
+                        axis.any_orthonormal_vector().into(),
+                    )
+                    .limits(sl.limits[0], sl.limits[1]),
+                )?;
+                slide = Some(crate::powered::PoweredSlide::new(id, sl.motor));
+                Mount::Slide(id)
+            }
             (Some(_), _) if latched => {
                 Mount::Weld(world.create_constraint(base, body, &fixed())?)
             }
@@ -2760,6 +2824,7 @@ pub fn spawn(
                 .unwrap_or(Quat::IDENTITY),
             latch,
             powered,
+            slide,
             pin,
             crush_limits: match p.crush {
                 Some([travel, _]) if p.at[2] >= 0.0 => (-travel, 0.0),
@@ -2888,6 +2953,9 @@ impl Built {
             if let (Some(m), Some(Mount::Hinge(_))) = (p.powered.as_mut(), p.weld) {
                 m.tend(world);
             }
+            if let (Some(m), Some(Mount::Slide(_))) = (p.slide.as_mut(), p.weld) {
+                m.tend(world);
+            }
         }
         self.tend_rams(world);
     }
@@ -2949,6 +3017,14 @@ impl Built {
             .iter_mut()
             .find(|p| p.id == id && matches!(p.weld, Some(Mount::Hinge(_))))
             .and_then(|p| p.powered.as_mut())
+    }
+
+    /// Panel `id`'s powered slide (D-143's second addition), while it is on it.
+    pub fn slide(&mut self, id: &str) -> Option<&mut crate::powered::PoweredSlide> {
+        self.panels
+            .iter_mut()
+            .find(|p| p.id == id && matches!(p.weld, Some(Mount::Slide(_))))
+            .and_then(|p| p.slide.as_mut())
     }
 
     /// Its sheets, each tick before the step: made once it has settled; each edge let go
@@ -3656,8 +3732,9 @@ impl Built {
                     Err(_) => continue,
                 },
                 // Across the slider, and along it once it has run out of travel; its giving
-                // along the way is the crush, not a load on the mount.
-                Mount::Crush(slider) => match world.constraint(slider) {
+                // along the way is the crush, not a load on the mount (a powered slide's
+                // running is its motor's, not a load either).
+                Mount::Crush(slider) | Mount::Slide(slider) => match world.constraint(slider) {
                     Ok(c) => {
                         let [a, b] = c.total_lambda_position();
                         let limit = c.total_lambda_position_limits();

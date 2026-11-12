@@ -891,7 +891,7 @@ impl Game {
             }
         }
         for (k, o) in self.vehs.iter().enumerate() {
-            if k == slot {
+            if k == slot || ignore.contains(&o.built.chassis) {
                 continue;
             }
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {
