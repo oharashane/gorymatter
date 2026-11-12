@@ -15312,7 +15312,7 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
   the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
   7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
-  in an open jeep): the head is through the glass (raised in the addition below). The wheel's top is in the view in every one,
+  in an open jeep): the head is through the glass (the roof taken off in the addition below). The wheel's top is in the view in every one,
   but in the high cabs and the jeeps only at its bottom edge: 33.6 to 35.6 degrees under the
   view's middle in the dump truck's family, the dually, the van, the bus, the jeeps, the 18-wheeler
   and the beam jeeps (the view reaches 36): a look down shows it. Holding it further in would
@@ -15324,7 +15324,7 @@ obstruct your vision until you drive fast enough that the hood flies off)". Buil
   `train/runs/sightlines/<model>-before-after.png` for each vehicle moved (before above, after
   below) and `train/runs/sightlines/every-driver-view-after.png`.
 
-**Addition, 2026-11-11: the first jeeps' targa roof over the driver's head, and a headroom check.**
+**Addition, 2026-11-11: the jeeps' targa roof off, and a headroom check.**
 The coordinating session, of the head through the jeep's glass roof (above): a bug, to be fixed.
 
 - **The check** (in the same test): the top of the driver's drawn head (its mesh as posed, as
@@ -15335,15 +15335,32 @@ The coordinating session, of the head through the jeep's glass roof (above): a b
   head is under its roof: the least room 0.022 m (the rally car), the sedan's family 0.027 m, the
   helicopter 0.024 m, the monster truck 0.049 m; nothing over the bikes, the track car and the beam
   jeeps.
-- **The fix**: both jeeps' `windscreen_roof` raised 0.312 m (its middle from 1.215 to 1.527 m over the
-  frame's middle), its underside now 0.050 m over the head's top in both. Still the last body but
-  three of each file's list, the same size and 8 kg; it rose with its 8 kg, so each chassis's centre of
-  mass is lowered by 8 × 0.312 / its mass (the jeep's 783 kg, the v2's 640): each jeep weighs what it
-  did (1,164 and 1,118 kg over chassis and panels) with its centre of mass where it was, to a
-  millionth of a millimetre by the files. Four thin black posts are drawn at its corners from where
-  it sat up to it (`retro::dress`), never bodies; the one at the driver's left front stands 25
-  degrees left of straight ahead, at the road fan's edge.
-- Pictures: `train/runs/sightlines/roof/jeep-sun.png`, `jeep2-sun.png` (from the driver's seat).
+- **The fix, first**: both jeeps' `windscreen_roof` raised 0.312 m (its middle from 1.215 to 1.527 m
+  over the frame's middle), its underside 0.050 m over the head's top, each chassis's centre of mass
+  lowered to keep the jeep's, four posts drawn at its corners. Two of the jeep v2's sheet bonnet
+  tests then failed, both dice-sensitive (D-144): `a_crumpled_sheet_bonnet_comes_off_at_speed`
+  ("jeep2: it stayed on": its engine stalled in the 30 km/h crash, top 0 km/h after, no wind to
+  take the bonnet) and `a_dented_bonnet_stays_on_at_top_speed` ("jeep2: [bonnet, 122 km/h]", off at
+  its top speed). With master's jeep2 file both passed; with the roof raised alone, or the centre of
+  mass moved alone, the first failed too.
+- **The fix, as it stands**: the owner, told so: "honestly the jeeps don't need roofs, so if it's an
+  issue just remove the roof". Both jeeps' targa roofs are taken off, the panel and its drawn posts
+  (a body fewer in each file: the jeep 25 panels, the v2 34, so every body made after a jeep in the
+  town is a number earlier); its 8 kg back on the chassis (the jeep's 791 kg, the v2's 648) and the
+  chassis's centre of mass moved so each weighs what it did, 1,164 and 1,118 kg over chassis and
+  panels, with its centre of mass where it was to the files' ninth decimal. Nothing stands over a
+  jeep driver's head now.
+- **The dice, the roof off** (a body fewer in each jeep): the v2's sheet bonnet tests, its crumpled
+  bonnet off in the wind passes (into a wall at 30 km/h, the bonnet up 0.29 m, off at 67 km/h), its
+  dented one stays on at its top speed (116 km/h) as the sedan's and the jeep's do, its landing
+  passes; its folding fails at 50 km/h ("it did not fold up and stay": its middle rose 0.271 m and
+  was left 0.041 m under where it was built, at 30 km/h 0.234 m up), where master's file left it
+  0.263 m up. D-144 measured the folding passing 6 of 11 times on its own file with the v2's mirrors
+  moved 1 to 5 mm (10 of 11 on master's before it). No bar is loosened; it is the owner's call.
+  gmat's drive pins (`the_files_drive_as_they_did` and `..._on_six_wheels_code`) are the files'
+  numbers to the digit: the jeep's and the v2's measured again without the roof, the old numbers kept
+  in comments, as D-144 did (the jeep's 4 s of throttle 32.44 km/h where 32.49, the v2's 34.04 where
+  34.13).
 
 **Addition, 2026-11-11: the owner's answers; the hands counted, the cluster held to its old share of
 the road, the wheel's top quarter on the screen.** The owner, of the pictures: "track car gear on dash

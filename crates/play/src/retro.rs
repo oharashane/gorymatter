@@ -7,8 +7,8 @@
 //!
 //! What is physical is in their files (`vehicles/`): wedge noses (the bonnets and wings sloped down
 //! to a slit of lamps over a shallow grille; the v2's sheet bonnet is as it was), raked screens,
-//! the sedan's and the police car's tail fins and wing, the jeeps' smoked targa roofs, wind wings
-//! and wings, the pickups' buttresses from cab to bed and wings, the pickup's bull bar gone. Each
+//! the sedan's and the police car's tail fins and wing, the jeeps' wind wings and wings (their
+//! smoked targa roofs taken off by D-153), the pickups' buttresses from cab to bed and wings, the pickup's bull bar gone. Each
 //! file weighs what it did, its centre of mass where it was. Here is what is drawn:
 //!
 //! - **Paint** (`paint`, `town_paint`): unpainted, the jeep is burnt orange, the v2 deep teal, the
@@ -122,12 +122,6 @@ pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
         _ => None,
     }
 }
-
-/// The jeeps' targa roof (D-153): where it sat, its middle's height over the frame's middle, and
-/// how far it was raised so the driver's head is under it (their files'); the posts that hold it
-/// are drawn between.
-const TARGA_WAS: f32 = 1.215;
-const TARGA_UP: f32 = 0.312;
 
 /// Whether a glass panel of one of the six is smoked: every pane but the windscreen.
 pub(crate) fn smoked(model: &str, part: &str) -> bool {
@@ -439,29 +433,10 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
                 v.push(boxed([x, 0.645, -1.305], [0.24, 0.045, 0.02], lamp("tail")));
             }
         }
-        // (no lamp bar along the targa roof's leading edge since D-153: the owner, "the top bar of
-        // the windshield is right in the view of the driver blocking driving, maybe we just remove
-        // the top bar?"; it crossed the driver's view 3.5 to 9 degrees down, the whole width)
-        // The targa roof stands over the driver's head since D-153 (it was under the eyes, the
-        // head through the glass): four black posts hold it at its corners, from where it sat
-        ("jeep" | "jeep2", "windscreen_roof") => {
-            let (front, back) = if model == "jeep2" {
-                (0.455, -0.93)
-            } else {
-                (0.318, -0.832)
-            };
-            for x in [0.53f32, -0.53] {
-                for z in [front, back] {
-                    v.push(Vis {
-                        kind: "cyl",
-                        dims: [(TARGA_UP - 0.015) / 2.0, 0.016, 0.0],
-                        at: Vec3::new(x, TARGA_WAS + (TARGA_UP - 0.015) / 2.0, z) - centre,
-                        rot: Quat::IDENTITY,
-                        colour: black(),
-                    });
-                }
-            }
-        }
+        // (no lamp bar along the targa roof's leading edge since D-153, nor the roof: the owner, "the
+        // top bar of the windshield is right in the view of the driver blocking driving, maybe we
+        // just remove the top bar?"; it crossed the driver's view 3.5 to 9 degrees down, the whole
+        // width)
         // the v2's spare: a tyre, round, black, on the box that is its body
         ("jeep2", "spare") => v.push(round([0.0, 0.5, -1.41], 0.31, 0.2, black())),
         // ---- the pickup ----

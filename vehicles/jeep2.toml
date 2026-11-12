@@ -19,19 +19,19 @@
 # D-144). The rest is drawn: the band and the magenta stripe, which glows; its wheels and spare
 # black.
 #
-# D-153: the targa roof raised 0.312 m (its middle 1.527 m over the frame's middle), its underside
-# 5 cm over the top of the seated driver's head, which went through it; drawn posts hold it at
-# its corners. Its 8 kg rose with it, so the chassis's centre of mass is lowered 8 x 0.312 / its
-# mass to keep the jeep's where it was.
+# D-153: the targa roof taken off (the owner: "honestly the jeeps don't need roofs, so if it's an
+# issue just remove the roof"; the seated driver's head went through it): its 8 kg back on the
+# chassis, the chassis's centre of mass moved so the jeep weighs what it did with its centre of mass
+# where it was.
 name = "open-top jeep, v2"
 weld_window = 0.05
-about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 36 pieces and a sheet, five gears."
+about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 35 pieces and a sheet, five gears."
 
 [chassis]
 # The tub's floor: its ends at z = ±1.0, the frame's ends beyond.
 size = [1.1, 0.32, 2.0]
-mass = 640
-centre_of_mass = [0, -0.164228125, -0.01760938]
+mass = 648
+centre_of_mass = [0, -0.143348765, -0.020324079]
 colour = "dark"
 
 [wheels]
@@ -359,14 +359,6 @@ mass = 6
 breaks = 1500
 on = "tailgate"
 colour = "olive"
-
-[[panel]]
-id = "windscreen_roof"
-at = [0, 1.527, -0.2375]
-size = [1.1, 0.03, 1.425]
-mass = 8
-breaks = 2500
-colour = "steel"
 
 [[panel]]
 id = "windscreen_wl"
