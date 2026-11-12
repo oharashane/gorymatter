@@ -15469,6 +15469,16 @@ overlook when selecting a police car maybe? or roadster?".
   the least, risen 0.08 m), 43 passed (10, one climbed), 50 passed (9, two killed). The count of
   bodies alone turns it, and not steadily: chaos at one speed, D-60's kind. No bar moved; the owner's
   to say.
+- **The plow street again, on d87518e** (after master's junk yard, D-147, was merged in; run singly,
+  the same commit, with the roadster and with `PLAY_NO_ROADSTER=1`):
+
+  | | the test | town 1987 | town 7 | town 42 |
+  |---|---|---|---|---|
+  | with the roadster | failed | cleared 11 | cleared 10, climbed 1 (at 50 km/h a wheel on a sedan 1 tick, risen 0.12 m) | cleared 10, climbed 1 (at 50 km/h a wheel on a sedan 1 tick, risen 0.13 m) |
+  | without it | passed | cleared 11 | cleared 11 | cleared 10, killed 1 (at 34 km/h a barrel under a wheel) |
+
+  Over the merges it failed on 8a6e3cf, passed on c0e2e55 and failed on d87518e with the roadster in
+  each: the count of bodies, as the probe above showed. No bar moved; the owner is deciding.
 - **Kits (master's D-158, merged in)**: the roadster and the police one are on the `not` lists of the
   plow (no frame at its low nose), the hydraulics (F is its thrusters' key), the roof saw (its roof is
   a spine and two glass panels) and the cold-air boosters (it has its own; that kit stays the stub
