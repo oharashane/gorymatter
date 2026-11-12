@@ -1,6 +1,7 @@
 //! D-146: the court house walked into by its doors and stopped by its glass; E at each of its
-//! kiosks shows that part of the world's settings, live, and every part of them is at one kiosk;
-//! the page sends a change only where the settings page does, through the settings' own gate.
+//! kiosks shows that part of the world's settings, live, and every part of them is at one kiosk.
+//! D-146's addition: anyone at a kiosk changes its live settings over the game's socket, never one
+//! that takes a restart; from outside the tailnet only with the server's `GORYMATTER_COURT_OPEN`.
 
 use super::*;
 use crate::settings::{Change, K, SPECS};
@@ -181,26 +182,131 @@ fn e_at_each_kiosk_shows_its_part_of_the_rules() {
     assert_eq!(bite["value"].as_f64(), Some(2.5));
 }
 
-/// The page's kiosk asks the settings whether it may change them and sends a change only to the
-/// settings' own route with the settings page's header (D-75's gate decides); the game's socket
-/// takes no change of a setting.
+/// Player 0 stood before kiosk `i`, looking at its screen, its message drained.
+fn at_kiosk(g: &mut Game, rx: &Receiver<Out>, i: usize) {
+    let q = g.city.court.as_ref().unwrap().kiosks[i].clone();
+    let screen = Vec3::from(q.screen);
+    put(g, screen.x, screen.z + q.face * 1.1);
+    g.look_at(0, screen);
+    g.step();
+    courts(rx);
+}
+
+/// A change asked at kiosk `i` as the page sends it.
+fn ask(g: &mut Game, i: usize, json: &str) {
+    let mut v: Value = serde_json::from_str(json).unwrap();
+    v["kiosk"] = json!(i);
+    let a: crate::court::Ask = serde_json::from_value(v).expect("a court ask");
+    let id = g.players[0].id;
+    g.court_ask(id, a);
+}
+
+/// The `rule` events since the last look, their text.
+fn rules(g: &mut Game) -> Vec<String> {
+    std::mem::take(&mut g.events)
+        .into_iter()
+        .filter(|e| e["k"] == "rule")
+        .filter_map(|e| e["text"].as_str().map(String::from))
+        .collect()
+}
+
+/// D-146's addition (the owner: "i think all switches in court room now available to everyone,
+/// like the sun switch"): a player who is not the owner, in the game on the tailnet, changes a
+/// setting that takes hold now at the kiosk they stand at; it is changed, logged, told to everyone,
+/// and the kiosk's rows come back with the new value; back to its default the same way. The same
+/// player at the same kiosk is refused a setting that takes a restart, and one of another kiosk's.
 #[test]
-fn the_kiosks_change_settings_only_through_the_settings_gate() {
+fn anyone_at_a_kiosk_changes_a_live_rule_but_not_one_that_takes_a_restart() {
+    let (mut g, rx) = game();
+    g.players[0].tailnet = true;
+    g.players[0].name = "kid".into();
+    at_kiosk(&mut g, &rx, 0);
+    assert_eq!(city::KIOSKS[0].2, "Horde");
+    let before = g.settings.get(K::Horde);
+    rules(&mut g);
+    ask(&mut g, 0, r#"{"key": "horde", "value": 12}"#);
+    assert_eq!(g.settings.get(K::Horde), 12.0, "from {before}");
+    let told = rules(&mut g);
+    println!("COURT told: {told:?}");
+    assert_eq!(
+        told,
+        vec!["kid set zombies to keep to 12 at the court house".to_string()]
+    );
+    let m = courts(&rx).pop().expect("the kiosk's rows again");
+    assert_eq!(m["may"], true);
+    let horde = m["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == "horde")
+        .cloned()
+        .unwrap();
+    assert_eq!(horde["value"].as_f64(), Some(12.0));
+    // out of its range: held to it
+    ask(&mut g, 0, r#"{"key": "bite_after", "value": 99}"#);
+    assert_eq!(g.settings.get(K::BiteAfter), 5.0);
+    // back to its default
+    ask(&mut g, 0, r#"{"key": "horde", "reset": true}"#);
+    assert_eq!(g.settings.get(K::Horde), before);
+    // a setting that takes a restart, and another kiosk's: refused, nothing changed
+    rules(&mut g);
+    let start = g.settings.get(K::HordeStart);
+    ask(&mut g, 0, r#"{"key": "horde_start", "value": 2}"#);
+    assert_eq!(g.settings.get(K::HordeStart), start);
+    let m = courts(&rx).pop().unwrap();
+    println!("COURT a restart's: {}", m["said"]);
+    assert!(m["said"].as_str().unwrap().contains("restart"));
+    let fog = g.settings.get(K::Fog);
+    ask(&mut g, 0, r#"{"key": "fog", "value": 0.01}"#);
+    assert_eq!(g.settings.get(K::Fog), fog);
+    assert!(rules(&mut g).is_empty(), "nothing told");
+}
+
+/// From outside the tailnet (gorymatter.com's listener never stamps, D-114) the kiosks only read,
+/// unless the server was started with `GORYMATTER_COURT_OPEN=1`; and away from the kiosk nobody
+/// changes anything.
+#[test]
+fn from_outside_the_tailnet_the_kiosks_only_read_unless_opened() {
+    let (mut g, rx) = game();
+    assert!(!g.court_open, "off unless the server is started with it");
+    g.players[0].tailnet = false;
+    at_kiosk(&mut g, &rx, 7);
+    assert_eq!(city::KIOSKS[7].2, "World");
+    g.players[0].input.act += 1;
+    g.step();
+    let m = courts(&rx).pop().expect("the kiosk's rows");
+    assert_eq!(m["may"], false, "read-only");
+    let fog = g.settings.get(K::Fog);
+    ask(&mut g, 7, r#"{"key": "fog", "value": 0.006}"#);
+    assert_eq!(g.settings.get(K::Fog), fog, "refused");
+    let m = courts(&rx).pop().unwrap();
+    assert_eq!(m["said"].as_str(), Some(crate::court::READ_ONLY));
+    // opened for everyone: changed
+    g.court_open = true;
+    ask(&mut g, 7, r#"{"key": "fog", "value": 0.006}"#);
+    assert!((g.settings.get(K::Fog) - 0.006).abs() < 1e-6);
+    // the night's clock, at THE WORLD's kiosk
+    ask(&mut g, 7, r#"{"night": 0.8}"#);
+    assert!((g.settings.moon - 0.8).abs() < 0.01, "{}", g.settings.moon);
+    // from the hall's far end: refused
+    let court = g.city.court.clone().unwrap();
+    put(&mut g, court.switch.x + 3.0, court.switch.z);
+    ask(&mut g, 7, r#"{"key": "fog", "reset": true}"#);
+    assert!(
+        (g.settings.get(K::Fog) - 0.006).abs() < 1e-6,
+        "not at the kiosk"
+    );
+}
+
+/// The page's kiosk sends a change only over the game's socket as `{"court": ...}`, never to the
+/// lab's settings route, whose owner-only gate is as it was.
+#[test]
+fn the_kiosks_change_settings_over_the_game_socket() {
     let page =
         std::fs::read_to_string(repo_root().join("crates/play/web/index.html")).expect("the page");
     let start = page.find("function openCourt").expect("the kiosk's menu");
     let end = page[start..].find("function closeCourt").expect("its end") + start;
     let code = &page[start..end];
-    assert!(code.contains("fetch('/lab/settings.json'"));
-    let posts: Vec<&str> = code
-        .match_indices("fetch(")
-        .map(|(i, _)| &code[i..])
-        .collect();
-    assert_eq!(posts.len(), 2, "one read, one change");
-    assert!(
-        posts[1].starts_with("fetch('/lab/settings', { method: 'POST'")
-            && posts[1][..200].contains("'X-Gorymatter-Settings': '1'"),
-        "a change as the settings page sends it"
-    );
-    assert!(!code.contains("ws.send"), "nothing over the game's socket");
+    assert!(!code.contains("fetch("), "no request of the lab's");
+    assert!(code.contains("ws.send(JSON.stringify({ court:"));
 }

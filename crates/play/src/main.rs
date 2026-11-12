@@ -579,6 +579,8 @@ enum Cmd {
     Join {
         tx: Sender<Out>,
         reply: Sender<u32>,
+        /// Whether it came in through the router's tailnet listener (its stamp).
+        tailnet: bool,
     },
     Input {
         id: u32,
@@ -592,6 +594,11 @@ enum Cmd {
     Order {
         id: u32,
         order: shop::Order,
+    },
+    /// A change asked at a court house kiosk (D-146's addition).
+    Court {
+        id: u32,
+        ask: court::Ask,
     },
     Leave {
         id: u32,
@@ -973,6 +980,9 @@ struct Player {
     stride: Stride,
     /// Shown over your head to the others.
     name: String,
+    /// Came in through the router's tailnet listener (its stamp), not from gorymatter.com: the
+    /// court house's kiosks change settings for it (D-146's addition).
+    tailnet: bool,
     /// How far you lean out (−1 left to 1 right), what the walls leave of it; and the room
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
@@ -1275,6 +1285,10 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// The court house's kiosks change the world's settings for players who came in from
+    /// outside the tailnet too (gorymatter.com): `GORYMATTER_COURT_OPEN=1`; off, they only read
+    /// there (D-146's addition).
+    court_open: bool,
     /// The sun switch downtown (D-125), if the town had room for it.
     sun: Option<sun::Switch>,
     /// The garage the track car hides in (D-110), made at the first step after the alleys.
@@ -1961,6 +1975,7 @@ impl Game {
             home_cars: Vec::new(),
             hitches: Vec::new(),
             alleys_made: false,
+            court_open: court::open_from_env(),
             sun: None,
             garage: None,
             comebacks: Vec::new(),
@@ -5490,6 +5505,7 @@ impl Game {
             puppet: Vec::new(),
             stride: Stride::default(),
             name: format!("player {id}"),
+            tailnet: false,
             lean: 0.0,
             room: [1.0, 1.0],
             line: None,
@@ -9211,7 +9227,14 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
     };
     let (tx, rx) = mpsc::channel::<Out>();
     let (rtx, rrx) = mpsc::channel();
-    if cmds.send(Cmd::Join { tx, reply: rtx }).is_err() {
+    if cmds
+        .send(Cmd::Join {
+            tx,
+            reply: rtx,
+            tailnet,
+        })
+        .is_err()
+    {
         return;
     }
     let Ok(id) = rrx.recv() else { return };
@@ -9240,6 +9263,12 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                     });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
+                } else if let Ok(said) = serde_json::from_str::<court::Said>(&t) {
+                    // a change at a court house kiosk (D-146's addition): the game decides
+                    let _ = cmds.send(Cmd::Court {
+                        id,
+                        ask: said.court,
+                    });
                 } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
                     // feedback and "something weird" from the pause screen (D-76)
                     if let Some(req) = said.req(id, tailnet) {
@@ -9382,8 +9411,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         loop {
             match cmd_rx.try_recv() {
-                Ok(Cmd::Join { tx, reply }) => {
+                Ok(Cmd::Join { tx, reply, tailnet }) => {
                     let id = game.join(tx);
+                    if let Some(p) = game.players.iter_mut().find(|p| p.id == id) {
+                        p.tailnet = tailnet;
+                    }
                     let _ = reply.send(id);
                 }
                 Ok(Cmd::Input { id, input }) => {
@@ -9393,6 +9425,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
+                Ok(Cmd::Court { id, ask }) => game.court_ask(id, ask),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(game.lab_cmd(ask.req));

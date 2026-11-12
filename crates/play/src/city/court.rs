@@ -14,8 +14,8 @@
 //!   a sunroof 12 by 8 m of clear glass, and under it the sun switch (`play::sun`), its face to the
 //!   doors, so whoever throws it looks up and sees the sky change. Eight kiosks along the side
 //!   walls, four a side, each under a lit board naming its part of the rules (`KIOSKS`): E on one
-//!   opens that part's settings, read live from the server and changed only from the owner's own
-//!   tailnet devices (`play::court`). At the back, the bench under `THE RULES` in neon.
+//!   opens that part's settings, read live from the server and changed there by anyone standing at
+//!   it (`play::court`, D-146's addition). At the back, the bench under `THE RULES` in neon.
 //! - **Made last**: its parts are the last of the places made last (`City::court_parts`, after the
 //!   corner building's in `City::last_parts`) and the game makes them solid at the very end of the
 //!   first step, after the works yard's machines (`Game::make_court`), so every body made before is

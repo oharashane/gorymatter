@@ -15016,7 +15016,7 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
-## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed only from the owner's own tailnet devices; the sun switch moves into its hall, under a sunroof (2026-11-11)
+## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
 The owner asked earlier for a court house on main street where you walk in to read and change the
 game's rules and settings, those that take hold without a restart (as relayed by the coordinating
@@ -15114,6 +15114,38 @@ page's kiosk menu in `index.html`.
 - **For the owner to judge**: the building's look (white stone and neon, the columns, the dark
   fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
   whether the sun switch should stay usable by anyone, as it has been since D-125.
+
+**D-146's addition (2026-11-11): every kiosk usable by everyone, as the sun switch is.** The owner:
+"i think all switches in court room now available to everyone, like the sun switch". Built on dev
+(D-122).
+
+- **Who**: every player in the game, owner or not, standing at a kiosk in the hall (on foot, the
+  kiosk's screen within 2.5 m along the ground), changes that kiosk's settings that take hold without
+  a restart: one of its own group, held to its range, or back to its default; at THE WORLD's the
+  night's clock, at VEHICLES' the lot's cars made fresh. A setting that takes a restart is still shown
+  and never changed at a kiosk, and a kiosk changes none of another kiosk's.
+- **How**: through the game's own socket (`{"court": {"kiosk": 0, "key": "horde", "value": 12}}`,
+  `court::Ask`), not the lab's route: the server checks the player, the kiosk and the setting
+  (`Game::court_change`), makes the change as the settings page's would be made (kept in the state
+  folder, both releases reading it), and sends the kiosk's rows back with what it said. The lab's
+  settings page (`POST /lab/settings`) and its owner-only gate (D-75, D-114) are as they were.
+- **Told and logged**: each change is a line in the server's log (`play: court: <name> set <key>
+  <before> → <after> at the court house (<kiosk>)`; a refusal the same with its reason, never an
+  address), and an event (`rule`) every page shows as a line at the top for 6 s, the player's name as
+  text: "<name> set zombies to keep to 12 at the court house".
+- **One guard, until the owner answers**: a player who came in from outside the tailnet (gorymatter.com:
+  its listener never stamps, D-114, so the game knows a tailnet player by the router's stamp on the
+  socket's first head) only reads at the kiosks, which say "On gorymatter.com the court house's kiosks
+  only read the rules for now; in the game on the tailnet anyone may change them here." Starting the
+  server with `GORYMATTER_COURT_OPEN=1` opens them to those players too (`court::open_from_env`, read
+  as the game is made: the one switch to flip, in the stable service's environment). On dev and
+  through the tailnet listener they are open.
+- **Tests** (`tests/court.rs`): a player who is not the owner, on the tailnet, sets the zombies to
+  keep to 12 at ZOMBIES' kiosk and back to its default, everyone is told "kid set zombies to keep to
+  12 at the court house", a value past its range is held to it; the zombies at the start (a restart's)
+  and the fog (another kiosk's) are refused there and nothing is told; from outside the tailnet the
+  kiosk reads only and a change is refused until the switch is on, then the fog and the night's clock
+  change; from the hall's middle nothing changes; the page sends a change only over the socket.
 
 
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)

@@ -257,7 +257,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
   `/lab/settings.json`; a change needs the router's tailnet stamp (`x-gorymatter-tailnet`, set
   only on its tailnet listener, client copies stripped) and the same Tailscale user as this
-  machine. Never print a tailnet address or name; a refusal is logged by its reason.
+  machine. Never print a tailnet address or name; a refusal is logged by its reason. The court
+  house's kiosks (D-146's addition) also change the live ones, in the game, for anyone standing at
+  one, over the game's socket (`court::Ask`), never one that takes a restart; a player from
+  gorymatter.com (no stamp on the socket) only reads there unless `GORYMATTER_COURT_OPEN=1`.
 - The router's public listener (`--public`, D-114) is gorymatter.com's way in: nothing passes
   without the invite (`GORYMATTER_INVITE`; gmgof's `gmgof_key` cookie), never printed or logged;
   one guess a request; it never stamps, strips every `x-gorymatter-*` header, `Authorization`
