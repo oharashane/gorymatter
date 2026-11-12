@@ -3009,13 +3009,18 @@ const rearRim = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ 
 rearRim.renderOrder = 0; rearPic.renderOrder = 1;
 rearHud.add(rearRim, rearPic);
 const rcP = new T.Vector3(), rcQ = new T.Quaternion(), rcDown = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -REAR_PITCH);
-// its size and place: a quarter of the screen's width or so, at the top in the middle, clear of
-// the dash (low in the view), the frame rate (top right) and anything at the bottom
+// its size and place: a quarter of the screen's width or so, at the top, clear of the dash (low
+// in the view), the frame rate (top right) and anything at the bottom; its middle at `REAR_ACROSS`
+// of the width, where a mirror is for a driver on the left (D-150's addition; the owner: "lets move
+// the rear view camera a little to the right (like a US driver would see it)"), and never nearer
+// the right edge than `REAR_CLEAR` CSS pixels, where the frame rate is
+const REAR_ACROSS = 0.62, REAR_CLEAR = 110;
 function rearLayout() {
   const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
   const pw = Math.round(clamp(w * 0.26, 160, 360)), ph = Math.round(pw / REAR_ASPECT), top = 10, rim = 2;
   rearHudCam.left = 0; rearHudCam.right = w; rearHudCam.top = h; rearHudCam.bottom = 0; rearHudCam.updateProjectionMatrix();
-  rearPic.scale.set(pw, ph, 1); rearPic.position.set(w / 2, h - top - ph / 2, 0);
+  const mid = Math.max(pw / 2 + rim, Math.min(w * REAR_ACROSS, w - REAR_CLEAR - pw / 2 - rim));
+  rearPic.scale.set(pw, ph, 1); rearPic.position.set(Math.round(mid), h - top - ph / 2, 0);
   rearRim.scale.set(pw + 2 * rim, ph + 2 * rim, 1); rearRim.position.copy(rearPic.position);
   const k = Math.min(window.devicePixelRatio || 1, 1.5);
   rearRT.setSize(Math.round(pw * k), Math.round(ph * k));
