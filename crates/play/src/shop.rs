@@ -408,8 +408,8 @@ impl Game {
         }
     }
 
-    /// A vehicle made again where it stands, new, in its paint or `paint`; whoever drove it
-    /// still in it.
+    /// A vehicle made again where it stands, new, in its paint or `paint`, its bolt-on kits on it
+    /// (D-158, `kits::refit`); whoever drove it still in it.
     pub(crate) fn rebuild_vehicle(
         &mut self,
         slot: usize,
@@ -423,55 +423,7 @@ impl Game {
         if let Some((t, r)) = self.coupled(slot) {
             return self.rebuild_rig(t, r, paint);
         }
-        let driver = self
-            .players
-            .iter()
-            .position(|p| p.mode == Mode::Drive { veh: slot });
-        if let Some(k) = driver {
-            self.exit_vehicle(k);
-        }
-        // (its engine and gear as they were: made new, not parked anew, D-96)
-        let (run, gear, parked) = (
-            self.vehs[slot].ign.run,
-            self.vehs[slot].gear,
-            self.vehs[slot].ign.parked,
-        );
-        let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no chassis")?;
-        let fwd = r * Vec3::Z;
-        let heading = fwd.x.atan2(fwd.z).to_degrees();
-        let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
-        let paint = paint.or_else(|| self.vehs[slot].paint.clone());
-        let mut file =
-            vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
-        tune(&mut file);
-        // (the numbers it was ordered with at the factory, D-149)
-        let spec = self.vehs[slot].spec;
-        if let Some(s) = spec {
-            s.apply(&mut file);
-        }
-        self.despawn_vehicle(slot);
-        let floor = self.floor_at(p.x, p.z, p.y + 1.5);
-        self.spawn_vehicle(
-            model,
-            file,
-            group,
-            Vec3::new(p.x, floor, p.z),
-            heading,
-            false,
-            paint,
-        )?;
-        if model == "police" {
-            self.vehs[slot].siren = false;
-        }
-        self.vehs[slot].spec = spec;
-        self.vehs[slot].ign.run = run;
-        self.vehs[slot].ign.parked = parked;
-        self.vehs[slot].gear = gear;
-        self.vehs[slot].want = gear;
-        if let Some(k) = driver {
-            self.enter_vehicle(k, slot)?;
-        }
-        Ok(())
+        self.refit(slot, paint, None)
     }
 
     // ------------------------------------------------------------ the terminals
@@ -649,6 +601,8 @@ impl Game {
         };
         let paint = o.paint.as_deref().and_then(clean_paint);
         match o.order.as_str() {
+            // (a station's terminal: a bolt-on kit fitted or taken off, D-158)
+            "fit" | "unfit" => self.kit_order(id, &o),
             "paint" => {
                 let Some(shop) = self.city.shop.clone() else {
                     return;
