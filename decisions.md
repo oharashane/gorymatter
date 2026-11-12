@@ -14393,6 +14393,56 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *For the owner to judge*: the stand's place and size, the footbridge's place, whether the
     leaderboard on the gravel before the stand's west part should move, the clear switch's reach.
 
+- **A fourth addition, the owner on that build** (his words, 2026-11-12: "the race track over walk
+  isn't needed anymore / let's remove some of the support beams under the high way bridge / and those
+  crash test poles by the dealership" and "by the hospital, the jeep is spawning on top of the
+  motorcycle"). Built on dev (D-122): `city/pits.rs`, `city/track.rs`, `city/bridge.rs`,
+  `city/lot.rs`, `city/north.rs`.
+  - *The footbridge is gone*, its landings, stairs, deck, rails and lamp. The way in to the stand's
+    bay on foot is a gap 1.5 m wide in the barrier before it (`track::BAY_GAP`), into the aisle
+    between the stand's two parts where the footbridge's stair came down: across the track from
+    inside the straight and through it. A person's width and less than a car's, so no car drives
+    into the stand's bay through it.
+  - *Fewer columns under the highway's bridge*: two to a row, under the deck's two edges, where there
+    were three; the six rows stand where they stood, so twelve columns where there were eighteen.
+    The deck is static (hulls down to its underside, D-140): it holds whatever stands on it, and the
+    columns hold nothing up but the eye.
+  - *The crash yard's poles are gone* (the four of four thicknesses beside its wall, D-41); the wall
+    stays.
+  - *The jeep and the motorbike by the fountain*: the motorbike a bay further on, an empty bay
+    between it and the jeep. Where the town puts them they did not meet before (play's `start_probe`:
+    the jeep's box, 1.76 m across, and the motorbike's, 0.70 m, side by side 3 m apart, 1.77 m
+    between them); now 4.77 m. Nothing in the town's own placing put one on the other in any of the
+    seven towns (below); whatever the owner saw, the two stand a bay apart now.
+  - *A vehicle made again where it stood waits for its place to be clear.* Of the ways the game makes
+    a vehicle again at its place, the coming home of the cars with homes (D-113) and the car lot's
+    bays (D-41) look first for anything standing there and wait; the vehicles the eraser took
+    (D-95), the jeep and the motorbike by the fountain among them, came back regardless, on whatever
+    stood there. Now they wait too, looked at again each second, while a vehicle, a crate, a
+    creature or a player stands where they would go (`Game::place_clear`: the vehicle's outline
+    across the ground, 0.3 m more each way). The half-hour clearing of wrecks (D-130) and the clear
+    switch make nothing; the 18-wheeler and the limo, made again whole at their homes, take their
+    other halves away first and are left as they were. Measured (play's
+    `an_erased_jeep_waits_for_the_motorbike_on_its_place`): the jeep by the fountain erased and the
+    motorbike left standing in its place, the jeep due back waited 5 s with nothing made there; the
+    motorbike taken off, the jeep stood in its place 0.97 s later.
+  - *Measured* (play's tests): `no_two_vehicles_start_in_one_place`, in each of the seven towns the
+    prints are made of, two steps in, every vehicle's box across the ground (turned as it stands,
+    0.15 m more each way) meets no other's, a coupled tractor and trailer and the limo's two halves
+    aside, and one more than 3 m over another (the helicopter on the dealership's roof over the
+    showroom's saloon) aside: 0 met among 71, 71, 71, 67, 69, 70 and 61 vehicles.
+    `through_the_barriers_gap_to_the_stand_outside_the_track`: a player walked from inside the
+    straight across the track, through the gap, round the stand to its front by race control, on
+    the ground all the way (0.01 m up at the most); 4 m to the side of the gap the barrier stopped
+    them 1.0 m short of its line. The jeep 9.2 m from the start in its bay, the motorbike 8.9 m in
+    its, each 0.01 m off its bay's middle at the most.
+  - *Tests.* New: `no_two_vehicles_start_in_one_place`,
+    `an_erased_jeep_waits_for_the_motorbike_on_its_place`, and
+    `through_the_barriers_gap_to_the_stand_outside_the_track` in place of the footbridge's walk.
+    Changed, with the reason: the pits' test finds the gap where the footbridge was.
+  - *Pictures* (`train/runs/north3/`, gitignored): `under-bridge-sun`, `bridge-side-sun`,
+    `bay-gap-sun`, `crash-yard-sun`, `start-park-sun`.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -16160,6 +16210,100 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   north kerb, is between the yard's two gates in its south fence: 15 m east of the out gate (x 175
   to 185) and 45 m short of the in gate (x 245 to 255). The tow trucks cross that kerb only at
   the gates.
+- **Second addition, 2026-11-12: one shell, gold metal.** The owner: "i think the cybercabs need to
+  look more like a one piece exoskeleton, even if it's just tight seams. but the gold color is right.
+  any chance we can make it more metallic looking? some kind of reflection effect? (i want to be
+  careful with fps, maybe it gets disabled when moving to 75/50% resolution)".
+  - **The shell** (`crates/play/src/cabshell.rs`): only what is drawn changed. Each painted panel's
+    box is hidden, and in its place is that panel's share of one shell, laid out once in the
+    chassis's frame and cut along the panels' edges with seams 7 mm wide (`SEAM`). The panels are
+    the doors, the fixed sides, the quarters, the wings, the sails, the windscreen's pillars, the
+    bonnet's halves, the fastback, the canopy's rails, and the faces across the tail and the nose.
+    The bodies, hinges, crush mounts and masses are as they were, and no panel was added: the doors
+    still swing up, the wings and quarters still crush, the frunk lid still opens, and each piece
+    moves with its panel.
+    - Down each side, from the sill: a facet leaning out to a crease with a glowing cyan line along
+      it, a facet leaning in to the belt, then upright round the glass to the roof's edge.
+    - Over the top: the bonnet and the fastback, each flat in the middle with a chamfer down to each
+      side; rails over the canopy's glass from the windscreen's pillars back.
+    - The wheels sit in faceted arches under dark charcoal covers, 0.6 of the tyre's radius (in the
+      paint they read as cream wheels against the shell).
+    - 792 faces in all. `the_cab_is_one_shell_with_tight_seams` casts rays every 13 mm square on at
+      the sides (sill or arch to belt, all along) and from above across the bonnet and the fastback.
+      They met the shell at 17,496 of 17,520 (99.9%) and 16,700 of 16,800 (99.4%), the rest at the
+      seams; it also holds each piece's place and tilt to its panel's in the file.
+    - The cab passes D-156's paint audit, 26 parts in the paint.
+  - **The metal** (the page's `metal`, `metalPair`, `metalFrame`): a part whose colour says `metal`
+    is drawn with a standard material, metalness 0.92 and roughness 0.17. Its colour is the paint's
+    hue at 1.7 times its saturation and 0.82 of its lightness (`metalTone`, about #d6a842 from the
+    paint's #cdbb8e).
+    - It reflects one small picture of the sky all round, made from the sky's own colours: deeper
+      overhead, a bright band at the horizon (the town's warm glow at night), the dark street below,
+      and the sun's or the moon's disc where it stands. The picture is prefiltered for roughness
+      (three's PMREM), shared by every metal part, and made again only when the sky has changed,
+      once a second at most.
+    - So the facets catch different light: the flats facing the sky and sun bright with its
+      highlight, the facets below the crease dark with the street. At night it reads as bronze
+      under the lamps.
+    - Only at full resolution. At 75%, 50% or any auto step under full, each part is drawn with the
+      cheaper material the cars have, in the same deeper gold without the reflections, so the cheaper
+      pictures cost nothing more.
+    - Any part can opt in with `metal` in its colour; only the cab's shell does yet.
+    - Frame time on the page's timer (`__frameMs`, 4 s a view, the machine's load average 50 to 88),
+      metal against the old material in the same views: the medians differed by -2.1 to +0.6 ms
+      across eight sun and night pairs, about -0.5 ms on average. Within the noise at that load.
+      The timer is the page's own time a frame; what the GPU spends after it is not all in it.
+- **Third addition, 2026-11-12: hailed from the street, busy when not hired.** The owner:
+  "cybercab should be electric (no gears) but should have unlimited battery due to being completely ai
+  controlled / you should be able to stand on a sidewalk or road and look in the direction of a cyber
+  cab to hail it, they otherwise drive around or pull over and keep themselves busy".
+  - **Electric, no gears, never runs down.** It was already one fixed reduction from an electric
+    motor. Now its battery is full every tick, so it never runs down or needs charging, and its
+    screen says SELF-DRIVING where it showed the battery. The ranks' pads no longer fill it.
+  - **Hailing** (`cab_hails`): a player on foot on a street (its road or its sidewalks, within the
+    road's half and `SIDEWALK` and 0.5 m of a street's middle line) looking within `HAIL_CONE` (15°)
+    of a cab for hire, `HAIL_FAR` (60 m) off at most, with nothing static between their eyes and it,
+    for `HAIL_HOLD` (1 s), hails it. A cab is for hire at its rank, cruising or pulled over, with
+    nobody in it.
+    - It chirps twice (`cabhail`), says "On my way!" over itself, and drives to the kerb beside them:
+      on the nearest street, on their side, its way along so that side is on its right, kept
+      `OVER_SHORT` from the junctions (`kerb_beside`).
+    - Stopped there, it says "Hello! E to get in." and its screen says so. E gets them in, and the
+      screen's places take them on as before.
+    - It waits `GREET_WAIT` (40 s), or until they are `GREET_AWAY` (30 m) off, then goes back to
+      cruising. It gives up a fetch after `FETCH_MOST` (150 s).
+  - **Keeping busy:** not hired, a cab is made at its rank and waits there 5 to 25 s (`RANK_WAIT`).
+    Then it cruises to a kerb on a street picked at random (not the highway, 16 m from the junctions
+    at least, either way along), pulls over there 15 to 60 s (`REST`), and cruises on. Empty after a
+    ride, it cruises too: no cab goes back to its rank but a fresh one. The ranks are where the cabs
+    are made and replaced, and the first place each waits. The count is the world's `cabs`, as
+    before.
+  - **Tests and measure.** `looking_at_a_cab_from_the_sidewalk_hails_it_and_it_pulls_over_beside_you`:
+    standing on the sidewalk 40 m down the street from a cab at its rank, looking at it, it was
+    still at its rank after 0.9 s of looking and hailed at 1.3 s. It was beside them 8.7 s on,
+    3.3 m from their feet, stopped. In, it waited for a pick, and the hospital's number took it on.
+    `a_cab_takes_its_rider_to_the_dealership_and_drives_off_for_hire` (was `..._goes_back_to_its_rank`):
+    off cruising 2.5 s after they got out, 97.2 m away 15 s on, its battery full. `cab_hail_times`,
+    from the hail to the stop beside them, a cab set down cruising and a player looking at it: 6 of
+    6 picked up, 20.3 s on average.
+
+    | where they stood | hail to pick-up | from their feet |
+    |---|---|---|
+    | on its kerb, ahead of it | 6.9 s | 3.3 m |
+    | across the street, ahead | 15.4 s | 3.3 m |
+    | behind it | 32.3 s | 5.7 m |
+    | on the road | 8.0 s | 5.7 m |
+    | round a corner | 44.7 s | 1.7 m |
+    | downtown, across the main street | 14.4 s | 2.3 m |
+
+  - **Pictures** (`train/runs/cabs2/`, gitignored):
+    - `cab-hail-sun.mp4` (`hail.js`): from a player's eyes on the sidewalk south of the fountain's
+      rank as a cab sets off down the street (`PLAY_CAB_DEMO=hail`: the first cab waits at its rank
+      until a player jumps, then cruises past). Looked at, it is hailed and pulls in beside them; E
+      gets them in.
+    - `cab-pass-sun.mp4` (`pass.js`): a cab driving past from the roadside.
+    - `pics5/` (`shell.js`): the shell close up from the front, the side and the back, in sun and at
+      night, with the metal on and forced off. `pics2/*-75.png`: the same at 75%, as before.
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
@@ -16674,7 +16818,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   (`limo::Link`), no give in it at all (bent at most 0.056° through any turn measured), judged as a
   panel's weld is (D-22): on the force it carries and the torque about the front half's own axes,
   each averaged over 0.1 s (`WINDOW`). It lets go above 600 kN, or 290 kN·m bending it up or down,
-  350 kN·m bending it to a side or 200 kN·m twisting it (`BREAKS`, `BENDS`), once and for good; then
+  175 kN·m bending it to a side (350 until its second addition) or 200 kN·m twisting it (`BREAKS`,
+  `BENDS`), once and for good; then
   each half is a wreck on its own wheels: the front half still drives on its two axles, the back half
   lies on its front end and drags. Six wheels, so each half keeps wheels of its own: a stretch on four
   would leave each half on one axle, and a wheeled vehicle is one rigid chassis to Jolt, so its wheels
@@ -16696,8 +16841,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   frames' height; in the everyday cars' look (D-144): a wedge nose, its bonnet and wings sloped 6° down
   to a slit of lamps over a shallow grille, a lamp bar across the tail wrapped round the corners, a
   lamp strip over the windscreen, a wing over the back glass, a chrome line low along the sides and a
-  glowing cyan stripe over it, chrome bumpers and running boards, a chrome band either side of the
-  break, the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
+  glowing cyan stripe over it, chrome bumpers and running boards, the break drawn seamless (its
+  second addition: once a chrome band either side of it), the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
   glass smoked and the windscreen clear. All black (`limo::PAINT`, its stock paint in
   `fastcars::paint_of` for both halves, so a paint of the player's own covers it, D-156, the owner's "it should start in all
   black"; it was pearl white), and any paint the dealership's terminal is given. A big V8 of 560 N·m in
@@ -16758,9 +16903,9 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   | a kerb 0.15 m high struck at 15, 30, 50, 70 km/h, square, 30° and 60° | 185 / 99 / 118 (at 70 km/h) | holds |
   | the ramp behind the dealership (`city::RAMP`) jumped at 20, 30, 40 km/h | 158 / 3 / 6 | holds |
   | a fall across the highway's barrier under its middle from 0.1, 0.5, 1, 1.5, 2, 3, 4 m | 143, 256, 338, 399, 446, 540, 607 up and down | holds from 0.5 m, breaks from 1 m |
-  | a sedan square into its side at its middle at 20 to 80 km/h | 85 to 288 to a side | holds |
-  | the dually at 20, 30, 40, 50, 60, 80 km/h | 237, 291, 324, 433, 439, 551 to a side | breaks from 50 km/h |
-  | the 18-wheeler's tractor at 20, 30, 40, 50, 60, 80 km/h | 300, 296, 405, 454, 538, 774 to a side | breaks from 40 km/h |
+  | a sedan square into its side at its middle at 20, 30, 40, 50, 60, 80 km/h | 85, 124, 163, 187, 232, 288 to a side | breaks from 50 km/h (second addition; held to 80 before) |
+  | the dually at 20, 30, 40, 50, 60, 80 km/h | 237, 291, 324, 433, 439, 551 to a side | breaks from 20 km/h (from 50 before) |
+  | the 18-wheeler's tractor at 20, 30, 40, 50, 60, 80 km/h | 300, 296, 405, 454, 538, 774 to a side | breaks from 20 km/h (from 40 before) |
 
   The truck is sent rolling in neutral, nobody at its wheel. A blast pushes both halves alike and bends
   the middle little: on its short first build a barrel's and a car's, 0.3 and 1 m under its middle, put
@@ -16786,9 +16931,42 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   are the measures above.
 - **For the owner to feel**: its length now; whether six wheels read as a limo (a stretch on four cannot
   break into two halves that each roll on); the tag axle at a walk; its gentle pull-away (held so
-  standing riders keep their feet); how easily it breaks (the tractor from 40 km/h, the dually from 50,
-  never a sedan up to 80, a fall of a metre across a barrier, never a blast); whether riders want more
-  seats than the back bench's three.
+  standing riders keep their feet); how easily it breaks (a sedan from 50 km/h, the dually and the
+  tractor from 20, a fall of a metre across a barrier, never a blast); whether riders want more seats
+  than the back bench's three.
+
+**Second addition, 2026-11-12: seamless, and a car T-boning it at speed breaks it.** The owner: "limo
+it's great but i don't like the vertical white line, it should look seamless / it should break when t
+boned at speed from other cars".
+
+- **Seamless.** The chrome band either side of the break and the charcoal posts are gone: the posts at
+  the break are in its paint, the front half's sides and raised roof lap over the 6 cm gap between the
+  halves in its paint (`dress`, on the front half's posts and `roof_hi`), and the chrome line and the
+  cyan stripe run across the posts, so the body reads as one black limo. The weld is where it was;
+  only the drawing changed. The paint audit passes (`every_vehicle_takes_its_paint`): the lapping
+  pieces take a paint of the player's own as the body does.
+- **A car T-boning it at speed breaks it.** Measured with a weld that never lets go (`LIMO_HOLD=1`), a
+  sedan square into its middle put 159 kN·m on it to a side at 40 km/h, 190 at 50, 235 at 60 and 284 at
+  80 (the table above has the first build's run of the same, 163, 187, 232, 288). The weld now gives
+  at 175 kN·m to a side (`BENDS`, from 350); up and down and twisting as they were. With it, a sedan
+  at 40 km/h leaves it whole (160) and at 50 breaks it 0.33 s after it was sent (192), at 60 in 0.27 s
+  and at 80 in 0.20 s. The dually and the 18-wheeler's tractor break it at every speed tried, 20 km/h
+  up (199 and 189 at 20). What it still takes, re-measured: a kerb struck at up to 70 km/h puts at
+  most 99 kN·m to a side on it (at 70 km/h, 30° from square), a turn 36, the ramp 3: the side limit is
+  1.77 times a kerb's and 4.9 times a turn's. A rider standing in the room pulls away with it as
+  before (the riders' test).
+- **Pictures** (`train/runs/limo/pics3/`): `limo-side-sun.png`, `-night.png`, `limo-side-close-sun.png`,
+  `-night.png`, `limo-front34-sun.png`, `-night.png` (at its home, seamless), `limo-sedan-tbone-sun.mp4`
+  (a sedan at 60 km/h into its middle: it breaks; the server said "a limo broke in half (18 kN, 195
+  kN·m)").
+- **The riders' test** judges both riders a quarter of a second after the weld lets go: with the
+  lower limit the 18-wheeler's tractor's blow at 45 km/h breaks it sooner and then throws the standing
+  rider on past the open end of their half over the next seconds (1.99 m along the back half a
+  quarter of a second after the break, 3.44 m, past its 2.95 m, by 4 s); the sitter is on the back
+  bench either way.
+- **The owner's answer** (2026-11-12), to whether the dually and the tractor should break it from
+  20 km/h and whether the riders' test should judge a quarter of a second after the break: "ok sounds
+  good". Both stand as above.
 
 ## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
 

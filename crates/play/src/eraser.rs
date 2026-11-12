@@ -477,7 +477,7 @@ impl Game {
 
     /// Vehicle `slot` erased: whoever drives or rides it out first, then it is taken out of
     /// the world, due back where it first stood.
-    fn erase_vehicle(&mut self, slot: usize) {
+    pub(crate) fn erase_vehicle(&mut self, slot: usize) {
         let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
             return;
         };
@@ -520,8 +520,47 @@ impl Game {
         });
     }
 
+    /// Whether a vehicle of `file` made at `at` facing `heading` would stand in nothing that moves
+    /// and no player on foot: its outline (its chassis and panels across the ground, 0.3 m more
+    /// each way), from just over the ground to 1.4 m up.
+    pub(crate) fn place_clear(&self, at: Vec3, heading: f32, file: &VehicleFile) -> bool {
+        let q = Quat::from_rotation_y(heading.to_radians());
+        let (mut hx, mut hz) = (file.chassis.size[0] / 2.0, file.chassis.size[2] / 2.0);
+        for p in &file.panels {
+            hx = hx.max(p.at[0].abs() + p.size[0] / 2.0);
+            hz = hz.max(p.at[2].abs() + p.size[2] / 2.0);
+        }
+        let half = Vec3::new(hx + 0.3, 0.7, hz + 0.3);
+        let floor = self.floor_at(at.x, at.z, at.y + 2.0);
+        let centre = at.with_y(floor) + Vec3::Y * (half.y + 0.15);
+        let Ok(shape) = Shape::new_box(half.into()) else {
+            return false;
+        };
+        let probe = oxijolt::CollideShape::new(&shape, v3(centre), q.into());
+        let hits = self
+            .world
+            .collide_shape(&probe, &QueryFilter::new())
+            .unwrap_or_default();
+        if hits.iter().any(|h| {
+            self.world
+                .body(h.body)
+                .is_ok_and(|b| b.motion_type() != MotionType::Static)
+        }) {
+            return false;
+        }
+        // (players on foot are not bodies)
+        !self.players.iter().any(|p| {
+            p.character
+                .and_then(|ch| self.world.character(ch).ok())
+                .map(|ch| q.inverse() * (Vec3::from(ch.position()) - centre))
+                .is_some_and(|l| {
+                    l.x.abs() < half.x + 0.4 && l.z.abs() < half.z + 0.4 && l.y.abs() < 2.0
+                })
+        })
+    }
+
     /// Erased vehicles due back: each made again new where it first stood, unless its slot has
-    /// been filled since (the car lot's F, the police's replacement).
+    /// been filled since (the car lot's F, the police's replacement), once nothing stands there.
     fn cars_back(&mut self) {
         if self.tick % 30 != 0 {
             return;
@@ -563,6 +602,16 @@ impl Game {
             tune(&mut file);
             let group = self.vehs[g.slot].group;
             let (at, heading) = g.home;
+            // (not into anything: while a vehicle, a crate, a creature or a player stands where it
+            // would go, it waits and is looked at again a second on, D-140's fourth addition; the
+            // owner: "by the hospital, the jeep is spawning on top of the motorcycle")
+            if !self.place_clear(at, heading, &file) {
+                self.gone.push(Gone {
+                    due: tick + (1.0 / DT) as u64,
+                    ..g
+                });
+                continue;
+            }
             let floor = self.floor_at(at.x, at.z, at.y + 1.5);
             match self.spawn_vehicle(
                 g.model,
