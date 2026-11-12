@@ -587,7 +587,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   hands it back. The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
   have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
   step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
-  step after the court house's walls, before the factory's line and crane. A rider's pick is its own message
+  step after the court house's walls, the record board and the pit garage's ready cars, before the
+  factory's line and crane. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
   (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
