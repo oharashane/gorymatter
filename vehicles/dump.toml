@@ -36,6 +36,8 @@
 # | Payload | six tonnes on its springs, none on its stops; its hoist lifts 9,070 kg spread over the floor to the top, not 9,111 kg |
 name = "dump truck"
 about = "A medium-duty dump truck: a ladder frame, a conventional cab, a 600 N·m straight-six diesel (1,080 in the game) red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six big off-road tyres 1.4 m tall, its weight low; a steel bed on a hinge at its back edge, tipped to 50 degrees by its motor, its tailgate dropping open as it tips."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the bed up, and L again down"]]
 
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)

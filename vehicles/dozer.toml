@@ -29,6 +29,8 @@
 # | Pushing | a parked sedan side on, 7.41 m in 10 s; a steel block 2 m wide on the floor, 18,750 kg moved and 19,000 kg not |
 name = "bulldozer"
 about = "A mid-size crawler bulldozer on two steel tracks: a diesel, three gears each way, steered by its tracks and turning on the spot; a straight blade 3.4 m wide on push arms, raised and lowered by its hydraulics."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["Z, X", "held: the blade down, up; let go, it holds there"]]
 kind = "tracked"
 
 [chassis]

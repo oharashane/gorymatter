@@ -17,7 +17,7 @@ slot = "springs"               # what it takes up (its mount unless given): one 
 width = 2.17                   # the vehicle width it is drawn for (front track plus a tyre), m;
                                # on another it is scaled by that width over this (0.6 to 1.25),
                                # its masses by the square; none: as drawn
-keys = [["L", "the plow up, and L again down"]]   # for the help and the dash's line
+keys = [["L", "the plow up, and L again down"]]   # for the help and the reminder as you get in (D-162)
 front_springs = 1.4            # the front springs' frequency times this (optional)
 damping = 0.25                 # its dampers' ratio (optional)
 hydraulics_mass = 2603         # the mass its [hydraulics] forces are for (optional)

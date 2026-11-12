@@ -22,6 +22,8 @@
 # the cyan stripe; its wheels black.
 name = "lifted dually"
 about = "A lifted crew-cab dually: about 4,060 kg, a diesel of 560 N·m (1,008 in the game), red line 3,300 rpm, five gears, 4WD on six 0.5 m tyres, a steel V-plow 3 m across; rigid, 56 pieces."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the plow up, and L again down"]]
 
 [chassis]
 size = [1.1, 0.3, 6.4]           # the frame, full extents, metres (its top at y = 0.15, its ends at z = ±3.2)
