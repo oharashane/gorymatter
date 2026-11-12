@@ -641,6 +641,18 @@ fn the_stops_and_ranks_stand_clear() {
                 ));
             }
         }
+        // (no lamp post at the sidewalk's edge in the last 8 m of its way in or the 4 m on: its
+        // driver, looking toward the kerb as it pulls in, takes one for something in its way and
+        // stops short, 4 m off its kerb, as it did 2 m past the post in front of the court house)
+        for post in &g.city.posts {
+            let rel = (post.base - at).with_y(0.0);
+            let (along, across) = (rel.dot(u), rel.dot(side));
+            if (-8.0..4.0).contains(&along) && across.abs() < 2.6 {
+                bad.push(format!(
+                    "{name}: a lamp post {along:.1} m along, {across:.1} m across"
+                ));
+            }
+        }
         for src in &g.sources {
             if (*src - at).with_y(0.0).length() < 4.0 {
                 bad.push(format!("{name}: a source at ({:.1}, {:.1})", src.x, src.z));

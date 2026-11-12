@@ -587,12 +587,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   hands it back. The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
   have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
   step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
-  step after the court house's walls, the record board and the pit garage's ready cars, before the
-  factory's line and crane. A rider's pick is its own message
+  step after the court house's walls, the record board, the pit garage's ready cars and the limo, before
+  the factory's line and crane. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
   (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
-  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
+  (`make_factory`, `make_crane`), the very last bodies; **a
   test's game makes neither** unless it sets `g.factory.on = true` before the first step
   (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
   whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
@@ -611,4 +612,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   are real bodies printed while the chassis comes onto the line and removed at the body station
   (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
   console's canvas), its words the once-a-second `factory` event.
+- The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
+  two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
+  torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half
+  on one (`[wheels] front_wheels = 0`), braked by the front half's inputs whoever drives it and steered
+  against its front wheels at a walk (a tag axle, `limos_before`). A floor carries a standing rider no
+  harder than footing and a wall moving into one from behind does not hold them, so its pull-away is
+  held under footing (`[gearbox] axle_torque`). Code that takes a vehicle out of the world takes its weld first
+  (`despawn_vehicle` calls `unlink_limo`); code that remakes one in place remakes both halves
+  (`limo_into`, `rebuild_limo`, `limo_back`), never one with `spawn_vehicle`. Its riders stand in the
+  room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
+  nobody's look takes the front half's wheel. The two halves are made at the end of the first step,
+  after the court house, the record board and the pit garage's ready cars, before a server's factory
+  line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
+  (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
+  helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
+  one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
 - `cargo fmt` before committing.

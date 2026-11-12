@@ -68,6 +68,9 @@ pub(crate) enum Use {
     BusRear(usize),
     /// A cargo van's side door or back doors opened or shut (D-118).
     VanDoor(usize, crate::van::VanDoor),
+    /// A stretch limo's riders' door opened or shut (D-155): its back half's slot and the side (0
+    /// its left, 1 its right).
+    LimoDoor(usize, usize),
     /// The gun lying at this place in `guns` taken.
     Gun(usize),
     /// Your sword where it fell, this one in `thrown`.
@@ -304,6 +307,7 @@ impl Game {
                 self.open_rear_door(k, slot);
             }
             Use::VanDoor(slot, which) => self.van_door(k, slot, which),
+            Use::LimoDoor(slot, side) => self.limo_door(k, slot, side),
             Use::Gun(i) => self.take_gun(k, i),
             Use::Sword(i) => self.take_sword(k, i),
             Use::Kiosk => self.open_kiosk(k),
@@ -369,6 +373,7 @@ impl Game {
         self.beams_seen(&s, &mut pick);
         self.buses_seen(&s, &mut pick);
         self.vans_seen(&s, &mut pick);
+        self.limos_seen(&s, &mut pick);
         self.things_seen(k, &s, &mut pick);
         self.places_seen(&s, &mut pick);
         pick.best()
@@ -514,6 +519,16 @@ impl Game {
             if v.model == "van" && self.in_van_back(slot, s.eye) {
                 continue;
             }
+            // (a limo's back half has no wheel to take, its seats are `limos_seen`'s; from its
+            // riders' room nobody's look takes the front half's wheel, D-155)
+            if v.model == crate::limo::REAR
+                || (v.model == crate::limo::FRONT
+                    && self.limos.iter().any(|l| {
+                        self.in_limo_room(l.front, s.eye) || self.in_limo_room(l.rear, s.eye)
+                    }))
+            {
+                continue;
+            }
             let Some((cp, cr)) = pose(&self.world, v.built.chassis) else {
                 continue;
             };
@@ -533,6 +548,10 @@ impl Game {
             let local = cr.inverse() * (at - cp);
             // (a van's sides and back behind its cab are its doors' and walls', D-118)
             if v.model == "van" && local.z < crate::van::CAB_FROM {
+                continue;
+            }
+            // (and a limo's behind its front seats are the riders' room's walls, D-155)
+            if v.model == crate::limo::FRONT && local.z < crate::limo::CAB_FROM {
                 continue;
             }
             let Some(what) = self.car_use(Car::Jolt(slot), local) else {
@@ -638,6 +657,49 @@ impl Game {
                 if let Some((c, q, h)) = self.van_door_box(slot, id) {
                     let what = Use::VanDoor(slot, which);
                     self.see(s, Form::Block(c, q, h), Owner::Veh(slot), what, pick);
+                }
+            }
+        }
+    }
+
+    /// The stretch limos' riders' doors, open or shut, from outside or from the riders' room, and the
+    /// seats of the bench across the back (D-155, `limo.rs`).
+    fn limos_seen(&self, s: &Sight, pick: &mut Pick) {
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].model != crate::limo::REAR {
+                continue;
+            }
+            let Some((cp, cr)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+                continue;
+            };
+            if cp.distance(s.eye) > USE_REACH + 6.0 {
+                continue;
+            }
+            let own = Owner::Veh(slot);
+            for side in 0..2 {
+                if let Some((c, q, h)) = self.limo_door_box(slot, side) {
+                    self.see(
+                        s,
+                        Form::Block(c, q, h),
+                        own,
+                        Use::LimoDoor(slot, side),
+                        pick,
+                    );
+                }
+            }
+            // (each seat by its cushion and the room over it, as far as a sitter's head)
+            for (n, p) in Self::passenger_panels(&self.vehs[slot].file)
+                .iter()
+                .enumerate()
+            {
+                let local = Vec3::from(p.at) + Vec3::Y * 0.4;
+                let half = Vec3::new(p.size[0] / 2.0, 0.48, p.size[2] / 2.0);
+                if self.limo_seat(slot, Vec3::from(p.at)) == Some(n) {
+                    let what = Use::Shotgun {
+                        car: Car::Jolt(slot),
+                        n,
+                    };
+                    self.see(s, Form::Block(cp + cr * local, cr, half), own, what, pick);
                 }
             }
         }
@@ -1036,6 +1098,10 @@ impl Game {
             }
             Use::BusWheel(slot) => json!({"k": "wheel", "veh": slot}),
             Use::BusRear(slot) => json!({"k": "rear", "veh": slot}),
+            Use::LimoDoor(slot, side) => match self.look_of(k) {
+                Some((eye, _)) => self.limo_handle(slot, side, eye),
+                None => Value::Null,
+            },
             Use::VanDoor(slot, which) => match self.look_of(k) {
                 Some((eye, _)) => self.van_handle(slot, which, eye),
                 None => Value::Null,

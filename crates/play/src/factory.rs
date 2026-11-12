@@ -479,7 +479,11 @@ pub(crate) struct Factory {
 /// 18-wheeler (22 m long with its trailer) and the motorbike (a rider alone keeps it up: off the
 /// skid it falls over, and it cannot ride itself anywhere).
 pub(crate) fn pad_only(model: &str) -> bool {
-    crate::beamcar::BEAM_MODELS.contains(&model) || model == "semi" || model == "motorbike"
+    // (and the stretch limo, two vehicles welded at the middle, D-155: made whole on the pad)
+    crate::beamcar::BEAM_MODELS.contains(&model)
+        || model == "semi"
+        || model == "motorbike"
+        || model == crate::limo::FRONT
 }
 
 /// The models the line builds: the dealership's list and the pit garage's (`shop`), but those

@@ -76,7 +76,7 @@ pub(crate) struct Place {
 /// the gate to them under the bridge on the north-east street; the factory's west wall on the same
 /// street; the works yard and the trash depot on the west side of the first street's run south; the
 /// corner building downtown on the main street, past the cars parked at its kerb; the court house's plot beside it (x −110 to −54,
-/// z −28 to −2); the junk yard's plot on the street east out of town (x 170 to 230, z 136 to 236).
+/// z −28 to −2), on the street south of it: its limo stands at its front kerb (D-155); the junk yard's plot on the street east out of town (x 170 to 230, z 136 to 236).
 pub(crate) const PLACES: [Place; 10] = [
     Place {
         key: "1",
@@ -129,8 +129,8 @@ pub(crate) const PLACES: [Place; 10] = [
     Place {
         key: "9",
         name: "THE COURT HOUSE",
-        at: [-47.7, 0.0, -15.0],
-        way: [0.0, 0.0, 1.0],
+        at: [-72.0, 0.0, -34.3],
+        way: [1.0, 0.0, 0.0],
     },
     Place {
         key: "0",
