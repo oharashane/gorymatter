@@ -16506,11 +16506,12 @@ these cars are what really occurs in real life so no need to change that".
 **Addition, 2026-11-12: master dd8ce68 merged; the cybercab's dash.** The test meets the vehicles
 that came since: the cybercab (D-148), the stretch limo (D-155) and the tow truck (D-147), the tow
 truck's cab the dump truck's with D-153's placing. The cybercab had no `DASH` at all (D-148's screen in
-the middle of its dash is its menu): it has a small cluster now, before the left seat, its speed, its
-motor's revs to its 9,500 rpm and its gear, on the atlas's last free cell, and no wheel (the page's
-kit stops before the wheel where a dash has none). From its seat: the road seen from 9.6 m ahead,
-the cluster hiding at most 33% of the fan's width, every dial and its gear in sight, the head 0.172 m
-under its roof. The limo: the head 0.167 m under its roof, the wheel's top 40% on the screen; the tow
+the middle of its dash is its menu): it has a small cluster now, before the left seat, its speed alone,
+one dial in its middle on the atlas's last free cell, no revs and no gear window (the owner: it is
+electric, with no gears and a battery that never runs down; a dash's `speed`), and no wheel (the
+page's kit stops before the wheel where a dash has none). From its seat: the road seen from 9.6 m
+ahead, the cluster hiding at most 33% of the fan's width, its dial in sight, the head 0.172 m under its
+roof. The limo: the head 0.167 m under its roof, the wheel's top 40% on the screen; the tow
 truck: 0.144 m and 26%. (A first run reported the three heads through their roofs: it was the test
 binary from before the merge reading the merged files, without master's seats for them.)
 `tests::known_flaky` (D-60; the owner, 2026-11-12: "you can make the tests as known flaky ... but [we]

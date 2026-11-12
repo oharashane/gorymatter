@@ -291,6 +291,7 @@ impl Page {
             "EB_DIGIT_Y",
             "EB_BATT_AT",
             "EB_BATT",
+            "SPEED_DIAL",
         ] {
             let key = format!(" {name} = ");
             let at = text
@@ -772,12 +773,19 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             round("the rev counter", [dl[0], dl[1]], dpx * 0.9, &mut dials);
         }
     }
-    rect(
-        "the gear",
-        [gear[0], gear[1]],
-        [gear[2], gear[3]],
-        &mut dials,
-    );
+    // (a speed-only cluster, the cybercab's: its one dial, no revs and no gear, D-153)
+    if d.get("speed").is_some_and(Lit::truthy) {
+        dials.clear();
+        let at = page.c("SPEED_DIAL");
+        round("the speedometer", [at[0], at[1]], dpx * 0.9, &mut dials);
+    } else {
+        rect(
+            "the gear",
+            [gear[0], gear[1]],
+            [gear[2], gear[3]],
+            &mut dials,
+        );
+    }
     let drop = n("drop").unwrap_or(0.0);
     piece(
         face_box(tv(0.0, 0.004 - drop / 2.0, -0.026) * sv(w + 0.03, w / 2.0 + 0.03 + drop, 0.05)),

@@ -4802,7 +4802,6 @@ RED_RPM.tow = 2600; // (the tow truck's, the dump truck's cab, D-147)
 RED_RPM.dozer = 2100; // (the bulldozer, D-142)
 RED_RPM.roller = 2300; // (the steamroller, D-142)
 RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
-RED_RPM.cab = 9500; // (the cybercab's motor, as its sound's red line, D-148; its dial, D-153)
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
@@ -4885,9 +4884,10 @@ const DASH = {
   roller: { eye: [0, 1.897, 0.231], at: [0, 1.6, 0.75], drop: 0.1, w: 0.28, wheel: [0, 1.4, 0.65], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
-// (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed, its motor's
-// revs and its gear on a small cluster before the left seat, as the sedan's before its driver)
-DASH.cab = { eye: [0.38, 0.711, -0.335], at: [0.42, 0.5, 0.6], drop: 0.06, w: 0.24, shelf: [[0, 0.37, 0.7], [1.3, 0.06, 0.16]] };
+// (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed alone, on a
+// small cluster before the left seat (`speed`: one dial in the middle, no revs and no gear: the owner,
+// it is electric, with no gears and a battery that never runs down)
+DASH.cab = { eye: [0.38, 0.711, -0.335], at: [0.42, 0.5, 0.6], drop: 0.06, w: 0.24, shelf: [[0, 0.37, 0.7], [1.3, 0.06, 0.16]], speed: true };
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
 // battery and a bolt while the motor gives; no rev counter, no gear, no key's lamp)
 DASH.ebike = { eye: [0, 1.38, -0.04], bars: [0, 0.7, 0.36], at: [0, 0.83, 0.47], w: 0.14, ebike: true };
@@ -4906,6 +4906,8 @@ const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 
 // when it is off
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
+// (a speed-only cluster's, D-153: its one dial in the middle, the lamp low at its right)
+const SPEED_DIAL = [256, 124], SPEED_IGN = [452, 212, 16];
 // the e-bike's display (D-119), in its cell's pixels: the digits' middles and height, the battery's
 // middle and size, the bolt's middle
 const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT = [150, 64], EB_BOLT = [390, 190];
@@ -4950,7 +4952,9 @@ const dashAtlas = (() => {
     const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
-    if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
+    const only = !!(DASH[model] && DASH[model].speed);
+    if (only) dial(x0, y0, SPEED_DIAL, mph);
+    else if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
@@ -4960,8 +4964,10 @@ const dashAtlas = (() => {
       g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
     }
     // the lamp's bezel (its lens is drawn over it, lit by the engine, D-96)
-    g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.stroke();
+    const ign = only ? SPEED_IGN : IGN;
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + ign[0], y0 + ign[1], ign[2] * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + ign[0], y0 + ign[1], ign[2] * 0.85, 0, Math.PI * 2); g.stroke();
+    if (only) return;
     const [wx, wy, ww, wh] = GEAR_WIN;
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
@@ -5047,17 +5053,20 @@ function dashKit(model) {
   const drop = d.drop || 0;
   pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, 0.004 - drop / 2, -0.026), SV(W + 0.03, W / 2 + 0.03 + drop, 0.05))] });
   pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, W / 4 + 0.02, 0.012), SV(W + 0.03, 0.012, 0.07))] });
+  // (a speed-only cluster has no gear window, D-153)
+  const only = !!d.speed;
   const [gx, gy] = px(GEAR_WIN[0], GEAR_WIN[1]);
-  pieces.push({ mesh: 'f', gear: true, uv: glyphUv('N'), chain: [...pre, mul(base, TV(gx, gy, 0.002), SV(GEAR_WIN[2] * s * 0.95, GEAR_WIN[3] * s * 0.95, 1))] });
+  if (!only) pieces.push({ mesh: 'f', gear: true, uv: glyphUv('N'), chain: [...pre, mul(base, TV(gx, gy, 0.002), SV(GEAR_WIN[2] * s * 0.95, GEAR_WIN[3] * s * 0.95, 1))] });
   const needle = (at, turn) => {
     const [nx, ny] = px(at[0], at[1]), len = DIAL_PX * 0.86 * s, tail = DIAL_PX * 0.14 * s;
     pieces.push({ mesh: 'b', c: DASH_NEEDLE, lit: true, chain: [...pre, mul(base, TV(nx, ny, 0.004)), turn, mul(TV(0, (len - tail) / 2, 0), SV(Math.max(0.0028, W * 0.012), len + tail, 0.002))] });
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(nx, ny, 0.006), SV(W * 0.032, W * 0.032, 0.004))] });
   };
-  if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
+  if (only) needle(SPEED_DIAL, 'spd');
+  else if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
   else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
   // the ignition's lamp (D-96)
-  { const [lx, ly] = px(IGN[0], IGN[1]), sz = IGN[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
+  { const ign = only ? SPEED_IGN : IGN, [lx, ly] = px(ign[0], ign[1]), sz = ign[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
     const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
