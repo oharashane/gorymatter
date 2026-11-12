@@ -22,12 +22,14 @@ impl Game {
         }
         let no_corner = std::env::var_os("PLAY_NO_CORNER").is_some();
         let n = self.city.last_parts;
-        // (the race track's come after them, D-129)
+        // (the race track's come after them, D-129; the court house's are the last of them and
+        // are made at the end of the first step, D-146)
         let len = self.city.parts.len() - self.city.track_parts;
+        let end = len - self.city.court_parts;
         let end = if no_corner {
-            len - self.city.corner_parts
+            end - self.city.corner_parts
         } else {
-            len
+            end
         };
         let mut solids = 0;
         for p in &self.city.parts[len - n..end] {

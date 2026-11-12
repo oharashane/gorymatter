@@ -78,6 +78,10 @@ pub(crate) enum Use {
     Dealer,
     /// The race track's pit garage's terminal (D-136).
     Pits,
+    /// The factory's order console by its line (D-149).
+    Factory,
+    /// The factory's crane's pendant (D-149).
+    Crane,
     /// The race track's switches (D-136): clearing the track, starting a race.
     RaceClear,
     RaceStart,
@@ -101,8 +105,10 @@ pub(crate) enum Use {
     Cover(usize),
     /// The range's lane `i`'s board cleared.
     Lane(usize),
-    /// The sun switch downtown flipped (D-125).
+    /// The sun switch in the court house flipped (D-125, D-146).
     Sun,
+    /// The court house's kiosk `i`: its part of the world's settings (D-146).
+    Court(usize),
     /// The driver's key: the engine on or off.
     Key,
     /// The driver out by the door (a ride with no door, on the side looked at).
@@ -279,6 +285,10 @@ impl Game {
         let id = self.players[k].id;
         match u {
             Use::Drive { slot, .. } | Use::BusWheel(slot) => {
+                // (not one on the factory's line until it drives off it, D-149)
+                if self.on_line(slot) {
+                    return self.tell(id, "It's still on the line.");
+                }
                 if let Err(e) = self.enter_vehicle(k, slot) {
                     eprintln!("play: getting in: {e}");
                 }
@@ -299,6 +309,8 @@ impl Game {
             Use::Kiosk => self.open_kiosk(k),
             Use::Dealer => self.open_dealer(k),
             Use::Pits => self.open_pits(k),
+            Use::Factory => self.open_factory(k),
+            Use::Crane => self.crane_use(k),
             Use::RaceClear => self.race_clear(k),
             Use::RaceStart => self.race_start(k),
             Use::RaceLess => self.race_laps_button(k, false),
@@ -313,6 +325,7 @@ impl Game {
             Use::Cover(i) => self.cover_use(k, i),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
+            Use::Court(i) => self.open_court(k, i),
             Use::Key => self.turn_key(k),
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
@@ -683,7 +696,13 @@ impl Game {
             self.city.dealer.as_ref().map(|t| (t.kiosk, Use::Dealer)),
             self.city.pits.as_ref().map(|t| (t.kiosk, Use::Pits)),
         ];
-        for (kiosk, what) in kiosks.into_iter().flatten() {
+        // (and the factory's order console by its line, D-149: the same post and head)
+        let factory = self
+            .factory
+            .line
+            .as_ref()
+            .map(|_| (crate::factory::CONSOLE, Use::Factory));
+        for (kiosk, what) in kiosks.into_iter().chain([factory]).flatten() {
             let k = Vec3::from(kiosk);
             let (bottom, top) = (k.y - 1.07, k.y + 0.26);
             let mid = k.with_y((bottom + top) / 2.0);
@@ -765,6 +784,19 @@ impl Game {
                 );
             }
         }
+        // (the factory's crane's pendant, D-149)
+        if self.crane.is_some() {
+            let c = Vec3::from(crate::crane::PENDANT);
+            if c.distance(s.eye) <= USE_REACH + 2.0 {
+                self.see(
+                    s,
+                    Form::Block(c, Quat::IDENTITY, Vec3::new(0.2, 0.3, 0.25)),
+                    Owner::Ground,
+                    Use::Crane,
+                    pick,
+                );
+            }
+        }
         // (the zombie sources' manhole covers, D-140's addition)
         for (i, c) in self.covers.iter().enumerate() {
             if c.at.distance(s.eye) > USE_REACH + 2.0 {
@@ -780,6 +812,26 @@ impl Game {
                 Use::Cover(i),
                 pick,
             );
+        }
+        // (the court house's kiosks, as the terminals: each its post from the floor and its head
+        // over it, D-146)
+        if let Some(court) = &self.city.court {
+            for (i, kiosk) in court.kiosks.iter().enumerate() {
+                let k = Vec3::from(kiosk.screen);
+                if k.distance(s.eye) > USE_REACH + 1.5 {
+                    continue;
+                }
+                let (bottom, top) = (k.y - 1.07, k.y + 0.26);
+                let mid = k.with_y((bottom + top) / 2.0);
+                let half = Vec3::new(0.36, (top - bottom) / 2.0, 0.18);
+                self.see(
+                    s,
+                    Form::Block(mid, Quat::IDENTITY, half),
+                    Owner::Ground,
+                    Use::Court(i),
+                    pick,
+                );
+            }
         }
         // (the sun switch's box and lever, D-125)
         if let Some(sw) = &self.sun
@@ -982,6 +1034,14 @@ impl Game {
             Use::Kiosk => json!({"k": "screen"}),
             Use::Dealer => json!({"k": "dealer"}),
             Use::Pits => json!({"k": "pits"}),
+            Use::Factory => {
+                let c = crate::factory::CONSOLE;
+                json!({"k": "switch", "at": [c[0] - 0.07, c[1], c[2]]})
+            }
+            Use::Crane => {
+                let c = crate::crane::PENDANT;
+                json!({"k": "switch", "at": [c[0] - 0.13, c[1], c[2]]})
+            }
             Use::Spot(i) => self
                 .city
                 .lot
@@ -1004,6 +1064,13 @@ impl Game {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
             }),
+            // (the glow on the kiosk's screen, D-146)
+            Use::Court(i) => self
+                .city
+                .court
+                .as_ref()
+                .and_then(|c| c.kiosks.get(i))
+                .map_or(Value::Null, |q| json!({"k": "door", "at": q.screen})),
             // (the glow on the button or the door's middle, D-136's addition)
             Use::Help(i) => self.city.help.get(i).map_or(
                 Value::Null,
@@ -1815,6 +1882,7 @@ mod tests {
             Use::Garage,
             Use::Lane(0),
             Use::Sun,
+            Use::Court(0),
             Use::RaceClear,
             Use::RaceStart,
             Use::RaceLess,

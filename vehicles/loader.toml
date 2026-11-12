@@ -3,16 +3,18 @@
 # each). The trash truck's frame, cab and diesel (`trash.toml`, the dump truck's as D-133 first
 # built them), with an open-topped body, and two long arms on a powered hinge at the body's top
 # (`crates/gmat/src/powered.rs`) carrying a bucket in front of the bumper: down, the bucket lies on
-# the road, its lip sloping to it; driven into what lies there, it slides under it; swung up over
-# the cab, what is in the bucket slides out over its back wall into the body. Nothing moves the
-# load but the bucket (D-03).
+# the road, its lip sloping to it, and a broom across its mouth sweeps what the lip meets up into
+# it; driven into what lies there, it slides under it; swung up over the cab, the arms drawn in
+# as they go (they telescope, D-143's second addition), what is in the bucket slides out over its
+# back wall into the body from just above it. Nothing moves the load but the bucket and the broom
+# (D-03).
 #
 # ## Specifications
 #
 # Measured in the game as it drives the truck (play's `tests/trash.rs`, `trash_specs`): see D-143's
 # addition.
 name = "front loader"
-about = "A front-loading refuse truck: the trash truck's frame, cab and straight-six diesel, five gears, rear drive on duals; an open-topped steel body, and two long arms hinged at its top that swing a bucket from the road in front of the bumper up over the cab to tip into the body."
+about = "A front-loading refuse truck: the trash truck's frame, cab and straight-six diesel, five gears, rear drive on duals; an open-topped steel body, and two long telescoping arms hinged at its top that swing a bucket from the road in front of the bumper up over the cab, drawing it in as they go, to tip into the body from just above it; a powered broom across the bucket's mouth sweeps what lies there into it."
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)
 # (the frame and all that hangs from it: two axles, six wheels, the gearbox and driveshaft, the
@@ -499,46 +501,90 @@ mass = 40
 breaks = 800000
 colour = "steel"
 
-# The arms and the bucket, one rigid frame on a powered hinge at the posts' tops: the hinge is the
-# bucket's back wall's (a rod's own hinge, far from the other parts welded to it, would hold them by
-# a lever Jolt refuses), the arms reaching forward and down past the cab's sides from the posts to
-# it, the cross tube, the bucket's floor, lip and sides all welded to it. The motor swings them up
-# and back over the cab (positive) to tip the bucket into the body, and holds them there.
+# The arms and the bucket (D-143's second addition, the owner, 2026-11-11: "the loader arms should
+# shrink when it goes up so that it doesnt have to empty so high above the truck"): a cross shaft on a
+# powered hinge between the posts' tops (`crates/gmat/src/powered.rs`) carries the two outer arms,
+# tubes welded to it; the bucket's back wall runs in and out along them on a powered slide, carrying
+# the inner arms (welded to it, inside the tubes), the cross tube, the bucket's floor, lip and sides
+# and the broom. The hinge's motor swings the arms up and back over the cab (positive) to tip the
+# bucket into the body; as they lift, the slide draws the bucket in (play's `trash.rs`,
+# `loader_tend`), so it tips into the body from just above it, not 6 m over the cab. The shaft and
+# the bucket's back wall are the wide parts the rest hangs on, and the slide's line runs through the
+# shaft's middle: a narrow part holding others far from it is a lever Jolt refuses or cannot hold (on
+# a hinge and a slide each, the two arms twisted 12 degrees apart and tore off). (The arms come
+# before the bucket here, against the rule that added panels go at the end: a panel can only hang on
+# one before it. They are still the last panels of the truck but the broom.)
 [[panel]]
-id = "bucket_back"
-at = [0, -0.56, 3.88]
-size = [2.4, 1.0, 0.06]
-mass = 80
+id = "arm_shaft"
+at = [0, 2.6, -1.6]
+size = [2.76, 0.3, 0.3]
+mass = 120
 breaks = 3000000
 twist = 1500000
-friction = 0.35
-hinge = { at = [1.32, 2.6, -1.6], axis = [-1, 0, 0], limits = [0, 135], motor = { torque = 90000, speed = 35, steps = [100, 20] } }
+hinge = { at = [0, 2.6, -1.6], axis = [-1, 0, 0], limits = [0, 150], motor = { torque = 90000, speed = 35, steps = [100, 20] } }
 colour = "steel"
 
 [[panel]]
 id = "arm_l"
-on = "bucket_back"
-at = [1.32, 1.0, 1.15]
-size = [0.14, 0.22, 6.36]
+on = "arm_shaft"
+at = [1.32, 1.594, 0.129]
+size = [0.16, 0.26, 4.5]
 tilt = [30.2, 0, 0]
-mass = 120
+mass = 80
 breaks = 3000000
 colour = "steel"
 
 [[panel]]
 id = "arm_r"
-on = "bucket_back"
-at = [-1.32, 1.0, 1.15]
-size = [0.14, 0.22, 6.36]
+on = "arm_shaft"
+at = [-1.32, 1.594, 0.129]
+size = [0.16, 0.26, 4.5]
 tilt = [30.2, 0, 0]
-mass = 120
+mass = 80
+breaks = 3000000
+colour = "steel"
+
+# (the bucket's back wall on the slide, along the arms through the shaft's middle; drawn in up to
+# 4.6 m)
+[[panel]]
+id = "bucket_back"
+on = "arm_shaft"
+at = [0, -0.56, 3.88]
+size = [2.4, 1.0, 0.06]
+mass = 80
+breaks = 3000000
+twist = 1500000
+friction = 0.1
+slide = { at = [0, 2.6, -1.6], axis = [0, -0.503, 0.864], limits = [-4.6, 0], motor = { force = 60000, speed = 3.0 } }
+colour = "steel"
+
+# (the inner arms, from inside the tubes out to the bucket)
+[[panel]]
+id = "arm_l_in"
+on = "bucket_back"
+at = [1.32, 0.321, 2.315]
+size = [0.12, 0.2, 3.6]
+tilt = [30.2, 0, 0]
+mass = 50
 breaks = 3000000
 colour = "steel"
 
 [[panel]]
+id = "arm_r_in"
+on = "bucket_back"
+at = [-1.32, 0.321, 2.315]
+size = [0.12, 0.2, 3.6]
+tilt = [30.2, 0, 0]
+mass = 50
+breaks = 3000000
+colour = "steel"
+
+# (the cross tube between the inner arms, behind the bucket's back wall below its top edge: at the
+# edge, as it was on the long arms, it caught what slid out over it once the arms tipped slowly)
+[[panel]]
 id = "arm_tube"
 on = "bucket_back"
-at = [0, 0.0, 3.85]
+at = [0, -0.3, 3.77]
 size = [2.78, 0.16, 0.16]
 mass = 40
 breaks = 3000000
@@ -586,3 +632,110 @@ mass = 15
 breaks = 300000
 friction = 0.35
 colour = "steel"
+
+# The broom (D-143's second addition, the owner, 2026-11-11: "a broom mechanism to sweep items into
+# the loader that gets dumped into the back"): a brush across the bucket's mouth under a hood, as a
+# road sweeper's. The hood hangs on a free hinge at its back edge on two short posts at the front of
+# the bucket's sides, resting by its weight on its stop, so the brush floats: it rides up over what
+# it meets instead of pinning it to the road (on a fixed mount the bucket's weight pressed it onto a
+# bonnet, which stalled it). The brush's core turns on a powered hinge in two brackets under the
+# hood (`crates/gmat/src/powered.rs`, spun as the helicopter's rotor is, D-134), four rows of stiff
+# bristles on it reaching to 2 cm over the road just ahead of the lip's edge. Spun with the bucket
+# down on the road (play's `trash.rs`), its bristles sweep backward under it, faster than the truck
+# drives into what lies there, so what the lip meets is swept up the lip into the bucket; braked
+# while the bucket lifts.
+[[panel]]
+id = "broom_post_l"
+on = "bucket_back"
+at = [1.2, -0.34, 4.7]
+size = [0.05, 0.44, 0.06]
+mass = 3
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "broom_post_r"
+on = "bucket_back"
+at = [-1.2, -0.34, 4.7]
+size = [0.05, 0.44, 0.06]
+mass = 3
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "broom_hood"
+on = "bucket_back"
+at = [0, -0.11, 5.19]
+size = [2.44, 0.03, 0.95]
+mass = 25
+breaks = 600000
+hinge = { at = [0, -0.11, 4.72], axis = [-1, 0, 0], limits = [0, 35] }
+colour = "maroon"
+
+[[panel]]
+id = "broom_l"
+on = "broom_hood"
+at = [1.2, -0.37, 5.38]
+size = [0.04, 0.5, 0.2]
+mass = 4
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "broom_r"
+on = "broom_hood"
+at = [-1.2, -0.37, 5.38]
+size = [0.04, 0.5, 0.2]
+mass = 4
+breaks = 300000
+colour = "steel"
+
+[[panel]]
+id = "broom"
+on = "broom_hood"
+at = [0, -0.61, 5.38]
+size = [2.3, 0.14, 0.14]
+mass = 20
+breaks = 600000
+hinge = { at = [0, -0.61, 5.38], axis = [1, 0, 0], limits = [-180, 180], motor = { torque = 2500, speed = 360 } }
+colour = "dark"
+
+[[panel]]
+id = "bristles_up"
+on = "broom"
+at = [0, -0.35, 5.38]
+size = [2.3, 0.38, 0.06]
+mass = 5
+breaks = 300000
+friction = 0.9
+colour = "black"
+
+[[panel]]
+id = "bristles_down"
+on = "broom"
+at = [0, -0.87, 5.38]
+size = [2.3, 0.38, 0.06]
+mass = 5
+breaks = 300000
+friction = 0.9
+colour = "black"
+
+[[panel]]
+id = "bristles_front"
+on = "broom"
+at = [0, -0.61, 5.64]
+size = [2.3, 0.06, 0.38]
+mass = 5
+breaks = 300000
+friction = 0.9
+colour = "black"
+
+[[panel]]
+id = "bristles_back"
+on = "broom"
+at = [0, -0.61, 5.12]
+size = [2.3, 0.06, 0.38]
+mass = 5
+breaks = 300000
+friction = 0.9
+colour = "black"
