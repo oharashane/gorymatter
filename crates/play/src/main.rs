@@ -44,6 +44,7 @@ mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod paint;
 mod pickup;
 mod plow;
 mod prowl;
@@ -52,6 +53,7 @@ mod pvp;
 mod race;
 mod raised;
 mod range;
+mod ready;
 mod refuge;
 mod report;
 mod retro;
@@ -4865,7 +4867,14 @@ impl Game {
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
         let own = paint.as_deref().and_then(shop::clean_paint);
-        let painted: Vec<BodyId> = built
+        // (and on the panels in the colour its body is in: the 18-wheeler's navy cab, the trailer's
+        // white box, the hatch's yellow, the tuk tuk's and the e-bike's teal, D-156)
+        let body = paint::body_colours(model);
+        let stock: Vec<String> = paint::stock(model)
+            .into_iter()
+            .filter(|s| Some(s) != own.as_ref())
+            .collect();
+        let mut painted: Vec<BodyId> = built
             .panels
             .iter()
             .filter(|p| {
@@ -4877,10 +4886,14 @@ impl Game {
                         && file
                             .panels
                             .iter()
-                            .any(|q| q.id == p.id && (q.colour == "olive" || q.colour == "maroon")))
+                            .any(|q| q.id == p.id && body.contains(&q.colour.as_str())))
             })
             .map(|p| p.body)
             .collect();
+        // (the trailer's box is its chassis, D-156)
+        if own.is_some() && paint::chassis_painted(model) {
+            painted.push(built.chassis);
+        }
         // (a police car black, its doors and roof white, D-29)
         let white: Vec<BodyId> = built
             .panels
@@ -4941,7 +4954,8 @@ impl Game {
             {
                 json!({"hidden": true})
             } else if ebike_teal {
-                json!({"hex": ebike::BIKE_TEAL})
+                // (in a paint of its own if it has one, D-156)
+                json!({"hex": own.as_deref().unwrap_or(ebike::BIKE_TEAL)})
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
@@ -5018,6 +5032,17 @@ impl Game {
                     (None, Some(s)) => json!({"s": s}),
                     _ => json!({"p": 6}),
                 };
+            }
+            // (a paint of its own on whatever is drawn in the colour it comes in: the track car's
+            // tubes, the e-bike's frame, D-156)
+            if let Some(h) = &own {
+                for p in vis.iter_mut().filter(|p| {
+                    p.colour["hex"]
+                        .as_str()
+                        .is_some_and(|c| stock.iter().any(|s| c.eq_ignore_ascii_case(s)))
+                }) {
+                    p.colour["hex"] = json!(h);
+                }
             }
             // (a paint of its own on the cyber truck's steel)
             if let (Some(h), true) = (&own, unibody) {
@@ -5778,9 +5803,14 @@ impl Game {
             if let Err(e) = self.make_record_board() {
                 eprintln!("play: the record board: {e}");
             }
+            // (and the pit garage's cars standing ready, after the record board, D-156)
+            if let Err(e) = self.make_ready() {
+                eprintln!("play: the pit garage's ready cars: {e}");
+            }
             // (and the factory's line and its console, and the crane over its build bay, last
             // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
-            // court house's bodies and the record board are the last of a test's first step)
+            // court house's bodies, the record board and the ready cars are the last of a test's
+            // first step)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -5805,6 +5835,8 @@ impl Game {
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
         self.rig_demo();
+        // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
+        self.ready_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -5876,6 +5908,7 @@ impl Game {
         // (pictures of the 18-wheeler, `PLAY_SEMI_DEMO`, D-112)
         self.semi_demo();
         self.cover_demo();
+        self.covers_tick();
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
@@ -9939,6 +9972,7 @@ mod tests {
     mod mix;
     mod monster;
     mod north;
+    mod paint;
     mod pits;
     mod print;
     mod prowl;

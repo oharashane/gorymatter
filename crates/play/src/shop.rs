@@ -16,6 +16,13 @@
 //! own pad facing out of its door, the same list and the same limits.
 
 use super::*;
+
+/// Whether a body's middle at `p` stands on a terminal's pad at `pad` (its floor's middle): within
+/// 3 m of its middle across, and on its floor, not over or under it (the helicopter on the
+/// dealership's roof over the showroom's pad since D-152 is 7 m up).
+fn on_pad(p: Vec3, pad: Vec3) -> bool {
+    (p - pad).with_y(0.0).length() < 3.0 && (p.y - pad.y).abs() < 3.0
+}
 use std::collections::HashSet;
 
 /// What the dealership's terminal builds (D-128; the auto shop's, until then): the model and what
@@ -402,6 +409,10 @@ impl Game {
         slot: usize,
         paint: Option<String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        // (an 18-wheeler coupled is made again whole, in its paint, still coupled, D-156)
+        if let Some((t, r)) = self.coupled(slot) {
+            return self.rebuild_rig(t, r, paint);
+        }
         self.refit(slot, paint, None)
     }
 
@@ -646,19 +657,16 @@ impl Game {
                 else {
                     return;
                 };
+                // (in the paint picked, the beam jeeps and the 18-wheeler too, D-156)
                 if crate::beamcar::BEAM_MODELS.contains(&model) {
-                    return self.build_beam(id, model, name, &dealer);
+                    return self.build_beam(id, model, name, &dealer, paint);
                 }
                 if model == "semi" {
-                    return self.build_rig(id, &dealer);
+                    return self.build_rig(id, &dealer, paint);
                 }
                 let pad = Vec3::from(dealer.at);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
-                if self
-                    .beams
-                    .iter()
-                    .any(|c| (c.body.frame().0 - pad).with_y(0.0).length() < 3.0)
-                {
+                if self.beams.iter().any(|c| on_pad(c.body.frame().0, pad)) {
                     return self.tell(id, "Something's on the pad: move it off first.");
                 }
                 // the pad clear: a car the terminal built and nobody is in is taken away; any
@@ -666,7 +674,7 @@ impl Game {
                 let on_pad: Vec<usize> = (0..self.vehs.len())
                     .filter(|&s| {
                         pose(&self.world, self.vehs[s].built.chassis)
-                            .is_some_and(|(p, _)| (p - pad).with_y(0.0).length() < 3.0)
+                            .is_some_and(|(p, _)| on_pad(p, pad))
                     })
                     .collect();
                 let driven =
@@ -796,9 +804,16 @@ impl Game {
     /// there waits. It comes in its own colours.
     /// A beam car of `model` on the pad: one the terminal built of the same model is used
     /// again (each its own slot, `BUILT_BEAMS_MOST` of each model kept).
-    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, dealer: &Pad) {
+    fn build_beam(
+        &mut self,
+        id: u32,
+        model: &'static str,
+        name: &str,
+        dealer: &Pad,
+        paint: Option<String>,
+    ) {
         let pad = Vec3::from(dealer.at);
-        let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
+        let on = |p: Vec3| on_pad(p, pad);
         let driven =
             |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
         let vehs_on: Vec<usize> = (0..self.vehs.len())
@@ -851,10 +866,11 @@ impl Game {
         let car = match again {
             Some(c) => {
                 self.reset_beam(c, at, heading);
+                self.repaint_beam(c, paint.clone());
                 self.built_beams.retain(|b| b.0 != c);
                 c
             }
-            None => self.spawn_beam(model, at, heading),
+            None => self.spawn_beam_painted(model, at, heading, paint.clone()),
         };
         self.built_beams.push((car, self.tick));
         println!(
@@ -862,16 +878,18 @@ impl Game {
             dealer.place
         );
         self.event("built", pad, json!({"beam": car, "model": model}));
-        self.tell(
-            id,
-            &format!("Your {name} is on the pad (in its own colours)."),
-        );
+        let colours = if paint.is_some() {
+            ""
+        } else {
+            " (in its own colours)"
+        };
+        self.tell(id, &format!("Your {name} is on the pad{colours}."));
     }
 
     /// The 18-wheeler built on the pit garage's pad (D-136): the tractor on the pad facing down
     /// the pit lane, its trailer coupled behind it. The rig it built before, nobody in it, is
     /// taken away first; one being driven, or anything else where the rig would stand, waits.
-    fn build_rig(&mut self, id: u32, pad: &Pad) {
+    fn build_rig(&mut self, id: u32, pad: &Pad, paint: Option<String>) {
         let at = Vec3::from(pad.at);
         let way = Vec3::new(
             pad.heading.to_radians().sin(),
@@ -910,9 +928,15 @@ impl Game {
                 self.unhitch(t);
                 self.despawn_vehicle(r);
                 self.despawn_vehicle(t);
-                Ok(self.respawn_rig_at(t, r, Vec3::new(at.x, floor, at.z), pad.heading))
+                Ok(self.respawn_rig_at_painted(
+                    t,
+                    r,
+                    Vec3::new(at.x, floor, at.z),
+                    pad.heading,
+                    paint,
+                ))
             }
-            None => self.spawn_rig(Vec3::new(at.x, floor, at.z), pad.heading),
+            None => self.spawn_rig_painted(Vec3::new(at.x, floor, at.z), pad.heading, paint),
         };
         match made {
             Ok((t, r)) => {

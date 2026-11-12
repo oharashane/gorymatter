@@ -52,6 +52,24 @@ const HIGH: f32 = 6.0;
 const DOOR: f32 = 7.0;
 const DOOR_HIGH: f32 = 4.6;
 const SILL: f32 = 0.5;
+/// Its roof's top: the roof deck's (`HIGH`, 0.45 m thick), where the helicopter's pad is painted
+/// since D-152 (the owner, 2026-11-11: "lets move the helicopter to be on top of the dealership
+/// building, with outdoor stairs to access"), and the pad's middle on it (x, z): the roof's.
+pub const ROOF_TOP: f32 = HIGH + 0.45;
+pub const ROOF_PAD: [f32; 2] = [-70.0, 152.0];
+/// The parapet round the roof: its height over the roof and its thickness (lower than the rotor
+/// everywhere it turns, 2.6 m up).
+const PARAPET: [f32; 2] = [0.6, 0.2];
+/// The outdoor stair up the showroom's north side (to the lot), against the roof deck's edge: its
+/// foot at the west end (x), each step's tread (m), how many steps up to the roof's top, how wide
+/// (z, out from the deck's edge), and the landing at its head from the last step on east to this
+/// (x), a gap in the parapet onto the roof; a rail 1 m high along its outer side.
+const STAIR_FOOT: f32 = -81.5;
+const STAIR_TREAD: f32 = 0.28;
+const STAIR_STEPS: usize = 36;
+const STAIR_WIDE: f32 = 1.6;
+const STAIR_HEAD: f32 = -67.5;
+const RAIL: [f32; 2] = [1.0, 0.1];
 /// Its floor, drawn a little over the paving (`lot::PAVE`).
 const FLOOR: f32 = 0.05;
 /// The showroom's glass's colour slot: clear, which the page draws see-through (D-131).
@@ -64,6 +82,104 @@ const FLAGS_EAST: (f32, [f32; 3]) = (-53.4, [142.5, 162.0, 170.0]);
 const FLAG_COLOURS: [&str; 3] = ["flagred", "flagyellow", "flagblue"];
 
 impl Gen {
+    /// The showroom's roof (D-152): a parapet round it, the helicopter's pad its middle (painted by
+    /// the game, `heli::make_pad`; the roof deck solid concrete under it), and the outdoor stair up
+    /// the north side to a gap in the parapet: concrete steps on steel posts, a rail along the
+    /// outer side, a landing at the head level with the roof.
+    fn dealer_roof(&mut self) {
+        let [sx0, sz0, sx1, sz1] = SHOWROOM;
+        let (rx0, rz0, rx1, rz1) = (sx0 - 0.15, sz0 - 0.15, sx1 + 0.15, sz1 + 0.15);
+        let (top, [ph, pt]) = (ROOF_TOP, PARAPET);
+        let head = [STAIR_FOOT + STAIR_STEPS as f32 * STAIR_TREAD, STAIR_HEAD];
+        // the parapet: south and north (the north's cut at the stair's head), then west and east
+        // between them
+        self.bx(rx0, top, rz0, rx1, top + ph, rz0 + pt, "concrete", 3.0);
+        self.bx(rx0, top, rz1 - pt, head[0], top + ph, rz1, "concrete", 3.0);
+        self.bx(head[1], top, rz1 - pt, rx1, top + ph, rz1, "concrete", 3.0);
+        self.bx(
+            rx0,
+            top,
+            rz0 + pt,
+            rx0 + pt,
+            top + ph,
+            rz1 - pt,
+            "concrete",
+            3.0,
+        );
+        self.bx(
+            rx1 - pt,
+            top,
+            rz0 + pt,
+            rx1,
+            top + ph,
+            rz1 - pt,
+            "concrete",
+            3.0,
+        );
+        // the stair: up eastward along the north side from its foot, each step a slab 0.35 m thick
+        let (z0, z1) = (rz1, rz1 + STAIR_WIDE);
+        let rise = top / STAIR_STEPS as f32;
+        for i in 1..=STAIR_STEPS {
+            let (x0, x1) = (
+                STAIR_FOOT + (i - 1) as f32 * STAIR_TREAD,
+                STAIR_FOOT + i as f32 * STAIR_TREAD,
+            );
+            let t = i as f32 * rise;
+            self.bx(x0, (t - 0.35).max(0.0), z0, x1, t, z1, "concrete", 3.0);
+            // its rail along the outer side
+            self.bx(x0, t, z1 - RAIL[1], x1, t + RAIL[0], z1, "metal", 3.0);
+        }
+        // the landing at its head, level with the roof, its rail on round its outer side and end
+        self.bx(head[0], top - 0.35, z0, head[1], top, z1, "concrete", 3.0);
+        self.bx(
+            head[0],
+            top,
+            z1 - RAIL[1],
+            head[1],
+            top + RAIL[0],
+            z1,
+            "metal",
+            3.0,
+        );
+        self.bx(
+            head[1] - RAIL[1],
+            top,
+            z0,
+            head[1],
+            top + RAIL[0],
+            z1 - RAIL[1],
+            "metal",
+            3.0,
+        );
+        // the steel posts under its outer side: under the landing's two corners and every 2.8 m
+        // along the flight (a step's underside over each)
+        let mut posts = vec![head[0] + 0.1, head[1] - 0.15];
+        let mut x = STAIR_FOOT + 2.8;
+        while x < head[0] - 1.0 {
+            posts.push(x);
+            x += 2.8;
+        }
+        for px in posts {
+            let under = if px >= head[0] {
+                top - 0.35
+            } else {
+                (((px - STAIR_FOOT) / STAIR_TREAD).floor() + 1.0) * rise - 0.35
+            };
+            if under > 0.3 {
+                self.bx(
+                    px - 0.08,
+                    0.0,
+                    z1 - 0.3,
+                    px + 0.08,
+                    under,
+                    z1 - 0.14,
+                    "steel",
+                    3.0,
+                );
+            }
+        }
+    }
+
     /// The dealership (see the module's note), round the car lot already made (`car_lot`) and
     /// its things (`dealer_things`): its paving, the showroom and what is in it.
     pub(super) fn dealership(&mut self) {
@@ -322,6 +438,7 @@ impl Gen {
                 self.ceiling_light(x, HIGH, z, true, 2.4, "#f2f6ff", 0.8, 13.0);
             }
         }
+        self.dealer_roof();
         // where it is, for the game and the page
         self.c.dealer = Some(Dealer {
             ground: DEALER,

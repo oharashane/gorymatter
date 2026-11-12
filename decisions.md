@@ -14308,6 +14308,90 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     and its gates under the deck (shut, they must be opened to drive under it); the sources' places;
     how near the start the nearest is; the covers.
 
+- **A second addition, the owner on that build** (his words, 2026-11-11: "lets say that closing the
+  manhole lid only last 5-10 minutes (maybe randomly in between), and the zombies can reopen it
+  themselves"). Built on dev (D-122): `crates/play/src/manhole.rs`.
+  - *A shut lid stays shut a while only.* Each time a cover is shut, the time a zombie comes to push
+    it open is drawn between 5 and 10 minutes on (`manhole::REOPEN`), from the tick it was shut and
+    which source it is, never from the game's own random numbers, so nothing else in the world
+    changes with a cover shut. E still shuts it and opens it as before.
+  - *The zombie pushes it open from under it.* Chosen as what is physical here: at its time a push
+    of 500 N up on the lid's underside 0.75 m from its hinge, near its free edge (a person's push
+    overhead with both arms), a force on the lid's body each step; nothing of the zombie under the
+    road is a body. It lifts the lid against its weight and whatever stands on it: the lid's 60 kg
+    alone gives way, the lid with a grown man standing on it does not. Once it has swung up 60
+    degrees from shut it counts as open: its motor swings it over onto the road, and the one that
+    pushed climbs out there 1.2 s on, while the horde is short. To make that so, the motor now lets
+    go at either stop and the lid lies there by its own weight, where it was held by the motor.
+  - *Measured* (play's `a_zombie_pushes_a_shut_manhole_open_after_its_time`, seed 1987, the source
+    by the start): the seven covers shut at once drew 366, 433, 512, 524, 529, 568 and 583 s to be
+    pushed open; with its time brought on and a player standing on it, it stood at 172.5 degrees or
+    more for 3 s (still covered); stepped off, it was pushed open 0.33 s later, lay open on the road
+    at 1.48 s, and a zombie climbed out of it at 1.70 s; the other six stayed covered. E's test as
+    before: shut in 1.32 s, none out in 15 s with every cover shut, a city zombie set on the shut lid
+    left it at 179.4 degrees at the least, E again opened it and two climbed out.
+  - *Pictures* (`train/runs/north2/`, gitignored, `film.js`): `lid-sun.mp4`, the shut lid by the start
+    pushed up from under it and swung open, the glow back, a zombie climbing out and walking off
+    (`PLAY_COVER_DEMO_PUSH` sets the push's time for a picture).
+  - *For the owner to judge*: how long a lid stays shut, how hard the push is (one standing on the
+    lid holds it down), whether surface zombies near a shut lid should pry at it too.
+
+- **A third addition, the owner on that build** (his words, 2026-11-11: "i lost track of the track
+  updates, did the audience and the tower get moved back outside the track loop? i'd like that
+  please"; then "also i think the "clear track" button could be more aggressive, i think it doesn't
+  clean cars that are driven from outside into the track and then abandoned in the sand or grass.
+  and clear track button should be somewhat close to the start race switches"). Built on dev
+  (D-122): `city/pits.rs`, `city/track.rs`, `city/laps.rs`, `crates/play/src/race.rs`.
+  - *The stand and race control back outside the track*, in a bay of the closing wall behind the
+    north straight as they stood in D-136's (`track::BAY`, `BAY_DEEP`, `bay_cut`): the wall, its
+    fence and the masts out of its span, the gravel paved, walled round 30 m out as the closing
+    wall is, the unseen fence over its walls; the barrier along the gravel stays between the track
+    and the bay. The bay runs from x -100 to 12 (D-136's from -96 to 96: the track's slant begins at
+    103 m either way, so not further west). Race control at x -6 to 4 is the tower it was there, a
+    concrete base 10 m high and its glass cab; the timing tower beside it and the photo board before
+    it, their screens to the track, as in D-136's bay (they stood on the gravel across from race
+    control under the deck while it was there). The stand, seven tiers under its roof as D-136's,
+    in two parts, x -99.4 to -88.2 and -80 to -24, either side of the footbridge's stair with an
+    aisle 2.9 m and 2.7 m wide. The pit lane and its boxes stay along the track under the bridge,
+    the garage by the factory, the fence and its gates under the deck as they were.
+  - *The footbridge over the track*, where D-136's stood (deck x -85.3 to -82.7, 7.4 m up): from a
+    landing inside the north straight, its stair down to the west, clear of the pit lane's way out
+    along the track's edge, over the track and its run-off, to a landing in the bay with its stair
+    down into it; rails along the deck, a lamp under it over the track.
+  - *The clear switch with the start switch*: on the grass by the pole box, 3.4 m behind the start
+    switch past its LAPS -1 button, the four in a row (it stood on race control's wall).
+  - *The clear switch takes everything left inside the track's fences*, wherever it came from: its
+    grass from the highway's sound wall in, the track, its run-off out to the closing wall, and the
+    stand's bay; every vehicle nobody is in, the dead and loose things there. It leaves the grid's
+    cars, any vehicle someone is in (left as it is, its driver in it), the pit boxes' cars (under
+    the bridge's deck, inside the sound wall's line) and a vehicle standing at its own home (the
+    monster truck's is on the grass inside the north straight, D-140). People are moved off the
+    track and its run-off to the pits as before (D-136's addition); those on the grass, where the
+    switches are, stay where they are. The boards that stand themselves back up (D-157's addition) it leaves
+    even knocked down: the lap records' board stands on the grass behind the start switch.
+  - *Measured* (play's tests, seed 1987): `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`
+    : a sedan driven off the highway's east straight through the east gate and left on the grass
+    inside the track (31.2 m out of the highway's inner edge), another driven through it and across
+    the track into the sand and left there (60.1 m out), and one left in the stand's bay went; the
+    car in a pit box, Bo's on the grass with him in it, and the monster truck at its home stayed; the
+    clear switch 3.4 m from the start switch. `the_clear_switch_clears_the_track_but_the_grid` as
+    before (the pole car stayed, the one off the grid and the emptied one went, two players set down
+    in the pits 2.0 m apart, the dead and the crate gone). `over_the_footbridge_to_the_stand_outside_the_track`: a player walked
+    from the pits' ground along the grass to the footbridge's stair, up it, over the track on the
+    deck (7.40 m up over the track's middle), down into the bay and round the stand's east part to
+    its front, every mark reached.
+  - *Tests.* New: `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`,
+    `over_the_footbridge_to_the_stand_outside_the_track`. Changed, with the reason: the track's test
+    counts the bay's three walls' fences again; the pits' test finds the stand and race control in
+    the bay and the footbridge over the track, and no longer counts boxes under the deck (nothing
+    but the fence stands there now); the lap boards' test finds the timing tower in the bay again
+    (it looked for it on the gravel, where it stood while race control was under the deck).
+  - *Pictures* (`train/runs/north2/`, gitignored): `track-above-sun` (the bay, the stand, race
+    control, the footbridge), `from-stand-sun` (from the stand's top tier over the track),
+    `footbridge-sun`, `switches-sun` (the four switches by the pole box).
+  - *For the owner to judge*: the stand's place and size, the footbridge's place, whether the
+    leaderboard on the gravel before the stand's west part should move, the clear switch's reach.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -15569,6 +15653,143 @@ Built on dev (D-122), as D-144's look on the cars.
   on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
 - Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
   `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
+
+## D-152 — The helicopter on the dealership's roof: its pad painted on the showroom's flat roof inside a low parapet, an outdoor stair up the showroom's north side to it (2026-11-11)
+
+The owner, his words: "lets move the helicopter to be on top of the dealership building, with outdoor
+stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`dealer_roof`),
+`heli.rs`, `city/homes.rs`, `city/helipads.rs`.
+
+- **Its home is the showroom's roof** (`heli::PAD`, `PAD_Y`; `city::DEALER_ROOF_PAD`,
+  `DEALER_ROOF_TOP`): the pad in the middle of the roof, 6.45 m up, 14 m across (the helicopter's own
+  pad on the open ground west of the dealership was 18 m; the roof is 24 m), its nose to the town as
+  before. The roof deck is the solid concrete slab it was (0.45 m thick on the showroom's walls), so
+  the pad needs nothing physical of its own: its paint is the game's, drawn and never a body, as the
+  other pads'. A parapet 0.6 m high goes round the roof. The pad's floods at its corners reach 6.2
+  m, less than the roof's height, so none lights the ground under it (D-138's rule for a roof's
+  floods; the hospital's and the corner building's reach as before); its green edge lamps as the
+  others'. The old pad on the ground is gone.
+- **The outdoor stair** up the showroom's north side, to the lot, against the roof deck's edge: 36
+  concrete steps 0.28 m deep and 0.18 m high, 1.6 m wide, from its foot by the north-west corner
+  eastward to a landing level with the roof at the head and a gap in the parapet onto it; a rail 1
+  m high along its outer side and round the landing; steel posts under its outer side every 2.8 m and
+  under the landing's corners. It keeps off the showroom's back wall, which is the ramps' run-up's
+  end (D-140's addition: their run-up and run-out are as they were), and stops short of the people's
+  door in the north wall.
+- **Measured** (play's `up_the_dealerships_stair_to_the_helicopter_on_its_roof`, seed 1987): the
+  helicopter stood on the roof 0.00 m from the pad's middle, upright (1.0000), still (0.000 m/s); a
+  player walked from beside the stair's foot up it, through the parapet's gap and across the roof to
+  the helicopter's side, every mark reached, ending 6.45 m up on the roof. The rotor (play's
+  `hospital_rotor_clearance` with `ROTOR_PAD=dealer`): set down on the pad its hub stood 2.57 m over
+  the roof (9.02 m up), its disc 4.25 m round; nothing but the roof under the disc, and nothing
+  within 15 m of the hub reaching within 0.5 m of its height; the parapet's top is 1.97 m under the
+  hub and its inner faces 11.95 m from the pad's middle, 7.7 m past the disc's edge. Taking off,
+  hovering, landing, coming home and the landing that heals only on the hospital's roof: the
+  helicopter's tests as before, from its new pad.
+- **The showroom's pad and the helicopter over it.** The terminal judged a vehicle on its pad by
+  its distance across alone, so the helicopter on the roof 2.5 m across from the showroom's pad,
+  7 m over it, stood "on the pad" and nothing was built (six of the shop's tests failed on the
+  first full suite). A vehicle is on a terminal's pad now within 3 m of its middle across and 3 m
+  of its floor's height (`shop::on_pad`).
+  The same for a vehicle that drives itself (D-143's driver): the factory's car on its way to the
+  showroom's pad (D-149) stopped short of it, the helicopter over it read as a vehicle across its
+  way; a vehicle more than 3 m over or under the looker's ground is not in its way now.
+- **Tests.** New: `up_the_dealerships_stair_to_the_helicopter_on_its_roof`. Changed, with the reason:
+  the helipads' light test finds the helicopter's pad by its new name ("on the dealership's roof").
+- **Pictures** (`train/runs/north2/`, gitignored): `dealer-roof-sun`, `dealer-roof-night` (the roof
+  from above, the helicopter on its pad, the stair), `dealer-stair-sun`, `dealer-stair-night` (the
+  stair from the lot), `stairs-sun.mp4` (a player walking up the stair onto the roof to the
+  helicopter; `film.js`).
+- **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
+  (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
+
+## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
+
+The owner: "let's have a few more prebuilt options available in the pit garage - 2 track cars, 2
+motorcycles, 2 rally cars ... red and blue each, if someone takes them the new ones are orange and
+green, then back to red and blue, alternating". And: "let's also make sure the color changes are
+working (it felt like the 18 wheeler and track car and maybe the rally car and maybe others mostly
+kept a standard color, not new ones / also i don't like the custom color picker as a browser popup
+(only mac?) it needs to be inline or not at all". Built on dev (D-122): `crates/play/src/ready.rs`,
+`crates/play/src/paint.rs`.
+
+- **Six standing ready** (`ready.rs`): in the pit garage's west bay, beside the middle bay's terminal
+  and its pad, a row facing north out of the bay toward the bridge and the pit lane's gate: from the
+  west wall the two motorbikes, the two rally cars, the two track cars, each pair red and then blue
+  (the shop's red and blue), a metre between their outlines, each one's middle 3 m in from the open
+  front. They are cars standing ready, not orders: parked, off, their hand brakes on, as the lot's are.
+- **Taken, one comes again**: each spot is a home (`comeback::Kind::Ready`, the homes' rule of D-113):
+  the one in it driven or pushed more than 5 m off it, or burning, for 10 s (`ready::AFTER`, the homes'
+  minute shortened), a fresh one comes there, parked, in the spot's next paint: the red spots' orange,
+  then red again; the blue spots' green, then blue. Not into anything standing in the spot, at most two
+  of a spot's in the world, the oldest nobody is in taken away only with nobody within 30 m of it.
+- **Measured** (play's `ready_cars_stand_and_come_back_in_turn`): the six stood 0.01 m or less off
+  their spots, upright, inside the bay, in red and blue, after 2 s; the red rally car driven out of its
+  spot at half throttle (8 m in 2.35 s, then braked, 10.7 m off), its driver out and gone far off, and a
+  fresh rally car came in orange 10.2 s after the first was 5 m out, 0.01 m off its spot, upright, the
+  driven one still standing where it was left and the blue one still blue; that one taken too (set down
+  40 m off), the next came red, 10.5 s after.
+- **Paint that shows** (`paint.rs`; play's `every_vehicle_takes_its_paint`: every file in `vehicles/`
+  and the beam jeeps made in a paint none comes in, #14e0a8, and what the page is sent read back: every
+  panel in its body's colour in the paint, nothing anywhere left in the colour it comes in). On master
+  (7ca9a2e) seven failed, and the beam jeeps: the 18-wheeler's cab took the paint on its doors and roof
+  alone (3 parts; its bonnet, fenders, firewall, pillars and sleeper stayed navy) and its trailer on
+  nothing, and the pit garage's terminal built the rig in no paint at all whatever was picked; the track
+  car's 42 frame tubes stayed its green; the e-bike's teal (0 parts), the tuk tuk's teal cowl, fender
+  and tail, the hatch's yellow rear pillars, the motorbike's frame (its tank was all of it in the
+  paint); and the beam jeeps were built "in its own colours" whatever was picked. The rally car took its
+  paint already (12 parts; its livery's band, pin stripe and roundels stay, as they are meant to). Now
+  every one passes: the paint goes on the panels in the colour the body is in (most are maroon or olive;
+  the 18-wheeler's navy, the trailer's white box and skirts, the hatch's yellow, the tuk tuk's and the
+  e-bike's teal), on the trailer's box (its chassis), and on every drawn piece in the colour the car comes in (the
+  track car's tubes, the e-bike's frame): the semi 12 parts, its trailer 3, the track car 49, the
+  e-bike 20, the tuk tuk 6, the hatch 14, the motorbike 2 (its frame with its tank, until D-151).
+  Merged with D-151's bikes: the motorbike's frame is hidden inside its fairings, which are drawn in
+  its paint (5 parts, its tank and the fairings); the e-bike's new pearl frame and front carrier and
+  its teal guard take the paint (8 parts). Glass,
+  tyres, chrome, lamps, black trim and the deliberate second tones (the police car's white, the
+  lowrider's top and chrome, the restyled cars' bands, the dually's plow) keep theirs.
+- **The 18-wheeler and the beam jeeps on the terminals** (play's `the_terminals_paint_the_rig_and_the_beam_jeeps`):
+  the pit garage's terminal builds the rig in the paint picked, tractor and trailer (12 and 3 parts in
+  red, coupled); the auto shop's repaint of a coupled rig makes the two again where the tractor stands,
+  its trailer coupled straight behind (until now it made the tractor alone again, uncoupled), 12 and 3
+  parts green, coupled; the dealership's v3 jeep in blue and the next order of one in orange (made
+  again in the same beam car, its mesh sent to the pages again in the new paint).
+- **The build lists, for the factory's merge (D-149)**: their models are as they were. The terminals'
+  `order` passes the paint picked to `build_beam` and `build_rig` (each takes a `paint` now; the rig is
+  made by `spawn_rig_painted` / `respawn_rig_at_painted`, a beam jeep by `spawn_beam_painted` or
+  `repaint_beam`), and `rebuild_vehicle` makes a coupled rig again whole (`semi::rebuild_rig`).
+- **The colour pickers are inline** (the page's `inlinePicker`, the page's one picker: merged with
+  D-149, the factory's order consoles use it too, in place of their strip of hue swatches): the
+  terminals' paints and your own colour on the start screen (D-78) are a row of swatches (the shop's eleven and "as it comes"; for
+  your colour eleven of the same kind) and, under them, a hue strip and a lightness strip drawn in the
+  page, dragged or tapped with a mouse or a finger (pointer events, no touch scrolling on them); the
+  last swatch is the colour of your own the strips make. The swatch beside your name opens it under the
+  name and closes it again. No `input type=color` is left anywhere (play's `no_colour_dialog_on_the_page`).
+- They are made at the first step after everything else, the court house's walls included
+  (`make_ready`), so every body made before is made as it was; `PLAY_NO_READY=1` leaves them out.
+  `PLAY_READY_DEMO=secs` rolls the red rally car out of its spot for pictures.
+- **Pictures** (`train/runs/paint/`, `shots.js`): `ready/garage-sun.png`, `ready/garage-night.png` (the
+  six in their bay), `ready/replaced-sun.png`, `ready/replaced-night.png` (the red rally car rolled out
+  onto the apron and the fresh one in its spot in orange), `semi-before-after.png`,
+  `trackcar-before-after.png`, `rally-before-after.png` (each built at the pit garage's terminal in
+  #14e0a8, master's build above, this one's below), `picker.png` (the terminal's menu, a colour
+  dragged on its strips), `picker-start.png` (the start screen's picker open).
+- *Checks*: on 4ab8a7f, play's full suite 538 passed, 6 failed, 257 ignored, every failure a count:
+  the four comeback tests that counted every track car standing (the two ready ones among them; run
+  with `PLAY_NO_READY=1` and without, `both_driven_no_third` behaved the same, no third and a fresh one
+  0.47 s after the first was left empty) and the dump truck's and the works yard's order of making
+  (the six are made after the machines); on 67b71fa, those counts leaving the ready cars out, the
+  comeback, dump, works and paint tests 14 passed. gmat 51 passed; the wiki's 7 passed and its check
+  found no problems; the page check 40 snaps, no errors. On a25ba9d (master bae1ff3 merged: the
+  factory D-149, the bikes D-151): play's full suite 550 passed, 0 failed, 260 ignored; gmat 51
+  passed; the wiki's 7 passed, its check 252 pages and no problems; the page check 40 snaps, no
+  errors. Merged with D-157, your colour is kept in its cookie as your name is (`keptSet`), still
+  picked inline, and the made-up name's hint shows beside it.
+- **For the owner to judge**: the six's place (the west bay, beside the terminal) and the 10 s wait;
+  the trailer's box in the cab's paint (a white box was what
+  trailers often are); whether greys and muted colours want a third strip (the strips make full colours
+  from black to white; the swatches have the greys).
 
 ## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 

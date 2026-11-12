@@ -897,6 +897,11 @@ impl Game {
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {
                 continue;
             };
+            // (not one on another level over or under it: the helicopter on the dealership's
+            // roof over the showroom's pad, D-152)
+            if (p.y - ground).abs() > 3.0 {
+                continue;
+            }
             let (a, b) = o.bounds;
             let moving = self
                 .world
