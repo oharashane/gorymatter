@@ -1208,6 +1208,9 @@ struct Game {
     /// The race track's leaderboard and timing tower (D-135), made at the first step after
     /// everything else, the helicopter included (`make_lap_boards`).
     lap_things: Vec<city::ThingProp>,
+    /// The lap records' small board behind the start switch (D-157), made at the end of the first
+    /// step, after everything else (`make_record_board`).
+    record_things: Vec<city::ThingProp>,
     /// The bodies flattened under a heavy tyre (D-142's addition, `roadkill::FLATTEN`), oldest
     /// first, at most `roadkill::FLATS_MOST`.
     flats: std::collections::VecDeque<roadkill::Flat>,
@@ -1974,6 +1977,7 @@ impl Game {
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
+            record_things: Vec::new(),
             flats: std::collections::VecDeque::new(),
             flat_count: 0,
             screens: Vec::new(),
@@ -2502,6 +2506,10 @@ impl Game {
             )
         });
         game.lap_things = lap_things;
+        let (record_things, things): (Vec<_>, Vec<_>) = things
+            .into_iter()
+            .partition(|t| t.kind == city::Thing::RecordBoard);
+        game.record_things = record_things;
         // (and the dealership's pylon and flags at the first step, last of all, D-128)
         let (dealers, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| t.last);
         game.make_things(things)?;
@@ -5669,6 +5677,10 @@ impl Game {
             if let Err(e) = self.make_court() {
                 eprintln!("play: the court house: {e}");
             }
+            // (and the lap records' board behind the start switch after them, D-157)
+            if let Err(e) = self.make_record_board() {
+                eprintln!("play: the record board: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -5939,6 +5951,8 @@ impl Game {
         self.impacts();
         self.props();
         self.things();
+        // (the race track's boards stood up again a minute after they fell, D-157's addition)
+        self.mend_things();
         self.break_demo();
         self.tipped();
         self.pose_puppets();

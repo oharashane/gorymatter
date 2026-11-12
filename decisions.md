@@ -15230,3 +15230,105 @@ Built on dev (D-122), as D-144's look on the cars.
   on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
 - Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
   `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
+
+## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
+
+The owner (2026-11-11): "track records need to be saved as basically who was able to get the fastest
+lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/index.html`.
+
+- **Why none had been saved.** Both services set the state folder and a deploy keeps it: the dev
+  unit names `GORYMATTER_STATE` (`~/.local/share/gorymatter-dev`), stable's `serve-play.sh` defaults
+  it (`~/.local/share/gorymatter`), `release-start.sh` hands it to every release, and `laps.json` is
+  in that folder, not in a release's own. Every release's log says so ("lap records kept in
+  .../laps.json"). Yet neither folder had a `laps.json`: every lap ever set (six, all on dev, on
+  2026-11-08 and 2026-11-11) was set by "player 2" or "player 3", a player who had not named
+  themselves, and D-135 kept those on that server's boards only, never in the file, so each was gone
+  at the next deploy. The name a player types is kept in their browser per address, so a name given
+  on stable (port 8090) is not given on dev (8091). No unit file or script needed changing.
+- **One record a car** (`laps::Records::record`, `by_model`): each model's record is its fastest lap
+  ever, who set it, the time and the date, and only a faster lap in that model takes it (one as fast,
+  set later, does not). On foot is a class of its own, as before; the helicopter still laps nothing
+  (D-136). A car never lapped is not listed.
+- **Kept whoever set it.** A record is written to `laps.json` (its `records`, version 2) whoever set
+  it, a player who never named themselves too, under the name the boards gave them ("player 3"). An
+  unnamed player's own bests stay off the file, as D-135 had it. Each named player's best in each car
+  and the last lap set are kept as before (the timing tower's "best in it"). A file from before has
+  no records: each car's fastest best becomes its record when it is read. A release from before this
+  one, during a deploy's overlap, writes the file without records; a release of this one writes back
+  every record it knew at its next lap, so none is lost (`a_cars_record_is_taken_only_by_a_faster_lap_in_it`).
+- **The leaderboard** by the line (D-135's place, its face to the cars coming down the straight and
+  to the grid) lists the records: a car a row, fastest first, the car, who holds it, the time and the
+  day it was set (month and day), the fastest in yellow, sixteen a page (pages turn only past
+  sixteen cars). Its old first page, the ten fastest laps one row a name and car, is gone; the lab's
+  stats page keeps the bests ("Personal bests") under "Lap record by car".
+- **The timing tower**'s last section is the record in the car of the last lap set ("RECORD IN THE
+  RALLY CAR", its holder and time), where it showed the fastest lap of all; the last lap's row says
+  "the car's record" when it is one.
+- **The billboard downtown**'s free row shows each car's record in turn, the next at each turn of its
+  pages ("SEDAN RECORD 0:50.83 Ann").
+- **Said to everyone.** A lap that takes its car's record (the first lap in a car too) is a `record`
+  event every page is sent, with its words: "New lap record in the sedan: Bo 1:05.00, 0:01.67 faster
+  than Ann", or "First lap record in the sedan: Ann 1:06.67". The page shows it as the game's speech
+  bubble (D-103's), held before your eyes high in the view for six seconds while you drive on,
+  whatever you are in. The server's log has a line for it.
+- **The record board behind the start switch** (D-157's addition, `things/record-board.toml`,
+  `Thing::RecordBoard`; the owner asked for the switches to be the place he stands). The leaderboard
+  faces east down the straight, and from the start switch (on the paving at the pole box, facing the
+  track) it stands 23 m away nearly edge on (`fromswitch-*` in the first pictures). So a smaller board
+  of the same rows stands 4 m behind the start switch, its face to it: two steel posts and a 3.8 m
+  frame whose bottom is 2.2 m up, clear over the switch's board, a screen of 3.2 by 2.4 m (the
+  leaderboard's is 6.4 by 4.8), 400 kg, welded at its feet twice as hard as a lamp post, its light
+  and glow as the other boards'. In the three towns the city's test builds it is held at
+  (−91.15, 305.6), beside the pole box (−91.15, 314.3), its screen's middle 3.7 m up. Its screen is
+  the last of all the screens (the ninth), on the laps feed; its body is made at the end of the first
+  step, after the court house's walls (`Game::make_record_board`), so every body made before it is
+  made as it was; `PLAY_NO_LAP_BOARDS=1` leaves it out with the others.
+- **The boards stand themselves up again** (D-157's addition; the owner: "also if the record
+  billboards get knocked over, they should fix themselves after a minute"). The leaderboard, the
+  record board and the timing tower were already things that move and break (D-135, D-102): one
+  body each on a weld that gives. Now (`breakables::MENDS`, `Game::mend_things`, every half second)
+  one whose weld gave, or whose glass was shot out, is stood up again whole once it has been so for
+  a minute (`MEND_TICKS`, 3,600 ticks) and its place is clear: put back at its anchor, still, upright,
+  welded again, its light lit and its screen whole and fed, and every page told (a `mended` event: the
+  page puts its light back in the town's baked light, exactly what it took out, and draws its
+  screen from its rows again). Clear means no player within 0.5 m of the box it fills at home (on
+  foot or in what they are in, by where they are) and no body in that box but the town's own (its
+  ground, and posts and things held where they stand) and its own; while one is, it waits and the
+  server's log says so once a minute. The start gantry over the line and the photo finish board,
+  asked for after, stand up again the same way (the gantry's place is the box it fills, over the
+  track too, so it waits for a car under it to move on).
+- **Measured** (play's `a_knocked_down_board_stands_again_a_minute_later`, seed 1987's town): the
+  record board pushed at its frame's top with 200 kN gave at the second tick (50.3 kN, 276.6 kN·m
+  against its 60 and 80); 2 s on it lay on its side (its up 0.00 upright), its light out. The start
+  gantry, pushed back along the straight at its beam's top with 400 kN, gave at the same tick (112.6
+  kN, 1,229.6 kN·m against its 90 and 120). The leaderboard's glass and the photo board's, shot out
+  at the same tick, were whole and fed again at the minute, and the gantry stood again over the
+  line, 0.0000 m from its anchor, upright 1.0000. A player
+  set down in the record board's place a second before the minute kept it down (the log: "waits to
+  stand up: Ann standing in its place") until she was moved 30 m off; it stood 28 ticks later, 62.5 s
+  after it gave, and 2 s on it was 0.0000 m from its anchor, upright 1.0000, welded, its light lit,
+  its screen showing the records, one `mended` event.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand): in each town one light and one
+  thing more (seed 1987: 581 lights to 582, 486 things to 487), the steady channel's lights' sums
+  with the board's light, and the new kind's line (`record-board`); seed 1987's full print also lists
+  the board and its three shapes. Every other line is as it was.
+- **Tests.** New: `a_cars_record_is_taken_only_by_a_faster_lap_in_it`, `a_new_record_is_said_to_everyone`,
+  the city's `the_record_board_faces_the_start_switch`, play's `a_knocked_down_board_stands_again_a_minute_later`.
+  Changed, with the reason: `the_records_keep_each_best_and_two_servers_share_them` (the unnamed
+  lap's record is in the file now, its best still not), `the_records_outlast_a_new_game_from_the_same_state_folder`
+  (and the unnamed player's record after the restart), `the_boards_rows` (the leaderboard's cars, the
+  tower's record in the car, the billboard's turn), play's `a_lap_driven_round_the_track_is_counted`
+  (the record row's time is no longer at its end); the boards' and the billboard's lists of screens'
+  feeds take the record board's.
+- **Bodies**: the record board's is the one body added, the last made at the first step; nothing
+  else was added or removed.
+- **Pictures** (`train/runs/records/`, gitignored, `shots.js`, a test server of this build with
+  `GORYMATTER_LAPS` naming a scratch file), each at night and with the sun pinned up: `board-*`,
+  the leaderboard square on; `straight-*`, it from down the straight; `fromswitch-*`, from the
+  start switch; `tower-*`, the timing tower; `billboard*-*`, the billboard's pages; `bubble-*`, a
+  record said. The names and times on the boards are the scratch file's (Alpha, Bravo, Charlie,
+  Delta, Echo, Foxtrot, Golf, "player 3"), not anyone's laps.
+- **For the owner to judge**: whether a record set by a player who never named themselves should
+  stand under "player N" (as built) or wait for a name; the record board's size and place; whether the personal bests list (gone from
+  the leaderboard, kept on the stats page) belongs on a board too.

@@ -136,8 +136,172 @@ fn a_lap_driven_round_the_track_is_counted() {
     assert_eq!(bests[0].ticks, crossed[1] - crossed[0], "timed to the tick");
     assert!(seen_under_way, "never on the timing tower while under way");
     let top = &g.laps_pages()[0];
-    assert!(top[2].1.contains("Ann") && top[2].1.ends_with(&lap_time(bests[0].ticks)));
+    assert!(top[2].1.contains("Ann") && top[2].1.contains(&lap_time(bests[0].ticks)));
+    // the first lap in the sedan took its record (D-157), said to everyone
+    assert_eq!(
+        g.records.record("sedan").map(|l| l.ticks),
+        Some(bests[0].ticks)
+    );
     assert_eq!(g.records.last().map(|l| l.ticks), Some(bests[0].ticks));
     // (and nothing on foot: Ann drove it)
     assert!(g.records.bests().iter().all(|l| l.model != FOOT));
+}
+
+/// The race track's lap records boards stand themselves up again (D-157's addition; the owner:
+/// "also if the record billboards get knocked over, they should fix themselves after a minute"):
+/// the record board behind the start switch and the start gantry pushed over at their tops until
+/// their welds give, and the leaderboard's and the photo board's glass shot out, at the same tick;
+/// a minute on, the record board waits while a player stands in its place, and stands again,
+/// whole, once they step out of it: at its anchor, upright, welded, its light lit, its screen fed;
+/// the gantry stands again where it was, and the glass is whole again and fed.
+#[test]
+fn a_knocked_down_board_stands_again_a_minute_later() {
+    use crate::breakables::MEND_TICKS;
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let ann = laps::tests::joined(&mut g, "Ann");
+    g.step();
+    let find = |g: &Game, k: city::Thing| g.things.iter().position(|f| f.kind == k).unwrap();
+    let (rb, lb) = (
+        find(&g, city::Thing::RecordBoard),
+        find(&g, city::Thing::LapBoard),
+    );
+    let body = g.things[rb].body;
+    let home = g.things[rb].anchor.expect("held");
+    let lights = g.things[rb].own_lights.clone();
+    assert_eq!(lights.len(), 1);
+    // (Ann out of the town's way meanwhile, on the track 30 m before the board)
+    let k = g.players.iter().position(|p| p.id == ann).unwrap();
+    g.set_down(k, home + Vec3::new(0.0, 1.0, 30.0));
+    // the record board's screen is the last, on the laps feed
+    let screen = g
+        .screens
+        .iter()
+        .position(|s| s.glass.is_some_and(|q| q.0 == body))
+        .expect("its screen");
+    assert_eq!(screen, g.screens.len() - 1);
+    assert_eq!(g.screens[screen].feed, screen::Feed::Laps);
+    // shot out: the leaderboard's glass
+    let lbody = g.things[lb].body;
+    let li = g
+        .screens
+        .iter()
+        .position(|s| s.glass.is_some_and(|q| q.0 == lbody))
+        .unwrap();
+    let face = g.screens[li].at;
+    assert!(g.screen_shot(lbody, face, ann));
+    // and the photo board's first glass, and the start gantry pushed over the same way below
+    let pb = find(&g, city::Thing::PhotoBoard);
+    let pbody = g.things[pb].body;
+    let pi = g
+        .screens
+        .iter()
+        .position(|s| s.glass.is_some_and(|q| q.0 == pbody))
+        .unwrap();
+    let pface = g.screens[pi].at;
+    assert!(g.screen_shot(pbody, pface, ann));
+    let gt = find(&g, city::Thing::StartGantry);
+    let gbody = g.things[gt].body;
+    let ghome = g.things[gt].anchor.expect("held");
+    let glights: Vec<usize> = g.things[gt].own_lights.clone();
+    // pushed over: 200 kN at the frame's top, out of its face, until its weld gives
+    let mut gave = None;
+    for t in 0..60 {
+        if g.things[rb].weld.is_some() {
+            if let Ok(mut b) = g.world.body_mut(body) {
+                let _ = b.add_force_at_point(
+                    oxijolt::Vec3::new(0.0, 0.0, -200_000.0),
+                    oxijolt::RVec3::new(home.x, home.y + 5.1, home.z),
+                );
+            }
+        }
+        // (the gantry pushed back along the straight at its beam's top, 400 kN)
+        if g.things[gt].weld.is_some() {
+            if let Ok(mut b) = g.world.body_mut(gbody) {
+                let _ = b.add_force_at_point(
+                    oxijolt::Vec3::new(-400_000.0, 0.0, 0.0),
+                    oxijolt::RVec3::new(ghome.x, ghome.y + 10.5, ghome.z),
+                );
+            }
+        }
+        g.step();
+        if g.things[rb].weld.is_none() && g.things[gt].weld.is_none() {
+            gave = Some(t);
+            break;
+        }
+    }
+    assert!(gave.is_some(), "the record board or the gantry never gave");
+    let fell = g.tick;
+    for _ in 0..120 {
+        g.step();
+    }
+    let lying = pose(&g.world, body).unwrap();
+    println!(
+        "MEND: the record board gave at tick {fell}; 2 s on its middle at {:?}, upright {:.2}",
+        lying.0,
+        (lying.1 * Vec3::Y).y
+    );
+    assert!(g.dead_lights.contains(&lights[0]), "its light still lit");
+    // a minute less a second on: still down, the glass still out
+    while g.tick < fell + MEND_TICKS - 60 {
+        g.step();
+    }
+    assert!(g.things[rb].weld.is_none() && g.screens[li].dead);
+    // Ann stands in its place: it waits for her
+    g.set_down(k, home + Vec3::new(0.0, 1.0, 0.6));
+    while g.tick < fell + MEND_TICKS + 120 {
+        g.step();
+    }
+    let ann_at = g.player_at(k).unwrap();
+    println!("MEND: Ann at {ann_at:?} at tick {}", g.tick);
+    assert!(g.things[rb].weld.is_none(), "stood up into Ann");
+    // the leaderboard and the photo board, with nobody in their places, whole at the minute, fed
+    // again; the gantry stood again over the track, its start lights' screens fed
+    assert!(!g.screens[li].dead, "the leaderboard's glass still out");
+    assert!(!g.screens[pi].dead, "the photo board's glass still out");
+    assert!(g.things[gt].weld.is_some(), "the gantry still down");
+    let (gp, gq) = pose(&g.world, gbody).unwrap();
+    println!(
+        "MEND: the gantry {:.4} m from home, upright {:.4}",
+        gp.distance(ghome),
+        (gq * Vec3::Y).y
+    );
+    assert!(gp.distance(ghome) < 0.02 && (gq * Vec3::Y).y > 0.9999);
+    assert!(glights.iter().all(|l| !g.dead_lights.contains(l)));
+    // she steps away: it stands within a second
+    let n = g.events.len();
+    g.set_down(k, home + Vec3::new(0.0, 1.0, 30.0));
+    let away = g.tick;
+    while g.things[rb].weld.is_none() && g.tick < away + 120 {
+        g.step();
+    }
+    let stood = g.tick;
+    assert!(g.things[rb].weld.is_some(), "never stood again");
+    for _ in 0..120 {
+        g.step();
+    }
+    let (p, q) = pose(&g.world, body).unwrap();
+    println!(
+        "MEND: stood again {} ticks after she stepped away, {:.1} s after it gave; 2 s on at {p:?}, {:.4} m from home, upright {:.4}",
+        stood - away,
+        (stood - fell) as f32 / 60.0,
+        p.distance(home),
+        (q * Vec3::Y).y
+    );
+    assert!(
+        p.distance(home) < 0.02,
+        "not at home: {p:?} against {home:?}"
+    );
+    assert!((q * Vec3::Y).y > 0.9999);
+    assert!(!g.dead_lights.contains(&lights[0]), "its light still out");
+    assert!(!g.screens[screen].dead && !g.screens[screen].rows.is_empty());
+    assert!(g.screens[screen].rows[0].1.contains("LAP RECORDS"));
+    let mended: Vec<&Value> = g.events[n..]
+        .iter()
+        .filter(|e| e["k"] == "mended")
+        .collect();
+    assert_eq!(mended.len(), 1, "{mended:?}");
+    assert_eq!(mended[0]["kind"], "record board");
+    assert_eq!(mended[0]["lights"][0], lights[0]);
+    // and it holds: a welded board, asleep or still, at home
+    assert!(g.things[rb].weld.is_some());
 }

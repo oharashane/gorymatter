@@ -608,6 +608,26 @@ function unbake(i) {
   L.dead = true;
   geo.getAttribute('b' + L.ch).needsUpdate = true;
 }
+// a light lit again (D-157's addition: a board stood up again): back in the baking, exactly what
+// it took out
+function reviveLight(i) {
+  if (!deadLights.has(i)) return;
+  deadLights.delete(i);
+  const q = killQueue.indexOf(i);
+  if (q >= 0) killQueue.splice(q, 1);
+  const L = lights[i];
+  if (!L || !L.dead || !cityBake) return;
+  const { pos, nrm, baked, geo } = cityBake;
+  const a = baked[L.ch], nv = pos.length / 3;
+  L.dead = false;
+  for (let v = 0; v < nv; v++) {
+    const v3 = v * 3;
+    const w = lightShare(L, pos[v3], pos[v3 + 1], pos[v3 + 2], nrm[v3], nrm[v3 + 1], nrm[v3 + 2]);
+    if (!w) continue;
+    a[v3] += L.r * w; a[v3 + 1] += L.g * w; a[v3 + 2] += L.b * w;
+  }
+  geo.getAttribute('b' + L.ch).needsUpdate = true;
+}
 
 
 // C
@@ -849,6 +869,13 @@ function screenRows(i, rows, dead) {
   if (dead) s.dead = true;
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
+}
+// screen i's glass whole again (D-157's addition): drawn from its rows again on the signs wearing it
+function screenMend(i) {
+  const s = screenOf(i);
+  if (!s.dead) return;
+  s.dead = false; s.rows = []; drawScreen(s);
+  for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
 }
 function fillColors(geo, slot) {
   const a = geo.getAttribute('color'), arr = a.array;
@@ -4353,6 +4380,9 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at);
+  // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
+  // stays there while you drive on, for a few seconds
+  if (e.k === 'record' && e.text) sayNews(String(e.text));
   // started again in the hospital's lobby (D-80): facing its doors
   if (e.k === 'reborn' && e.by === you) { yaw = e.yaw; pitch = 0; }
   if (e.k === 'charge') onCharge(e);
@@ -4392,6 +4422,11 @@ function onEvent(e) {
   // a lamp's post down (D-29): its lights out, sparks from its head; a barrel moved, its light
   // with it; a barrel's fire out
   if (e.k === 'post_down' || e.k === 'light_off' || e.k === 'gave') for (const i of e.lights || []) killLight(i);
+  // a board stood up again a minute after it fell (D-157's addition): its lights lit, its glass whole
+  if (e.k === 'mended') {
+    for (const i of e.lights || []) reviveLight(i);
+    for (const k of e.screens || []) screenMend(k);
+  }
   // a thing broken away (D-102): sparks where it was lit
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
@@ -5470,19 +5505,25 @@ function closeCourt() {
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
 function say(text, at) {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 112;
+  // (a line a row; a long one, as a lap record's news is, set smaller until it fits, D-157)
+  const lines = String(text).split('\n'), extra = 44 * (lines.length - 1);
+  const c = document.createElement('canvas'); c.width = 768; c.height = 112 + extra;
   const g = c.getContext('2d');
-  g.font = 'bold 34px ui-monospace, Menlo, Consolas, monospace';
-  const w = Math.min(752, g.measureText(text).width + 40);
+  const font = (px) => { g.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`; };
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
+  let size = 34; font(size);
+  while (widest() > 712 && size > 16) { size -= 2; font(size); }
+  const w = Math.min(752, widest() + 40);
   g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
-  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76, 18) : g.rect(384 - w / 2, 8, w, 76); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(370, 82); g.lineTo(384, 106); g.lineTo(398, 82); g.closePath(); g.fill();
-  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 384, 47);
+  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76 + extra, 18) : g.rect(384 - w / 2, 8, w, 76 + extra); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(370, 82 + extra); g.lineTo(384, 106 + extra); g.lineTo(398, 82 + extra); g.closePath(); g.fill();
+  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, 384, 47 + 44 * i));
   const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
   sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
   scene.add(sp);
   for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
-  bubbles.push({ sp, until: performance.now() + 4000 });
+  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112 });
 }
 // what the terminal or the car lot says to you (D-103): over the terminal or the bay you asked at,
 // whichever is within reach, else a little ahead of your eyes
@@ -5501,13 +5542,27 @@ function sayHere(text) {
   if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
   say(text, at);
 }
+// news for everyone (a lap record, D-157): a bubble that rides before your eyes, high in the view
+// and clear of the road, for six seconds, whatever you are doing or driving
+function sayNews(text) {
+  // (its heading on one line, who and how fast on the next)
+  say(text.replace(': ', ':\n'), newsAt());
+  const b = bubbles[bubbles.length - 1];
+  if (b) { b.follow = true; b.until = performance.now() + 6000; }
+}
+function newsAt() {
+  camera.getWorldDirection(tmpV);
+  const up = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  return camera.position.clone().addScaledVector(tmpV, 3).addScaledVector(up, 0.3).toArray();
+}
 function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
     const d = camera.position.distanceTo(b.sp.position);
     const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
-    b.sp.scale.set(k * 6.9, k, 1);
+    b.sp.scale.set(k * 6.9, k * (b.tall || 1), 1);
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;

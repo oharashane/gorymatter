@@ -443,8 +443,8 @@ mod tests {
         assert!(g.screens.is_empty(), "no screen before the first step");
         g.step();
         // (the billboard's, then the race track's leaderboard and timing tower, D-135, its start
-        // lights (the board's and the two low on the gantry's legs, D-136's addition) and its
-        // photo board's two, D-136)
+        // lights (the board's and the two low on the gantry's legs, D-136's addition), its
+        // photo board's two, D-136, and the record board behind the start switch, D-157)
         let feeds: Vec<Feed> = g.screens.iter().map(|s| s.feed).collect();
         assert_eq!(
             feeds,
@@ -456,7 +456,9 @@ mod tests {
                 Feed::Lights,
                 Feed::Lights,
                 Feed::PhotoTop,
-                Feed::PhotoSide
+                Feed::PhotoSide,
+                // (the lap records' board behind the start switch, D-157)
+                Feed::Laps
             ]
         );
         let f = g

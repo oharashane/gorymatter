@@ -14,9 +14,15 @@
 //!   a smaller screen on top, `TOWER_ALONG` m along the straight from its middle, by race control;
 //!   in the pits' bay until D-140, across the track from race control on the gravel since (too tall
 //!   for under the highway's bridge, where race control is), its face to it and to the stand.
+//! - **The record board** (D-157, `things/record-board.toml`, `Thing::RecordBoard`): a smaller
+//!   board of each car's record, `RECORD_BEHIND` m behind the start switch on the paving inside
+//!   the straight, its face to the switch, so whoever stands there to start a race reads it. Its
+//!   screen is the last of all, and the game makes it at the end of the first step.
 //! - Each is a thing that moves and breaks (D-102): one body welded to the ground at its foot, a
 //!   light out in front of its screen (baked in the town until it falls, as the billboard's), its
-//!   screen a sign of state `screen` the page draws from the server's rows, shot out by a round.
+//!   screen a sign of state `screen` the page draws from the server's rows, shot out by a round;
+//!   knocked down or shot out, each (and the race's gantry and photo board) is stood up again whole
+//!   a minute later, once its place is clear (D-157's addition, `play::breakables::MENDS`).
 //!
 //! Their parts stand among the town's things (after the dealership's and the corner building's,
 //! before the hospital and the places whose parts are counted from the end of the list), lifted
@@ -25,7 +31,7 @@
 //! was. Nothing here draws from the town's random numbers.
 
 use super::billboard::SCREEN_COLOR;
-use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_OUT, TRACK_WIDTH};
+use super::track::{EDGE_IN, START_ALONG, TRACK_IN, TRACK_OUT, TRACK_WIDTH, WALL_OUT};
 use super::*;
 
 /// The leaderboard's place past the line, the race's way (m), and its frame's numbers (as
@@ -58,6 +64,15 @@ const PHOTO_ALONG: f32 = -47.0;
 const PHOTO_FRAME: [f32; 3] = [0.5, 3.0, 4.0];
 const PHOTO_SCREEN: [f32; 2] = [4.8, 3.6];
 const PHOTO_APART: f32 = 5.3;
+/// The lap records' small board (D-157, `things/record-board.toml`): how far along the straight
+/// the pole box's middle is (the start switch stands beside it, `play::race`: `START_ALONG` less
+/// the grid's first box's 1 m, 6 m back and half its 3.7 m), how far in from the track's inner edge
+/// the switch stands, how far behind the switch the board stands, its frame and its screen.
+pub const POLE_ALONG: f32 = START_ALONG - 1.0 - 6.0 - 1.85;
+pub const SWITCH_IN: f32 = 0.7;
+const RECORD_BEHIND: f32 = 4.0;
+const RECORD_FRAME: [f32; 3] = [0.4, 2.2, 3.0];
+const RECORD_SCREEN: [f32; 2] = [3.2, 2.4];
 /// A screen's face stands this far off its frame's.
 const GLASS: f32 = 0.02;
 
@@ -154,6 +169,28 @@ impl Gen {
                 });
             }
         }
+        // the lap records' small board behind the start switch, its face to it and to whoever
+        // stands there to start a race (D-157; the owner asked for the switches to be the place he
+        // stands): on the paving behind the switch's board, clear over it
+        let at = n * (h0 + TRACK_IN - SWITCH_IN - RECORD_BEHIND) + way * POLE_ALONG;
+        let made = self.screen_board(
+            Thing::RecordBoard,
+            at,
+            n,
+            RECORD_FRAME,
+            RECORD_SCREEN,
+            2.0,
+            &[0.0],
+            &[],
+        );
+        let (face, number) = made[0];
+        self.c.record_board = Some(LapBoard {
+            kind: Thing::RecordBoard,
+            anchor: at,
+            screen: face,
+            out: n,
+            number,
+        });
     }
 
     /// A thing of `kind` held at `anchor` facing `out`, with a screen for each of `across` (m to
@@ -294,6 +331,59 @@ mod tests {
                     b.screen.z
                 );
             }
+        }
+    }
+
+    /// In every town the tests build: the record board (D-157) behind the start switch, beside
+    /// the pole box, its face to the switch and the track; a thing with one screen, the last of
+    /// all the town's screens, one light; its boxes on the paving between the sound wall and the
+    /// switch, clear of the track.
+    #[test]
+    fn the_record_board_faces_the_start_switch() {
+        for seed in [1987, 7, 42] {
+            let c = generate(seed);
+            let tr = c.track.as_ref().expect("the track");
+            let h0 = c.half + HW_VERGE;
+            let b = c.record_board.as_ref().expect("the record board");
+            let (n, _) = track::start_side();
+            let (pole, _) = tr.grid[0];
+            assert!(
+                (b.anchor.x - pole.x).abs() < 0.01,
+                "seed {seed}: beside the pole box"
+            );
+            assert!((b.anchor.z - (h0 + TRACK_IN - SWITCH_IN - RECORD_BEHIND)).abs() < 0.01);
+            assert!(
+                b.out.dot(n) > 0.999 && b.out.dot(Vec3::Z) > 0.999,
+                "facing the switch"
+            );
+            let screens = c.signs.iter().filter(|s| s.screen.is_some()).count();
+            assert_eq!(b.number, screens - 1, "seed {seed}: its screen the last");
+            let t = c
+                .things
+                .iter()
+                .find(|t| t.kind == Thing::RecordBoard)
+                .expect("its thing");
+            assert_eq!(t.anchor, Some(b.anchor));
+            assert_eq!(t.made.signs.1 - t.made.signs.0, 1);
+            assert_eq!(t.made.lights.1 - t.made.lights.0, 1);
+            for p in &c.parts[t.made.parts.0..t.made.parts.1] {
+                let o = raised::aabb(p).expect("a box");
+                assert!(
+                    o[2] - h0 > WALL_OUT + 0.5 && o[5] - h0 < TRACK_IN - SWITCH_IN - 0.3,
+                    "seed {seed}: the record board's {o:?}"
+                );
+            }
+            println!(
+                "RECORD BOARD seed {seed}: held at ({:.2}, {:.2}), its screen {} at ({:.2}, {:.2}, {:.2}); the pole box at ({:.2}, {:.2})",
+                b.anchor.x,
+                b.anchor.z,
+                b.number,
+                b.screen.x,
+                b.screen.y,
+                b.screen.z,
+                pole.x,
+                pole.z
+            );
         }
     }
 }
