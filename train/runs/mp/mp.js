@@ -181,6 +181,8 @@ class Player {
     this.errors = [];
     this.page.on('pageerror', (e) => this.errors.push(e.message));
     this.page.on('websocket', () => { if (!this.socketAt) this.socketAt = Date.now(); });
+    // (the name and colour kept as the page keeps them: it joins under the name at once, D-157's second addition)
+    await this.page.addInitScript(([n, c]) => { for (const [k, v] of [['gm-name', n], ['gm-colour', c]]) { try { localStorage.setItem(k, v); } catch (e) { /* none kept */ } document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=86400; SameSite=Lax`; } }, [this.name, this.colour]);
     await this.page.goto(`http://127.0.0.1:${PORT}/`);
     await this.page.waitForFunction(() => window.__play && window.__play.you && window.__play.you() > 0, null, { timeout: 120000 });
     this.welcomed = Date.now();
@@ -463,7 +465,7 @@ async function phase(pages, track, who) {
     const everyone = [A, B, C];
     // ---- joining: one at a time (the start spots go by order of joining); D, the raw client, last
     for (const p of everyone) { await p.open(browser); players.push(p); await p.ready(); }
-    D = await new Client(PORT, 'D').open();
+    D = await new Client(PORT, 'Dee').open();
     D.id = D.you;
     note(`three pages playing and D on its socket (ids ${A.id}, ${B.id}, ${C.id}, ${D.id})`);
     {

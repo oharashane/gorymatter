@@ -179,9 +179,10 @@ struct Page {
 }
 
 impl Page {
-    fn join(at: SocketAddr) -> Page {
+    /// Joined under `name` (in the address, as the page asks: D-157's second addition).
+    fn join(at: SocketAddr, name: &str) -> Page {
         let stream = TcpStream::connect(at).unwrap();
-        let req = format!("ws://{at}/ws");
+        let req = format!("ws://{at}/ws?name={name}");
         let (ws, _) =
             tungstenite::client(req.as_str(), stream.try_clone().unwrap()).expect("the handshake");
         stream
@@ -350,8 +351,8 @@ fn k_of(g: &Game, id: u32) -> usize {
 #[test]
 fn two_players_see_each_other_through_the_sockets() {
     let server = Server::start();
-    let a = Page::join(server.at);
-    let b = Page::join(server.at);
+    let a = Page::join(server.at, "Ann");
+    let b = Page::join(server.at, "Bo");
     let (ia, ib) = (a.you, b.you);
     // ---- names and colours, told to both
     a.send(json!({"name": "Ann", "colour": "#ff5fb0"}));

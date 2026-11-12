@@ -58,7 +58,8 @@ class Client {
 
   open() {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${this.port}/ws`);
+      // (a name in the address: the server refuses a socket without one, D-157's second addition)
+      const ws = new WebSocket(`ws://127.0.0.1:${this.port}/ws?name=${encodeURIComponent(this.label)}`);
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
       const timer = setTimeout(() => reject(new Error(`${this.label}: no welcome in 30 s`)), 30000);
