@@ -130,10 +130,13 @@ fn seen(g: &Game, slot: usize) -> Seen {
         let deliberate = c["hidden"] == true
             || c.get("glass").is_some()
             || c.get("lamp").is_some()
-            // (a second tone on purpose: the police car's white, the lowrider's top and chrome,
+            // (a second tone on purpose: the police car's white, the lowrider's top and chrome, the
+            // limo's chrome,
             // the restyled cars' bands, the e-bike's battery and the dually's plow)
             || c["s"] == "copwhite"
             || crate::lowrider::colour(model, &name).is_some()
+            // (the stretch limo's chrome, its grille and the dark band at its break, D-155)
+            || crate::limo::colour(model, &name).is_some()
             || crate::retro::colour(model, &name).is_some_and(|t| t[crate::retro::BODY] != true)
             || (model == "dually" && name.starts_with("plow"));
         // (the trailer's box is its chassis; the motorbike's frame is hidden in its fairings, D-151)

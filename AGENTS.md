@@ -557,7 +557,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
-  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
+  (`make_factory`, `make_crane`), the very last bodies; **a
   test's game makes neither** unless it sets `g.factory.on = true` before the first step
   (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
   whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
@@ -576,10 +577,26 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   are real bodies printed while the chassis comes onto the line and removed at the body station
   (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
   console's canvas), its words the once-a-second `factory` event.
+- The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
+  two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
+  torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half
+  on one (`[wheels] front_wheels = 0`), braked by the front half's inputs whoever drives it and steered
+  against its front wheels at a walk (a tag axle, `limos_before`). A floor carries a standing rider no
+  harder than footing and a wall moving into one from behind does not hold them, so its pull-away is
+  held under footing (`[gearbox] axle_torque`). Code that takes a vehicle out of the world takes its weld first
+  (`despawn_vehicle` calls `unlink_limo`); code that remakes one in place remakes both halves
+  (`limo_into`, `rebuild_limo`, `limo_back`), never one with `spawn_vehicle`. Its riders stand in the
+  room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
+  nobody's look takes the front half's wheel. The two halves are made at the end of the first step,
+  after the court house, the record board and the pit garage's ready cars, before a server's factory
+  line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
+  (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
+  helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
+  one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
 - The junk yard (D-147, `crates/play/src/junk.rs`, `crates/play/src/tow.rs`, `vehicles/tow.toml`) is on
   the north district's kept plot (`city::JUNK_YARD`): its fence, gates, gantry crane, press, stocked hulks,
   derby course, lamp masts and the second monster truck are made at the first step after the works yard's
-  machines and the factory's line and crane (`make_junk`, then `make_tow`), the very last bodies; `PLAY_NO_JUNK=1` leaves it all out. Its
+  machines, the limo's two halves and the factory's line and crane (`make_junk`, then `make_tow`), the very last bodies (its monster truck the last vehicle, after the limo's halves, its home and the tow trucks' the last homes, so a test counting vehicles after the works yard's counts it too); `PLAY_NO_JUNK=1` leaves it all out. Its
   lamps are town lights after the works yard's (`Gen::junk_lights`, in the props' print). The first monster
   truck's home moved there (its index as it was). A hulk is a wreck as one body (`junk::Hulk`); a car the
   press bears on past 5 kN becomes one (`hulk_of_vehicle`: the vehicle is despawned as the tidying clears a

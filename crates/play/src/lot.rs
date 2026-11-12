@@ -151,7 +151,8 @@ impl Game {
             // truck's after that, D-133: `dump::make_dump`; the helicopter's after that, D-134:
             // `heli::make_heli`; the lowrider's after the lap boards, D-141:
             // `lowrider::make_lowrider`; the trash trucks' and the works yard's machines after
-            // everything, D-143 and D-142)
+            // everything, D-143 and D-142; the limo's two halves last of all, D-155:
+            // `limo::make_limo`)
             if self.city.homes[i].late
                 && !matches!(
                     self.city.homes[i].kind,
@@ -161,6 +162,7 @@ impl Game {
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
+                        | city::HomeKind::Limo
                         | city::HomeKind::Tow
                         | city::HomeKind::Yard
                 )

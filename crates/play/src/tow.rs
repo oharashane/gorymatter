@@ -82,8 +82,9 @@ const DETOUR: f32 = 5.5;
 /// axle at a drop (the car's middle then at one of `junk::DROPS`, the truck heading west).
 const GATE_STREET: [f32; 2] = [238.0, 127.0];
 
-/// The vehicles it never takes.
-const NOT_TOWED: [&str; 13] = [
+/// The vehicles it never takes (the stretch limo's halves among them, D-155: welded, too long for
+/// its lift).
+const NOT_TOWED: [&str; 15] = [
     "bus",
     "semi",
     "trailer",
@@ -97,6 +98,8 @@ const NOT_TOWED: [&str; 13] = [
     "tow",
     "motorbike",
     "ebike",
+    "limo",
+    "limo_rear",
 ];
 
 /// How it lines up with a car: the way it goes along the street as it passes (`w`), the hook's

@@ -70,6 +70,8 @@ pub enum HomeKind {
     Trash,
     /// A machine in the works yard (D-142).
     Works,
+    /// The stretch limo (D-155): its front half's place; its back half stands behind it.
+    Limo,
     /// A tow truck's place in the junk yard (D-147).
     Tow,
     /// A vehicle made with the junk yard (D-147: the second monster truck by the derby course).
@@ -179,6 +181,14 @@ const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
 pub const LOWRIDER_XS: [f32; 4] = [-9.0, -3.5, -22.5, -26.0];
 const LOWRIDER_HALF: [f32; 2] = [2.82, 1.01];
 const LOWRIDER_BACK: f32 = 0.15;
+/// The stretch limo's places along the court house's front (D-155), each its front half's frame's
+/// middle's z: the riders' doors by the middle of the steps first, then nearer either end; its
+/// footprint's half length and width (its bumpers 2.47 m ahead of the front half's frame's middle
+/// and 8.08 m behind since D-155's addition made it longer, its running boards 1.19 m out), and its
+/// middle behind the front half's frame's.
+pub const LIMO_ZS: [f32; 3] = [-9.5, -7.0, -12.0];
+const LIMO_HALF: [f32; 2] = [5.3, 1.19];
+const LIMO_BACK: f32 = 2.8;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -379,8 +389,13 @@ impl Gen {
                     late: true,
                 });
             }
-            // the junk yard's tow trucks and the second monster truck, after every other home so
-            // none of theirs moves (D-147)
+        }
+        // the stretch limo outside the court house, after the works yard's so no home's index moves
+        // (D-155)
+        self.limo_home();
+        // the junk yard's tow trucks and the second monster truck, after every other home (the
+        // limo's too) so none of theirs moves (D-147)
+        if self.c.outskirts.is_some() {
             for [x, z, heading] in crate::junk::TOW_HOMES {
                 self.c.homes.push(Home {
                     model: "tow",
@@ -442,6 +457,43 @@ impl Gen {
                 },
             );
         }
+    }
+
+    /// The stretch limo at the kerb of the street in front of the court house (D-155), on the
+    /// court house's side, facing along it with its right side to the kerb (+Z, the way traffic
+    /// on that side runs), its riders' doors by the steps: the first of `LIMO_ZS` that is clear;
+    /// none clear, the first. Only in a town with the court house's plot (seed 1987's has it).
+    fn limo_home(&mut self) {
+        let heading = 0.0;
+        let u = way(heading);
+        let front = super::court::COURT[2];
+        // (the street whose west side the court house's front looks onto)
+        let Some(&street) = self
+            .c
+            .streets
+            .iter()
+            .filter(|&&s| s - STREET / 2.0 > front - 1.0)
+            .min_by(|a, b| a.total_cmp(b))
+        else {
+            return;
+        };
+        let x = street - STREET / 2.0 + SIDEWALK + KERB_GAP + LIMO_HALF[1];
+        let z = LIMO_ZS
+            .iter()
+            .copied()
+            .find(|&z| {
+                let mid = Vec3::new(x, 0.0, z) - u * LIMO_BACK;
+                self.street_clear(mid, u, LIMO_HALF, 0.3)
+            })
+            .unwrap_or(LIMO_ZS[0]);
+        self.c.homes.push(Home {
+            model: crate::limo::FRONT,
+            name: "stretch limo",
+            kind: HomeKind::Limo,
+            at: [x, 0.0, z],
+            heading,
+            late: true,
+        });
     }
 
     /// The works yard's lamps' lights, lenses and halos (D-142's addition), on the ends of the
@@ -699,6 +751,7 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
         HomeKind::Lowrider => (LOWRIDER_HALF, at - way(h.heading) * LOWRIDER_BACK),
+        HomeKind::Limo => (LIMO_HALF, at - way(h.heading) * LIMO_BACK),
         // (its body to the scoop down behind it, D-143)
         HomeKind::Trash => ([4.8, 1.3], at - way(h.heading) * 1.0),
         HomeKind::Works => (

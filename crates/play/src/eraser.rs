@@ -539,6 +539,10 @@ impl Game {
             if self.rig_back(g.model) {
                 continue;
             }
+            // (the stretch limo too, both halves welded, D-155)
+            if self.limo_back(g.model) {
+                continue;
+            }
             // (an e-bike erased from its rack comes back locked in it, D-119)
             if let Some(r) = (g.model == "ebike")
                 .then(|| self.rack_at(g.home.0))
