@@ -664,7 +664,7 @@ impl Game {
                 None,
                 vec![Vis {
                     kind: "cyl",
-                    dims: [PIECE / 2.0 + 0.01, 0.009, 0.0],
+                    dims: [PIECE / 2.0 + 0.01, 0.016, 0.0],
                     at: Vec3::ZERO,
                     rot: Quat::IDENTITY,
                     colour: json!({"hex": "#9aa0a8"}),

@@ -26,5 +26,5 @@ if want plow; then run plow sedan -4.8,2.2,7.5 0,0.4,1.5 14 $D=plow@sedan,$AT,$A
 if want hydraulics; then run hydraulics sedan 6.5,1.4,0.5 0,0.6,0.3 16 $D=hydraulics@sedan,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_HYD="1@1-3;1@5-5.1;2@7-7.25;2@9.5-9.75;12@12-14"; fi
 if want hitch; then run hitch pickup -5,4,-13 0,0.5,2 18 $D=hitch@pickup,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_DRIVE="k30,0@1-8;k22,0.45@8-14;-1,0@14-18"; fi
 if want winch; then run winch pickup 8,4.5,-6 0,0,-6.5 18 $D=winch@pickup,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_WRECK=9 PLAY_KIT_DRIVE="k12,0@2-12;-1,0@12-13" PLAY_KIT_KEYS="2@13-18"; fi
-if want saw; then run saw sedan -5,2.8,-6 0,1.2,4 18 $D=saw@sedan,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_KEYS="8@0.5-0.6" PLAY_KIT_DRIVE="k20,0@2.5-18" PLAY_KIT_ZOMBIES=6,24,6,1.05; fi
+if want saw; then run saw sedan -5.5,2.4,6.5 0,1.0,1.5 16 $D=saw@sedan,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_KEYS="8@0.5-0.6" PLAY_KIT_DRIVE="k12,0@2.5-18" PLAY_KIT_ZOMBIES=6,12,4,1.05; fi
 if want cowcatcher; then run cowcatcher sedan -4.2,1.9,7 0,0.4,1.5 12 $D=cowcatcher@sedan,$AT,$AGAIN PLAY_KIT_AT=track PLAY_KIT_DRIVE="k35,0@1-12" PLAY_KIT_ZOMBIES=3,30,1.5,0.4; fi

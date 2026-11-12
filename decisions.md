@@ -15302,10 +15302,13 @@ menu, keys and help.
   D-134), Y to spin it up and Y again to let it run down, and it stops with the engine. It is a panel
   as any other: walls, cars and posts stop it. Its sweep through flesh is the rotor's
   (`gmat::heli::blade_lines`, `blade_through`). At 1.6 m long it reached no further than the sedan's
-  sides; 2.4 m reaches past them. Measured: spun to 302 rpm in 1 s and 300 rpm in 3 s (300 asked), its
-  hub 1.58 m up on the sedan; parked and spinning, a zombie set 1.02 m to its side (out of its body's
-  reach, in its blade's 1.20 m) lost its head in 2 s; driven past four zombies standing beside its way
-  at 20 km/h it struck 4 times, each of the four left missing a part, one headless.
+  sides; 2.4 m reaches past them. Its hub stood 0.32 m over the roof, 1.58 m up on the sedan:
+  there, parked and spinning, a zombie set 1.02 m to its side (out of its body's reach, in its blade's
+  1.20 m) lost its head in 2 s, but in a picture zombies leaning in at the car kept their heads under it
+  and only the car's body struck them, so it stands 0.2 m over the roof. Measured there: spun to 302
+  rpm in 1 s and 300 rpm in 3 s (300 asked), its hub 1.46 m up on the sedan; parked, the zombie set
+  1.02 m to its side was taken apart, its head and every limb off, in one stroke; driven past four
+  zombies standing beside its way at 20 km/h it struck 9 times, each of the four left missing a part.
 - **The cow-catcher** (`kits/cowcatcher.toml`), new: a steel V low on the nose on a cross bar, three
   spikes ahead of it, 92 kg on the sedan, no key. Measured, the sedan at 40 km/h into three zombies in
   its way: with it, none still alive after, its crush mounts in 0.046 m and a frame end bent 0.5°;

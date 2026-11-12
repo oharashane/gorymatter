@@ -17,12 +17,12 @@ wheels = [4, 6]
 not = ["trailer", "utility", "bus", "semi", "trackcar"]
 
 [points]
-hub = [0, 0.32, 0]
+hub = [0, 0.2, 0]
 
 [[panel]]
 id = "kit_saw_mast"
-at = [0, 0.14, 0]
-size = [0.14, 0.28, 0.14]
+at = [0, 0.09, 0]
+size = [0.14, 0.18, 0.14]
 mass = 16
 breaks = 300000
 colour = "dark"
@@ -30,10 +30,10 @@ colour = "dark"
 [[panel]]
 id = "kit_saw_blade"
 on = "kit_saw_mast"
-at = [0, 0.32, 0]
+at = [0, 0.2, 0]
 size = [2.4, 0.025, 0.14]
 mass = 26
 breaks = 300000
-hinge = { at = [0, 0.32, 0], axis = [0, 1, 0], limits = [-180, 180], motor = { torque = 400, speed = 360 } }
+hinge = { at = [0, 0.2, 0], axis = [0, 1, 0], limits = [-180, 180], motor = { torque = 400, speed = 360 } }
 friction = 0.3
 colour = "steel"
