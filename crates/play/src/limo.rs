@@ -128,6 +128,10 @@ impl Game {
         heading: f32,
         paint: Option<String>,
     ) -> Result<(usize, usize), Box<dyn std::error::Error>> {
+        // (the back half in the slot after the front half's: its lamps light by it, `dress`)
+        if r != f + 1 {
+            return Err("a limo's back half goes in the slot after its front half's".into());
+        }
         let root = self.root.clone();
         let load = |m: &str| -> Result<VehicleFile, Box<dyn std::error::Error>> {
             let mut file =
@@ -747,7 +751,14 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         rot: Quat::IDENTITY,
         colour,
     };
-    let lamp = |kind: &str| json!({"lamp": kind, "veh": veh});
+    // (the back half's lamps light while its front half is driven: its front half is made in the
+    // slot before it, `limo_painted`)
+    let by = if model == REAR {
+        veh.saturating_sub(1)
+    } else {
+        veh
+    };
+    let lamp = |kind: &str| json!({"lamp": kind, "veh": by});
     let black = || json!({"p": 6});
     let glow = json!({ "glow": CYAN });
     let band = json!({ "hex": CHARCOAL });

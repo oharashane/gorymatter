@@ -203,9 +203,14 @@ fn the_machines_wait_in_the_works_yard_and_come_home() {
         .count();
     println!("WORKS LIGHTS: {lit} of the town's lights over the yard");
     assert_eq!(lit, city::WORKS_LAMPS.len(), "its lamps lit");
-    // (the last vehicles made, after the race track's car park's)
+    // (the last vehicles made, after the race track's car park's, but the stretch limo's two halves
+    // after the court house, D-155)
     let first = slots.iter().map(|s| s.0).min().unwrap();
-    assert_eq!(first, g.vehs.len() - slots.len(), "made last of all");
+    assert_eq!(
+        first,
+        g.vehs.len() - slots.len() - 2,
+        "made last of all but the limo"
+    );
     // the bulldozer taken: driven off its place
     let (slot, i) = slots[0];
     let home = Vec3::from(g.city.homes[i].at);

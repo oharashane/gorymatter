@@ -540,5 +540,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
   nobody's look takes the front half's wheel. The two halves are made at the very end of the first step,
   after the court house (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
-  (`HomeKind::Limo`). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
+  (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
+  helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
+  one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
 - `cargo fmt` before committing.
