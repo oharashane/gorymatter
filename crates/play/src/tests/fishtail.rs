@@ -71,6 +71,9 @@ impl Rig {
             crate::settings::K::Battery,
             50.0,
         )])));
+        // (and the roadster's, D-145)
+        g.settings
+            .set_for_test(crate::settings::K::RoadsterBattery, 50.0);
         for &(k, v) in settings {
             g.settings.set_for_test(k, v);
         }
