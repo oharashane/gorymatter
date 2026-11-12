@@ -301,6 +301,12 @@ fn the_terminals_paint_the_rig_and_the_beam_jeeps() {
         .iter()
         .enumerate()
     {
+        // (a player's orders are worked one a second, D-159)
+        if k > 0 {
+            for _ in 0..shop::ORDER_GAP {
+                g.step();
+            }
+        }
         g.order(id, order("jeep3", paint));
         g.step();
         let car = g.built_beams.last().expect("built").0;

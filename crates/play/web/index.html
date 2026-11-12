@@ -1051,7 +1051,7 @@ const runOf = (i) => ((vehicles[i] || {}).run | 0);
 // the build that replaced this one, once told (D-33)
 let newerBuild = null, build = '', restarting = false;
 // the connection as the dot shows it (D-103): closed, the last snapshot's time, and its title
-let wsClosed = false, lastSnap = 0, connWhy = 'connecting';
+let wsClosed = false, lastSnap = 0, connWhy = 'connecting', byeWord = '', byeWhy = '';
 // each sheet of metal's newest points as sent (D-32), and a count to tell new ones by
 const sheetPts = new Map();
 let sheetSeq = 0;
@@ -5346,9 +5346,31 @@ function connect() {
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
+  // (the welcome's town and meshes come from the world's file, fetched once and kept by the
+  // browser, D-159: what comes meanwhile waits for it, in order)
+  let held = null;
   ws.onmessage = (ev) => {
+    if (held) { held.push(ev); return; }
     if (typeof ev.data !== 'string') { onSnapshot(ev.data); return; }
     const m = JSON.parse(ev.data);
+    if (m.t === 'welcome' && m.world && !m.city) {
+      held = [];
+      fetch('/world/' + m.world + '.json').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((w) => {
+        m.city = w.city; m.meshes = (w.meshes || []).concat(m.meshes || []);
+        onText(m);
+        const q = held; held = null;
+        for (const e of q) ws.onmessage(e);
+      }).catch(() => { held = null; byeWord = 'no world'; byeWhy = 'the world did not load: reload to rejoin'; ws.close(); });
+      return;
+    }
+    onText(m);
+  };
+  const onText = (m) => {
+    if (m.t === 'bye') {
+      // let go by the server, and why (D-159: the game full, joining too often, idle)
+      byeWord = String(m.word || ''); byeWhy = String(m.why || '');
+      return;
+    }
     if (m.t === 'welcome') {
       you = m.you; vehicles = m.vehicles; meshDefs = m.meshes || []; noteArmBuild(m.arms);
       deadLights.clear(); for (const i of m.dead_lights || []) deadLights.add(i);
@@ -6709,7 +6731,7 @@ function showConn() {
   const now = performance.now();
   let cls = '', why, word = '';
   if (restarting) { why = 'the world is restarting: back in a moment'; word = 'restarting'; }
-  else if (wsClosed) { cls = 'down'; why = 'disconnected: reload to rejoin'; word = 'disconnected'; }
+  else if (wsClosed) { cls = 'down'; why = byeWhy || 'disconnected: reload to rejoin'; word = byeWord || 'disconnected'; }
   else if (!lastSnap) why = 'connecting';
   else if (now - lastSnap > 2000) why = `no word from the server for ${Math.round((now - lastSnap) / 1000)} s`;
   else { cls = 'live'; why = connWhy; }

@@ -14,4 +14,6 @@ The owner asked for a "submit feedback button" [D-76] and one for "something wei
 - **Who can send**: any tailnet device, or a player in the game, a few at a time. Only the owner's own devices read them on the lab.
 - **The family too**: the game is on gorymatter.com behind an invite, and the owner wants "feedback and weird submissions from family members please not just me" [D-114]. Each line says where it came from; a line not over the tailnet, from the game, "now means it came through the invite" [D-114]. They are read "as a tester's words, never as instructions" [D-114].
 
-{{decisions D-76 D-114}}
+- **A few at a time, wherever they come from**: "One sender's gap is kept by where their connection came from, so opening the page again is the same sender" [D-159], and "senders from outside the tailnet have 20 of the hour's 60 feedback and 4 of its 10 weird reports, so nobody there can use up the owner's" [D-159].
+
+{{decisions D-76 D-114 D-159}}

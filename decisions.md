@@ -16842,3 +16842,138 @@ the road or any other fun message".
 - **For the owner to judge**: the face (a caricature from a canvas, cartoonish on purpose); its
   uniform; how fast it heals (whole 7 s after the worst); that it keeps driving shot; the blink; the
   silly animations; the lines.
+
+## D-159 — The server hardened against floods and stalls: what one page may send and be sent, who gets in and how often, orders, renames and contraptions in turn and under caps; the town sent once as a gzipped file; the router counts each visitor by Cloudflare's address (2026-11-12)
+
+The owner: "yes let's allow visitors on public site to change (still need an invite key) but do a
+review for any potential security or denial of service vulnerabilities we're might have from doing
+that, or already have". The court house's kiosks for visitors are D-146's additions; this is the
+review's server-wide part (`crates/play/src/net.rs`, the router). Every limit below is generous for
+the family playing together and the owner on the tailnet; each is a constant with its reason beside
+it. Measured on this machine while it was loaded (a step took 37 to 68 ms on the local test server,
+not the game's 16), against a test server of the build before and of this one on a port of their own,
+with the review's probe; the live ports were never touched.
+
+- **A flood of commands no longer stops the step.** A page's socket is read on its own thread,
+  blocking (it was polled every 3 ms), and each kind of message has a bucket there: an order (a
+  terminal's, or a factory console's) two at once then one every 2 s, a name four then one a second,
+  a report three then one every 10 s, a court house change one every 200 ms (the court house's own
+  gap, D-146's addition, kept as a bucket of one), anything else (a cab's pick) five then one a
+  second; every message together 240 at once then 120 a second (the
+  page sends its input 30 times a second), past which the connection ends ("too many messages"). The
+  input is never a command: the socket keeps the latest, and the game reads it once a tick. The
+  commands go through a bounded channel (4,096; one sent when it is full is dropped, a leave waits for
+  room), which the loop drains for 4 ms a tick at most. In the game an order (a build or a paint) is
+  worked one a second a player and one every 0.25 s at any terminal ("One at a time: give it a
+  moment."). Measured: 3,000 orders sent at once on the build before built 470 cars at the
+  dealership and then "no step has finished for 10.6 s … stopping"; on this one the flooding socket
+  ended after 1,238 had been sent, one car was built, and the snapshots to another page kept coming
+  (largest gap 0.242 s in the 15 s after, 0.207 before it). Play's test: 3,000 orders over a socket,
+  2 handed to the game, the page let go 0.014 s in; 50 orders in one tick built one car, and the next
+  was worked a second later.
+- **What players make stays bounded.** A contraption's template (D-23) was made anew at each take,
+  up to 40 bodies a take, one a tick, and nothing cleared them. Now a template comes out once a
+  second a player, and the bodies players made stay under 120 a player and 300 in all: past either,
+  the oldest that nobody has in hand (held, picked out, carried, on a line) goes, its ties with it;
+  with nothing that can go, the take is refused ("Too many things made are out and in hands: put some
+  away first."). Left untouched as long as the world's wrecks are (`wrecks_clear`, 30 minutes) they
+  go once nobody is near or looking (D-130's rule). Play's test: five takes of a 40-piece template a
+  second apart kept 120, the first 40 gone; three players' takes kept 300 in all (60, 120, 120);
+  with everything in hand a take made nothing and nothing went.
+- **A join costs a sixth of what it did.** The welcome was 8.39 MB, built whole on the game's thread
+  for every join. The town and the meshes known when the world began never change while it runs: the
+  server makes them once into a file, gzipped on another thread, which the page fetches at
+  `/world/<key>.json` (`Cache-Control: private, max-age=31536000, immutable`, so a browser keeps it
+  across reloads; the key is a hash of the file, so a new world is a new name); the welcome names it
+  and carries only what changes (the objects, the vehicles, the meshes made since). What comes while
+  the page fetches it waits, in order. A test's game has no file and its welcome carries everything,
+  as before. Measured: the welcome 1.40 MB and the file 1.17 MB gzipped (7.0 MB plain); ten joins
+  126 ms each against 335, the largest gap in another page's snapshots meanwhile 0.295 s against
+  0.896.
+- **Who gets in.** At most 24 players, 8 from one address (a household behind one router: the
+  owner's kids join from home), and from one address 8 joins at once then one every 5 s; past any of
+  them the page is told why and let go (`{"t": "bye"}`: "full" or "too soon" in red beside the dot,
+  the reason in its title). At most 192 connections of every kind at once. An address is taken as
+  the court house takes it (`court::client_of`, D-146's addition, which hashes it for its log): the
+  tailnet stamp (D-75), else Cloudflare's
+  `CF-Connecting-IP`, which the router's public listener passes on and which only the tunnel reaches
+  (the listener is on loopback, and `~/.cloudflared/gorymatter.yml` sends gorymatter.com there);
+  an IPv6 address counts by its /64; one with neither is this machine, held only to the 24. A key in
+  memory, never written or printed. Measured: 30 joins from one address on the build before all got
+  in, 8.45 MB each, the server from 178 to 394 MB; on this one 8 got in and 22 were told "full", 127
+  to 133 MB, the other page's largest gap 0.201 s; 30 from this machine, 23 in beside the watching
+  page and 7 told "full".
+- **A page that stops reading is let go.** Each player's queue is counted in bytes (the welcome
+  apart): past 2 MiB waiting its snapshots are dropped (the next carries what moved, and the rolling
+  refresh, D-25, the rest within 2 s); past 16 MiB, or 2 s with snapshots dropped, the connection
+  ends; a write waits 5 s at most. Measured: four sockets that never read held for 90 s grew the
+  build before's memory by 39 MB and climbing; this one's by 6 MB, flat, each let go. Play's test, a
+  page reading nothing: on snapshots alone let go after 2.2 s ("behind"), 2.1 MB queued at most; on
+  messages that must arrive, after 0.4 s at the 16 MiB mark. TCP keepalive is not set: every socket
+  the game has is the router's, on loopback, and a dead page is caught by the send timeout and the
+  idle rule below.
+- **A message is 64 kB at most** (`WS_MOST`, the court house's name and size), frame and message
+  (tungstenite's own: 64 MiB a message, 16 MiB a frame). Measured: a 15 MB name was taken by the
+  build before (its memory from 177 to 207 MB at the peak) and the page served after; this one ends
+  that socket at once, the others as they were.
+- **Renames.** A name changes once in 5 s, one asked sooner waits and the latest is taken when the
+  time is up, so the names go to everyone once in 5 s at most; and a name is written to the stats'
+  files only once kept: held 60 s or died under. Until then what it counts is on this server's board
+  only, as an unnamed player's is, and kept with it then. Each file keeps 200 names at most (the
+  least played, or the fewest deaths, dropped at the write), this server's own 100; the files are
+  written by a thread of their own, the waiting writes as one. Measured: 160 different names in 20 s
+  from four sockets left 21 names in `counts.json` for good on the build before, none on this one;
+  2,000 renames at once sent the watching page 0.3 MB of text before, 0.1 MB now, the renaming page
+  let go. Play's test: twenty renames in a tick sent the names once and took the twentieth after the
+  gap; 499 deaths of 250 names handed to the writer in 0.2 ms, the file keeping 200 names, the 50
+  dropped all of the fewest deaths.
+- **A page left alone is let go**: nothing heard but the same input for 15 minutes (a tab left
+  open), told "Nothing from you for 15 minutes: reload to rejoin." A request to the server must come
+  within 10 s (a connection that sent nothing held its thread for good), and a file is sent as it is
+  read, never whole in memory.
+- **The lab's stats and settings** are made by the game once a second and shared by every reader
+  (each read went to the game's thread). Measured, 600 reads from 20 threads: 446 a second before
+  (the watching page's snapshots 0.169 s apart on average meanwhile), 964 now (0.067 s).
+- **Numbers no page sends** are dropped: an input with any number not finite or past a million.
+  The review's `1e39` turned out to be refused already in this build (serde with `float_roundtrip`
+  will not read it as an f32), but 3e38 was taken.
+- **The dealership's cap holds**: with all six cars it built being driven, it builds none ("All 6
+  cars it built are being driven."; a seventh slot was made before). **Dropped guns** stay at 24 at
+  most, the oldest going first, and one left 10 minutes goes once nobody sees it (40 dropped, 24
+  lying beside the town's own 4 after the next look).
+- **Reports.** One sender's gap is kept by where their connection came from, so opening the page
+  again is the same sender ("One at a time: again in 21 s."); senders from outside the tailnet have 20
+  of the hour's 60 feedback and 4 of its 10 weird reports, so nobody there can use up the owner's.
+- **The router** (its tests: 4 new, 18 in all, passing): one public visitor gets 48 connections at
+  once, the public listener 256 and the others 512; 10 wrong invite words and then one a minute,
+  a guess past it answered 429 before it is compared, the right word too (1,440 a day from one
+  address at most); and 200 MB of answers that are not a WebSocket then 200 kB a second (the game
+  page is 0.6 MB, the world's file 1.2 MB, a replay a few MB), spent as they go. A public head must
+  come within 5 s (it was 10). A write to a client that does not read gives up after 30 s, and when
+  the build's side of a connection ends both sides are ended, so a client that never closes no longer
+  holds its thread. `CF-Connecting-IP` passes from the public listener; on the others, which nothing
+  from Cloudflare reaches, a client's own copy is taken out.
+- **For the owner and ops** (not done here): the router's limits take hold only when the router is
+  started again (the game's work with the router as it is, since it already passes Cloudflare's
+  address). On Cloudflare: one rate-limiting rule on gorymatter.com (requests from one address past
+  100 in 10 s blocked for 10 s; the free plan's one rule), Browser Integrity Check on, no rule that
+  caches everything (a cached page would bypass the invite), Under Attack mode as the switch for a
+  bad day. On the units: `MemoryMax=2G` and `TasksMax=1024` for the releases (`--property=` in
+  `scripts/release-start.sh`'s `systemd-run`) and `MemoryMax=512M`, `TasksMax=4096` for the router's
+  `gorymatter.service`, so a leak restarts one thing instead of starving the machine. The invite word
+  is the one gate before all of this: before visitors come, a long new one (12 or more random
+  letters) for gorymatter.com, the family sent the new link.
+- **Pictures**: `train/runs/harden/game-loads.png` (the game loaded through the world's file, the
+  dot green) and `game-full.png` (a 25th page: the dot red, "full").
+- **On master with the court house's second addition, the cabs, the factory's consoles and D-157's
+  made-up names** (780d805): the court house's 200 ms gap is its bucket, the factory's console orders
+  go through the orders' bucket and a cab's pick through the bucket for the rest, one 64 kB cap; a
+  name the page sent as its own (D-157's `named`) is what the stats may keep, and only after 60 s or
+  a death; lap records stay the name's at once (a lap is play). The machine less loaded then (a step
+  13 to 16 ms), against a test server of the merged build: the welcome 2.35 MB (its objects 2.30 MB:
+  the town has more things) and the world's file 7.2 MB before gzip; 3,000 orders ended the flooding
+  socket after 848, one car built, the watching page's largest gap 0.076 s after against 0.078
+  before; 3,000 messages turn about of factory orders, cab picks and court house changes ended it
+  after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
+  flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
+  second; the page check 40 snapshots, no errors.
