@@ -101,8 +101,10 @@ pub(crate) enum Use {
     Cover(usize),
     /// The range's lane `i`'s board cleared.
     Lane(usize),
-    /// The sun switch downtown flipped (D-125).
+    /// The sun switch in the court house flipped (D-125, D-146).
     Sun,
+    /// The court house's kiosk `i`: its part of the world's settings (D-146).
+    Court(usize),
     /// The driver's key: the engine on or off.
     Key,
     /// The driver out by the door (a ride with no door, on the side looked at).
@@ -313,6 +315,7 @@ impl Game {
             Use::Cover(i) => self.cover_use(k, i),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
+            Use::Court(i) => self.open_court(k, i),
             Use::Key => self.turn_key(k),
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
@@ -781,6 +784,26 @@ impl Game {
                 pick,
             );
         }
+        // (the court house's kiosks, as the terminals: each its post from the floor and its head
+        // over it, D-146)
+        if let Some(court) = &self.city.court {
+            for (i, kiosk) in court.kiosks.iter().enumerate() {
+                let k = Vec3::from(kiosk.screen);
+                if k.distance(s.eye) > USE_REACH + 1.5 {
+                    continue;
+                }
+                let (bottom, top) = (k.y - 1.07, k.y + 0.26);
+                let mid = k.with_y((bottom + top) / 2.0);
+                let half = Vec3::new(0.36, (top - bottom) / 2.0, 0.18);
+                self.see(
+                    s,
+                    Form::Block(mid, Quat::IDENTITY, half),
+                    Owner::Ground,
+                    Use::Court(i),
+                    pick,
+                );
+            }
+        }
         // (the sun switch's box and lever, D-125)
         if let Some(sw) = &self.sun
             && let Some(body) = sw.body
@@ -1004,6 +1027,13 @@ impl Game {
                 let p = sw.pivot();
                 json!({"k": "switch", "at": [p.x, p.y, p.z]})
             }),
+            // (the glow on the kiosk's screen, D-146)
+            Use::Court(i) => self
+                .city
+                .court
+                .as_ref()
+                .and_then(|c| c.kiosks.get(i))
+                .map_or(Value::Null, |q| json!({"k": "door", "at": q.screen})),
             // (the glow on the button or the door's middle, D-136's addition)
             Use::Help(i) => self.city.help.get(i).map_or(
                 Value::Null,
@@ -1815,6 +1845,7 @@ mod tests {
             Use::Garage,
             Use::Lane(0),
             Use::Sun,
+            Use::Court(0),
             Use::RaceClear,
             Use::RaceStart,
             Use::RaceLess,
