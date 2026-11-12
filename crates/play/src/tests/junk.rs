@@ -653,7 +653,15 @@ fn the_clear_switch_never_reaches_the_junk_yard() {
 fn tow_turn_probe() {
     let mut g = yard_town(1.0, AWAY);
     g.tow.trucks[0].job = crate::tow::Job::Told;
-    let slot = g.place_tow(0, Vec3::new(119.0, 0.0, 70.0), 0.0).unwrap();
+    // (`PROBE_AT=x,z,heading`: where the truck starts)
+    let at: Vec<f32> = std::env::var("PROBE_AT")
+        .unwrap_or("119,70,0".into())
+        .split(',')
+        .map(|x| x.parse().unwrap())
+        .collect();
+    let (start, heading) = (Vec3::new(at[0], 0.0, at[1]), at[2]);
+    let fwd = Vec3::new(heading.to_radians().sin(), 0.0, heading.to_radians().cos());
+    let slot = g.place_tow(0, start, heading).unwrap();
     g.tow.trucks[0].job = crate::tow::Job::Told;
     g.tow.trucks[0].driver.set(crate::autodrive::Goal::Halt);
     steps(&mut g, 1.0);
@@ -671,8 +679,8 @@ fn tow_turn_probe() {
     let car = car_at(
         &mut g,
         model,
-        Vec3::new(119.0, 0.0, 70.0 - 5.45 - reach),
-        if rear { 180.0 } else { 0.0 },
+        start - fwd * (5.45 + reach),
+        if rear { heading + 180.0 } else { heading },
     );
     if std::env::var_os("PROBE_RUN").is_some() {
         g.vehs[car].ign.run = ignition::Run::On;
@@ -683,22 +691,40 @@ fn tow_turn_probe() {
     steps(&mut g, 4.0);
     g.tow_to_yard(0, car);
     println!("PROBE path {:?}", g.tow.trucks[0].driver.goal);
-    for k in 0..(80.0 / DT) as usize {
+    let secs: f32 = std::env::var("PROBE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(80.0);
+    for k in 0..(secs / DT) as usize {
         g.step();
+        if k == 60 || (k % 300 == 0 && std::env::var_os("PROBE_PATHS").is_some()) {
+            let path: Vec<[i32; 2]> = g.tow.trucks[0]
+                .driver
+                .path()
+                .iter()
+                .map(|q| [q.x.round() as i32, q.z.round() as i32])
+                .collect();
+            println!("PROBE path {path:?}");
+        }
         if k % 30 == 0 {
             let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
             let f = r * Vec3::Z;
             let d = &g.tow.trucks[0].driver;
+            let goal = format!("{:?}", d.goal);
             println!(
-                "PROBE {:.1} s ({:.1}, {:.1}) facing ({:.2}, {:.2}) {:?} left {:.1} ahead {:?}",
+                "PROBE {:.1} s ({:.1}, {:.1}) facing ({:.2}, {:.2}) {:?} {} left {:.1} stuck {:.1} blocked {:.1} ahead {:?}",
                 k as f32 * DT,
                 p.x,
                 p.z,
                 f.x,
                 f.z,
                 g.tow.trucks[0].job,
+                &goal[..goal.len().min(60)],
                 d.left,
-                d.ahead.map(|a| (a.what, a.dist))
+                d.stuck,
+                d.blocked(),
+                d.ahead
+                    .map(|a| (a.what, (a.dist * 10.0).round() / 10.0, a.at))
             );
         }
     }

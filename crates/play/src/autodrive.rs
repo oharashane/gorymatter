@@ -488,11 +488,12 @@ impl Roads {
     }
 }
 
-/// A line turned late and wide at each corner, for a long rig (a tow truck with a car on its lift
-/// swings its car in toward the corner as it turns, and a truck turning on the lanes' crossing cut
-/// a corner's kerb and the post on it, D-147): each corner of more than 30 degrees with room on
-/// both sides taken round a point `out` m out from where the lanes cross, away from the corner,
-/// onto the new way `into` m along it.
+/// A line for a long rig (a tow truck with a car on its lift, D-147) at the corners toward the kerb
+/// (right turns, keeping right): those of more than 30 degrees with room on both sides taken into
+/// the new street `into` m along it and `out` m left of its lane, over its middle, and back into
+/// the lane after, as a lorry swings round a corner: from its lane such a turn is too tight for the
+/// rig, which cut the corner's kerb and the post on it with its car. A turn the other way, across
+/// the street, has room as it is (taken late and wide too, it ran on over the far kerb).
 pub(crate) fn widen(points: &[Vec3], out: f32, into: f32) -> Vec<Vec3> {
     if points.len() < 3 {
         return points.to_vec();
@@ -506,16 +507,13 @@ pub(crate) fn widen(points: &[Vec3], out: f32, into: f32) -> Vec<Vec3> {
             .with_y(0.0)
             .length()
             .min((b - c).with_y(0.0).length());
-        if d1.dot(d2) > 0.866 || room < into * 2.0 {
+        if d1.dot(d2) > 0.866 || room < into * 2.0 || d2.dot(right_of(d1)) <= 0.0 {
             line.push(c);
             continue;
         }
-        // (round a point out from the crossing away from the corner, then onto the new way: on
-        // past the crossing first, the next point lay back behind the rig's way, a turn of 135
-        // degrees it overran)
-        let outward = (d1 - d2).normalize_or_zero();
-        line.push(c + outward * out);
-        line.push(c + d2 * into);
+        // (in its lane up to the corner, then round over the new street's middle)
+        line.push(c - d1 * into);
+        line.push(c + d2 * into - right_of(d2) * out);
     }
     line.push(points[points.len() - 1]);
     line
@@ -638,7 +636,8 @@ pub(crate) struct Driver {
     /// Backing out of a blocked street to the junction behind it: the goal it goes on to then.
     after_back: Option<Goal>,
     /// Whether the whole-town driver backs out of a street it finds blocked (a tow truck with a
-    /// car on its lift does not: it turns round where it stands, D-147).
+    /// car on its lift does not: it waits five times as long for a way past, then turns round where
+    /// it stands, D-147).
     pub(crate) back_out: bool,
     /// Corners of its kerb stops' and points' lines taken late and wide, for a long rig (`widen`'s
     /// out and in, m; a tow truck's, D-147).
@@ -1320,7 +1319,7 @@ impl Game {
         if let Some(a) = d.ahead
             && d.whole
             && !reverse
-            && d.blocked >= REROUTE
+            && d.blocked >= if d.back_out { REROUTE } else { REROUTE * 5.0 }
             && a.what != What::Player
             && matches!(d.goal, Goal::Stop { .. })
             && let Some((e, _, _)) = roads.on_road(pos)
