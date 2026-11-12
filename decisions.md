@@ -14336,6 +14336,60 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *For the owner to judge*: how long a lid stays shut, how hard the push is (one standing on the
     lid holds it down), whether surface zombies near a shut lid should pry at it too.
 
+- **A third addition, the owner on that build** (his words, 2026-11-11: "i lost track of the track
+  updates, did the audience and the tower get moved back outside the track loop? i'd like that
+  please"; then "also i think the "clear track" button could be more aggressive, i think it doesn't
+  clean cars that are driven from outside into the track and then abandoned in the sand or grass.
+  and clear track button should be somewhat close to the start race switches"). Built on dev
+  (D-122): `city/pits.rs`, `city/track.rs`, `city/laps.rs`, `crates/play/src/race.rs`.
+  - *The stand and race control back outside the track*, in a bay of the closing wall behind the
+    north straight as they stood in D-136's (`track::BAY`, `BAY_DEEP`, `bay_cut`): the wall, its
+    fence and the masts out of its span, the gravel paved, walled round 30 m out as the closing
+    wall is, the unseen fence over its walls; the barrier along the gravel stays between the track
+    and the bay. The bay runs from x -100 to 12 (D-136's from -96 to 96: the track's slant begins at
+    103 m either way, so not further west). Race control at x -6 to 4 is the tower it was there, a
+    concrete base 10 m high and its glass cab; the timing tower beside it and the photo board before
+    it, their screens to the track, as in D-136's bay (they stood on the gravel across from race
+    control under the deck while it was there). The stand, seven tiers under its roof as D-136's,
+    in two parts, x -99.4 to -88.2 and -80 to -24, either side of the footbridge's stair with an
+    aisle 2.9 m and 2.7 m wide. The pit lane and its boxes stay along the track under the bridge,
+    the garage by the factory, the fence and its gates under the deck as they were.
+  - *The footbridge over the track*, where D-136's stood (deck x -85.3 to -82.7, 7.4 m up): from a
+    landing inside the north straight, its stair down to the west, clear of the pit lane's way out
+    along the track's edge, over the track and its run-off, to a landing in the bay with its stair
+    down into it; rails along the deck, a lamp under it over the track.
+  - *The clear switch with the start switch*: on the grass by the pole box, 3.4 m behind the start
+    switch past its LAPS -1 button, the four in a row (it stood on race control's wall).
+  - *The clear switch takes everything left inside the track's fences*, wherever it came from: its
+    grass from the highway's sound wall in, the track, its run-off out to the closing wall, and the
+    stand's bay; every vehicle nobody is in, the dead and loose things there. It leaves the grid's
+    cars, any vehicle someone is in (left as it is, its driver in it), the pit boxes' cars (under
+    the bridge's deck, inside the sound wall's line) and a vehicle standing at its own home (the
+    monster truck's is on the grass inside the north straight, D-140). People are moved off the
+    track and its run-off to the pits as before (D-136's addition); those on the grass, where the
+    switches are, stay where they are.
+  - *Measured* (play's tests, seed 1987): `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`
+    : a sedan driven off the highway's east straight through the east gate and left on the grass
+    inside the track (31.2 m out of the highway's inner edge), another driven through it and across
+    the track into the sand and left there (60.1 m out), and one left in the stand's bay went; the
+    car in a pit box, Bo's on the grass with him in it, and the monster truck at its home stayed; the
+    clear switch 3.4 m from the start switch. `the_clear_switch_clears_the_track_but_the_grid` as
+    before (the pole car stayed, the one off the grid and the emptied one went, two players set down
+    in the pits 2.0 m apart, the dead and the crate gone). `over_the_footbridge_to_the_stand_outside_the_track`: a player walked
+    from the pits' ground along the grass to the footbridge's stair, up it, over the track on the
+    deck (7.40 m up over the track's middle), down into the bay and round the stand's east part to
+    its front, every mark reached.
+  - *Tests.* New: `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`,
+    `over_the_footbridge_to_the_stand_outside_the_track`. Changed, with the reason: the track's test
+    counts the bay's three walls' fences again; the pits' test finds the stand and race control in
+    the bay and the footbridge over the track, and no longer counts boxes under the deck (nothing
+    but the fence stands there now).
+  - *Pictures* (`train/runs/north2/`, gitignored): `track-above-sun` (the bay, the stand, race
+    control, the footbridge), `from-stand-sun` (from the stand's top tier over the track),
+    `footbridge-sun`, `switches-sun` (the four switches by the pole box).
+  - *For the owner to judge*: the stand's place and size, the footbridge's place, whether the
+    leaderboard on the gravel before the stand's west part should move, the clear switch's reach.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like

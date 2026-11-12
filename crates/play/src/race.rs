@@ -5,9 +5,12 @@
 //! trigger a screenshot or some other top down and or from the side picture to determine who
 //! finished first, viewable on screens in the control tower").
 //!
-//! - **Clearing the track** (a switch on race control's east wall, E on it as on the sun switch,
-//!   D-125): everything on the track and its run-off round the whole ring (between the track's
-//!   inner edge and the closing wall, the pits' bay left alone) that is debris goes: every vehicle
+//! - **Clearing the track** (a switch with the start switch and its lap buttons on the grass by the
+//!   pole box since D-140's third addition, behind them; on race control's east wall before; E on
+//!   it as on the sun switch, D-125): everything inside the track's fences round the whole ring
+//!   (its grass from the highway's sound wall, the track, its run-off to the closing wall, and the
+//!   stand's bay; the pits' boxes under the bridge's deck left alone) that is debris goes, wherever
+//!   it came from: every vehicle
 //!   nobody is in or on, wrecked or whole, but those standing in the grid's boxes, just goes, as a
 //!   wreck the tidy rules clear goes (D-130: quietly, its pieces with it; one with a home comes
 //!   back there by its home's rule); the dead (remains, severed parts, players' bodies) fade into
@@ -51,6 +54,9 @@ const AFTER: u64 = 3600;
 const START_ZONE: f32 = 45.0;
 /// The lap buttons stand this far either side of the start switch along the track (m).
 const BUTTONS_APART: f32 = 1.4;
+/// The clear switch stands this far behind the start switch along the track, past the lap button
+/// behind it (m, D-140's third addition).
+const CLEAR_BEHIND: f32 = 3.4;
 /// The photo's scale: metres a column, and the line's column (the race runs to the left).
 const PER_COL: f32 = 0.5;
 const LINE_COL: usize = 10;
@@ -145,10 +151,13 @@ impl Game {
             return;
         };
         let h0 = self.city.half + city::HW_VERGE;
-        let control = pits.control;
-        let clear_at = Vec3::new(control[2] + 0.6, 0.0, (control[1] + control[3]) / 2.0);
+        let _ = pits;
         let (pole, _) = track.grid[0];
         let start_at = Vec3::new(pole.x, 0.0, h0 + city::TRACK_IN - 0.7);
+        // (the clear switch with them since D-140's third addition, behind the lap buttons; the
+        // owner: "clear track button should be somewhat close to the start race switches"; it
+        // stood on race control's east wall)
+        let clear_at = start_at - track.forward * CLEAR_BEHIND;
         let make = |at: Vec3, face: Vec3, text, sub, color| sun::Switch {
             at,
             face,
@@ -162,7 +171,7 @@ impl Game {
         };
         let clear = make(
             clear_at,
-            Vec3::X,
+            Vec3::Z,
             "CLEAR THE TRACK",
             "E · ALL BUT THE GRID",
             "#ffb020",
@@ -312,10 +321,23 @@ impl Game {
             return;
         };
         let h0 = self.city.half + city::HW_VERGE;
+        // (people: those on the track and its run-off, D-136; the pits inside the track's edge left
+        // alone, D-140)
         let on_track = |p: Vec3| {
             let d = city::out_of(p, h0);
-            // (the pits inside the track's edge left alone, D-140)
             (city::TRACK_IN - 0.5..=city::EDGE_IN).contains(&d)
+        };
+        // (what is left there: anywhere inside the track's fences since D-140's third addition, its
+        // grass inside from the highway's sound wall, the track, its run-off out to the closing
+        // wall and the stand's bay; the owner: "i think the "clear track" button could be more
+        // aggressive, i think it doesn't clean cars that are driven from outside into the track and
+        // then abandoned in the sand or grass"; the pit boxes are under the bridge's deck, inside
+        // the sound wall's line, and their cars stay)
+        let in_fences = |p: Vec3| {
+            let d = city::out_of(p, h0);
+            (city::WALL_OUT..=city::EDGE_IN).contains(&d)
+                || (city::in_stand_bay(p, 0.0)
+                    && (city::TRACK_OUT..=city::EDGE_IN + city::STAND_BAY_DEEP).contains(&d))
         };
         let in_grid = |p: Vec3| {
             track.grid.iter().any(|(m, way)| {
@@ -362,7 +384,15 @@ impl Game {
             let Some((at, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
                 continue;
             };
-            if !on_track(at) || in_grid(at) || self.occupied(s) {
+            // (one standing at its own home, there by its home's rule, stays: the monster truck's
+            // is on the grass inside the north straight)
+            let home = self
+                .home_cars
+                .iter()
+                .position(|h| *h == Some(s))
+                .and_then(|i| self.city.homes.get(i));
+            let at_home = home.is_some_and(|h| (Vec3::from(h.at) - at).with_y(0.0).length() < 4.0);
+            if !in_fences(at) || in_grid(at) || self.occupied(s) || at_home {
                 continue;
             }
             // (a tractor's trailer goes with it; a trailer behind one in a grid box stays)
@@ -392,7 +422,7 @@ impl Game {
             let used =
                 b.driver.is_some() || self.riders.iter().any(|q| q.car == seats::Car::Beam(c));
             // (anyone in it off the grid was moved to the pits above)
-            if b.gone || used || !on_track(at) || in_grid(at) {
+            if b.gone || used || !in_fences(at) || in_grid(at) {
                 continue;
             }
             self.clear_beam(c);
@@ -404,7 +434,7 @@ impl Game {
                 .iter()
                 .filter_map(|&b| pose(&g.world, b).map(|q| q.0))
                 .collect();
-            !pts.is_empty() && on_track(pts.iter().sum::<Vec3>() / pts.len() as f32)
+            !pts.is_empty() && in_fences(pts.iter().sum::<Vec3>() / pts.len() as f32)
         };
         let mut dead = 0;
         let held: Vec<BodyId> = self.players.iter().filter_map(|p| p.held).collect();
@@ -457,7 +487,7 @@ impl Game {
             let Some((at, _)) = pose(&self.world, b) else {
                 continue;
             };
-            if !dynamic || !on_track(at) {
+            if !dynamic || !in_fences(at) {
                 continue;
             }
             self.remove_obj(o);

@@ -427,8 +427,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   north to the pit garage's gate)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
-  people down). Everything of theirs under the deck is lower than its underside (the stand, race
-  control, the fence). The crowd is quads
+  people down, under the deck). Everything of theirs under the deck is lower than its underside
+  (the fence). Race control and the stand are in a bay of the closing wall outside the north
+  straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
+  by the footbridge over the track; the timing tower and the photo board stand by race control
+  there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
@@ -438,7 +442,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - D-136's addition: a race's laps are the world's `race_laps` until a lap button (`Use::RaceLess`,
   `RaceMore`, beside the start switch) sets `Race::next_laps`; a race keeps its own `laps` from the
   go. The clear switch moves every player on the track off the grid to `pit_spots` (getting them out
-  first) before it removes vehicles, so a test of it sees players moved. The timing line
+  first) before it removes vehicles, so a test of it sees players moved. Since D-140's third
+  addition it stands with the start switch (`CLEAR_BEHIND`), and what it removes is anything inside
+  the track's fences (`in_fences`: the grass from the sound wall in, the track, its run-off and the
+  stand's bay), but the grid's, an occupied vehicle, the pit boxes' (under the deck) and a vehicle
+  at its own home. The timing line
   (`Track::timing`) runs on across the pit lane, wider than the start's painted line. A highway lamp
   is a post with two lit heads (`PostMark::head2`, `Post::heads`: the last `heads` boxes are its
   lamps). The car park's cars are made in `make_lap_boards`, after the boards, the last bodies of

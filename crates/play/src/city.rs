@@ -62,8 +62,9 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, PITS_HALF, TRACK_GROUND, TRACK_IN,
-    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing,
+    BAY_DEEP as STAND_BAY_DEEP, Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate,
+    PITS_HALF, TRACK_GROUND, TRACK_IN, TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
+    crossing, in_bay as in_stand_bay,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken

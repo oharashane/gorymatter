@@ -332,3 +332,132 @@ fn a_race_starts_on_the_lights_and_finishes_in_a_photo() {
     }
     let _ = (FOOT, Ride::Foot, Run::new(Ride::Foot, FOOT, Vec3::ZERO));
 }
+
+/// The clear switch takes what was left anywhere inside the track's fences (D-140's third addition;
+/// the owner: "i think the "clear track" button could be more aggressive, i think it doesn't clean
+/// cars that are driven from outside into the track and then abandoned in the sand or grass"): a
+/// sedan driven off the highway through the east gate onto the grass inside the track and left
+/// there, another driven through it and across the track into the sand and left there, a third
+/// left in the stand's bay: all go; a car standing in a pit box stays, one with someone in it on
+/// the grass stays, its driver in it, and the monster truck at its home there stays. The switch
+/// stands with the start switch.
+#[test]
+fn the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand() {
+    let (mut g, ids) = game(&["Ann", "Bo"]);
+    let h0 = g.city.half + city::HW_VERGE;
+    let p = g.city.pits.clone().unwrap();
+    let sedans: Vec<usize> = (0..g.vehs.len())
+        .filter(|&s| g.vehs[s].model == "sedan")
+        .take(5)
+        .collect();
+    assert_eq!(sedans.len(), 5, "five sedans in the town");
+    let ka = g.players.iter().position(|q| q.id == ids[0]).unwrap();
+    let kb = g.players.iter().position(|q| q.id == ids[1]).unwrap();
+    // the east gate open; from the highway's east straight in through it
+    let gate = g
+        .gates
+        .iter()
+        .position(|d| d.name == "east")
+        .expect("the east gate");
+    g.set_gate(gate, true);
+    for _ in 0..240 {
+        g.step();
+    }
+    let road = h0 + city::HW_WIDTH / 2.0;
+    let grass = h0 + (city::WALL_OUT + city::TRACK_IN) / 2.0;
+    let sand = h0 + (city::TRACK_OUT + city::EDGE_IN) / 2.0;
+    let drive_in = |g: &mut Game, slot: usize, to: Vec3| {
+        // (on the highway's outer lane before the gate, facing it)
+        let at = Vec3::new(h0 + city::HW_WIDTH - 3.0, 0.0, 0.0);
+        let y = g.floor_at(at.x, at.z, 3.0);
+        let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        g.despawn_vehicle(slot);
+        let s = g
+            .spawn_vehicle(model, file, group, at.with_y(y), 90.0, false, None)
+            .unwrap();
+        g.enter_running(ka, s).expect("Ann in it");
+        for _ in 0..30 {
+            g.step();
+        }
+        // (straight in through the gate past its open leaves, then to where it is left)
+        let marks = [
+            at,
+            Vec3::new(to.x.min(h0 + city::TRACK_IN - 4.0), 0.0, 0.0),
+            to,
+        ];
+        let d = super::pits::drive_marks(g, ka, s, &marks, 15.0, 60.0);
+        g.players[ka].input.f = -1.0;
+        for _ in 0..90 {
+            g.step();
+        }
+        g.players[ka].input.f = 0.0;
+        g.exit_vehicle(ka);
+        for _ in 0..10 {
+            g.step();
+        }
+        let (q, _) = pose(&g.world, g.vehs[s].built.chassis).unwrap();
+        (s, d.reached, q)
+    };
+    let (on_grass, r1, q1) = drive_in(&mut g, sedans[0], Vec3::new(grass, 0.0, -14.0));
+    let (in_sand, r2, q2) = drive_in(&mut g, sedans[1], Vec3::new(sand, 0.0, 6.0));
+    // one in the stand's bay, one in a pit box, Bo in one on the grass
+    let [bx0, bz0, bx1, bz1] = p.bay;
+    let in_bay = sedan(
+        &mut g,
+        Vec3::new((bx0 + bx1) / 2.0 - 30.0, 0.0, (bz0 + bz1) / 2.0 - 8.0),
+        sedans[2],
+    );
+    let b = p.boxes[1];
+    let in_box = sedan(
+        &mut g,
+        Vec3::new((b[0] + b[2]) / 2.0, 0.0, (b[1] + b[3]) / 2.0),
+        sedans[3],
+    );
+    let driven = sedan(&mut g, Vec3::new(grass, 0.0, -40.0), sedans[4]);
+    g.enter_running(kb, driven).expect("Bo in it");
+    put(&mut g, ka, road, 60.0);
+    for _ in 0..60 {
+        g.step();
+    }
+    let d = |q: Vec3| city::out_of(q, h0);
+    g.race_clear(ka);
+    g.step();
+    let standing = |g: &Game, s: usize| pose(&g.world, g.vehs[s].built.chassis).is_some();
+    let sw = g.race.clear.as_ref().unwrap().at;
+    let st = g.race.start.as_ref().unwrap().at;
+    println!(
+        "CLEAR WIDER: driven in through the east gate, left on the grass ({:.1} m out of the highway's edge, reached {r1}) standing {}, in the sand ({:.1} m out, reached {r2}) standing {}; in the bay {}; in a pit box {}; Bo's on the grass {}, Bo in it {}; the clear switch {:.1} m from the start switch",
+        d(q1),
+        standing(&g, on_grass),
+        d(q2),
+        standing(&g, in_sand),
+        standing(&g, in_bay),
+        standing(&g, in_box),
+        standing(&g, driven),
+        matches!(g.players[kb].mode, Mode::Drive { veh } if veh == driven),
+        sw.with_y(0.0).distance(st.with_y(0.0))
+    );
+    assert!(r1 && r2, "not driven in");
+    assert!(
+        d(q1) > city::WALL_OUT && d(q1) < city::TRACK_IN,
+        "not left on the grass"
+    );
+    assert!(
+        d(q2) > city::TRACK_OUT && d(q2) < city::EDGE_IN,
+        "not left in the sand"
+    );
+    assert!(!standing(&g, on_grass) && !standing(&g, in_sand) && !standing(&g, in_bay));
+    assert!(standing(&g, in_box), "the pit box's car went");
+    assert!(
+        standing(&g, driven) && matches!(g.players[kb].mode, Mode::Drive { veh } if veh == driven)
+    );
+    assert!(sw.with_y(0.0).distance(st.with_y(0.0)) < 5.0);
+    // (the monster truck at its home on the grass inside the north straight stays)
+    let monster = g.vehs.iter().position(|v| v.model == "monster").unwrap();
+    assert!(
+        standing(&g, monster),
+        "the monster truck went from its home"
+    );
+}

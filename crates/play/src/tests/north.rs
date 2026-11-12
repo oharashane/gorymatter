@@ -918,3 +918,51 @@ fn up_the_dealerships_stair_to_the_helicopter_on_its_roof() {
     assert_eq!(m, marks.len(), "never got up the stair");
     assert!((end.y - pad.y).abs() < 0.3, "not on the roof");
 }
+
+/// The stand and race control back outside the track (D-140's third addition; the owner: "i lost
+/// track of the track updates, did the audience and the tower get moved back outside the track
+/// loop? i'd like that please"): a player walks from the pits' ground inside the north straight
+/// along the grass to the footbridge's stair, up it, over the track on its deck, down into the
+/// stand's bay, and to the stand's front by race control, on their feet all the way.
+#[test]
+fn over_the_footbridge_to_the_stand_outside_the_track() {
+    let (mut g, id) = game();
+    let k = g.players.iter().position(|q| q.id == id).unwrap();
+    let p = g.city.pits.clone().unwrap();
+    let h0 = g.city.half + city::HW_VERGE;
+    let [fx0, fz0, fx1, fz1] = p.bridge;
+    let fx = (fx0 + fx1) / 2.0;
+    let inner = fz0 - 1.5;
+    let e = h0 + city::EDGE_IN;
+    let w = h0 + city::WALL_OUT;
+    let marks = [
+        Vec3::new(fx0 - 14.0, 0.0, w + 1.0),
+        Vec3::new(fx0 - 14.0, 0.0, inner),
+        Vec3::new(fx, 0.0, inner),
+        Vec3::new(fx, 0.0, fz1 + 1.0),
+        Vec3::new(fx, 0.0, fz1 + 15.0),
+        Vec3::new(fx1 + 1.2, 0.0, fz1 + 15.0),
+        Vec3::new(fx1 + 1.2, 0.0, e + 6.0),
+        Vec3::new(-30.0, 0.0, e + 6.0),
+    ];
+    put(&mut g, k, -60.0, w + 1.0);
+    for _ in 0..10 {
+        g.step();
+    }
+    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, h0 + city::TRACK_IN + 8.0, 90.0);
+    println!(
+        "FOOTBRIDGE: {m} of {} marks; over the track's middle {over:?} m up, {highest:.2} at the highest (the deck {:.1}); ended at ({:.1}, {:.2}, {:.1}) in the bay {:?}",
+        marks.len(),
+        p.deck,
+        end.x,
+        end.y,
+        end.z,
+        p.bay
+    );
+    assert_eq!(m, marks.len(), "stuck");
+    assert!(
+        over.is_some_and(|y| (y - p.deck).abs() < 0.3),
+        "not over on the deck"
+    );
+    assert!(end.z > e && end.y < 0.5, "not down in the bay");
+}
