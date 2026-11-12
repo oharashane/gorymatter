@@ -1017,8 +1017,8 @@ impl Game {
 
 impl Game {
     /// For pictures (D-148's addition): with `PLAY_CAB_DEMO=1`, the first pick in a cab sets four
-    /// city zombies standing in its lane 25 to 34 m ahead of it and a sedan parked across its lane
-    /// 80 m ahead.
+    /// city zombies standing in the lane it is to drive 12 to 21 m ahead of it and a sedan parked
+    /// across that lane 50 m ahead (a cab at its rank stands 3.7 m right of that lane).
     pub(crate) fn cab_demo(&mut self, slot: usize) {
         static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if std::env::var_os("PLAY_CAB_DEMO").is_none()
@@ -1031,15 +1031,16 @@ impl Game {
         };
         let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
         let heading = f.x.atan2(f.z);
-        for d in [25.0f32, 28.0, 31.0, 34.0] {
-            let feet = p + f * d;
+        let lane = p - autodrive::right_of(f) * 3.7;
+        for d in [12.0f32, 15.0, 18.0, 21.0] {
+            let feet = lane + f * d;
             let floor = self.floor_at(feet.x, feet.z, feet.y + 2.0);
             let turned = heading + std::f32::consts::PI;
             if let Err(e) = self.spawn_zombie_of(0, feet.with_y(floor), turned) {
                 eprintln!("play: a cab demo's zombie: {e}");
             }
         }
-        let at = p + f * 80.0;
+        let at = lane + f * 50.0;
         if let Err(e) = self.park_across("sedan", at, heading.to_degrees() + 90.0) {
             eprintln!("play: a cab demo's sedan: {e}");
         }

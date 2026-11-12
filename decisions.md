@@ -15265,7 +15265,11 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   `..._and_stops_for_a_player` (24.2 km/h at the least over the 20 m up to the player standing in its
   lane, on past them, and stopped 0.28 m from the end of its way; its lane kept within 0.01 m). Every
   other trash test as it was. The routes and the costs above were measured before this; the tests'
-  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it).
+  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it). Picture:
+  `cab-through-zombies-sun.mp4` (`PLAY_CAB_DEMO=1`: four zombies set standing in a cab's lane 12 to 21
+  m ahead of it at the fountain's rank and a sedan parked across it 50 m on as its rider picks
+  downtown; it ploughs through the four in a spray of blood and stops short of the sedan), its stills
+  `pics/through-zombies.png` and `pics/stopped-for-car.png`.
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
