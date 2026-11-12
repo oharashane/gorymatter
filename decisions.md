@@ -15101,6 +15101,8 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   from its battery (D-74); its rank's pad fills it. What every vehicle has: the closed glass
   zombies beat on (`windows::CLOSED`), lamps, its own whine (the page's `ENGINES.cab`), the reversing
   camera (D-150, it never reverses with a rider: it is a car on four wheels).
+- **Its riders sit as the sedan's** (`seats::sit`): seated upright as a truck's driver, a head stood
+  0.212 m through the canopy (play's `heads_sit_under_the_roofs`).
 - **Its fastback is welded**, not hung: on a latched hinge at its top it swung open by itself as the
   cab stood at its rank (the first pictures).
 - **Measured** (play's `cab_specs`, the cab as the game drives it on the fishtail pad, `monster_pace`'s
@@ -15185,17 +15187,37 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   none of those to touch. For the roadster (D-145) and the factory's deliveries (D-149) to use; AGENTS.md
   says how.
 - **Routes** (play's `cab_routes`; a cab set down at a rank before each ride, no rider, the town of
-  1987 with its horde taken away): ROUTES
+  1987 with its horde taken away, each ride in a fresh town; measured on 60ff57a, before the addition
+  below, nobody in the cabs' ways but the town's parked cars): 20 of 20 arrived, 69.8 s on average,
+  each 0.07 to 1.14 m from its stop.
+
+  | to | from the fountain's rank | from downtown's rank |
+  |---|---|---|
+  | the hospital | 23.8 s | 26.1 s |
+  | the fountain | 6.3 s | 42.0 s |
+  | the dealership | 17.2 s | 104.4 s |
+  | the race track pits | 31.1 s | 33.4 s |
+  | the factory | 40.2 s | 42.3 s |
+  | the works yard | 184.1 s (the highway, 62.5 km/h at the most) | 131.7 s (66.5 km/h) |
+  | the trash depot | 187.8 s (the highway) | 135.5 s (the highway) |
+  | downtown | 107.8 s | 107.2 s |
+  | the court house | 53.1 s | 49.5 s |
+  | the junk yard | 33.8 s | 38.6 s |
+
+  The long ones are the town's parked cars: the police round their building stand in a main street's
+  lane by downtown and in its junction, cars stand in the street you start in by the court house's
+  plot, and the cab passes them in the other lane or, blocked, backs out and goes round (the works
+  yard's ride first took 369.5 s, then, its line starting where it stood once turned back, 184.1 s).
 - **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
   `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
   and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.3 s, stopped 0.08 m from
   its stop and 0.04 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
   17.2 s on, 0.62 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
-  picked, then the hospital 8 s on at 10.9 m/s: there 42.6 s later, 0.08 m from its stop, passing the
-  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.94 m from it; E
-  at 10.9 m/s: let out 3.4 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
-  a player at its wheel: 37.7 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
-  in 3 s with the brake held; T handed it back, 38.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
+  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
+  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.95 m from it; E
+  at 10.9 m/s: let out 2.9 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
+  a player at its wheel: 35.0 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
+  in 3 s with the brake held; T handed it back, 35.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
   (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
   `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
   place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
@@ -15205,7 +15227,14 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   or rank). The model lists: the eyes on the
   seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
   `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
-- **What it costs**: COST
+- **What it costs** (play's `cab_step_time`, the town as the game runs it with one player at the start,
+  1,200 steps after 120, once each on 60ff57a, the machine's load 40 to 50 from the other agents' work):
+  the process's CPU a step 10.01 ms with two cabs at their ranks, 10.02 ms with them out on rides to
+  the junk yard and the works yard, 9.76 ms with none (the wall clock 27.61, 26.13 and 24.41 ms, the
+  load's); bodies 7,527 against 7,453 (each cab 37). About a quarter of a millisecond of CPU a step for
+  the two. The page (`shots.js`, the three views of the cab at its rank): a frame's median 12.1, 12.3
+  and 11.5 ms at night, 138, 244 and 142 draw calls; each cab's screen is one plane and its canvas,
+  redrawn when its rows change.
 - **Pictures** (`train/runs/cabs/`, gitignored; `shots.js`, `film.js`, headless Chromium at 1280 by 720,
   the moon at 0.3): `pics/front-*`, `rear-*` and `side-*` (`-sun`, `-night`: the cab at the fountain's
   rank, three-quarter front and rear and its side); `cab-ride-seat-sun.mp4` (in at the rank, the
@@ -15215,6 +15244,28 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   police cars standing in the street in the other lane, down the east main street and along the
   highway's south straight, played twice as fast); `map.png` and `routes.png` (the town's floor from
   above, the roads it knows and its rides drawn over it).
+- **Addition, the same day: the self-driving vehicles drive through players and zombies.** The
+  owner: "i think the self driving cars should watch for cars and other big debris but not players,
+  and certainly not zombies, that sounds fun" and "teslas self driving don't need a robot driver".
+  So the road driver (`autodrive.rs`, every vehicle that uses it: the cabs and the trash trucks) looks
+  for other vehicles and for solids, a static body or a loose one heavier than 150 kg (`HEAVY`: a
+  wreck, a heavy crate, a big torn piece; a door, a bonnet, a bin or a 30 kg crate it drives over or
+  shoves), and no longer for players on foot or for creatures (zombies, spiders): it drives on through
+  them and the physics does the rest. The trash trucks still stop for the dead lying in the road
+  ahead and go for them deliberately (their pickup is as it was); the cabs drive over the dead too
+  (`through_dead`). The cabs have no driver figure (a separate agent's work is the trucks'). From a stop
+  the whole-town driver now stands 9 m back from what stays (it stood 6 m back, and passing a sedan
+  parked across its lane it clipped the sedan's end and shoved it 1.35 m), tries the other lane first
+  and keeps 0.6 m round a parked car's points. Play's new
+  `a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car` (north up the east main
+  street past the hospital: no slower than 8.4 m/s from 15 m short of a zombie standing in its lane to
+  past a player standing in it; stopped, 0.00 m/s, in its lane short of a sedan parked across it, 4.04
+  m from it at the nearest; the sedan moved 0.01 m; round it in the other lane to its stop by the
+  pits); the trash truck's `a_trash_truck_follows_a_street_and_drives_through_a_player` in place of
+  `..._and_stops_for_a_player` (24.2 km/h at the least over the 20 m up to the player standing in its
+  lane, on past them, and stopped 0.28 m from the end of its way; its lane kept within 0.01 m). Every
+  other trash test as it was. The routes and the costs above were measured before this; the tests'
+  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it).
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps

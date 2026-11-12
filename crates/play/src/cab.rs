@@ -356,6 +356,9 @@ impl Game {
             let mut driver =
                 Driver::whole(Goal::Halt, CRUISE, TOP, KEEP_RIGHT, CORNER, 11 + n as u32);
             driver.kerb_in = 1.3;
+            // (the dead lying in the road it drives over, as it drives through the living, D-148's
+            // addition)
+            driver.through_dead = true;
             // (its rear axle 1.4 m behind its middle, stopping 0.3 m short of its line's end)
             driver.stop_short = 1.1;
             self.cabs.cabs.push(Cab {
@@ -569,6 +572,7 @@ impl Game {
         if let Some(slot) = c.slot {
             let at = self.body_at(self.vehs[slot].built.chassis);
             self.event("cabpick", at, json!({"veh": slot, "place": place}));
+            self.cab_demo(slot);
         }
     }
 
@@ -1007,6 +1011,62 @@ impl Game {
                         })
                 })
                 .collect(),
+        )
+    }
+}
+
+impl Game {
+    /// For pictures (D-148's addition): with `PLAY_CAB_DEMO=1`, the first pick in a cab sets four
+    /// city zombies standing in its lane 25 to 34 m ahead of it and a sedan parked across its lane
+    /// 80 m ahead.
+    pub(crate) fn cab_demo(&mut self, slot: usize) {
+        static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if std::env::var_os("PLAY_CAB_DEMO").is_none()
+            || DONE.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            return;
+        }
+        let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let heading = f.x.atan2(f.z);
+        for d in [25.0f32, 28.0, 31.0, 34.0] {
+            let feet = p + f * d;
+            let floor = self.floor_at(feet.x, feet.z, feet.y + 2.0);
+            let turned = heading + std::f32::consts::PI;
+            if let Err(e) = self.spawn_zombie_of(0, feet.with_y(floor), turned) {
+                eprintln!("play: a cab demo's zombie: {e}");
+            }
+        }
+        let at = p + f * 80.0;
+        if let Err(e) = self.park_across("sedan", at, heading.to_degrees() + 90.0) {
+            eprintln!("play: a cab demo's sedan: {e}");
+        }
+        println!("play: the cab demo's zombies and sedan set down");
+    }
+
+    /// A `model` parked at `at` facing `heading` (degrees), in a new slot (for a scene or a test):
+    /// its slot.
+    pub(crate) fn park_across(
+        &mut self,
+        model: &'static str,
+        at: Vec3,
+        heading: f32,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        let mut file =
+            vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
+        tune(&mut file);
+        let floor = self.floor_at(at.x, at.z, at.y + 3.0);
+        let slot = self.vehs.len();
+        self.spawn_vehicle(
+            model,
+            file,
+            slot as u32 + 1,
+            at.with_y(floor),
+            heading,
+            false,
+            crate::fastcars::paint_of(model),
         )
     }
 }

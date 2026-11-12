@@ -100,7 +100,8 @@ pub(crate) fn sit(model: &str) -> Sit {
         knee: -1.5,
     };
     match model {
-        "sedan" | "police" | "wagon" => Sit {
+        // (D-148: the cybercab's riders sit as the sedan's)
+        "sedan" | "police" | "wagon" | "cab" => Sit {
             drop: 0.35,
             recline: 0.30,
             ahead: 0.14,

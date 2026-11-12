@@ -15,9 +15,11 @@
 //!   rear axle leading. Speed: its `cruise` on a straight, slower into a corner, braking to stop
 //!   at the end of a line and short of what is in its way.
 //! - **What is in its way** (`Ahead`), looked for every `LOOK_EVERY` ticks in a box along its way
-//!   as long as it needs to stop and more: players on foot, creatures, the dead, other vehicles,
-//!   and anything solid in the world's static layer or heavier than `HEAVY` kg. It stops short of
-//!   it; something that stays (not a player) it passes, a lane's width to the side and back.
+//!   as long as it needs to stop and more: other vehicles, anything solid in the world's static
+//!   layer or heavier than `HEAVY` kg (a wreck, a heavy crate, a big torn panel), and the dead lying
+//!   in the road unless told not to (`through_dead`). Not players on foot and not creatures, since
+//!   D-148's addition: it drives through them. It stops short of what is in its way; something that
+//!   stays it passes, a lane's width to the side and back.
 //! - **Gears** by hand as a player shifts them: up past the engine's `shift[0]` revs, down under
 //!   its `shift[1]`, first to pull away, reverse at a standstill; a stalled engine is started
 //!   again at a stop in first.
@@ -36,10 +38,12 @@ pub(crate) const HEAVY: f32 = 150.0;
 /// Braking it plans with (m/s²): to stop short of something, and into a corner.
 const BRAKE: f32 = 2.5;
 const EASE: f32 = 1.5;
-/// It stops this far short of a player or a creature, and of anything else (m): far enough to
-/// steer round what stays.
+/// It stops this far short of a player or a creature (no longer looked for, D-148's addition), and
+/// of anything else (m): far enough to steer round what stays; the whole-town driver further back
+/// (a cab passing a car parked across its lane from 6 m clipped its end).
 const GAP_FLESH: f32 = 4.0;
 const GAP: f32 = 6.0;
+const GAP_WHOLE: f32 = 9.0;
 /// Into a corner of more than these (degrees) it slows to these (m/s).
 const CORNER: [(f32, f32); 2] = [(35.0, 3.5), (12.0, 6.0)];
 /// It passes what stands in its way after waiting this long (s): a creature, a vehicle standing,
@@ -509,7 +513,10 @@ pub(crate) enum Goal {
 /// What is in a driver's way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum What {
+    /// (never seen since D-148's addition: it drives through players and creatures)
+    #[allow(dead_code)]
     Player,
+    #[allow(dead_code)]
     Creature,
     Dead,
     Vehicle,
@@ -1216,8 +1223,11 @@ impl Game {
             d.looked = Some((d.looked.unwrap().0, pos));
         }
         if let Some(a) = d.ahead {
+            // (the whole-town driver further back, room to steer round what stays)
             let gap = if matches!(a.what, What::Player | What::Creature) {
                 GAP_FLESH
+            } else if d.whole {
+                GAP_WHOLE
             } else {
                 GAP
             };
@@ -1459,31 +1469,17 @@ impl Game {
                 });
             }
         };
-        for p in &self.players {
-            if !matches!(p.mode, Mode::Walk) {
-                continue;
-            }
-            if let Some(c) = p.character
-                && let Ok(ch) = self.world.character(c)
-            {
-                let at = Vec3::from(ch.position());
-                consider(at, 0.4, What::Player, p.vel.length() > 0.5);
-            }
-        }
+        // (not players on foot, not creatures, the owner, 2026-11-11: "i think the self driving
+        // cars should watch for cars and other big debris but not players, and certainly not
+        // zombies, that sounds fun": it drives through them, its body meeting theirs; the dead
+        // lying in the road only when asked, as the trash trucks do)
         for z in &self.zombies {
             let at = self.body_at(z.body.parts[h::PELVIS]);
             if at.y < ground - 1.0 || at.y > ground + 3.0 {
                 continue;
             }
-            if z.brain.is_some() {
-                consider(at, 0.4, What::Creature, true);
-            } else if dead && !z.body.parts.iter().any(|b| ignore.contains(b)) {
+            if z.brain.is_none() && dead && !z.body.parts.iter().any(|b| ignore.contains(b)) {
                 consider(at, 0.3, What::Dead, false);
-            }
-        }
-        for s in &self.spiders {
-            if s.dead.is_none() {
-                consider(self.body_at(s.spider.torso), 0.8, What::Creature, true);
             }
         }
         for b in self.pieces.iter().chain(self.corpses.iter()) {
@@ -1522,7 +1518,7 @@ impl Game {
                 // them its body reaches out to its sides)
                 consider(
                     p + r * c,
-                    if hills { 0.4 } else { 0.0 },
+                    if hills { 0.6 } else { 0.0 },
                     What::Vehicle,
                     moving,
                 );
@@ -1614,15 +1610,20 @@ impl Game {
         let across = (a.at - pos).with_y(0.0).dot(side);
         let clear = half_w + 1.6;
         let away = if across > 0.0 { -1.0 } else { 1.0 };
-        for off in [
+        // (the whole-town driver tries the other lane first: from a stop it steers out diagonally,
+        // and the nearest way past clipped the end of a car parked across its lane)
+        let near = [
             across + away * clear,
             across + away * (clear + 1.5),
             across - away * clear,
             across - away * (clear + 1.5),
-        ]
-        .into_iter()
-        .chain(other)
-        {
+        ];
+        let tries: Vec<f32> = if d.whole {
+            other.into_iter().chain(near).collect()
+        } else {
+            near.into_iter().collect()
+        };
+        for off in tries {
             // (on the carriageway: the lane it keeps plus the offset, its side short of the kerb)
             if (d.keep + off).abs() + half_w > half_road - 0.4 {
                 continue;

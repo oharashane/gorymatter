@@ -709,3 +709,79 @@ fn cab_step_time() {
         }
     }
 }
+
+/// D-148's addition (the owner: "i think the self driving cars should watch for cars and other big
+/// debris but not players, and certainly not zombies, that sounds fun"): a cab told north up the
+/// east main street past the hospital drives on through a zombie standing in its lane and a player
+/// standing in it, and stops for a sedan parked across its lane further on, short of it and not
+/// touching it, before going round it.
+#[test]
+fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
+    let mut g = town(1.0);
+    let slot = g
+        .place_cab(0, Vec3::new(38.0, 0.0, 128.0), 0.0)
+        .expect("a cab");
+    steps(&mut g, 1.0);
+    let zombie_at = Vec3::new(38.0, 0.0, 150.0);
+    let floor = g.floor_at(zombie_at.x, zombie_at.z, 2.0);
+    g.spawn_zombie_of(0, zombie_at.with_y(floor), std::f32::consts::PI)
+        .expect("a zombie");
+    let stand = Vec3::new(38.0, 0.0, 172.0);
+    crate::tests::smart::put(&mut g, stand);
+    let car = g
+        .park_across("sedan", Vec3::new(38.0, 0.0, 225.0), 90.0)
+        .expect("a sedan");
+    steps(&mut g, 1.0);
+    let car0 = cab_at_slot(&g, car).0;
+    let p = &crate::cab::PLACES[3];
+    g.cabs.cabs[0].job = crate::cab::Job::Told;
+    g.cabs.cabs[0].driver.set(crate::cab::stop(p.at, p.way));
+    let hi_z = g.vehs[slot].bounds.1.z;
+    let (mut slowest_flesh, mut gap, mut slowest_car, mut past) =
+        (f32::MAX, f32::MAX, f32::MAX, 0.0f32);
+    for _ in 0..(90.0 / DT) as usize {
+        g.step();
+        let (pos, v) = cab_at_slot(&g, slot);
+        let front = pos.z + hi_z;
+        if front > zombie_at.z - 15.0 && pos.z < stand.z + 3.0 {
+            slowest_flesh = slowest_flesh.min(v);
+        }
+        past = past.max(pos.z);
+        // (in its lane short of the sedan, its near side 1 m before its middle)
+        if (pos.x - 38.0).abs() < 1.5 && front < 225.0 {
+            gap = gap.min(224.0 - front);
+            if front > 200.0 {
+                slowest_car = slowest_car.min(v);
+            }
+        }
+        if g.cabs.cabs[0].driver.arrived {
+            break;
+        }
+    }
+    let moved = (cab_at_slot(&g, car).0 - car0).with_y(0.0).length();
+    println!(
+        "CAB THROUGH: {:.1} m/s at the least from 15 m short of the zombie to past the player; {slowest_car:.2} m/s at the least in its lane short of the sedan, {gap:.2} m from it at the nearest; the sedan moved {moved:.2} m; on to z {past:.0}, arrived {}",
+        slowest_flesh, g.cabs.cabs[0].driver.arrived
+    );
+    assert!(
+        slowest_flesh > 3.0,
+        "it slowed to {slowest_flesh:.2} m/s for flesh"
+    );
+    assert!(past > stand.z + 5.0, "it did not drive on past the player");
+    assert!(
+        slowest_car < 0.5,
+        "it did not stop for the sedan ({slowest_car:.2} m/s)"
+    );
+    assert!(gap > 2.0, "it came within {gap:.2} m of the sedan");
+    assert!(moved < 0.2, "the sedan was moved {moved:.2} m");
+}
+
+/// Vehicle `slot`'s chassis's place and speed (m/s).
+fn cab_at_slot(g: &Game, slot: usize) -> (Vec3, f32) {
+    let (p, _) = pose(&g.world, g.vehs[slot].built.chassis).expect("standing");
+    let v = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+    (p, v)
+}

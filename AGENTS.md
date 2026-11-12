@@ -537,7 +537,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
   until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
   behind (`after_back`) and leaves that street alone a while (`avoid`); `CAB_TRACE=1` prints a cab's
-  driver every half second.
+  driver every half second. No driver looks for players on foot or for creatures since D-148's
+  addition (the owner's word): every self-driving vehicle drives through them, the trash trucks too;
+  it stops for vehicles, solids and loose bodies over `HEAVY` (150 kg), and the dead only when its
+  `through_dead` is off (the trash trucks').
   The trash trucks' driver (`Driver::new`, `Roads::town`) is as it was to the digit: every new way is
   behind `whole`. **Seated self-drive** is the small hook any vehicle with a driver of its own uses:
   `Game::allow_self_drive(slot, on)` gives it the hook (`Veh::auto_seat`, `AutoSeat::{None, Off,
