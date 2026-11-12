@@ -647,6 +647,37 @@ fn the_stops_and_ranks_stand_clear() {
             }
         }
     }
+    // (and none where the factory's deliveries leave a street for the garage, the pits or the
+    // showroom, D-149: 12 m and more from each stretch of their roads off a street's middle)
+    let roads = crate::factory::roads(&g.city);
+    let on_street = |p: Vec3, q: Vec3| {
+        g.city.streets.iter().any(|&s| {
+            ((p.x - s).abs() < 0.01 && (q.x - s).abs() < 0.01)
+                || ((p.z - s).abs() < 0.01 && (q.z - s).abs() < 0.01)
+        })
+    };
+    for &[a, b] in &roads.edges {
+        let (p, q) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
+        if on_street(p, q) {
+            continue;
+        }
+        for (name, at) in crate::cab::PLACES
+            .iter()
+            .map(|p| (p.name, p.at))
+            .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0)))
+        {
+            let at = Vec3::from(at).with_y(0.0);
+            let d = q - p;
+            let t = ((at - p).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let off = (p + d * t).distance(at);
+            if off < 12.0 {
+                bad.push(format!(
+                    "{name}: {off:.1} m from a delivery's way ({:.1}, {:.1}) to ({:.1}, {:.1})",
+                    p.x, p.z, q.x, q.z
+                ));
+            }
+        }
+    }
     bad.sort();
     bad.dedup();
     println!("CAB STOPS: {bad:?}");

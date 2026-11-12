@@ -14308,6 +14308,90 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     and its gates under the deck (shut, they must be opened to drive under it); the sources' places;
     how near the start the nearest is; the covers.
 
+- **A second addition, the owner on that build** (his words, 2026-11-11: "lets say that closing the
+  manhole lid only last 5-10 minutes (maybe randomly in between), and the zombies can reopen it
+  themselves"). Built on dev (D-122): `crates/play/src/manhole.rs`.
+  - *A shut lid stays shut a while only.* Each time a cover is shut, the time a zombie comes to push
+    it open is drawn between 5 and 10 minutes on (`manhole::REOPEN`), from the tick it was shut and
+    which source it is, never from the game's own random numbers, so nothing else in the world
+    changes with a cover shut. E still shuts it and opens it as before.
+  - *The zombie pushes it open from under it.* Chosen as what is physical here: at its time a push
+    of 500 N up on the lid's underside 0.75 m from its hinge, near its free edge (a person's push
+    overhead with both arms), a force on the lid's body each step; nothing of the zombie under the
+    road is a body. It lifts the lid against its weight and whatever stands on it: the lid's 60 kg
+    alone gives way, the lid with a grown man standing on it does not. Once it has swung up 60
+    degrees from shut it counts as open: its motor swings it over onto the road, and the one that
+    pushed climbs out there 1.2 s on, while the horde is short. To make that so, the motor now lets
+    go at either stop and the lid lies there by its own weight, where it was held by the motor.
+  - *Measured* (play's `a_zombie_pushes_a_shut_manhole_open_after_its_time`, seed 1987, the source
+    by the start): the seven covers shut at once drew 366, 433, 512, 524, 529, 568 and 583 s to be
+    pushed open; with its time brought on and a player standing on it, it stood at 172.5 degrees or
+    more for 3 s (still covered); stepped off, it was pushed open 0.33 s later, lay open on the road
+    at 1.48 s, and a zombie climbed out of it at 1.70 s; the other six stayed covered. E's test as
+    before: shut in 1.32 s, none out in 15 s with every cover shut, a city zombie set on the shut lid
+    left it at 179.4 degrees at the least, E again opened it and two climbed out.
+  - *Pictures* (`train/runs/north2/`, gitignored, `film.js`): `lid-sun.mp4`, the shut lid by the start
+    pushed up from under it and swung open, the glow back, a zombie climbing out and walking off
+    (`PLAY_COVER_DEMO_PUSH` sets the push's time for a picture).
+  - *For the owner to judge*: how long a lid stays shut, how hard the push is (one standing on the
+    lid holds it down), whether surface zombies near a shut lid should pry at it too.
+
+- **A third addition, the owner on that build** (his words, 2026-11-11: "i lost track of the track
+  updates, did the audience and the tower get moved back outside the track loop? i'd like that
+  please"; then "also i think the "clear track" button could be more aggressive, i think it doesn't
+  clean cars that are driven from outside into the track and then abandoned in the sand or grass.
+  and clear track button should be somewhat close to the start race switches"). Built on dev
+  (D-122): `city/pits.rs`, `city/track.rs`, `city/laps.rs`, `crates/play/src/race.rs`.
+  - *The stand and race control back outside the track*, in a bay of the closing wall behind the
+    north straight as they stood in D-136's (`track::BAY`, `BAY_DEEP`, `bay_cut`): the wall, its
+    fence and the masts out of its span, the gravel paved, walled round 30 m out as the closing
+    wall is, the unseen fence over its walls; the barrier along the gravel stays between the track
+    and the bay. The bay runs from x -100 to 12 (D-136's from -96 to 96: the track's slant begins at
+    103 m either way, so not further west). Race control at x -6 to 4 is the tower it was there, a
+    concrete base 10 m high and its glass cab; the timing tower beside it and the photo board before
+    it, their screens to the track, as in D-136's bay (they stood on the gravel across from race
+    control under the deck while it was there). The stand, seven tiers under its roof as D-136's,
+    in two parts, x -99.4 to -88.2 and -80 to -24, either side of the footbridge's stair with an
+    aisle 2.9 m and 2.7 m wide. The pit lane and its boxes stay along the track under the bridge,
+    the garage by the factory, the fence and its gates under the deck as they were.
+  - *The footbridge over the track*, where D-136's stood (deck x -85.3 to -82.7, 7.4 m up): from a
+    landing inside the north straight, its stair down to the west, clear of the pit lane's way out
+    along the track's edge, over the track and its run-off, to a landing in the bay with its stair
+    down into it; rails along the deck, a lamp under it over the track.
+  - *The clear switch with the start switch*: on the grass by the pole box, 3.4 m behind the start
+    switch past its LAPS -1 button, the four in a row (it stood on race control's wall).
+  - *The clear switch takes everything left inside the track's fences*, wherever it came from: its
+    grass from the highway's sound wall in, the track, its run-off out to the closing wall, and the
+    stand's bay; every vehicle nobody is in, the dead and loose things there. It leaves the grid's
+    cars, any vehicle someone is in (left as it is, its driver in it), the pit boxes' cars (under
+    the bridge's deck, inside the sound wall's line) and a vehicle standing at its own home (the
+    monster truck's is on the grass inside the north straight, D-140). People are moved off the
+    track and its run-off to the pits as before (D-136's addition); those on the grass, where the
+    switches are, stay where they are. The boards that stand themselves back up (D-157's addition) it leaves
+    even knocked down: the lap records' board stands on the grass behind the start switch.
+  - *Measured* (play's tests, seed 1987): `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`
+    : a sedan driven off the highway's east straight through the east gate and left on the grass
+    inside the track (31.2 m out of the highway's inner edge), another driven through it and across
+    the track into the sand and left there (60.1 m out), and one left in the stand's bay went; the
+    car in a pit box, Bo's on the grass with him in it, and the monster truck at its home stayed; the
+    clear switch 3.4 m from the start switch. `the_clear_switch_clears_the_track_but_the_grid` as
+    before (the pole car stayed, the one off the grid and the emptied one went, two players set down
+    in the pits 2.0 m apart, the dead and the crate gone). `over_the_footbridge_to_the_stand_outside_the_track`: a player walked
+    from the pits' ground along the grass to the footbridge's stair, up it, over the track on the
+    deck (7.40 m up over the track's middle), down into the bay and round the stand's east part to
+    its front, every mark reached.
+  - *Tests.* New: `the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand`,
+    `over_the_footbridge_to_the_stand_outside_the_track`. Changed, with the reason: the track's test
+    counts the bay's three walls' fences again; the pits' test finds the stand and race control in
+    the bay and the footbridge over the track, and no longer counts boxes under the deck (nothing
+    but the fence stands there now); the lap boards' test finds the timing tower in the bay again
+    (it looked for it on the gravel, where it stood while race control was under the deck).
+  - *Pictures* (`train/runs/north2/`, gitignored): `track-above-sun` (the bay, the stand, race
+    control, the footbridge), `from-stand-sun` (from the stand's top tier over the track),
+    `footbridge-sun`, `switches-sun` (the four switches by the pole box).
+  - *For the owner to judge*: the stand's place and size, the footbridge's place, whether the
+    leaderboard on the gravel before the stand's west part should move, the clear switch's reach.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -15242,86 +15326,229 @@ page's kiosk menu in `index.html`.
   fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
   whether the sun switch should stay usable by anyone, as it has been since D-125.
 
+## D-148 — Self-driving cybercabs: a small two-seat taxi with no wheel and no pedals waits at a rank, E gets you in, a number on the screen in its dash picks a place and it drives you there by road and stops at the kerb; the road driver knows the whole town now, the highway and its bridge included, never the race track; a vehicle can drive itself with someone in its seat (2026-11-11)
 
-## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
+The owner (2026-11-10): "and self driving tesla cybercabs that can take you places on command (menu)
+(no steering wheel)"; and of the ramps the same day, "might need to move the ramps to a new area to
+make way for the self driving cars" (D-140 moved them). On 2026-11-11: "no need to conserve tokens any
+more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122):
+`crates/play/src/cab.rs`, `vehicles/cab.toml`, `crates/play/src/autodrive.rs`.
 
-The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
-not bikes". Built on dev (D-122).
+- **The cab** (`vehicles/cab.toml`, `cab`, "the cybercab"; no badge, no maker's name): a small
+  two-seat, two-door self-driving taxi in the real one's mould (looked up: two seats, no steering
+  wheel or pedals, front-wheel drive, about 1,410 kg at the kerb, butterfly doors, a fastback with no
+  rear window), built as the sedan is (D-25): a floor pan carrying the cabin, its battery the floor's
+  weight, the nose and the tail on the frame's bending ends (D-27), crush mounts, a short frunk lid
+  folding as a bonnet does. In D-144's look: a low wedge nose under a lamp bar the width of the car
+  that wraps round onto the wings, a long windscreen raked 56 degrees up into a smoked glass canopy
+  framed in the paint, a body-coloured fastback down to a tail lamp bar the width of the car, a
+  glowing cyan stripe along its sills over a charcoal band, the wheels under aero covers in its own
+  paint, a pale champagne (`cab::PAINT`). The doors hang on hinges along the tops of their
+  windscreen pillars, so a door its latch lets go of swings up and forward. Inside, the two seats, a
+  dark dash and, in its middle where a wheel would be, a screen tilted back to the riders: no wheel,
+  no pedals. An electric motor (D-52) of 320 N·m and 125 kW drives the front wheels through 9 to 1,
+  from its battery (D-74); its rank's pad fills it. What every vehicle has: the closed glass
+  zombies beat on (`windows::CLOSED`), lamps, its own whine (the page's `ENGINES.cab`), the reversing
+  camera (D-150, it never reverses with a rider: it is a car on four wheels).
+- **Its riders sit as the sedan's** (`seats::sit`): seated upright as a truck's driver, a head stood
+  0.212 m through the canopy (play's `heads_sit_under_the_roofs`).
+- **Its fastback is welded**, not hung: on a latched hinge at its top it swung open by itself as the
+  cab stood at its rank (the first pictures).
+- **Measured** (play's `cab_specs`, the cab as the game drives it on the fishtail pad, `monster_pace`'s
+  measures, a player at its controls as any car's: the cab given no driver of its own there):
 
-- **When it shows: the gear.** While you drive a car or a truck with its gear in reverse (the R on its
-  dash, the snapshot's `me.gear` below 0), and only then. The gear and not the way it moves: it is what
-  the driver chose, it is there the moment the R is, stopped as well as moving (you look before you
-  back), it goes when you shift out of reverse, and the snapshot's speed has no sign, so moving
-  backwards is not something the page knows. A car rolling back in first shows nothing.
-- **Which vehicles: their files.** A vehicle file's `rear_view()`: a car (`kind = "car"`, the
-  default) standing on four wheels or more (`wheel_count()`); a beam car by its own four wheels. Of the
-  files: the bus, the cyber truck, the dually, the dump truck, the hatch, both jeeps, the front loader
-  and the trash truck (D-143), the lowrider, the mini, the monster truck, the muscle car, the pickup,
-  the police car, the rally car, the steamroller (D-142), the saloon, the sedan, the 18-wheeler, the
-  track car, the van and the wagon, the beam jeeps (jeep3, jeep4); the trailer has one too and is
-  never driven. None on the motorbike and the e-bike (`kind = "bike"`), the tuk tuk (one front wheel,
-  three), the bulldozer (`kind = "tracked"`, on tracks, not wheels) or the helicopter (`kind =
-  "heli"`). A file added later that is a car on four wheels or more has one with nothing more written.
-- **Where it sits** (`gmat::vehicle::rear_camera_at`, over the corners of a file's chassis box or
-  outline, its chassis's parts and its panels, each as it stands tilted, or a beam car's points as
-  built; a file's tools left out, a panel on a powered hinge and those on it, since they move: the
-  trash truck's scoop reaches 1.46 m behind its hopper, low over the road, and with it the camera stood 1.04 m
-  under the frame): on the middle line, 0.04 m behind the rearmost point, 0.08 m under the top of whatever stands
-  within 0.3 m of the back (a boot lid's edge, a tailgate, a van's or a bus's roof), as a real one sits
-  over the number plate or up by the roof. The server sends it with each vehicle (`rear`, in the
-  chassis's frame); the page needs no list of names. The lowrider's is 0.47 m over its frame's middle
-  and 3.07 m behind it; the sedan's 0.23 and 2.28; the van's 1.99 and 2.79; the bus's 2.13 and 7.13;
-  the trash truck's 1.47 and 4.44, up at its hopper's sides; the dump truck's 0.06 and 3.71, at its
-  frame's end under its bed (1.04 and 3.95 on its bed's tail before its tools were left out).
-- **What it shows**: the world as it is, drawn a second time from there by the page's own renderer:
-  looking straight back and 0.15 rad down, 64° tall, twice as wide as tall, into a small target (the
-  picture's size in CSS pixels, up to 1.5 times on a dense screen), mirrored left to right as a
-  reversing camera's picture is, so the car's left is on the picture's left. Nothing is drawn into it
-  that is not in the world: no guide lines, no words. The lamps' glows and the sparks are sized for
-  its pixels while it is drawn. It sits at the top of the screen in the middle, about a quarter of the
-  screen's width (160 to 360 CSS pixels) with a thin dark rim, where a mirror would be: clear of the
-  dash's dials and gear, low in the view in first person, and of the frame rate at the top right; the
-  game has no hotbar or health on the screen (D-103). In the chase view of a picture it is the same.
-- **What it costs, measured** (`train/runs/rearview/rear.js`: the page check's headless Chromium,
-  1280 by 720, the lowrider stopped in reverse at its kerb at night, a zombie by it, the camera's
-  picture on and off in turn, 4 s each, three runs): the page's render time a frame, median, on 10.1,
-  10.4 and 11.0 ms, off 9.6, 10.0 and 9.9 ms (means 10.14, 10.61, 11.44 against 9.91, 10.42, 10.46);
-  the draw calls 172 a frame off; on, 329 on a frame that draws it and 174 on the next (its picture
-  and rim), 251.2 to 251.8 on average. It is drawn every second frame and shown every frame. The
-  second drawing works none of the world's matrices out again (the frame's own drawing just did):
-  before that, drawing it every frame cost 3.6 ms more a frame at the median, after it 1.5 to 1.9 ms.
-  Seeing only 100 m instead of 260 changed no draw call. The pause screen's choices have "rear camera
-  shown" beside the resolution and the frame rate (`gfx.rearOff`, kept in the browser as they are),
-  for a machine that needs the frames.
-- **Pictures** (`train/runs/rearview/`): `rear-seat-night.png`, `rear-seat-sun.png` (from the driver's
-  seat: the zombie 10.0 m from the car's middle, coming up behind it, then at its back corner, its legs
-  at the picture's edge), `rear-chase-night.png`, `rear-chase-sun.png` (from ahead of the car and above
-  it, looking back over it; in the day's the zombie has walked up beside the back corner, out of the
-  camera's sight), `rear-compare-night.png` (the page's own camera put where the reversing camera is,
-  looking the same way, the inset in it: the road behind lit the same peach by the lamp behind the car
-  and the corner building's glow) and `rear-reverse-park-sun.mp4` (out of its place at the kerb and
-  back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
-- **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
-  car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+  | | |
+  |---|---|
+  | mass | 1,410.0 kg, 56.4% on the front wheels; its centre of mass 0.341 m up |
+  | length, width | 4.35 m, 1.76 m |
+  | springs standing (of 0.08 to 0.22 m) | 0.168 to 0.176 m, none on a stop (at the first springs, 1.9 and 2.1 Hz, 0.096 to 0.106: 2.5 and 2.75 now) |
+  | 0 to 60 / 100 km/h | 4.12 / 10.47 s |
+  | top speed | 125.5 km/h |
+  | stopped from 50 / 100 km/h | 10.1 / 38.1 m |
+  | turning circle | 12.7 m kerb to kerb, 13.4 m wall to wall |
+- **The places** (`cab::PLACES`, keys 1 to 9 and 0, each a kerb stop and the way along its street the
+  cab comes so the kerb is on its right): the hospital (its back doors, on the east main street); the
+  fountain where players start (on the street you start in); the dealership (its kerb 20 m past its
+  door, across that street, since the merge with D-152 below); the race track's pits (by the gate to them under the bridge on the north-east street:
+  "never onto the race track itself", the brief's, and the gates are the track's); the factory (its
+  west wall, on the same street); the works yard and the trash depot (on the first street's run
+  south); downtown (the corner building's kerb, where the lowrider waits); the court house's plot (on
+  the street you start in, beside it); the junk yard's plot (on the street east out of town). A town
+  street is 22 m between its blocks, its road the middle 16 m and raised sidewalks the rest: the first
+  stops and ranks stood 9.5 m out, up on the sidewalk (found by the floor's height under them, which
+  the stops' test now holds under 5 cm), and they stand 6.7 m out now, the cab's side 0.4 m from the
+  kerb. It keeps 3 m right of a street's middle, clear of the cars parked at the town's kerbs (their
+  middles 5.6 m out: at 4 m, the trash trucks' keep, it met them).
+- **The ranks** (`cab::RANKS`): the fountain's, on the street you start in north of the hospital's car
+  park, facing south; downtown's, on the east main street between the town's middle streets, facing
+  north; then each one's second place behind its first. Each is paint (a yellow box at the kerb and
+  the pad that fills a cab's battery, a dark square ringed in cyan), never a body, as the trash
+  trucks' depot. The world's `cabs` (0 to 4; 2), live, as the trash trucks' are: one more made at its
+  rank when it rises, the last taken away when it falls once nobody is in it or near it. Wrecked, or
+  stuck 30 s with nobody in it, a fresh one stands at its rank 60 s on with nobody within 30 m, the
+  wreck taken away (D-143's way); erased, it comes back to its rank as every erased vehicle comes
+  home. They are made at the first step after the works yard's machines, the last bodies of all.
+- **A ride** (`cab.rs`): E gets you in (the second rider the other seat); the screen lists the places
+  by their keys, and a number picks one; it drives you there by road and stops at its kerb, and E gets
+  you out. A pick on the way plans again from where it is. X has it pull over at the kerb ahead (or,
+  stopped behind something in its way, where it is). E while it moves has it pull over and lets you
+  out once it has stopped. Riders cannot steer it: it drives itself whoever sits in it. Its riders
+  gone 3 s, it drives back to its rank and parks over its pad.
+- **The screen** is rows of text (`screen::ink`'s colours) the server makes for each cab (where it is
+  going, its speed in mph, how far and about how long, its battery, the places by their keys with the
+  one picked lit, what it is doing, the keys) and sends to every page when they change (a `cabscreen`
+  event; every cab's in the welcome); the page draws them as the billboard's are, on the screen's face
+  in the cab's frame, so anyone near reads where it is going. Physical rather than a menu over the
+  game (the owner's minimal HUD, D-103): the menu is the screen in the car. In a cab the mouse always
+  looks (it has no wheel to steer).
+- **The road driver learns the whole town** (`autodrive.rs`): `Roads::whole` is the town's streets
+  and on from them the streets' runs out to the highway where they meet it (the west side's four, the
+  east side's two north of the off-road ground, the south side's first and third past Dock Road), the
+  highway's middle line all round (its corners in 7.5 degree steps, its nodes at the road's height, the
+  banked corners' and the north straight's bridge's), Dock Road and the second street's run down to
+  it, and the north district's two main streets up to 13 m short of the fence under the bridge with the
+  cross street between them. Never the race track: its gates are not roads. Its roads are hilly: a road
+  over or under another is told apart by height, so the streets under the bridge are never taken for
+  the bridge. A driver made for it (`Driver::whole`) takes each road at its speed (the highway's, up to
+  its own top; its cruise in town), slows ahead of a corner and for a long bend by its radius, looks
+  up to 60 m ahead, judges a solid in its way by the ground under it (the road rising ahead up a ramp
+  is not in its way: a raycast down from where it was met), minds only what is about its own level and
+  no higher than its roof, stops at a kerb (`Goal::Stop`) coming along the street the way its stop
+  faces (never down the street to turn back at its far end, if there is another way; nor straight back
+  the way it came). The town's streets have cars standing in their lanes (the police round their
+  building, cars parked where the town left them), so it passes what stays in the other lane too,
+  when that lane is clear far enough on, and stays out until its own lane is clear again (a row of
+  parked cars passed as one); stopped behind what stays with no way past for 8 s, it backs down its
+  lane to just short of the junction behind it and goes round another way, that street left alone a
+  minute and a half; right against something, the cab backs off a few metres first. A turn that is
+  not square is laid out where the two lanes cross (the mitre), a square one as before to the digit.
+- **The trash trucks are as they were**: their roads are `Roads::town` and its spur, and their driver
+  `Driver::new`, with every new way behind the whole-town driver's switch. Play's `tests::trash::` (its
+  eight that assert) and `trash_specs` on master's code (41ea798) and on this branch's print the same
+  lines to the digit, all seventeen (the stop for a player, the takeover, the debris rule, the pickups,
+  the front loader's six of seven, the specs).
+- **Seated self-drive** (`AutoSeat`, `Game::allow_self_drive`, `self_driving`, `may_auto_drive`,
+  `seated_auto`): a vehicle with a driver of its own can drive itself with a player in its seat. The
+  module that owns the vehicle's driver works out its inputs each tick while `may_auto_drive` says so
+  and hands them in as for a vehicle nobody sits in; `engines_before` drives it on them with someone in
+  the seat while it is `On`. The player takes over the moment they touch the throttle, the brake, the
+  wheel or the hand brake (where it has them), and T hands it back. The cabs are always `On` and have
+  none of those to touch. For the roadster (D-145) and the factory's deliveries (D-149) to use; AGENTS.md
+  says how.
+- **Routes** (play's `cab_routes`; a cab set down at a rank before each ride, no rider, the town of
+  1987 with its horde taken away, each ride in a fresh town; measured on 60ff57a, before the addition
+  below, nobody in the cabs' ways but the town's parked cars): 20 of 20 arrived, 69.8 s on average,
+  each 0.07 to 1.14 m from its stop.
 
-**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
-v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
-US driver would see it)".
+  | to | from the fountain's rank | from downtown's rank |
+  |---|---|---|
+  | the hospital | 23.8 s | 26.1 s |
+  | the fountain | 6.3 s | 42.0 s |
+  | the dealership | 17.2 s | 104.4 s |
+  | the race track pits | 31.1 s | 33.4 s |
+  | the factory | 40.2 s | 42.3 s |
+  | the works yard | 184.1 s (the highway, 62.5 km/h at the most) | 131.7 s (66.5 km/h) |
+  | the trash depot | 187.8 s (the highway) | 135.5 s (the highway) |
+  | downtown | 107.8 s | 107.2 s |
+  | the court house | 53.1 s | 49.5 s |
+  | the junk yard | 33.8 s | 38.6 s |
 
-- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
-  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
-  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
-  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
-  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
-  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
-  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
-  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
-- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
-  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
-  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
-  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
-  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
-  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+  The long ones are the town's parked cars: the police round their building stand in a main street's
+  lane by downtown and in its junction, cars stand in the street you start in by the court house's
+  plot, and the cab passes them in the other lane or, blocked, backs out and goes round (the works
+  yard's ride first took 369.5 s, then, its line starting where it stood once turned back, 184.1 s).
+- **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
+  `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
+  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.3 s, stopped 0.08 m from
+  its stop and 0.04 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
+  17.2 s on, 0.62 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
+  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
+  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.95 m from it; E
+  at 10.9 m/s: let out 2.9 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
+  a player at its wheel: 35.0 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
+  in 3 s with the brake held; T handed it back, 35.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
+  (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
+  `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
+  place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
+  closed ring at the road's height, 7.00 m at the most, none out past the highway; every stop beside a
+  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (all of a cab's
+  footprint and a metre round it on the road, no vehicle within 5 m, no source within 4 m of any stop
+  or rank). The model lists: the eyes on the
+  seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
+  `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
+- **What it costs** (play's `cab_step_time`, the town as the game runs it with one player at the start,
+  1,200 steps after 120, once each on 60ff57a, the machine's load 40 to 50 from the other agents' work):
+  the process's CPU a step 10.01 ms with two cabs at their ranks, 10.02 ms with them out on rides to
+  the junk yard and the works yard, 9.76 ms with none (the wall clock 27.61, 26.13 and 24.41 ms, the
+  load's); bodies 7,527 against 7,453 (each cab 37). About a quarter of a millisecond of CPU a step for
+  the two. The page (`shots.js`, the three views of the cab at its rank): a frame's median 12.1, 12.3
+  and 11.5 ms at night, 138, 244 and 142 draw calls; each cab's screen is one plane and its canvas,
+  redrawn when its rows change.
+- **Pictures** (`train/runs/cabs/`, gitignored; `shots.js`, `film.js`, headless Chromium at 1280 by 720,
+  the moon at 0.3): `pics/front-*`, `rear-*` and `side-*` (`-sun`, `-night`: the cab at the fountain's
+  rank, three-quarter front and rear and its side); `cab-ride-seat-sun.mp4` (in at the rank, the
+  dealership picked by its number, the ride from the seat with the screen in view, at the game's
+  speed by the server's own clock), `pics/ride-arrived.png` (stopped there, the screen saying so);
+  `cab-highway-above-sun.mp4` (from above, following it from the fountain to the works yard: past the
+  police cars standing in the street in the other lane, down the east main street and along the
+  highway's south straight, played twice as fast); `map.png` and `routes.png` (the town's floor from
+  above, the roads it knows and its rides drawn over it).
+- **Addition, the same day: the self-driving vehicles drive through players and zombies.** The
+  owner: "i think the self driving cars should watch for cars and other big debris but not players,
+  and certainly not zombies, that sounds fun" and "teslas self driving don't need a robot driver".
+  So the road driver (`autodrive.rs`, every vehicle that uses it: the cabs and the trash trucks) looks
+  for other vehicles and for solids, a static body or a loose one heavier than 150 kg (`HEAVY`: a
+  wreck, a heavy crate, a big torn piece; a door, a bonnet, a bin or a 30 kg crate it drives over or
+  shoves), and no longer for players on foot or for creatures (zombies, spiders): it drives on through
+  them and the physics does the rest. The trash trucks still stop for the dead lying in the road
+  ahead and go for them deliberately (their pickup is as it was); the cabs drive over the dead too
+  (`through_dead`). The cabs have no driver figure (a separate agent's work is the trucks'). From a stop
+  the whole-town driver now stands 9 m back from what stays (it stood 6 m back, and passing a sedan
+  parked across its lane it clipped the sedan's end and shoved it 1.35 m), tries the other lane first
+  and keeps 0.6 m round a parked car's points. Play's new
+  `a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car` (north up the east main
+  street past the hospital: no slower than 8.4 m/s from 15 m short of a zombie standing in its lane to
+  past a player standing in it; stopped, 0.00 m/s, in its lane short of a sedan parked across it, 4.04
+  m from it at the nearest; the sedan moved 0.01 m; round it in the other lane to its stop by the
+  pits); the trash truck's `a_trash_truck_follows_a_street_and_drives_through_a_player` in place of
+  `..._and_stops_for_a_player` (24.2 km/h at the least over the 20 m up to the player standing in its
+  lane, on past them, and stopped 0.28 m from the end of its way; its lane kept within 0.01 m). Every
+  other trash test as it was. The routes and the costs above were measured before this; the tests'
+  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it). Picture:
+  `cab-through-zombies-sun.mp4` (`PLAY_CAB_DEMO=1`: four zombies set standing in a cab's lane 12 to 21
+  m ahead of it at the fountain's rank and a sedan parked across it 50 m on as its rider picks
+  downtown; it ploughs through the four in a spray of blood and stops short of the sedan), its stills
+  `pics/through-zombies.png` and `pics/stopped-for-car.png`.
+- **With the factory (D-149), merged 2026-11-12.** The look-ahead's ground is one rule now: every
+  driver's box stands on the road under its bumper, found by a ray down, whatever its chassis's height.
+  It replaces D-149's `Driver::rise`, the chassis's height over the floor set each tick by the
+  deliveries: the same ground by another way. Measured on the merge against master bae1ff3 (seed 1987,
+  a sedan each): the factory's deliveries arrive in the same times to the tenth (the garage 12.3 s, the
+  pit box 35.0 s, the dealership 64.6 s); `trash_specs` prints its seven lines the same. The deliveries
+  keep their own `factory::roads` (the town's streets and spurs to the garage, the pit box and the
+  showroom's door). Moving them onto `Roads::whole` would mean rooting their spurs again, since the
+  whole town's north streets already run up the north-east main street where the garage's spur does.
+  It would also change their street widths, and gain them no shorter way: everywhere they go is in
+  the town's north. They drive through players and zombies, like every self-driving vehicle since
+  D-148's addition.
+- **With the helicopter on the dealership's roof (D-152) and the lap records (D-157), merged
+  2026-11-12.** D-152's rule ignored a vehicle more than 3 m over or under the looker's ground, so the
+  helicopter on the roof 7 m up no longer stopped the showroom's delivery. It is folded into the one
+  ground rule as `LEVEL_OFF`, 4 m: anything a driver looks for, vehicle or solid, more than that over
+  or under the road under its bumper is on another level. That was the whole-town driver's `HILL_LEVEL`
+  (4 m from its middle), which it replaces. The dealership's cab stop moved from the door, (-47.7,
+  152), where the deliveries turn in off the street into the showroom, to the same kerb 20 m past it,
+  (-47.7, 172), north of the door, where no delivery goes. (20 m short of it, at z 132, was too
+  near the junction behind for a cab coming round from the other way to straighten up: it stopped
+  1.8 m off its kerb's line.) The ride test there: to the dealership in 19.4 s, 0.07 m from its
+  stop, 0.02 m off its kerb's line; back at its rank in 15.3 s, 0.65 m from its place. `the_stops_and_ranks_stand_clear` now also holds every stop and rank 12 m and more
+  from each stretch of the deliveries' roads off a street's middle. Made at the first step: the court
+  house, the record board, the cabs, then the factory's line and crane (the cabs and the factory only
+  in a server).
+- **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
+  is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
+  highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
+  whenever it is on.
 
 ## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
 
@@ -15535,6 +15762,86 @@ on them?" (a robot driver is another piece of work; the delivery's driver is a s
   and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
   the robots using them).
 
+## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
+
+The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
+not bikes". Built on dev (D-122).
+
+- **When it shows: the gear.** While you drive a car or a truck with its gear in reverse (the R on its
+  dash, the snapshot's `me.gear` below 0), and only then. The gear and not the way it moves: it is what
+  the driver chose, it is there the moment the R is, stopped as well as moving (you look before you
+  back), it goes when you shift out of reverse, and the snapshot's speed has no sign, so moving
+  backwards is not something the page knows. A car rolling back in first shows nothing.
+- **Which vehicles: their files.** A vehicle file's `rear_view()`: a car (`kind = "car"`, the
+  default) standing on four wheels or more (`wheel_count()`); a beam car by its own four wheels. Of the
+  files: the bus, the cyber truck, the dually, the dump truck, the hatch, both jeeps, the front loader
+  and the trash truck (D-143), the lowrider, the mini, the monster truck, the muscle car, the pickup,
+  the police car, the rally car, the steamroller (D-142), the saloon, the sedan, the 18-wheeler, the
+  track car, the van and the wagon, the beam jeeps (jeep3, jeep4); the trailer has one too and is
+  never driven. None on the motorbike and the e-bike (`kind = "bike"`), the tuk tuk (one front wheel,
+  three), the bulldozer (`kind = "tracked"`, on tracks, not wheels) or the helicopter (`kind =
+  "heli"`). A file added later that is a car on four wheels or more has one with nothing more written.
+- **Where it sits** (`gmat::vehicle::rear_camera_at`, over the corners of a file's chassis box or
+  outline, its chassis's parts and its panels, each as it stands tilted, or a beam car's points as
+  built; a file's tools left out, a panel on a powered hinge and those on it, since they move: the
+  trash truck's scoop reaches 1.46 m behind its hopper, low over the road, and with it the camera stood 1.04 m
+  under the frame): on the middle line, 0.04 m behind the rearmost point, 0.08 m under the top of whatever stands
+  within 0.3 m of the back (a boot lid's edge, a tailgate, a van's or a bus's roof), as a real one sits
+  over the number plate or up by the roof. The server sends it with each vehicle (`rear`, in the
+  chassis's frame); the page needs no list of names. The lowrider's is 0.47 m over its frame's middle
+  and 3.07 m behind it; the sedan's 0.23 and 2.28; the van's 1.99 and 2.79; the bus's 2.13 and 7.13;
+  the trash truck's 1.47 and 4.44, up at its hopper's sides; the dump truck's 0.06 and 3.71, at its
+  frame's end under its bed (1.04 and 3.95 on its bed's tail before its tools were left out).
+- **What it shows**: the world as it is, drawn a second time from there by the page's own renderer:
+  looking straight back and 0.15 rad down, 64° tall, twice as wide as tall, into a small target (the
+  picture's size in CSS pixels, up to 1.5 times on a dense screen), mirrored left to right as a
+  reversing camera's picture is, so the car's left is on the picture's left. Nothing is drawn into it
+  that is not in the world: no guide lines, no words. The lamps' glows and the sparks are sized for
+  its pixels while it is drawn. It sits at the top of the screen in the middle, about a quarter of the
+  screen's width (160 to 360 CSS pixels) with a thin dark rim, where a mirror would be: clear of the
+  dash's dials and gear, low in the view in first person, and of the frame rate at the top right; the
+  game has no hotbar or health on the screen (D-103). In the chase view of a picture it is the same.
+- **What it costs, measured** (`train/runs/rearview/rear.js`: the page check's headless Chromium,
+  1280 by 720, the lowrider stopped in reverse at its kerb at night, a zombie by it, the camera's
+  picture on and off in turn, 4 s each, three runs): the page's render time a frame, median, on 10.1,
+  10.4 and 11.0 ms, off 9.6, 10.0 and 9.9 ms (means 10.14, 10.61, 11.44 against 9.91, 10.42, 10.46);
+  the draw calls 172 a frame off; on, 329 on a frame that draws it and 174 on the next (its picture
+  and rim), 251.2 to 251.8 on average. It is drawn every second frame and shown every frame. The
+  second drawing works none of the world's matrices out again (the frame's own drawing just did):
+  before that, drawing it every frame cost 3.6 ms more a frame at the median, after it 1.5 to 1.9 ms.
+  Seeing only 100 m instead of 260 changed no draw call. The pause screen's choices have "rear camera
+  shown" beside the resolution and the frame rate (`gfx.rearOff`, kept in the browser as they are),
+  for a machine that needs the frames.
+- **Pictures** (`train/runs/rearview/`): `rear-seat-night.png`, `rear-seat-sun.png` (from the driver's
+  seat: the zombie 10.0 m from the car's middle, coming up behind it, then at its back corner, its legs
+  at the picture's edge), `rear-chase-night.png`, `rear-chase-sun.png` (from ahead of the car and above
+  it, looking back over it; in the day's the zombie has walked up beside the back corner, out of the
+  camera's sight), `rear-compare-night.png` (the page's own camera put where the reversing camera is,
+  looking the same way, the inset in it: the road behind lit the same peach by the lamp behind the car
+  and the corner building's glow) and `rear-reverse-park-sun.mp4` (out of its place at the kerb and
+  back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
+- **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
+  car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
+v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
+US driver would see it)".
+
+- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
+  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
+  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
+  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
+  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
+  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
+  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
+  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
+- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
+  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
+  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
+  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
+  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
+  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+
 ## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
 
 The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
@@ -15570,214 +15877,182 @@ Built on dev (D-122), as D-144's look on the cars.
 - Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
   `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
 
-## D-148 — Self-driving cybercabs: a small two-seat taxi with no wheel and no pedals waits at a rank, E gets you in, a number on the screen in its dash picks a place and it drives you there by road and stops at the kerb; the road driver knows the whole town now, the highway and its bridge included, never the race track; a vehicle can drive itself with someone in its seat (2026-11-11)
+## D-152 — The helicopter on the dealership's roof: its pad painted on the showroom's flat roof inside a low parapet, an outdoor stair up the showroom's north side to it (2026-11-11)
 
-The owner (2026-11-10): "and self driving tesla cybercabs that can take you places on command (menu)
-(no steering wheel)"; and of the ramps the same day, "might need to move the ramps to a new area to
-make way for the self driving cars" (D-140 moved them). On 2026-11-11: "no need to conserve tokens any
-more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122):
-`crates/play/src/cab.rs`, `vehicles/cab.toml`, `crates/play/src/autodrive.rs`.
+The owner, his words: "lets move the helicopter to be on top of the dealership building, with outdoor
+stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`dealer_roof`),
+`heli.rs`, `city/homes.rs`, `city/helipads.rs`.
 
-- **The cab** (`vehicles/cab.toml`, `cab`, "the cybercab"; no badge, no maker's name): a small
-  two-seat, two-door self-driving taxi in the real one's mould (looked up: two seats, no steering
-  wheel or pedals, front-wheel drive, about 1,410 kg at the kerb, butterfly doors, a fastback with no
-  rear window), built as the sedan is (D-25): a floor pan carrying the cabin, its battery the floor's
-  weight, the nose and the tail on the frame's bending ends (D-27), crush mounts, a short frunk lid
-  folding as a bonnet does. In D-144's look: a low wedge nose under a lamp bar the width of the car
-  that wraps round onto the wings, a long windscreen raked 56 degrees up into a smoked glass canopy
-  framed in the paint, a body-coloured fastback down to a tail lamp bar the width of the car, a
-  glowing cyan stripe along its sills over a charcoal band, the wheels under aero covers in its own
-  paint, a pale champagne (`cab::PAINT`). The doors hang on hinges along the tops of their
-  windscreen pillars, so a door its latch lets go of swings up and forward. Inside, the two seats, a
-  dark dash and, in its middle where a wheel would be, a screen tilted back to the riders: no wheel,
-  no pedals. An electric motor (D-52) of 320 N·m and 125 kW drives the front wheels through 9 to 1,
-  from its battery (D-74); its rank's pad fills it. What every vehicle has: the closed glass
-  zombies beat on (`windows::CLOSED`), lamps, its own whine (the page's `ENGINES.cab`), the reversing
-  camera (D-150, it never reverses with a rider: it is a car on four wheels).
-- **Its riders sit as the sedan's** (`seats::sit`): seated upright as a truck's driver, a head stood
-  0.212 m through the canopy (play's `heads_sit_under_the_roofs`).
-- **Its fastback is welded**, not hung: on a latched hinge at its top it swung open by itself as the
-  cab stood at its rank (the first pictures).
-- **Measured** (play's `cab_specs`, the cab as the game drives it on the fishtail pad, `monster_pace`'s
-  measures, a player at its controls as any car's: the cab given no driver of its own there):
+- **Its home is the showroom's roof** (`heli::PAD`, `PAD_Y`; `city::DEALER_ROOF_PAD`,
+  `DEALER_ROOF_TOP`): the pad in the middle of the roof, 6.45 m up, 14 m across (the helicopter's own
+  pad on the open ground west of the dealership was 18 m; the roof is 24 m), its nose to the town as
+  before. The roof deck is the solid concrete slab it was (0.45 m thick on the showroom's walls), so
+  the pad needs nothing physical of its own: its paint is the game's, drawn and never a body, as the
+  other pads'. A parapet 0.6 m high goes round the roof. The pad's floods at its corners reach 6.2
+  m, less than the roof's height, so none lights the ground under it (D-138's rule for a roof's
+  floods; the hospital's and the corner building's reach as before); its green edge lamps as the
+  others'. The old pad on the ground is gone.
+- **The outdoor stair** up the showroom's north side, to the lot, against the roof deck's edge: 36
+  concrete steps 0.28 m deep and 0.18 m high, 1.6 m wide, from its foot by the north-west corner
+  eastward to a landing level with the roof at the head and a gap in the parapet onto it; a rail 1
+  m high along its outer side and round the landing; steel posts under its outer side every 2.8 m and
+  under the landing's corners. It keeps off the showroom's back wall, which is the ramps' run-up's
+  end (D-140's addition: their run-up and run-out are as they were), and stops short of the people's
+  door in the north wall.
+- **Measured** (play's `up_the_dealerships_stair_to_the_helicopter_on_its_roof`, seed 1987): the
+  helicopter stood on the roof 0.00 m from the pad's middle, upright (1.0000), still (0.000 m/s); a
+  player walked from beside the stair's foot up it, through the parapet's gap and across the roof to
+  the helicopter's side, every mark reached, ending 6.45 m up on the roof. The rotor (play's
+  `hospital_rotor_clearance` with `ROTOR_PAD=dealer`): set down on the pad its hub stood 2.57 m over
+  the roof (9.02 m up), its disc 4.25 m round; nothing but the roof under the disc, and nothing
+  within 15 m of the hub reaching within 0.5 m of its height; the parapet's top is 1.97 m under the
+  hub and its inner faces 11.95 m from the pad's middle, 7.7 m past the disc's edge. Taking off,
+  hovering, landing, coming home and the landing that heals only on the hospital's roof: the
+  helicopter's tests as before, from its new pad.
+- **The showroom's pad and the helicopter over it.** The terminal judged a vehicle on its pad by
+  its distance across alone, so the helicopter on the roof 2.5 m across from the showroom's pad,
+  7 m over it, stood "on the pad" and nothing was built (six of the shop's tests failed on the
+  first full suite). A vehicle is on a terminal's pad now within 3 m of its middle across and 3 m
+  of its floor's height (`shop::on_pad`).
+  The same for a vehicle that drives itself (D-143's driver): the factory's car on its way to the
+  showroom's pad (D-149) stopped short of it, the helicopter over it read as a vehicle across its
+  way; a vehicle more than 3 m over or under the looker's ground is not in its way now.
+- **Tests.** New: `up_the_dealerships_stair_to_the_helicopter_on_its_roof`. Changed, with the reason:
+  the helipads' light test finds the helicopter's pad by its new name ("on the dealership's roof").
+- **Pictures** (`train/runs/north2/`, gitignored): `dealer-roof-sun`, `dealer-roof-night` (the roof
+  from above, the helicopter on its pad, the stair), `dealer-stair-sun`, `dealer-stair-night` (the
+  stair from the lot), `stairs-sun.mp4` (a player walking up the stair onto the roof to the
+  helicopter; `film.js`).
+- **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
+  (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
 
-  | | |
-  |---|---|
-  | mass | 1,410.0 kg, 56.4% on the front wheels; its centre of mass 0.341 m up |
-  | length, width | 4.35 m, 1.76 m |
-  | springs standing (of 0.08 to 0.22 m) | 0.168 to 0.176 m, none on a stop (at the first springs, 1.9 and 2.1 Hz, 0.096 to 0.106: 2.5 and 2.75 now) |
-  | 0 to 60 / 100 km/h | 4.12 / 10.47 s |
-  | top speed | 125.5 km/h |
-  | stopped from 50 / 100 km/h | 10.1 / 38.1 m |
-  | turning circle | 12.7 m kerb to kerb, 13.4 m wall to wall |
-- **The places** (`cab::PLACES`, keys 1 to 9 and 0, each a kerb stop and the way along its street the
-  cab comes so the kerb is on its right): the hospital (its back doors, on the east main street); the
-  fountain where players start (on the street you start in); the dealership (its door, across that
-  street); the race track's pits (by the gate to them under the bridge on the north-east street:
-  "never onto the race track itself", the brief's, and the gates are the track's); the factory (its
-  west wall, on the same street); the works yard and the trash depot (on the first street's run
-  south); downtown (the corner building's kerb, where the lowrider waits); the court house's plot (on
-  the street you start in, beside it); the junk yard's plot (on the street east out of town). A town
-  street is 22 m between its blocks, its road the middle 16 m and raised sidewalks the rest: the first
-  stops and ranks stood 9.5 m out, up on the sidewalk (found by the floor's height under them, which
-  the stops' test now holds under 5 cm), and they stand 6.7 m out now, the cab's side 0.4 m from the
-  kerb. It keeps 3 m right of a street's middle, clear of the cars parked at the town's kerbs (their
-  middles 5.6 m out: at 4 m, the trash trucks' keep, it met them).
-- **The ranks** (`cab::RANKS`): the fountain's, on the street you start in north of the hospital's car
-  park, facing south; downtown's, on the east main street between the town's middle streets, facing
-  north; then each one's second place behind its first. Each is paint (a yellow box at the kerb and
-  the pad that fills a cab's battery, a dark square ringed in cyan), never a body, as the trash
-  trucks' depot. The world's `cabs` (0 to 4; 2), live, as the trash trucks' are: one more made at its
-  rank when it rises, the last taken away when it falls once nobody is in it or near it. Wrecked, or
-  stuck 30 s with nobody in it, a fresh one stands at its rank 60 s on with nobody within 30 m, the
-  wreck taken away (D-143's way); erased, it comes back to its rank as every erased vehicle comes
-  home. They are made at the first step after the works yard's machines, the last bodies of all.
-- **A ride** (`cab.rs`): E gets you in (the second rider the other seat); the screen lists the places
-  by their keys, and a number picks one; it drives you there by road and stops at its kerb, and E gets
-  you out. A pick on the way plans again from where it is. X has it pull over at the kerb ahead (or,
-  stopped behind something in its way, where it is). E while it moves has it pull over and lets you
-  out once it has stopped. Riders cannot steer it: it drives itself whoever sits in it. Its riders
-  gone 3 s, it drives back to its rank and parks over its pad.
-- **The screen** is rows of text (`screen::ink`'s colours) the server makes for each cab (where it is
-  going, its speed in mph, how far and about how long, its battery, the places by their keys with the
-  one picked lit, what it is doing, the keys) and sends to every page when they change (a `cabscreen`
-  event; every cab's in the welcome); the page draws them as the billboard's are, on the screen's face
-  in the cab's frame, so anyone near reads where it is going. Physical rather than a menu over the
-  game (the owner's minimal HUD, D-103): the menu is the screen in the car. In a cab the mouse always
-  looks (it has no wheel to steer).
-- **The road driver learns the whole town** (`autodrive.rs`): `Roads::whole` is the town's streets
-  and on from them the streets' runs out to the highway where they meet it (the west side's four, the
-  east side's two north of the off-road ground, the south side's first and third past Dock Road), the
-  highway's middle line all round (its corners in 7.5 degree steps, its nodes at the road's height, the
-  banked corners' and the north straight's bridge's), Dock Road and the second street's run down to
-  it, and the north district's two main streets up to 13 m short of the fence under the bridge with the
-  cross street between them. Never the race track: its gates are not roads. Its roads are hilly: a road
-  over or under another is told apart by height, so the streets under the bridge are never taken for
-  the bridge. A driver made for it (`Driver::whole`) takes each road at its speed (the highway's, up to
-  its own top; its cruise in town), slows ahead of a corner and for a long bend by its radius, looks
-  up to 60 m ahead, judges a solid in its way by the ground under it (the road rising ahead up a ramp
-  is not in its way: a raycast down from where it was met), minds only what is about its own level and
-  no higher than its roof, stops at a kerb (`Goal::Stop`) coming along the street the way its stop
-  faces (never down the street to turn back at its far end, if there is another way; nor straight back
-  the way it came). The town's streets have cars standing in their lanes (the police round their
-  building, cars parked where the town left them), so it passes what stays in the other lane too,
-  when that lane is clear far enough on, and stays out until its own lane is clear again (a row of
-  parked cars passed as one); stopped behind what stays with no way past for 8 s, it backs down its
-  lane to just short of the junction behind it and goes round another way, that street left alone a
-  minute and a half; right against something, the cab backs off a few metres first. A turn that is
-  not square is laid out where the two lanes cross (the mitre), a square one as before to the digit.
-- **The trash trucks are as they were**: their roads are `Roads::town` and its spur, and their driver
-  `Driver::new`, with every new way behind the whole-town driver's switch. Play's `tests::trash::` (its
-  eight that assert) and `trash_specs` on master's code (41ea798) and on this branch's print the same
-  lines to the digit, all seventeen (the stop for a player, the takeover, the debris rule, the pickups,
-  the front loader's six of seven, the specs).
-- **Seated self-drive** (`AutoSeat`, `Game::allow_self_drive`, `self_driving`, `may_auto_drive`,
-  `seated_auto`): a vehicle with a driver of its own can drive itself with a player in its seat. The
-  module that owns the vehicle's driver works out its inputs each tick while `may_auto_drive` says so
-  and hands them in as for a vehicle nobody sits in; `engines_before` drives it on them with someone in
-  the seat while it is `On`. The player takes over the moment they touch the throttle, the brake, the
-  wheel or the hand brake (where it has them), and T hands it back. The cabs are always `On` and have
-  none of those to touch. For the roadster (D-145) and the factory's deliveries (D-149) to use; AGENTS.md
-  says how.
-- **Routes** (play's `cab_routes`; a cab set down at a rank before each ride, no rider, the town of
-  1987 with its horde taken away, each ride in a fresh town; measured on 60ff57a, before the addition
-  below, nobody in the cabs' ways but the town's parked cars): 20 of 20 arrived, 69.8 s on average,
-  each 0.07 to 1.14 m from its stop.
+## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 
-  | to | from the fountain's rank | from downtown's rank |
-  |---|---|---|
-  | the hospital | 23.8 s | 26.1 s |
-  | the fountain | 6.3 s | 42.0 s |
-  | the dealership | 17.2 s | 104.4 s |
-  | the race track pits | 31.1 s | 33.4 s |
-  | the factory | 40.2 s | 42.3 s |
-  | the works yard | 184.1 s (the highway, 62.5 km/h at the most) | 131.7 s (66.5 km/h) |
-  | the trash depot | 187.8 s (the highway) | 135.5 s (the highway) |
-  | downtown | 107.8 s | 107.2 s |
-  | the court house | 53.1 s | 49.5 s |
-  | the junk yard | 33.8 s | 38.6 s |
+The owner (2026-11-11): "track records need to be saved as basically who was able to get the fastest
+lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/index.html`.
 
-  The long ones are the town's parked cars: the police round their building stand in a main street's
-  lane by downtown and in its junction, cars stand in the street you start in by the court house's
-  plot, and the cab passes them in the other lane or, blocked, backs out and goes round (the works
-  yard's ride first took 369.5 s, then, its line starting where it stood once turned back, 184.1 s).
-- **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
-  `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
-  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.3 s, stopped 0.08 m from
-  its stop and 0.04 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
-  17.2 s on, 0.62 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
-  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
-  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.95 m from it; E
-  at 10.9 m/s: let out 2.9 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
-  a player at its wheel: 35.0 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
-  in 3 s with the brake held; T handed it back, 35.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
-  (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
-  `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
-  place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
-  closed ring at the road's height, 7.00 m at the most, none out past the highway; every stop beside a
-  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (all of a cab's
-  footprint and a metre round it on the road, no vehicle within 5 m, no source within 4 m of any stop
-  or rank). The model lists: the eyes on the
-  seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
-  `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
-- **What it costs** (play's `cab_step_time`, the town as the game runs it with one player at the start,
-  1,200 steps after 120, once each on 60ff57a, the machine's load 40 to 50 from the other agents' work):
-  the process's CPU a step 10.01 ms with two cabs at their ranks, 10.02 ms with them out on rides to
-  the junk yard and the works yard, 9.76 ms with none (the wall clock 27.61, 26.13 and 24.41 ms, the
-  load's); bodies 7,527 against 7,453 (each cab 37). About a quarter of a millisecond of CPU a step for
-  the two. The page (`shots.js`, the three views of the cab at its rank): a frame's median 12.1, 12.3
-  and 11.5 ms at night, 138, 244 and 142 draw calls; each cab's screen is one plane and its canvas,
-  redrawn when its rows change.
-- **Pictures** (`train/runs/cabs/`, gitignored; `shots.js`, `film.js`, headless Chromium at 1280 by 720,
-  the moon at 0.3): `pics/front-*`, `rear-*` and `side-*` (`-sun`, `-night`: the cab at the fountain's
-  rank, three-quarter front and rear and its side); `cab-ride-seat-sun.mp4` (in at the rank, the
-  dealership picked by its number, the ride from the seat with the screen in view, at the game's
-  speed by the server's own clock), `pics/ride-arrived.png` (stopped there, the screen saying so);
-  `cab-highway-above-sun.mp4` (from above, following it from the fountain to the works yard: past the
-  police cars standing in the street in the other lane, down the east main street and along the
-  highway's south straight, played twice as fast); `map.png` and `routes.png` (the town's floor from
-  above, the roads it knows and its rides drawn over it).
-- **Addition, the same day: the self-driving vehicles drive through players and zombies.** The
-  owner: "i think the self driving cars should watch for cars and other big debris but not players,
-  and certainly not zombies, that sounds fun" and "teslas self driving don't need a robot driver".
-  So the road driver (`autodrive.rs`, every vehicle that uses it: the cabs and the trash trucks) looks
-  for other vehicles and for solids, a static body or a loose one heavier than 150 kg (`HEAVY`: a
-  wreck, a heavy crate, a big torn piece; a door, a bonnet, a bin or a 30 kg crate it drives over or
-  shoves), and no longer for players on foot or for creatures (zombies, spiders): it drives on through
-  them and the physics does the rest. The trash trucks still stop for the dead lying in the road
-  ahead and go for them deliberately (their pickup is as it was); the cabs drive over the dead too
-  (`through_dead`). The cabs have no driver figure (a separate agent's work is the trucks'). From a stop
-  the whole-town driver now stands 9 m back from what stays (it stood 6 m back, and passing a sedan
-  parked across its lane it clipped the sedan's end and shoved it 1.35 m), tries the other lane first
-  and keeps 0.6 m round a parked car's points. Play's new
-  `a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car` (north up the east main
-  street past the hospital: no slower than 8.4 m/s from 15 m short of a zombie standing in its lane to
-  past a player standing in it; stopped, 0.00 m/s, in its lane short of a sedan parked across it, 4.04
-  m from it at the nearest; the sedan moved 0.01 m; round it in the other lane to its stop by the
-  pits); the trash truck's `a_trash_truck_follows_a_street_and_drives_through_a_player` in place of
-  `..._and_stops_for_a_player` (24.2 km/h at the least over the 20 m up to the player standing in its
-  lane, on past them, and stopped 0.28 m from the end of its way; its lane kept within 0.01 m). Every
-  other trash test as it was. The routes and the costs above were measured before this; the tests'
-  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it). Picture:
-  `cab-through-zombies-sun.mp4` (`PLAY_CAB_DEMO=1`: four zombies set standing in a cab's lane 12 to 21
-  m ahead of it at the fountain's rank and a sedan parked across it 50 m on as its rider picks
-  downtown; it ploughs through the four in a spray of blood and stops short of the sedan), its stills
-  `pics/through-zombies.png` and `pics/stopped-for-car.png`.
-- **With the factory (D-149), merged 2026-11-12.** The look-ahead's ground is one rule now: every
-  driver's box stands on the road under its bumper, found by a ray down, whatever its chassis's height.
-  It replaces D-149's `Driver::rise`, the chassis's height over the floor set each tick by the
-  deliveries: the same ground by another way. Measured on the merge against master bae1ff3 (seed 1987,
-  a sedan each): the factory's deliveries arrive in the same times to the tenth (the garage 12.3 s, the
-  pit box 35.0 s, the dealership 64.6 s); `trash_specs` prints its seven lines the same. The deliveries
-  keep their own `factory::roads` (the town's streets and spurs to the garage, the pit box and the
-  showroom's door). Moving them onto `Roads::whole` would mean rooting their spurs again, since the
-  whole town's north streets already run up the north-east main street where the garage's spur does.
-  It would also change their street widths, and gain them no shorter way: everywhere they go is in
-  the town's north. They drive through players and zombies, like every self-driving vehicle since
-  D-148's addition. The dealership's cab stop is on their way into the showroom. A cab stands there
-  as long as its riders stay in it, and a delivery held behind it long enough is let go where it
-  stands, as D-149 has it.
-- **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
-  is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
-  highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
-  whenever it is on.
+- **Why none had been saved.** Both services set the state folder and a deploy keeps it: the dev
+  unit names `GORYMATTER_STATE` (`~/.local/share/gorymatter-dev`), stable's `serve-play.sh` defaults
+  it (`~/.local/share/gorymatter`), `release-start.sh` hands it to every release, and `laps.json` is
+  in that folder, not in a release's own. Every release's log says so ("lap records kept in
+  .../laps.json"). Yet neither folder had a `laps.json`: every lap ever set (six, all on dev, on
+  2026-11-08 and 2026-11-11) was set by "player 2" or "player 3", a player who had not named
+  themselves, and D-135 kept those on that server's boards only, never in the file, so each was gone
+  at the next deploy. The name a player types is kept in their browser per address, so a name given
+  on stable (port 8090) is not given on dev (8091). No unit file or script needed changing.
+- **One record a car** (`laps::Records::record`, `by_model`): each model's record is its fastest lap
+  ever, who set it, the time and the date, and only a faster lap in that model takes it (one as fast,
+  set later, does not). On foot is a class of its own, as before; the helicopter still laps nothing
+  (D-136). A car never lapped is not listed.
+- **Kept whoever set it.** A record is written to `laps.json` (its `records`, version 2) whoever set
+  it, a player who never named themselves too, under the name the boards gave them (since the
+  addition below, a made-up one). An unnamed player's own bests stay off the file, as D-135 had it. Each named player's best in each car
+  and the last lap set are kept as before (the timing tower's "best in it"). A file from before has
+  no records: each car's fastest best becomes its record when it is read. A release from before this
+  one, during a deploy's overlap, writes the file without records; a release of this one writes back
+  every record it knew at its next lap, so none is lost (`a_cars_record_is_taken_only_by_a_faster_lap_in_it`).
+- **The leaderboard** by the line (D-135's place, its face to the cars coming down the straight and
+  to the grid) lists the records: a car a row, fastest first, the car, who holds it, the time and the
+  day it was set (month and day), the fastest in yellow, sixteen a page (pages turn only past
+  sixteen cars). Its old first page, the ten fastest laps one row a name and car, is gone; the lab's
+  stats page keeps the bests ("Personal bests") under "Lap record by car".
+- **The timing tower**'s last section is the record in the car of the last lap set ("RECORD IN THE
+  RALLY CAR", its holder and time), where it showed the fastest lap of all; the last lap's row says
+  "the car's record" when it is one.
+- **The billboard downtown**'s free row shows each car's record in turn, the next at each turn of its
+  pages ("SEDAN RECORD 0:50.83 Ann").
+- **Said to everyone.** A lap that takes its car's record (the first lap in a car too) is a `record`
+  event every page is sent, with its words: "New lap record in the sedan: Bo 1:05.00, 0:01.67 faster
+  than Ann", or "First lap record in the sedan: Ann 1:06.67". The page shows it as the game's speech
+  bubble (D-103's), held before your eyes high in the view for six seconds while you drive on,
+  whatever you are in. The server's log has a line for it.
+- **The record board behind the start switch** (D-157's addition, `things/record-board.toml`,
+  `Thing::RecordBoard`; the owner asked for the switches to be the place he stands). The leaderboard
+  faces east down the straight, and from the start switch (on the paving at the pole box, facing the
+  track) it stands 23 m away nearly edge on (`fromswitch-*` in the first pictures). So a smaller board
+  of the same rows stands 4 m behind the start switch, its face to it: two steel posts and a 3.8 m
+  frame whose bottom is 2.2 m up, clear over the switch's board, a screen of 3.2 by 2.4 m (the
+  leaderboard's is 6.4 by 4.8), 400 kg, welded at its feet twice as hard as a lamp post, its light
+  and glow as the other boards'. In the three towns the city's test builds it is held at
+  (−91.15, 305.6), beside the pole box (−91.15, 314.3), its screen's middle 3.7 m up. Its screen is
+  the last of all the screens (the ninth), on the laps feed; its body is made at the end of the first
+  step, after the court house's walls (`Game::make_record_board`), so every body made before it is
+  made as it was; `PLAY_NO_LAP_BOARDS=1` leaves it out with the others.
+- **The boards stand themselves up again** (D-157's addition; the owner: "also if the record
+  billboards get knocked over, they should fix themselves after a minute"). The leaderboard, the
+  record board and the timing tower were already things that move and break (D-135, D-102): one
+  body each on a weld that gives. Now (`breakables::MENDS`, `Game::mend_things`, every half second)
+  one whose weld gave, or whose glass was shot out, is stood up again whole once it has been so for
+  a minute (`MEND_TICKS`, 3,600 ticks) and its place is clear: put back at its anchor, still, upright,
+  welded again, its light lit and its screen whole and fed, and every page told (a `mended` event: the
+  page puts its light back in the town's baked light, exactly what it took out, and draws its
+  screen from its rows again). Clear means no player within 0.5 m of the box it fills at home (on
+  foot or in what they are in, by where they are) and no body in that box but the town's own (its
+  ground, and posts and things held where they stand) and its own; while one is, it waits and the
+  server's log says so once a minute. The start gantry over the line and the photo finish board,
+  asked for after, stand up again the same way (the gantry's place is the box it fills, over the
+  track too, so it waits for a car under it to move on).
+- **Names that follow you, and no more "player N"** (D-157's addition; the owner: "can we're just
+  make the name save from public? / these player N things are dumb / yes let's keep personal bests
+  as well").
+  - *Where the name is kept*: the page keeps the name (and the colour) in a cookie as well as in its
+    storage. A browser keeps a page's storage apart per port but shares a host's cookies across its
+    ports, so a name given on stable's port on the tailnet (8090) is the name on dev's (8091), and
+    the other way round; a name kept only in storage from before is read once and put in the
+    cookie. gorymatter.com is a host of its own, so there the cookie is its own: a name given there
+    follows the player there. Weighed and not built: remembering a name by the Tailscale identity
+    (`tailscale whois`, as the settings' owner check uses it). The owner's family's devices may be
+    signed in as one Tailscale user, so a name by user would be one name for all of them; by device
+    it would only add a second browser on the same machine; and gorymatter.com's players come
+    through the tunnel with no tailnet identity at all, so it could not carry a name between the
+    public site and the tailnet either. No file, no unit change, no Tailscale login seen by anyone.
+  - *A made-up name*: a player who has not named themselves goes by a made-up name (`made_up_name`):
+    one of 24 retro-future words and one of 24 creatures or things ("Neon Wrench", "Chrome Possum",
+    "Quantum Sprocket"), drawn from their id, none an online player already goes by, never a real
+    person's. The page keeps the one it is given (in the cookie) and sends it back, so it sticks to
+    them between visits and between stable and dev, and the start screen says under the name box "a
+    made-up name: type your own" until they do. A name the page sends, a kept made-up one included,
+    counts as theirs (`Player::named`): their deaths, counts and bests are kept in the files under
+    it. A player whose page never sends one (a test's, a bot's) still goes by a made-up name but is
+    kept on that server only, as "player N" was (D-72).
+  - *Old records*: a record kept under "player N" before this shows as "unknown".
+  - *Personal bests on a board*: the record board behind the start switch turns between its pages
+    of records and a page "YOUR BESTS": the bests of whoever stands within 30 m of it, each player's
+    cars fastest first, a best that is the car's record in yellow ("nobody here has a lap yet" when
+    none). The bests stay in the file and on the stats page.
+- **Measured** (play's `a_knocked_down_board_stands_again_a_minute_later`, seed 1987's town): the
+  record board pushed at its frame's top with 200 kN gave at the second tick (50.3 kN, 276.6 kN·m
+  against its 60 and 80); 2 s on it lay on its side (its up 0.00 upright), its light out. The start
+  gantry, pushed back along the straight at its beam's top with 400 kN, gave at the same tick (112.6
+  kN, 1,229.6 kN·m against its 90 and 120). The leaderboard's glass and the photo board's, shot out
+  at the same tick, were whole and fed again at the minute, and the gantry stood again over the
+  line, 0.0000 m from its anchor, upright 1.0000. A player
+  set down in the record board's place a second before the minute kept it down (the log: "waits to
+  stand up: Ann standing in its place") until she was moved 30 m off; it stood 28 ticks later, 62.5 s
+  after it gave, and 2 s on it was 0.0000 m from its anchor, upright 1.0000, welded, its light lit,
+  its screen showing the records, one `mended` event.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand): in each town one light and one
+  thing more (seed 1987: 581 lights to 582, 486 things to 487), the steady channel's lights' sums
+  with the board's light, and the new kind's line (`record-board`); seed 1987's full print also lists
+  the board and its three shapes. Every other line is as it was.
+- **Tests.** New: `a_cars_record_is_taken_only_by_a_faster_lap_in_it`, `a_new_record_is_said_to_everyone`,
+  the city's `the_record_board_faces_the_start_switch`, play's `a_knocked_down_board_stands_again_a_minute_later`.
+  Changed, with the reason: `the_records_keep_each_best_and_two_servers_share_them` (the unnamed
+  lap's record is in the file now, its best still not), `the_records_outlast_a_new_game_from_the_same_state_folder`
+  (and the unnamed player's record after the restart), `the_boards_rows` (the leaderboard's cars, the
+  tower's record in the car, the billboard's turn), play's `a_lap_driven_round_the_track_is_counted`
+  (the record row's time is no longer at its end); the boards' and the billboard's lists of screens'
+  feeds take the record board's.
+- **Bodies**: the record board's is the one body added, the last made at the first step; nothing
+  else was added or removed.
+- **Pictures** (`train/runs/records/`, gitignored, `shots.js`, a test server of this build with
+  `GORYMATTER_LAPS` naming a scratch file), each at night and with the sun pinned up: `board-*`,
+  the leaderboard square on; `straight-*`, it from down the straight; `fromswitch-*`, from the
+  start switch; `tower-*`, the timing tower; `billboard*-*`, the billboard's pages; `bubble-*`, a
+  record said; `bests-*`, the record board's page of the bests of whoever stands by it (a headless
+  player, Kilo, set by the switch); `startscreen-madeup.png`, the start screen of a page with no name
+  kept, its made-up name in the box and the line under it. The names and times on the boards are the scratch file's (Alpha, Bravo, Charlie,
+  Delta, Echo, Foxtrot, Golf, and an old "player 3" shown as "unknown"), not anyone's laps.
+- **For the owner to judge**: the record board's size and place; the made-up names' words; whether
+  the personal bests belong on the leaderboard by the line too.

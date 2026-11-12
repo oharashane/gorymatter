@@ -80,7 +80,10 @@ const START_FAR: f32 = 8.0;
 const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
 const AVOID_FOR: f32 = 90.0;
-const HILL_LEVEL: f32 = 4.0;
+/// What stands more than this over or under the road under its bumper is on another level, not in
+/// its way (m): under the bridge it crosses, on the bridge over the street, the helicopter on the
+/// dealership's roof over the showroom's pad (D-148 with D-152).
+const LEVEL_OFF: f32 = 4.0;
 
 /// The roads a driver knows: junctions and the straight carriageways between them.
 #[derive(Clone, Debug, Default)]
@@ -1419,9 +1422,9 @@ impl Game {
         self.look_ahead_on(slot, from, way, len, half, ignore, dead, skip, false, 0.0)
     }
 
-    /// `look_ahead`, and on hilly roads (`hills`, D-148) only what is about its own level (not
-    /// what is under the bridge it crosses, or on it over the street), a solid only where it
-    /// stands up off the ground under it (the road rising ahead up a ramp is not in its way), and
+    /// `look_ahead`, minding only what is within `LEVEL_OFF` of the road under its bumper (every
+    /// driver); and on hilly roads (`hills`, D-148) a solid only where it stands up off the ground
+    /// under it (the road rising ahead up a ramp is not in its way), and
     /// up to its own roof (`roof_up` m over `from`) and a little more, not 2.6 m.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn look_ahead_on(
@@ -1447,7 +1450,7 @@ impl Game {
             if !moving && skip.is_some_and(|s| s.with_y(0.0).distance(p.with_y(0.0)) < 2.5) {
                 return;
             }
-            if hills && (p.y - from.y).abs() > HILL_LEVEL {
+            if (p.y - ground).abs() > LEVEL_OFF {
                 return;
             }
             let rel = (p - from).with_y(0.0);

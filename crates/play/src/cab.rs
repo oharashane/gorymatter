@@ -71,7 +71,8 @@ pub(crate) struct Place {
 
 /// The places (the streets' middles at x and z −123, −41, 41 and 123; the road's kerb 8 m out, the
 /// sidewalks beyond it, the cab's middle 6.7): the hospital's back doors on the east street; the fountain where players start, on
-/// the street you start in; the dealership's door across that street; the race track's pits, by
+/// the street you start in; the dealership's kerb across that street, 20 m past its door
+/// (the factory's deliveries turn in at the door, D-149); the race track's pits, by
 /// the gate to them under the bridge on the north-east street; the factory's west wall on the same
 /// street; the works yard and the trash depot on the west side of the first street's run south; the
 /// corner building downtown on the main street, past the cars parked at its kerb; the court house's plot beside it (x −110 to −54,
@@ -92,7 +93,7 @@ pub(crate) const PLACES: [Place; 10] = [
     Place {
         key: "3",
         name: "THE DEALERSHIP",
-        at: [-47.7, 0.0, 152.0],
+        at: [-47.7, 0.0, 172.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {

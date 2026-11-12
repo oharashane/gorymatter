@@ -340,6 +340,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
   plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
   `tune_of("before")` is the spider as it was).
+- Names (D-157's addition): a player joins under a made-up name (`made_up_name`, from their id;
+  never "player N"), and `Player::named` says whether their page sent one (only those are kept in
+  the state folder's files: `credited`, `count_death`). The page keeps the name in a cookie (shared
+  by the host's ports, so stable and dev on the tailnet agree) and in its storage, and sends a
+  made-up one back to keep it. A test's player that wants a name in the files calls `set_name`
+  (`laps::tests::joined`); `g.join` alone is unnamed, under a made-up name.
 - Screens (D-126, `crates/play/src/screen.rs`): a screen is a place, a size in cells and a feed;
   its content is rows of text with a colour each, sent as a `screen` event only when they change
   and in the welcome, never pixels; the page draws them on the sign of state `screen` the
@@ -391,8 +397,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   comparison.
 - The helicopter (D-134, `vehicles/heli.toml`, `gmat::heli`, `crates/play/src/heli.rs`) is the town's
   last vehicle: made at the first step after the dump truck (`make_heli`; `PLAY_NO_HELI=1` leaves it
-  and its pad out), its home the last home (`city::HomeKind::Heli`) on a pad north of the town that
-  is paint, drawn and never a body. Its rotor is one panel (both blades and the hub in one body: a
+  and its pad out), its home (`city::HomeKind::Heli`) on a pad on the dealership's showroom's roof
+  since D-152 (`heli::PAD`, `PAD_Y`; the roof deck, its parapet and the outdoor stair up its north
+  side are the dealership's parts, `dealer_roof`) that is paint, drawn and never a body; a home's
+  height is its floor's (`Home::at[1]`, `floor_at` looks down from 1.5 m over it). Its rotor is one panel (both blades and the hub in one body: a
   blade welded to a hub turning 40 degrees a tick leaves its weld every tick) on a hinge with no
   limits, spun by the hinge's motor in `powered.rs`'s `spin`; its lift, its tail rotor and its drag
   are forces each tick (`Built::fly`, before the motors are tended), and `Built::after_flight` after
@@ -405,12 +413,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps
   nothing (D-136). The records are `laps.json` in the state
-  folder (`laps::Records`, written as `stats.json` is); a test's game keeps them in memory, and only
+  folder (`laps::Records`, written as `stats.json` is): each car's record whoever set it (D-157,
+  `Records::record`, `by_model`; an unnamed player too), each named player's best in each car, the last lap; a test's game keeps them in memory, and only
   `GORYMATTER_LAPS` names a file in a test, so a test that wants one sets `g.records =
   Records::open(...)` on a scratch folder. The leaderboard and the timing tower (`city/laps.rs`) are
   things generated with the dealership's and made at the first step after the helicopter
   (`make_lap_boards`), the last bodies of all; their screens are 1 and 2 after the billboard's, on
-  `Feed::Laps` and `Feed::Timing`. A test that makes bodies after the first step meets them a
+  `Feed::Laps` and `Feed::Timing`. The record board behind the start switch (D-157,
+  `Thing::RecordBoard`, `city.record_board`) is the last body made at the first step, after the
+  court house (`make_record_board`), and its screen is the last screen, on `Feed::Laps` too. The
+  leaderboard, the record board, the timing tower, the start gantry and the photo board
+  (`breakables::MENDS`) stand themselves up
+  again a minute after their weld gives or their glass is shot out, once their place is clear
+  (`Game::mend_things`, a `mended` event); a test that knocks one down and watches for longer than
+  a minute sees it back. A test that makes bodies after the first step meets them a
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
 - The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,
@@ -425,8 +441,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   north to the pit garage's gate)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
-  people down). Everything of theirs under the deck is lower than its underside (the stand, race
-  control, the fence). The crowd is quads
+  people down, under the deck). Everything of theirs under the deck is lower than its underside
+  (the fence). Race control and the stand are in a bay of the closing wall outside the north
+  straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
+  by the footbridge over the track; the timing tower and the photo board stand by race control
+  there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
@@ -436,7 +456,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - D-136's addition: a race's laps are the world's `race_laps` until a lap button (`Use::RaceLess`,
   `RaceMore`, beside the start switch) sets `Race::next_laps`; a race keeps its own `laps` from the
   go. The clear switch moves every player on the track off the grid to `pit_spots` (getting them out
-  first) before it removes vehicles, so a test of it sees players moved. The timing line
+  first) before it removes vehicles, so a test of it sees players moved. Since D-140's third
+  addition it stands with the start switch (`CLEAR_BEHIND`), and what it removes is anything inside
+  the track's fences (`in_fences`: the grass from the sound wall in, the track, its run-off and the
+  stand's bay), but the grid's, an occupied vehicle, the pit boxes' (under the deck) and a vehicle
+  at its own home. The timing line
   (`Track::timing`) runs on across the pit lane, wider than the start's painted line. A highway lamp
   is a post with two lit heads (`PostMark::head2`, `Post::heads`: the last `heads` boxes are its
   lamps). The car park's cars are made in `make_lap_boards`, after the boards, the last bodies of
@@ -481,6 +505,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
+  At a stop its motor is off and it lies there by its weight; shut, `Cover::reopen_at` (5 to 10
+  minutes on, drawn from the tick and the source, never the game's random numbers) starts a push up
+  on its underside (`covers_tick`, a force, `PUSH`) until it is open, and the one that pushed climbs
+  out next (`next_source`, `rise_at`); a test brings `reopen_at` on rather than waiting.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
 - The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
   `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the
@@ -534,11 +562,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the north straight's bridge; its edges' own `speed`), Dock Road, and the north district's main
   streets to the fence under the bridge with the cross street; never the race track. Its roads are
   `hilly`: a road over or under another is told apart by height (`LEVEL`), and a driver made by
-  `Driver::whole` tells the road rising ahead from a solid (a raycast down from each static hit) and
-  minds only what is near its own level, takes each edge at its speed up to `top`, slows for a long
+  `Driver::whole` tells the road rising ahead from a solid (a raycast down from each static hit),
+  takes each edge at its speed up to `top`, slows for a long
   bend by its radius, and looks `look_most` m ahead. Every driver's look-ahead box stands on the road
-  under its bumper, found by a ray down (`floor_at`), whatever its chassis's height: one rule for the
-  trash trucks, the cabs and the factory's deliveries (it replaced D-149's `Driver::rise`). `Goal::Stop { at, way }` drives to a kerb
+  under its bumper, found by a ray down (`floor_at`), whatever its chassis's height, and minds nothing more than
+  `LEVEL_OFF` (4 m) over or under that road: one rule for the trash trucks, the cabs and the factory's
+  deliveries (it replaced D-149's `Driver::rise` and D-152's 3 m for vehicles, which kept the
+  helicopter on the dealership's roof from stopping the showroom's delivery). `Goal::Stop { at, way }` drives to a kerb
   stop (a way of zero: either way along the street, the kerb on the right as it comes, `kerb_in` m in).
   It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
   until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
