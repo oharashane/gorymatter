@@ -54,6 +54,17 @@ windscreen and in the middle, its front edge pinned to the grille, so the grille
 folds it up into a peak. Its boot lid folds the same way, pinned to the tail. Into a wall at
 30 km/h the bonnet rose 0.14 m, at 50 km/h 0.23 m, overlapping 40% of the car 0.42 m.
 
+A panel can run on a `slide = { axis, limits, motor = { force, speed } }` instead of a weld (D-143's
+second addition, `crates/gmat/src/powered.rs`'s `PoweredSlide`): a slider through its centre along
+`axis` (in the vehicle's frame as built) to the chassis or the panel it is `on`, from `limits[0]` to
+`limits[1]` metres of where it was built (at most 0, at least 0). Its motor runs it to the place the
+game asks for, no faster than `speed` m/s and with no more than `force` N, eases onto it and holds it
+there; past its force it gives; it starts holding where it was built. It tears off as a weld does,
+from the force across it or at its stops. The front loader's arms telescope on two, an inner arm in
+each hinged outer tube, drawn in as the arms lift so the bucket tips into the body from just above
+it (play's `trash.rs`, `loader_tend`); its broom spins on a powered hinge with no limits under a hood
+on a free hinge, so it floats over what it sweeps.
+
 A panel can be held by a `bend = { at, limits, bends }` joint instead (D-27): it does not
 slide, but turns about the vehicle's length (`limits[0]`, degrees either way), up and down
 (`limits[1]`) and side to side (`limits[2]`), each only under more than `bends` N·m, and stays

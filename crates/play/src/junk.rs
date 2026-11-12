@@ -491,7 +491,7 @@ impl Game {
             self.make_lamp_mast(Vec3::new(x, 0.0, z))?;
         }
         self.make_press()?;
-        self.make_crane()?;
+        self.make_yard_crane()?;
         self.junk.slots = Junk::lay_out();
         self.stock_yard()?;
         // (the second monster truck, D-147: its home after every other)
@@ -1515,7 +1515,7 @@ impl Game {
     // ------------------------------------------------------------------------- the crane
 
     /// The gantry crane (see the module's note), parked.
-    fn make_crane(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+    fn make_yard_crane(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         let group = self.junk_group()?;
         let yellow = json!({"hex": "#e0a81e"});
         let dark = json!({"hex": "#2e2e30"});
@@ -1813,7 +1813,7 @@ impl Game {
         if self.tick % 60 == 0 {
             self.yard_tick();
         }
-        self.crane_tick();
+        self.yard_crane_tick();
         self.press_tick();
         self.junk_gates_tick();
         // (crushed blocks faded out: gone)
@@ -2057,7 +2057,7 @@ impl Game {
     }
 
     /// The crane's job each tick.
-    fn crane_tick(&mut self) {
+    fn yard_crane_tick(&mut self) {
         let Some(c) = self.junk.crane.as_ref() else {
             return;
         };

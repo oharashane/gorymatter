@@ -1,24 +1,27 @@
 //! The sun switch (D-125). Asked how day and night should work, the owner (2026-11-07): "add a
 //! light switch near center for the sun to come out lol, on means 5min sun. off means normal
-//! moon cycle".
+//! moon cycle". Then (2026-11-10, D-146): "so the sun switch should get moved to the court house
+//! (include a window or sunroof nearby to see)".
 //!
-//! A post on the sidewalk of the middle block's west side, by the crossing you start at, its
-//! face to the street: a steel box with a red lever on it, and a small lit board over it saying
-//! what it is. E on it (looking at it within reach, as everything is used, D-115) turns the sun
-//! on: the switch's state is the server's (`Switch::on_at`, the tick it was turned on), goes to
-//! every page in every snapshot (`sun_sent`: the seconds of sun left, after the players' block)
-//! and with the sky, and the
+//! A post in the court house's hall (`city::court`), under its sunroof, its face to the doors: a
+//! steel box with a red lever on it, and a small lit board over it saying what it is. (From D-125
+//! to D-146 it stood on the sidewalk of the middle block's west side, by the crossing players
+//! started at, its face to the street: at (-31.5, 0.15, -23.0) in seed 1987's town, across that
+//! street from where the court house stands.) E on it (looking at it within reach, as everything
+//! is used, D-115) turns the sun on, whoever presses it: the switch's state is the server's
+//! (`Switch::on_at`, the tick it was turned on), goes to every page in every snapshot
+//! (`sun_sent`: the seconds of sun left, after the players' block) and with the sky, and the
 //! flip is an event (`sun`), so a replay carries it (D-14). The sun stays up `sun_secs` (a world
 //! setting, D-76; 300 s, "5min") and then sets; E again while it is up puts it out early. The
 //! moon's clock runs on underneath, so the night comes back where it would have been: "normal
 //! moon cycle". The sun is light only, drawn by the page: nothing in the world behaves any
 //! differently under it, and the spiders' dark (`dark.rs`) is the lamps' as before.
 //!
-//! The switch stands where it meets nothing (`place_sun_switch`, the first clear of a few places
-//! along that sidewalk), chosen as the game is made, so its board is in the town the pages are
-//! sent; its solid is made at the first step after everything else (`make_sun_switch`), so every
-//! body made before it is made as it was (the rule of D-66 and D-116). The lever is its own
-//! object, posed by hand, so the switch shows which way it is set.
+//! The switch stands where the court house leaves room for it (`place_sun_switch`), chosen as the
+//! game is made, so its board is in the town the pages are sent; its solid is made at the first
+//! step in the turn it always had (`make_sun_switch`), so every body made before and after it is
+//! made as it was (the rule of D-66 and D-116); the court house's own solids come at the end of
+//! that step. The lever is its own object, posed by hand, so the switch shows which way it is set.
 
 use super::*;
 
@@ -44,9 +47,7 @@ const BOARD_HALF: [f32; 3] = [0.03, 0.17, 0.46];
 const SIGN: [f32; 2] = [0.9, 0.34];
 /// The box E looks at: the switch box and its lever, with a little room (half sizes).
 const USE_HALF: [f32; 3] = [0.2, 0.2, 0.17];
-/// Where along the sidewalk the switch may stand (m north of the crossing's kerb line), tried in
-/// this order; and how much room it needs (half sizes of the box it must have to itself).
-const PLACES: [f32; 6] = [7.0, 9.0, 5.0, 11.0, 3.0, 13.0];
+/// How much room it needs (half sizes of the box it must have to itself).
 const ROOM: [f32; 3] = [0.5, 1.05, 0.5];
 
 /// The switch: where it stands, which way its face looks, its solid and its lever once made, and
@@ -149,40 +150,36 @@ impl Switch {
 
 impl Game {
     /// Where the switch stands, chosen as the game is made (before the town goes to the pages):
-    /// on the middle block's west sidewalk, north of the crossing you start by, the first of
-    /// `PLACES` where it has `ROOM` to itself; none fits, no switch (the server says so).
+    /// in the court house's hall under its sunroof, its face to the doors (D-146), if it has `ROOM`
+    /// to itself there; no court house or no room, no switch (the server says so).
     pub(crate) fn place_sun_switch(&mut self) {
-        let s = self.city.streets[1];
-        let x = s + city::STREET / 2.0 - city::SIDEWALK / 2.0;
-        let face = Vec3::NEG_X;
-        for off in PLACES {
-            let z = s + city::STREET / 2.0 + off;
-            let floor = self.floor_at(x, z, 3.0);
-            let at = Vec3::new(x, floor, z);
-            let room = Vec3::from(ROOM);
-            if !self.room_for(at + Vec3::Y * (room.y + 0.1), room) {
-                continue;
-            }
-            let sw = Switch {
-                at,
-                face,
-                body: None,
-                lever: None,
-                obj: None,
-                on_at: None,
-                text: "SUN SWITCH",
-                sub: "E · ON / OFF",
-                color: "#ffb020",
-            };
-            self.city.signs.push(sw.sign());
-            println!(
-                "play: the sun switch stands at ({:.1}, {:.2}, {:.1}), its face to the street",
-                at.x, at.y, at.z
-            );
-            self.sun = Some(sw);
+        let Some(court) = self.city.court.as_ref() else {
+            eprintln!("play: the town has no court house, so no sun switch");
+            return;
+        };
+        let (at, face) = (court.switch, court.face);
+        let room = Vec3::from(ROOM);
+        if !self.room_for(at + Vec3::Y * (room.y + 0.1), room) {
+            eprintln!("play: no room for the sun switch in the court house; the town has none");
             return;
         }
-        eprintln!("play: no room for the sun switch on its sidewalk; the town has none");
+        let sw = Switch {
+            at,
+            face,
+            body: None,
+            lever: None,
+            obj: None,
+            on_at: None,
+            text: "SUN SWITCH",
+            sub: "E · ON / OFF",
+            color: "#ffb020",
+        };
+        self.city.signs.push(sw.sign());
+        println!(
+            "play: the sun switch stands at ({:.1}, {:.2}, {:.1}) in the court house, under its sunroof",
+            at.x, at.y, at.z
+        );
+        self.sun = Some(sw);
     }
 
     /// Whether a box (`centre`, `half`, upright) meets no body but the ground, and no part of the

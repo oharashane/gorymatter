@@ -245,7 +245,7 @@ impl Game {
     /// bounds stay about its own stretch of the ring (compounds of 64 in the list's order spanned
     /// a side and its corners, the masts' the whole of a side, and every body awake in the town
     /// within such bounds was met by them each step: they cost the step 0.56 ms).
-    fn compounds(
+    pub(crate) fn compounds(
         &mut self,
         shapes: Vec<(Shape, Vec3, Quat)>,
     ) -> Result<(), Box<dyn std::error::Error>> {

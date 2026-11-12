@@ -14,6 +14,7 @@ mod billboard;
 mod bridge;
 mod charger;
 mod corner;
+mod court;
 mod dealer;
 mod grow;
 mod helipads;
@@ -36,9 +37,11 @@ pub use charger::Charger;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
+pub use court::{COURT, Court, KIOSKS};
+#[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{DEALER, Dealer, SHOWROOM};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, YARD, grip};
+pub use grow::{DOCK, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -616,9 +619,16 @@ pub struct City {
     /// first step after everything else (`Game::make_last`).
     #[serde(skip)]
     pub last_parts: usize,
-    /// How many of those are the corner building's, the last of them (D-131).
+    /// How many of those are the corner building's, the last of them but the court house's
+    /// (D-131).
     #[serde(skip)]
     pub corner_parts: usize,
+    /// The court house (D-146) and how many of `parts` are its, the last of the places made last;
+    /// the game makes them at the very end of the first step (`Game::make_court`).
+    #[serde(skip)]
+    pub court: Option<Court>,
+    #[serde(skip)]
+    pub court_parts: usize,
     /// The race track round the outside of the highway (D-129): its gates, its start line and
     /// its grid; how many of `parts` are its (the very last, after the dealership's) and the
     /// hulls its banked corners collide as. The game makes them at the first step after the
@@ -4256,6 +4266,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         let corner = g.c.parts.len();
         g.corner_building();
         g.c.corner_parts = g.c.parts.len() - corner;
+        // (and the court house on the plot D-140 kept for it, the last of them, D-146)
+        let court = g.c.parts.len();
+        g.court_house();
+        g.c.court_parts = g.c.parts.len() - court;
         g.c.last_parts = g.c.parts.len() - before;
         // (and where the vehicles that left the lot stand, D-131: places, no parts)
         g.homes(&blocks);
@@ -4272,6 +4286,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.north_moves();
         // and the works yard's lamps' lights after them (D-142's addition)
         g.works_lights();
+        // and the factory's line's and build bay's after them (D-149)
+        g.factory_lights();
         // and the junk yard's after them (D-147)
         g.junk_lights();
     }
@@ -4819,12 +4835,13 @@ mod tests {
                 "seed {seed}"
             );
             // its parts the town's last but the race track's (D-129), all of them on its ground or
-            // the corner building's (D-131); its pylon and flags among the things, held there
+            // the corner building's (D-131); its pylon and flags among the things, held there (the
+            // court house's after them, D-146, are on its own plot: `north`'s kept plots' test)
             let end = c.parts.len() - c.track_parts;
             let n = end - c.last_parts;
             assert!(c.last_parts > 0, "seed {seed}");
             let k = CORNER;
-            for p in &c.parts[n..end] {
+            for p in &c.parts[n..end - c.court_parts] {
                 let (x, z) = match p {
                     Part::Box { b, .. } => ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0),
                     Part::Quad { p0, u, v, .. } => {
