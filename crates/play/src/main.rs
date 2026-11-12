@@ -18,6 +18,7 @@ mod city;
 mod colours;
 mod comeback;
 mod court;
+mod crane;
 mod cyber;
 mod dark;
 mod dealer;
@@ -25,6 +26,7 @@ mod dump;
 mod ebike;
 mod electric;
 mod eraser;
+mod factory;
 mod fastcars;
 mod footing;
 mod gore;
@@ -594,6 +596,11 @@ enum Cmd {
         id: u32,
         order: shop::Order,
     },
+    /// An order at the factory's order console (D-149).
+    FactoryOrder {
+        id: u32,
+        order: shop::FactoryOrder,
+    },
     Leave {
         id: u32,
     },
@@ -840,6 +847,8 @@ struct Veh {
     hyd: lowrider::Switches,
     /// The roadster's thrusters and the air in their vessel (D-145, `roadster`).
     air: roadster::Thrusters,
+    /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
+    spec: Option<factory::Spec>,
 }
 
 /// The jeep driver's body and its weld.
@@ -971,6 +980,8 @@ struct Player {
     sirens: u32,
     /// The machine's levers held last tick (D-142).
     work_was: u32,
+    /// Holding the factory's crane's controls (D-149): you stand, and your keys drive it.
+    crane: bool,
     /// Your body (D-27): its parts' objects, and how it is posed.
     puppet: Vec<usize>,
     stride: Stride,
@@ -1294,6 +1305,10 @@ struct Game {
     /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
     /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
     auto: std::collections::BTreeMap<usize, Input>,
+    /// The factory's assembly line, its orders and its deliveries (D-149).
+    factory: factory::Factory,
+    /// The crane over the factory's build bay (D-149).
+    crane: Option<crane::Crane>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1974,6 +1989,11 @@ impl Game {
                 ..trash::Trash::default()
             },
             auto: std::collections::BTreeMap::new(),
+            factory: factory::Factory {
+                on: !cfg!(test),
+                ..factory::Factory::default()
+            },
+            crane: None,
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -4850,6 +4870,8 @@ impl Game {
             let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
             let mut colour = if (unibody && t.body == Some(built.chassis))
                 || ebike_hidden
+                // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
+                || retro::hides(model, t.body == Some(built.chassis), headlight)
                 || bar
                 || frame
                 || skid
@@ -5012,6 +5034,7 @@ impl Game {
             bounds,
             hyd: lowrider::Switches::default(),
             air: roadster::Thrusters::default(),
+            spec: None,
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -5494,6 +5517,7 @@ impl Game {
             use_told: Value::Null,
             sirens: 0,
             work_was: 0,
+            crane: false,
             puppet: Vec::new(),
             stride: Stride::default(),
             name: format!("player {id}"),
@@ -5676,7 +5700,17 @@ impl Game {
             if let Err(e) = self.make_court() {
                 eprintln!("play: the court house: {e}");
             }
-            // (and the roadster in the dealership's showroom, last of all, D-145)
+            // (and the factory's line and its console, and the crane over its build bay, last
+            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
+            // court house's bodies are the last of a test's first step as they were)
+            if let Err(e) = self.make_factory() {
+                eprintln!("play: the factory's line: {e}");
+            }
+            if let Err(e) = self.make_crane() {
+                eprintln!("play: the factory's crane: {e}");
+            }
+            // (and the roadster in the dealership's showroom, after them, the last bodies of all,
+            // D-145)
             if let Err(e) = self.make_roadster() {
                 eprintln!("play: the roadster: {e}");
             }
@@ -5744,6 +5778,10 @@ impl Game {
         }
         // (the trash trucks' jobs and their drivers' inputs, D-143)
         self.trash_tick();
+        // (the factory's line, and its deliveries' drivers' inputs, D-149)
+        self.factory_demo();
+        self.factory_tick();
+        self.crane_tick();
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
         // a driver's inputs for one with a driver of its own, D-143)
         self.engines_before();
@@ -6014,6 +6052,10 @@ impl Game {
         let mut wish = fwd * input.f.clamp(-1.0, 1.0) + right * input.s.clamp(-1.0, 1.0) * side;
         if wish.length() > 1.0 {
             wish = wish.normalize();
+        }
+        // (holding the crane's controls your keys drive it, and you stand, D-149)
+        if p.crane {
+            wish = Vec3::ZERO;
         }
         // (the gun in hand sets the pace: no running with the rifle, D-66)
         let (walk, run, aim) = guns::paces(p.slot, p.gun, (foot.walk, foot.run));
@@ -8472,6 +8514,10 @@ impl Game {
     /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
     /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
+        // (E holding the crane's controls lets go of them, D-149)
+        if self.players[k].crane {
+            return self.crane_let_go();
+        }
         if let Some(u) = self.usable(k) {
             self.use_it(k, u);
         }
@@ -8494,6 +8540,11 @@ impl Game {
             let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model)))
                 .map_err(|e| e.join("; "))?;
             tune(&mut file);
+            // (the numbers it was ordered with at the factory, D-149)
+            let spec = self.vehs[slot].spec;
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
             self.despawn_vehicle(slot);
             // on whatever it lay on (a banked corner stands 2 m up: at the ground's 0 it was
             // stood up inside it, the owner's bike stuck under the bank)
@@ -8510,6 +8561,7 @@ impl Game {
             self.vehs[slot].ign.run = run;
             self.vehs[slot].gear = gear;
             self.vehs[slot].battery = charge;
+            self.vehs[slot].spec = spec;
             let head = self.panel_obj(slot, "rider_head");
             self.players[k].eye = head;
         } else {
@@ -9253,6 +9305,10 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                         name: hello.name,
                         colour: hello.colour,
                     });
+                } else if let Ok(order) = serde_json::from_str::<shop::FactoryOrder>(&t)
+                    && order.order == "factory"
+                {
+                    let _ = cmds.send(Cmd::FactoryOrder { id, order });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
                 } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
@@ -9408,6 +9464,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
+                Ok(Cmd::FactoryOrder { id, order }) => game.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(game.lab_cmd(ask.req));
@@ -9685,7 +9742,6 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
             boxed([0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
             boxed([-0.5, 0.45, -1.145], [0.12, 0.1, 0.02], lamp("tail")),
         ],
-        ("motorbike", "seat") => vec![boxed([0.0, 0.25, -0.56], [0.1, 0.05, 0.02], lamp("tail"))],
         // the school bus (D-111): its tail lamps and its red flashers high on the back, the red
         // flashers over its windscreen, the black rails along its sides, the posts between its
         // windows, its stop arm folded against its side, the wells over its rear wheels
@@ -9797,6 +9853,7 @@ mod tests {
     mod dump;
     pub(crate) mod ebike;
     mod engines;
+    mod factory;
     mod fastcars;
     mod fishtail;
     mod grip;
@@ -10992,10 +11049,26 @@ mod tests {
     #[ignore = "a measure: cargo test step_time -- --ignored --nocapture"]
     fn step_time() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
+        // (`STEP_FACTORY=1`: the factory's line and crane made and a sedan on the line through
+        // the measure, D-149; `=2`, made and standing)
+        let factory = std::env::var("STEP_FACTORY").unwrap_or_default();
+        g.factory.on = !factory.is_empty();
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        for _ in 0..120 {
+        g.step();
+        if factory == "1" {
+            g.factory.queue.push_back(crate::factory::Job {
+                by: 0,
+                model: "sedan",
+                name: "sedan",
+                paint: None,
+                spec: crate::factory::Spec::default(),
+                to: crate::factory::Place::Garage,
+                placed: g.tick,
+            });
+        }
+        for _ in 0..119 {
             g.step();
         }
         // (and the process's own CPU time, all its threads, its own and the kernel's for it, from

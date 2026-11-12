@@ -336,6 +336,10 @@ pub(crate) struct Driver {
     pub(crate) arrived: bool,
     /// Its line's length left (m).
     pub(crate) left: f32,
+    /// How far its chassis's middle stands over the road (m): what it looks for in its way is
+    /// looked for from 0.45 m over the road under it (D-149: a car's chassis stands 0.4 m up, a
+    /// trash truck's 1.2, the default).
+    pub(crate) rise: f32,
 }
 
 impl Driver {
@@ -363,6 +367,7 @@ impl Driver {
             stuck: 0.0,
             arrived: false,
             left: 0.0,
+            rise: 1.2,
         }
     }
 
@@ -646,7 +651,8 @@ impl Game {
             want = want.min((2.0 * EASE * (left - 0.3).max(0.0)).sqrt());
         }
         // what is in its way, from its bumper (its back, backing up), looked for every so often
-        let bumper = pos + way * if reverse { -lo.z } else { hi.z };
+        // (at the height a trash truck's chassis stands, 1.2 m over the road, whatever its own)
+        let bumper = pos + way * if reverse { -lo.z } else { hi.z } + Vec3::Y * (1.2 - d.rise);
         let len = (speed * speed / (2.0 * BRAKE) + 10.0).clamp(8.0, 30.0);
         let fresh = d.looked.is_none_or(|(t, _)| self.tick >= t + LOOK_EVERY);
         if fresh {
@@ -885,7 +891,7 @@ impl Game {
             }
         }
         for (k, o) in self.vehs.iter().enumerate() {
-            if k == slot {
+            if k == slot || ignore.contains(&o.built.chassis) {
                 continue;
             }
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {
@@ -978,7 +984,7 @@ impl Game {
             if (d.keep + off).abs() + half_w > half_road - 0.4 {
                 continue;
             }
-            let from = pos + side * off;
+            let from = pos + side * off + Vec3::Y * (1.2 - d.rise);
             let len = a.dist + 14.0;
             if self
                 .look_ahead(slot, from, f, len, half_w + 0.3, &d.ignore, true, None)

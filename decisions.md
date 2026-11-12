@@ -14890,6 +14890,133 @@ too". Between his two, the coordinator chose one truck of each.
   its open body onto the road (four removed). The tests now assert what holds whichever way the dice
   fall: at least 3 of 7 in, and nothing left in a truck once its time is up.
 
+**D-143's second addition: the front loader's broom and telescoping arms (2026-11-11).**
+
+The owner, 2026-11-11: "the trash trucks are fun, but i think they need some improvements: a broom
+mechanism to sweep items into the loader that gets dumped into the back, and the loader arms should
+shrink when it goes up so that it doesnt have to empty so high above the truck. that should help with
+cleaning up debris". Built on the front loader, on dev's way (D-122).
+
+- **The arms telescope.** A cross shaft between the posts' tops turns on the powered hinge (the
+  motor as before, 90 kN·m at 35 degrees a second), and two outer tubes are welded to it. The bucket's
+  back wall runs along them on a **powered slide**, which is new to gmat's vehicle format: a panel's
+  `slide = { at, axis, limits, motor = { force, speed } }`, `powered::PoweredSlide`, Jolt's slider
+  motor in velocity mode, as the powered hinge is. The slide carries the inner arms, which are welded
+  to the back wall inside the tubes, and with it the cross tube, the bucket and the broom. It runs
+  40 kN at 1.5 m/s and draws in up to 4.6 m. Each tick, every front loader's slide is aimed where
+  the arms' angle has it (play's `trash::loader_tend`): all the way out up to 40 degrees, where the
+  bucket is still in front of the cab, and all the way in by 88 degrees, before what is in the
+  bucket starts to slide out. While the slide is more than 0.3 m from that, the arms swing at
+  2 degrees a second at most, so the bucket is never swung over the cab drawn in.
+  The first build put each arm on its own hinge and its own slide. The two arms twisted 12 degrees
+  apart and tore off, because a thin rod carrying the bucket by its end is a lever the solver cannot
+  hold. So there is one hinge and one slide, and the slide's line runs through the shaft's middle.
+  The cross tube between the inner arms was moved below the back wall's top edge: at the edge, with
+  the arms tipping slowly, it caught a dead zombie and a bonnet, which rode back down in the bucket.
+  The arms now tip to 128 degrees (118 before), where what lies on the back wall slides off.
+- **The broom.** A brush lies across the bucket's mouth: a core on a powered hinge with no limits,
+  spun as the helicopter's rotor is (D-134), 15 rad/s with up to 2.5 kN·m. Four rows of stiff
+  bristles reach 0.45 m out, to 2 cm over the road just ahead of the lip's edge, so its tips sweep
+  backward under it at 6.75 m/s, faster than the truck drives in. It spins while the arms are within
+  4 degrees of the road and is braked otherwise. It hangs under a **hood on a free hinge** at the
+  bucket's front posts, resting on its stop by its weight, so the brush floats up over what it meets.
+  Bolted to the bucket at first, the bucket's weight pressed it onto a bonnet: it stalled at once
+  (0.01 rad/s), and the bonnet was pushed 11.3 m at the lip.
+- **Measured** (`wreck_probe`: the debris scene, a sedan blown up 55 m ahead on the south street and
+  left 25 s, 20 pieces of debris, with the pickup test's seven dead laid 10 m short of the wreck and
+  left 2 s; the front loader alone; master's code against this):
+
+  | front loader | before | after |
+  |---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m |
+  | the highest each piece was over the road going in | 9.6 to 10.4 m | 6.0 to 7.0 m |
+
+  After, every run it made ended with the piece in the bucket (seven goes in 300 s, the trace). It
+  went for the debris before the dead, and so the dead mostly still lay there at 300 s. The rear
+  loader's file and job are untouched: it took 0 of 20 pieces and 0 of 7 dead by 300 s in the same
+  scene on master's code (not run again after).
+  A bonnet laid across its way and driven into at 2.5 m/s (`panel_push_probe`) went in and was
+  dumped into the body with master's bucket too (moved 0.19 m), and with the broom (0.32 m). That
+  probe does not tell them apart. `loader_probe`: a dead zombie lifted rose to 8.44 m in the truck's
+  frame before, thrown out at 93 to 101 degrees; now to 5.32 m, and it slides out at 127 degrees.
+  `loader_specs`: 7,071 kg (6,852), 10.19 m long with the bucket carried (9.79), 2.80 m wide, 3.82 m
+  high. Its arms come down from carry in 0.57 s, the lip's lowest corner 0.000 m from the road. Up
+  and over to 128 degrees takes 9.00 s (5.83 s to 118), and it is held and back to carry 7.60 s
+  later (5.27 s). The lift is slower because the arms wait for the slide.
+  `the_front_loader_picks_up_the_dead_ahead`: 6 of 7 in, all 6 removed, none left (6 of 7 before).
+- **The rear loader and a broom**: it could, physically. Its scoop pushes flat panels along its lip
+  at any speed (11 m at 2.5 and 4 m/s), and a floating brush on that lip, turning toward the truck,
+  would sweep them up onto the plate as the front's does. But the scoop swings up 175 degrees and
+  shuts as the hopper's lid, so a brush at its lip would end up in the hopper's mouth, in the way of
+  what slides off and of the packer. It would need to fold away or sit elsewhere. Not cheap, not built.
+- **Pictures** (`train/runs/trash2/`): `front-loader-broom-follow-sun.mp4`, the debris scene with the
+  camera riding beside the front loader (`film-follow.js`), 100 s. It shows the broom down and
+  spinning under its hood, panels swept in, the arms drawing in as they lift, and the bucket tipping
+  just above the body. `front-loader-broom-sun.mp4` is the same scene from beside the street, 210 s.
+  Stills: `front-broom-down.png`, `front-short-dump.png`, `front-short-dump-2.png`.
+- (Superseded below: the owner judged this round's clip.)
+
+**D-143's second addition, its second round: the front loader sweeps (2026-11-11).** Of the clip
+above, the owner: "based on the video, the trash truck s are still struggling picking things up?"
+He was right: 9 of 20 pieces of debris and 1 of 7 dead in 5 minutes, and a 9 s lift.
+
+- **Where the time went** (`wreck_probe`'s phase times, this addition's first round, b7a382c, 300 s;
+  phases overlap where a job and the arms run at once). Patrolling with nothing to go at took 95 s,
+  approaches 45 s, the run at each piece 39 s, and the lift, tip and return 115 s: seven lifts, one
+  for each go, each 9 s up, 2.5 s held and 5 s down. Every run ended with its piece in the bucket;
+  the time went in going at one piece at a time.
+- **It sweeps.** Its bucket down and its broom turning, it drives on at 2.5 m/s along the line of
+  what it went for, through everything lying within 3 m of that line up to 30 m beyond the first
+  piece, in order along it, each passed with the lip over it (`trash::sweep_line`). It lifts once 4
+  pieces are in the bucket, or nothing is left ahead of it on the line (counted only after 4 s of
+  sweeping: what lies under its nose is not ahead, and at first it lifted at once, again and again),
+  or after 60 s. It goes on from where the sweep ended. Something well ahead of its lip and near its
+  line, it lowers where it stands and sweeps on; otherwise it backs off for a run, as before. At
+  4 m/s instead of 2.5 it took 11 of 20 and 4 of 7 in the same scene (the pickup test: 5 of 7), so
+  2.5 stays.
+- **A faster lift.** The slide runs 60 kN at 3 m/s (40 kN at 1.5), and the arms swing over the top
+  at 20 degrees a second (8): drawn in, the bucket is moving at about a metre a second there. They
+  tip to 145 degrees (the hinge now turns to 150), and the bucket holds there until nothing is left
+  in it (at least 1.5 s), shaking 15 degrees down and back each 0.8 s if something still is, for at
+  most 7 s. The back wall is slicker (friction 0.1, was 0.35). The broom turns free while the bucket
+  lifts: braked, its bristles held a dead zombie's legs against the lip. `loader_specs`: up and over
+  to 145 degrees in 7.12 s (9.00 s to 128 in the first round, 5.83 s to 118 before the arms
+  telescoped); held and back to carry 6.72 s later, empty.
+- **It shoves wrecks.** Going at the mess, the front loader does not wait for a wreck no one is in
+  (a blown-up car counts as one for good): it drives into it and pushes it (`trash::pushable_wrecks`,
+  the driver's look skipping vehicles it is told to). A burnt-out sedan in its lane beside its
+  debris had held it 30 s short of each piece, five times. Nor does it stop for the mess itself,
+  some of which is heavy enough to count as a solid. It gives up an approach after 15 s (30).
+- **Measured** (`wreck_probe`, the same scene as above, the front loader alone):
+
+  | front loader | master | first round (b7a382c) | sweeping |
+  |---|---|---|---|
+  | debris in by 150 s / 300 s (of 20) | 5 / 5 | 5 / 9 | 10 / 13 |
+  | the dead in by 150 s / 300 s (of 7) | 0 / 0 | 0 / 1 | 4 / 5 |
+  | the bucket's back wall's top over the road at each tip | 10.20 m | 5.65 m | 5.51 to 5.71 m |
+
+  Its 300 s now: patrolling 39 s, approaches 62 s, sweeping 76 s, lifting, tipping and back 119 s
+  (eight lifts, 59 s of them going up). Left at the end: five pieces 4 to 15 m off the line it swept
+  (in the far lane, by the kerbs), one 50 m on, and two dead pushed along 20 m ahead of the bucket.
+  The same code run again gave the same numbers (the world is deterministic). The last two changes
+  (not stopping for the mess; 15 s approaches) left them as they were; they came from the filmed run,
+  where a heavy thing in the road held an approach.
+- **What it costs elsewhere**: `the_front_loader_picks_up_the_dead_ahead` (a body and a gibbed one
+  lying together, seven pieces) now takes 4 of 7 (6 of 7 before), all 4 removed and none left in
+  the truck. Its first sweep took the body and three pieces by 48.8 s; a small piece left under its
+  nose was ridden over by the lip at 2.5 m/s, again on each go. The test's bar is 3 of 7, unchanged.
+  `loader_probe`, which lays a dead zombie into the lowered bucket and lifts it: at the tip the body
+  hangs over the back wall's top edge and stays, through the shaking, and rides back down with the
+  bucket. In the swept scenes the dead went in. A body draped over the edge is the open fault.
+- **Pictures** (`train/runs/trash2/`): `front-loader-sweeps-follow-sun.mp4`, the demo scene
+  (`PLAY_TRASH_DEMO=-109,-119,90,50,0,0,1`, one truck on), real time, 180 s, the camera riding
+  beside it. The demo scene is not the test's wreck scene: its debris lies otherwise. In it the
+  truck took in 7 pieces in the 180 s, in five lifts. It sweeps through the dead and their blood
+  and shoves the burnt-out sedan along. It also stands 15 s short of a piece it backed off for, held
+  by a heavy thing in the road it does not count as mess (the trace: "a Thing" 5.7 m behind it).
+
 ## D-144 — The everyday cars in a retro-futuristic look: the jeeps, the sedan, the police car, the pickup and the dually as the 80s and 90s drew the 2030s; wedge noses, fins and wings, smoked canopies, lamp bars that wrap round the corners, a glowing stripe on three (2026-11-10)
 
 The owner: "let's also give the existing cars (jeeps, sedans, police cars, trucks) a retro futuristic
@@ -15196,6 +15323,253 @@ US driver would see it)".
   doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
   other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
 
+## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
+
+The owner, his words: "let's make a real auto factory that created cars on an assembly line, customize
+colors and engines and settings, and get a car delivered to race track or dealership instead of it
+magically appearing", "the factory needs to be big and used for building other contraptions", "real
+industrial stuff that does real physics things", "i mainly want the pit stop and garages closer to the
+factory that creates cars"; and on 2026-11-11, "no need to conserve tokens any more, proceed, lets do as
+much as we can as soon as we can". He would rather not have money, mining or crafting: ordering a car
+costs nothing. Built on dev (D-122): `crates/play/src/factory.rs`, `crates/play/src/crane.rs`, the
+order console in `shop.rs`, the page's console, panel and crane keys.
+
+- **The line** (`factory.rs`) runs north up the factory's floor 2 m east of the north-west door's middle
+  (`LINE_X` 97), so a finished car drives straight out of the door into the garage's third bay (D-140's
+  addition put the garage there, before that door). Four stations 9 m apart (`STATIONS`). A **carrier**,
+  a steel skid 2.9 by 6.4 m, 1,200 kg, its deck 0.32 m up, is a body on a slider joint to the floor whose
+  motor is the line's drive: asked a speed each tick (0.8 m/s between stations, 1.6 back empty, easing on
+  and off at 0.35 m/s²) and pushing with no more than 30 kN. A car on it is held by the skid's locating
+  pins, a fixed joint between the skid and its chassis, from the hoist to the end, as an assembly line's
+  skid holds a body by its pins (a bike, which a rider alone keeps up, would otherwise fall over on it).
+  1. *The hoist*: the rolling chassis (the vehicle file's chassis and wheels, no panels) is made hanging
+     0.8 m under the hoist's spreader, a body on a slider of its own under a yellow portal frame whose
+     motor pays out at no more than 0.4 m/s with no more than 90 kN; lowered until its wheels stand on
+     the skid, it rests a second, is let go and pinned. Its making is a swap: nothing builds a chassis.
+  2. *The body*: two welding robots work along it, sparks off their torches, and its panels go on, in
+     primer. The vehicle files' panels are welded only when a vehicle is built (`gmat::vehicle::spawn`
+     welds every panel in one go; none can be welded to a car already built), so this is a swap: the car
+     is built again where it stands with its panels and pinned again (`rebuild_on_line`).
+  3. *The paint booth*, a white box round the third station lit inside: a mist of the paint, and it is
+     painted, a swap as the auto shop's painting is (D-128).
+  4. *The check*: its engine is started (its stack light amber, red as it leaves, green when the line is
+     free), the factory's north-west door opens for it, the pins are drawn and it drives off the end of
+     the skid down a ramp by its own wheels.
+  Measured (play's `tests::factory`, seed 1987): a sedan came onto the line and rolled off it 73.0 s
+  later (the hoist 8.6 s, each move 13.4 to 13.5 s, the body 9.0, the paint 10.0, the check 5.0); in the
+  3,567 ticks it rode the skid its chassis was 0.000 m off the skid's middle; each swap moved it 0.000 m
+  (it is built again where it stood, its chassis's middle where it was). The carrier is back at the hoist
+  in another 22 s or so (`Back`), so a car every minute and a half or so.
+- **Orders, free** (`Job`, `shop::order_factory`): the order console by the line's start, and the
+  dealership's terminal and the pit garage's (which built a car on their pads at once until now): a model
+  of their build lists (the track car, the rally car, the muscle car, the saloon, the sedan, the hatch,
+  the mini, the wagon, the police car, the cyber truck, the pickup, the van, the dually, the tuk tuk,
+  both jeeps and the lowrider: `line_models`), a paint (the shop's, or a colour of one's own),
+  and three of the vehicle file's numbers (`Spec`): the **engine** (its torque times 0.8, 1, 1.25 or 1.5:
+  economy, stock, sport, race; an electric motor's power with it), the **gearing** (its final drive times
+  1.2, 1 or 0.85: short, stock, tall) and the **springs** (their frequency times 0.8, 1 or 1.25: soft,
+  stock, stiff), on top of the game's own tune. A car keeps its numbers when it is built again (the repair
+  bay's or the auto shop's rebuild, a bike got onto: `Veh::spec`). And where it goes: the factory's door,
+  the garage by the factory, a pit box or the dealership; each console's own place unless another is
+  chosen (the dealership's, the dealership; the factory's and the pit garage's, the garage). Orders wait
+  in turn, six at most, two a player; the console says what is on the line and how far along, how many
+  wait and how many are on their way. The beam jeeps, the 18-wheeler and the motorbike are still built
+  on the dealership's and the pit garage's pads at once (`pad_only`: the beam jeeps' frames are not a
+  vehicle file's panels to put on; the rig with its trailer is 22 m long; a motorbike, which a rider
+  alone keeps up, sent the 7 m from the skid's end to the factory's door, had not got there when the
+  test gave up, unable to ride itself anywhere), offered
+  under the order's choices there.
+- **Delivery, not magic** (`Run`): the finished car drives itself there, empty, on D-143's road driver,
+  with the factory's own roads (`factory::roads`: the town's streets, a spur from the north-east main
+  street's corner with the town's last street up that street to the band before the bridge and east
+  along it to the garage's third bay, from beside the pit garage's pad north through its gate under the
+  bridge and along the pit lane to the east box, and from the north-west main street's corner up it to
+  the dealership's showroom door). Driven, not carried: a car carrier would be a new truck with a deck
+  to load, ramps and tie-downs, where the driver already drives any car by its file. It opens and shuts
+  the pit garage's gate as it passes (`delivery_gates`); the factory's door shuts behind it once it is
+  through. Arrived, it is parked: its engine off, in first, its hand brake on, the key in it; its orderer
+  is told, and a bubble over it says so. A player who gets into it on the way takes it. Measured from rolling
+  off the line (a sedan each, seed 1987): to the garage's third bay 12.3 s (it stood at (97.0, 261.5),
+  in the bay); to the east pit box 35.0 s, through the gate (it stood at (17.5, 292.1), in the box); to
+  the dealership 64.6 s, down the north-east main street, along the town's last street and up the
+  north-west main street into the showroom (it stood at (-67.0, 152.5), on the pad).
+- **The driver, a little more** (`autodrive.rs`, additive): a driver's `rise`, how far its chassis's
+  middle stands over the road, 1.2 m by default (the trash trucks', as before). What is in its way was
+  looked for from 1.2 m under the chassis's middle plus 0.45 m: under a car's chassis, 0.4 m up, that is
+  under the road, and the garage's floor and the pad stopped it for good. The factory's deliveries set it
+  from the floor under them each tick; the trash trucks' is as it was.
+- **The build bay and its crane** (`crane.rs`): the factory's floor east of the line, open to the big
+  doors on three sides. An overhead crane runs over it on two runway beams along the long walls: a box
+  girder bridge 43 m long, 6 t, a body on a slider along the bay (its drive 80 kN, 1.2 m/s); a trolley
+  under it, 1.5 t, on a slider across the bay (40 kN, 1 m/s); and a hook block with a lifting magnet,
+  250 kg, hung from the trolley on a rope (a distance joint, slack allowed) that the hoist winds in and
+  pays out at 0.6 m/s between 0.8 and 6.2 m, stalling while the rope carries more than 100 kN (ten
+  tonnes). E at its pendant takes the controls, E again lets go (or walk off): you stand, and the keys
+  you walk with drive it the way you look (the bridge along the bay, the trolley across it), Z lowers the
+  hook, X raises it (as the works yard's levers, D-142), L turns the magnet on or off; the magnet holds
+  what its face touches that moves (a car, a crate, a torn panel, a thing; not flesh, which Jolt's joints
+  refuse on a ragdoll) by a point joint, so a load hangs and swings from where it was picked up; a car
+  by the point on its body the magnet touched, the pull taken to its chassis, as a car's shell carries
+  it: its panels' welds are rated for crashes (D-25), and a sedan's roof's (8 kN, 12 with the game's
+  half again) gave under the car's own weight the first time it was lifted by it, where a real roof
+  bears half again its car's weight. The
+  contraption wand (wand 4, D-23) is what builds there: the crane lifts and holds while it picks things
+  out and freezes them together. No crafting: nothing is made from anything. Measured
+  (`the_crane_runs_the_way_you_look_and_lifts_a_crate`): W 4 s looking along the bay ran the bridge
+  4.80 m along it (the trolley 0.00 m), D 3 s the trolley 3.00 m across (the bridge 0.00 m), the player
+  0.000 m from where they stood; lowered onto a crate and L, it lifted it to 2.30 m (its middle), the rope
+  pulling 2,739 N; L again dropped it. (`the_crane_lifts_a_car_by_its_roof`) set on a parked sedan's
+  roof, it held the car by its chassis and the hoist lifted it 1.86 m, every panel still on, the rope
+  pulling 14,533 N as it swung (the car 1,227 kg, 12,037 N); let go, it stood back where it had stood
+  (0.00 m).
+- **Lit** (`Gen::factory_lights`, `factory::lamps`): a high-bay lamp over each of the line's stations and
+  six over the bay, cool white down onto the floor, hung from the trusses, on the ends of the town's lists
+  after the works yard's (no body; their hangers are the game's objects).
+- **What it costs the page** (headless Chromium on this machine's GPU, 1280 by 720, the moon at 0.3,
+  `train/runs/factory/shots.js`, a server of this build with the factory and one with
+  `PLAY_NO_FACTORY=1 PLAY_NO_FACTORY_LIGHTS=1`, in turn, the machine shared, its load near 50): drawn a
+  frame looking along the line 548,256 triangles against 545,856 and 158 draw calls against 158; over
+  the build bay 557,148 against 554,436 and 284 calls against 281; from above the district 547,748
+  against 545,348 and 147 against 147. A frame took 13.7, 14.4 and 12.8 ms (the median) with it and
+  19.0, 22.6 and 13.7 ms without: the machine's, not the build's (a step measure was running beside the
+  second).
+- **What it costs the server** (play's `step_time`, seed 1987's town, its horde, one player, 1,200 steps;
+  without the factory and with it and a sedan on the line through the measure, `STEP_FACTORY=1`, in
+  turn, three rounds, the machine shared, its load near 55): the process's CPU 10.31, 9.88 and 9.88 ms
+  a step without against 9.68, 9.70 and 9.69 with, in the kernel 0.72, 0.68 and 0.77 against 0.77, 0.82
+  and 0.72: nothing measured over the rounds' own spread. By the clock 39.27, 45.56 and 35.42 ms
+  against 40.37, 42.90 and 36.84 (the machine's). Bodies 7,453 against 7,510, objects 3,490 against
+  3,570, awake on average 1,100 against 1,133; a full snapshot 109.0 against 110.2 kB, then 196.2
+  against 205.4 kB/s.
+- **Tests** (play's `tests/factory.rs`; a test's game makes the factory only if it sets `factory.on`):
+  `a_sedan_is_built_on_the_line_and_drives_itself_into_the_garage`,
+  `the_ordered_engine_gearing_and_springs_are_the_cars` (a muscle car ordered race, short, stiff: its
+  torque 1,134 against 756 N·m, its final drive 4.248 against 3.540, its springs 1.806 against 1.445 Hz,
+  the same after the repair bay's rebuild; ordered for the factory's door, it stopped with its middle at
+  z 240.71, inside the doorway), `the_order_consoles_take_orders_for_their_places` (the wagon ordered at
+  the dealership's terminal drove itself into the showroom, 64.4 s after it rolled off),
+  `the_crane_runs_the_way_you_look_and_lifts_a_crate`, `the_crane_lifts_a_car_by_its_roof`; the measures
+  `factory_measured` (`FACTORY_MODELS`, `FACTORY_TO`) and `factory_map` (ignored). Play's `step_time`
+  takes `STEP_FACTORY=1` (the line made and a sedan on it through the measure).
+- **Changed, with the reason**: the town's print (the seven files made again: in each, ten more lights,
+  halos and glowing boxes, the factory's lamps, and nothing else); the dealership's and the pit garage's
+  terminals open the order console when the line exists (their old menus otherwise, so a test's game is
+  as it was); AGENTS.md's gotcha for the line and the crane; the wiki's world and vehicles pages.
+- **Departures from the brief, and why.** The chassis's coming onto the line, its body going on and its
+  painting are swaps (above: nothing builds a chassis, and a vehicle's panels are welded only when it is
+  built); the skid, the hoist, the drive, the doors, the gates, the driving off and the delivery are
+  physical. One carrier, not a loop of them: one car on the line at a time, the next order waiting; a
+  car every minute and a half or so. Deliveries drive themselves rather than ride a car carrier (above).
+  The deliveries use the roads the driver knew before `cabs`: no highway or bridge; to the pits by the
+  district's band and the pit garage's gate under the deck. The beam jeeps, the 18-wheeler and the
+  motorbike are still built on the pads. The magnet holds a car by its chassis (above). A car on the pit
+  garage's pad stands across the band the deliveries to the pits and the dealership take: the driver
+  waits behind it (the pad is the pit garage terminal's for the beam jeeps and the rig now).
+- **Pictures** (`train/runs/factory/`, gitignored; `film.js`, `mp4.py`, `shots.js`, `console.js`):
+  `factory-line-night.mp4` (the line from the east side, four times as fast: the chassis lowered onto
+  the skid, the robots, the booth, the check, out of the door), `factory-line-chassis-night.png`,
+  `factory-line-check-night.png`, `factory-line-sun.png`, `console-night.png` (the order console open),
+  `factory-delivery-pits-night.mp4` and `factory-pitbox-delivered-night.png` (a sedan driving itself into
+  the east pit box), `factory-crane-lifts-car-night.mp4` and `factory-crane-car-hanging-night.png`,
+  `factory-bay-crane-night.png`, `factory-bay-crane-sun.png`.
+- **Checks** on 1147638 (the code as committed): play's full suite 542 passed, 0 failed, 259 ignored;
+  gmat 51 passed; the wiki's check passed; the page check 40 snaps, no errors.
+- **For the owner to judge, by eye and by playing**: the line's look and its pace (73 s on the line a car,
+  then its carrier back), the console's choices (more engines, ride height, tyres?), whether the beam jeeps, the
+  18-wheeler and the motorbike should come down the line somehow, the delivery places (another garage
+  bay, the car park, the race track's grid?), and the crane's controls; and what contraptions he wants
+  to build in the bay.
+
+**Addition, 2026-11-11: a feed of the line at the consoles; everything but the paint at the factory
+alone, with a ride height, tyres and a power unit; pick it up at the factory's door; a parts printer the
+line draws from; the paint inline.** The owner, his words: "for the assembly line, 73s is ok if there is
+a camera feed showing progress, your place in queue, and overall status / let's also be able to create
+cars in the factory itself (actually all the console options except color should only be available in
+the factory itself) and get your car immediately / ride height, tires, engines, soft body physics (when
+available) should be available at the factory directly / see if you can simulate a supply shelf full of
+parts that the assembly line uses to assemble the cars instead of just appearing (could be a box that 3d
+prints parts based on orders from the line) / also i don't like the custom color picker as a browser
+popup (only mac?) it needs to be inline or not at all"; then, of getting it at once: "no i might take it
+now- as soon as it's ready from the factory line, not skipping the assembly". And of what delivers the
+cars: "i'm not sure about what delivers the other cars? maybe a robot that teleports away when you click e
+on them?" (a robot driver is another piece of work; the delivery's driver is a seat it can take).
+
+- **The feed.** At each order console, the line as a camera over its east side sees it, drawn by the
+  page into a small picture a few times a second while the console is open (the world drawn again from
+  there, as the reversing camera's is, D-150), and beside it what the server sends everyone once a second
+  (the `factory` event): the car on the line, what it is at and how far along, where it goes; the orders
+  waiting in turn; the cars on their way and where to; and yours among them (on the line, next or number
+  so-and-so in the queue, or driving to its place).
+- **The factory's console alone** offers the engine's torque, the final drive and the springs as before,
+  and three more of the vehicle file's real numbers: the **ride height** (its springs' longest 5 cm less or
+  6 cm more: a Jolt wheel's spring is at its natural length at its longest, so the car stands that much
+  lower or higher on the same springs), the **tyres** (their grip across front and back times 0.9, 1 or
+  1.12: hard, stock, soft) and the **power unit** (as it comes; a turbo diesel: torque times 1.4 on the
+  dually's curve, little below its boost, its red line and shift points times 0.65, its flywheel half again
+  as heavy; or an electric motor, `factory::electrify`, as the cyber truck's is: one reduction straight to
+  the wheels that gives the old top gear's speed at its red line at the motor's 10,000 rpm, pulling from a
+  standstill 0.9 of what the engine pulled in first, its power 1.1 of the engine's at its red line, on the
+  battery every electric car has, D-74); and "soft body physics (when available)", greyed. At the
+  dealership's and the pit garage's consoles an order is a model, its paint and where it goes: a spec
+  named there is taken as stock.
+- **Pick it up here.** At the factory's console the places begin with "pick it up here, at the factory's
+  door": the car still goes down the line and, rolled off, stops inside the door and waits, parked, the key
+  in it, its engine off. No instant build (the owner's correction). The other consoles do not offer it.
+- **The parts printer** (`make_printer`, `printer_tick`, `use_part`): a white cabinet west of the line
+  between the hoist and the body station, two feed hoppers on its top, a hatch in its east face and its
+  window lit while it prints; from the hatch a slick steel chute down onto the parts table by the body
+  station, lipped on its far sides. When a car comes onto the line the printer prints its parts: plates of
+  the car's six biggest panels' sizes (their two longest sides, no longer than the chute takes), in
+  primer, one every 2.5 s while its chassis is hoisted and moved up, each a body that slides down the
+  chute onto the table. At the body station the robots use them: one taken off the table every half
+  second with a weld's sparks where it lay, the rest at the swap, when its panels go on (the swap stays: a
+  panel is welded only when a vehicle is built). Measured
+  (`the_factory_console_orders_a_motor_a_ride_and_tyres_and_the_printer_feeds_the_line`): a sedan's six
+  parts printed, all six on the table when the body station began, none left after it.
+- **An electric sedan, lowered, on soft tyres**, ordered at the factory for pick-up: its file a motor
+  (830 N·m, 251 kW, a reduction of 6.03), its springs' longest 0.220 m against 0.270, its grip 1.120
+  against 1.000; it drove off the line on the motor and waited at the door, 6.65 s after it rolled off.
+- **The paint inline.** The order console's paints are the shop's eleven and an inline strip of 36 more
+  (twelve hues, light, middle and dark), clicked; no browser colour popup in it.
+- **Pictures** (`train/runs/factory/`): `factory-console-feed-night.png` (the factory's console, its feed
+  and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
+  the robots using them).
+
+## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
+
+The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
+needs a retro futurism push as well / and the motorbike needs updating, some retro futurism".
+Built on dev (D-122), as D-144's look on the cars.
+
+- **The e-bike** (`ebike::dress`): drawn in a few plain shapes, as the other vehicles are. Its frame
+  one deep pearl beam from the head tube to the crank and one up to the saddle, a magenta stripe
+  along the deep one, plain fork legs and stays (eight tubes before); each wheel at first a disc
+  wheel, its tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub
+  before; open again since the addition below);
+  the basket a smooth pearl pod with a lamp bar across its front (a floor, 12 wires and a stay
+  before); the rack's tail lamp a wider bar on two struts; the mudguards plain, their curved ends
+  gone. About 70 drawn pieces became about 20.
+- **Addition, 2026-11-11** (the owner, of the first pictures: "ebike: yeah let's drop the crank and
+  pedals, and keep the wheels empty/spoked / motorbike style can be just drawn on"): the e-bike's
+  crank disc and pedals are gone (drawn only, so no body moved), and its wheels are open again, a
+  black tyre and a thin rim each a ring of ten boxes, six spokes and a hub (27 pieces; 37 before
+  D-151), no disc covers. The motorbike stays drawn on, as below.
+- **The motorbike** (`retro::motorbike`): an 80s or 90s concept bike, drawn on its frame, whose own
+  box is hidden: a wedge of a nose fairing raked back 20 degrees with a slit of a head lamp across
+  its face (its square lamp's box hidden inside it) and a smoked screen leaning back over it, side
+  fairings with a cyan and a magenta stripe, a gunmetal engine block under them, a tail cowl over
+  the back wheel with a lamp bar across its end, forks, a swing arm and an exhaust. Its tank and
+  fairings in its paint, pearl unless painted (`retro::paint`); its wheels black. Its old tail lamp
+  on the seat went with the cowl's.
+- **Physics as it was**: neither file's numbers changed (only their `about` text, the wiki's), no
+  body was added or removed, so mass, centre of mass, handling, the crash figures and every body's
+  number are master's. Night draw calls in the pictures' views 155 and 216 before and after, but the
+  e-bike's rear view, 213 against 216; about 4,000 triangles fewer. No light added.
+- **The rider's view** (`train/runs/bikes/fp.js`, the eye where the page puts it): the road clear
+  on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
+- Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
+  `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
+
 ## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
 
 The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
@@ -15416,6 +15790,14 @@ overlook when selecting a police car maybe? or roadster?".
 - **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
   `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
   `PLAY_ROADSTER_DEMO_POLICE=1`).
+- **With the factory (master's D-149, merged in)**: the dealership's and the pits' order consoles take
+  the roadster, a model of the line's (`factory::line_models`, from the lists it stands on), and the
+  line builds it (play's `factory_measured`, `FACTORY_MODELS=roadster,roadcop`, to the factory's door:
+  each rolled off the line 73.4 s after it began and stood at the door 6.77 s after that); the star
+  in the roadster's corner works on the console as on the old menu
+  (`shop::order_factory` takes the hidden one where the line builds the roadster). On a server the
+  roadster is made after the factory's line and its crane, so their bodies are made as on master;
+  a test's game makes neither, and the roadster stays its last vehicle.
 - **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
   s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
   could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =

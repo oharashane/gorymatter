@@ -687,3 +687,41 @@ fn the_police_roadster_is_built_when_asked_for_where_the_roadster_is() {
     println!("ROADSTER police at the pits' terminal: {n} built");
     assert_eq!(n, 1, "built");
 }
+
+/// With the factory's line (D-149), the dealership's order console takes the roadster, a model of the
+/// line's, and the police one asked for by name (the console's corner star), neither on the line's
+/// list but the roadster.
+#[test]
+fn the_order_consoles_take_the_roadster_and_its_hidden_twin() {
+    use crate::roadster::POLICE;
+    use crate::shop::FactoryOrder;
+    let lines = crate::factory::line_models();
+    assert!(
+        lines.iter().any(|m| m.0 == MODEL),
+        "the line builds the roadster"
+    );
+    assert!(
+        lines.iter().all(|m| m.0 != POLICE),
+        "the police one on no list"
+    );
+    let mut g = super::factory::town();
+    let id = g.players[0].id;
+    let dealer = Vec3::from(g.city.dealer.as_ref().unwrap().kiosk);
+    crate::tests::smart::put(&mut g, Vec3::new(dealer.x, 0.1, dealer.z - 1.2));
+    for (asked, model) in [(MODEL, MODEL), (POLICE, POLICE)] {
+        g.order_factory(
+            id,
+            FactoryOrder {
+                order: "factory".into(),
+                model: Some(asked.into()),
+                ..FactoryOrder::default()
+            },
+        );
+        let j = g.factory.queue.pop_back().expect("ordered");
+        println!(
+            "ROADSTER at the dealership's console: {asked} ordered as {}",
+            j.model
+        );
+        assert_eq!(j.model, model);
+    }
+}
