@@ -15143,6 +15143,246 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
+## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+
+The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
+boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
+(tesla's roadster 2.0?) as police car". And 2026-11-11: "no need to conserve tokens any more, proceed,
+lets do as much as we can as soon as we can". Built on dev (D-122). Generic, as every vehicle is: no
+badge, no maker's name; "the roadster" in the game. The self-driving with override waits for the
+seated self-drive hook the taxis are getting (D-148), and is not in this commit.
+
+- **What was published** (searched 2026-11-11; Wikipedia's "Tesla Roadster (second generation)",
+  TechCrunch's "Tesla reveals SpaceX-powered Roadster that flies and falls with style" and Electrek's
+  "An updated technical look at Tesla's kick-flipping 0-60 in 1s next-gen Roadster", both of
+  2026-10-15, and The EV Report's "Tesla Unveils Production Roadster With SpaceX Cold-Gas Thrusters").
+  Shown on 2026-10-15, to be built from 2028, in three trims: Performance ("road ready", two seats,
+  active aerodynamics and a fan "suction system" that pulls it to the road), Thrust ("race ready", two
+  seats, cold-gas thrusters at the rear for a sub-second 0 to 60 mph) and Rocket ("air ready", one
+  seat, ten thrusters round the car, invite only, off the road). Thrust's thrusters are four rear
+  nozzles fed by a 200 litre carbon-wrapped vessel of compressed gas at about 690 bar (10,000 psi) in
+  the trunk, about five seconds of thrust a fill, refilled in two to six hours (Electrek: six or seven,
+  Tesla hoping for 30 minutes); Rocket adds 400 litres in the passenger's place, a downward nozzle at
+  each corner and two at the front to turn it. A mass under 1,700 kg (a target), a wheelbase of 2,825
+  mm, about 2.0 m wide, over 1,000 kW from two motors at the rear wheels (rear drive, torque
+  vectoring), over 300 miles, 0 to 60 mph under 0.9 s on its thrusters (0.81 s at the show, not timed
+  by anyone else) and 1.6 s for Performance (Electrek), a top speed over 230 mph (Tesla) or 214 mph at
+  first (its engineers to Top Gear). Removable T-top roof panels, butterfly doors, hidden headlamps and
+  a light across its whole tail, an angular wedge Tesla said was drawn from the SR-71 and the F-35,
+  white, gold-tinted glass, a yoke. Not published: its length, its height, its battery's size, its
+  torque, the rear nozzles' thrust (Electrek quotes 80 kN for a 2,500 kg car, Wikipedia gives none).
+- **As the real one, not the brief.** The brief said four seats and all-wheel drive, the 2017
+  concept's. The real 2026 car has two seats and two motors at the rear wheels, butterfly doors and a
+  T-top, and that is what is built (my question to the coordinating session, its answer: "Build the
+  real 2026 car: 2 seats, rear drive with a motor per rear wheel (torque vectoring as real per-wheel
+  torque), butterfly doors, T-top").
+- **The car** (`vehicles/roadster.toml`, `roadster`): built as the sports saloon is (D-117, D-25), its
+  seats, its driver's eyes and its roof's height the saloon's: a floor pan (the battery) carries the
+  cabin; the nose and tail stand beyond it on crush mounts on the frame's bending ends; the bonnet (two
+  halves sloped 8 and 12 degrees down to a blade of a nose) and the deck lid fold; the screen raked 60
+  degrees into a short roof of a spine and two glass panels (the T-top: glass, so they break as the
+  side windows do); a fastback's rear glass laid down 70 degrees between two buttresses; the wings
+  sloped 10 degrees; butterfly doors hinged at the screen's pillars' feet along a line up and back
+  along them (`[-0.3, 0.5, -0.8]`, the right's mirrored), so a door whose latch a crash breaks swings
+  up and out; an intake slot and a splitter, slits for headlamps; a diffuser, the tail and a wing on
+  two struts. No engine in front: a front trunk's tub on a crush mount. The drive unit (`engine`, the
+  two motors and their inverters, 110 kg) between the rear wheels on a crush mount, so a hard knock
+  from behind takes their power as a crushed engine's is taken; over it the vessel (`tank`, 150 kg:
+  56 kg of vessel and its 94 kg of air). 41 panels, 1,690 kg, 44.0% on the front wheels standing (the
+  springs' loads 3,709, 3,904, 4,746 and 4,941 N), its frame's middle 0.327 m off the road. Real:
+  the wheelbase, the width, the mass, the 1,000 kW, the two seats, the doors, the roof, the vessel's
+  200 litres at 690 bar. Guessed: 4.46 m long and 1.15 m high (its file over its frame's height
+  measured standing), the balance, 700 N·m at the
+  motors through 7.6 to 1, its top at 340 km/h (the motors' 20,000 rpm), the tyres.
+- **Its motors** (`[engine] electric = true`, D-52's motor): driven as the cyber truck is (no gears,
+  the paddles drive or reverse, regeneration off the gas), from a battery of its own (below). The two
+  motors are one engine to Jolt through an open differential (`limited_slip = 0`: no differential
+  between two motors); `roadster.rs` splits their torque between the rear wheels as each motor's
+  controller would (`vector`): the yaw the car lacks against what its wheel asks (a bicycle's turn on
+  its wheelbase at the wheel as the game eases it) times its resistance to turning, as torque moved
+  from the inside rear wheel to the outside one, at most 1,500 N·m at the wheels, nothing under 3
+  m/s. Equal and opposite on the two wheels (the vendored oxijolt's new `VehicleMut::add_wheel_spin`,
+  Jolt's `Wheel::SetAngularVelocity`: a torque on one wheel for a tick), so what the motors give
+  together is the throttle's and the differential's engine side is as it was.
+- **Its tyres**, semi-slicks: on road tyres its rear pair spun up under its motors. Options from a
+  standstill, W held, no thrusters (`roadster_motor_options`; torque at the motors, grip along, then 0
+  to 60 and to 100 km/h and how far a rear rim ran ahead of the road at most): 400 N·m and 1.35, 4.10
+  s, 7.52 s, 9.1 m/s; 500 and 1.35, 3.20 s, 5.72 s, 8.8 m/s; 700 and 1.35, 2.77 s, 4.85 s, 59.8 m/s;
+  900 and 1.35, 2.75 s, 4.83 s, 66.6 m/s; 500 and 1.7, 3.22 s, 5.73 s, 10.2 m/s; 700 and 1.7, 2.42 s,
+  4.22 s, 42.6 m/s; 700 and 2.0, 2.23 s, 3.90 s, 10.1 m/s; 850 and 2.0, 2.20 s, 3.82 s, 51.1 m/s;
+  1,000 and 2.2, 2.08 s, 3.60 s, 51.2 m/s. Shipped: 700 N·m, 2.0 along and 1.6 across (the track
+  car's sticky tyres are 2.2 and 1.8). The real car's fans that suck it to the road are not built: they
+  would be a force pulling it down, the owner's to ask for.
+- **Cold-gas thrusters, forces on its chassis (D-03)** (`roadster.rs`, `roadster_tick`, before the
+  step after the lowrider's rams): each nozzle pushes the chassis at the nozzle, along its way, as hard
+  as the air leaving it carries, and the vessel empties by each newton-second over the exhaust's speed
+  (`EXHAUST`, 700 m/s: a cold-gas nozzle on nitrogen gives about 70 s of specific impulse). Full, the
+  vessel holds 94 kg of air (`AIR_KG`: 200 litres of nitrogen at 690 bar and 300 K), 66 kN·s. Four
+  nozzles under the light bar push it forward, 16 kN together (`REAR_THRUST`: the vessel lasts them
+  4.1 s, near the real car's "about five seconds" a fill; the real thrust was not published); four at
+  its corners point down and lift, up to 4 kN each; one low behind each door pushes across, up to 4 kN.
+  Torn off, the vessel feeds nothing. Its compressor fills it again while its motor is on and no
+  thruster has fired or been asked to for 1.5 s (`REFILL_WAIT`), from empty in the world's
+  `roadster_refill` (60 s; the real one takes hours from a pump), drawing 15 kW from the battery as it
+  runs (`COMPRESSOR_KW`). Game numbers, not the real car's: the refill, the compressor, the corner and
+  side nozzles' pushes.
+- **Its keys**, while you drive it: **Shift** held, the rear four (a launch); **F** held, in the air
+  the corner lifts level it (a turn asked of them by how far it is off level and how fast it turns,
+  shared among the corners by where each stands, only the low side lifting, a nozzle pushing one way)
+  and slow a fall past 2 m/s; on the road the outside side nozzle presses it round a corner (by how hard
+  it turns, from 1 m/s², full at 8, over 5 m/s). Shift was unused in a car (it runs on foot: `run`),
+  and F is the lowrider's front switch (D-141), each vehicle's own; L, the key of the vehicle you drive
+  (D-133), is the police roadster's siren (the addition below). The help says so (its section "The roadster") and the
+  controls page reads it.
+- **The air on the dash, the puffs, the hiss.** A `thrust` event tells the pages what fires and the air
+  left, every 3 ticks while anything fires and every half second while someone is in it and it
+  changes. Its dash (cell 21 of the atlas) is the cyber truck's with the battery raised and the air
+  under it, a pale blue capsule marked AIR that empties as they fire; no rev counter, D for drive. Each
+  firing nozzle blows a white plume the way it points, spreading and slowing; the nearest firing car
+  roars, a band of noise with a low rumble under it, louder for more nozzles; the zombies hear it as
+  far as the hardest crash (`hear::reach_of`).
+- **Measured** (play's `tests/roadster.rs`; on the fishtail pad as the game tunes it, its battery the
+  largest the setting allows): from a standstill, W held, 0 to 60 km/h in 2.25 s and to 100 in 3.90 s,
+  145.4 km/h at 6 s; Shift held too, 1.10 s and 1.85 s, 240.0 km/h at 6 s, the vessel empty (94.00 kg
+  for 65,800 N·s). Shift held standing on its brakes, the vessel empty in 4.12 s (4.11 s of the rear
+  nozzles' push), full again 61.50 s after it was let go. Over the town's ramp (7 m to a 1.3 m lip) at
+  80 km/h held: without F 0.90 s in the air, 20.6 m from the lip, nose down 18.3° at most and 18.0° as
+  it touched down; F held, 1.05 s, 23.6 m, 8.4° at most and 0.5° nose up touching down, 4.11 kg of air.
+  At 110 km/h: without, 1.15 s, 34.5 m, 19.6° nose down touching down; with, 1.32 s, 39.0 m, 0.6° up,
+  5.79 kg. Off a kicker higher on its left (1.3 m) than its right (0.5 m) at 70 km/h: without F it
+  touched down rolled 12.7° and pitched 12.9° down; F held, 0.2° and 0.2°, 2.23 kg of air.
+- **Turning** (`roadster_specs`): held round half its lock at 60 km/h, it turned 48.0° a second with
+  its torque vectoring (the most moved between its rear wheels 558 N·m) and 43.8° without, its wheel
+  asking 61.7° (a bicycle's turn at the wheel as eased at that speed). Round the whole lock from 80
+  km/h, the throttle easing to hold 80: without F it slowed to 48.0 km/h turning at 12.4 m/s²; F held,
+  the outside nozzle pushing, it held 76.5 km/h at 15.1 m/s², spending 28.21 kg of air in 5 s.
+- **Where it lives** (`city/homes.rs`, `HomeKind::Roadster`): on the showroom's floor in the middle of
+  its back half, (−76.0, 152.0) in seed 1987's town (since the factory was merged in, (−77.8, 152.0): below), behind the pad and facing the door, so it drives
+  straight out over the pad, clear of the desk and the other two; parked, off, in first, its hand brake
+  on, asleep, as the showroom's cars are. Its home is the last home and it is the last vehicle of all,
+  made at the first step after the works yard's machines and, since master's D-146 was merged in,
+  after the court house's three static walls, and since D-157 after the lap records' board (`roadster::make_roadster`, the last bodies of all), so
+  every body made before it is made as it was; `PLAY_NO_ROADSTER=1` leaves it out. It comes home as the
+  showroom's cars do (`comeback::Kind::Car`): driven 10.5 m off and left, a fresh one at home 56.72 s
+  after, 0.00 m from its place. **The dealership's terminal builds it** (`shop::SHOP_MODELS`, as D-141
+  put the lowrider there), in the paint picked. The pits' garage builds it too (the addition below).
+- **Its spec page**, as a magazine prints it, is its file's head (the wiki's vehicle page). Against the
+  cyber truck (play's `monster_pace`, `MONSTER_MODELS=roadster,cyber`, each on the fishtail pad as the
+  game tunes it):
+
+  | | roadster | cyber truck |
+  |---|---|---|
+  | 0 to 60 / 100 km/h | 2.25 / 3.90 s (1.10 / 1.85 s on its thrusters) | 1.92 / 3.35 s |
+  | at the top | 315.9 km/h | 184.7 km/h |
+  | stopped from 50 / 100 km/h | 7.5 / 28.1 m | 10.9 / 38.7 m |
+  | turning circle, kerb / wall | 13.8 / 14.6 m | 18.3 / 19.2 m |
+
+  Its 0 to 100 on its motors alone is behind the cyber truck's: it drives two wheels where the truck
+  drives four. Its top is held by the game's air (Jolt's damping) under its 1,000 kW short of its
+  motors' 340 km/h.
+- **Addition to D-74: the batteries, about a minute and a half flat out.** The owner, 2026-11-11: "and
+  move the cybertruck to more like a 90sec battery (similar for roadster)". Flat out from a full
+  battery, W held on a straight from a standstill (`battery::tests::flat_out`, its floor's wrap; the
+  icon red under 20%, the motor limping under 5%):
+
+  | | kWh | red | limping |
+  |---|---|---|---|
+  | cyber truck, D-74 (before) | 6 | 26.6 s (1,175 m) | 33.2 s (1,510 m) |
+  | cyber truck, tried | 12 | 61.3 s (2,955 m) | 74.3 s (3,622 m) |
+  | **cyber truck, now** | **14.5** | 75.8 s (3,696 m) | 91.5 s (184.6 km/h, 4,504 m) |
+  | roadster, tried | 22 | 66.6 s (5,156 m) | 78.8 s (6,229 m) |
+  | **roadster** | **25** | 75.5 s (5,938 m) | 89.4 s (315.9 km/h, 7,157 m) |
+
+  The cyber truck's default is the world's `battery` (`battery::CAPACITY`, 14.5 kWh), the roadster's
+  its own setting, `roadster_battery` (25 kWh; `battery::capacity` picks by model, every other
+  electric car the cyber truck's); both apply now, the charge staying the share of full it was. Limping,
+  each holds what 13 kW gives: the cyber truck slowed from its top toward a crawl (63.3 km/h 20 s on,
+  falling), the roadster 98.9 km/h 20 s on, falling. **Charging is as it was**: a post fills either
+  from empty in the world's `charge_secs`, 20 s, whatever it holds (the fill is a share of full a
+  second, so a bigger battery fills as fast): the stop at a post stays a pause, not a wait. Not scaled;
+  the owner's to say (at the cyber truck's old 6 kWh a full charge was 20 s, and it is still 20 s).
+- **Tests** (play's `tests/roadster.rs`): `the_roadster_launches_harder_on_its_thrusters` (0 to 100 km/h
+  on them in under 0.8 of the time without; the air spent is the push over the exhaust's speed, never
+  more than the vessel holds), `the_vessel_empties_and_fills_again` (empty in the rear nozzles' time
+  within 0.1 s, full again in the setting and its wait within 0.5 s), `the_lifts_level_it_in_the_air`
+  (off the twisted kicker, touching down rolled under half as far as without and under 6°),
+  `the_roadster_waits_in_the_showroom_and_comes_home` (the last home and the last vehicle, at its
+  place, parked and asleep, nothing else in it, on the terminal's list, a fresh one at home after it is
+  driven off), `the_roadster_battery_lasts_a_minute_and_a_half_flat_out` (limping between 80 and 100
+  s); `roadster::the_lifts_share_a_turn_and_only_lift`; D-74's `the_battery_flat_out` now asks the
+  cyber truck to limp between 80 and 100 s (it was 20 to 45). The model lists take it (the heads under
+  the roofs, the eyes on the seat, the hands on the wheel, the wheels and dashes on the page, closed
+  glass zombies beat on), and the tests that held the works yard's machines the last vehicles and homes
+  now hold the roadster after them. Measures, ignored: `roadster_specs` (`ROADSTER_SPECS`, its parts),
+  `roadster_motor_options` (`ROADSTER_OPTIONS`).
+- **Pictures** (`train/runs/roadster/`: `PLAY_ROADSTER_DEMO=launch@at[,again]`, `jump`, `jump0`,
+  `show`; `film.js` follows the car, `shots.js` the stills, `seat.js` from the driver's seat):
+  `roadster-launch-sun.mp4` (on the race track's north straight, W and Shift 2.2 s, the rear plumes,
+  braked before the corner), `roadster-jump-sun.mp4` (from behind the showroom on the thrusters to 100
+  km/h, over the ramp west of the dealership at 110 with F held, the corner lifts puffing as it
+  levels), `stills/roadster-front-sun.png`, `roadster-rear-sun.png`, `roadster-front-night.png`,
+  `roadster-rear-night.png` (on the track, its lamps lit for the night ones), `look/seat-sun.png` (from
+  its seat, the motor on: the road through the screen, the speed, the battery, the air, D, the wheel's
+  top), `look/front-night.png`, `look/rear-night.png` (at home in the showroom).
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; without it,
+  `PLAY_NO_ROADSTER=1`, and with it in turn, two rounds, the machine's load 46 to 58 on 12 cores from
+  other work): without, 10.46 and 9.73 ms of the process's CPU a step (35.65 and 40.49 ms by the
+  clock); with, 10.11 and 9.90 ms (38.36 and 40.48). The bodies 7,495 against 7,453 (its chassis and 41
+  panels), the objects 3,536 against 3,490, 1,100 awake on average in both: parked at home, it sleeps.
+  A full snapshot 110.4 kB against 109.0, then 197.3 kB/s against 196.2. The page (`shots.js`, at
+  night, two views, two rounds each, frames not held to the screen): from inside the showroom 140 and
+  143 draw calls against 139 and 139, 2,202 triangles more, the median frame 14.1 and 13.7 ms against
+  13.4 and 14.0; from the street 154 against 153, the median 14.0 and 14.2 ms against 14.3 and 13.7.
+- **Not done, and for the owner.** **The self-driving with override** (his words above): built on the
+  seated self-drive hook D-148 adds to `Game::drive` once it lands, not a copy of it. **A police
+  roadster** (his 2026-10-29 words): built, the addition below. **For him to feel**: the launch (16 kN, 4.1 s a vessel), the refill (60
+  s, a setting), F's levelling and its side push, the semi-slick tyres (or the real car's fans as a
+  force pulling it down, not built), the gold glass, the look; whether a post should fill a bigger
+  battery more slowly.
+
+**Addition, 2026-11-11: a police roadster, and the pits' garage builds the roadster.** The owner, of
+the questions above: "yes let's see a police roadster, and pit garage can create roadsters"; then,
+of the police one: "police roadster should be an ester egg, mostly hidden, a special option you might
+overlook when selecting a police car maybe? or roadster?".
+
+- **The police roadster** (`vehicles/roadcop.toml`, `roadster::POLICE`): the roadster, every piece of
+  it, its motors, its vessel and its thrusters, with a light bar across its roof's spine (6 kg, the
+  6 kg taken off its chassis: 1,690 kg and 44.0% on the front as the file's sums give it). Black, its
+  doors and the roof's spine white, as the police car (D-29: play's `is_police`, which both answer);
+  its stripe the police car's glowing cyan (D-144); no badge. Its bar flashes red and blue whether
+  anyone drives it or not (D-137), its siren comes on as you set off in it and **L** turns it off and
+  on, as the police car's (D-30). The self-driving keeps off L: the taxis' hook hands the wheel back
+  on a key of its own (D-148's T). It has no home and is on no terminal's list and in no help. There
+  may be more to the roadster than meets the eye.
+- **The pits' garage builds the roadster** (`shop::PIT_MODELS`, as the list stands on master; the
+  factory's ordered and delivered cars, D-149, keep the lists).
+- **Measured** (play's `the_police_roadster_flashes_wails_and_thrusts`, on a floor of its own):
+  made fresh and set off in, its bar lit and its siren on; L, off, the bar still lit; L, on again;
+  Shift and W held 1 s, 22.86 kg of air spent; on no list. `the_police_roadster_is_built_when_asked_for_
+  where_the_roadster_is`: one built at the pits' garage's terminal.
+- **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
+  `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
+  `PLAY_ROADSTER_DEMO_POLICE=1`).
+- **With the factory (master's D-149, merged in)**: the dealership's and the pits' order consoles take
+  the roadster, a model of the line's (`factory::line_models`, from the lists it stands on), and the
+  line builds it (play's `factory_measured`, `FACTORY_MODELS=roadster,roadcop`, to the factory's door:
+  each rolled off the line 73.4 s after it began and stood at the door 6.77 s after that); the star
+  in the roadster's corner works on the console as on the old menu
+  (`shop::order_factory` takes the hidden one where the line builds the roadster). On a server the
+  roadster is made after the factory's line and its crane, so their bodies are made as on master;
+  a test's game makes neither, and the roadster stays its last vehicle.
+  At (−76.0, 152.0) a car the factory delivers to the dealership's pad (D-149's (−66, 152)) stopped
+  short of it on the D-143 driver's 6 m from anything standing and never arrived (`the_order_consoles_
+  take_orders_for_their_places` failed, its wagon not done in 300 s); the roadster stands 1.8 m
+  further back, (−77.8, 152.0), 1.5 m from the showroom's back wall, and the wagon is at the pad 64.35 s
+  after it rolled off.
+- **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
+  s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
+  could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =
+  HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
+  gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
+  check against a server of it, 40 snaps, no errors.
+
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed only from the owner's own tailnet devices; the sun switch moves into its hall, under a sunroof (2026-11-11)
 
 The owner asked earlier for a court house on main street where you walk in to read and change the
@@ -15242,86 +15482,6 @@ page's kiosk menu in `index.html`.
   fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
   whether the sun switch should stay usable by anyone, as it has been since D-125.
 
-
-## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
-
-The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
-not bikes". Built on dev (D-122).
-
-- **When it shows: the gear.** While you drive a car or a truck with its gear in reverse (the R on its
-  dash, the snapshot's `me.gear` below 0), and only then. The gear and not the way it moves: it is what
-  the driver chose, it is there the moment the R is, stopped as well as moving (you look before you
-  back), it goes when you shift out of reverse, and the snapshot's speed has no sign, so moving
-  backwards is not something the page knows. A car rolling back in first shows nothing.
-- **Which vehicles: their files.** A vehicle file's `rear_view()`: a car (`kind = "car"`, the
-  default) standing on four wheels or more (`wheel_count()`); a beam car by its own four wheels. Of the
-  files: the bus, the cyber truck, the dually, the dump truck, the hatch, both jeeps, the front loader
-  and the trash truck (D-143), the lowrider, the mini, the monster truck, the muscle car, the pickup,
-  the police car, the rally car, the steamroller (D-142), the saloon, the sedan, the 18-wheeler, the
-  track car, the van and the wagon, the beam jeeps (jeep3, jeep4); the trailer has one too and is
-  never driven. None on the motorbike and the e-bike (`kind = "bike"`), the tuk tuk (one front wheel,
-  three), the bulldozer (`kind = "tracked"`, on tracks, not wheels) or the helicopter (`kind =
-  "heli"`). A file added later that is a car on four wheels or more has one with nothing more written.
-- **Where it sits** (`gmat::vehicle::rear_camera_at`, over the corners of a file's chassis box or
-  outline, its chassis's parts and its panels, each as it stands tilted, or a beam car's points as
-  built; a file's tools left out, a panel on a powered hinge and those on it, since they move: the
-  trash truck's scoop reaches 1.46 m behind its hopper, low over the road, and with it the camera stood 1.04 m
-  under the frame): on the middle line, 0.04 m behind the rearmost point, 0.08 m under the top of whatever stands
-  within 0.3 m of the back (a boot lid's edge, a tailgate, a van's or a bus's roof), as a real one sits
-  over the number plate or up by the roof. The server sends it with each vehicle (`rear`, in the
-  chassis's frame); the page needs no list of names. The lowrider's is 0.47 m over its frame's middle
-  and 3.07 m behind it; the sedan's 0.23 and 2.28; the van's 1.99 and 2.79; the bus's 2.13 and 7.13;
-  the trash truck's 1.47 and 4.44, up at its hopper's sides; the dump truck's 0.06 and 3.71, at its
-  frame's end under its bed (1.04 and 3.95 on its bed's tail before its tools were left out).
-- **What it shows**: the world as it is, drawn a second time from there by the page's own renderer:
-  looking straight back and 0.15 rad down, 64° tall, twice as wide as tall, into a small target (the
-  picture's size in CSS pixels, up to 1.5 times on a dense screen), mirrored left to right as a
-  reversing camera's picture is, so the car's left is on the picture's left. Nothing is drawn into it
-  that is not in the world: no guide lines, no words. The lamps' glows and the sparks are sized for
-  its pixels while it is drawn. It sits at the top of the screen in the middle, about a quarter of the
-  screen's width (160 to 360 CSS pixels) with a thin dark rim, where a mirror would be: clear of the
-  dash's dials and gear, low in the view in first person, and of the frame rate at the top right; the
-  game has no hotbar or health on the screen (D-103). In the chase view of a picture it is the same.
-- **What it costs, measured** (`train/runs/rearview/rear.js`: the page check's headless Chromium,
-  1280 by 720, the lowrider stopped in reverse at its kerb at night, a zombie by it, the camera's
-  picture on and off in turn, 4 s each, three runs): the page's render time a frame, median, on 10.1,
-  10.4 and 11.0 ms, off 9.6, 10.0 and 9.9 ms (means 10.14, 10.61, 11.44 against 9.91, 10.42, 10.46);
-  the draw calls 172 a frame off; on, 329 on a frame that draws it and 174 on the next (its picture
-  and rim), 251.2 to 251.8 on average. It is drawn every second frame and shown every frame. The
-  second drawing works none of the world's matrices out again (the frame's own drawing just did):
-  before that, drawing it every frame cost 3.6 ms more a frame at the median, after it 1.5 to 1.9 ms.
-  Seeing only 100 m instead of 260 changed no draw call. The pause screen's choices have "rear camera
-  shown" beside the resolution and the frame rate (`gfx.rearOff`, kept in the browser as they are),
-  for a machine that needs the frames.
-- **Pictures** (`train/runs/rearview/`): `rear-seat-night.png`, `rear-seat-sun.png` (from the driver's
-  seat: the zombie 10.0 m from the car's middle, coming up behind it, then at its back corner, its legs
-  at the picture's edge), `rear-chase-night.png`, `rear-chase-sun.png` (from ahead of the car and above
-  it, looking back over it; in the day's the zombie has walked up beside the back corner, out of the
-  camera's sight), `rear-compare-night.png` (the page's own camera put where the reversing camera is,
-  looking the same way, the inset in it: the road behind lit the same peach by the lamp behind the car
-  and the corner building's glow) and `rear-reverse-park-sun.mp4` (out of its place at the kerb and
-  back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
-- **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
-  car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
-
-**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
-v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
-US driver would see it)".
-
-- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
-  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
-  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
-  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
-  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
-  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
-  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
-  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
-- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
-  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
-  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
-  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
-  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
-  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
 
 ## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
 
@@ -15535,6 +15695,86 @@ on them?" (a robot driver is another piece of work; the delivery's driver is a s
   and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
   the robots using them).
 
+## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
+
+The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
+not bikes". Built on dev (D-122).
+
+- **When it shows: the gear.** While you drive a car or a truck with its gear in reverse (the R on its
+  dash, the snapshot's `me.gear` below 0), and only then. The gear and not the way it moves: it is what
+  the driver chose, it is there the moment the R is, stopped as well as moving (you look before you
+  back), it goes when you shift out of reverse, and the snapshot's speed has no sign, so moving
+  backwards is not something the page knows. A car rolling back in first shows nothing.
+- **Which vehicles: their files.** A vehicle file's `rear_view()`: a car (`kind = "car"`, the
+  default) standing on four wheels or more (`wheel_count()`); a beam car by its own four wheels. Of the
+  files: the bus, the cyber truck, the dually, the dump truck, the hatch, both jeeps, the front loader
+  and the trash truck (D-143), the lowrider, the mini, the monster truck, the muscle car, the pickup,
+  the police car, the rally car, the steamroller (D-142), the saloon, the sedan, the 18-wheeler, the
+  track car, the van and the wagon, the beam jeeps (jeep3, jeep4); the trailer has one too and is
+  never driven. None on the motorbike and the e-bike (`kind = "bike"`), the tuk tuk (one front wheel,
+  three), the bulldozer (`kind = "tracked"`, on tracks, not wheels) or the helicopter (`kind =
+  "heli"`). A file added later that is a car on four wheels or more has one with nothing more written.
+- **Where it sits** (`gmat::vehicle::rear_camera_at`, over the corners of a file's chassis box or
+  outline, its chassis's parts and its panels, each as it stands tilted, or a beam car's points as
+  built; a file's tools left out, a panel on a powered hinge and those on it, since they move: the
+  trash truck's scoop reaches 1.46 m behind its hopper, low over the road, and with it the camera stood 1.04 m
+  under the frame): on the middle line, 0.04 m behind the rearmost point, 0.08 m under the top of whatever stands
+  within 0.3 m of the back (a boot lid's edge, a tailgate, a van's or a bus's roof), as a real one sits
+  over the number plate or up by the roof. The server sends it with each vehicle (`rear`, in the
+  chassis's frame); the page needs no list of names. The lowrider's is 0.47 m over its frame's middle
+  and 3.07 m behind it; the sedan's 0.23 and 2.28; the van's 1.99 and 2.79; the bus's 2.13 and 7.13;
+  the trash truck's 1.47 and 4.44, up at its hopper's sides; the dump truck's 0.06 and 3.71, at its
+  frame's end under its bed (1.04 and 3.95 on its bed's tail before its tools were left out).
+- **What it shows**: the world as it is, drawn a second time from there by the page's own renderer:
+  looking straight back and 0.15 rad down, 64° tall, twice as wide as tall, into a small target (the
+  picture's size in CSS pixels, up to 1.5 times on a dense screen), mirrored left to right as a
+  reversing camera's picture is, so the car's left is on the picture's left. Nothing is drawn into it
+  that is not in the world: no guide lines, no words. The lamps' glows and the sparks are sized for
+  its pixels while it is drawn. It sits at the top of the screen in the middle, about a quarter of the
+  screen's width (160 to 360 CSS pixels) with a thin dark rim, where a mirror would be: clear of the
+  dash's dials and gear, low in the view in first person, and of the frame rate at the top right; the
+  game has no hotbar or health on the screen (D-103). In the chase view of a picture it is the same.
+- **What it costs, measured** (`train/runs/rearview/rear.js`: the page check's headless Chromium,
+  1280 by 720, the lowrider stopped in reverse at its kerb at night, a zombie by it, the camera's
+  picture on and off in turn, 4 s each, three runs): the page's render time a frame, median, on 10.1,
+  10.4 and 11.0 ms, off 9.6, 10.0 and 9.9 ms (means 10.14, 10.61, 11.44 against 9.91, 10.42, 10.46);
+  the draw calls 172 a frame off; on, 329 on a frame that draws it and 174 on the next (its picture
+  and rim), 251.2 to 251.8 on average. It is drawn every second frame and shown every frame. The
+  second drawing works none of the world's matrices out again (the frame's own drawing just did):
+  before that, drawing it every frame cost 3.6 ms more a frame at the median, after it 1.5 to 1.9 ms.
+  Seeing only 100 m instead of 260 changed no draw call. The pause screen's choices have "rear camera
+  shown" beside the resolution and the frame rate (`gfx.rearOff`, kept in the browser as they are),
+  for a machine that needs the frames.
+- **Pictures** (`train/runs/rearview/`): `rear-seat-night.png`, `rear-seat-sun.png` (from the driver's
+  seat: the zombie 10.0 m from the car's middle, coming up behind it, then at its back corner, its legs
+  at the picture's edge), `rear-chase-night.png`, `rear-chase-sun.png` (from ahead of the car and above
+  it, looking back over it; in the day's the zombie has walked up beside the back corner, out of the
+  camera's sight), `rear-compare-night.png` (the page's own camera put where the reversing camera is,
+  looking the same way, the inset in it: the road behind lit the same peach by the lamp behind the car
+  and the corner building's glow) and `rear-reverse-park-sun.mp4` (out of its place at the kerb and
+  back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
+- **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
+  car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
+v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
+US driver would see it)".
+
+- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
+  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
+  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
+  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
+  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
+  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
+  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
+  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
+- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
+  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
+  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
+  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
+  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
+  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+
 ## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
 
 The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
@@ -15570,242 +15810,133 @@ Built on dev (D-122), as D-144's look on the cars.
 - Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
   `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
 
-## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 
-The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
-boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
-(tesla's roadster 2.0?) as police car". And 2026-11-11: "no need to conserve tokens any more, proceed,
-lets do as much as we can as soon as we can". Built on dev (D-122). Generic, as every vehicle is: no
-badge, no maker's name; "the roadster" in the game. The self-driving with override waits for the
-seated self-drive hook the taxis are getting (D-148), and is not in this commit.
+The owner (2026-11-11): "track records need to be saved as basically who was able to get the fastest
+lap per car". Built on dev (D-122): `crates/play/src/laps.rs`, `crates/play/web/index.html`.
 
-- **What was published** (searched 2026-11-11; Wikipedia's "Tesla Roadster (second generation)",
-  TechCrunch's "Tesla reveals SpaceX-powered Roadster that flies and falls with style" and Electrek's
-  "An updated technical look at Tesla's kick-flipping 0-60 in 1s next-gen Roadster", both of
-  2026-10-15, and The EV Report's "Tesla Unveils Production Roadster With SpaceX Cold-Gas Thrusters").
-  Shown on 2026-10-15, to be built from 2028, in three trims: Performance ("road ready", two seats,
-  active aerodynamics and a fan "suction system" that pulls it to the road), Thrust ("race ready", two
-  seats, cold-gas thrusters at the rear for a sub-second 0 to 60 mph) and Rocket ("air ready", one
-  seat, ten thrusters round the car, invite only, off the road). Thrust's thrusters are four rear
-  nozzles fed by a 200 litre carbon-wrapped vessel of compressed gas at about 690 bar (10,000 psi) in
-  the trunk, about five seconds of thrust a fill, refilled in two to six hours (Electrek: six or seven,
-  Tesla hoping for 30 minutes); Rocket adds 400 litres in the passenger's place, a downward nozzle at
-  each corner and two at the front to turn it. A mass under 1,700 kg (a target), a wheelbase of 2,825
-  mm, about 2.0 m wide, over 1,000 kW from two motors at the rear wheels (rear drive, torque
-  vectoring), over 300 miles, 0 to 60 mph under 0.9 s on its thrusters (0.81 s at the show, not timed
-  by anyone else) and 1.6 s for Performance (Electrek), a top speed over 230 mph (Tesla) or 214 mph at
-  first (its engineers to Top Gear). Removable T-top roof panels, butterfly doors, hidden headlamps and
-  a light across its whole tail, an angular wedge Tesla said was drawn from the SR-71 and the F-35,
-  white, gold-tinted glass, a yoke. Not published: its length, its height, its battery's size, its
-  torque, the rear nozzles' thrust (Electrek quotes 80 kN for a 2,500 kg car, Wikipedia gives none).
-- **As the real one, not the brief.** The brief said four seats and all-wheel drive, the 2017
-  concept's. The real 2026 car has two seats and two motors at the rear wheels, butterfly doors and a
-  T-top, and that is what is built (my question to the coordinating session, its answer: "Build the
-  real 2026 car: 2 seats, rear drive with a motor per rear wheel (torque vectoring as real per-wheel
-  torque), butterfly doors, T-top").
-- **The car** (`vehicles/roadster.toml`, `roadster`): built as the sports saloon is (D-117, D-25), its
-  seats, its driver's eyes and its roof's height the saloon's: a floor pan (the battery) carries the
-  cabin; the nose and tail stand beyond it on crush mounts on the frame's bending ends; the bonnet (two
-  halves sloped 8 and 12 degrees down to a blade of a nose) and the deck lid fold; the screen raked 60
-  degrees into a short roof of a spine and two glass panels (the T-top: glass, so they break as the
-  side windows do); a fastback's rear glass laid down 70 degrees between two buttresses; the wings
-  sloped 10 degrees; butterfly doors hinged at the screen's pillars' feet along a line up and back
-  along them (`[-0.3, 0.5, -0.8]`, the right's mirrored), so a door whose latch a crash breaks swings
-  up and out; an intake slot and a splitter, slits for headlamps; a diffuser, the tail and a wing on
-  two struts. No engine in front: a front trunk's tub on a crush mount. The drive unit (`engine`, the
-  two motors and their inverters, 110 kg) between the rear wheels on a crush mount, so a hard knock
-  from behind takes their power as a crushed engine's is taken; over it the vessel (`tank`, 150 kg:
-  56 kg of vessel and its 94 kg of air). 41 panels, 1,690 kg, 44.0% on the front wheels standing (the
-  springs' loads 3,709, 3,904, 4,746 and 4,941 N), its frame's middle 0.327 m off the road. Real:
-  the wheelbase, the width, the mass, the 1,000 kW, the two seats, the doors, the roof, the vessel's
-  200 litres at 690 bar. Guessed: 4.46 m long and 1.15 m high (its file over its frame's height
-  measured standing), the balance, 700 N·m at the
-  motors through 7.6 to 1, its top at 340 km/h (the motors' 20,000 rpm), the tyres.
-- **Its motors** (`[engine] electric = true`, D-52's motor): driven as the cyber truck is (no gears,
-  the paddles drive or reverse, regeneration off the gas), from a battery of its own (below). The two
-  motors are one engine to Jolt through an open differential (`limited_slip = 0`: no differential
-  between two motors); `roadster.rs` splits their torque between the rear wheels as each motor's
-  controller would (`vector`): the yaw the car lacks against what its wheel asks (a bicycle's turn on
-  its wheelbase at the wheel as the game eases it) times its resistance to turning, as torque moved
-  from the inside rear wheel to the outside one, at most 1,500 N·m at the wheels, nothing under 3
-  m/s. Equal and opposite on the two wheels (the vendored oxijolt's new `VehicleMut::add_wheel_spin`,
-  Jolt's `Wheel::SetAngularVelocity`: a torque on one wheel for a tick), so what the motors give
-  together is the throttle's and the differential's engine side is as it was.
-- **Its tyres**, semi-slicks: on road tyres its rear pair spun up under its motors. Options from a
-  standstill, W held, no thrusters (`roadster_motor_options`; torque at the motors, grip along, then 0
-  to 60 and to 100 km/h and how far a rear rim ran ahead of the road at most): 400 N·m and 1.35, 4.10
-  s, 7.52 s, 9.1 m/s; 500 and 1.35, 3.20 s, 5.72 s, 8.8 m/s; 700 and 1.35, 2.77 s, 4.85 s, 59.8 m/s;
-  900 and 1.35, 2.75 s, 4.83 s, 66.6 m/s; 500 and 1.7, 3.22 s, 5.73 s, 10.2 m/s; 700 and 1.7, 2.42 s,
-  4.22 s, 42.6 m/s; 700 and 2.0, 2.23 s, 3.90 s, 10.1 m/s; 850 and 2.0, 2.20 s, 3.82 s, 51.1 m/s;
-  1,000 and 2.2, 2.08 s, 3.60 s, 51.2 m/s. Shipped: 700 N·m, 2.0 along and 1.6 across (the track
-  car's sticky tyres are 2.2 and 1.8). The real car's fans that suck it to the road are not built: they
-  would be a force pulling it down, the owner's to ask for.
-- **Cold-gas thrusters, forces on its chassis (D-03)** (`roadster.rs`, `roadster_tick`, before the
-  step after the lowrider's rams): each nozzle pushes the chassis at the nozzle, along its way, as hard
-  as the air leaving it carries, and the vessel empties by each newton-second over the exhaust's speed
-  (`EXHAUST`, 700 m/s: a cold-gas nozzle on nitrogen gives about 70 s of specific impulse). Full, the
-  vessel holds 94 kg of air (`AIR_KG`: 200 litres of nitrogen at 690 bar and 300 K), 66 kN·s. Four
-  nozzles under the light bar push it forward, 16 kN together (`REAR_THRUST`: the vessel lasts them
-  4.1 s, near the real car's "about five seconds" a fill; the real thrust was not published); four at
-  its corners point down and lift, up to 4 kN each; one low behind each door pushes across, up to 4 kN.
-  Torn off, the vessel feeds nothing. Its compressor fills it again while its motor is on and no
-  thruster has fired or been asked to for 1.5 s (`REFILL_WAIT`), from empty in the world's
-  `roadster_refill` (60 s; the real one takes hours from a pump), drawing 15 kW from the battery as it
-  runs (`COMPRESSOR_KW`). Game numbers, not the real car's: the refill, the compressor, the corner and
-  side nozzles' pushes.
-- **Its keys**, while you drive it: **Shift** held, the rear four (a launch); **F** held, in the air
-  the corner lifts level it (a turn asked of them by how far it is off level and how fast it turns,
-  shared among the corners by where each stands, only the low side lifting, a nozzle pushing one way)
-  and slow a fall past 2 m/s; on the road the outside side nozzle presses it round a corner (by how hard
-  it turns, from 1 m/s², full at 8, over 5 m/s). Shift was unused in a car (it runs on foot: `run`),
-  and F is the lowrider's front switch (D-141), each vehicle's own; L, the key of the vehicle you drive
-  (D-133), is the police roadster's siren (the addition below). The help says so (its section "The roadster") and the
-  controls page reads it.
-- **The air on the dash, the puffs, the hiss.** A `thrust` event tells the pages what fires and the air
-  left, every 3 ticks while anything fires and every half second while someone is in it and it
-  changes. Its dash (cell 21 of the atlas) is the cyber truck's with the battery raised and the air
-  under it, a pale blue capsule marked AIR that empties as they fire; no rev counter, D for drive. Each
-  firing nozzle blows a white plume the way it points, spreading and slowing; the nearest firing car
-  roars, a band of noise with a low rumble under it, louder for more nozzles; the zombies hear it as
-  far as the hardest crash (`hear::reach_of`).
-- **Measured** (play's `tests/roadster.rs`; on the fishtail pad as the game tunes it, its battery the
-  largest the setting allows): from a standstill, W held, 0 to 60 km/h in 2.25 s and to 100 in 3.90 s,
-  145.4 km/h at 6 s; Shift held too, 1.10 s and 1.85 s, 240.0 km/h at 6 s, the vessel empty (94.00 kg
-  for 65,800 N·s). Shift held standing on its brakes, the vessel empty in 4.12 s (4.11 s of the rear
-  nozzles' push), full again 61.50 s after it was let go. Over the town's ramp (7 m to a 1.3 m lip) at
-  80 km/h held: without F 0.90 s in the air, 20.6 m from the lip, nose down 18.3° at most and 18.0° as
-  it touched down; F held, 1.05 s, 23.6 m, 8.4° at most and 0.5° nose up touching down, 4.11 kg of air.
-  At 110 km/h: without, 1.15 s, 34.5 m, 19.6° nose down touching down; with, 1.32 s, 39.0 m, 0.6° up,
-  5.79 kg. Off a kicker higher on its left (1.3 m) than its right (0.5 m) at 70 km/h: without F it
-  touched down rolled 12.7° and pitched 12.9° down; F held, 0.2° and 0.2°, 2.23 kg of air.
-- **Turning** (`roadster_specs`): held round half its lock at 60 km/h, it turned 48.0° a second with
-  its torque vectoring (the most moved between its rear wheels 558 N·m) and 43.8° without, its wheel
-  asking 61.7° (a bicycle's turn at the wheel as eased at that speed). Round the whole lock from 80
-  km/h, the throttle easing to hold 80: without F it slowed to 48.0 km/h turning at 12.4 m/s²; F held,
-  the outside nozzle pushing, it held 76.5 km/h at 15.1 m/s², spending 28.21 kg of air in 5 s.
-- **Where it lives** (`city/homes.rs`, `HomeKind::Roadster`): on the showroom's floor in the middle of
-  its back half, (−76.0, 152.0) in seed 1987's town (since the factory was merged in, (−77.8, 152.0): below), behind the pad and facing the door, so it drives
-  straight out over the pad, clear of the desk and the other two; parked, off, in first, its hand brake
-  on, asleep, as the showroom's cars are. Its home is the last home and it is the last vehicle of all,
-  made at the first step after the works yard's machines and, since master's D-146 was merged in,
-  after the court house's three static walls (`roadster::make_roadster`, the last bodies of all), so
-  every body made before it is made as it was; `PLAY_NO_ROADSTER=1` leaves it out. It comes home as the
-  showroom's cars do (`comeback::Kind::Car`): driven 10.5 m off and left, a fresh one at home 56.72 s
-  after, 0.00 m from its place. **The dealership's terminal builds it** (`shop::SHOP_MODELS`, as D-141
-  put the lowrider there), in the paint picked. The pits' garage builds it too (the addition below).
-- **Its spec page**, as a magazine prints it, is its file's head (the wiki's vehicle page). Against the
-  cyber truck (play's `monster_pace`, `MONSTER_MODELS=roadster,cyber`, each on the fishtail pad as the
-  game tunes it):
-
-  | | roadster | cyber truck |
-  |---|---|---|
-  | 0 to 60 / 100 km/h | 2.25 / 3.90 s (1.10 / 1.85 s on its thrusters) | 1.92 / 3.35 s |
-  | at the top | 315.9 km/h | 184.7 km/h |
-  | stopped from 50 / 100 km/h | 7.5 / 28.1 m | 10.9 / 38.7 m |
-  | turning circle, kerb / wall | 13.8 / 14.6 m | 18.3 / 19.2 m |
-
-  Its 0 to 100 on its motors alone is behind the cyber truck's: it drives two wheels where the truck
-  drives four. Its top is held by the game's air (Jolt's damping) under its 1,000 kW short of its
-  motors' 340 km/h.
-- **Addition to D-74: the batteries, about a minute and a half flat out.** The owner, 2026-11-11: "and
-  move the cybertruck to more like a 90sec battery (similar for roadster)". Flat out from a full
-  battery, W held on a straight from a standstill (`battery::tests::flat_out`, its floor's wrap; the
-  icon red under 20%, the motor limping under 5%):
-
-  | | kWh | red | limping |
-  |---|---|---|---|
-  | cyber truck, D-74 (before) | 6 | 26.6 s (1,175 m) | 33.2 s (1,510 m) |
-  | cyber truck, tried | 12 | 61.3 s (2,955 m) | 74.3 s (3,622 m) |
-  | **cyber truck, now** | **14.5** | 75.8 s (3,696 m) | 91.5 s (184.6 km/h, 4,504 m) |
-  | roadster, tried | 22 | 66.6 s (5,156 m) | 78.8 s (6,229 m) |
-  | **roadster** | **25** | 75.5 s (5,938 m) | 89.4 s (315.9 km/h, 7,157 m) |
-
-  The cyber truck's default is the world's `battery` (`battery::CAPACITY`, 14.5 kWh), the roadster's
-  its own setting, `roadster_battery` (25 kWh; `battery::capacity` picks by model, every other
-  electric car the cyber truck's); both apply now, the charge staying the share of full it was. Limping,
-  each holds what 13 kW gives: the cyber truck slowed from its top toward a crawl (63.3 km/h 20 s on,
-  falling), the roadster 98.9 km/h 20 s on, falling. **Charging is as it was**: a post fills either
-  from empty in the world's `charge_secs`, 20 s, whatever it holds (the fill is a share of full a
-  second, so a bigger battery fills as fast): the stop at a post stays a pause, not a wait. Not scaled;
-  the owner's to say (at the cyber truck's old 6 kWh a full charge was 20 s, and it is still 20 s).
-- **Tests** (play's `tests/roadster.rs`): `the_roadster_launches_harder_on_its_thrusters` (0 to 100 km/h
-  on them in under 0.8 of the time without; the air spent is the push over the exhaust's speed, never
-  more than the vessel holds), `the_vessel_empties_and_fills_again` (empty in the rear nozzles' time
-  within 0.1 s, full again in the setting and its wait within 0.5 s), `the_lifts_level_it_in_the_air`
-  (off the twisted kicker, touching down rolled under half as far as without and under 6°),
-  `the_roadster_waits_in_the_showroom_and_comes_home` (the last home and the last vehicle, at its
-  place, parked and asleep, nothing else in it, on the terminal's list, a fresh one at home after it is
-  driven off), `the_roadster_battery_lasts_a_minute_and_a_half_flat_out` (limping between 80 and 100
-  s); `roadster::the_lifts_share_a_turn_and_only_lift`; D-74's `the_battery_flat_out` now asks the
-  cyber truck to limp between 80 and 100 s (it was 20 to 45). The model lists take it (the heads under
-  the roofs, the eyes on the seat, the hands on the wheel, the wheels and dashes on the page, closed
-  glass zombies beat on), and the tests that held the works yard's machines the last vehicles and homes
-  now hold the roadster after them. Measures, ignored: `roadster_specs` (`ROADSTER_SPECS`, its parts),
-  `roadster_motor_options` (`ROADSTER_OPTIONS`).
-- **Pictures** (`train/runs/roadster/`: `PLAY_ROADSTER_DEMO=launch@at[,again]`, `jump`, `jump0`,
-  `show`; `film.js` follows the car, `shots.js` the stills, `seat.js` from the driver's seat):
-  `roadster-launch-sun.mp4` (on the race track's north straight, W and Shift 2.2 s, the rear plumes,
-  braked before the corner), `roadster-jump-sun.mp4` (from behind the showroom on the thrusters to 100
-  km/h, over the ramp west of the dealership at 110 with F held, the corner lifts puffing as it
-  levels), `stills/roadster-front-sun.png`, `roadster-rear-sun.png`, `roadster-front-night.png`,
-  `roadster-rear-night.png` (on the track, its lamps lit for the night ones), `look/seat-sun.png` (from
-  its seat, the motor on: the road through the screen, the speed, the battery, the air, D, the wheel's
-  top), `look/front-night.png`, `look/rear-night.png` (at home in the showroom).
-- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; without it,
-  `PLAY_NO_ROADSTER=1`, and with it in turn, two rounds, the machine's load 46 to 58 on 12 cores from
-  other work): without, 10.46 and 9.73 ms of the process's CPU a step (35.65 and 40.49 ms by the
-  clock); with, 10.11 and 9.90 ms (38.36 and 40.48). The bodies 7,495 against 7,453 (its chassis and 41
-  panels), the objects 3,536 against 3,490, 1,100 awake on average in both: parked at home, it sleeps.
-  A full snapshot 110.4 kB against 109.0, then 197.3 kB/s against 196.2. The page (`shots.js`, at
-  night, two views, two rounds each, frames not held to the screen): from inside the showroom 140 and
-  143 draw calls against 139 and 139, 2,202 triangles more, the median frame 14.1 and 13.7 ms against
-  13.4 and 14.0; from the street 154 against 153, the median 14.0 and 14.2 ms against 14.3 and 13.7.
-- **Not done, and for the owner.** **The self-driving with override** (his words above): built on the
-  seated self-drive hook D-148 adds to `Game::drive` once it lands, not a copy of it. **A police
-  roadster** (his 2026-10-29 words): built, the addition below. **For him to feel**: the launch (16 kN, 4.1 s a vessel), the refill (60
-  s, a setting), F's levelling and its side push, the semi-slick tyres (or the real car's fans as a
-  force pulling it down, not built), the gold glass, the look; whether a post should fill a bigger
-  battery more slowly.
-
-**Addition, 2026-11-11: a police roadster, and the pits' garage builds the roadster.** The owner, of
-the questions above: "yes let's see a police roadster, and pit garage can create roadsters"; then,
-of the police one: "police roadster should be an ester egg, mostly hidden, a special option you might
-overlook when selecting a police car maybe? or roadster?".
-
-- **The police roadster** (`vehicles/roadcop.toml`, `roadster::POLICE`): the roadster, every piece of
-  it, its motors, its vessel and its thrusters, with a light bar across its roof's spine (6 kg, the
-  6 kg taken off its chassis: 1,690 kg and 44.0% on the front as the file's sums give it). Black, its
-  doors and the roof's spine white, as the police car (D-29: play's `is_police`, which both answer);
-  its stripe the police car's glowing cyan (D-144); no badge. Its bar flashes red and blue whether
-  anyone drives it or not (D-137), its siren comes on as you set off in it and **L** turns it off and
-  on, as the police car's (D-30). The self-driving keeps off L: the taxis' hook hands the wheel back
-  on a key of its own (D-148's T). It has no home and is on no terminal's list and in no help. There
-  may be more to the roadster than meets the eye.
-- **The pits' garage builds the roadster** (`shop::PIT_MODELS`, as the list stands on master; the
-  factory's ordered and delivered cars, D-149, keep the lists).
-- **Measured** (play's `the_police_roadster_flashes_wails_and_thrusts`, on a floor of its own):
-  made fresh and set off in, its bar lit and its siren on; L, off, the bar still lit; L, on again;
-  Shift and W held 1 s, 22.86 kg of air spent; on no list. `the_police_roadster_is_built_when_asked_for_
-  where_the_roadster_is`: one built at the pits' garage's terminal.
-- **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
-  `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
-  `PLAY_ROADSTER_DEMO_POLICE=1`).
-- **With the factory (master's D-149, merged in)**: the dealership's and the pits' order consoles take
-  the roadster, a model of the line's (`factory::line_models`, from the lists it stands on), and the
-  line builds it (play's `factory_measured`, `FACTORY_MODELS=roadster,roadcop`, to the factory's door:
-  each rolled off the line 73.4 s after it began and stood at the door 6.77 s after that); the star
-  in the roadster's corner works on the console as on the old menu
-  (`shop::order_factory` takes the hidden one where the line builds the roadster). On a server the
-  roadster is made after the factory's line and its crane, so their bodies are made as on master;
-  a test's game makes neither, and the roadster stays its last vehicle.
-  At (−76.0, 152.0) a car the factory delivers to the dealership's pad (D-149's (−66, 152)) stopped
-  short of it on the D-143 driver's 6 m from anything standing and never arrived (`the_order_consoles_
-  take_orders_for_their_places` failed, its wagon not done in 300 s); the roadster stands 1.8 m
-  further back, (−77.8, 152.0), 1.5 m from the showroom's back wall, and the wagon is at the pad 64.35 s
-  after it rolled off.
-- **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
-  s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
-  could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =
-  HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
-  gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
-  check against a server of it, 40 snaps, no errors.
+- **Why none had been saved.** Both services set the state folder and a deploy keeps it: the dev
+  unit names `GORYMATTER_STATE` (`~/.local/share/gorymatter-dev`), stable's `serve-play.sh` defaults
+  it (`~/.local/share/gorymatter`), `release-start.sh` hands it to every release, and `laps.json` is
+  in that folder, not in a release's own. Every release's log says so ("lap records kept in
+  .../laps.json"). Yet neither folder had a `laps.json`: every lap ever set (six, all on dev, on
+  2026-11-08 and 2026-11-11) was set by "player 2" or "player 3", a player who had not named
+  themselves, and D-135 kept those on that server's boards only, never in the file, so each was gone
+  at the next deploy. The name a player types is kept in their browser per address, so a name given
+  on stable (port 8090) is not given on dev (8091). No unit file or script needed changing.
+- **One record a car** (`laps::Records::record`, `by_model`): each model's record is its fastest lap
+  ever, who set it, the time and the date, and only a faster lap in that model takes it (one as fast,
+  set later, does not). On foot is a class of its own, as before; the helicopter still laps nothing
+  (D-136). A car never lapped is not listed.
+- **Kept whoever set it.** A record is written to `laps.json` (its `records`, version 2) whoever set
+  it, a player who never named themselves too, under the name the boards gave them (since the
+  addition below, a made-up one). An unnamed player's own bests stay off the file, as D-135 had it. Each named player's best in each car
+  and the last lap set are kept as before (the timing tower's "best in it"). A file from before has
+  no records: each car's fastest best becomes its record when it is read. A release from before this
+  one, during a deploy's overlap, writes the file without records; a release of this one writes back
+  every record it knew at its next lap, so none is lost (`a_cars_record_is_taken_only_by_a_faster_lap_in_it`).
+- **The leaderboard** by the line (D-135's place, its face to the cars coming down the straight and
+  to the grid) lists the records: a car a row, fastest first, the car, who holds it, the time and the
+  day it was set (month and day), the fastest in yellow, sixteen a page (pages turn only past
+  sixteen cars). Its old first page, the ten fastest laps one row a name and car, is gone; the lab's
+  stats page keeps the bests ("Personal bests") under "Lap record by car".
+- **The timing tower**'s last section is the record in the car of the last lap set ("RECORD IN THE
+  RALLY CAR", its holder and time), where it showed the fastest lap of all; the last lap's row says
+  "the car's record" when it is one.
+- **The billboard downtown**'s free row shows each car's record in turn, the next at each turn of its
+  pages ("SEDAN RECORD 0:50.83 Ann").
+- **Said to everyone.** A lap that takes its car's record (the first lap in a car too) is a `record`
+  event every page is sent, with its words: "New lap record in the sedan: Bo 1:05.00, 0:01.67 faster
+  than Ann", or "First lap record in the sedan: Ann 1:06.67". The page shows it as the game's speech
+  bubble (D-103's), held before your eyes high in the view for six seconds while you drive on,
+  whatever you are in. The server's log has a line for it.
+- **The record board behind the start switch** (D-157's addition, `things/record-board.toml`,
+  `Thing::RecordBoard`; the owner asked for the switches to be the place he stands). The leaderboard
+  faces east down the straight, and from the start switch (on the paving at the pole box, facing the
+  track) it stands 23 m away nearly edge on (`fromswitch-*` in the first pictures). So a smaller board
+  of the same rows stands 4 m behind the start switch, its face to it: two steel posts and a 3.8 m
+  frame whose bottom is 2.2 m up, clear over the switch's board, a screen of 3.2 by 2.4 m (the
+  leaderboard's is 6.4 by 4.8), 400 kg, welded at its feet twice as hard as a lamp post, its light
+  and glow as the other boards'. In the three towns the city's test builds it is held at
+  (−91.15, 305.6), beside the pole box (−91.15, 314.3), its screen's middle 3.7 m up. Its screen is
+  the last of all the screens (the ninth), on the laps feed; its body is made at the end of the first
+  step, after the court house's walls (`Game::make_record_board`), so every body made before it is
+  made as it was; `PLAY_NO_LAP_BOARDS=1` leaves it out with the others.
+- **The boards stand themselves up again** (D-157's addition; the owner: "also if the record
+  billboards get knocked over, they should fix themselves after a minute"). The leaderboard, the
+  record board and the timing tower were already things that move and break (D-135, D-102): one
+  body each on a weld that gives. Now (`breakables::MENDS`, `Game::mend_things`, every half second)
+  one whose weld gave, or whose glass was shot out, is stood up again whole once it has been so for
+  a minute (`MEND_TICKS`, 3,600 ticks) and its place is clear: put back at its anchor, still, upright,
+  welded again, its light lit and its screen whole and fed, and every page told (a `mended` event: the
+  page puts its light back in the town's baked light, exactly what it took out, and draws its
+  screen from its rows again). Clear means no player within 0.5 m of the box it fills at home (on
+  foot or in what they are in, by where they are) and no body in that box but the town's own (its
+  ground, and posts and things held where they stand) and its own; while one is, it waits and the
+  server's log says so once a minute. The start gantry over the line and the photo finish board,
+  asked for after, stand up again the same way (the gantry's place is the box it fills, over the
+  track too, so it waits for a car under it to move on).
+- **Names that follow you, and no more "player N"** (D-157's addition; the owner: "can we're just
+  make the name save from public? / these player N things are dumb / yes let's keep personal bests
+  as well").
+  - *Where the name is kept*: the page keeps the name (and the colour) in a cookie as well as in its
+    storage. A browser keeps a page's storage apart per port but shares a host's cookies across its
+    ports, so a name given on stable's port on the tailnet (8090) is the name on dev's (8091), and
+    the other way round; a name kept only in storage from before is read once and put in the
+    cookie. gorymatter.com is a host of its own, so there the cookie is its own: a name given there
+    follows the player there. Weighed and not built: remembering a name by the Tailscale identity
+    (`tailscale whois`, as the settings' owner check uses it). The owner's family's devices may be
+    signed in as one Tailscale user, so a name by user would be one name for all of them; by device
+    it would only add a second browser on the same machine; and gorymatter.com's players come
+    through the tunnel with no tailnet identity at all, so it could not carry a name between the
+    public site and the tailnet either. No file, no unit change, no Tailscale login seen by anyone.
+  - *A made-up name*: a player who has not named themselves goes by a made-up name (`made_up_name`):
+    one of 24 retro-future words and one of 24 creatures or things ("Neon Wrench", "Chrome Possum",
+    "Quantum Sprocket"), drawn from their id, none an online player already goes by, never a real
+    person's. The page keeps the one it is given (in the cookie) and sends it back, so it sticks to
+    them between visits and between stable and dev, and the start screen says under the name box "a
+    made-up name: type your own" until they do. A name the page sends, a kept made-up one included,
+    counts as theirs (`Player::named`): their deaths, counts and bests are kept in the files under
+    it. A player whose page never sends one (a test's, a bot's) still goes by a made-up name but is
+    kept on that server only, as "player N" was (D-72).
+  - *Old records*: a record kept under "player N" before this shows as "unknown".
+  - *Personal bests on a board*: the record board behind the start switch turns between its pages
+    of records and a page "YOUR BESTS": the bests of whoever stands within 30 m of it, each player's
+    cars fastest first, a best that is the car's record in yellow ("nobody here has a lap yet" when
+    none). The bests stay in the file and on the stats page.
+- **Measured** (play's `a_knocked_down_board_stands_again_a_minute_later`, seed 1987's town): the
+  record board pushed at its frame's top with 200 kN gave at the second tick (50.3 kN, 276.6 kN·m
+  against its 60 and 80); 2 s on it lay on its side (its up 0.00 upright), its light out. The start
+  gantry, pushed back along the straight at its beam's top with 400 kN, gave at the same tick (112.6
+  kN, 1,229.6 kN·m against its 90 and 120). The leaderboard's glass and the photo board's, shot out
+  at the same tick, were whole and fed again at the minute, and the gantry stood again over the
+  line, 0.0000 m from its anchor, upright 1.0000. A player
+  set down in the record board's place a second before the minute kept it down (the log: "waits to
+  stand up: Ann standing in its place") until she was moved 30 m off; it stood 28 ticks later, 62.5 s
+  after it gave, and 2 s on it was 0.0000 m from its anchor, upright 1.0000, welded, its light lit,
+  its screen showing the records, one `mended` event.
+- **The town's print** (`the_props_come_out_as_they_were`, D-127) made again from this code (the
+  seven files deleted, the test run once, nothing edited by hand): in each town one light and one
+  thing more (seed 1987: 581 lights to 582, 486 things to 487), the steady channel's lights' sums
+  with the board's light, and the new kind's line (`record-board`); seed 1987's full print also lists
+  the board and its three shapes. Every other line is as it was.
+- **Tests.** New: `a_cars_record_is_taken_only_by_a_faster_lap_in_it`, `a_new_record_is_said_to_everyone`,
+  the city's `the_record_board_faces_the_start_switch`, play's `a_knocked_down_board_stands_again_a_minute_later`.
+  Changed, with the reason: `the_records_keep_each_best_and_two_servers_share_them` (the unnamed
+  lap's record is in the file now, its best still not), `the_records_outlast_a_new_game_from_the_same_state_folder`
+  (and the unnamed player's record after the restart), `the_boards_rows` (the leaderboard's cars, the
+  tower's record in the car, the billboard's turn), play's `a_lap_driven_round_the_track_is_counted`
+  (the record row's time is no longer at its end); the boards' and the billboard's lists of screens'
+  feeds take the record board's.
+- **Bodies**: the record board's is the one body added, the last made at the first step; nothing
+  else was added or removed.
+- **Pictures** (`train/runs/records/`, gitignored, `shots.js`, a test server of this build with
+  `GORYMATTER_LAPS` naming a scratch file), each at night and with the sun pinned up: `board-*`,
+  the leaderboard square on; `straight-*`, it from down the straight; `fromswitch-*`, from the
+  start switch; `tower-*`, the timing tower; `billboard*-*`, the billboard's pages; `bubble-*`, a
+  record said; `bests-*`, the record board's page of the bests of whoever stands by it (a headless
+  player, Kilo, set by the switch); `startscreen-madeup.png`, the start screen of a page with no name
+  kept, its made-up name in the box and the line under it. The names and times on the boards are the scratch file's (Alpha, Bravo, Charlie,
+  Delta, Echo, Foxtrot, Golf, and an old "player 3" shown as "unknown"), not anyone's laps.
+- **For the owner to judge**: the record board's size and place; the made-up names' words; whether
+  the personal bests belong on the leaderboard by the line too.
