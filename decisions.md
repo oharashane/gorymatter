@@ -15366,36 +15366,45 @@ these cars are what really occurs in real life so no need to change that".
   49%, the dually 47%, the sedan, the police car, the wagon, the hatch, the mini and the saloon 45%,
   the rally car and the muscle car 41%, the dump truck's family 27%, every other 0. A vehicle with no
   earlier version may hide half.
-- **The wheel's top quarter on the screen**: the rim's projected height, from its top down to the
-  screen's bottom edge, at least a quarter on the screen. The page keeps its 72 degrees up and down
-  at any width (the frame's height is the same at 16:9 and at 2560 by 1080), so one bar holds both.
-  On this branch before the moves: the bus 0%, the van, the dump truck, the trash truck and the
-  front loader 1%, the dually, the 18-wheeler and the v3 jeep 2%, the v4 3%, the jeeps 5%, the
-  bulldozer 9%, the steamroller 17%, the monster truck 21%.
+- **The wheel's top quarter on the screen**: the rim within 60 degrees of its top (the top quarter
+  of the wheel's own height) all over the screen's bottom edge. The page keeps its 72 degrees up and
+  down at any width (the frame's height is the same at 16:9 and at 2560 by 1080), so one bar holds
+  both. A first measure, the share of the rim's height as it is drawn on the screen, let a wheel laid
+  back nearly flat pass with only a dark sliver of it in the picture (the dump truck's): put right
+  before anything was kept. On this branch before the moves: the bus 0, the van, the dump truck, the
+  trash truck and the front loader 1%, the dually, the 18-wheeler and the v3 jeep 2%, the v4 3%,
+  the jeeps 5%, the bulldozer 9%, the steamroller 17%, the monster truck 21% (by the first measure).
 - **Moved** (the page's `DASH` and `arms::wheel_of`; found by `sightlines_place_dashes`, now trying
   the wheel up to 30 cm higher, 10 cm nearer or 15 cm further, laid back 0.25 rad or up 0.2, and
   the cluster 25 cm up to 6 cm down, the least change first, the hands left out of the search and
-  counted by the test after): the bus's wheel 4 cm higher and laid back 0.25 rad (its top leaning
-  1.25 rad away); the dump truck's, the trash truck's and the front loader's 4 cm higher (2 above
-  master's), 5 cm nearer, laid back 0.25; the van's 6 cm higher (4 above master's), 5 cm nearer,
-  laid back 0.25, its cluster 1 cm higher (3.5 under master's); the dually's 8 cm higher and 10 cm
-  nearer; the 18-wheeler's 8 cm higher (12 above master's) and 15 cm further, its cluster back where
-  master had it; the jeeps' 14 cm higher, their cluster 4.5 cm lower; the v3 jeep's 16 cm higher (18
-  above master's), its cluster 5 cm lower; the v4's 16 cm higher (22 above master's), its cluster 1
-  cm lower; the bulldozer's 6 cm higher and 5 cm further, its cluster 1 cm lower; the steamroller's
-  wheel and cluster 5 cm further (its cluster 2 cm under master's); the monster truck's wheel 2 cm higher (4 under master's) and stood
-  up 0.2 rad, its cluster 1.5 cm higher (2 under master's); the lowrider's cluster 5 cm nearer (its
-  gear window's foot was behind the shelf). Every cluster's housing reaches down to where it did:
-  D-153's first moves had its `drop` the wrong way (a lowered cluster's housing reached lower still,
-  a raised one's less), put right.
+  counted by the test after), against master:
+  - the bus's wheel 14 cm higher, 5 cm further and laid back 0.25 rad (its top leaning 1.25 rad
+    away), its cluster 3.5 cm higher;
+  - the dually's wheel 18 cm higher and 10 cm nearer, its cluster 2.5 cm lower;
+  - the dump truck's, the trash truck's and the front loader's wheels 14 cm higher, 5 cm nearer and
+    laid back 0.05 rad, their clusters 5 cm lower;
+  - the van's wheel 14 cm higher, 5 cm nearer and laid back 0.05 rad, its cluster 3.5 cm lower;
+  - the 18-wheeler's wheel 12 cm higher and 15 cm further;
+  - the jeeps' wheels 14 cm higher, their cluster 4.5 cm lower; the v3 jeep's 18 cm higher, its
+    cluster 5 cm lower; the v4's 22 cm higher, its cluster 1 cm lower;
+  - the bulldozer's wheel 6 cm higher and 5 cm further, its cluster 1 cm lower;
+  - the steamroller's wheel and cluster 5 cm further, its cluster 2 cm lower;
+  - the monster truck's wheel 4 cm lower and stood up 0.2 rad, its cluster 2 cm lower;
+  - the muscle car's wheel 5 cm lower and laid back to 0.75 rad, its cluster 2 cm higher (D-153);
+  - the lowrider's cluster 0.5 cm higher and 5 cm nearer (its gear window's foot was behind the
+    shelf); the track car's cluster 2 cm higher and its wheel 2 cm lower, the gear window clear of
+    the wheel's mark by more than it was.
+  Every cluster's housing reaches down to where it did: D-153's first moves had its `drop` the wrong
+  way (a lowered cluster's housing reached lower still, a raised one's less), put right.
 - **The bonnets** are left as they are, as the owner said.
-- **After** (the test on this branch, every vehicle clear): the share of the wheel's height on the
-  screen, the bus 92%, the dually 90%, the van 83%, the dump truck and the trash truck 82%, the front
-  loader 80%, the lowrider 75%, the muscle car 61%, the sedan's family, the hatch and the mini 51%,
-  the rally car 49%, the saloon 48%, the track car 40%, the pickup and the bulldozer 29%, the v4 jeep
-  28%, the jeeps, the v3 and the monster truck 27%, the cyber truck, the 18-wheeler and the
-  steamroller 26%. The dash's share of the road: the van 78%, the monster truck 61%, the steamroller
-  53%, the pickup 49%, the bus and the sedan's family, the hatch, the mini and the saloon 45%, the
-  rally and muscle cars 41%, the dually 33%, the dump truck's family 27%, every other 0.
-- Pictures: `train/runs/sightlines/wheel/trackcar-sun-1920x1080.png`, `-2560x1080.png`, and the
-  same of `dump` and `jeep` (from the driver's seat, in the sun).
+- **After** (the test on this branch, every vehicle clear): the top of the wheel's own height on the
+  screen, the lowrider 82%, the muscle car 74%, the sedan's family, the hatch, the mini and the
+  saloon 60%, the rally car 55%, the jeeps, the beam jeeps, the pickup, the track car, the
+  18-wheeler and the bulldozer 40%, the cyber truck, the monster truck and the steamroller 35%, the
+  bus 31%, the dually, the van and the dump truck's family 26%. The dash's share of the road, each no
+  more than before D-144: the bus 80% (80), the van 78% (80), the monster truck 61% (61), the
+  steamroller 53% (53), the pickup 49% (49), the sedan's family, the hatch, the mini and the saloon
+  45% (45), the rally and muscle cars 41% (41), the dually 33% (47), the dump truck's family 20% (27),
+  every other 0.
+- Pictures: `train/runs/sightlines/final/trackcar-sun-1920x1080.png`, `trackcar-sun-2560x1080.png`,
+  `dump-sun-1920x1080.png`, `dump-sun-2560x1080.png` (from the driver's seat, in the sun).

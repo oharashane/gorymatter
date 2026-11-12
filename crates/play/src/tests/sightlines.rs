@@ -1221,22 +1221,28 @@ fn measure(
     view
 }
 
-/// The share of a wheel's height (its rim's middle line, `ring`) on the screen from its top down
-/// to the screen's bottom edge, seen from `eye` turned `cam`; none without a wheel.
+/// The share of a wheel's own height (its rim's middle line, `ring`, round from its top), from its
+/// top down, that is all over the screen's bottom edge, seen from `eye` turned `cam`: the top
+/// quarter is the rim within 60 degrees of its top. None without a wheel.
 fn wheel_shown(ring: &[Vec3], eye: Vec3, cam: Quat) -> Option<f32> {
     if ring.is_empty() {
         return None;
     }
     let (up, fwd) = (cam * Vec3::Y, cam * Vec3::NEG_Z);
     let half = (FOV / 2.0).to_radians().tan();
-    let (top, bottom) = ring
+    // (the ring runs round from the rim's top; each point's share of the wheel's own height down
+    // from its top, and whether it is over the screen's bottom edge)
+    let n = ring.len() as f32;
+    let shown = ring
         .iter()
-        .map(|q| {
-            let d = *q - eye;
-            d.dot(up) / d.dot(fwd) / half
+        .enumerate()
+        .filter(|(_, q)| {
+            let d = **q - eye;
+            d.dot(fwd) <= 0.0 || d.dot(up) / d.dot(fwd) / half < -1.0
         })
-        .fold((f32::MIN, f32::MAX), |(t, b), y| (t.max(y), b.min(y)));
-    Some(((top + 1.0) / (top - bottom)).clamp(0.0, 1.0))
+        .map(|(k, _)| (1.0 - (k as f32 * 2.0 * PI / n).cos()) / 2.0)
+        .fold(1.0f32, f32::min);
+    Some(shown)
 }
 
 /// The camera as the page turns it in first person: the eye object's turn, then `VIEW_DIP`

@@ -647,9 +647,9 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
         "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
         "jeep" | "jeep2" => (v(0.27, 0.94, 0.12), 0.19, 0.5),
-        "dually" => (v(0.45, 0.955, 0.9), 0.2, 0.55),
+        "dually" => (v(0.45, 1.055, 0.9), 0.2, 0.55),
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
-        "bus" => (v(0.62, 1.09, 2.12), 0.25, 1.25),
+        "bus" => (v(0.62, 1.19, 2.17), 0.25, 1.25),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
         "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.8),
@@ -659,20 +659,20 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "muscle" => (v(0.4, 0.22, 0.3), 0.2, 0.75),
         // (D-141: the lowrider's big thin wheel, laid back, low under its dials, D-141's addition)
         "lowrider" => (v(0.42, 0.36, 0.3), 0.2, 0.75),
-        "trackcar" => (v(0.24, 0.42, 0.3), 0.15, 0.35),
+        "trackcar" => (v(0.24, 0.4, 0.3), 0.15, 0.35),
         // (D-118: the pickup's from its bench; the van's high and laid back, as a truck's)
         "pickup" => (v(0.37, 0.62, 0.3), 0.19, 0.5),
-        "van" => (v(0.45, 0.915, 1.15), 0.2, 0.95),
+        "van" => (v(0.45, 1.015, 1.15), 0.2, 0.75),
         // (D-132: the monster truck's high in its cab, a truck's)
         "monster" => (v(0.42, 1.78, 0.35), 0.2, 0.35),
         // (D-133: the dump truck's big wheel from its bench, laid back as the van's)
-        "dump" => (v(0.5, 1.045, 0.9), 0.22, 0.95),
+        "dump" => (v(0.5, 1.165, 0.9), 0.22, 0.75),
         // (D-142: the bulldozer's small wheel on a column before its seat, in the middle)
         "dozer" => (v(0.0, 1.26, -0.37), 0.17, 0.6),
         // (D-142: the steamroller's on a column before its seat on its deck)
         "roller" => (v(0.0, 1.4, 0.65), 0.18, 0.6),
         // (D-143: the trash truck's cab is the dump truck's)
-        "trash" | "loader" => (v(0.5, 1.045, 0.9), 0.22, 0.95),
+        "trash" | "loader" => (v(0.5, 1.165, 0.9), 0.22, 0.75),
         _ => return None,
     })
 }
