@@ -344,3 +344,40 @@ fn the_drive_through_has_its_robot_at_the_window() {
     assert!(from_window < 2.0);
     let _ = steps;
 }
+
+#[test]
+fn a_robot_honks_at_a_player_in_its_way() {
+    let mut g = town(1.0);
+    let (slot, a, b) = on_south_street(&mut g, 0);
+    g.trash.trucks[0].job = Job::Told;
+    g.trash.trucks[0].driver.set(Goal::To(b));
+    // a player standing in its lane 50 m on
+    let way = (b - a).with_y(0.0).normalize();
+    put(&mut g, a + way * 50.0);
+    g.events.clear();
+    let mut honk = None;
+    let mut line = String::new();
+    for t in 0..(25.0 / DT) as usize {
+        g.step();
+        if honk.is_none() && g.events.iter().any(|e| e["k"] == "robot_honk") {
+            honk = Some(t as f32 * DT);
+            let at = frame(&g, slot).0;
+            line = g
+                .events
+                .iter()
+                .find(|e| e["k"] == "say" && e["robot"].is_number())
+                .and_then(|e| e["text"].as_str())
+                .unwrap_or("")
+                .to_string();
+            println!(
+                "ROBOT HONK: {:.1} s on, the truck {:.1} m from the player at {:.1} km/h: {line:?}",
+                t as f32 * DT,
+                (at - (a + way * 50.0)).with_y(0.0).length(),
+                speed(&g, slot) * 3.6
+            );
+        }
+        g.events.clear();
+    }
+    assert!(honk.is_some(), "no honk");
+    assert!(!line.is_empty(), "no line with the honk");
+}

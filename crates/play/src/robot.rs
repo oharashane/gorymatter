@@ -77,6 +77,9 @@ const CHAT_NEAR: f32 = 8.0;
 const CHAT_EVERY: f32 = 15.0;
 const OUCH_EVERY: f32 = 4.0;
 const WAY_EVERY: f32 = 6.0;
+/// A player in its way: this far ahead of its nose at most, and this far past its side (m).
+const WAY_AHEAD: f32 = 14.0;
+const WAY_SIDE: f32 = 0.6;
 /// A line's silly animation lasts this long (s; the page's `TALK_SECS`).
 pub(crate) const TALK_SECS: f32 = 2.6;
 /// The silly animations, as the page numbers them: a full turn of the head, two, a bobble, a
@@ -107,7 +110,7 @@ const HEALED: [&str; 3] = [
 const IN_WAY: [&str; 5] = [
     "Beep beep! Coming through!",
     "Excuse me! You are in my lane.",
-    "Out of the road, please! Big truck!",
+    "I don't brake for pedestrians!",
     "Honk honk! I always win at chicken.",
     "Move it, pal! Have a nice day!",
 ];
@@ -811,33 +814,18 @@ impl Game {
         if busy {
             return;
         }
-        // a player in its way on the road: a honk and a cheeky line
-        if let Mount::Seat { slot, .. } = r.mount
+        // a player on foot in its way on the road, the vehicle moving: a honk and a cheeky line
+        // (it drives on: the owner's self-driving vehicles go through players, D-148)
+        if let Mount::Seat { slot, chassis } = r.mount
             && since(r.way_at) >= WAY_EVERY
+            && self.player_in_way(slot, chassis)
         {
-            let ahead = self
-                .trash
-                .trucks
-                .iter()
-                .find(|t| t.slot == Some(slot))
-                .and_then(|t| t.driver.ahead)
-                .or_else(|| match &r.role {
-                    Role::Valet {
-                        driver: Some(d), ..
-                    } => d.ahead,
-                    _ => None,
-                });
-            if let Some(a) = ahead
-                && a.what == crate::autodrive::What::Player
-                && a.dist < 12.0
-            {
-                self.robots.list[i].way_at = Some(tick);
-                self.robots.list[i].chat_at = Some(tick);
-                let id = self.robots.list[i].id;
-                self.event("robot_honk", e, json!({"robot": id}));
-                self.robot_says_from(i, &IN_WAY);
-                return;
-            }
+            self.robots.list[i].way_at = Some(tick);
+            self.robots.list[i].chat_at = Some(tick);
+            let id = self.robots.list[i].id;
+            self.event("robot_honk", e, json!({"robot": id}));
+            self.robot_says_from(i, &IN_WAY);
+            return;
         }
         let r = &self.robots.list[i];
         let near = spots.iter().any(|&(_, p)| p.distance(e) < CHAT_NEAR);
@@ -860,6 +848,38 @@ impl Game {
         };
         self.robots.list[i].chat_at = Some(tick);
         self.robot_says_from(i, lines);
+    }
+
+    /// Whether a player on foot stands in vehicle `slot`'s way as it drives: ahead of its nose
+    /// within `WAY_AHEAD` m, no further to the side than its half width and `WAY_SIDE` m, it
+    /// moving forward faster than 2 m/s.
+    fn player_in_way(&self, slot: usize, chassis: BodyId) -> bool {
+        let Some((p, r)) = pose(&self.world, chassis) else {
+            return false;
+        };
+        let fwd = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let speed = self
+            .world
+            .body(chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(fwd));
+        if speed < 2.0 {
+            return false;
+        }
+        let (lo, hi) = self.vehs[slot].bounds;
+        let half = (hi.x - lo.x) / 2.0 + WAY_SIDE;
+        let side = Vec3::new(fwd.z, 0.0, -fwd.x);
+        self.players.iter().any(|q| {
+            let Some(at) = q
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+            else {
+                return false;
+            };
+            let rel = (at - p).with_y(0.0);
+            let along = rel.dot(fwd) - hi.z;
+            along > 0.0 && along < WAY_AHEAD && rel.dot(side).abs() < half
+        })
     }
 
     /// Each robot shown, for the page (after the lasers' length, the snapshot's last): its id
