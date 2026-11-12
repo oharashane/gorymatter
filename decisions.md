@@ -16502,6 +16502,20 @@ these cars are what really occurs in real life so no need to change that".
 - Pictures: `train/runs/sightlines/final/trackcar-sun-1920x1080.png`, `trackcar-sun-2560x1080.png`,
   `dump-sun-1920x1080.png`, `dump-sun-2560x1080.png` (from the driver's seat, in the sun).
 
+
+**Addition, 2026-11-12: master dd8ce68 merged; the cybercab's dash.** The test meets the vehicles
+that came since: the cybercab (D-148), the stretch limo (D-155) and the tow truck (D-147), the tow
+truck's cab the dump truck's with D-153's placing. The cybercab had no `DASH` at all (D-148's screen in
+the middle of its dash is its menu): it has a small cluster now, before the left seat, its speed, its
+motor's revs to its 9,500 rpm and its gear, on the atlas's last free cell, and no wheel (the page's
+kit stops before the wheel where a dash has none). From its seat: the road seen from 9.6 m ahead,
+the cluster hiding at most 33% of the fan's width, every dial and its gear in sight, the head 0.172 m
+under its roof. The limo: the head 0.167 m under its roof, the wheel's top 40% on the screen; the tow
+truck: 0.144 m and 26%. (A first run reported the three heads through their roofs: it was the test
+binary from before the merge reading the merged files, without master's seats for them.)
+`tests::known_flaky` (D-60; the owner, 2026-11-12: "you can make the tests as known flaky ... but [we]
+need to fix the flakiness soon") is added, and the v2's sheet bonnet fold says its bar when it fails.
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like

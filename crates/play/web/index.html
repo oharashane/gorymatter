@@ -4802,6 +4802,7 @@ RED_RPM.tow = 2600; // (the tow truck's, the dump truck's cab, D-147)
 RED_RPM.dozer = 2100; // (the bulldozer, D-142)
 RED_RPM.roller = 2300; // (the steamroller, D-142)
 RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
+RED_RPM.cab = 9500; // (the cybercab's motor, as its sound's red line, D-148; its dial, D-153)
 // each speedometer's top, mph (120 unless given: the muscle car's runs to 160, D-110)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
@@ -4884,6 +4885,9 @@ const DASH = {
   roller: { eye: [0, 1.897, 0.231], at: [0, 1.6, 0.75], drop: 0.1, w: 0.28, wheel: [0, 1.4, 0.65], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
+// (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed, its motor's
+// revs and its gear on a small cluster before the left seat, as the sedan's before its driver)
+DASH.cab = { eye: [0.38, 0.711, -0.335], at: [0.42, 0.5, 0.6], drop: 0.06, w: 0.24, shelf: [[0, 0.37, 0.7], [1.3, 0.06, 0.16]] };
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
 // battery and a bolt while the motor gives; no rev counter, no gear, no key's lamp)
 DASH.ebike = { eye: [0, 1.38, -0.04], bars: [0, 0.7, 0.36], at: [0, 0.83, 0.47], w: 0.14, ebike: true };
@@ -4917,6 +4921,7 @@ DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.tow = 22; // (the tow truck's, the dump truck's cab, D-147)
 DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
 DASH_FACES.roller = 22;
+DASH_FACES.cab = 21; // (the cybercab's, the last cell free, D-153)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -5071,6 +5076,8 @@ function dashKit(model) {
       pieces.push({ mesh: 'b', c: DASH_RUBBER, chain: [mul(TV(st[0], st[1] + 0.03, st[2]), SV(0.04, 0.1, 0.04))] });
       return pieces;
     }
+    // (no wheel in the cybercab, D-148)
+    if (!d.wheel) return pieces;
     // the wheel: its rim, three spokes, the hub, a mark at its top, and its column
     const Wm = mul(TV(d.wheel[0], d.wheel[1], d.wheel[2]), m4().makeRotationX(d.tilt)), r = d.r;
     pieces.push({ mesh: 'r', chain: [Wm, 'wheel', SV(r, r, r * 1.1)] });
