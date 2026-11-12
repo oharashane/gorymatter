@@ -15631,9 +15631,10 @@ the road or any other fun message".
   "he is not something to shoot"; this robot, as the owner now asks, is, and heals.
 - **What it says**: short cheerful lines in a bubble that rides over its head (one bubble a robot, a
   long line on two): chatter to a player within 8 m once in 15 s at most; a delivery's "your car is
-  ready" lines; the window's welcome; "ouch" lines; "all better" lines; and a player in a self-driving
-  truck's way gets a two-blast horn and a cheeky line, once in 6 s at most (the trucks on this branch
-  still stop for players, D-143). Nothing about politics.
+  ready" lines; the window's welcome; "ouch" lines; "all better" lines; and a player on foot in a self-driving
+  vehicle's way (up to 14 m ahead of its nose, no further aside than its half width and 0.6 m, it
+  moving faster than 2 m/s) gets a two-blast horn and a cheeky line, once in 6 s at most, and it drives
+  on: the robot's own look, whatever its driver does with players. Nothing about politics.
 - **Silly animations as it talks** (the owner's addition): one of five, picked by the world's dice
   and the same on every page: a full turn of its head, two turns, a bobble, a tilt from side to side,
   an owl's look back and forth; 2.6 s, its jaw flapping and its brows going.
@@ -15650,7 +15651,9 @@ the road or any other fun message".
   south street: there and stopped in 9.9 s, 1.1 m from its place, 24.7 km/h at most; "Your car is
   ready! Press E. It's yours." to the player at its door; E: one blink, the player at the wheel, the
   robot gone, and none back after they got out and stood 3 s); `the_drive_through_has_its_robot_at_
-  the_window` (its eyes 1.74 m up, 0.80 m from the window, facing it).
+  the_window` (its eyes 1.74 m up, 0.80 m from the window, facing it); `a_robot_honks_at_a_player_
+  in_its_way` (a player standing in the truck's lane 50 m on: the horn 5.9 s on, 19.6 m from them at
+  24.3 km/h, "Beep beep! Coming through!").
 - **What it costs the page** (`train/runs/robot/cost.js`: the page check's headless Chromium, 1280 by
   720, night, a camera 6 m off the first trash truck's cab with both trucks in view 13.2 m apart and
   their robots driving; the page's own render, 120 renders with the GPU finished, robots drawn and
