@@ -577,6 +577,38 @@ pub(crate) struct Session {
     buckets: [Bucket; 5],
 }
 
+/// The `name` in a query string (`name=Ann&x=1`), its `%XX` and `+` undone; at most
+/// `NAME_QUERY_MOST` bytes of it read, so a long one costs nothing; empty if there is none.
+pub(crate) fn name_in_query(q: &str) -> String {
+    let Some(raw) = q.split('&').find_map(|kv| kv.strip_prefix("name=")) else {
+        return String::new();
+    };
+    let raw = &raw.as_bytes()[..raw.len().min(NAME_QUERY_MOST)];
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i] {
+            b'+' => out.push(b' '),
+            b'%' if i + 2 < raw.len() => {
+                let hex = std::str::from_utf8(&raw[i + 1..i + 3]).ok();
+                match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                    Some(b) => {
+                        out.push(b);
+                        i += 2;
+                    }
+                    None => out.push(b'%'),
+                }
+            }
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The most of a query's name read (bytes: sixteen characters of four bytes each, `%`-escaped).
+const NAME_QUERY_MOST: usize = 16 * 4 * 3;
+
 /// A page told why it is let go (`{"t": "bye"}`: the word beside its dot, and what it says).
 fn bye(word: &str, why: &str) -> tungstenite::Message {
     tungstenite::Message::Text(
@@ -606,13 +638,32 @@ impl Session {
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
         let _ = stream.set_write_timeout(Some(SEND_WAIT));
         let raw = stream.try_clone().ok()?;
-        let ws = tungstenite::accept_with_config(stream, Some(config)).ok()?;
+        // (the name the page asks to play under, from the address's query: `/ws?name=...`)
+        let mut asked = String::new();
+        let ws = tungstenite::accept_hdr_with_config(
+            stream,
+            |req: &tungstenite::handshake::server::Request,
+             res: tungstenite::handshake::server::Response| {
+                asked = name_in_query(req.uri().query().unwrap_or(""));
+                Ok(res)
+            },
+            Some(config),
+        )
+        .ok()?;
         let seat = match lines.admit.seat(client, Instant::now()) {
             Ok(s) => s,
             Err((word, why)) => {
                 refuse(ws, word, &why);
                 return None;
             }
+        };
+        // (no one plays without a name, D-157's second addition; the owner: "it should just expect
+        // you to add a name to play": refused after the seat is taken, so a page trying again
+        // and again without one counts against the joins as any other does, D-159)
+        let Some(name) = crate::clean_name(&asked) else {
+            refuse(ws, "name", "Type your name to play.");
+            drop(seat);
+            return None;
         };
         let (tx, rx) = mpsc::channel::<Out>();
         let pipe = Arc::new(Pipe::default());
@@ -628,6 +679,7 @@ impl Session {
         let (rtx, rrx) = mpsc::channel();
         match lines.cmds.try_send(Cmd::Join {
             tx: outbox,
+            name,
             reply: rtx,
         }) {
             Ok(()) => {}
