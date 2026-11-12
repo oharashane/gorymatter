@@ -15684,7 +15684,7 @@ seated self-drive hook the taxis are getting (D-148), and is not in this commit.
   km/h, the throttle easing to hold 80: without F it slowed to 48.0 km/h turning at 12.4 m/s²; F held,
   the outside nozzle pushing, it held 76.5 km/h at 15.1 m/s², spending 28.21 kg of air in 5 s.
 - **Where it lives** (`city/homes.rs`, `HomeKind::Roadster`): on the showroom's floor in the middle of
-  its back half, (−76.0, 152.0) in seed 1987's town, behind the pad and facing the door, so it drives
+  its back half, (−76.0, 152.0) in seed 1987's town (since the factory was merged in, (−77.8, 152.0): below), behind the pad and facing the door, so it drives
   straight out over the pad, clear of the desk and the other two; parked, off, in first, its hand brake
   on, asleep, as the showroom's cars are. Its home is the last home and it is the last vehicle of all,
   made at the first step after the works yard's machines and, since master's D-146 was merged in,
@@ -15798,6 +15798,11 @@ overlook when selecting a police car maybe? or roadster?".
   (`shop::order_factory` takes the hidden one where the line builds the roadster). On a server the
   roadster is made after the factory's line and its crane, so their bodies are made as on master;
   a test's game makes neither, and the roadster stays its last vehicle.
+  At (−76.0, 152.0) a car the factory delivers to the dealership's pad (D-149's (−66, 152)) stopped
+  short of it on the D-143 driver's 6 m from anything standing and never arrived (`the_order_consoles_
+  take_orders_for_their_places` failed, its wagon not done in 300 s); the roadster stands 1.8 m
+  further back, (−77.8, 152.0), 1.5 m from the showroom's back wall, and the wagon is at the pad 64.35 s
+  after it rolled off.
 - **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
   s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
   could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =

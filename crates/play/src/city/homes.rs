@@ -116,8 +116,10 @@ const SHOWROOM_CARS: [(&str, &str, f32, f32, f32); 2] = [
 ];
 /// The roadster's place on the showroom's floor against its south-west corner (x, z) and its
 /// heading (D-145): in the middle of the room's back half, behind the pad, facing the door so it
-/// drives straight out of it over the pad, clear of the desk and the other two.
-pub const ROADSTER_SHOWN: [f32; 3] = [6.0, 12.0, 90.0];
+/// drives straight out of it over the pad, clear of the desk and the other two; and far enough back
+/// that a car the factory delivers to the pad (D-149) stops on it short of the roadster's nose, not
+/// 6 m short of it (D-143's driver).
+pub const ROADSTER_SHOWN: [f32; 3] = [4.2, 12.0, 90.0];
 /// The plow's place in the freight yard, inside its north gate (x −50 to −32 on z −170), facing
 /// north out of it.
 const PLOW_AT: ([f32; 2], f32) = ([-36.0, -181.0], 0.0);
