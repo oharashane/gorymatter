@@ -985,10 +985,10 @@ mod in_game {
     /// Where a snapshot's lines section ends: before the shapes section (D-58), whose length
     /// is the snapshot's last two bytes, and those two.
     fn lines_end(snap: &[u8]) -> usize {
-        // (back past the rifles' lasers, D-91's addition, the engines left on, D-96, the wands,
-        // D-95, the blades, D-78, then the shapes: each section's length last)
+        // (back past the robots, D-154, the rifles' lasers, D-91's addition, the engines left on,
+        // D-96, the wands, D-95, the blades, D-78, then the shapes: each section's length last)
         let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
-        back(back(back(back(back(snap.len())))))
+        back(back(back(back(back(crate::robot::before_robots(snap))))))
     }
 
     /// A snapshot's one line (its lines section: a count, then the player and where it holds,

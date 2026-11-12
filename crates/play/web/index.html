@@ -1982,6 +1982,27 @@ function onSnapshot(buf) {
       if (q) { q.laser = at; q.laserHit = hit; }
     }
   }
+  // each robot shown (D-154, past the lasers' length, the snapshot's last): its id, where (a
+  // vehicle's slot, or its eyes and heading), the wheel's turn, its look, hurt, head's tilt, a
+  // window's arm, the ticks/2 since it began talking (255 not) and its silly animation
+  robotRecs = [];
+  if (o + 3 < dv.byteLength) {
+    o += 2;
+    const nr = dv.getUint8(o); o += 1;
+    for (let i = 0; i < nr && o + 3 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
+      const r = { id, kind };
+      if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
+      if (o + 10 > dv.byteLength) break;
+      r.steer = dv.getInt8(o) / 127; r.yaw = dv.getInt8(o + 1) / 127 * 1.3; r.pitch = dv.getInt8(o + 2) / 127 * 0.5;
+      r.hurt = dv.getUint8(o + 3) / 255; r.roll = dv.getInt8(o + 4) / 127 * 0.6; r.tip = dv.getInt8(o + 5) / 127 * 0.6;
+      r.arm = dv.getUint8(o + 6) / 255; r.talk = dv.getUint8(o + 7); r.anim = dv.getUint8(o + 8); o += 9;
+      robotRecs.push(r);
+      // (the wheel it turns, on the dash too)
+      if (kind === 0 && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -2317,6 +2338,12 @@ const SOUNDS = {
   ring: (out, t, e) => ringInto(out, t + camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])) / 343, e.size),
   plate_down: (out, t) => { clank(out, t, 0.35, 260); noise(out, t, 0.2, 'lowpass', 500, 1, 0.3); },
   plate_up: (out, t) => { tone(out, t, 0.5, 'sawtooth', 70, 120, 0.04); clank(out, t + 0.5, 0.2, 340); },
+  // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
+  // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
+  robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
+  robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
+  robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
+  robot_honk: (out, t) => { for (const dt of [0, 0.22]) { tone(out, t + dt, 0.16, 'sawtooth', 415, 405, 0.13); tone(out, t + dt, 0.16, 'sawtooth', 523, 515, 0.1); } },
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => dryInto(out, t),
   reload: (out, t) => reloadInto(out, t),
@@ -4503,7 +4530,8 @@ function onEvent(e) {
   // was written for its driver; then the shower and the sound when it is done, D-103)
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
-  if (e.k === 'say') say(e.text, e.at);
+  if (e.k === 'say') say(e.text, e.at, e.robot);
+  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
   if (e.k === 'record' && e.text) sayNews(String(e.text));
@@ -5834,14 +5862,22 @@ function closeCourt() {
 }
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
-function say(text, at) {
+// A robot's (D-154) rides over its head, one a robot; a long line of one goes on two.
+function say(text, at, robot) {
   // (a line a row; a long one, as a lap record's news is, set smaller until it fits, D-157)
-  const lines = String(text).split('\n'), extra = 44 * (lines.length - 1);
-  const c = document.createElement('canvas'); c.width = 768; c.height = 112 + extra;
+  const c = document.createElement('canvas'); c.width = 768;
   const g = c.getContext('2d');
   const font = (px) => { g.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`; };
-  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
   let size = 34; font(size);
+  let lines = String(text).split('\n');
+  if (lines.length === 1 && g.measureText(lines[0]).width > 712) {
+    const words = lines[0].split(' '); let best = null;
+    for (let i = 1; i < words.length; i++) { const a = words.slice(0, i).join(' '), b = words.slice(i).join(' '), w = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || w < best[0]) best = [w, a, b]; }
+    if (best) lines = [best[1], best[2]];
+  }
+  const extra = 44 * (lines.length - 1);
+  c.height = 112 + extra; font(size);
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
   while (widest() > 712 && size > 16) { size -= 2; font(size); }
   const w = Math.min(752, widest() + 40);
   g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
@@ -5852,8 +5888,11 @@ function say(text, at) {
   const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
   sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
   scene.add(sp);
-  for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
-  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112 });
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    if ((bubbles[i].robot ?? null) !== (robot ?? null)) continue;
+    const b = bubbles[i]; scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1);
+  }
+  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112, robot: robot ?? null });
 }
 // The consoles' feed of the line (D-149's addition; the owner: "73s is ok if there is a camera
 // feed showing progress, your place in queue, and overall status"): while an order console is
@@ -5949,6 +5988,298 @@ function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    // (a robot's over its head as it moves, D-154)
+    if (b.robot != null) { const at = robotHead(b.robot); if (at) b.sp.position.set(at.x, at.y + 0.55, at.z); }
+    const d = camera.position.distanceTo(b.sp.position);
+    const k = 0.32 * Math.min(Math.max(d / 5, 1), 6) * (b.aspect ? 6.86 / b.aspect : 1);
+    b.sp.scale.set(k * (b.aspect || 6.9), k, 1);
+  }
+}
+// ---------------------------------------------------------------- the robot driver (D-154)
+// The owner: "search up the robot taxi driver from the old total recall movie, i want something
+// like that to drive/operate some of the self driving cars ... and let's give him a face that looks
+// like trump"; "the johnny can trump head should spin around and make silly animations when it
+// talks". A mannequin's torso in a chauffeur's peaked cap and a navy jacket with brass buttons, a
+// long red tie and white gloves, its moulded face a cartoon caricature (an orange tan, pale round
+// squinting eyes, pursed lips, a swoop of blond hair under the cap), chrome at its neck, ears and
+// wrists. It sits where a driver sits (the vehicle's `DASH` eye), its hands on the wheel's rim at
+// ten and two turning with it in robotic steps; behind a counter it stands on a chrome post. The
+// server says where its head looks, how hurt it is (smoke and sparks off it, its head knocked
+// askew) and when it talks (the jaw flapping, the brows going, and one of five silly animations of
+// its head: a spin, a double spin, a bobble, a side to side, an owl's look back and forth).
+let robotRecs = [];
+const robotVis = new Map();
+const ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
+const ROBOT_SHOULDER = [0.2, -0.25, -0.11], ROBOT_NECK = [0, -0.11, -0.09], ROBOT_HEAD_UP = 0.13;
+const robotMat = {};
+function rMat(name, hex, extra) { return robotMat[name] || (robotMat[name] = new T.MeshLambertMaterial(Object.assign({ color: hex, flatShading: true }, extra || {}))); }
+const robotGeo = { box: new T.BoxGeometry(1, 1, 1), ball: new T.SphereGeometry(1, 14, 10), cyl: new T.CylinderGeometry(1, 1, 1, 12), limb: new T.CylinderGeometry(1, 0.85, 1, 10) };
+// its face, drawn: the tan, pale round the eyes, the squint, brows, a small nose, rosy cheeks and
+// pursed lips (open: talking); `brows` raised
+function robotFaceTex(open, brows) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(128, 118, 20, 128, 128, 135);
+  gr.addColorStop(0, '#ffa857'); gr.addColorStop(1, '#e0772c');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(128, 132, 120, 124, 0, 0, Math.PI * 2); g.fill();
+  // (the mask's moulded edge)
+  g.strokeStyle = 'rgba(90, 40, 20, 0.55)'; g.lineWidth = 4; g.stroke();
+  // the jowls and the chin
+  g.strokeStyle = 'rgba(140, 60, 25, 0.55)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(52, 176); g.quadraticCurveTo(64, 222, 104, 236); g.stroke();
+  g.beginPath(); g.moveTo(204, 176); g.quadraticCurveTo(192, 222, 152, 236); g.stroke();
+  g.beginPath(); g.moveTo(100, 226); g.quadraticCurveTo(128, 240, 156, 226); g.stroke();
+  // rosy cheeks
+  g.fillStyle = 'rgba(236, 92, 58, 0.4)';
+  for (const x of [62, 194]) { g.beginPath(); g.ellipse(x, 160, 28, 20, 0, 0, Math.PI * 2); g.fill(); }
+  // pale round the eyes, where the tan stops; the squint under heavy lids
+  g.fillStyle = '#fbe3c8';
+  for (const x of [80, 176]) { g.beginPath(); g.ellipse(x, 108, 38, 24, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#2a211c';
+  for (const x of [82, 174]) { g.beginPath(); g.ellipse(x, 110, 16, 6, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#7fb0d8';
+  for (const x of [82, 174]) { g.beginPath(); g.arc(x, 110, 4, 0, Math.PI * 2); g.fill(); }
+  g.strokeStyle = '#d07a44'; g.lineWidth = 3;
+  for (const x of [82, 174]) { g.beginPath(); g.moveTo(x - 22, 106); g.quadraticCurveTo(x, 96, x + 22, 106); g.stroke(); }
+  // brows: blond, thick, knitted (raised: up and arched)
+  const by = brows ? 70 : 82;
+  g.strokeStyle = '#e6c25e'; g.lineWidth = 13; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(48, by + 6); g.quadraticCurveTo(82, by - (brows ? 14 : 6), 114, by + (brows ? 2 : 10)); g.stroke();
+  g.beginPath(); g.moveTo(142, by + (brows ? 2 : 10)); g.quadraticCurveTo(174, by - (brows ? 14 : 6), 208, by + 6); g.stroke();
+  // the nose
+  g.strokeStyle = 'rgba(130, 55, 25, 0.7)'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(130, 118); g.quadraticCurveTo(118, 146, 120, 156); g.quadraticCurveTo(130, 164, 142, 156); g.stroke();
+  // the mouth: pursed and pushed out, or open talking
+  if (open) {
+    g.fillStyle = '#c0584a'; g.beginPath(); g.ellipse(128, 192, 30, 22, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#3a1410'; g.beginPath(); g.ellipse(128, 193, 21, 14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4efe6'; g.fillRect(112, 180, 32, 6);
+  } else {
+    g.fillStyle = '#c0584a'; g.beginPath(); g.ellipse(128, 190, 22, 14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6e2a22'; g.beginPath(); g.ellipse(128, 190, 9, 5, 0, 0, Math.PI * 2); g.fill();
+  }
+  // the fringe: a blond swoop across the forehead under the cap, from its right over to its left
+  g.fillStyle = '#f2d56a'; g.strokeStyle = '#c9a43c'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(16, 62); g.bezierCurveTo(40, 6, 150, -6, 246, 30); g.bezierCurveTo(226, 52, 160, 40, 120, 52); g.bezierCurveTo(80, 62, 40, 74, 16, 62); g.closePath(); g.fill(); g.stroke();
+  for (const k of [0, 1, 2]) { g.beginPath(); g.moveTo(40 + k * 50, 56 - k * 6); g.quadraticCurveTo(110 + k * 40, 20, 230, 30 + k * 4); g.stroke(); }
+  const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  return t;
+}
+let robotFaces = null;
+function robotFaceMats() {
+  // (a little lit by itself, so the face reads in the cab's shade and at night)
+  if (!robotFaces) robotFaces = [[false, false], [true, false], [false, true], [true, true]].map(([o, b]) => { const t = robotFaceTex(o, b); return new T.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: 0x4a4a4a, transparent: true, alphaTest: 0.5 }); });
+  return robotFaces;
+}
+function rPart(parent, geo, mat, at, scale, rot) {
+  const m = new T.Mesh(robotGeo[geo], mat);
+  m.position.set(at[0], at[1], at[2]); m.scale.set(scale[0], scale[1], scale[2]);
+  if (rot) m.rotation.set(rot[0], rot[1], rot[2]);
+  m.castShadow = true; parent.add(m);
+  return m;
+}
+// (each robot's still parts drawn as one mesh a group, in their colours: two robots were 112 draw
+// calls a frame part by part)
+const robotVC = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+function mergeParts(group, skip) {
+  group.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(group.matrixWorld).invert(), m = new T.Matrix4(), meshes = [];
+  const walk = (o) => { for (const c of o.children) { if (skip.includes(c)) continue; if (c.isMesh && !c.material.map) meshes.push(c); walk(c); } };
+  walk(group);
+  const pos = [], nor = [], col = [];
+  for (const o of meshes) {
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld));
+    const p = g.getAttribute('position'), n = g.getAttribute('normal'), c = o.material.color;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); }
+    g.dispose(); o.parent.remove(o);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  const one = new T.Mesh(geo, robotVC); one.castShadow = true; group.add(one);
+  return one;
+}
+// one robot's meshes: the root at its eyes (x its left, y up, z ahead), the head on a pivot at the
+// neck, the arms laid each frame
+function makeRobot(kind) {
+  const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
+  root.add(body); body.add(pivot); pivot.add(head);
+  pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
+  const jacket = rMat('jacket', 0x262c44), gold = rMat('gold', 0xd2a72c), chrome = rMat('chrome', 0xb9bec7), skin = rMat('skin', 0xe8914f);
+  const hair = rMat('hair', 0xefce62), cap = rMat('cap', 0x1d2236), black = rMat('black', 0x0d0d11), white = rMat('white', 0xf3f3ef), tie = rMat('tie', 0xc0201c);
+  // the torso: the jacket, round shoulders, the shirt's front and the tie, buttons, epaulettes
+  rPart(body, 'box', jacket, [0, -0.44, -0.13], [0.4, 0.48, 0.24]);
+  for (const sx of [1, -1]) {
+    rPart(body, 'ball', jacket, [sx * 0.19, -0.245, -0.12], [0.085, 0.065, 0.11]);
+    rPart(body, 'box', gold, [sx * 0.19, -0.185, -0.12], [0.1, 0.012, 0.09]);
+    for (const y of [-0.46, -0.56]) rPart(body, 'ball', gold, [sx * 0.07, y, -0.008], [0.013, 0.013, 0.008]);
+  }
+  rPart(body, 'box', white, [0, -0.29, -0.012], [0.12, 0.17, 0.01]);
+  rPart(body, 'box', tie, [0, -0.38, -0.004], [0.045, 0.29, 0.012]);
+  rPart(body, 'box', tie, [0, -0.225, -0.004], [0.05, 0.035, 0.016]);
+  rPart(body, 'cyl', chrome, [0, -0.15, -0.1], [0.045, 0.08, 0.045]);
+  rPart(body, 'cyl', chrome, [0, -0.195, -0.1], [0.075, 0.03, 0.065]);
+  if (kind === 0) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
+  else { rPart(body, 'cyl', chrome, [0, -0.68 - (ROBOT_WINDOW_EYE - 0.7) / 2, -0.12], [0.06, ROBOT_WINDOW_EYE - 0.7, 0.06]); rPart(body, 'cyl', chrome, [0, -ROBOT_WINDOW_EYE + 0.02, -0.12], [0.2, 0.04, 0.2]); }
+  // the head: the moulded shell, the face on its front, chrome ears, the hair's swoop, the cap
+  rPart(head, 'ball', skin, [0, 0, 0], [0.112, 0.138, 0.122]);
+  const faceGeo = new T.CylinderGeometry(0.124, 0.118, 0.25, 18, 1, true, -1.0, 2.0);
+  const face = new T.Mesh(faceGeo, robotFaceMats()[0]); face.position.set(0, -0.01, -0.005); head.add(face);
+  for (const sx of [1, -1]) rPart(head, 'cyl', chrome, [sx * 0.112, -0.005, -0.01], [0.03, 0.02, 0.04], [0, 0, Math.PI / 2]);
+  rPart(head, 'ball', hair, [-0.01, 0.075, 0.095], [0.12, 0.04, 0.05], [0.25, 0.25, -0.12]);
+  rPart(head, 'ball', hair, [0.05, 0.085, 0.07], [0.08, 0.035, 0.06], [0.1, 0, 0.2]);
+  for (const sx of [1, -1]) rPart(head, 'ball', hair, [sx * 0.104, 0.05, -0.03], [0.03, 0.06, 0.085]);
+  rPart(head, 'ball', hair, [0, 0.05, -0.085], [0.11, 0.075, 0.06]);
+  const capG = new T.Group(); capG.position.set(0, 0.105, -0.01); capG.rotation.x = -0.12; head.add(capG);
+  rPart(capG, 'cyl', black, [0, 0, 0], [0.122, 0.035, 0.13]);
+  rPart(capG, 'cyl', cap, [0, 0.045, -0.005], [0.14, 0.06, 0.15]);
+  rPart(capG, 'box', gold, [0, 0.01, 0.13], [0.045, 0.028, 0.01]);
+  rPart(capG, 'box', gold, [0, -0.012, 0.128], [0.17, 0.008, 0.01]);
+  const brim = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), black);
+  brim.position.set(0, -0.02, 0.06); brim.scale.set(1, 1, 0.75); brim.rotation.x = 0.28; capG.add(brim);
+  // the arms: upper arms and forearms laid between joints each frame; chrome wrists; white gloves
+  mergeParts(body, [pivot]); mergeParts(head, [face]);
+  const arms = [1, -1].map((sx) => ({ sx, up: rPart(root, 'limb', jacket, [0, 0, 0], [0.045, 1, 0.045]), fore: rPart(root, 'limb', jacket, [0, 0, 0], [0.04, 1, 0.04]), wrist: rPart(root, 'ball', chrome, [0, 0, 0], [0.032, 0.032, 0.032]), hand: rPart(root, 'ball', white, [0, 0, 0], [0.045, 0.04, 0.055]), aim: null }));
+  scene.add(root);
+  return { root, body, pivot, head, face, arms, kind, show: 0, here: false, seenAt: 0, steer: 0, steerTo: 0, steerAt: 0, yaw: 0, pitch: 0, lookTo: [0, 0], lookAt: 0, talk0: null, rec: null, smokeT: 0 };
+}
+const rA = new T.Vector3(), rB = new T.Vector3(), rC = new T.Vector3(), rD = new T.Vector3(), rUp = new T.Vector3(0, 1, 0), rQ = new T.Quaternion(), rM = new T.Matrix4();
+function layLimb(m, a, b) {
+  rD.subVectors(b, a); const len = rD.length();
+  m.position.addVectors(a, b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(rUp, rD.multiplyScalar(1 / (len || 1)));
+  m.scale.y = len;
+}
+// an arm from the shoulder `s` to the hand `h` (its frame): the elbow down and out
+function layArm(arm, s, h, long) {
+  rA.copy(h).sub(s); let d = rA.length();
+  // (behind a counter its arms reach further: they telescope out to the window, D-154)
+  const a = ROBOT_UPPER * (long || 1), b = ROBOT_FORE * (long || 1);
+  d = Math.min(Math.max(d, Math.abs(a - b) + 0.01), a + b - 0.005);
+  rA.normalize();
+  const hand = rB.copy(s).addScaledVector(rA, d);
+  const x = (a * a - b * b + d * d) / (2 * d), y = Math.sqrt(Math.max(0, a * a - x * x));
+  rC.set(arm.sx * 0.6, -1, -0.15); rC.addScaledVector(rA, -rC.dot(rA)).normalize();
+  const elbow = rD.copy(s).addScaledVector(rA, x).addScaledVector(rC, y).clone();
+  layLimb(arm.up, s, elbow); layLimb(arm.fore, elbow, hand);
+  arm.wrist.position.copy(hand).addScaledVector(rA, -0.03);
+  arm.hand.position.copy(hand); arm.hand.quaternion.copy(arm.fore.quaternion);
+}
+const ease3 = (x) => { x = Math.min(Math.max(x, 0), 1); return x * x * (3 - 2 * x); };
+// what a silly animation does to the head at `t` s into a line: [yaw, pitch, roll, lift]
+function robotAnim(anim, t) {
+  const fade = 1 - ease3((t - 2.0) / 0.6);
+  switch (anim) {
+    case 0: return [Math.PI * 2 * ease3(t / 1.0), 0.15 * Math.sin(t * 12) * (t > 1 ? fade : 0), 0, 0.02 * Math.abs(Math.sin(t * 9)) * fade];
+    case 1: return [Math.PI * 4 * ease3(t / 1.5), -0.12 * Math.sin(Math.min(t / 1.5, 1) * Math.PI), 0, 0.04 * Math.sin(Math.min(t / 1.5, 1) * Math.PI)];
+    case 2: return [0.15 * Math.sin(t * 7) * fade, 0.28 * Math.sin(t * 15) * fade, 0.22 * Math.sin(t * 9) * fade, 0.03 * Math.abs(Math.sin(t * 15)) * fade];
+    case 3: return [0, 0.08 * Math.sin(t * 5) * fade, 0.5 * Math.sin(t * 6) * fade, 0];
+    default: return [Math.PI * 0.95 * Math.sin(t * 2.4) * fade, 0, 0, 0.015 * Math.sin(t * 10) * fade];
+  }
+}
+const robotP = new T.Vector3(), robotQ = new T.Quaternion(), robotHeadQ = new T.Quaternion(), robotE = new T.Euler(0, 0, 0, 'YXZ');
+function updateRobots(dt) {
+  const now = performance.now() / 1000;
+  const seen = new Set();
+  for (const r of robotRecs) {
+    seen.add(r.id);
+    let R = robotVis.get(r.id);
+    if (!R) { R = makeRobot(r.kind); robotVis.set(r.id, R); }
+    R.rec = r; R.here = true;
+    if (r.talk === 255) R.talk0 = null;
+    else if (R.talk0 === null || R.talkAnim !== r.anim) { R.talk0 = now - r.talk * 2 / 60; R.talkAnim = r.anim; }
+  }
+  for (const [id, R] of robotVis) {
+    if (!seen.has(id)) R.here = false;
+    // (blinking in and out: drawn thin and tall as it goes, and gone)
+    R.show = Math.min(1, Math.max(0, R.show + (R.here ? dt : -dt) / 0.35));
+    if (!R.here && R.show <= 0) {
+      if (now - R.seenAt > 30) { scene.remove(R.root); robotVis.delete(id); continue; }
+      R.root.visible = false; continue;
+    }
+    if (R.here) R.seenAt = now;
+    const r = R.rec;
+    let model = null;
+    if (r.kind === 0) {
+      const v = vehicles[r.veh];
+      if (!v || v.chassis == null || !DASH[v.model] || !poseAt(v.chassis, robotP, robotQ)) { R.root.visible = false; continue; }
+      model = v.model;
+      R.root.position.fromArray(DASH[model].eye).applyQuaternion(robotQ).add(robotP);
+      R.root.quaternion.copy(robotQ);
+    } else {
+      R.root.position.fromArray(r.at);
+      R.root.quaternion.setFromAxisAngle(rUp, r.facing);
+    }
+    const far = robotsHidden || R.root.position.distanceToSquared(camera.position) > 120 * 120;
+    R.root.visible = !far;
+    if (far) continue;
+    const s = ease3(R.show);
+    R.root.scale.set(Math.max(0.02, s), 1 + (1 - s) * 1.6, Math.max(0.02, s));
+    // jerky: the wheel's turn and the look taken up in steps, each reached quickly
+    if (now - R.steerAt > 0.2) { R.steerTo = Math.round(r.steer * 10) / 10; R.steerAt = now; }
+    R.steer += (R.steerTo - R.steer) * (1 - Math.exp(-dt * 22));
+    if (now - R.lookAt > 0.3) { R.lookTo = [r.yaw, r.pitch]; R.lookAt = now; }
+    const k = 1 - Math.exp(-dt * 16);
+    R.yaw += (R.lookTo[0] - R.yaw) * k; R.pitch += (R.lookTo[1] - R.pitch) * k;
+    // the head: its look, a silly animation while it talks, knocked askew, a twitch when hurt
+    let [ay, ap, ar, al] = [0, 0, 0, 0];
+    const tt = R.talk0 === null ? null : now - R.talk0;
+    if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
+    const twitch = r.hurt > 0.35 && Math.random() < dt * 6 * r.hurt ? (Math.random() - 0.5) * 0.5 * r.hurt : 0;
+    robotE.set(-(R.pitch + ap) + r.tip, R.yaw + ay + twitch, r.roll + ar);
+    R.pivot.quaternion.setFromEuler(robotE);
+    R.pivot.position.set(ROBOT_NECK[0], ROBOT_NECK[1] + al, ROBOT_NECK[2]);
+    R.body.position.z = r.kind === 1 ? 0.18 * r.arm : 0;
+    // the jaw flapping and the brows going while it talks
+    const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
+    const open = talking && Math.sin(tt * 44) > 0, brows = talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
+    R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
+    // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
+    // turn); behind a counter, resting on it, the right one out with the burger as it serves
+    for (const arm of R.arms) {
+      const sh = rA.set(arm.sx * ROBOT_SHOULDER[0], ROBOT_SHOULDER[1], ROBOT_SHOULDER[2]).clone();
+      let hand;
+      if (model && DASH[model].wheel) {
+        const d = DASH[model], e = d.eye, a = Math.max(-1.3, Math.min(1.3, R.steer * 2.4));
+        hand = new T.Vector3(arm.sx * 0.5 * d.r, 0.866 * d.r, -0.02).applyAxisAngle(new T.Vector3(0, 0, 1), a).applyAxisAngle(new T.Vector3(1, 0, 0), d.tilt);
+        hand.add(new T.Vector3(d.wheel[0] - e[0], d.wheel[1] - e[1], d.wheel[2] - e[2]));
+      } else if (r.kind === 1 && arm.sx < 0 && r.arm > 0.02) {
+        // (the drive-through's hand as D-36 had his: his shoulder 0.34 to his right and 1.43 up,
+        // the arm raised `arm` of a right angle, 0.68 long, leaning in)
+        const raise = r.arm * Math.PI / 2;
+        hand = new T.Vector3(-0.34, 1.43 - 0.68 * Math.cos(raise) - ROBOT_WINDOW_EYE, 0.68 * Math.sin(raise) + 0.18 * r.arm);
+      } else hand = new T.Vector3(arm.sx * 0.22, -0.62, 0.22);
+      // (leaning in to the window as it serves, as D-36's man did)
+      if (r.kind === 1) sh.z += 0.18 * r.arm;
+      layArm(arm, sh, hand, r.kind === 1 ? 1.45 : 1);
+    }
+    // hurt: smoke from its neck and sparks off it, more the worse it is
+    if (r.hurt > 0.02 && R.show > 0.9) {
+      R.head.getWorldPosition(rB);
+      if (Math.random() < dt * 14 * r.hurt) burst(gore, [rB.x, rB.y - 0.12, rB.z], 1, 0.5, [0, 1, 0], 0.4, [0.22, 0.22, 0.24], 1.6, -0.6, { size: 0.09 + 0.06 * r.hurt, drag: 1.4 });
+      if (Math.random() < dt * 4 * r.hurt) burst(sparks, [rB.x + (Math.random() - 0.5) * 0.2, rB.y - Math.random() * 0.5, rB.z + (Math.random() - 0.5) * 0.2], 6, 2.2, null, 1, SPARK, 0.3, 6, { size: 0.025 });
+    }
+  }
+}
+// where robot `id`'s head is, if it is drawn
+function robotHead(id) {
+  const R = robotVis.get(id);
+  if (!R || !R.root.visible) return null;
+  return R.head.getWorldPosition(new T.Vector3());
+}
+// struck: sparks and a puff of smoke where the round met it; blinking: a sparkle and a flash
+function robotEvent(e) {
+  if (e.k === 'robot_hit') {
+    burst(sparks, e.at, 26, 4.5, null, 1, SPARK, 0.4, 6, { size: 0.032 });
+    burst(sparks, e.at, 10, 2.5, null, 1, [0.6, 0.85, 1], 0.25, 4, { size: 0.025 });
+    burst(gore, e.at, 8, 0.9, [0, 1, 0], 0.6, [0.3, 0.3, 0.32], 1.4, -0.6, { size: 0.12, drag: 1.4 });
+  } else if (e.k === 'robot_blink') {
+    burst(sparks, e.at, 70, 2.2, [0, 0.4, 0], 1, [0.75, 0.9, 1], 0.7, -0.5, { size: 0.035, drag: 1.2 });
+    burst(sparks, [e.at[0], e.at[1] - 0.4, e.at[2]], 50, 1.6, [0, 1, 0], 0.5, [1, 0.9, 0.55], 0.9, -1.2, { size: 0.03, drag: 1.0 });
+  } else if (e.k === 'robot_healed') {
+    burst(sparks, e.at, 24, 1.2, [0, 1, 0], 0.6, [0.5, 1, 0.6], 0.6, -0.8, { size: 0.025, drag: 1.2 });
     if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
     const d = camera.position.distanceTo(b.sp.position);
     const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
@@ -8742,6 +9073,7 @@ function render(dt) {
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
+  updateRobots(dt); // (the robot drivers, D-154)
   updateCabScreens(); // (the cybercabs' screens, D-148)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
@@ -9321,6 +9653,12 @@ window.__play.dashShow = (on) => { for (const m of [dashF, dashB, dashR]) m.visi
 window.__play.lampView = () => ({ objs, spots, vehicles });
 // (for pictures, D-144: every vehicle's lamps drawn lit, driven or not)
 window.__play.lampsOn = (on) => { lampsForce = !!on; };
+// (the robot drivers, D-154: each drawn, where its head is, and all of them hidden for a frame-cost
+// comparison)
+let robotsHidden = false;
+window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here, shown: R.root.visible, show: R.show, at: R.root.position.toArray(), head: R.head.getWorldPosition(new T.Vector3()).toArray(), rec: R.rec }));
+window.__play.robotsShow = (on) => { robotsHidden = !on; };
+window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
 

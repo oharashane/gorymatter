@@ -63,6 +63,7 @@ mod report;
 mod retro;
 mod riding;
 mod roadkill;
+mod robot;
 mod saber;
 mod screen;
 mod seats;
@@ -1437,6 +1438,8 @@ struct Game {
     /// The inputs a vehicle's driver gives this tick when nobody is at its wheel (D-143,
     /// `autodrive`): `engines_before` drives it with them in place of nothing pressed.
     auto: std::collections::BTreeMap<usize, Input>,
+    /// The robot drivers, the drive-through's robot and what has broken off them (D-154).
+    robots: robot::Robots,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
@@ -2147,6 +2150,7 @@ impl Game {
                 ..tow::Tow::default()
             },
             auto: std::collections::BTreeMap::new(),
+            robots: robot::Robots::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
@@ -6021,6 +6025,9 @@ impl Game {
         self.dump_demo();
         // (for pictures, a trash truck picking up the dead, D-143)
         self.trash_demo();
+        // (for pictures, a delivery driven in by its robot, and a robot shot at, D-154)
+        self.valet_demo();
+        self.robot_shoot_demo();
         // (for pictures, the junk yard's press and a tow, D-147)
         self.junk_demo();
         // (for pictures, the helicopter flown by a script, and zombies on a block, D-134)
@@ -6089,6 +6096,8 @@ impl Game {
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)
         self.tow_tick();
         self.junk_tick();
+        // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
+        self.robots_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -8883,6 +8892,8 @@ impl Game {
         let id = self.players[k].id;
         // (an e-bike in its rack is let go, D-119)
         self.unlock(slot);
+        // (a robot at its wheel blinks away: a delivery's for good, D-154)
+        self.robot_makes_way(slot);
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
@@ -9477,8 +9488,10 @@ impl Game {
         out.extend(self.wands_sent());
         // each vehicle with its key on and nobody aboard, its dials (D-96), its length last
         out.extend(self.engines_sent());
-        // each rifle's laser: where it lands (D-91 addition), its length last; the very end
+        // each rifle's laser: where it lands (D-91 addition), its length last
         out.extend(self.lasers_sent());
+        // each robot shown (D-154), its length last; the very end
+        out.extend(self.robots_sent());
         out
     }
 
@@ -10348,6 +10361,7 @@ mod tests {
     mod rearview;
     mod risers;
     mod roadkill;
+    mod robot;
     mod semi;
     mod smallcars;
     pub(crate) mod smart;
@@ -10357,7 +10371,7 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
-    mod trash;
+    pub(crate) mod trash;
     mod trucks2;
     mod workcars;
     mod works;
