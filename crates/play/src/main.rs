@@ -14,6 +14,7 @@ mod beamcar;
 mod beamtools;
 mod breakables;
 mod bus;
+mod cab;
 mod city;
 mod colours;
 mod comeback;
@@ -575,6 +576,10 @@ struct Input {
     /// A machine's levers held (D-142, `works.rs`): Z 1, X 2.
     #[serde(default)]
     work: u32,
+    /// Presses of T in a vehicle you drive that can drive itself: the wheel handed back to it
+    /// (D-148, `autodrive::AutoSeat`).
+    #[serde(default)]
+    autos: u32,
     /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
     #[serde(default)]
     kit: u8,
@@ -603,6 +608,11 @@ enum Cmd {
     Order {
         id: u32,
         order: shop::Order,
+    },
+    /// A cybercab's rider's pick from its screen (D-148).
+    Pick {
+        id: u32,
+        pick: cab::Pick,
     },
     /// An order at the factory's order console (D-149).
     FactoryOrder {
@@ -880,6 +890,8 @@ struct Veh {
     bounds: (Vec3, Vec3),
     /// The lowrider's switch box (D-141, `lowrider`): its rams' corners held up.
     hyd: lowrider::Switches,
+    /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
+    auto_seat: autodrive::AutoSeat,
     /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
     kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
@@ -1013,6 +1025,8 @@ struct Player {
     posed: bool,
     /// The siren presses seen (D-29).
     sirens: u32,
+    /// T presses seen (D-148).
+    autos: u32,
     /// The machine's levers held last tick (D-142).
     work_was: u32,
     /// Holding the factory's crane's controls (D-149): you stand, and your keys drive it.
@@ -1359,6 +1373,8 @@ struct Game {
     tidy: tidy::Tidy,
     /// The trash trucks: their depot, their jobs, their drivers (D-143).
     trash: trash::Trash,
+    /// The cybercabs (D-148).
+    cabs: cab::Cabs,
     /// The junk yard: its crane, its press, its wrecks (D-147).
     junk: junk::Junk,
     /// The tow trucks: their jobs, their drivers (D-147).
@@ -2060,6 +2076,10 @@ impl Game {
             trash: trash::Trash {
                 on: !cfg!(test),
                 ..trash::Trash::default()
+            },
+            cabs: cab::Cabs {
+                on: !cfg!(test),
+                ..cab::Cabs::default()
             },
             junk: junk::Junk::default(),
             tow: tow::Tow {
@@ -4832,6 +4852,7 @@ impl Game {
         let paint = paint.or_else(|| (model == "bus").then(|| bus::YELLOW.to_string()));
         // (the everyday cars in their retro-futuristic paints unless painted, D-144)
         let paint = paint.or_else(|| retro::paint(model));
+        let paint = paint.or_else(|| (model == cab::MODEL).then(|| cab::PAINT.to_string()));
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -4859,7 +4880,11 @@ impl Game {
         let glass: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| p.id.contains("windscreen") || retro::canopy(model, &p.id))
+            .filter(|p| {
+                p.id.contains("windscreen")
+                    || retro::canopy(model, &p.id)
+                    || cab::canopy(model, &p.id)
+            })
             .map(|p| p.body)
             .collect();
         // A car's paint goes on its paint panels.
@@ -4994,6 +5019,7 @@ impl Game {
                                 | "rally"
                         ) && p.id.starts_with("windscreen_"))
                             || retro::smoked(model, &p.id)
+                            || cab::smoked(model, &p.id)
                             || limo::smoked(model, &p.id))
                 });
                 // (a limo's riders' room behind dark privacy glass, D-155)
@@ -5012,6 +5038,7 @@ impl Game {
                     lowrider::colour(model, &p.id)
                         .or_else(|| limo::colour(model, &p.id))
                         .or_else(|| retro::colour(model, &p.id))
+                        .or_else(|| cab::colour(model, &p.id))
                 })
             {
                 // (the lowrider's white vinyl top and its chrome, D-141; the retro-futuristic
@@ -5142,6 +5169,7 @@ impl Game {
             van_open: [false; 2],
             bounds,
             hyd: lowrider::Switches::default(),
+            auto_seat: autodrive::AutoSeat::None,
             kits: Vec::new(),
             spec: None,
         };
@@ -5232,6 +5260,10 @@ impl Game {
                 // rotor's own turning, D-134)
                 // (its reversing camera's place in its chassis's frame, a car or a truck's,
                 // D-150)
+                // (driving itself whoever sits in it, D-148: its lamps lit as a driven car's)
+                if v.auto_seat == autodrive::AutoSeat::On {
+                    e["auto"] = json!(true);
+                }
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }
@@ -5332,7 +5364,7 @@ impl Game {
             })
             .collect();
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"city\":{},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{}}}",
             self.city_json,
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
@@ -5356,7 +5388,9 @@ impl Game {
             // (the garage's door and spot, for the glow of E, D-110)
             self.garage.as_ref().map_or(Value::Null, |g| g.json()),
             // (the screens' rows as they stand, D-126)
-            self.screens_json()
+            self.screens_json(),
+            // (the cybercabs' screens, D-148)
+            self.cabs_json()
         )
     }
 
@@ -5635,6 +5669,7 @@ impl Game {
             posed: false,
             use_told: Value::Null,
             sirens: 0,
+            autos: 0,
             work_was: 0,
             crane: false,
             puppet: Vec::new(),
@@ -5837,13 +5872,14 @@ impl Game {
             if let Err(e) = self.make_ready() {
                 eprintln!("play: the pit garage's ready cars: {e}");
             }
-            // (and the stretch limo outside the court house after them, the last bodies of a test's
-            // first step, D-155)
+            // (and the stretch limo outside the court house after them, D-155)
             if let Err(e) = self.make_limo() {
                 eprintln!("play: the limo: {e}");
             }
-            // (and the factory's line and its console, and the crane over its build bay, last of
-            // all, D-149: a server's alone, a test's game makes them only if it asks)
+            // (and the factory's line and its console, and the crane over its build bay, last
+            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
+            // court house's bodies, the record board, the ready cars and the limo are the last of
+            // a test's first step)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -5859,6 +5895,11 @@ impl Game {
             }
             if let Err(e) = self.make_tow() {
                 eprintln!("play: the tow trucks: {e}");
+            }
+            // (and the cybercabs at their ranks after everything else, a server's alone, D-148:
+            // new bodies go at the end of the first step, so every other keeps its index)
+            if let Err(e) = self.make_cabs() {
+                eprintln!("play: the cybercabs: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5928,6 +5969,8 @@ impl Game {
         }
         // (the trash trucks' jobs and their drivers' inputs, D-143)
         self.trash_tick();
+        // (the cybercabs' jobs and their drivers' inputs, riders in them or not, D-148)
+        self.cabs_tick();
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
         self.factory_demo();
         self.factory_tick();
@@ -8116,6 +8159,11 @@ impl Game {
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
+        // (a vehicle driving itself with you in its seat, D-148: its own driver's inputs, until
+        // you touch its controls)
+        if self.seated_auto(k, slot) {
+            return;
+        }
         let input = self.players[k].input;
         if input.siren != self.players[k].sirens {
             self.players[k].sirens = input.siren;
@@ -9480,6 +9528,8 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                     let _ = cmds.send(Cmd::FactoryOrder { id, order });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
+                } else if let Ok(pick) = serde_json::from_str::<cab::Pick>(&t) {
+                    let _ = cmds.send(Cmd::Pick { id, pick });
                 } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
                     // feedback and "something weird" from the pause screen (D-76)
                     if let Some(req) = said.req(id, tailnet) {
@@ -9633,6 +9683,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
+                Ok(Cmd::Pick { id, pick }) => {
+                    if let Some(k) = game.players.iter().position(|p| p.id == id) {
+                        game.cab_pick(k, &pick.cab);
+                    }
+                }
                 Ok(Cmd::FactoryOrder { id, order }) => game.order_factory(id, order),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
@@ -9860,6 +9915,10 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
     if model == "cyber" {
         return cyber::dress(part, veh);
     }
+    // (the cybercab in D-144's look, D-148)
+    if let Some(v) = cab::dress(model, part, centre, veh) {
+        return v;
+    }
     // (the jeeps, the sedan, the police car, the pickup and the dually in their retro-futuristic
     // look, every part of theirs, D-144)
     if let Some(v) = retro::dress(model, part, centre, veh) {
@@ -10007,6 +10066,7 @@ mod tests {
     mod breakables;
     mod bus;
     mod busroll;
+    mod cabs;
     mod comeback;
     mod corner;
     mod court;

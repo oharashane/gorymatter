@@ -157,11 +157,12 @@ pub(crate) enum K {
     RaceLaps,
     // (D-143: the trash trucks)
     TrashTrucks,
+    Cabs,
     // (D-147: the tow trucks, and how long a car left alone in the street is abandoned)
     TowTrucks,
     AbandonedAfter,
 }
-pub(crate) const COUNT: usize = 85;
+pub(crate) const COUNT: usize = 86;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -448,6 +449,9 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TrashTrucks, "trash_trucks", "Vehicles", "trash trucks on patrol", "", Int, (2.0, 0.0, 2.0, 1.0),
         "How many trash trucks drive themselves round the town's streets from their depot in the south-west, picking up the dead lying in the road into their hoppers; 0 none. One more is made at its depot when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
         "D-143", Now),
+    row(K::Cabs, "cabs", "Vehicles", "cybercabs", "", Int, (2.0, 0.0, 4.0, 1.0),
+        "How many self-driving cybercabs wait at their ranks (by the fountain where players start, and downtown) to take riders where they pick on the screen inside; 0 none. One more is made at its rank when this rises, and one is taken away when it falls (once nobody is in it or near it). Applies within a second.",
+        "D-148", Now),
     // (D-147: the owner, "an automated towtruck to take broken abandoned cars away")
     row(K::TowTrucks, "tow_trucks", "Vehicles", "tow trucks looking for cars", "", Int, (1.0, 0.0, 2.0, 1.0),
         "How many tow trucks drive themselves round the town's streets from the junk yard by the factory, towing broken cars and cars left abandoned in the street to it; 0 none. One more is made at its home in the yard when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",

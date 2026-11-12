@@ -58,6 +58,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "limo" | "limo_rear" => Some(crate::limo::PAINT.into()),
         // (the works yard's machines a works yellow, D-142)
         m if crate::works::is_machine(m) => Some(crate::works::PAINT.into()),
+        // (the cybercab a pale champagne, D-148)
+        crate::cab::MODEL => Some(crate::cab::PAINT.into()),
         _ => None,
     }
 }

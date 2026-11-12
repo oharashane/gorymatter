@@ -43,7 +43,7 @@ use super::*;
 use crate::seats::Car;
 
 /// The cars with glass between their seats and the street.
-pub(crate) const CLOSED: [&str; 23] = [
+pub(crate) const CLOSED: [&str; 24] = [
     "sedan",
     "police",
     "dually",
@@ -67,6 +67,8 @@ pub(crate) const CLOSED: [&str; 23] = [
     "limo",
     "limo_rear", // (and the tow truck, D-147)
     "tow",
+    // (and the cybercab, D-148)
+    "cab",
 ];
 /// How near a car's sides a dumb zombie's middle comes before it takes a window (it has reached
 /// the car), and a smart one's (m).
