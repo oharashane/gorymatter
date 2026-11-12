@@ -397,8 +397,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   comparison.
 - The helicopter (D-134, `vehicles/heli.toml`, `gmat::heli`, `crates/play/src/heli.rs`) is the town's
   last vehicle: made at the first step after the dump truck (`make_heli`; `PLAY_NO_HELI=1` leaves it
-  and its pad out), its home the last home (`city::HomeKind::Heli`) on a pad north of the town that
-  is paint, drawn and never a body. Its rotor is one panel (both blades and the hub in one body: a
+  and its pad out), its home (`city::HomeKind::Heli`) on a pad on the dealership's showroom's roof
+  since D-152 (`heli::PAD`, `PAD_Y`; the roof deck, its parapet and the outdoor stair up its north
+  side are the dealership's parts, `dealer_roof`) that is paint, drawn and never a body; a home's
+  height is its floor's (`Home::at[1]`, `floor_at` looks down from 1.5 m over it). Its rotor is one panel (both blades and the hub in one body: a
   blade welded to a hub turning 40 degrees a tick leaves its weld every tick) on a hinge with no
   limits, spun by the hinge's motor in `powered.rs`'s `spin`; its lift, its tail rotor and its drag
   are forces each tick (`Built::fly`, before the motors are tended), and `Built::after_flight` after
@@ -439,8 +441,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   north to the pit garage's gate)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
-  people down). Everything of theirs under the deck is lower than its underside (the stand, race
-  control, the fence). The crowd is quads
+  people down, under the deck). Everything of theirs under the deck is lower than its underside
+  (the fence). Race control and the stand are in a bay of the closing wall outside the north
+  straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
+  by the footbridge over the track; the timing tower and the photo board stand by race control
+  there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
@@ -450,7 +456,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - D-136's addition: a race's laps are the world's `race_laps` until a lap button (`Use::RaceLess`,
   `RaceMore`, beside the start switch) sets `Race::next_laps`; a race keeps its own `laps` from the
   go. The clear switch moves every player on the track off the grid to `pit_spots` (getting them out
-  first) before it removes vehicles, so a test of it sees players moved. The timing line
+  first) before it removes vehicles, so a test of it sees players moved. Since D-140's third
+  addition it stands with the start switch (`CLEAR_BEHIND`), and what it removes is anything inside
+  the track's fences (`in_fences`: the grass from the sound wall in, the track, its run-off and the
+  stand's bay), but the grid's, an occupied vehicle, the pit boxes' (under the deck) and a vehicle
+  at its own home. The timing line
   (`Track::timing`) runs on across the pit lane, wider than the start's painted line. A highway lamp
   is a post with two lit heads (`PostMark::head2`, `Post::heads`: the last `heads` boxes are its
   lamps). The car park's cars are made in `make_lap_boards`, after the boards, the last bodies of
@@ -495,6 +505,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
+  At a stop its motor is off and it lies there by its weight; shut, `Cover::reopen_at` (5 to 10
+  minutes on, drawn from the tick and the source, never the game's random numbers) starts a push up
+  on its underside (`covers_tick`, a force, `PUSH`) until it is open, and the one that pushed climbs
+  out next (`next_source`, `rise_at`); a test brings `reopen_at` on rather than waiting.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
 - The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
   `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the

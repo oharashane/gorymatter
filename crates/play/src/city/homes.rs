@@ -344,14 +344,14 @@ impl Gen {
                 heading,
                 late: true,
             });
-            // the helicopter on its pad north of the town, after the dump truck's so no home's
-            // index moves (D-134)
+            // the helicopter on its pad on the dealership's roof (D-152), after the dump truck's
+            // so no home's index moves (D-134)
             let [x, z] = crate::heli::PAD;
             self.c.homes.push(Home {
                 model: "heli",
                 name: "helicopter",
                 kind: HomeKind::Heli,
-                at: [x, 0.0, z],
+                at: [x, crate::heli::PAD_Y, z],
                 heading: crate::heli::HEADING,
                 late: true,
             });
