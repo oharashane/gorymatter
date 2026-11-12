@@ -15228,6 +15228,275 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
+## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+
+The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
+boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
+(tesla's roadster 2.0?) as police car". And 2026-11-11: "no need to conserve tokens any more, proceed,
+lets do as much as we can as soon as we can". Built on dev (D-122). Generic, as every vehicle is: no
+badge, no maker's name; "the roadster" in the game. The self-driving with override waits for the
+seated self-drive hook the taxis are getting (D-148), and is not in this commit.
+
+- **What was published** (searched 2026-11-11; Wikipedia's "Tesla Roadster (second generation)",
+  TechCrunch's "Tesla reveals SpaceX-powered Roadster that flies and falls with style" and Electrek's
+  "An updated technical look at Tesla's kick-flipping 0-60 in 1s next-gen Roadster", both of
+  2026-10-15, and The EV Report's "Tesla Unveils Production Roadster With SpaceX Cold-Gas Thrusters").
+  Shown on 2026-10-15, to be built from 2028, in three trims: Performance ("road ready", two seats,
+  active aerodynamics and a fan "suction system" that pulls it to the road), Thrust ("race ready", two
+  seats, cold-gas thrusters at the rear for a sub-second 0 to 60 mph) and Rocket ("air ready", one
+  seat, ten thrusters round the car, invite only, off the road). Thrust's thrusters are four rear
+  nozzles fed by a 200 litre carbon-wrapped vessel of compressed gas at about 690 bar (10,000 psi) in
+  the trunk, about five seconds of thrust a fill, refilled in two to six hours (Electrek: six or seven,
+  Tesla hoping for 30 minutes); Rocket adds 400 litres in the passenger's place, a downward nozzle at
+  each corner and two at the front to turn it. A mass under 1,700 kg (a target), a wheelbase of 2,825
+  mm, about 2.0 m wide, over 1,000 kW from two motors at the rear wheels (rear drive, torque
+  vectoring), over 300 miles, 0 to 60 mph under 0.9 s on its thrusters (0.81 s at the show, not timed
+  by anyone else) and 1.6 s for Performance (Electrek), a top speed over 230 mph (Tesla) or 214 mph at
+  first (its engineers to Top Gear). Removable T-top roof panels, butterfly doors, hidden headlamps and
+  a light across its whole tail, an angular wedge Tesla said was drawn from the SR-71 and the F-35,
+  white, gold-tinted glass, a yoke. Not published: its length, its height, its battery's size, its
+  torque, the rear nozzles' thrust (Electrek quotes 80 kN for a 2,500 kg car, Wikipedia gives none).
+- **As the real one, not the brief.** The brief said four seats and all-wheel drive, the 2017
+  concept's. The real 2026 car has two seats and two motors at the rear wheels, butterfly doors and a
+  T-top, and that is what is built (my question to the coordinating session, its answer: "Build the
+  real 2026 car: 2 seats, rear drive with a motor per rear wheel (torque vectoring as real per-wheel
+  torque), butterfly doors, T-top").
+- **The car** (`vehicles/roadster.toml`, `roadster`): built as the sports saloon is (D-117, D-25), its
+  seats, its driver's eyes and its roof's height the saloon's: a floor pan (the battery) carries the
+  cabin; the nose and tail stand beyond it on crush mounts on the frame's bending ends; the bonnet (two
+  halves sloped 8 and 12 degrees down to a blade of a nose) and the deck lid fold; the screen raked 60
+  degrees into a short roof of a spine and two glass panels (the T-top: glass, so they break as the
+  side windows do); a fastback's rear glass laid down 70 degrees between two buttresses; the wings
+  sloped 10 degrees; butterfly doors hinged at the screen's pillars' feet along a line up and back
+  along them (`[-0.3, 0.5, -0.8]`, the right's mirrored), so a door whose latch a crash breaks swings
+  up and out; an intake slot and a splitter, slits for headlamps; a diffuser, the tail and a wing on
+  two struts. No engine in front: a front trunk's tub on a crush mount. The drive unit (`engine`, the
+  two motors and their inverters, 110 kg) between the rear wheels on a crush mount, so a hard knock
+  from behind takes their power as a crushed engine's is taken; over it the vessel (`tank`, 150 kg:
+  56 kg of vessel and its 94 kg of air). 41 panels, 1,690 kg, 44.0% on the front wheels standing (the
+  springs' loads 3,709, 3,904, 4,746 and 4,941 N), its frame's middle 0.327 m off the road. Real:
+  the wheelbase, the width, the mass, the 1,000 kW, the two seats, the doors, the roof, the vessel's
+  200 litres at 690 bar. Guessed: 4.46 m long and 1.15 m high (its file over its frame's height
+  measured standing), the balance, 700 N·m at the
+  motors through 7.6 to 1, its top at 340 km/h (the motors' 20,000 rpm), the tyres.
+- **Its motors** (`[engine] electric = true`, D-52's motor): driven as the cyber truck is (no gears,
+  the paddles drive or reverse, regeneration off the gas), from a battery of its own (below). The two
+  motors are one engine to Jolt through an open differential (`limited_slip = 0`: no differential
+  between two motors); `roadster.rs` splits their torque between the rear wheels as each motor's
+  controller would (`vector`): the yaw the car lacks against what its wheel asks (a bicycle's turn on
+  its wheelbase at the wheel as the game eases it) times its resistance to turning, as torque moved
+  from the inside rear wheel to the outside one, at most 1,500 N·m at the wheels, nothing under 3
+  m/s. Equal and opposite on the two wheels (the vendored oxijolt's new `VehicleMut::add_wheel_spin`,
+  Jolt's `Wheel::SetAngularVelocity`: a torque on one wheel for a tick), so what the motors give
+  together is the throttle's and the differential's engine side is as it was.
+- **Its tyres**, semi-slicks: on road tyres its rear pair spun up under its motors. Options from a
+  standstill, W held, no thrusters (`roadster_motor_options`; torque at the motors, grip along, then 0
+  to 60 and to 100 km/h and how far a rear rim ran ahead of the road at most): 400 N·m and 1.35, 4.10
+  s, 7.52 s, 9.1 m/s; 500 and 1.35, 3.20 s, 5.72 s, 8.8 m/s; 700 and 1.35, 2.77 s, 4.85 s, 59.8 m/s;
+  900 and 1.35, 2.75 s, 4.83 s, 66.6 m/s; 500 and 1.7, 3.22 s, 5.73 s, 10.2 m/s; 700 and 1.7, 2.42 s,
+  4.22 s, 42.6 m/s; 700 and 2.0, 2.23 s, 3.90 s, 10.1 m/s; 850 and 2.0, 2.20 s, 3.82 s, 51.1 m/s;
+  1,000 and 2.2, 2.08 s, 3.60 s, 51.2 m/s. Shipped: 700 N·m, 2.0 along and 1.6 across (the track
+  car's sticky tyres are 2.2 and 1.8). The real car's fans that suck it to the road are not built: they
+  would be a force pulling it down, the owner's to ask for.
+- **Cold-gas thrusters, forces on its chassis (D-03)** (`roadster.rs`, `roadster_tick`, before the
+  step after the lowrider's rams): each nozzle pushes the chassis at the nozzle, along its way, as hard
+  as the air leaving it carries, and the vessel empties by each newton-second over the exhaust's speed
+  (`EXHAUST`, 700 m/s: a cold-gas nozzle on nitrogen gives about 70 s of specific impulse). Full, the
+  vessel holds 94 kg of air (`AIR_KG`: 200 litres of nitrogen at 690 bar and 300 K), 66 kN·s. Four
+  nozzles under the light bar push it forward, 16 kN together (`REAR_THRUST`: the vessel lasts them
+  4.1 s, near the real car's "about five seconds" a fill; the real thrust was not published); four at
+  its corners point down and lift, up to 4 kN each; one low behind each door pushes across, up to 4 kN.
+  Torn off, the vessel feeds nothing. Its compressor fills it again while its motor is on and no
+  thruster has fired or been asked to for 1.5 s (`REFILL_WAIT`), from empty in the world's
+  `roadster_refill` (60 s; the real one takes hours from a pump), drawing 15 kW from the battery as it
+  runs (`COMPRESSOR_KW`). Game numbers, not the real car's: the refill, the compressor, the corner and
+  side nozzles' pushes.
+- **Its keys**, while you drive it: **Shift** held, the rear four (a launch); **F** held, in the air
+  the corner lifts level it (a turn asked of them by how far it is off level and how fast it turns,
+  shared among the corners by where each stands, only the low side lifting, a nozzle pushing one way)
+  and slow a fall past 2 m/s; on the road the outside side nozzle presses it round a corner (by how hard
+  it turns, from 1 m/s², full at 8, over 5 m/s). Shift was unused in a car (it runs on foot: `run`),
+  and F is the lowrider's front switch (D-141), each vehicle's own; L, the key of the vehicle you drive
+  (D-133), is the police roadster's siren (the addition below). The help says so (its section "The roadster") and the
+  controls page reads it.
+- **The air on the dash, the puffs, the hiss.** A `thrust` event tells the pages what fires and the air
+  left, every 3 ticks while anything fires and every half second while someone is in it and it
+  changes. Its dash (cell 21 of the atlas) is the cyber truck's with the battery raised and the air
+  under it, a pale blue capsule marked AIR that empties as they fire; no rev counter, D for drive. Each
+  firing nozzle blows a white plume the way it points, spreading and slowing; the nearest firing car
+  roars, a band of noise with a low rumble under it, louder for more nozzles; the zombies hear it as
+  far as the hardest crash (`hear::reach_of`).
+- **Measured** (play's `tests/roadster.rs`; on the fishtail pad as the game tunes it, its battery the
+  largest the setting allows): from a standstill, W held, 0 to 60 km/h in 2.25 s and to 100 in 3.90 s,
+  145.4 km/h at 6 s; Shift held too, 1.10 s and 1.85 s, 240.0 km/h at 6 s, the vessel empty (94.00 kg
+  for 65,800 N·s). Shift held standing on its brakes, the vessel empty in 4.12 s (4.11 s of the rear
+  nozzles' push), full again 61.50 s after it was let go. Over the town's ramp (7 m to a 1.3 m lip) at
+  80 km/h held: without F 0.90 s in the air, 20.6 m from the lip, nose down 18.3° at most and 18.0° as
+  it touched down; F held, 1.05 s, 23.6 m, 8.4° at most and 0.5° nose up touching down, 4.11 kg of air.
+  At 110 km/h: without, 1.15 s, 34.5 m, 19.6° nose down touching down; with, 1.32 s, 39.0 m, 0.6° up,
+  5.79 kg. Off a kicker higher on its left (1.3 m) than its right (0.5 m) at 70 km/h: without F it
+  touched down rolled 12.7° and pitched 12.9° down; F held, 0.2° and 0.2°, 2.23 kg of air.
+- **Turning** (`roadster_specs`): held round half its lock at 60 km/h, it turned 48.0° a second with
+  its torque vectoring (the most moved between its rear wheels 558 N·m) and 43.8° without, its wheel
+  asking 61.7° (a bicycle's turn at the wheel as eased at that speed). Round the whole lock from 80
+  km/h, the throttle easing to hold 80: without F it slowed to 48.0 km/h turning at 12.4 m/s²; F held,
+  the outside nozzle pushing, it held 76.5 km/h at 15.1 m/s², spending 28.21 kg of air in 5 s.
+- **Where it lives** (`city/homes.rs`, `HomeKind::Roadster`): on the showroom's floor in the middle of
+  its back half, (−76.0, 152.0) in seed 1987's town (since the factory was merged in, (−77.8, 152.0): below), behind the pad and facing the door, so it drives
+  straight out over the pad, clear of the desk and the other two; parked, off, in first, its hand brake
+  on, asleep, as the showroom's cars are. Its home is the last home and it is the last vehicle of all,
+  made at the first step after the works yard's machines and, since master's D-146 was merged in,
+  after the court house's three static walls, since D-157 after the lap records' board, and since D-147 after the junk yard and its tow trucks (`roadster::make_roadster`, the last bodies of all, its home the last home: so every body and home of master's is made as it was, and none of the yard's count-sensitive scenes move), so
+  every body made before it is made as it was; `PLAY_NO_ROADSTER=1` leaves it out. It comes home as the
+  showroom's cars do (`comeback::Kind::Car`): driven 10.5 m off and left, a fresh one at home 56.72 s
+  after, 0.00 m from its place. **The dealership's terminal builds it** (`shop::SHOP_MODELS`, as D-141
+  put the lowrider there), in the paint picked. The pits' garage builds it too (the addition below).
+- **Its spec page**, as a magazine prints it, is its file's head (the wiki's vehicle page). Against the
+  cyber truck (play's `monster_pace`, `MONSTER_MODELS=roadster,cyber`, each on the fishtail pad as the
+  game tunes it):
+
+  | | roadster | cyber truck |
+  |---|---|---|
+  | 0 to 60 / 100 km/h | 2.25 / 3.90 s (1.10 / 1.85 s on its thrusters) | 1.92 / 3.35 s |
+  | at the top | 315.9 km/h | 184.7 km/h |
+  | stopped from 50 / 100 km/h | 7.5 / 28.1 m | 10.9 / 38.7 m |
+  | turning circle, kerb / wall | 13.8 / 14.6 m | 18.3 / 19.2 m |
+
+  Its 0 to 100 on its motors alone is behind the cyber truck's: it drives two wheels where the truck
+  drives four. Its top is held by the game's air (Jolt's damping) under its 1,000 kW short of its
+  motors' 340 km/h.
+- **Addition to D-74: the batteries, about a minute and a half flat out.** The owner, 2026-11-11: "and
+  move the cybertruck to more like a 90sec battery (similar for roadster)". Flat out from a full
+  battery, W held on a straight from a standstill (`battery::tests::flat_out`, its floor's wrap; the
+  icon red under 20%, the motor limping under 5%):
+
+  | | kWh | red | limping |
+  |---|---|---|---|
+  | cyber truck, D-74 (before) | 6 | 26.6 s (1,175 m) | 33.2 s (1,510 m) |
+  | cyber truck, tried | 12 | 61.3 s (2,955 m) | 74.3 s (3,622 m) |
+  | **cyber truck, now** | **14.5** | 75.8 s (3,696 m) | 91.5 s (184.6 km/h, 4,504 m) |
+  | roadster, tried | 22 | 66.6 s (5,156 m) | 78.8 s (6,229 m) |
+  | **roadster** | **25** | 75.5 s (5,938 m) | 89.4 s (315.9 km/h, 7,157 m) |
+
+  The cyber truck's default is the world's `battery` (`battery::CAPACITY`, 14.5 kWh), the roadster's
+  its own setting, `roadster_battery` (25 kWh; `battery::capacity` picks by model, every other
+  electric car the cyber truck's); both apply now, the charge staying the share of full it was. Limping,
+  each holds what 13 kW gives: the cyber truck slowed from its top toward a crawl (63.3 km/h 20 s on,
+  falling), the roadster 98.9 km/h 20 s on, falling. **Charging is as it was**: a post fills either
+  from empty in the world's `charge_secs`, 20 s, whatever it holds (the fill is a share of full a
+  second, so a bigger battery fills as fast): the stop at a post stays a pause, not a wait. Not scaled;
+  the owner's to say (at the cyber truck's old 6 kWh a full charge was 20 s, and it is still 20 s).
+- **Tests** (play's `tests/roadster.rs`): `the_roadster_launches_harder_on_its_thrusters` (0 to 100 km/h
+  on them in under 0.8 of the time without; the air spent is the push over the exhaust's speed, never
+  more than the vessel holds), `the_vessel_empties_and_fills_again` (empty in the rear nozzles' time
+  within 0.1 s, full again in the setting and its wait within 0.5 s), `the_lifts_level_it_in_the_air`
+  (off the twisted kicker, touching down rolled under half as far as without and under 6°),
+  `the_roadster_waits_in_the_showroom_and_comes_home` (the last home and the last vehicle, at its
+  place, parked and asleep, nothing else in it, on the terminal's list, a fresh one at home after it is
+  driven off), `the_roadster_battery_lasts_a_minute_and_a_half_flat_out` (limping between 80 and 100
+  s); `roadster::the_lifts_share_a_turn_and_only_lift`; D-74's `the_battery_flat_out` now asks the
+  cyber truck to limp between 80 and 100 s (it was 20 to 45). The model lists take it (the heads under
+  the roofs, the eyes on the seat, the hands on the wheel, the wheels and dashes on the page, closed
+  glass zombies beat on), and the tests that held the works yard's machines the last vehicles and homes
+  now hold the roadster after them. Measures, ignored: `roadster_specs` (`ROADSTER_SPECS`, its parts),
+  `roadster_motor_options` (`ROADSTER_OPTIONS`).
+- **Pictures** (`train/runs/roadster/`: `PLAY_ROADSTER_DEMO=launch@at[,again]`, `jump`, `jump0`,
+  `show`; `film.js` follows the car, `shots.js` the stills, `seat.js` from the driver's seat):
+  `roadster-launch-sun.mp4` (on the race track's north straight, W and Shift 2.2 s, the rear plumes,
+  braked before the corner), `roadster-jump-sun.mp4` (from behind the showroom on the thrusters to 100
+  km/h, over the ramp west of the dealership at 110 with F held, the corner lifts puffing as it
+  levels), `stills/roadster-front-sun.png`, `roadster-rear-sun.png`, `roadster-front-night.png`,
+  `roadster-rear-night.png` (on the track, its lamps lit for the night ones), `look/seat-sun.png` (from
+  its seat, the motor on: the road through the screen, the speed, the battery, the air, D, the wheel's
+  top), `look/front-night.png`, `look/rear-night.png` (at home in the showroom).
+- **What it costs** (play's `step_time`: the town, one player standing, 1,200 steps; without it,
+  `PLAY_NO_ROADSTER=1`, and with it in turn, two rounds, the machine's load 46 to 58 on 12 cores from
+  other work): without, 10.46 and 9.73 ms of the process's CPU a step (35.65 and 40.49 ms by the
+  clock); with, 10.11 and 9.90 ms (38.36 and 40.48). The bodies 7,495 against 7,453 (its chassis and 41
+  panels), the objects 3,536 against 3,490, 1,100 awake on average in both: parked at home, it sleeps.
+  A full snapshot 110.4 kB against 109.0, then 197.3 kB/s against 196.2. The page (`shots.js`, at
+  night, two views, two rounds each, frames not held to the screen): from inside the showroom 140 and
+  143 draw calls against 139 and 139, 2,202 triangles more, the median frame 14.1 and 13.7 ms against
+  13.4 and 14.0; from the street 154 against 153, the median 14.0 and 14.2 ms against 14.3 and 13.7.
+- **Not done, and for the owner.** **The self-driving with override** (his words above): built on the
+  seated self-drive hook D-148 adds to `Game::drive` once it lands, not a copy of it. **A police
+  roadster** (his 2026-10-29 words): built, the addition below. **For him to feel**: the launch (16 kN, 4.1 s a vessel), the refill (60
+  s, a setting), F's levelling and its side push, the semi-slick tyres (or the real car's fans as a
+  force pulling it down, not built), the gold glass, the look; whether a post should fill a bigger
+  battery more slowly.
+
+**Addition, 2026-11-11: a police roadster, and the pits' garage builds the roadster.** The owner, of
+the questions above: "yes let's see a police roadster, and pit garage can create roadsters"; then,
+of the police one: "police roadster should be an ester egg, mostly hidden, a special option you might
+overlook when selecting a police car maybe? or roadster?".
+
+- **The police roadster** (`vehicles/roadcop.toml`, `roadster::POLICE`): the roadster, every piece of
+  it, its motors, its vessel and its thrusters, with a light bar across its roof's spine (6 kg, the
+  6 kg taken off its chassis: 1,690 kg and 44.0% on the front as the file's sums give it). Black, its
+  doors and the roof's spine white, as the police car (D-29: play's `is_police`, which both answer);
+  its stripe the police car's glowing cyan (D-144); no badge. Its bar flashes red and blue whether
+  anyone drives it or not (D-137), its siren comes on as you set off in it and **L** turns it off and
+  on, as the police car's (D-30). The self-driving keeps off L: the taxis' hook hands the wheel back
+  on a key of its own (D-148's T). It has no home and is on no terminal's list and in no help. There
+  may be more to the roadster than meets the eye.
+- **The pits' garage builds the roadster** (`shop::PIT_MODELS`, as the list stands on master; the
+  factory's ordered and delivered cars, D-149, keep the lists).
+- **Measured** (play's `the_police_roadster_flashes_wails_and_thrusts`, on a floor of its own):
+  made fresh and set off in, its bar lit and its siren on; L, off, the bar still lit; L, on again;
+  Shift and W held 1 s, 22.86 kg of air spent; on no list. `the_police_roadster_is_built_when_asked_for_
+  where_the_roadster_is`: one built at the pits' garage's terminal.
+- **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
+  `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
+  `PLAY_ROADSTER_DEMO_POLICE=1`).
+- **With the factory (master's D-149, merged in)**: the dealership's and the pits' order consoles take
+  the roadster, a model of the line's (`factory::line_models`, from the lists it stands on), and the
+  line builds it (play's `factory_measured`, `FACTORY_MODELS=roadster,roadcop`, to the factory's door:
+  each rolled off the line 73.4 s after it began and stood at the door 6.77 s after that); the star
+  in the roadster's corner works on the console as on the old menu
+  (`shop::order_factory` takes the hidden one where the line builds the roadster). On a server the
+  roadster is made after the factory's line and its crane, so their bodies are made as on master;
+  a test's game makes neither, and the roadster stays its last vehicle.
+  At (−76.0, 152.0) a car the factory delivers to the dealership's pad (D-149's (−66, 152)) stopped
+  short of it on the D-143 driver's 6 m from anything standing and never arrived (`the_order_consoles_
+  take_orders_for_their_places` failed, its wagon not done in 300 s); the roadster stands 1.8 m
+  further back, (−77.8, 152.0), 1.5 m from the showroom's back wall, and the wagon is at the pad 64.35 s
+  after it rolled off.
+- **The probe the coordinator asked for** (the dually's plow street failing on 8a6e3cf with the roadster
+  and passing without, `PLAY_NO_ROADSTER=1`): in its place, at the same point of the first step,
+  that many bodies of no account, 1 g boxes 5 cm across asleep on the showroom's floor (a probe on a
+  scratch copy, not kept): 0 passed (town 42 cleared 11 of 11), 41 passed (11), 42 failed exactly as
+  with the roadster (10 cleared, one climbed at 50 km/h: 48.8 km/h meeting the first thing, 21.8 at
+  the least, risen 0.08 m), 43 passed (10, one climbed), 50 passed (9, two killed). The count of
+  bodies alone turns it, and not steadily: chaos at one speed, D-60's kind. No bar moved; the owner's
+  to say.
+- **The plow street again, on d87518e** (after master's junk yard, D-147, was merged in; run singly,
+  the same commit, with the roadster and with `PLAY_NO_ROADSTER=1`):
+
+  | | the test | town 1987 | town 7 | town 42 |
+  |---|---|---|---|---|
+  | with the roadster | failed | cleared 11 | cleared 10, climbed 1 (at 50 km/h a wheel on a sedan 1 tick, risen 0.12 m) | cleared 10, climbed 1 (at 50 km/h a wheel on a sedan 1 tick, risen 0.13 m) |
+  | without it | passed | cleared 11 | cleared 11 | cleared 10, killed 1 (at 34 km/h a barrel under a wheel) |
+
+  Over the merges it failed on 8a6e3cf, passed on c0e2e55 and failed on d87518e with the roadster in
+  each: the count of bodies, as the probe above showed. No bar moved; the owner is deciding.
+- **Known flaky** (2026-11-12). The owner: "you can make the tests as known flaky (because i want to
+  try the roadster), but [we] need to fix the flakiness soon". `the_dually_plows_a_street` still runs
+  in the suite, prints every number it measured and judges its bar as it was (stopped in none, at
+  least 30 of 33 runs cleared, a wheel on a car in 1 at most); missed, it prints one line, `KNOWN
+  FLAKY (D-60, owner's yes 2026-11-12): <test>: <what failed>`, and passes. The bar is not loosened.
+  The line comes from a helper the other count-sensitive tests can use (`tests::known_flaky(name, ok,
+  why)` in play's `main.rs`); finding why the count turns it is another agent's.
+- **Kits (master's D-158, merged in)**: the roadster and the police one are on the `not` lists of the
+  plow (no frame at its low nose), the hydraulics (F is its thrusters' key), the roof saw (its roof is
+  a spine and two glass panels) and the cold-air boosters (it has its own; that kit stays the stub
+  D-158 left, for the owner).
+- **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
+  s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
+  could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =
+  HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
+  gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
+  check against a server of it, 40 snaps, no errors.
+
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
 The owner asked earlier for a court house on main street where you walk in to read and change the

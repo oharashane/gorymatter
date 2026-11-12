@@ -162,6 +162,7 @@ impl Game {
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
+                        | city::HomeKind::Roadster
                         | city::HomeKind::Limo
                         | city::HomeKind::Tow
                         | city::HomeKind::Yard
