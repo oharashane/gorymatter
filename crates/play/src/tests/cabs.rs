@@ -602,8 +602,8 @@ fn the_whole_towns_roads_reach_every_place() {
     assert!((up - city::BRIDGE_UP).abs() < 0.01);
 }
 
-/// Every place's stop and every rank's place is clear for a cab: no vehicle the town parks, no
-/// solid, no source's manhole within its footprint and a margin at the kerb.
+/// Every place's stop and every rank's place is clear for a cab: on the road (not a sidewalk), no
+/// vehicle the town parks, no solid, no source's manhole within its footprint and a margin.
 #[test]
 fn the_stops_and_ranks_stand_clear() {
     let mut g = town(0.0);
@@ -622,7 +622,8 @@ fn the_stops_and_ranks_stand_clear() {
             for j in -3..=3 {
                 let p = at + u * (i as f32 * 0.55) + side * (j as f32 * 0.45);
                 let floor = g.floor_at(p.x, p.z, 4.0);
-                if floor > 0.3 {
+                // (on the road, not up on a sidewalk: they are 0.15 m up)
+                if floor > 0.05 {
                     bad.push(format!(
                         "{name}: something {floor:.2} m high at ({:.1}, {:.1})",
                         p.x, p.z

@@ -220,6 +220,16 @@ impl Roads {
             cross_nodes.push(m);
         }
         r.join(cross_nodes[0], cross_nodes[1], half);
+        // (a street's road is its middle 16 m: the sidewalks are the rest of its 22 m, raised; its
+        // runs out of town and Dock Road keep their own)
+        let road = STREET / 2.0 - city::SIDEWALK;
+        for e in 0..r.edges.len() {
+            let [a, b] = r.edges[e];
+            let town = |k: usize| k < n * n || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
+            if r.speed[e].is_none() && r.half[e] == half && town(a) && town(b) {
+                r.half[e] = road;
+            }
+        }
         r.patrolled = n * n;
         r
     }

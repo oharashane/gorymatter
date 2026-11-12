@@ -15122,7 +15122,12 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   "never onto the race track itself", the brief's, and the gates are the track's); the factory (its
   west wall, on the same street); the works yard and the trash depot (on the first street's run
   south); downtown (the corner building's kerb, where the lowrider waits); the court house's plot (on
-  the street you start in, beside it); the junk yard's plot (on the street east out of town).
+  the street you start in, beside it); the junk yard's plot (on the street east out of town). A town
+  street is 22 m between its blocks, its road the middle 16 m and raised sidewalks the rest: the first
+  stops and ranks stood 9.5 m out, up on the sidewalk (found by the floor's height under them, which
+  the stops' test now holds under 5 cm), and they stand 6.7 m out now, the cab's side 0.4 m from the
+  kerb. It keeps 3 m right of a street's middle, clear of the cars parked at the town's kerbs (their
+  middles 5.6 m out: at 4 m, the trash trucks' keep, it met them).
 - **The ranks** (`cab::RANKS`): the fountain's, on the street you start in north of the hospital's car
   park, facing south; downtown's, on the east main street between the town's middle streets, facing
   north; then each one's second place behind its first. Each is paint (a yellow box at the kerb and
@@ -15183,24 +15188,33 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   1987 with its horde taken away): ROUTES
 - **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
   `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
-  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.5 s, stopped 0.08 m from
-  its stop and 0.02 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
-  17.6 s on, 0.36 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
-  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
-  cars standing in its way; X at 10.7 m/s: stopped at a kerb 8.6 s on; E at 10.9 m/s: let out 3.7 s
-  on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
+  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.3 s, stopped 0.08 m from
+  its stop and 0.04 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
+  17.2 s on, 0.62 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
+  picked, then the hospital 8 s on at 10.9 m/s: there 42.6 s later, 0.08 m from its stop, passing the
+  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.94 m from it; E
+  at 10.9 m/s: let out 3.4 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
   a player at its wheel: 37.7 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
   in 3 s with the brake held; T handed it back, 38.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
   (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
   `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
   place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
   closed ring at the road's height, 7.00 m at the most, none out past the highway; every stop beside a
-  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (nothing standing,
-  no vehicle within 5 m, no source within 4 m of any stop or rank). The model lists: the eyes on the
+  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (all of a cab's
+  footprint and a metre round it on the road, no vehicle within 5 m, no source within 4 m of any stop
+  or rank). The model lists: the eyes on the
   seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
   `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
 - **What it costs**: COST
-- **Pictures** (`train/runs/cabs/`, gitignored): PICS
+- **Pictures** (`train/runs/cabs/`, gitignored; `shots.js`, `film.js`, headless Chromium at 1280 by 720,
+  the moon at 0.3): `pics/front-*`, `rear-*` and `side-*` (`-sun`, `-night`: the cab at the fountain's
+  rank, three-quarter front and rear and its side); `cab-ride-seat-sun.mp4` (in at the rank, the
+  dealership picked by its number, the ride from the seat with the screen in view, at the game's
+  speed by the server's own clock), `pics/ride-arrived.png` (stopped there, the screen saying so);
+  `cab-highway-above-sun.mp4` (from above, following it from the fountain to the works yard: past the
+  police cars standing in the street in the other lane, down the east main street and along the
+  highway's south straight, played twice as fast); `map.png` and `routes.png` (the town's floor from
+  above, the roads it knows and its rides drawn over it).
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps

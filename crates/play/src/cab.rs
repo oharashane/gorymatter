@@ -27,12 +27,13 @@ pub(crate) const MODEL: &str = "cab";
 /// Its paint: a pale champagne, the real one's, in D-144's look.
 pub(crate) const PAINT: &str = "#cdbb8e";
 /// Its speeds (m/s): on the streets, the most on the highway (its roads' own), and into a corner of
-/// more than 35 and 12 degrees; how far right of a street's middle it keeps (m).
+/// more than 35 and 12 degrees; how far right of a street's middle it keeps (m: 3, clear of the cars
+/// parked at a kerb, whose middles stand 5.6 m out).
 pub(crate) const CRUISE: f32 = 40.0 / 3.6;
 pub(crate) const TOP: f32 = 80.0 / 3.6;
 pub(crate) const HIGHWAY: f32 = 80.0 / 3.6;
 pub(crate) const CORNER: [(f32, f32); 2] = [(35.0, 5.0), (12.0, 8.0)];
-pub(crate) const KEEP_RIGHT: f32 = 4.0;
+pub(crate) const KEEP_RIGHT: f32 = 3.0;
 /// A wrecked or stuck one is replaced at its rank this long after (s); stuck means this long (s)
 /// with nobody in it; with riders, it plans again after `REPLAN` s stuck.
 pub(crate) const AGAIN: f32 = 60.0;
@@ -68,72 +69,72 @@ pub(crate) struct Place {
     pub(crate) way: [f32; 3],
 }
 
-/// The places (the streets' middles at x and z −123, −41, 41 and 123; a kerb 11 m out, the cab's
-/// middle 9.5): the hospital's back doors on the east street; the fountain where players start, on
+/// The places (the streets' middles at x and z −123, −41, 41 and 123; the road's kerb 8 m out, the
+/// sidewalks beyond it, the cab's middle 6.7): the hospital's back doors on the east street; the fountain where players start, on
 /// the street you start in; the dealership's door across that street; the race track's pits, by
 /// the gate to them under the bridge on the north-east street; the factory's west wall on the same
 /// street; the works yard and the trash depot on the west side of the first street's run south; the
-/// corner building downtown on the main street; the court house's plot beside it (x −110 to −54,
+/// corner building downtown on the main street, past the cars parked at its kerb; the court house's plot beside it (x −110 to −54,
 /// z −28 to −2); the junk yard's plot on the street east out of town (x 170 to 230, z 136 to 236).
 pub(crate) const PLACES: [Place; 10] = [
     Place {
         key: "1",
         name: "THE HOSPITAL",
-        at: [31.5, 0.0, 166.0],
+        at: [34.3, 0.0, 166.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "2",
         name: "THE FOUNTAIN",
-        at: [-31.5, 0.0, 166.0],
+        at: [-34.3, 0.0, 166.0],
         way: [0.0, 0.0, -1.0],
     },
     Place {
         key: "3",
         name: "THE DEALERSHIP",
-        at: [-50.5, 0.0, 152.0],
+        at: [-47.7, 0.0, 152.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "4",
         name: "THE RACE TRACK PITS",
-        at: [31.5, 0.0, 245.0],
+        at: [34.3, 0.0, 245.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "5",
         name: "THE FACTORY",
-        at: [50.5, 0.0, 225.0],
+        at: [47.7, 0.0, 225.0],
         way: [0.0, 0.0, -1.0],
     },
     Place {
         key: "6",
         name: "THE WORKS YARD",
-        at: [-132.5, 0.0, -230.0],
+        at: [-129.7, 0.0, -230.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "7",
         name: "THE TRASH DEPOT",
-        at: [-132.5, 0.0, -190.0],
+        at: [-129.7, 0.0, -190.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "8",
         name: "DOWNTOWN",
-        at: [10.0, 0.0, -31.5],
+        at: [24.0, 0.0, -34.3],
         way: [1.0, 0.0, 0.0],
     },
     Place {
         key: "9",
         name: "THE COURT HOUSE",
-        at: [-50.5, 0.0, -15.0],
+        at: [-47.7, 0.0, -15.0],
         way: [0.0, 0.0, 1.0],
     },
     Place {
         key: "0",
         name: "THE JUNK YARD",
-        at: [200.0, 0.0, 132.5],
+        at: [200.0, 0.0, 129.7],
         way: [1.0, 0.0, 0.0],
     },
 ];
@@ -143,10 +144,10 @@ pub(crate) const PLACES: [Place; 10] = [
 /// east main street between the town's middle streets, facing north), then each one's second place
 /// behind its first.
 pub(crate) const RANKS: [([f32; 3], [f32; 3]); 4] = [
-    ([-31.5, 0.0, 187.0], [0.0, 0.0, -1.0]),
-    ([31.5, 0.0, -10.0], [0.0, 0.0, 1.0]),
-    ([-31.5, 0.0, 194.0], [0.0, 0.0, -1.0]),
-    ([31.5, 0.0, -17.0], [0.0, 0.0, 1.0]),
+    ([-34.3, 0.0, 187.0], [0.0, 0.0, -1.0]),
+    ([34.3, 0.0, -10.0], [0.0, 0.0, 1.0]),
+    ([-34.3, 0.0, 194.0], [0.0, 0.0, -1.0]),
+    ([34.3, 0.0, -17.0], [0.0, 0.0, 1.0]),
 ];
 
 /// A rider's pick from a cab's screen, as the page sends it (`{"cab": "3"}`, or `"stop"`).
@@ -354,7 +355,7 @@ impl Game {
         for (n, _) in RANKS.iter().enumerate() {
             let mut driver =
                 Driver::whole(Goal::Halt, CRUISE, TOP, KEEP_RIGHT, CORNER, 11 + n as u32);
-            driver.kerb_in = 1.5;
+            driver.kerb_in = 1.3;
             // (its rear axle 1.4 m behind its middle, stopping 0.3 m short of its line's end)
             driver.stop_short = 1.1;
             self.cabs.cabs.push(Cab {
