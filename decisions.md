@@ -16546,9 +16546,14 @@ boned at speed from other cars".
   `-night.png`, `limo-front34-sun.png`, `-night.png` (at its home, seamless), `limo-sedan-tbone-sun.mp4`
   (a sedan at 60 km/h into its middle: it breaks; the server said "a limo broke in half (18 kN, 195
   kN·m)").
-- **For the owner**: whether a heavy truck should break it at a walk too (the dually and the tractor
-  now do from 20 km/h; a side limit between a sedan's 50 km/h and the trucks' would need the blow
-  judged by more than its bending).
+- **The riders' test** judges both riders a quarter of a second after the weld lets go: with the
+  lower limit the 18-wheeler's tractor's blow at 45 km/h breaks it sooner and then throws the standing
+  rider on past the open end of their half over the next seconds (1.99 m along the back half a
+  quarter of a second after the break, 3.44 m, past its 2.95 m, by 4 s); the sitter is on the back
+  bench either way.
+- **The owner's answer** (2026-11-12), to whether the dually and the tractor should break it from
+  20 km/h and whether the riders' test should judge a quarter of a second after the break: "ok sounds
+  good". Both stand as above.
 
 ## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
 
