@@ -1,0 +1,48 @@
+# The lap records' small board behind the start switch (D-157; the owner: "track records need to
+# be saved as basically who was able to get the fastest lap per car"), its face (+z) to the switch
+# and to whoever stands at it to start a race: two steel posts 20 cm square and a sheet-metal frame
+# 3.8 m across whose bottom is 2.2 m up, clear over the switch's board, one body of 400 kg held at
+# its feet (its origin, the ground between the posts) twice as hard as a lamp post. Its posts stand
+# from the ground. The screen is 40 columns by 20 lines of text the server feeds (`play::screen`'s
+# laps feed: each car's record, as the leaderboard's), drawn by the page on a sign the generator
+# hangs on the frame's face; a round shoots it out. Knocked down or shot out, it is stood up again
+# whole a minute later (D-157's addition). A thing file (D-127).
+name = "record-board"
+about = "The lap records' small board behind the start switch: two steel posts and a 3.8 m frame, 400 kg, welded at its feet twice as hard as a lamp post; its screen of 40 by 20 characters shows each car's record, goes dark when it falls, and is stood up again a minute later."
+material = "metal"
+friction = 0.6
+mass = 400
+
+[[part]]
+id = "post_l"
+size = [0.2, 2.4, 0.2]
+at = [-1.2, 1.2, 0]
+colour = "metal"
+
+[[part]]
+id = "post_r"
+size = [0.2, 2.4, 0.2]
+at = [1.2, 1.2, 0]
+colour = "metal"
+
+[[part]]
+id = "frame"
+size = [3.8, 3.0, 0.4]
+at = [0, 3.7, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "frame"
+to = "world"
+at = [0, 0, 0]
+breaks = 60000
+twist = 80000
+
+[[behaviour]]
+kind = "lamp"
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

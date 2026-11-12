@@ -339,8 +339,9 @@ fn a_race_starts_on_the_lights_and_finishes_in_a_photo() {
 /// sedan driven off the highway through the east gate onto the grass inside the track and left
 /// there, another driven through it and across the track into the sand and left there, a third
 /// left in the stand's bay: all go; a car standing in a pit box stays, one with someone in it on
-/// the grass stays, its driver in it, and the monster truck at its home there stays. The switch
-/// stands with the start switch.
+/// the grass stays, its driver in it, and the monster truck at its home there stays, as does the
+/// record board by the switches knocked loose (it stands itself up again, D-157). The switch stands
+/// with the start switch.
 #[test]
 fn the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand() {
     let (mut g, ids) = game(&["Ann", "Bo"]);
@@ -421,6 +422,20 @@ fn the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand() {
     for _ in 0..60 {
         g.step();
     }
+    // the record board by the switches knocked loose from its foot (it stands itself up again a
+    // minute on, D-157): the clearing leaves it
+    let rb = g
+        .things
+        .iter()
+        .position(|t| t.kind == city::Thing::RecordBoard)
+        .expect("the record board");
+    if let Some(weld) = g.things[rb].weld.take() {
+        let _ = g.world.remove_constraint(weld);
+    }
+    let rb_obj = g
+        .objs
+        .iter()
+        .position(|o| o.body == Some(g.things[rb].body));
     let d = |q: Vec3| city::out_of(q, h0);
     g.race_clear(ka);
     g.step();
@@ -454,6 +469,10 @@ fn the_clear_switch_takes_cars_left_on_the_grass_and_in_the_sand() {
         standing(&g, driven) && matches!(g.players[kb].mode, Mode::Drive { veh } if veh == driven)
     );
     assert!(sw.with_y(0.0).distance(st.with_y(0.0)) < 5.0);
+    assert!(
+        rb_obj.is_none_or(|o| g.objs[o].alive) && g.world.body(g.things[rb].body).is_ok(),
+        "the record board was cleared away"
+    );
     // (the monster truck at its home on the grass inside the north straight stays)
     let monster = g.vehs.iter().position(|v| v.model == "monster").unwrap();
     assert!(

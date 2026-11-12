@@ -726,6 +726,33 @@ fn at_of(world: &PhysicsWorld, body: BodyId) -> Vec3 {
     pose(world, body).map_or(Vec3::ZERO, |p| p.0)
 }
 
+/// A made-up name for a player who has none yet (D-157's addition; the owner: "these player N
+/// things are dumb"): a retro-future word and a creature or a thing ("Neon Wrench", "Chrome
+/// Possum"), drawn from the player's id, none an online player already goes by. The page keeps the
+/// one it is given and sends it back, so it sticks until they type their own.
+pub(crate) fn made_up_name(id: u32, taken: &[&str]) -> String {
+    const FIRST: [&str; 24] = [
+        "Neon", "Chrome", "Turbo", "Laser", "Atomic", "Cosmic", "Pixel", "Rocket", "Static",
+        "Plasma", "Hyper", "Sonic", "Quantum", "Vector", "Disco", "Radar", "Fusion", "Orbit",
+        "Nova", "Retro", "Synth", "Volt", "Jet", "Mega",
+    ];
+    const SECOND: [&str; 24] = [
+        "Wrench", "Possum", "Llama", "Toaster", "Badger", "Comet", "Gecko", "Walrus", "Pickle",
+        "Otter", "Moose", "Muffin", "Beetle", "Pigeon", "Yeti", "Wombat", "Noodle", "Ferret",
+        "Raccoon", "Turnip", "Hamster", "Lobster", "Goose", "Sprocket",
+    ];
+    let n = FIRST.len() * SECOND.len();
+    let start = (id.wrapping_mul(2_654_435_761) >> 7) as usize % n;
+    let name = |k: usize| {
+        let k = k % n;
+        format!("{} {}", FIRST[k % FIRST.len()], SECOND[k / FIRST.len()])
+    };
+    (0..n)
+        .map(|j| name(start + j * 7))
+        .find(|c| !taken.contains(&c.as_str()))
+        .unwrap_or_else(|| name(start))
+}
+
 fn clean_name(raw: &str) -> Option<String> {
     let kept: String = raw
         .chars()
@@ -982,8 +1009,10 @@ struct Player {
     /// Your body (D-27): its parts' objects, and how it is posed.
     puppet: Vec<usize>,
     stride: Stride,
-    /// Shown over your head to the others.
+    /// Shown over your head to the others: a made-up one (`made_up_name`) until the page sends
+    /// the one it keeps (D-157's addition), and whether it has (only those are kept in the files).
     name: String,
+    named: bool,
     /// How far you lean out (−1 left to 1 right), what the walls leave of it; and the room
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
@@ -1219,6 +1248,9 @@ struct Game {
     /// The race track's leaderboard and timing tower (D-135), made at the first step after
     /// everything else, the helicopter included (`make_lap_boards`).
     lap_things: Vec<city::ThingProp>,
+    /// The lap records' small board behind the start switch (D-157), made at the end of the first
+    /// step, after everything else (`make_record_board`).
+    record_things: Vec<city::ThingProp>,
     /// The bodies flattened under a heavy tyre (D-142's addition, `roadkill::FLATTEN`), oldest
     /// first, at most `roadkill::FLATS_MOST`.
     flats: std::collections::VecDeque<roadkill::Flat>,
@@ -1994,6 +2026,7 @@ impl Game {
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
+            record_things: Vec::new(),
             flats: std::collections::VecDeque::new(),
             flat_count: 0,
             screens: Vec::new(),
@@ -2522,6 +2555,10 @@ impl Game {
             )
         });
         game.lap_things = lap_things;
+        let (record_things, things): (Vec<_>, Vec<_>) = things
+            .into_iter()
+            .partition(|t| t.kind == city::Thing::RecordBoard);
+        game.record_things = record_things;
         // (and the dealership's pylon and flags at the first step, last of all, D-128)
         let (dealers, things): (Vec<_>, Vec<_>) = things.into_iter().partition(|t| t.last);
         game.make_things(things)?;
@@ -5511,7 +5548,15 @@ impl Game {
             crane: false,
             puppet: Vec::new(),
             stride: Stride::default(),
-            name: format!("player {id}"),
+            name: made_up_name(
+                id,
+                &self
+                    .players
+                    .iter()
+                    .map(|p| p.name.as_str())
+                    .collect::<Vec<_>>(),
+            ),
+            named: false,
             lean: 0.0,
             room: [1.0, 1.0],
             line: None,
@@ -5539,8 +5584,10 @@ impl Game {
         let mut told = false;
         if let Some(name) = clean_name(raw) {
             if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
-                if p.name != name {
+                // (the page's own name, a made-up one it kept included, is theirs: D-157's addition)
+                if p.name != name || !p.named {
                     p.name = name;
+                    p.named = true;
                     self.stats.dirty = true;
                     told = true;
                 }
@@ -5691,9 +5738,13 @@ impl Game {
             if let Err(e) = self.make_court() {
                 eprintln!("play: the court house: {e}");
             }
+            // (and the lap records' board behind the start switch after them, D-157)
+            if let Err(e) = self.make_record_board() {
+                eprintln!("play: the record board: {e}");
+            }
             // (and the factory's line and its console, and the crane over its build bay, last
             // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
-            // court house's bodies are the last of a test's first step as they were)
+            // court house's bodies and the record board are the last of a test's first step)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -5975,6 +6026,8 @@ impl Game {
         self.impacts();
         self.props();
         self.things();
+        // (the race track's boards stood up again a minute after they fell, D-157's addition)
+        self.mend_things();
         self.break_demo();
         self.tipped();
         self.pose_puppets();
@@ -13727,7 +13780,24 @@ mod tests {
         let (one, two) = (last(&rx).unwrap(), last(&rx2).unwrap());
         eprintln!("NAMES: {two}");
         assert!(one.contains("\"Shane\"") && two.contains("\"Shane\""));
-        assert!(two.contains("player 2"));
+        // (the other, unnamed, goes by a made-up name, D-157's addition, never "player N")
+        let made_up = g.players[1].name.clone();
+        assert!(
+            !made_up.starts_with("player ") && made_up.contains(' '),
+            "{made_up}"
+        );
+        assert!(two.contains(&format!("\"{made_up}\"")));
+        // made up from the id, none taken twice
+        let taken: Vec<String> = (0..600u32).map(|i| made_up_name(i, &[])).collect();
+        assert!(
+            taken
+                .iter()
+                .all(|n| n.len() <= NAME_MOST && clean_name(n).as_deref() == Some(n.as_str()))
+        );
+        assert_ne!(
+            made_up_name(7, &[]),
+            made_up_name(7, &[made_up_name(7, &[]).as_str()])
+        );
     }
 
     /// D-31: the town's police car (the one at the crossing, D-29) wrecked and left is replaced; since

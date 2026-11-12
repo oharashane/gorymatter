@@ -660,10 +660,12 @@ impl Game {
             v.push(sp.abdomen);
             v.extend(sp.segments.iter().copied());
         }
+        // (welded things; and the boards that stand themselves back up, knocked down or not:
+        // the record board stands on the grass by the switches, inside the fences, D-157)
         v.extend(
             self.things
                 .iter()
-                .filter(|t| t.weld.is_some())
+                .filter(|t| t.weld.is_some() || crate::breakables::MENDS.contains(&t.kind))
                 .map(|t| t.body),
         );
         for g in &self.gates {
