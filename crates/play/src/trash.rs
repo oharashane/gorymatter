@@ -37,31 +37,67 @@ pub(crate) const LOADER: &str = "loader";
 /// The scoop's panel (its hinge has the scoop's motor) and the packer's.
 pub(crate) const SCOOP: &str = "scoop";
 pub(crate) const PACKER: &str = "packer";
-/// The front loader's arms' and bucket's hinged panel (its hinge has their motor).
-pub(crate) const ARMS: &str = "bucket_back";
+/// The front loader's arms' hinged panel, the cross shaft (its hinge has their motor), the bucket on
+/// its slide along them (D-143's second addition: drawn in as the arms lift), and the broom's core.
+pub(crate) const ARMS: &str = "arm_shaft";
+pub(crate) const SLIDE: &str = "bucket_back";
+pub(crate) const BROOM: &str = "broom";
 /// The front loader's arms (degrees): the bucket on the road, carried before it (its bucket off the
 /// road in front of the bumper), and tipped over the body; the motor's torque while the bucket lies
 /// on the road (N·m), and its own (`vehicles/loader.toml`).
 pub(crate) const ARMS_CARRY: f32 = 20.0;
-pub(crate) const ARMS_TIP: f32 = 118.0;
+pub(crate) const ARMS_TIP: f32 = 145.0;
 /// Past this (degrees) the arms swing at `ARMS_SLOW` (degrees a second), so what is in the bucket
 /// slides out over its back wall into the body instead of being thrown: at 35 degrees a second all
 /// the way to 125, a dead zombie flew over the body and landed 7.7 m behind the frame's middle; and
 /// the bucket holds there `ARMS_HOLD` s.
 const ARMS_EASE: f32 = 90.0;
-const ARMS_SLOW: f32 = 8.0;
-const ARMS_HOLD: f32 = 2.5;
+const ARMS_SLOW: f32 = 20.0;
+const ARMS_HOLD: f32 = 1.5;
+const ARMS_SHAKE: f32 = 0.8;
 const ARMS_LIGHT: f32 = 10000.0;
 const ARMS_TORQUE: f32 = 90000.0;
 const ARMS_SPEED: f32 = 35.0;
+/// The inner arms drawn in as the arms lift (D-143's second addition): out all the way up to
+/// `DRAW_FROM` degrees, in by `DRAW` m at `DRAW_TO` and over (along the slides, linearly between).
+/// What is in the bucket starts to slide out at about 93 degrees (`loader_probe`: the dead at 8.4 m
+/// up at 93 degrees, in the body by 105), so the arms are short before then; and not before 40,
+/// where the bucket is still in front of the cab and clear of its roof.
+const DRAW_FROM: f32 = 40.0;
+const DRAW_TO: f32 = 88.0;
+const DRAW: f32 = 4.6;
+/// The slides this far (m) from where the arms' angle has them, the arms wait for them: they swing
+/// at `ARMS_WAIT` degrees a second at most until the slides catch up (so the bucket is never swung
+/// over the cab drawn in, nor tipped out from high up).
+const DRAW_LAG: f32 = 0.3;
+const ARMS_WAIT: f32 = 2.0;
+/// The broom's spin with the bucket down (rad/s; its bristles' tips 0.45 m out, so 6.75 m/s, faster
+/// than it is driven into what lies there at `PUSH`) and its motor's torque (N·m); the bucket
+/// lifting, it turns free. Spun with the arms within `BROOM_DOWN` degrees of the road.
+const BROOM_SPIN: f32 = 15.0;
+const BROOM_TORQUE: f32 = 2500.0;
+const BROOM_DOWN: f32 = 4.0;
 /// The front loader's bucket in the chassis's frame, its arms down: its back wall's face and its
 /// lip's edge along z, its half width; and how far its lip's edge is ahead of the frame's middle.
 const BUCKET: [f32; 3] = [3.95, 5.25, 1.15];
 pub(crate) const LIP: f32 = 5.28;
 /// The front loader's panels that carry what is put in them (`carries`).
-pub(crate) const LOADER_CARRIES: [&str; 13] = [
+pub(crate) const LOADER_CARRIES: [&str; 26] = [
+    "arm_shaft",
     "arm_l",
     "arm_r",
+    "arm_l_in",
+    "arm_r_in",
+    "broom",
+    "bristles_up",
+    "bristles_down",
+    "bristles_front",
+    "bristles_back",
+    "broom_l",
+    "broom_r",
+    "broom_hood",
+    "broom_post_l",
+    "broom_post_r",
     "arm_tube",
     "bucket_floor",
     "bucket_lip",
@@ -154,6 +190,16 @@ const PAST: f32 = 2.5;
 /// (`panel_push_probe`).
 const RUN_UP: f32 = 9.0;
 const PUSH: f32 = 4.0;
+/// The front loader sweeps (D-143's second addition): its bucket down and its broom turning, it
+/// drives on at `SWEEP` m/s along the line of what lies there, through everything lying within
+/// `SWEEP_ACROSS` m of that line up to `SWEEP_AHEAD` m beyond the first, and lifts once `FULL`
+/// pieces are in the bucket, or nothing is left ahead of it on the line, or after `SWEEP_MOST` s.
+/// Lifting for each piece, a go took about 35 s: backing off, the run, the lift and back down.
+const SWEEP: f32 = 2.5;
+const SWEEP_AHEAD: f32 = 30.0;
+const SWEEP_ACROSS: f32 = 3.0;
+const FULL: usize = 4;
+const SWEEP_MOST: f32 = 60.0;
 /// What it goes for is on the bucket or the plate once it is this near their back (m): lifted
 /// with a panel just inside the lip's edge, the front loader and the rear loader each dropped it.
 const DEEP: f32 = 0.7;
@@ -431,10 +477,7 @@ impl Game {
         // (the front loader's bucket up to carry; the rear loader's scoop up and shut, the packer
         // after)
         if self.vehs[slot].model == LOADER {
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                a.motor.torque = ARMS_TORQUE;
-                a.aim(ARMS_CARRY.to_radians());
-            }
+            self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
             self.trash.trucks[n].arm = Arm::PackDown(self.tick);
         } else {
             self.trash_arm(n, false);
@@ -499,14 +542,10 @@ impl Game {
         };
         let tick = self.tick;
         if self.vehs[slot].model == LOADER {
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                if down {
-                    a.motor.torque = ARMS_LIGHT;
-                    a.aim(0.0);
-                } else {
-                    a.motor.torque = ARMS_TORQUE;
-                    a.aim(ARMS_TIP.to_radians());
-                }
+            if down {
+                self.loader_aim(slot, 0.0, ARMS_LIGHT);
+            } else {
+                self.loader_aim(slot, ARMS_TIP, ARMS_TORQUE);
             }
             self.trash.trucks[n].arm = if down { Arm::Down } else { Arm::Lifting(tick) };
             self.wake_vehicle(slot);
@@ -528,6 +567,184 @@ impl Game {
         self.wake_vehicle(slot);
     }
 
+    /// The front loader in `slot`'s arms aimed at `angle` (degrees) with `torque` (N·m).
+    pub(crate) fn loader_aim(&mut self, slot: usize, angle: f32, torque: f32) {
+        if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+            a.motor.torque = torque;
+            a.aim(angle.to_radians());
+        }
+    }
+
+    /// The front loader in `slot`'s arms' angle (degrees), if they still hang.
+    pub(crate) fn loader_arms(&mut self, slot: usize) -> Option<f32> {
+        self.trash_angle(slot, ARMS)
+    }
+
+    /// Where the arms' angle (degrees) has the bucket's slide (m along the arms, negative drawn in).
+    pub(crate) fn drawn(angle: f32) -> f32 {
+        -DRAW * ((angle - DRAW_FROM) / (DRAW_TO - DRAW_FROM)).clamp(0.0, 1.0)
+    }
+
+    /// Each tick, every front loader's (a patrol's or not): its slide aimed where its arms' angle
+    /// has them, its arms' speed (up quickly, over slowly, and waiting for the slides), and its
+    /// broom spun with the bucket down on the road, braked otherwise (D-143's second addition).
+    pub(crate) fn loader_tend(&mut self) {
+        for slot in 0..self.vehs.len() {
+            if self.vehs[slot].model != LOADER || !self.standing(slot) {
+                continue;
+            }
+            let Some(angle) = self.loader_arms(slot) else {
+                continue;
+            };
+            let want = Game::drawn(angle);
+            let world = &self.world;
+            let mut lag = 0.0f32;
+            if let Some(sl) = self.vehs[slot].built.slide(SLIDE) {
+                sl.aim(want);
+                if let Some(at) = sl.at(world) {
+                    lag = (at - want).abs();
+                }
+            }
+            let mut goal = angle;
+            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
+                goal = a.target().map_or(angle, f32::to_degrees);
+                let up = goal > angle;
+                let speed = if up && angle > ARMS_EASE {
+                    ARMS_SLOW
+                } else {
+                    ARMS_SPEED
+                };
+                a.motor.speed = if lag > DRAW_LAG {
+                    speed.min(ARMS_WAIT)
+                } else {
+                    speed
+                };
+            }
+            let down = goal < BROOM_DOWN && angle < BROOM_DOWN;
+            // (lifting, it turns free: braked, its bristles held a dead zombie's legs against the
+            // lip and it hung in the tipped bucket)
+            if let Some(b) = self.vehs[slot].built.powered(BROOM) {
+                if down && b.spinning() != Some((BROOM_SPIN, BROOM_TORQUE)) {
+                    b.spin(BROOM_SPIN, BROOM_TORQUE);
+                    self.wake_vehicle(slot);
+                } else if !down && (b.spinning().is_some() || b.target().is_some()) {
+                    b.free();
+                    self.wake_vehicle(slot);
+                }
+            }
+        }
+    }
+
+    /// The wrecks the front loader in `slot` shoves out of its way going at the mess (their chassis
+    /// and the panels still on them): wrecked (a blown-up car is one for good), no one in them or
+    /// on them, not a truck.
+    fn pushable_wrecks(&self, slot: usize) -> Vec<BodyId> {
+        (0..self.vehs.len())
+            .filter(|&k| {
+                k != slot
+                    && !is_truck(self.vehs[k].model)
+                    && self.standing(k)
+                    && self.wrecked(k)
+                    && !self.occupied(k)
+            })
+            .flat_map(|k| {
+                let b = &self.vehs[k].built;
+                std::iter::once(b.chassis).chain(
+                    b.panels
+                        .iter()
+                        .filter(|p| p.weld.is_some())
+                        .map(|p| p.body)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect()
+    }
+
+    /// Whether `b` lies in the front loader in `slot`'s bucket, its arms down (on its floor, its
+    /// lip or under its broom).
+    pub(crate) fn in_bucket(&self, slot: usize, b: BodyId) -> bool {
+        let Some((pos, rot)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return false;
+        };
+        let q = rot.inverse() * (self.body_at(b) - pos);
+        q.z > BUCKET[0] - 0.1 && q.z < LIP + 0.3 && q.x.abs() < BUCKET[2] + 0.1 && q.y < 0.3
+    }
+
+    /// How many of the mess lie in the front loader in `slot`'s bucket, wherever its arms are (in
+    /// the frame of its back wall: in front of it, between its sides, within its floor's reach).
+    pub(crate) fn bucket_holds(&self, slot: usize) -> usize {
+        let Some(back) = self.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == SLIDE && p.weld.is_some())
+        else {
+            return 0;
+        };
+        let Some((bp, br)) = pose(&self.world, back.body) else {
+            return 0;
+        };
+        let inv = br.inverse();
+        self.mess()
+            .into_iter()
+            .filter(|&b| {
+                let q = inv * (self.body_at(b) - bp);
+                q.z > -0.1 && q.z < 1.6 && q.x.abs() < 1.3 && q.y > -0.8 && q.y < 0.9
+            })
+            .count()
+    }
+
+    /// The front loader's sweep for `t` (D-143's second addition): its rear axle's line onto `t`'s
+    /// line short of it, then through each piece lying within `SWEEP_ACROSS` of that line up to
+    /// `SWEEP_AHEAD` beyond it, in order along it, each passed with the bucket's lip over it, and
+    /// on past the last; and those pieces.
+    fn sweep_line(
+        &self,
+        n: usize,
+        slot: usize,
+        t: &Target,
+        rear_axle: Vec3,
+        lip_ahead: f32,
+    ) -> (Vec<Vec3>, Vec<BodyId>) {
+        let side = autodrive::right_of(t.way);
+        let mut on: Vec<(f32, BodyId, Vec3)> = self
+            .mess()
+            .into_iter()
+            .filter(|&b| b != t.body)
+            .filter_map(|b| {
+                let at = self.body_at(b);
+                let rel = (at - t.at).with_y(0.0);
+                let along = rel.dot(t.way);
+                ((-1.0..SWEEP_AHEAD).contains(&along)
+                    && rel.dot(side).abs() < SWEEP_ACROSS
+                    && !self.in_any_truck(at)
+                    && self.trash_reachable(at)
+                    && !self.trash.trucks[n].left.iter().any(|(l, _)| *l == b))
+                .then_some((along, b, at))
+            })
+            .collect();
+        on.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let _ = slot;
+        let mut points = vec![rear_axle, t.at - t.way * (lip_ahead + 6.0)];
+        // (each piece's place across, eased: the rear axle's line a piece's, set back by the lip's
+        // reach, the line no more than a metre across in 4 m along)
+        let mut last = (0.0f32, 0.0f32);
+        let mut put = f32::MIN;
+        for &(along, _, at) in std::iter::once(&(0.0, t.body, t.at)).chain(on.iter()) {
+            let across = (at - t.at).with_y(0.0).dot(side);
+            let room = ((along - last.0) / 4.0).max(0.25);
+            let across = last.1 + (across - last.1).clamp(-room, room);
+            last = (along, across);
+            // (pieces lying together, one point for them)
+            if along - put >= 1.5 {
+                points.push(t.at + t.way * (along - lip_ahead) + side * across);
+                put = along;
+            }
+        }
+        points.push(t.at + t.way * (last.0 - lip_ahead + PAST + 4.0) + side * last.1);
+        (points, on.into_iter().map(|(_, b, _)| b).collect())
+    }
+
     /// A hinge's angle on truck slot `slot` (degrees), if it still hangs.
     pub(crate) fn trash_angle(&mut self, slot: usize, panel: &str) -> Option<f32> {
         let world = &self.world;
@@ -546,35 +763,43 @@ impl Game {
         let tick = self.tick;
         let secs = |t0: u64| (tick - t0) as f32 * DT;
         if self.vehs[slot].model == LOADER {
-            let arms = self.trash_angle(slot, ARMS);
+            let arms = self.loader_arms(slot);
             match self.trash.trucks[n].arm {
-                // (up quickly, over slowly, held while what is in the bucket slides out)
+                // (up quickly, over slowly, drawn in as they go, `loader_tend`; held while what is
+                // in the bucket slides out)
                 Arm::Lifting(t0) => {
                     let angle = arms.unwrap_or(ARMS_TIP);
-                    if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                        a.motor.speed = if angle > ARMS_EASE {
-                            ARMS_SLOW
-                        } else {
-                            ARMS_SPEED
-                        };
-                    }
-                    if angle > ARMS_TIP - 2.0 || secs(t0) > 15.0 {
+                    if angle > ARMS_TIP - 2.0 || secs(t0) > 20.0 {
                         self.trash.trucks[n].arm = Arm::PackUp(tick);
                     }
                 }
+                // (held until the bucket is empty, at least `ARMS_HOLD` s, at most 6 s: drawn in
+                // and tipped slowly, a dead zombie lay on the back wall a second or two before it
+                // slid off)
+                // (still holding something, it shakes the bucket: down 15 degrees and back up,
+                // each `ARMS_SHAKE` s)
                 Arm::PackUp(t0) => {
-                    if secs(t0) > ARMS_HOLD {
+                    let held = self.bucket_holds(slot);
+                    if secs(t0) > ARMS_HOLD && held > 0 && secs(t0) <= 7.0 {
+                        let k = ((secs(t0) - ARMS_HOLD) / ARMS_SHAKE) as u32;
+                        let to = if k % 2 == 0 {
+                            ARMS_TIP - 15.0
+                        } else {
+                            ARMS_TIP
+                        };
                         if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                            a.motor.speed = ARMS_SPEED;
-                            a.aim(ARMS_CARRY.to_radians());
+                            a.aim(to.to_radians());
                         }
+                    }
+                    if (secs(t0) > ARMS_HOLD && held == 0) || secs(t0) > 7.0 {
+                        self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
                         self.trash.trucks[n].arm = Arm::PackDown(tick);
                         self.wake_vehicle(slot);
                     }
                 }
                 // (back down to carry)
                 Arm::PackDown(t0) => {
-                    if arms.is_none_or(|a| (a - ARMS_CARRY).abs() < 3.0) || secs(t0) > 6.0 {
+                    if arms.is_none_or(|a| (a - ARMS_CARRY).abs() < 3.0) || secs(t0) > 12.0 {
                         self.trash.trucks[n].arm = Arm::Stowed;
                     }
                 }
@@ -624,10 +849,16 @@ impl Game {
     pub(crate) fn trash_key(&mut self, k: usize, slot: usize) {
         let Some(n) = self.trash.trucks.iter().position(|t| t.slot == Some(slot)) else {
             // (one not of the patrol's: a scene's)
-            if let Some(a) = self.vehs[slot].built.powered(ARMS) {
-                let down = a.target().is_some_and(|t| t > 1.0);
-                a.motor.torque = if down { ARMS_LIGHT } else { ARMS_TORQUE };
-                a.aim(if down { 0.0 } else { ARMS_CARRY.to_radians() });
+            let down = self.vehs[slot]
+                .built
+                .powered(ARMS)
+                .is_some_and(|a| a.target().is_some_and(|t| t > 0.1));
+            if self.vehs[slot].model == LOADER {
+                if down {
+                    self.loader_aim(slot, 0.0, ARMS_LIGHT);
+                } else {
+                    self.loader_aim(slot, ARMS_CARRY, ARMS_TORQUE);
+                }
             }
             if let Some(s) = self.vehs[slot].built.powered(SCOOP) {
                 let down = s.target().is_some_and(|t| t > 1.0);
@@ -654,6 +885,7 @@ impl Game {
     /// Each tick: the setting's trucks made or let go, each truck's arm, its job and its driver's
     /// inputs for `engines_before`, and the dead inside removed after a while.
     pub(crate) fn trash_tick(&mut self) {
+        self.loader_tend();
         if !self.trash.on || self.trash.trucks.is_empty() {
             return;
         }
@@ -863,9 +1095,20 @@ impl Game {
             Job::Pass(t) => {
                 // (its scoop down once it is there and its last packing done)
                 if self.trash.trucks[n].driver.arrived && self.trash.trucks[n].arm == Arm::Stowed {
+                    if std::env::var_os("TRASH_TRACE").is_some() {
+                        let q = rot.inverse() * (t.at - pos);
+                        println!(
+                            "play: a trash truck lowers, {:.0} s on, what it goes for at ({:.2}, {:.2}) in its frame",
+                            (tick - t.since) as f32 * DT,
+                            q.x,
+                            q.z
+                        );
+                    }
                     self.trash_arm(n, true);
                     self.trash.trucks[n].job = Job::Lower(Target { since: tick, ..t });
-                } else if self.trash_lost(&t) || (tick - t.since) as f32 * DT > 30.0 {
+                } else if self.trash_lost(&t)
+                    || (tick - t.since) as f32 * DT > if front { 15.0 } else { 30.0 }
+                {
                     if std::env::var_os("TRASH_TRACE").is_some() {
                         let d = &self.trash.trucks[n].driver;
                         println!(
@@ -885,33 +1128,37 @@ impl Game {
                 }
             }
             Job::Lower(t) => {
-                let a = self
-                    .trash_angle(slot, if front { ARMS } else { SCOOP })
-                    .unwrap_or(0.0);
+                let a = if front {
+                    self.loader_arms(slot)
+                } else {
+                    self.trash_angle(slot, SCOOP)
+                }
+                .unwrap_or(0.0);
                 if a < 3.0 || (tick - t.since) as f32 * DT > 6.0 {
-                    let points = if front {
-                        // (onto their line short of them, then on past them)
-                        vec![
-                            rear_axle,
-                            t.at - t.way * (lip_ahead + 6.0),
-                            t.at - t.way * (lip_ahead - PAST - 4.0),
-                        ]
+                    let (points, with) = if front {
+                        // (onto their line short of them, then sweeping on through all that lies
+                        // along it)
+                        self.sweep_line(n, slot, &t, rear_axle, lip_ahead)
                     } else {
-                        vec![rear_axle, t.at + t.way * 8.0, t.at - t.way * BACK_PAST]
+                        // (backing into the dead: those lying about where it goes are its work
+                        // too)
+                        let with: Vec<BodyId> = self
+                            .mess()
+                            .into_iter()
+                            .filter(|&b| b != t.body && self.body_at(b).distance(t.at) < WITH)
+                            .collect();
+                        (
+                            vec![rear_axle, t.at + t.way * 8.0, t.at - t.way * BACK_PAST],
+                            with,
+                        )
                     };
-                    // (backing into the dead: those lying about where it goes are its work too)
-                    let with: Vec<BodyId> = self
-                        .mess()
-                        .into_iter()
-                        .filter(|&b| b != t.body && self.body_at(b).distance(t.at) < WITH)
-                        .collect();
                     let d = &mut self.trash.trucks[n].driver;
                     d.through_dead = true;
                     d.ignore = std::iter::once(t.body)
                         .chain(with.iter().copied())
                         .collect();
                     if front {
-                        d.cruise = PUSH;
+                        d.cruise = SWEEP;
                     }
                     d.set(Goal::Follow {
                         points,
@@ -953,8 +1200,34 @@ impl Game {
                 let pushed = (self.body_at(t.body) - t.at).with_y(0.0).length() > pushed_most;
                 let past = to_it > past_most;
                 self.trash.trucks[n].driver.back = BACK;
+                // (the front loader sweeps on until its bucket is full or nothing is left ahead of
+                // it on the line)
+                let (on, pushed, past) = if front {
+                    let all: Vec<BodyId> = std::iter::once(t.body)
+                        .chain(t.with.iter().copied())
+                        .filter(|&b| self.world.body(b).is_ok())
+                        .collect();
+                    let held = all.iter().filter(|&&b| self.in_bucket(slot, b)).count();
+                    let ahead = all.iter().any(|&b| {
+                        let q = inv * (self.body_at(b) - pos);
+                        !self.in_bucket(slot, b)
+                            && !self.in_truck(slot, self.body_at(b))
+                            && q.z > BUCKET[0] - 0.5
+                            && q.z < LIP + SWEEP_AHEAD + 10.0
+                    });
+                    // (nothing left ahead counts once it has swept a while: what lies under its
+                    // nose is not ahead, and it lifted at once, again and again)
+                    (
+                        held >= FULL,
+                        false,
+                        !ahead && (tick - t.since) as f32 * DT > 4.0,
+                    )
+                } else {
+                    (on, pushed, past)
+                };
+                let most = if front { SWEEP_MOST } else { 40.0 };
                 let d = &self.trash.trucks[n].driver;
-                let done = on || pushed || past || d.arrived || (tick - t.since) as f32 * DT > 40.0;
+                let done = on || pushed || past || d.arrived || (tick - t.since) as f32 * DT > most;
                 if done {
                     if std::env::var_os("TRASH_TRACE").is_some() {
                         let why = if on {
@@ -980,7 +1253,18 @@ impl Game {
                     self.trash.trucks[n].driver.set(Goal::Halt);
                     self.trash.trucks[n].driver.cruise = CRUISE;
                     self.trash_arm(n, false);
-                    self.trash.trucks[n].job = Job::Cycle(Some(Target { since: tick, ..t }));
+                    // (the front loader goes on from where its sweep ended)
+                    let at = if front {
+                        let lip = pos + rot * Vec3::new(0.0, 0.0, LIP);
+                        lip - t.way * (lip - t.at).with_y(0.0).dot(t.way).min(0.0)
+                    } else {
+                        t.at
+                    };
+                    self.trash.trucks[n].job = Job::Cycle(Some(Target {
+                        since: tick,
+                        at: if front { at.with_y(t.at.y) } else { at },
+                        ..t
+                    }));
                 }
             }
             Job::Told => {}
@@ -1010,8 +1294,11 @@ impl Game {
                                 // (the front loader, in front of what is left, takes what lies
                                 // further about too: it backs off for a run at each)
                                 let near = if front {
-                                    at.distance(t.at) < NEAR_MORE
-                                        && (at - t.at).with_y(0.0).dot(t.way) > -3.0
+                                    let rel = (at - t.at).with_y(0.0);
+                                    let along = rel.dot(t.way);
+                                    (along > -8.0 && along < SWEEP_AHEAD + NEAR_MORE)
+                                        && rel.dot(autodrive::right_of(t.way)).abs()
+                                            < SWEEP_ACROSS + 2.0
                                 } else {
                                     at.distance(t.at) < WITH + 1.0
                                 };
@@ -1044,7 +1331,16 @@ impl Game {
                         Some(t) => {
                             // (the rear loader pulls forward along their line; the front loader
                             // backs off it for a run at them)
-                            let (to, reverse) = if front {
+                            // (well ahead of its lip and near its line, the front loader lowers
+                            // where it stands and sweeps on)
+                            let lip = pos + rot * Vec3::new(0.0, 0.0, LIP);
+                            let rel = (t.at - lip).with_y(0.0);
+                            let ahead = front
+                                && rel.dot(f) > 4.0
+                                && rel.dot(autodrive::right_of(f)).abs() < 1.5;
+                            let (to, reverse) = if ahead {
+                                (rear_axle + f * 1.0, false)
+                            } else if front {
                                 (t.at - t.way * (lip_ahead + RUN_UP + 4.0), true)
                             } else {
                                 (t.at + t.way * STOP_PAST, false)
@@ -1066,6 +1362,24 @@ impl Game {
                             self.trash.trucks[n].driver.replan();
                         }
                     }
+                }
+            }
+        }
+        // (the front loader going at the mess shoves a wreck no one is in out of its way, as a
+        // loader does, rather than wait for it: a burnt-out sedan in its lane beside its debris
+        // held it 30 s short of each piece, five times, `wreck_probe`)
+        // (nor does it stop for the mess itself: an engine block blown out of a wreck is heavy
+        // enough to count as a solid, and it waited 30 s short of one)
+        if front && matches!(self.trash.trucks[n].job, Job::Pass(_) | Job::Back(_)) {
+            let wrecks: Vec<BodyId> = self
+                .pushable_wrecks(slot)
+                .into_iter()
+                .chain(self.mess())
+                .collect();
+            let d = &mut self.trash.trucks[n].driver;
+            for w in wrecks {
+                if !d.ignore.contains(&w) {
+                    d.ignore.push(w);
                 }
             }
         }
@@ -1307,8 +1621,14 @@ impl Game {
             })
             .collect();
         let mut best: Option<(f32, BodyId, Vec3, Vec3)> = None;
-        // (the front loader backs off for a run at what lies near ahead of it)
+        // (the front loader backs off for a run at what lies near ahead of it, and shoves wrecks
+        // out of its way)
         let front = self.vehs[slot].model == LOADER;
+        let wrecks = if front {
+            self.pushable_wrecks(slot)
+        } else {
+            Vec::new()
+        };
         let least = if front { LOADER_LEAST } else { SEEK_LEAST };
         let (lo, hi) = self.vehs[slot].bounds;
         let half_w = lo.x.abs().max(hi.x.abs());
@@ -1365,6 +1685,7 @@ impl Game {
                 .iter()
                 .copied()
                 .filter(|&x| self.body_at(x).distance(at) < 3.0)
+                .chain(wrecks.iter().copied())
                 .collect();
             let (from, run_way, len) = if front {
                 (at - way * (RUN_UP + 8.0), way, RUN_UP + 9.0)
