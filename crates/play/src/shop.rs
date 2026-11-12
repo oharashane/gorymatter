@@ -478,7 +478,7 @@ impl Game {
                 .copied()
                 .filter(|(m, _)| crate::factory::pad_only(m))
                 .collect();
-            return self.open_order(k, crate::factory::Place::Dealer, "AUTO SALES", &pad);
+            return self.open_order(k, crate::factory::Place::Dealer, "AUTO SALES", &pad, false);
         }
         let models: Vec<Value> = SHOP_MODELS
             .iter()
@@ -500,7 +500,7 @@ impl Game {
                 .copied()
                 .filter(|(m, _)| crate::factory::pad_only(m))
                 .collect();
-            return self.open_order(k, crate::factory::Place::Garage, "PIT GARAGE", &pad);
+            return self.open_order(k, crate::factory::Place::Garage, "PIT GARAGE", &pad, false);
         }
         let models: Vec<Value> = PIT_MODELS
             .iter()
@@ -516,7 +516,7 @@ impl Game {
         if self.factory.line.is_none() {
             return;
         }
-        self.open_order(k, crate::factory::Place::Garage, "THE FACTORY", &[]);
+        self.open_order(k, crate::factory::Place::Garage, "THE FACTORY", &[], true);
     }
 
     /// The order console's menu, to player `k` alone (D-149): the models the line builds (and
@@ -529,8 +529,9 @@ impl Game {
         to: crate::factory::Place,
         title: &str,
         pad: &[(&str, &str)],
+        full: bool,
     ) {
-        use crate::factory::{ENGINES, GEARING, PLACES, SPRINGS, line_models};
+        use crate::factory::{ENGINES, GEARING, PLACES, POWER, RIDE, SPRINGS, TYRES, line_models};
         let models: Vec<Value> = line_models()
             .iter()
             .map(|(m, name)| {
@@ -542,9 +543,18 @@ impl Game {
         let pick = |xs: &[(&str, &str, f32)]| -> Vec<Value> {
             xs.iter().map(|(id, name, _)| json!([id, name])).collect()
         };
+        // (picking it up at the factory's door is the factory's console's: "i might take it now-
+        // as soon as it's ready from the factory line, not skipping the assembly")
         let places: Vec<Value> = PLACES
             .iter()
-            .map(|(_, id, name)| json!([id, name]))
+            .filter(|(p, _, _)| full || *p != crate::factory::Place::Factory)
+            .map(|(p, id, name)| {
+                if *p == crate::factory::Place::Factory {
+                    json!([id, "pick it up here, at the factory's door"])
+                } else {
+                    json!([id, name])
+                }
+            })
             .collect();
         let pad: Vec<Value> = pad.iter().map(|(m, name)| json!([m, name])).collect();
         let msg = json!({
@@ -552,9 +562,18 @@ impl Game {
             "kind": "order",
             "title": title,
             "models": models,
-            "engines": pick(&ENGINES),
-            "gearing": pick(&GEARING),
-            "springs": pick(&SPRINGS),
+            // (the factory's console alone, D-149's addition: everything but the paint)
+            "full": full,
+            "engines": if full { pick(&ENGINES) } else { Vec::new() },
+            "gearing": if full { pick(&GEARING) } else { Vec::new() },
+            "springs": if full { pick(&SPRINGS) } else { Vec::new() },
+            "ride": if full { pick(&RIDE) } else { Vec::new() },
+            "tyres": if full { pick(&TYRES) } else { Vec::new() },
+            "power": if full {
+                POWER.iter().map(|(id, name)| json!([id, name])).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            },
             "places": places,
             "to": to.id(),
             "pad": pad,
@@ -775,30 +794,40 @@ impl Game {
             self.city.dealer.as_ref().map(|d| (d.kiosk, Place::Dealer)),
             self.city.pits.as_ref().map(|p| (p.kiosk, Place::Garage)),
         ];
-        let Some(here) = consoles
-            .into_iter()
-            .flatten()
-            .find(|(kiosk, _)| self.near_kiosk(k, *kiosk))
-            .map(|(_, place)| place)
-        else {
+        let Some((at, here)) = consoles.into_iter().enumerate().find_map(|(i, c)| {
+            c.filter(|(kiosk, _)| self.near_kiosk(k, *kiosk))
+                .map(|c| (i, c.1))
+        }) else {
             return self.tell(id, "Walk up to an order console first.");
         };
+        // (D-149's addition, the owner: "all the console options except color should only be
+        // available in the factory itself": elsewhere a model, its paint and where it goes)
+        let factory = at == 0;
         let models = line_models();
         let Some(&(model, name)) = models.iter().find(|(m, _)| Some(*m) == o.model.as_deref())
         else {
             return self.tell(id, "The line doesn't build that one.");
         };
-        let to = o.to.as_deref().and_then(Place::named).unwrap_or(here);
+        let to =
+            o.to.as_deref()
+                .and_then(Place::named)
+                .filter(|p| factory || *p != Place::Factory)
+                .unwrap_or(here);
         let job = Job {
             by: id,
             model,
             name,
             paint,
-            spec: Spec::named(
-                o.engine.as_deref(),
-                o.gearing.as_deref(),
-                o.springs.as_deref(),
-            ),
+            spec: if factory {
+                Spec::named(
+                    o.engine.as_deref(),
+                    o.gearing.as_deref(),
+                    o.springs.as_deref(),
+                )
+                .with(o.ride.as_deref(), o.tyres.as_deref(), o.power.as_deref())
+            } else {
+                Spec::plain()
+            },
             to,
             placed: self.tick,
         };
@@ -1352,4 +1381,12 @@ pub(crate) struct FactoryOrder {
     pub springs: Option<String>,
     #[serde(default)]
     pub to: Option<String>,
+    /// The factory's console alone (D-149's addition): the ride height, the tyres and the power
+    /// unit (`factory::RIDE`, `TYRES`, `POWER`).
+    #[serde(default)]
+    pub ride: Option<String>,
+    #[serde(default)]
+    pub tyres: Option<String>,
+    #[serde(default)]
+    pub power: Option<String>,
 }

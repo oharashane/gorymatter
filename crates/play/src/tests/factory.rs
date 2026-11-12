@@ -272,6 +272,7 @@ fn the_order_consoles_take_orders_for_their_places() {
         gearing: None,
         springs: Some("soft".into()),
         to: to.map(Into::into),
+        ..FactoryOrder::default()
     };
     // (far off: nothing)
     g.order_factory(id, fo("sedan", None));
@@ -490,4 +491,115 @@ fn the_crane_lifts_a_car_by_its_roof() {
     let down = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.y - floor_y;
     println!("FACTORY crane: let go, it stands {down:.2} m over where it stood");
     assert!(down.abs() < 0.15);
+}
+
+/// D-149's addition: at the factory's console a sedan ordered with an electric motor, lowered, on
+/// soft tyres, picked up at the factory's door. The parts printer prints its biggest panels' plates
+/// down its chute onto the parts table while its chassis comes onto the line, each lying on the
+/// table, and the body station uses every one; the car's file has the motor, the ride and the
+/// tyres; it drives off the line on the motor and waits at the door. At the dealership's console
+/// the same order is a model and a paint alone.
+#[test]
+fn the_factory_console_orders_a_motor_a_ride_and_tyres_and_the_printer_feeds_the_line() {
+    use crate::factory::{PRINTER, Place, Spec};
+    use crate::shop::FactoryOrder;
+    let mut g = town();
+    let id = g.players[0].id;
+    let fo = || FactoryOrder {
+        order: "factory".into(),
+        model: Some("sedan".into()),
+        paint: Some("#2f8f3a".into()),
+        ride: Some("low".into()),
+        tyres: Some("soft".into()),
+        power: Some("electric".into()),
+        to: Some("factory".into()),
+        ..FactoryOrder::default()
+    };
+    // (at the dealership: a model and its paint, for the dealership; "factory" refused there)
+    let dealer = Vec3::from(g.city.dealer.as_ref().unwrap().kiosk);
+    crate::tests::smart::put(&mut g, Vec3::new(dealer.x, 0.1, dealer.z - 1.2));
+    g.order_factory(id, fo());
+    let j = g
+        .factory
+        .queue
+        .pop_back()
+        .expect("ordered at the dealership");
+    assert_eq!(j.spec, Spec::plain());
+    assert_eq!(j.to, Place::Dealer);
+    // (at the factory: all of it)
+    let c = Vec3::from(crate::factory::CONSOLE);
+    crate::tests::smart::put(&mut g, Vec3::new(c.x - 1.2, 0.1, c.z));
+    g.order_factory(id, fo());
+    let j = g
+        .factory
+        .queue
+        .front()
+        .cloned()
+        .expect("ordered at the factory");
+    assert_eq!(
+        j.spec,
+        Spec::default().with(Some("low"), Some("soft"), Some("electric"))
+    );
+    assert_eq!(j.to, Place::Factory);
+    // the printer at work
+    let (mut printed, mut on_table, mut most_left) = (0usize, 0usize, 0usize);
+    let mut seen: Vec<usize> = Vec::new();
+    for _ in 0..(40.0 / DT) as usize {
+        g.step();
+        let l = g.factory.line.as_ref().unwrap();
+        for &o in &l.parts {
+            if !seen.contains(&o) {
+                seen.push(o);
+                printed += 1;
+            }
+        }
+        most_left = most_left.max(l.parts.len());
+        if l.stage == crate::factory::Stage::Body && on_table == 0 {
+            on_table = l
+                .parts
+                .iter()
+                .filter(|&&o| {
+                    g.objs[o].body.is_some_and(|b| {
+                        let p = g.body_at(b);
+                        p.x > PRINTER[0]
+                            && p.x < 93.5
+                            && (p.z - PRINTER[1]).abs() < 1.4
+                            && p.y > 0.85
+                    })
+                })
+                .count();
+        }
+        if matches!(l.stage, crate::factory::Stage::To(2)) {
+            break;
+        }
+    }
+    let left = g.factory.line.as_ref().unwrap().parts.len();
+    println!(
+        "FACTORY printer: {printed} parts printed, {on_table} on the table when the body station began, {left} left after it"
+    );
+    assert!(printed >= 4 && on_table == printed && left == 0);
+    assert!(until_done(&mut g, 1, 200.0));
+    let d = g.factory.done[0].clone();
+    let f = &g.vehs[d.slot].file;
+    let mut stock = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+    tune(&mut stock);
+    let (p, _) = pose(&g.world, g.vehs[d.slot].built.chassis).unwrap();
+    println!(
+        "FACTORY electric sedan: motor {} ({:.0} N·m, {:.0} kW, reduction {:.2}), springs' longest {:.3} against {:.3} m, grip {:.3} against {:.3}; it waits at ({:.2}, {:.2}), {:?} s after it rolled off",
+        f.engine.electric,
+        f.engine.torque,
+        f.engine.power,
+        f.gearbox.final_ratio,
+        f.wheels.suspension[1],
+        stock.wheels.suspension[1],
+        f.wheels.grip,
+        stock.wheels.grip,
+        p.x,
+        p.z,
+        d.arrived.map(|a| (a - d.rolled) as f32 * DT)
+    );
+    assert!(f.engine.electric);
+    assert!((f.wheels.suspension[1] - (stock.wheels.suspension[1] - 0.05)).abs() < 1e-4);
+    assert!((f.wheels.grip / stock.wheels.grip - 1.12).abs() < 1e-4);
+    assert!(d.arrived.is_some() && p.z > crate::factory::STATIONS[3] + 3.0 && p.z < 243.5);
 }

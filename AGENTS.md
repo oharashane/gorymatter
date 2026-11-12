@@ -538,4 +538,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   otherwise (and still for the beam jeeps and the 18-wheeler). Holding the crane's controls
   (`Player::crane`) your walk keys drive it and you stand; the page sends Z and X then
   (`craneOn`). `PLAY_FACTORY_DEMO=model[:place[:paint]],...` and `PLAY_CRANE_DEMO=1` for pictures.
+  Only the factory's console takes a `Spec` beyond stock (engine, power unit, gearing, springs, ride,
+  tyres; `shop::order_factory` knows which console by its place) and the pick-up place; the
+  dealership's and the pit garage's take a model, a paint and a place. The parts printer's plates
+  are real bodies printed while the chassis comes onto the line and removed at the body station
+  (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
+  console's canvas), its words the once-a-second `factory` event.
 - `cargo fmt` before committing.

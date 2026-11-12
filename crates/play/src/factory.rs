@@ -98,6 +98,15 @@ const DELIVERY_MOST: f32 = 300.0;
 const DOOR_STOP: f32 = 239.6;
 const BAY_STOP: f32 = 258.0;
 const BAY_FRONT: f32 = 262.0;
+/// The parts printer west of the line between the hoist and the body station: its middle (x, z)
+/// and half sizes; a part printed every `PRINT_EVERY` s down its chute onto the parts table, and
+/// at most `PARTS_MOST` a car.
+pub(crate) const PRINTER: [f32; 2] = [89.6, 211.5];
+const PRINTER_HALF: [f32; 3] = [0.7, 1.0, 0.7];
+const PRINT_EVERY: f32 = 2.5;
+const PARTS_MOST: usize = 6;
+/// The parts table: x0, x1, z0, z1 and its top.
+const TABLE: [f32; 5] = [91.6, 93.4, 210.2, 212.8, 0.9];
 /// The order console by the line: its screen's middle (it faces -x, to whoever walks up from the
 /// west).
 pub(crate) const CONSOLE: [f32; 3] = [LINE_X - 4.6, 1.1, STATIONS[0] + 2.0];
@@ -122,12 +131,49 @@ pub(crate) const SPRINGS: [(&str, &str, f32); 3] = [
     ("stiff", "stiff", 1.25),
 ];
 
-/// A car's numbers as ordered: an index into each of `ENGINES`, `GEARING` and `SPRINGS`.
+/// The ride height (its springs' longest, m more or less: a spring's natural length is its
+/// longest in Jolt's wheels, so the car stands that much lower or higher on the same springs),
+/// the tyres (their grip across, front and back, times) and the power unit (D-149's addition, the
+/// factory's console alone): as it comes, a turbo diesel (its file's torque times
+/// `DIESEL_TORQUE` on the dually's curve, little below its boost, its red line and shift points
+/// times `DIESEL_REVS`, a flywheel `DIESEL_INERTIA` times as heavy) or an electric motor (geared
+/// straight to the wheels, `electrify`).
+pub(crate) const RIDE: [(&str, &str, f32); 3] = [
+    ("low", "lowered 5 cm", -0.05),
+    ("stock", "stock", 0.0),
+    ("high", "raised 6 cm", 0.06),
+];
+pub(crate) const TYRES: [(&str, &str, f32); 3] = [
+    ("hard", "hard: a tenth less grip", 0.9),
+    ("stock", "stock", 1.0),
+    ("soft", "soft: an eighth more grip", 1.12),
+];
+pub(crate) const POWER: [(&str, &str); 3] = [
+    ("stock", "as it comes"),
+    ("diesel", "turbo diesel"),
+    ("electric", "electric motor"),
+];
+const DIESEL_TORQUE: f32 = 1.4;
+const DIESEL_REVS: f32 = 0.65;
+const DIESEL_INERTIA: f32 = 1.5;
+const DIESEL_CURVE: [[f32; 2]; 5] = [[0.0, 0.3], [0.2, 0.3], [0.5, 0.8], [0.66, 1.0], [1.0, 0.8]];
+/// An electric motor put in: its top rpm, its pull from a standstill against the engine's at the
+/// wheels in first, and its power against the engine's at its red line (both after the game's
+/// tune).
+const ELECTRIC_TOP: f32 = 10_000.0;
+const ELECTRIC_PULL: f32 = 0.9;
+const ELECTRIC_POWER: f32 = 1.1;
+
+/// A car's numbers as ordered: an index into each of `ENGINES`, `GEARING`, `SPRINGS`, `RIDE`,
+/// `TYRES` and `POWER`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Spec {
     pub(crate) engine: usize,
     pub(crate) gearing: usize,
     pub(crate) springs: usize,
+    pub(crate) ride: usize,
+    pub(crate) tyres: usize,
+    pub(crate) power: usize,
 }
 
 impl Default for Spec {
@@ -136,8 +182,42 @@ impl Default for Spec {
             engine: 1,
             gearing: 1,
             springs: 1,
+            ride: 1,
+            tyres: 1,
+            power: 0,
         }
     }
+}
+
+/// An engine's file made an electric motor's (`POWER`'s "electric"), after the game's tune: geared
+/// straight to the wheels through one reduction that gives the old top gear's speed at its red
+/// line at the motor's top rpm, pulling from a standstill `ELECTRIC_PULL` of what the engine
+/// pulled in first, its power `ELECTRIC_POWER` of the engine's at its red line.
+pub(crate) fn electrify(file: &mut VehicleFile) {
+    if file.engine.electric {
+        return;
+    }
+    let e = &file.engine;
+    let g = &file.gearbox;
+    let (first, last) = (
+        g.ratios.first().copied().unwrap_or(1.0),
+        g.ratios.last().copied().unwrap_or(1.0),
+    );
+    let red = e.rpm[1].max(1000.0);
+    let reduction = ELECTRIC_TOP * last * g.final_ratio / red;
+    let torque = ELECTRIC_PULL * e.torque * first * g.final_ratio / reduction;
+    let power = ELECTRIC_POWER * e.torque * red * std::f32::consts::TAU / 60.0 / 1000.0;
+    let f = file;
+    f.engine.electric = true;
+    f.engine.torque = torque;
+    f.engine.power = power;
+    f.engine.rpm = [0.0, ELECTRIC_TOP];
+    f.engine.inertia = 0.1;
+    f.engine.curve.clear();
+    f.engine.over_rev = 1.0;
+    f.gearbox.ratios = vec![1.0];
+    f.gearbox.reverse = vec![-1.0];
+    f.gearbox.final_ratio = reduction;
 }
 
 impl Spec {
@@ -155,11 +235,52 @@ impl Spec {
             engine: find(&ENGINES.map(|e| e.0), engine),
             gearing: find(&GEARING.map(|e| e.0), gearing),
             springs: find(&SPRINGS.map(|e| e.0), springs),
+            ..Spec::default()
         }
+    }
+
+    /// This spec with the factory console's ride height, tyres and power unit named (each unknown
+    /// one stock).
+    pub(crate) fn with(self, ride: Option<&str>, tyres: Option<&str>, power: Option<&str>) -> Spec {
+        let find = |ids: &[&str], name: Option<&str>, stock: usize| {
+            name.and_then(|n| ids.iter().position(|i| *i == n))
+                .unwrap_or(stock)
+        };
+        Spec {
+            ride: find(&RIDE.map(|e| e.0), ride, 1),
+            tyres: find(&TYRES.map(|e| e.0), tyres, 1),
+            power: find(&POWER.map(|e| e.0), power, 0),
+            ..self
+        }
+    }
+
+    /// The numbers only the factory's console offers taken back to stock (an order at the
+    /// dealership or the pit garage: a model and its paint).
+    pub(crate) fn plain() -> Spec {
+        Spec::default()
     }
 
     /// Its numbers on a vehicle's file (after the game's `tune`).
     pub(crate) fn apply(&self, file: &mut VehicleFile) {
+        // (the power unit first, the torque's multiple on whichever it is)
+        match POWER[self.power.min(POWER.len() - 1)].0 {
+            "diesel" if !file.engine.electric => {
+                file.engine.torque *= DIESEL_TORQUE;
+                file.engine.rpm[1] *= DIESEL_REVS;
+                file.engine.rpm[0] = file.engine.rpm[0].min(file.engine.rpm[1] * 0.25);
+                file.engine.shift = file.engine.shift.map(|r| r * DIESEL_REVS);
+                file.engine.inertia *= DIESEL_INERTIA;
+                file.engine.curve = DIESEL_CURVE.to_vec();
+            }
+            "electric" => electrify(file),
+            _ => {}
+        }
+        let r = RIDE[self.ride.min(RIDE.len() - 1)].2;
+        let w = &mut file.wheels;
+        w.suspension[1] = (w.suspension[1] + r).max(w.suspension[0] + 0.03);
+        let t = TYRES[self.tyres.min(TYRES.len() - 1)].2;
+        file.wheels.grip *= t;
+        file.wheels.rear_grip *= t;
         let e = ENGINES[self.engine.min(ENGINES.len() - 1)].2;
         file.engine.torque *= e;
         if file.engine.electric {
@@ -190,6 +311,15 @@ impl Spec {
         }
         if self.springs != 1 {
             out.push(format!("{} springs", SPRINGS[self.springs].0));
+        }
+        if self.ride != 1 {
+            out.push(RIDE[self.ride].1.to_string());
+        }
+        if self.tyres != 1 {
+            out.push(format!("{} tyres", TYRES[self.tyres].0));
+        }
+        if self.power != 0 {
+            out.push(format!("its {} fitted", POWER[self.power].1));
         }
         out.join(", ")
     }
@@ -291,6 +421,13 @@ pub(crate) struct Line {
     set: Option<f32>,
     /// The last progress sent to the page (percent), and the tick.
     told: (u32, u64),
+    /// The parts printer (D-149's addition): the parts still to print for this car (each one's
+    /// half sizes), the parts printed lying on the table (objects), when it last printed (the
+    /// stage's clock: s), and its window's glow while it prints (an object).
+    to_print: Vec<[f32; 3]>,
+    pub(crate) parts: Vec<usize>,
+    printed_at: f32,
+    glow: usize,
 }
 
 /// A car driving itself to where it was ordered for.
@@ -804,6 +941,11 @@ impl Game {
         }
         let id = self.add_obj(None, None, hangers);
         self.objs[id].fixed = Some((Vec3::ZERO, Quat::IDENTITY));
+        // the parts printer (D-149's addition; the owner: "see if you can simulate a supply shelf
+        // full of parts that the assembly line uses to assemble the cars instead of just appearing
+        // (could be a box that 3d prints parts based on orders from the line)"): a cabinet west of
+        // the line, a chute from its hatch down to the parts table by the body station
+        let glow = self.make_printer()?;
         // the order console by the line's start, its screen to the west
         let c = Vec3::from(CONSOLE);
         let foot = Vec3::new(c.x, floor, c.z);
@@ -864,10 +1006,266 @@ impl Game {
             swapped: false,
             set: None,
             told: (u32::MAX, 0),
+            to_print: Vec::new(),
+            parts: Vec::new(),
+            printed_at: f32::NEG_INFINITY,
+            glow,
         });
         self.pose_robots(0.0, false);
         println!("play: the factory's line, its hoist, its booth and its console made");
         Ok(())
+    }
+
+    /// The parts printer, its chute and the parts table (static bodies, drawn): its window's glow.
+    fn make_printer(&mut self) -> Result<usize, Box<dyn std::error::Error>> {
+        let [px, pz] = PRINTER;
+        let [hx, hy, hz] = PRINTER_HALF;
+        let dark = json!({"hex": "#2b2e33"});
+        let white = json!({"hex": "#d8dde2"});
+        self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(hx, hy, hz))?,
+            &BodySettings::new_static()
+                .position(RVec3::new(px, hy, pz))
+                .friction(0.6),
+        )?;
+        let id = self.add_obj(
+            None,
+            None,
+            vec![
+                Vis {
+                    kind: "box",
+                    dims: [hx, hy, hz],
+                    at: Vec3::new(0.0, hy, 0.0),
+                    rot: Quat::IDENTITY,
+                    colour: white.clone(),
+                },
+                // (its hatch on the east face, its window above it, its feed hoppers on top)
+                Vis {
+                    kind: "box",
+                    dims: [0.02, 0.18, 0.5],
+                    at: Vec3::new(hx + 0.01, 1.55, 0.0),
+                    rot: Quat::IDENTITY,
+                    colour: dark.clone(),
+                },
+                Vis {
+                    kind: "box",
+                    dims: [0.02, 0.22, 0.45],
+                    at: Vec3::new(hx + 0.01, 1.95, 0.0),
+                    rot: Quat::IDENTITY,
+                    colour: json!({"glass": true}),
+                },
+                Vis {
+                    kind: "cyl",
+                    dims: [0.3, 0.2, 0.0],
+                    at: Vec3::new(-0.3, 2.3, -0.3),
+                    rot: Quat::IDENTITY,
+                    colour: json!({"hex": "#e0a41c"}),
+                },
+                Vis {
+                    kind: "cyl",
+                    dims: [0.3, 0.2, 0.0],
+                    at: Vec3::new(-0.3, 2.3, 0.3),
+                    rot: Quat::IDENTITY,
+                    colour: json!({"hex": "#1f5fbf"}),
+                },
+            ],
+        );
+        self.objs[id].fixed = Some((Vec3::new(px, 0.0, pz), Quat::IDENTITY));
+        self.objs[id].mat = "metal";
+        let glow = self.add_obj(
+            None,
+            None,
+            vec![Vis {
+                kind: "box",
+                dims: [0.015, 0.2, 0.42],
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"glow": "#ffb23a"}),
+            }],
+        );
+        self.objs[glow].fixed = Some((Vec3::splat(f32::NAN), Quat::IDENTITY));
+        // the chute from the hatch down onto the table, slick steel, with low sides
+        let [tx0, tx1, tz0, tz1, top] = TABLE;
+        let (a, b) = (
+            Vec3::new(px + hx, 1.45, pz),
+            Vec3::new(tx0 + 0.05, top + 0.02, pz),
+        );
+        let d = b - a;
+        let tilt = Quat::from_rotation_z(d.y.atan2(d.x));
+        let mid = (a + b) / 2.0;
+        let half = [d.length() / 2.0, 0.03, 0.5];
+        self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::from(half))?,
+            &BodySettings::new_static()
+                .position(v3(mid))
+                .rotation(tilt.into())
+                .friction(0.05),
+        )?;
+        let mut chute = vec![Vis {
+            kind: "box",
+            dims: half,
+            at: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+            colour: json!({"s": "metal"}),
+        }];
+        for side in [-1.0f32, 1.0] {
+            chute.push(Vis {
+                kind: "box",
+                dims: [half[0], 0.08, 0.02],
+                at: Vec3::new(0.0, 0.08, side * 0.5),
+                rot: Quat::IDENTITY,
+                colour: json!({"s": "metal"}),
+            });
+        }
+        let id = self.add_obj(None, None, chute);
+        self.objs[id].fixed = Some((mid, tilt));
+        // the table: its top on four legs, a lip round its far sides
+        let (cx, cz) = ((tx0 + tx1) / 2.0, (tz0 + tz1) / 2.0);
+        let (thx, thz) = ((tx1 - tx0) / 2.0, (tz1 - tz0) / 2.0);
+        self.world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(thx, top / 2.0, thz))?,
+            &BodySettings::new_static()
+                .position(RVec3::new(cx, top / 2.0, cz))
+                .friction(0.6),
+        )?;
+        let mut table = vec![Vis {
+            kind: "box",
+            dims: [thx, 0.04, thz],
+            at: Vec3::new(0.0, top - 0.04, 0.0),
+            rot: Quat::IDENTITY,
+            colour: dark.clone(),
+        }];
+        for (lx, lz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            table.push(Vis {
+                kind: "box",
+                dims: [0.04, (top - 0.08) / 2.0, 0.04],
+                at: Vec3::new(lx * (thx - 0.06), (top - 0.08) / 2.0, lz * (thz - 0.06)),
+                rot: Quat::IDENTITY,
+                colour: dark.clone(),
+            });
+        }
+        let lips = [
+            ([0.03, 0.08, thz], Vec3::new(thx - 0.03, top + 0.08, 0.0)),
+            ([thx, 0.08, 0.03], Vec3::new(0.0, top + 0.08, -thz + 0.03)),
+            ([thx, 0.08, 0.03], Vec3::new(0.0, top + 0.08, thz - 0.03)),
+        ];
+        for (h, at) in lips {
+            self.world.create_body(
+                &Shape::new_box(oxijolt::Vec3::from(h))?,
+                &BodySettings::new_static()
+                    .position(v3(Vec3::new(cx, 0.0, cz) + at))
+                    .friction(0.6),
+            )?;
+            table.push(Vis {
+                kind: "box",
+                dims: h,
+                at,
+                rot: Quat::IDENTITY,
+                colour: json!({"hex": "#e0a41c"}),
+            });
+        }
+        let id = self.add_obj(None, None, table);
+        self.objs[id].fixed = Some((Vec3::new(cx, 0.0, cz), Quat::IDENTITY));
+        Ok(glow)
+    }
+
+    /// The parts a car of `file` takes off the printer: its biggest panels, plates of their size
+    /// (the two longest sides, no longer than the chute takes), `PARTS_MOST` at most.
+    fn parts_of(file: &VehicleFile) -> Vec<[f32; 3]> {
+        let mut sizes: Vec<[f32; 2]> = file
+            .panels
+            .iter()
+            .map(|p| {
+                let mut d = p.size;
+                d.sort_by(|a, b| b.total_cmp(a));
+                [d[0], d[1]]
+            })
+            .collect();
+        sizes.sort_by(|a, b| (b[0] * b[1]).total_cmp(&(a[0] * a[1])));
+        sizes
+            .into_iter()
+            .take(PARTS_MOST)
+            .map(|[a, b]| [a.clamp(0.3, 1.4) / 2.0, 0.025, b.clamp(0.2, 0.85) / 2.0])
+            .collect()
+    }
+
+    /// The printer at work: the next part out of its hatch every `PRINT_EVERY` s while the car
+    /// comes onto the line, down the chute onto the table (a body: it slides as a steel plate
+    /// does); its window lit while it prints.
+    fn printer_tick(&mut self) {
+        let Some(l) = self.factory.line.as_ref() else {
+            return;
+        };
+        let printing = matches!(l.stage, Stage::Hoist | Stage::To(1)) && !l.to_print.is_empty();
+        let glow = l.glow;
+        let at_glow = Vec3::new(PRINTER[0] + PRINTER_HALF[0] + 0.03, 1.95, PRINTER[1]);
+        if let Some(o) = self.objs.get_mut(glow) {
+            o.fixed = Some(if printing {
+                (at_glow, Quat::IDENTITY)
+            } else {
+                (Vec3::splat(f32::NAN), Quat::IDENTITY)
+            });
+        }
+        let now = self.tick as f32 * DT;
+        if !printing || now - l.printed_at < PRINT_EVERY {
+            return;
+        }
+        let half = self.factory.line.as_mut().unwrap().to_print.remove(0);
+        let at = Vec3::new(
+            PRINTER[0] + PRINTER_HALF[0] + half[0] + 0.02,
+            1.62,
+            PRINTER[1],
+        );
+        let made = Shape::new_box(oxijolt::Vec3::from(half)).and_then(|shape| {
+            Ok(self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .linear_velocity(oxijolt::Vec3::new(0.6, 0.0, 0.0))
+                    .mass(6.0)
+                    .friction(0.3),
+            ))
+        });
+        match made {
+            Ok(Ok(body)) => {
+                let id = self.add_obj(
+                    Some(body),
+                    None,
+                    vec![Vis {
+                        kind: "box",
+                        dims: half,
+                        at: Vec3::ZERO,
+                        rot: Quat::IDENTITY,
+                        colour: json!({"hex": PRIMER}),
+                    }],
+                );
+                self.objs[id].mat = "metal";
+                let l = self.factory.line.as_mut().unwrap();
+                l.parts.push(id);
+                l.printed_at = now;
+                self.event("repair", at, json!({"veh": null}));
+            }
+            Ok(Err(e)) => eprintln!("play: the factory's printer: {e}"),
+            Err(e) => eprintln!("play: the factory's printer: {e}"),
+        }
+    }
+
+    /// One printed part taken off the table and used (a weld's sparks where it lay): whether any
+    /// was left.
+    fn use_part(&mut self) -> bool {
+        let Some(l) = self.factory.line.as_mut() else {
+            return false;
+        };
+        if l.parts.is_empty() {
+            return false;
+        }
+        let id = l.parts.remove(0);
+        let at = self.objs[id].body.map(|b| self.body_at(b));
+        self.remove_obj(id);
+        if let Some(at) = at {
+            self.event("repair", at, json!({"veh": null}));
+        }
+        true
     }
 
     // ------------------------------------------------------------ orders
@@ -994,7 +1392,14 @@ impl Game {
             }
             Stage::Body => {
                 self.carrier_to(1, CARRIER_SPEED);
+                // (the printed parts taken off the table one by one as the robots weld, the rest
+                // at the swap: the panels are the parts)
+                if t < BODY_SWAP && self.tick % 30 == 15 {
+                    self.use_part();
+                }
                 if t >= BODY_SWAP && !self.swapped() {
+                    // (and any not printed yet, printed now: a car is never short of parts)
+                    while self.use_part() {}
                     self.line_swap(true);
                 }
                 if (self.tick % 30) == 0 && t < BODY_SECS - 1.0 {
@@ -1030,6 +1435,7 @@ impl Game {
                 }
             }
         }
+        self.printer_tick();
         let welding = stage == Stage::Body;
         self.pose_robots(t, welding);
         self.stack_light();
@@ -1123,7 +1529,13 @@ impl Game {
         match self.make_chassis(&job) {
             Ok((slot, drop)) => {
                 let tick = self.tick;
+                let parts = self
+                    .line_file(job.model, job.spec, true)
+                    .map(|f| Self::parts_of(&f))
+                    .unwrap_or_default();
                 let l = self.factory.line.as_mut().unwrap();
+                l.to_print = parts;
+                l.printed_at = f32::NEG_INFINITY;
                 l.job = Some(job.clone());
                 l.slot = Some(slot);
                 l.began = tick;
@@ -1703,15 +2115,11 @@ impl Game {
         let Some(l) = self.factory.line.as_ref() else {
             return;
         };
-        let Some(job) = &l.job else {
-            return;
-        };
         let k = self.progress();
         let (last, at_tick) = l.told;
-        if k == last && self.tick < at_tick + 60 {
-            return;
-        }
-        if self.tick < at_tick + 30 && k != 100 {
+        // (once a second, and when the share moves after half a second)
+        let due = self.tick >= at_tick + 60 || (k != last && self.tick >= at_tick + 30);
+        if !due {
             return;
         }
         let what = match l.stage {
@@ -1723,17 +2131,37 @@ impl Game {
             Stage::Off => "DRIVING OFF THE LINE",
             _ => "",
         };
-        let text = format!("{} · {what} · {k}%", job.name.to_uppercase());
-        let at = self
-            .factory
-            .line
+        let text = l.job.as_ref().map_or(String::new(), |j| {
+            format!("{} · {what} · {k}%", j.name.to_uppercase())
+        });
+        let job = l
+            .job
             .as_ref()
-            .and_then(|l| pose(&self.world, l.carrier))
-            .map_or(Vec3::ZERO, |(p, _)| p)
-            + Vec3::Y * 4.6;
+            .map_or(Value::Null, |j| json!([j.by, j.name, k, what, j.to.name()]));
+        let at = pose(&self.world, l.carrier).map_or(Vec3::ZERO, |(p, _)| p) + Vec3::Y * 4.6;
         let tick = self.tick;
         self.factory.line.as_mut().unwrap().told = (k, tick);
-        self.factory_event(&text, at);
+        // what the consoles show beside their feed of the line (D-149's addition, the owner: "73s
+        // is ok if there is a camera feed showing progress, your place in queue, and overall
+        // status"): the car on the line, the orders waiting in turn, the cars on their way
+        let q: Vec<Value> = self
+            .factory
+            .queue
+            .iter()
+            .map(|j| json!([j.by, j.name, j.to.name()]))
+            .collect();
+        let runs: Vec<Value> = self
+            .factory
+            .runs
+            .iter()
+            .map(|r| json!([r.job.by, r.job.name, r.job.to.name()]))
+            .collect();
+        let status = self.line_status();
+        self.event(
+            "factory",
+            at,
+            json!({"text": text, "job": job, "q": q, "runs": runs, "status": status}),
+        );
     }
 
     /// The robots posed: at rest, folded up; welding, their torches working along the car's side.

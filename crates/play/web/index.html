@@ -25,6 +25,9 @@
 .shop-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.shop-acts button:hover,.shop-models button:hover{border-color:#4fb8e8}
 .shop-acts button[disabled]{opacity:.4;cursor:default}
 #shop .inv-box{max-height:calc(100vh - 32px);overflow-y:auto}.shop-models button.bike{opacity:.75}.shop-models button[disabled]{opacity:.35;cursor:default}
+.shop-feed{display:flex;gap:12px;align-items:flex-start;margin:4px 0 10px}.shop-feed canvas{width:320px;max-width:48vw;height:auto;border:2px solid #0a0a0a;background:#000}#shop-feed-text{font-size:12px;line-height:1.5;color:#cfd6e6;white-space:pre-line}#shop-feed-text b{color:#ffd27a;font-weight:normal}
+.shop-hues{display:grid;grid-template-columns:repeat(12,18px);gap:3px;margin-left:6px}.shop-hues i{width:18px!important;height:12px!important;border-width:1px!important}
+.shop-spec .off{color:#5a6278;font-size:11px}
 .shop-spec{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.shop-spec b{font-weight:normal;color:#8a93a8;font-size:11px}
 /* the court house's kiosks (D-146): a part of the world's settings, read-only unless the settings' gate says otherwise */
 .court-box{width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto}
@@ -128,7 +131,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-head"><b id="shop-title">AUTO SHOP</b><span>E or Esc closes</span></div>
   <div class="inv-label" id="shop-models-label">A NEW ONE, BUILT ON THE PAD BY THE DOOR</div><div class="shop-models" id="shop-models"></div>
   <div class="inv-label" id="shop-paints-label">ITS PAINT</div><div class="shop-paints" id="shop-paints"></div>
-  <div class="inv-label" id="shop-spec-label" hidden>ITS ENGINE, GEARING AND SPRINGS</div><div class="shop-spec" id="shop-spec" hidden></div>
+  <div class="shop-feed" id="shop-feed" hidden><canvas id="shop-feed-pic" width="320" height="180"></canvas><div id="shop-feed-text"></div></div>
+  <div class="inv-label" id="shop-spec-label" hidden>ITS ENGINE, GEARING, SPRINGS, RIDE, TYRES AND POWER (AT THE FACTORY ALONE)</div><div class="shop-spec" id="shop-spec" hidden></div>
   <div class="inv-label" id="shop-to-label" hidden>DELIVERED TO (IT DRIVES ITSELF THERE)</div><div class="shop-models" id="shop-to" hidden></div>
   <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint it</button><button id="shop-order" hidden>Order it (free)</button></div>
   <div class="inv-label" id="shop-pad-label" hidden>BUILT HERE ON THE PAD, AS BEFORE</div><div class="shop-models" id="shop-pad" hidden></div>
@@ -4360,7 +4364,7 @@ function onEvent(e) {
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at);
   // the factory's line (D-149): its progress over the car on it, and the paint booth's mist
-  if (e.k === 'factory') factoryPanel(e.text, e.at);
+  if (e.k === 'factory') { factoryPanel(e.text, e.at); if (e.status !== undefined) { lineState = e; if (shopOpen) feedText(); } }
   if (e.k === 'paint') { const pc = new T.Color(/^#[0-9a-f]{6}$/i.test(e.c || '') ? e.c : '#c8ccd0'); burst(gore, e.at, 14, 1.4, [0, -0.2, 0], 1.5, [pc.r, pc.g, pc.b], 0.9, 0.5, { size: 0.06, drag: 2.5 }); }
   // started again in the hospital's lobby (D-80): facing its doors
   if (e.k === 'reborn' && e.by === you) { yaw = e.yaw; pitch = 0; }
@@ -5354,14 +5358,16 @@ function renderInventory() {
 // stopping fixes the car by itself. Each shows only what it does.
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
 let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null, dealerAt = null, pitsAt = null;
-let shopEngine = 'stock', shopGearing = 'stock', shopSprings = 'stock', shopTo = null;
+let shopEngine = 'stock', shopGearing = 'stock', shopSprings = 'stock', shopRide = 'stock', shopTyres = 'stock', shopPower = 'stock', shopTo = null, orderFull = false, lineState = null;
 function openShop(m) {
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
   // (the factory's order console, D-149: at the factory, the dealership and the pit garage)
   const ordering = m.kind === 'order';
-  for (const id of ['shop-spec-label', 'shop-spec', 'shop-to-label', 'shop-to', 'shop-order', 'shop-line']) $(id).hidden = !ordering;
+  for (const id of ['shop-to-label', 'shop-to', 'shop-order', 'shop-line', 'shop-feed']) $(id).hidden = !ordering;
+  // (the engine, the gearing, the springs, the ride, the tyres and the power: the factory's console alone)
+  for (const id of ['shop-spec-label', 'shop-spec']) $(id).hidden = !(ordering && m.full);
   const pad = ordering ? (m.pad || []) : [];
   $('shop-pad-label').hidden = $('shop-pad').hidden = !pad.length;
   if (ordering) return openOrder(m, pad);
@@ -5409,27 +5415,34 @@ function openOrder(m, pad) {
     for (const b of document.querySelectorAll('#shop-to button')) { b.disabled = bike && b.dataset.v !== 'factory'; b.classList.toggle('on', b.dataset.v === shopTo); }
   };
   group('shop-models', models, shopModel, (v) => { shopModel = v; }, (id) => (bikeOf(id) ? 'bike' : ''));
-  const rows = [['ENGINE', 'engines', () => shopEngine, (v) => { shopEngine = v; }], ['GEARING', 'gearing', () => shopGearing, (v) => { shopGearing = v; }], ['SPRINGS', 'springs', () => shopSprings, (v) => { shopSprings = v; }]];
-  $('shop-spec').innerHTML = rows.map(([label, key]) => `<b>${label}</b><div class="shop-models" id="shop-spec-${key}"></div>`).join('');
+  const rows = [['ENGINE', 'engines', () => shopEngine, (v) => { shopEngine = v; }], ['POWER', 'power', () => shopPower, (v) => { shopPower = v; }], ['GEARING', 'gearing', () => shopGearing, (v) => { shopGearing = v; }], ['SPRINGS', 'springs', () => shopSprings, (v) => { shopSprings = v; }], ['RIDE', 'ride', () => shopRide, (v) => { shopRide = v; }], ['TYRES', 'tyres', () => shopTyres, (v) => { shopTyres = v; }]];
+  $('shop-spec').innerHTML = rows.map(([label, key]) => `<b>${label}</b><div class="shop-models" id="shop-spec-${key}"></div>`).join('') + '<b>BODY</b><div class="off">soft body physics (when available)</div>';
   for (const [, key, get, set] of rows) group(`shop-spec-${key}`, m[key] || [], get(), set);
+  orderFull = !!m.full;
   group('shop-to', m.places || [], shopTo, (v) => { shopTo = v; });
   markTo();
   paintRow();
   $('shop-pad').innerHTML = pad.map(([id, name]) => `<button data-m="${id}">${name}</button>`).join('');
   for (const b of document.querySelectorAll('#shop-pad button')) b.addEventListener('click', () => { shopModel = b.dataset.m; order('build'); });
   $('shop-line').textContent = m.line || '';
+  feedText();
 }
 function paintRow() {
   const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}${c === shopPaint ? ' on' : ''}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<input type="color" id="shop-own" value="${shopPaint || '#3fa0ff'}" title="a colour of your own">`;
+  // (a colour of one's own from an inline strip of hues, light to dark, never the browser's own
+  // picker in a popup: D-149's addition, the owner: "i don't like the custom color picker as a
+  // browser popup (only mac?) it needs to be inline or not at all")
+  const hues = [];
+  for (const l of [0.7, 0.5, 0.3]) for (let h = 0; h < 12; h++) hues.push('#' + new T.Color().setHSL(h / 12, 0.75, l).getHexString());
+  $('shop-paints').innerHTML = sw(null) + SHOP_PAINTS.map(sw).join('') + `<span class="shop-hues">${hues.map(sw).join('')}</span>`;
   const mark = () => { for (const o of document.querySelectorAll('#shop-paints i')) o.classList.toggle('on', (o.dataset.c || null) === shopPaint); };
   for (const i of document.querySelectorAll('#shop-paints i')) i.addEventListener('click', () => { shopPaint = i.dataset.c || null; mark(); });
-  $('shop-own').addEventListener('input', (e) => { shopPaint = e.target.value; mark(); });
   mark();
 }
 function orderCar() {
   if (!ws || ws.readyState !== 1) return;
-  ws.send(JSON.stringify({ order: 'factory', model: shopModel, paint: shopPaint, engine: shopEngine, gearing: shopGearing, springs: shopSprings, to: shopTo }));
+  const more = orderFull ? { engine: shopEngine, gearing: shopGearing, springs: shopSprings, ride: shopRide, tyres: shopTyres, power: shopPower } : {};
+  ws.send(JSON.stringify(Object.assign({ order: 'factory', model: shopModel, paint: shopPaint, to: shopTo }, more)));
   closeShop();
 }
 $('shop-order').addEventListener('click', () => orderCar());
@@ -5548,6 +5561,47 @@ function say(text, at) {
   scene.add(sp);
   for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
   bubbles.push({ sp, until: performance.now() + 4000 });
+}
+// The consoles' feed of the line (D-149's addition; the owner: "73s is ok if there is a camera
+// feed showing progress, your place in queue, and overall status"): while an order console is
+// open, the line drawn from a camera over its east side into a small target every few frames and
+// copied into the console's picture, and beside it what the server says once a second (the
+// `factory` event: the car on the line, the orders waiting, the cars on their way).
+const FEED_EVERY = 6, FEED_FOV = 55;
+const feedCam = new T.PerspectiveCamera(FEED_FOV, 16 / 9, 0.1, 160);
+feedCam.position.set(113, 7.2, 203); feedCam.lookAt(96, 0.6, 223); feedCam.updateMatrixWorld();
+const feedRT = new T.WebGLRenderTarget(320, 180);
+let feedAt = 0, feedPx = null, feedImg = null;
+function drawFeed() {
+  if (!shopOpen || $('shop-feed').hidden || ++feedAt < FEED_EVERY) return;
+  feedAt = 0;
+  const k = 90 / Math.tan(T.MathUtils.degToRad(FEED_FOV / 2));
+  const was = haloMats[0].uniforms.uScale.value, wasP = sparks.m.material.uniforms.uScale.value;
+  haloMats.forEach((m) => { m.uniforms.uScale.value = k; });
+  for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = k;
+  renderer.setRenderTarget(feedRT); renderer.render(scene, feedCam);
+  if (!feedPx) { feedPx = new Uint8Array(320 * 180 * 4); feedImg = new ImageData(320, 180); }
+  renderer.readRenderTargetPixels(feedRT, 0, 0, 320, 180, feedPx);
+  renderer.setRenderTarget(null);
+  haloMats.forEach((m) => { m.uniforms.uScale.value = was; });
+  for (const p of [sparks, gore]) p.m.material.uniforms.uScale.value = wasP;
+  // (the target's rows bottom up)
+  for (let y = 0; y < 180; y++) feedImg.data.set(feedPx.subarray((179 - y) * 1280, (180 - y) * 1280), y * 1280);
+  $('shop-feed-pic').getContext('2d').putImageData(feedImg, 0, 0);
+}
+function feedText() {
+  const e = lineState, lines = [];
+  if (!e) { $('shop-feed-text').textContent = 'THE LINE: waiting for its news'; return; }
+  const job = e.job, q = e.q || [], runs = e.runs || [];
+  lines.push(job ? `<b>ON THE LINE</b>: a ${job[1]} for ${job[4]}, ${job[3].toLowerCase()}, ${job[2]}%` : '<b>ON THE LINE</b>: nothing, the line is free');
+  const mine = [];
+  if (job && job[0] === you) mine.push(`yours is on the line, ${job[2]}%`);
+  q.forEach((o, i) => { if (o[0] === you) mine.push(`your ${o[1]} is ${i === 0 ? 'next' : `number ${i + 1} in the queue`}`); });
+  runs.forEach((o) => { if (o[0] === you) mine.push(`your ${o[1]} is driving to ${o[2]}`); });
+  lines.push(`<b>WAITING</b>: ${q.length ? q.map((o) => o[1]).join(', ') : 'none'}`);
+  lines.push(`<b>ON THEIR WAY</b>: ${runs.length ? runs.map((o) => `${o[1]} to ${o[2]}`).join(', ') : 'none'}`);
+  lines.push(`<b>YOURS</b>: ${mine.length ? mine.join('; ') : 'none ordered'}`);
+  $('shop-feed-text').innerHTML = lines.join('\n');
 }
 // The factory line's panel (D-149): what the car on the line is at and how far along, over it, for
 // everyone, until the line is free (an empty text takes it away).
@@ -8759,6 +8813,7 @@ function render(dt) {
   renderer.info.reset(); // (the frame's draw calls, the reversing camera's too: `info.autoReset` off)
   renderer.render(scene, camera);
   drawRear(me); // (in reverse, the reversing camera, D-150)
+  drawFeed(); // (an order console open, its feed of the factory's line, D-149's addition)
   if (shotAsked) { shotAsked = false; saveShot(); }
   frameN++;
 }
@@ -8872,7 +8927,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopTo = o.to || 'garage'; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });

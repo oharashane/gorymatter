@@ -15352,3 +15352,58 @@ order console in `shop.rs`, the page's console, panel and crane keys.
   18-wheeler and the motorbike should come down the line somehow, the delivery places (another garage
   bay, the car park, the race track's grid?), and the crane's controls; and what contraptions he wants
   to build in the bay.
+
+**Addition, 2026-11-11: a feed of the line at the consoles; everything but the paint at the factory
+alone, with a ride height, tyres and a power unit; pick it up at the factory's door; a parts printer the
+line draws from; the paint inline.** The owner, his words: "for the assembly line, 73s is ok if there is
+a camera feed showing progress, your place in queue, and overall status / let's also be able to create
+cars in the factory itself (actually all the console options except color should only be available in
+the factory itself) and get your car immediately / ride height, tires, engines, soft body physics (when
+available) should be available at the factory directly / see if you can simulate a supply shelf full of
+parts that the assembly line uses to assemble the cars instead of just appearing (could be a box that 3d
+prints parts based on orders from the line) / also i don't like the custom color picker as a browser
+popup (only mac?) it needs to be inline or not at all"; then, of getting it at once: "no i might take it
+now- as soon as it's ready from the factory line, not skipping the assembly". And of what delivers the
+cars: "i'm not sure about what delivers the other cars? maybe a robot that teleports away when you click e
+on them?" (a robot driver is another piece of work; the delivery's driver is a seat it can take).
+
+- **The feed.** At each order console, the line as a camera over its east side sees it, drawn by the
+  page into a small picture a few times a second while the console is open (the world drawn again from
+  there, as the reversing camera's is, D-150), and beside it what the server sends everyone once a second
+  (the `factory` event): the car on the line, what it is at and how far along, where it goes; the orders
+  waiting in turn; the cars on their way and where to; and yours among them (on the line, next or number
+  so-and-so in the queue, or driving to its place).
+- **The factory's console alone** offers the engine's torque, the final drive and the springs as before,
+  and three more of the vehicle file's real numbers: the **ride height** (its springs' longest 5 cm less or
+  6 cm more: a Jolt wheel's spring is at its natural length at its longest, so the car stands that much
+  lower or higher on the same springs), the **tyres** (their grip across front and back times 0.9, 1 or
+  1.12: hard, stock, soft) and the **power unit** (as it comes; a turbo diesel: torque times 1.4 on the
+  dually's curve, little below its boost, its red line and shift points times 0.65, its flywheel half again
+  as heavy; or an electric motor, `factory::electrify`, as the cyber truck's is: one reduction straight to
+  the wheels that gives the old top gear's speed at its red line at the motor's 10,000 rpm, pulling from a
+  standstill 0.9 of what the engine pulled in first, its power 1.1 of the engine's at its red line, on the
+  battery every electric car has, D-74); and "soft body physics (when available)", greyed. At the
+  dealership's and the pit garage's consoles an order is a model, its paint and where it goes: a spec
+  named there is taken as stock.
+- **Pick it up here.** At the factory's console the places begin with "pick it up here, at the factory's
+  door": the car still goes down the line and, rolled off, stops inside the door and waits, parked, the key
+  in it, its engine off. No instant build (the owner's correction). The other consoles do not offer it.
+- **The parts printer** (`make_printer`, `printer_tick`, `use_part`): a white cabinet west of the line
+  between the hoist and the body station, two feed hoppers on its top, a hatch in its east face and its
+  window lit while it prints; from the hatch a slick steel chute down onto the parts table by the body
+  station, lipped on its far sides. When a car comes onto the line the printer prints its parts: plates of
+  the car's six biggest panels' sizes (their two longest sides, no longer than the chute takes), in
+  primer, one every 2.5 s while its chassis is hoisted and moved up, each a body that slides down the
+  chute onto the table. At the body station the robots use them: one taken off the table every half
+  second with a weld's sparks where it lay, the rest at the swap, when its panels go on (the swap stays: a
+  panel is welded only when a vehicle is built). Measured
+  (`the_factory_console_orders_a_motor_a_ride_and_tyres_and_the_printer_feeds_the_line`): a sedan's six
+  parts printed, all six on the table when the body station began, none left after it.
+- **An electric sedan, lowered, on soft tyres**, ordered at the factory for pick-up: its file a motor
+  (830 N·m, 251 kW, a reduction of 6.03), its springs' longest 0.220 m against 0.270, its grip 1.120
+  against 1.000; it drove off the line on the motor and waited at the door, 6.65 s after it rolled off.
+- **The paint inline.** The order console's paints are the shop's eleven and an inline strip of 36 more
+  (twelve hues, light, middle and dark), clicked; no browser colour popup in it.
+- **Pictures** (`train/runs/factory/`): `factory-console-feed-night.png` (the factory's console, its feed
+  and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
+  the robots using them).
