@@ -23,20 +23,20 @@
 //!     hides more than a fifth of every height under it: its nose, not a bar with the road in
 //!     sight under it;
 //!   - its body leaves the road in sight down to 3 degrees below level (`HORIZON`);
-//!   - its dash hides no more than half of any height of the fan where the body leaves the road
-//!     in sight (`DASH_MOST`): a cluster before the driver, not a wall across the road.
+//!   - its dash hides no more of any height of the fan, where the body leaves the road in sight,
+//!     than its version before D-144 hid (`CLUSTER_WAS`; half for a vehicle with none, `DASH_MOST`).
+//!     The owner: "the gauge cluster can obscure part of the road if it's no more than it was in
+//!     earlier versions of the cars".
 //! - **The dials, the battery and the gear**: each dial's middle and eight points round it, the
-//!   battery's and the gear window's middle and corners, every one in plain sight and in the
-//!   view's height.
-//! - **The wheel's top**: the rim's top and 12 degrees either side of it in plain sight and in the
-//!   view's height, where the vehicle has a wheel.
-//!
+//!   battery's and the gear window's middle and corners, every one in plain sight (the driver's
+//!   own arms and hands, drawn holding the wheel, count) and in the view's height.
+//! - **The wheel**: the rim's top and 12 degrees either side of it in plain sight and in the view's
+//!   height, and at least the top quarter of its height on the screen above its bottom edge
+//!   (`WHEEL_SHOWN`; the owner: "we need to see at least the top 25% of the steering wheel above
+//!   the bottom of the screen"), where the vehicle has a wheel.
 //! - **Headroom**: the top of the driver's drawn head (its mesh as posed) under whatever of the
 //!   vehicle stands over it, glass too, along the vehicle's up through the eye and through the
 //!   head's middle, from under the chin (`NECK`): a head through a roof fails.
-//!
-//! The driver's own arms are not counted (the page draws them, holding the rim at ten and two):
-//! the pictures show them.
 //!
 //! The vehicle is new: a smashed bonnet folded up into the view is physical and may hide the
 //! road until it tears off (D-45).
@@ -63,8 +63,58 @@ const ROW_MOST: f32 = 0.2;
 /// a cluster before the driver (D-81 stood each one on the dash, in the lower windscreen), not a
 /// wall across the road.
 const DASH_MOST: f32 = 0.5;
+/// The most of one height of the road fan each vehicle's cluster hid in its version before D-144
+/// (the owner: "the gauge cluster can obscure part of the road if it's no more than it was in
+/// earlier versions of the cars"): rays of the fan's 51, measured by this test on master's
+/// 3a35efc (D-141: its page and its vehicle files, run from a copy of the repo by
+/// `GORYMATTER_ROOT`); the trash trucks and the works yard's machines, which came after, on
+/// 41ea798, their first. A vehicle not here may hide no more than half (`DASH_MOST`).
+const CLUSTER_WAS: &[(&str, u32)] = &[
+    ("bus", 41),
+    ("cyber", 0),
+    ("dually", 24),
+    ("dump", 14),
+    ("ebike", 0),
+    ("hatch", 23),
+    ("heli", 0),
+    ("jeep", 0),
+    ("jeep2", 0),
+    ("lowrider", 0),
+    ("mini", 23),
+    ("monster", 31),
+    ("motorbike", 0),
+    ("muscle", 21),
+    ("pickup", 25),
+    ("police", 23),
+    ("rally", 21),
+    ("saloon", 23),
+    ("sedan", 23),
+    ("semi", 0),
+    ("trackcar", 0),
+    ("tuktuk", 0),
+    ("van", 41),
+    ("wagon", 23),
+    ("jeep3", 0),
+    ("jeep4", 0),
+    ("trash", 14),
+    ("loader", 14),
+    ("dozer", 0),
+    ("roller", 27),
+];
+
+/// A vehicle's `CLUSTER_WAS`, as a share of the fan's width.
+fn cluster_was(model: &str) -> Option<f32> {
+    CLUSTER_WAS
+        .iter()
+        .find(|(m, _)| *m == model)
+        .map(|(_, n)| *n as f32 / (2 * ROAD_SIDE + 1) as f32)
+}
 /// The body leaves the road in sight down to this far below level at least, degrees.
 const HORIZON: f32 = 3.0;
+/// The share of the steering wheel's height that must be on the screen, from its top down (the
+/// owner: "we need to see at least the top 25% of the steering wheel above the bottom of the
+/// screen").
+const WHEEL_SHOWN: f32 = 0.25;
 /// The rim's top and either side of it, degrees round the wheel.
 const RIM_SPREAD: f32 = 12.0;
 /// The headroom's lines start this far under the eye (m): the chin, under a roof the eyes are over.
@@ -303,6 +353,9 @@ pub(crate) enum Role {
     Dial,
     Rim,
     Dash,
+    /// The driver's own arms and hands, drawn holding the wheel (D-104): they may hide the
+    /// dials and the rim, never counted against the road.
+    Arms,
 }
 
 #[derive(Clone, Debug)]
@@ -592,6 +645,8 @@ pub(crate) struct Dash {
     pub pieces: Vec<Piece>,
     pub dials: Vec<(String, Vec3)>,
     pub rim: Vec<Vec3>,
+    /// The rim's middle line all round (none without a wheel).
+    pub ring: Vec<Vec3>,
 }
 
 fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
@@ -653,7 +708,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
         ] {
             out.push((
                 format!("{name}'s {corner}"),
-                on_face(at[0] + sx * size[0] * 0.45, at[1] + sy * size[1] * 0.45),
+                on_face(at[0] + sx * size[0] * 0.5, at[1] + sy * size[1] * 0.5),
             ));
         }
     };
@@ -700,6 +755,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             pieces,
             dials,
             rim: Vec::new(),
+            ring: Vec::new(),
         };
     }
     let (dl, dr, dpx) = (page.c("DIAL_L"), page.c("DIAL_R"), page.c("DIAL_PX")[0]);
@@ -756,6 +812,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             pieces,
             dials,
             rim: Vec::new(),
+            ring: Vec::new(),
         };
     }
     if let Some(Lit::Arr(sh)) = d.get("shelf") {
@@ -784,6 +841,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             pieces,
             dials,
             rim: Vec::new(),
+            ring: Vec::new(),
         };
     }
     let (Some(wh), Some(r), Some(tilt)) = (v3("wheel"), n("r"), n("tilt")) else {
@@ -791,6 +849,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             pieces,
             dials,
             rim: Vec::new(),
+            ring: Vec::new(),
         };
     };
     let wm = tv(wh.x, wh.y, wh.z) * Mat4::from_rotation_x(tilt);
@@ -846,7 +905,13 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
         .iter()
         .map(|deg| ring(deg.to_radians()))
         .collect();
-    Dash { pieces, dials, rim }
+    let ring = (0..64).map(|k| ring(k as f32 * 2.0 * PI / 64.0)).collect();
+    Dash {
+        pieces,
+        dials,
+        rim,
+        ring,
+    }
 }
 
 // ------------------------------------------------------------------ the view
@@ -914,6 +979,8 @@ pub(crate) struct View {
     pub dials_in_view: (f32, f32),
     pub rim_hidden: Vec<(String, String)>,
     pub rim_n: usize,
+    /// The share of the wheel's height on the screen, from its top down to the screen's bottom.
+    pub wheel_shown: Option<f32>,
     /// The driver's head's top under whatever stands over it (m; negative, through it), and
     /// how far that top is over the eyes.
     pub head_clear: Option<f32>,
@@ -959,16 +1026,18 @@ impl View {
                 r.by_body
             ));
         }
+        let most = cluster_was(&self.model).unwrap_or(DASH_MOST);
         if let Some(r) = self
             .rows
             .iter()
-            .filter(|r| r.dash > DASH_MOST)
+            .filter(|r| r.dash > most + 1e-4)
             .max_by(|a, b| a.dash.total_cmp(&b.dash))
         {
             out.push(format!(
-                "the dash hides the road {:.1}° down over {:.0}% of the fan's width where the body leaves it in sight ({})",
+                "the dash hides the road {:.1}° down over {:.0}% of the fan's width where the body leaves it in sight, more than its {:.0}% ({})",
                 -r.el,
                 r.dash * 100.0,
+                most * 100.0,
                 r.by_dash
             ));
         }
@@ -989,6 +1058,13 @@ impl View {
             out.push(format!(
                 "the driver's head {:.3} m through {} (its top {:.3} m over the eyes)",
                 -c, self.head_under, self.head_rise
+            ));
+        }
+        if let Some(w) = self.wheel_shown.filter(|&w| w < WHEEL_SHOWN) {
+            out.push(format!(
+                "{:.0}% of the wheel's height on the screen, under the {:.0}% to see",
+                w * 100.0,
+                WHEEL_SHOWN * 100.0
             ));
         }
         if self.rim_n > 0 && self.rim_in_view < -half {
@@ -1025,7 +1101,7 @@ fn measure(
     };
     // the road: one height of the fan, each ray to the road (or level, forever): hidden by the
     // vehicle's own body, or by the dash where the body leaves it in sight
-    const DASH_ROLES: [Role; 3] = [Role::Dial, Role::Rim, Role::Dash];
+    const DASH_ROLES: [Role; 4] = [Role::Dial, Role::Rim, Role::Dash, Role::Arms];
     let row = |el: f32| {
         let (mut body, mut dash) = (0, 0);
         let (mut by_body, mut by_dash): (BTreeMap<String, usize>, BTreeMap<String, usize>) =
@@ -1043,7 +1119,7 @@ fn measure(
                 1e4
             };
             let hb = hidden_by(pieces, eye, fwd, dir, reach, &DASH_ROLES);
-            let hd = hidden_by(pieces, eye, fwd, dir, reach, &[Role::Vehicle]);
+            let hd = hidden_by(pieces, eye, fwd, dir, reach, &[Role::Vehicle, Role::Arms]);
             match (hb, hd) {
                 (Some(p), _) => {
                     body += 1;
@@ -1139,7 +1215,28 @@ fn measure(
         }
     }
     view.rim_n = dash.rim.len();
+    // how much of the wheel's height is on the screen above its bottom edge (the view's height
+    // is the same at any width: the page keeps its 72 degrees up and down)
+    view.wheel_shown = wheel_shown(&dash.ring, eye, cam);
     view
+}
+
+/// The share of a wheel's height (its rim's middle line, `ring`) on the screen from its top down
+/// to the screen's bottom edge, seen from `eye` turned `cam`; none without a wheel.
+fn wheel_shown(ring: &[Vec3], eye: Vec3, cam: Quat) -> Option<f32> {
+    if ring.is_empty() {
+        return None;
+    }
+    let (up, fwd) = (cam * Vec3::Y, cam * Vec3::NEG_Z);
+    let half = (FOV / 2.0).to_radians().tan();
+    let (top, bottom) = ring
+        .iter()
+        .map(|q| {
+            let d = *q - eye;
+            d.dot(up) / d.dot(fwd) / half
+        })
+        .fold((f32::MIN, f32::MAX), |(t, b), y| (t.max(y), b.min(y)));
+    Some(((top + 1.0) / (top - bottom)).clamp(0.0, 1.0))
 }
 
 /// The camera as the page turns it in first person: the eye object's turn, then `VIEW_DIP`
@@ -1203,7 +1300,11 @@ impl Scene {
         for at in [self.eye, mid] {
             // (each line starts `NECK` under the eye's height)
             let from = at + up * ((self.eye - at).dot(up) - NECK);
-            for p in self.pieces.iter().filter(|p| !p.what.starts_with("rider")) {
+            for p in self
+                .pieces
+                .iter()
+                .filter(|p| !p.what.starts_with("rider") && p.role != Role::Arms)
+            {
                 if let Some(t) = meets(&p.solid, from, up) {
                     let clear = t - head;
                     if std::env::var("SIGHT_DEBUG").is_ok() {
@@ -1397,6 +1498,27 @@ pub(crate) fn scenes(page: &Page, models: &[String]) -> Vec<Scene> {
                 .max_by(|a, b| a.dot(up).total_cmp(&b.dot(up)))?;
             Some((top, c))
         });
+        // the driver's arms and hands as the page draws them at a wheel (their meshes as posed)
+        if let (Some(posed), Some(kit)) = (g.players[k].stride.pose.as_ref(), g.pkit.as_ref()) {
+            for name in ["upper_arm_l", "forearm_l", "upper_arm_r", "forearm_r"] {
+                let Some(i) = h::PARTS.iter().position(|p| p.name == name) else {
+                    continue;
+                };
+                let (c, r) = posed[i];
+                let Some(mesh) = kit.meshes[i].and_then(|m| g.zrec.mesh(m as usize)) else {
+                    continue;
+                };
+                let at = |n: u32| c + r * mesh.vertices[n as usize].0;
+                for f in &mesh.faces {
+                    pieces.push(Piece {
+                        solid: Solid::Tri(at(f[0]), at(f[1]), at(f[2])),
+                        role: Role::Arms,
+                        what: format!("the driver's {}", name.replace('_', " ")),
+                        glass: false,
+                    });
+                }
+            }
+        }
         out.push(Scene {
             model: model.clone(),
             pieces,
@@ -1426,7 +1548,7 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
             .cloned()
             .unwrap_or_default();
         println!(
-            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden, {:.1}° in the view; the head's top {} under what is over it: {}",
+            "SIGHT {:<10} eye {:.3},{:.3},{:.3} ({:.2} m over the road; the page's DASH eye {:.3} m off) the road seen from {:.1} m ahead ({:.1} m by the body alone), the dash hiding at most {:.0}% of the fan's width ({:.1}° down); dials {} of {} hidden, {:.1}° to {:.1}° in the view; rim {} of {} hidden, {:.1}° in the view; the head's top {} under what is over it; the wheel {} on the screen: {}",
             v.model,
             v.eye.x,
             v.eye.y,
@@ -1448,6 +1570,8 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
                 "{c:.3} m ({})",
                 v.head_under
             )),
+            v.wheel_shown
+                .map_or("none".to_string(), |w| format!("{:.0}%", w * 100.0)),
             if fails.is_empty() {
                 "clear".to_string()
             } else {
@@ -1488,7 +1612,9 @@ fn arr3(v: Vec3) -> Lit {
 #[ignore]
 fn sightlines_place_dashes() {
     let page = Page::read();
-    for sc in scenes(&page, &models()) {
+    for mut sc in scenes(&page, &models()) {
+        // (the arms follow the wheel wherever it goes: the main test sees them where it is)
+        sc.pieces.retain(|p| p.role != Role::Arms);
         let Some(d0) = page.dash(&sc.model) else {
             continue;
         };
@@ -1501,38 +1627,36 @@ fn sightlines_place_dashes() {
         let drop = d0.get("drop").and_then(Lit::num).unwrap_or(0.0);
         let wheel = d0.get("wheel").and_then(Lit::v3);
         let mut tries = Vec::new();
-        let wheel_moves: &[(f32, f32)] = if wheel.is_some() {
-            &[
-                (0.0, 0.0),
-                (-0.02, 0.0),
-                (0.0, -0.03),
-                (-0.02, -0.03),
-                (-0.04, 0.0),
-                (-0.04, -0.03),
-                (-0.06, 0.0),
-                (-0.06, -0.05),
-                (-0.08, -0.05),
-                (0.02, 0.0),
-                (0.04, 0.0),
-                (0.06, 0.0),
-                (0.08, 0.0),
-                (0.1, 0.0),
-                (0.04, -0.05),
-                (0.08, -0.05),
-            ]
-        } else {
-            &[(0.0, 0.0)]
-        };
         let tilt = d0.get("tilt").and_then(Lit::num);
-        let tilts: &[f32] = if tilt.is_some() { &[0.0, 0.25] } else { &[0.0] };
-        for &dt in tilts {
-            for &(wdy, wdz) in wheel_moves {
-                for cdz in [0.0f32, -0.05, 0.05, 0.1] {
-                    for k in -12..=56 {
-                        let dy = -0.005 * k as f32;
-                        let cost = dy.abs() + cdz.abs() + 2.0 * (wdy.abs() + wdz.abs()) + 0.2 * dt;
-                        tries.push((cost, dy, cdz, wdy, wdz, dt));
+        // the wheel's moves: up and down, back and on, laid back or up; the least first, and only
+        // those that leave its top quarter on the screen
+        let mut wheel_moves = vec![(0.0f32, 0.0f32, 0.0f32)];
+        if let (Some(w), Some(t)) = (wheel, tilt) {
+            wheel_moves.clear();
+            for ky in -3..=15 {
+                for wdz in [0.0f32, -0.05, 0.05, -0.1, 0.1, 0.15] {
+                    for dt in [0.0f32, 0.25, -0.2] {
+                        let wdy = 0.02 * ky as f32;
+                        let d = with(
+                            &with(d0, "wheel", arr3(w + Vec3::new(0.0, wdy, wdz))),
+                            "tilt",
+                            Lit::Num(t + dt),
+                        );
+                        let ring = dash(&page, &sc.model, &d, sc.frame).ring;
+                        if wheel_shown(&ring, sc.eye, sc.cam).is_some_and(|f| f >= WHEEL_SHOWN) {
+                            wheel_moves.push((wdy, wdz, dt));
+                        }
                     }
+                }
+            }
+        }
+        for &(wdy, wdz, dt) in &wheel_moves {
+            for cdz in [0.0f32, -0.05, 0.05, 0.1] {
+                for k in -50..=12 {
+                    let dy = -0.005 * k as f32;
+                    let cost =
+                        dy.abs() + cdz.abs() + 2.0 * (wdy.abs() + wdz.abs()) + 0.2 * dt.abs();
+                    tries.push((cost, dy, cdz, wdy, wdz, dt));
                 }
             }
         }
@@ -1540,8 +1664,9 @@ fn sightlines_place_dashes() {
         let mut found = None;
         for &(_, dy, cdz, wdy, wdz, dt) in &tries {
             let mut d = with(d0, "at", arr3(at + Vec3::new(0.0, dy, cdz)));
+            // (its housing reaching down as far as it did: its foot is `drop` under the cluster)
             if drop > 0.0 || dy > 0.0 {
-                d = with(&d, "drop", Lit::Num((drop - dy).max(0.0)));
+                d = with(&d, "drop", Lit::Num((drop + dy).max(0.0)));
             }
             if let Some(w) = wheel {
                 d = with(&d, "wheel", arr3(w + Vec3::new(0.0, wdy, wdz)));
@@ -1557,7 +1682,7 @@ fn sightlines_place_dashes() {
                     wdy,
                     wdz,
                     at + Vec3::new(0.0, dy, cdz),
-                    (drop - dy).max(0.0),
+                    (drop + dy).max(0.0),
                     dt,
                 ));
                 break;

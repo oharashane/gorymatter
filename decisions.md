@@ -15344,3 +15344,58 @@ The coordinating session, of the head through the jeep's glass roof (above): a b
   it sat up to it (`retro::dress`), never bodies; the one at the driver's left front stands 25
   degrees left of straight ahead, at the road fan's edge.
 - Pictures: `train/runs/sightlines/roof/jeep-sun.png`, `jeep2-sun.png` (from the driver's seat).
+
+**Addition, 2026-11-11: the owner's answers; the hands counted, the cluster held to its old share of
+the road, the wheel's top quarter on the screen.** The owner, of the pictures: "track car gear on dash
+is partially blocked by steering wheel / the gauge cluster can obscure part of the road if it's no
+more than it was in earlier versions of the cars. off you have the ability to lower or shrink the
+cluster while still keeping everything visible that's fine / we need to see at least the top 25% of
+the steering wheel above the bottom of the screen / i think the bonnets obscuring the road for some of
+these cars are what really occurs in real life so no need to change that".
+
+- **The driver's hands and arms are counted**: the upper arms and forearms (with the hands) as the
+  page draws them at a wheel, their meshes as posed, may hide no dial, gear window or rim top (never
+  counted against the road). The gear window is now looked at to its very edges (its corners were
+  at nine tenths). The track car: with both, its gear window clear on this branch (D-153's cluster
+  2 cm higher); its picture from the seat at 1920 by 1080 and 2560 by 1080 below.
+- **The cluster against the road**: no more of any height of the fan hidden by the dash than its
+  version before D-144 hid, measured with this test on master's 3a35efc (D-141: its page and its
+  vehicle files, from a copy of the repo by `GORYMATTER_ROOT`; the drawn dress is today's), the trash
+  trucks and the works yard's machines, which came after, on 41ea798 (`CLUSTER_WAS`, in rays of the
+  fan's 51). Then: the bus and the van 80%, the monster truck 61%, the steamroller 53%, the pickup
+  49%, the dually 47%, the sedan, the police car, the wagon, the hatch, the mini and the saloon 45%,
+  the rally car and the muscle car 41%, the dump truck's family 27%, every other 0. A vehicle with no
+  earlier version may hide half.
+- **The wheel's top quarter on the screen**: the rim's projected height, from its top down to the
+  screen's bottom edge, at least a quarter on the screen. The page keeps its 72 degrees up and down
+  at any width (the frame's height is the same at 16:9 and at 2560 by 1080), so one bar holds both.
+  On this branch before the moves: the bus 0%, the van, the dump truck, the trash truck and the
+  front loader 1%, the dually, the 18-wheeler and the v3 jeep 2%, the v4 3%, the jeeps 5%, the
+  bulldozer 9%, the steamroller 17%, the monster truck 21%.
+- **Moved** (the page's `DASH` and `arms::wheel_of`; found by `sightlines_place_dashes`, now trying
+  the wheel up to 30 cm higher, 10 cm nearer or 15 cm further, laid back 0.25 rad or up 0.2, and
+  the cluster 25 cm up to 6 cm down, the least change first, the hands left out of the search and
+  counted by the test after): the bus's wheel 4 cm higher and laid back 0.25 rad (its top leaning
+  1.25 rad away); the dump truck's, the trash truck's and the front loader's 4 cm higher (2 above
+  master's), 5 cm nearer, laid back 0.25; the van's 6 cm higher (4 above master's), 5 cm nearer,
+  laid back 0.25, its cluster 1 cm higher (3.5 under master's); the dually's 8 cm higher and 10 cm
+  nearer; the 18-wheeler's 8 cm higher (12 above master's) and 15 cm further, its cluster back where
+  master had it; the jeeps' 14 cm higher, their cluster 4.5 cm lower; the v3 jeep's 16 cm higher (18
+  above master's), its cluster 5 cm lower; the v4's 16 cm higher (22 above master's), its cluster 1
+  cm lower; the bulldozer's 6 cm higher and 5 cm further, its cluster 1 cm lower; the steamroller's
+  wheel and cluster 5 cm further (its cluster 2 cm under master's); the monster truck's wheel 2 cm higher (4 under master's) and stood
+  up 0.2 rad, its cluster 1.5 cm higher (2 under master's); the lowrider's cluster 5 cm nearer (its
+  gear window's foot was behind the shelf). Every cluster's housing reaches down to where it did:
+  D-153's first moves had its `drop` the wrong way (a lowered cluster's housing reached lower still,
+  a raised one's less), put right.
+- **The bonnets** are left as they are, as the owner said.
+- **After** (the test on this branch, every vehicle clear): the share of the wheel's height on the
+  screen, the bus 92%, the dually 90%, the van 83%, the dump truck and the trash truck 82%, the front
+  loader 80%, the lowrider 75%, the muscle car 61%, the sedan's family, the hatch and the mini 51%,
+  the rally car 49%, the saloon 48%, the track car 40%, the pickup and the bulldozer 29%, the v4 jeep
+  28%, the jeeps, the v3 and the monster truck 27%, the cyber truck, the 18-wheeler and the
+  steamroller 26%. The dash's share of the road: the van 78%, the monster truck 61%, the steamroller
+  53%, the pickup 49%, the bus and the sedan's family, the hatch, the mini and the saloon 45%, the
+  rally and muscle cars 41%, the dually 33%, the dump truck's family 27%, every other 0.
+- Pictures: `train/runs/sightlines/wheel/trackcar-sun-1920x1080.png`, `-2560x1080.png`, and the
+  same of `dump` and `jeep` (from the driver's seat, in the sun).

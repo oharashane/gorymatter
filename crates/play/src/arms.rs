@@ -633,6 +633,8 @@ fn frame(la: Vec3, lb: Vec3, wa: Vec3, wb: Vec3) -> Quat {
 
 /// The steering wheel per model, in its car's frame (x its left, y up, z its nose): its middle,
 /// its radius, how far its top leans away (the page's `DASH`, held equal by a test).
+/// (D-153: the jeeps', the trucks' and the works machines' moved so the top quarter of each is on
+/// the screen with its dials in sight over it, play's `tests/sightlines.rs`)
 pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
     Some(match model {
         "sedan" | "police" | "wagon" => (v(0.38, 0.31, 0.33), 0.19, 0.44),
@@ -644,16 +646,15 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (D-117: the saloon's small sporting wheel, the rally car's near the driver, upright)
         "saloon" => (v(0.38, 0.29, 0.25), 0.18, 0.44),
         "rally" => (v(0.37, 0.28, 0.33), 0.175, 0.36),
-        "jeep" | "jeep2" => (v(0.27, 0.8, 0.12), 0.19, 0.5),
-        "dually" => (v(0.45, 0.875, 1.0), 0.2, 0.55),
+        "jeep" | "jeep2" => (v(0.27, 0.94, 0.12), 0.19, 0.5),
+        "dually" => (v(0.45, 0.955, 0.9), 0.2, 0.55),
         // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
-        "bus" => (v(0.62, 1.05, 2.12), 0.25, 1.0),
+        "bus" => (v(0.62, 1.09, 2.12), 0.25, 1.25),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
-        "semi" => (v(0.55, 0.87, 1.75), 0.24, 0.8),
-        // (D-153: the 18-wheeler's and the beam jeeps' higher, their tops in the view)
-        "jeep3" => (v(0.38, 0.52, 0.5), 0.19, 0.5),
-        "jeep4" => (v(0.38, 0.63, 0.5), 0.19, 0.5),
+        "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.8),
+        "jeep3" => (v(0.38, 0.68, 0.5), 0.19, 0.5),
+        "jeep4" => (v(0.38, 0.79, 0.5), 0.19, 0.5),
         // (D-153: the muscle car's lower and laid back, as the lowrider's, under its dials)
         "muscle" => (v(0.4, 0.22, 0.3), 0.2, 0.75),
         // (D-141: the lowrider's big thin wheel, laid back, low under its dials, D-141's addition)
@@ -661,19 +662,17 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "trackcar" => (v(0.24, 0.42, 0.3), 0.15, 0.35),
         // (D-118: the pickup's from its bench; the van's high and laid back, as a truck's)
         "pickup" => (v(0.37, 0.62, 0.3), 0.19, 0.5),
-        // (D-153: the van's, the dump truck's and the trash trucks' 2 cm lower, under their gears)
-        "van" => (v(0.45, 0.855, 1.2), 0.2, 0.7),
+        "van" => (v(0.45, 0.915, 1.15), 0.2, 0.95),
         // (D-132: the monster truck's high in its cab, a truck's)
-        // (D-153: 6 cm lower, under its gear window)
-        "monster" => (v(0.42, 1.76, 0.35), 0.2, 0.55),
+        "monster" => (v(0.42, 1.78, 0.35), 0.2, 0.35),
         // (D-133: the dump truck's big wheel from its bench, laid back as the van's)
-        "dump" => (v(0.5, 1.005, 0.95), 0.22, 0.7),
+        "dump" => (v(0.5, 1.045, 0.9), 0.22, 0.95),
         // (D-142: the bulldozer's small wheel on a column before its seat, in the middle)
-        "dozer" => (v(0.0, 1.2, -0.42), 0.17, 0.6),
+        "dozer" => (v(0.0, 1.26, -0.37), 0.17, 0.6),
         // (D-142: the steamroller's on a column before its seat on its deck)
-        "roller" => (v(0.0, 1.4, 0.6), 0.18, 0.6),
+        "roller" => (v(0.0, 1.4, 0.65), 0.18, 0.6),
         // (D-143: the trash truck's cab is the dump truck's)
-        "trash" | "loader" => (v(0.5, 1.005, 0.95), 0.22, 0.7),
+        "trash" | "loader" => (v(0.5, 1.045, 0.9), 0.22, 0.95),
         _ => return None,
     })
 }
