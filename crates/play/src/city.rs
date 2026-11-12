@@ -43,7 +43,7 @@ pub use dealer::{
     DEALER, Dealer, ROOF_PAD as DEALER_ROOF_PAD, ROOF_TOP as DEALER_ROOF_TOP, SHOWROOM,
 };
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
+pub use grow::{DOCK, DOCK_ROAD, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -54,7 +54,9 @@ pub use laps::LapBoard;
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use north::{BAY_W, COURT_HOUSE, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK};
+pub use north::{
+    BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK,
+};
 pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -4301,6 +4303,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.works_lights();
         // and the factory's line's and build bay's after them (D-149)
         g.factory_lights();
+        // and the junk yard's after them (D-147)
+        g.junk_lights();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

@@ -83,10 +83,14 @@ impl Rig {
             )
             .unwrap();
         let start = PAD + Vec3::new(0.0, 0.0, -1450.0);
+        // (a test's game makes a cybercab only when asked, D-148: made at its rank at the first
+        // step and let go, so the player drives it)
+        g.cabs.on = model == crate::cab::MODEL;
         // (the muscle car and the track car are made at the first step, D-110)
         if !g.vehs.iter().any(|v| v.model == model) && !g.beams.iter().any(|b| b.model == model) {
             g.step();
         }
+        g.cabs.cabs.clear();
         let beam = g.beams.iter().position(|b| b.model == model);
         let mut slot = 0;
         if let Some(c) = beam {

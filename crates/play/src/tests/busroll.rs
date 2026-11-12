@@ -86,8 +86,11 @@ pub(super) fn at_the_wheel_of(model: &str, file: Option<VehicleFile>) -> (Game, 
                 .friction(0.9),
         )
         .unwrap();
+    // (and a cybercab at its rank, asked for and let go so the player drives it, D-148)
+    g.cabs.on = model == crate::cab::MODEL;
     // (the lot's bus and D-110's cars are made at the first step)
     g.step();
+    g.cabs.cabs.clear();
     let find = |g: &Game, m: &str| g.vehs.iter().position(|v| v.model == m).expect(m);
     let slot = if model == "rig" {
         let (t, r) = (find(&g, "semi"), find(&g, "trailer"));

@@ -48,6 +48,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "dump" => Some(crate::dump::PAINT.into()),
         // (the trash truck a municipal green, D-143)
         "trash" | "loader" => Some(crate::trash::PAINT.into()),
+        // (the tow truck a wrecker's red, D-147)
+        "tow" => Some(crate::tow::PAINT.into()),
         // (the helicopter an off-white, D-134)
         "heli" => Some(crate::heli::PAINT.into()),
         // (the lowrider a deep candy teal, D-141)
@@ -56,6 +58,8 @@ pub(crate) fn paint_of(model: &str) -> Option<String> {
         "limo" | "limo_rear" => Some(crate::limo::PAINT.into()),
         // (the works yard's machines a works yellow, D-142)
         m if crate::works::is_machine(m) => Some(crate::works::PAINT.into()),
+        // (the cybercab a pale champagne, D-148)
+        crate::cab::MODEL => Some(crate::cab::PAINT.into()),
         _ => None,
     }
 }

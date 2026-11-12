@@ -204,6 +204,11 @@ pub(crate) fn kiosk_range(k: settings::K) -> Option<(f32, f32)> {
         K::DumpTip => (1.0, 20.0),
         // (how much blood every page draws: the family's weaker machines)
         K::Gore => (0.0, 2.0),
+        // (the vehicles that drive themselves: no more than the world's defaults, D-147, D-148;
+        // a car abandoned no sooner than 5 minutes)
+        K::Cabs => (0.0, 2.0),
+        K::TowTrucks => (0.0, 1.0),
+        K::AbandonedAfter => (5.0, 120.0),
         _ => return None,
     })
 }

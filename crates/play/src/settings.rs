@@ -157,10 +157,14 @@ pub(crate) enum K {
     RaceLaps,
     // (D-143: the trash trucks)
     TrashTrucks,
+    Cabs,
+    // (D-147: the tow trucks, and how long a car left alone in the street is abandoned)
+    TowTrucks,
+    AbandonedAfter,
     // (D-146's addition: the court house's kill switch)
     CourtClosed,
 }
-pub(crate) const COUNT: usize = 84;
+pub(crate) const COUNT: usize = 87;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -447,6 +451,16 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TrashTrucks, "trash_trucks", "Vehicles", "trash trucks on patrol", "", Int, (2.0, 0.0, 2.0, 1.0),
         "How many trash trucks drive themselves round the town's streets from their depot in the south-west, picking up the dead lying in the road into their hoppers; 0 none. One more is made at its depot when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
         "D-143", Now),
+    row(K::Cabs, "cabs", "Vehicles", "cybercabs", "", Int, (2.0, 0.0, 4.0, 1.0),
+        "How many self-driving cybercabs wait at their ranks (by the fountain where players start, and downtown) to take riders where they pick on the screen inside; 0 none. One more is made at its rank when this rises, and one is taken away when it falls (once nobody is in it or near it). Applies within a second.",
+        "D-148", Now),
+    // (D-147: the owner, "an automated towtruck to take broken abandoned cars away")
+    row(K::TowTrucks, "tow_trucks", "Vehicles", "tow trucks looking for cars", "", Int, (1.0, 0.0, 2.0, 1.0),
+        "How many tow trucks drive themselves round the town's streets from the junk yard by the factory, towing broken cars and cars left abandoned in the street to it; 0 none. One more is made at its home in the yard when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
+        "D-147", Now),
+    row(K::AbandonedAfter, "abandoned_after", "Vehicles", "a car left alone in the street is abandoned after", "min", Num, (10.0, 1.0, 120.0, 1.0),
+        "A car that still runs, moved from where the world first had it and left standing in a street with nobody within 30 m for this long, is abandoned, and a tow truck takes it to the junk yard. Parked cars where the town, the lot or a home put them are left alone.",
+        "D-147", Now),
     // (D-146's addition: the owner's switch for the court house's kiosks; no kiosk shows it)
     row(K::CourtClosed, "court_closed", "Court house", "the court house's kiosks only read", "", Bool, (0.0, 0.0, 1.0, 1.0),
         "On, nobody changes a setting at the court house's kiosks (they show them read-only); off, anyone in the game standing at one changes its settings that take hold without a restart, held to the kiosks' own ranges. GORYMATTER_COURT_CLOSED=1 in the server's environment holds them read-only whatever this says. What was changed there is listed below, and can be put back.",

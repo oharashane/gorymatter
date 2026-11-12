@@ -11475,6 +11475,7 @@ otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`
 - **For the owner to judge**: the day's look (the sun's warmth and height, the sky's blue, how far
   the lamps dim), whether 3 s is the right sunrise, and whether the switch stands where he meant by
   "near center".
+
 ## D-126 — The deaths board and tonight's numbers on a billboard downtown: the game's first screen, rows of text the page draws retro; the pause screen keeps its help and links (2026-11-07)
 
 The owner: "let's move the death score and some stats to a billboard downtown". His standing
@@ -15402,7 +15403,9 @@ are hardened (with a security reviewer's findings, relayed by the coordinating s
   default: the reviewer's 30 would have put the default out of the range); fog no thicker than
   0.008 a metre; a player falls at 10 to 30 m/s²; back after dying in 2 to 15 s; the wand's current
   kills in 3 s or more (a spider 5); the dump truck's hoist 50 to 400 kN·m and its tip 1 to 20°/s;
-  every page's gore at most 2. The menu shows a kiosk's own range ("here").
+  every page's gore at most 2; and since the junk yard and the cabs (D-147, D-148), cybercabs 2 at most
+  and tow trucks 1 (the world's defaults, unmeasured), a car abandoned after 5 minutes at the soonest.
+  The menu shows a kiosk's own range ("here").
 - **Rate.** A person is their address: the router's tailnet stamp, else the address Cloudflare saw
   (`CF-Connecting-IP`, passed on by the public listener), salted (a salt kept in the state folder)
   and hashed, never kept as it is; so coming back in does not start them afresh. A visitor from the
@@ -15433,6 +15436,453 @@ are hardened (with a security reviewer's findings, relayed by the coordinating s
   kiosk's away, the owner's undo, the changes gone once the server stood empty; the message's fields
   and types, a person the same by their address and another by another, never the address itself; the
   page sends changes only over the socket and draws the line as text.
+
+## D-147 — The junk yard by the factory: a fenced yard of wrecks stood two high, a gantry crane whose magnet lifts them, a press that crushes a car flat and destroys it; a tow truck that drives itself round the streets, hooks broken and abandoned cars on its wheel-lift and brings them in; a dirt derby course beside it where the two monster trucks wait (2026-11-11)
+
+The owner, 2026-11-10: "and an automated towtruck to take broken abandoned cars away maybe it just
+goes around looking cars (except the racetrack clearing should be instant) / also by the factory
+should be a junk yard where the crashed or abandoned  cars are taken to, and that's where a couple
+monster trucks sit, and a dirt course for demolition derby)"; "the junk yard should be mostly but not
+completely full, and yes fully demolished or excess cars can get crushed and destroyed"; "real
+industrial stuff that does real physics things". The assumptions he accepted: a full yard crushes its
+oldest wrecks in a real crusher; D-130's half hour stays only as a backstop for the wrecks no truck
+can reach; "abandoned" is a working car left in the road with nobody near for a set time (a live
+setting), parked cars in bays and at their homes left alone; towed cars that still run are usable at
+the yard for the derby; the race track's clear switch stays instant. On the first pictures
+(2026-11-11): "can the tire truck actually drop off at the junk yard? seems like the junk yard would
+need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/play/src/junk.rs`,
+`crates/play/src/tow.rs`, `vehicles/tow.toml`.
+
+- **Where.** On the plot D-140 kept for it east of the factory (`city::JUNK_YARD`, x 170 to 230, z 136
+  to 236), and since the owner's word on the first pictures past it onto the open ground east to the
+  highway's corner. **The yard** (`junk::YARD`) is x 170 to 262, z 136 to 210, its north-east corner
+  cut across from (262, 190) to (250, 210) so its fence keeps 104 m or less from the highway corner's
+  centre (the ring's inner edge is 110 m from it): 6,688 m² inside its fence, against 3,360 for the
+  first one (60 by 56 m). **The derby course** (`ARENA`) is north of it, x 172 to 216, z 216 to 250,
+  entered from the yard through a gap in its north fence (x 196 to 206). Nothing stood on any of it:
+  open dirt, the ramps gone west since D-140's addition.
+- **The yard.** A corrugated steel fence 2.6 m high on posts. Two gates in its south fence on the
+  street that runs east out of town, hung as the race track's are (`track::hang_gate`: E opens and
+  shuts them, a latch and hinges that give by the steel's strength): the east one (x 250) the tow
+  truck comes in by, the west one (x 180) it leaves by; they open as a tow truck comes within 22 m and
+  shut behind it once nothing stands in them. Inside along the south fence a lane (z 141.5) with two
+  drops side by side across it (`DROPS`, at x 230), so a car dropped there waits for the crane while
+  the next truck drives in past it to the other. Rows of wrecks: 6 by 13 places on the ground, each a
+  car long, and a second level on the middle two columns' first 10 rows, 98 places (`SLOTS`); 78 taken
+  at the start (`STOCK`, four gaps on the ground left), four fifths. A runners' row of six by the
+  derby's gap. Twelve lamp masts round the yard and the course, 10 m up: their lights are town lights
+  (`Gen::junk_lights`, after the works yard's), baked by the page as every town lamp is.
+- **A hulk** (`junk::Hulk`) is a wreck as one body: a town car's panels as its file has them (the
+  sedan, the wagon, the hatch, the mini, the pickup, the van, the police car, the saloon), a door, a
+  bonnet, a lamp or a window missing by chance, the rest knocked a few degrees, its nose or tail pushed
+  in up to 0.45 m and raised, its roof sagged up to 0.3 m, in a faded paint or rust, on its wheels or on
+  its floor, on one convex hull of everything it kept with its mass. The stock are hulks, made asleep
+  and settling in place.
+- **The gantry crane.** A portal on rails along x at z 147 and 204, each leg two posts 7.2 m apart that
+  what it carries passes between, the girder over them 12 m up from z 136.5 to 205.5 (an outreach over
+  the lane), 42 t, on a slider to the ground driven by its motor (300 kN, 1.6 m/s); a 6 t trolley on
+  a slider along the girder (120 kN, 1.3 m/s); under it a rigid telescoping mast on a third slider
+  (160 kN up, 0.8 m/s; lowering, it pushes down with its own weight and 2 kN), a 1 t electromagnet at
+  its foot. Each slider is Jolt's, in velocity mode, the speed asked each tick from the distance still
+  to go (`junk::Axis`): a controller choosing targets, as D-03 allows. **Why a gantry and a rigid mast**:
+  a load on a cable swings at every stop, and setting a car on a stack or on the press's table meant
+  waiting out the swing; a rigid mast, as a steel mill's coil crane has, puts it where it is asked; and
+  a gantry's sliders are straight moves along x, z and y. **The magnet**: lowered until it rests on the
+  wreck's top (its roof, or the hulk), eased off 3 cm for 0.3 s, then a weld to the wreck's frame (the
+  chassis of a car, the hulk itself) rated at 60 kN over half a second (`MAGNET_HOLDS`). Taking hold
+  while pressing on the roof, the hold carried 63 to 67 kN against the roof it pushed on and let go
+  every time; eased off first it carries the car's weight, 12.8 kN for the sedan, and 270.6 kN for a
+  tick when a hanging car struck the crane's own leg: the first leg was one post in the trolley's way,
+  so the legs became portals.
+- **The press.** A portal of four columns over a bed (x 236, z 160), its platen 9 t, 6.2 by 3.4 m, on
+  a slider driven down by its motor with up to 1.2 MN (`PRESS_FORCE`): down at 0.35 m/s until 0.3 m over
+  what lies in the bed, then at 0.12 m/s pressing. A pusher plate on another slider (90 kN) shoves what
+  the crane sets on the table beside it in under the raised platen. **How a car crushes**: once the
+  platen bears 5 kN on a car, the car becomes one block of its mass (`hulk_of_vehicle`: every part of
+  it within the bed, its panels on it or shed there, drawn as they stood; the vehicle taken out of the
+  world as the tidying clears a wreck, its slot kept), as D-142's flatten turns a body into slabs past a
+  measured press. The block then gives as long as the platen bears more than it holds, as far as the
+  platen comes, to 0.5 m high (`BLOCK`), drawn squashed down to its height: it holds three times its
+  weight at its first height (a car's roof, as a roof-crush test asks) rising to twelve flat
+  (`crush_rating`). Flat, the platen holds 1.5 s, goes up, and the block lies 6 s before it is
+  destroyed: it fades from the pages as debris does and its body goes.
+- **Full, demolished, running.** Every second the yard looks at its drops: a car blown up or with three
+  quarters of its panels off goes to the press; one that still runs (`Game::wrecked` false) to the
+  runners' row, to be driven into the derby; any other wreck to the first free place, the ground's then
+  the second level's; and with every place taken the oldest wreck with nothing on it goes to the press
+  first. A place whose wreck went or was driven off is free again.
+- **The derby course.** Its ground is a body of the off-road ground's loose dirt (`city::grip("loose")`,
+  0.45, D-54), drawn dark; concrete barriers 0.9 m high round it, tyre walls three high along its long
+  sides (one solid wall each, drawn as tyres), a ring of tyre stacks 6.4 m across in its middle, earth
+  berms 9 m long and 1.2 m high across its corners. **The monster trucks** wait at its west end facing
+  into it: the town's first moved here from the race track's grass (its home's index as it was), and a
+  second (`city::HomeKind::Yard`), made with the yard. `PLAY_NO_MONSTER=1` leaves both out.
+- **The tow truck** (`vehicles/tow.toml`, "tow truck", no badge, a wrecker's red): the dump truck's
+  ladder frame, cab, straight-six diesel and five gears on the trash truck's tyres; a steel deck, tool
+  boxes, a boom over its tail for its look, amber lamps on its roof; under its tail a **wheel-lift**: an
+  arm on a powered hinge (80 kN·m, 6 degrees a second, D-133's `gmat::powered`) down at its stop with
+  its crossbar a hand's width over the road. **Why a wheel-lift**: Jolt's wheels find the ground by
+  casts that pass through panels, so a car on a tilt bed (a panel) sinks through it to its own floor;
+  a car hung on a chain swings into the truck at every stop; a crossbar slid in under a car's floor
+  carries its end on contact and holds it both ways. Backed in under a car's nose (or its tail), just
+  short of its wheels, the crossbar takes hold of the car's chassis (a ball joint, the wheel grids'
+  grip, rated 90 kN over 0.1 s, `HOOK_HOLDS`) and lifts it 12 degrees; the car rolls behind on its other
+  wheels, its hand brake off, out of gear. Its first-person view (D-153's rule) is the dump truck's cab:
+  the road ahead, both dials, the gear and the top of the wheel clear (`tow-seat-sun.png`,
+  `tow-seat-night.png`).
+- **The tow truck's specifications** (play's `tow_specs`, on the far floor, at the wheel, the tests'
+  driver shifting; in its file's table): 6,638 kg; 9.81 m long with its wheel-lift,
+  2.66 m wide, 3.79 m high. On its own 0 to 30 km/h in 2.78 s, to 50 in 6.17 s, 80.9 km/h the most in
+  60 s, stopped from there in 30.0 m, 2.77 s. With a sedan on its lift (its chassis's middle lifted to
+  0.64 m) 0 to 30 km/h in 3.13 s and 72.6 km/h the most in 60 s; the lift's hold pulled 1.5 kN on
+  average and 8.8 kN at most: the crossbar carries the car's end on contact, and the hold only drags
+  it along.
+- **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
+  a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
+  first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
+  now drives round it 5.5 m to its far side (`DETOUR`: past its left, over the street's middle, when
+  it stands right of the truck's line; past its right when it stands left of it, a corner's post the
+  truck cut toward turning in), and leaves that street
+  out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
+  with a car on its lift that tried to turn round in the street left the road): its way to the yard
+  goes on to the junction ahead and from there by the shortest way without the street it came along
+  (`forward_route`).
+- **How it works the streets** (`tow.rs`, the D-143 driver, `autodrive.rs`): it leaves the yard by its
+  west gate and patrols; every 2 s it looks for a car to take: **broken** (the tidying's rule) and left
+  30 s with nobody within 10 m, or **abandoned** (a car that runs, moved more than 5 m from where the
+  world first had it, standing in a street with nobody within 30 m for the world's `abandoned_after`,
+  10 minutes by default); none of the town's trucks, the bus, the bikes, the helicopter or the
+  machines. It takes the nearest one along its street; one across a street (its axis more than 37 degrees off
+  the street's way) or off the streets it leaves to the tidying, and says so. It drives to the end of that
+  street nearer to it, along it past the car on the side toward the street's middle, pulls in onto the
+  car's line 10 m beyond the hook's place and backs up straight; stopped short on the line it backs the
+  rest of the way. Under the car's near end (within 0.45 m along and 0.6 m across, its heading within
+  26 degrees of the car's line) it takes hold and lifts, then tows along the streets to the street
+  before the yard's east gate at 25 km/h, in through it, west along the lane to the first free drop,
+  sets the car down, lets go and leaves by the west gate. While both drops are taken it waits in the
+  street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
+  and with a car on it sets it down and lets go) and hand it back: it goes on from where it stands, a
+  car on it still on it. Wrecked, or stuck 40 s, with nobody near, a fresh one at home 60 s on. A job
+  without a car on the lift taking over 240 s is given up and that car left to the tidying. The world's
+  `tow_trucks` (0 to 2, 1 by default). D-130's tidying leaves alone what the yard holds and what a tow
+  truck has on its lift or is going for (`junk_keeps`); the rest it clears as before. The race track's
+  clear switch is as it was. `autodrive::look_ahead` now skips a vehicle whose chassis is in its
+  `ignore` (the car it backs under).
+- **Measured** (play's `tests/junk.rs`, the town of 1987, one player far off, the horde away; the
+  tow truck's on 2f2f640, before the merge with master's bae1ff3; the yard's, the crane's and the
+  press's on the branch with the yard as it is now, whose code they run did not change after):
+  - *The stock*: 78 of 98 places taken, all 78 hulks asleep 6 s on, the farthest 0.02 m from its place.
+  - *The press*: the crane took a van hulk (2,005 kg, 2.52 m high) from its place to the table in 82.0 s;
+    from the platen starting down to the block 0.5 m high, 18.3 s; the most it bore on the van 399 kN
+    (its rating rises from 59 to 236 kN as it flattens; the rest is the platen's 9 t meeting it); the
+    block destroyed after.
+  - *The crane*: a sedan wrecked at the drop (its engine torn out, 3 of its 39 panels off by the end)
+    set in its place 66.3 s after it was given the move, within 0.01 m; a hatch that still ran set in
+    the runners' row 82.6 s after. In a traced run with the first yard, holding a sedan, the magnet's
+    hold carried 12.8 kN.
+  - *Three wrecks in a row* (`the_tow_truck_tows_three_wrecks_to_the_yard`: a sedan, a wagon and a hatch
+    wrecked in three streets): hooked at 84.6, 199.8 and 491.9 s, dropped at the yard at 137.0, 283.8 and
+    567.4 s, each set in its place by the crane at 207.5, 358.3 and 654.7 s, so the drops were clear for
+    the next.
+  - *Ten minutes* (`tow_ten_minutes`: six wrecks and four cars left running in streets across the town,
+    `abandoned_after` at 1 minute): **1 of 10** brought to the yard, the sedan nearest the yard at 128
+    s. The rest went this way: going for a pickup left running in the street that runs north at the
+    town's east edge, the truck turned onto its line from across the junction, cut the corner into a
+    post 1.6 m high on the kerb there, drove round it and met it again, and gave the pickup up after 240
+    s; going for a wagon it was stuck at a corner and a fresh one was made at home; the other seven
+    were never reached in the time. The hook's most 24.2 kN, towing at most 24.8 km/h.
+  - *The ceiling*: one trip out, hooking, towing in and dropping took 137 to 284 s in the test above,
+    so even a truck that never snags brings about four cars in ten minutes, and the setting's two about
+    eight.
+  - *What was tried on top of it* (kept on the branch `junk-tow-wip`, not in this): turning into the
+    car's street from its junction before lining up, every turn swung wide, a car that blocks it taken
+    instead, backing off from right behind a car, and hooking every car by its nose (a probe showed a
+    pickup towed by its tail held the rig's turn so wide that it ran 26 m on past the street it was
+    turning into and stopped off the streets). With them the pickup was hooked every time, but in ten
+    minutes one truck still brought 1 of 10 and two trucks 2 of 10: towed cars ran on past turns and
+    trucks gave cars up after lining up for 240 s. The D-143 driver steers by pure pursuit on lane
+    points, which a rig 10 m long with a car behind it does not follow through the town's corners.
+    **The tow truck's driving is to be done again on D-148's driver** (the cybercabs': the whole
+    town's roads, passing and rerouting), with what worked here as a follower that knows it tows.
+- **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
+  yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
+  process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
+  without 9.68, 9.74 and 9.53 ms; bodies 7,608 against 7,453, objects 3,650 against 3,490, awake on
+  average 1,105 against 1,100 (the stock asleep); a full snapshot 113.8 kB against 109.0 kB, then 200.1
+  against 196.2 kB/s. The page (headless Chromium, 1280 by 720, at night, the page's own render time a
+  frame, the median over 4 s, two rounds each; `PLAY_NO_JUNK_LIGHTS=1` with it): over the yard 12.4 and
+  12.4 ms against 11.1 and 10.5 ms, from low 12.1 and 12.4 against 10.4 and 10.4, inside it 12.8 and 12.1
+  against 11.1 and 11.2; the same 118 to 124 draw calls (its objects batch), 605,402 triangles against
+  545,328.
+- **Not done.** The trash trucks' debris still fades where they took it (`trash::trash_dispose`): to bring
+  it to the yard a truck would have to empty its body there, and neither has a body that tips; the
+  rear loader packs. The derby has no rules or scoring; it is a place to smash cars.
+- **With the later work.** The stretch limo (D-155) is never towed (its halves are welded and too long
+  for the lift), and the tow truck takes no bolt-on kit (D-158): its wheel-lift and hook are its own,
+  and a kit's rebuild in place would remake it under a tow. A hulk is not a vehicle, so no kit is
+  offered for one.
+- **Pictures** (`train/runs/junk/`, gitignored): `big/yard-above-sun.png`, `big/yard-low-sun.png` (the yard as it
+  is now), `yard-above-night.png`, `yard-above-sun.png`, `yard-low-night.png`, `yard-low-sun.png`,
+  `derby-night.png`, `derby-sun.png` (the first, smaller yard, and the derby course with the monster
+  trucks); `tow-hooks.mp4` (real time: past a wrecked sedan, backing the wheel-lift under its nose,
+  hooking and lifting), `tow-to-yard.mp4` (3x, into the first yard), `tow-big-yard.mp4` (2x: a wreck
+  hooked and towed in through the east gate of the yard as it is now and dropped); `crane-to-press.mp4`
+  (2x: the magnet lifts a hulk off a stack and sets it on the press's table), `press-crushes.mp4` (real
+  time: pushed in, crushed flat in 18 s, faded); `tow-seat-sun.png`, `tow-seat-night.png` (the driver's
+  eye). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
+  `PLAY_JUNK_DEMO`, `PLAY_TOW_DEMO` and `PLAY_TOW_HOLD`.
+- **For the owner to judge**: the yard's size now, and whether its east half should hold more rows;
+  how the hulks look; the crane's and the press's speed; the tow truck's patience (30 s for a wreck, 10
+  minutes for an abandoned car) and how it lines up; whether runners should drive themselves to the
+  derby; the derby's walls and berms.
+
+## D-148 — Self-driving cybercabs: a small two-seat taxi with no wheel and no pedals waits at a rank, E gets you in, a number on the screen in its dash picks a place and it drives you there by road and stops at the kerb; the road driver knows the whole town now, the highway and its bridge included, never the race track; a vehicle can drive itself with someone in its seat (2026-11-11)
+
+The owner (2026-11-10): "and self driving tesla cybercabs that can take you places on command (menu)
+(no steering wheel)"; and of the ramps the same day, "might need to move the ramps to a new area to
+make way for the self driving cars" (D-140 moved them). On 2026-11-11: "no need to conserve tokens any
+more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122):
+`crates/play/src/cab.rs`, `vehicles/cab.toml`, `crates/play/src/autodrive.rs`.
+
+- **The cab** (`vehicles/cab.toml`, `cab`, "the cybercab"; no badge, no maker's name): a small
+  two-seat, two-door self-driving taxi in the real one's mould (looked up: two seats, no steering
+  wheel or pedals, front-wheel drive, about 1,410 kg at the kerb, butterfly doors, a fastback with no
+  rear window), built as the sedan is (D-25): a floor pan carrying the cabin, its battery the floor's
+  weight, the nose and the tail on the frame's bending ends (D-27), crush mounts, a short frunk lid
+  folding as a bonnet does. In D-144's look: a low wedge nose under a lamp bar the width of the car
+  that wraps round onto the wings, a long windscreen raked 56 degrees up into a smoked glass canopy
+  framed in the paint, a body-coloured fastback down to a tail lamp bar the width of the car, a
+  glowing cyan stripe along its sills over a charcoal band, the wheels under aero covers in its own
+  paint, a pale champagne (`cab::PAINT`). The doors hang on hinges along the tops of their
+  windscreen pillars, so a door its latch lets go of swings up and forward. Inside, the two seats, a
+  dark dash and, in its middle where a wheel would be, a screen tilted back to the riders: no wheel,
+  no pedals. An electric motor (D-52) of 320 N·m and 125 kW drives the front wheels through 9 to 1,
+  from its battery (D-74); its rank's pad fills it. What every vehicle has: the closed glass
+  zombies beat on (`windows::CLOSED`), lamps, its own whine (the page's `ENGINES.cab`), the reversing
+  camera (D-150, it never reverses with a rider: it is a car on four wheels).
+- **Its riders sit as the sedan's** (`seats::sit`): seated upright as a truck's driver, a head stood
+  0.212 m through the canopy (play's `heads_sit_under_the_roofs`).
+- **Its fastback is welded**, not hung: on a latched hinge at its top it swung open by itself as the
+  cab stood at its rank (the first pictures).
+- **Measured** (play's `cab_specs`, the cab as the game drives it on the fishtail pad, `monster_pace`'s
+  measures, a player at its controls as any car's: the cab given no driver of its own there):
+
+  | | |
+  |---|---|
+  | mass | 1,410.0 kg, 56.4% on the front wheels; its centre of mass 0.341 m up |
+  | length, width | 4.35 m, 1.76 m |
+  | springs standing (of 0.08 to 0.22 m) | 0.168 to 0.176 m, none on a stop (at the first springs, 1.9 and 2.1 Hz, 0.096 to 0.106: 2.5 and 2.75 now) |
+  | 0 to 60 / 100 km/h | 4.12 / 10.47 s |
+  | top speed | 125.5 km/h |
+  | stopped from 50 / 100 km/h | 10.1 / 38.1 m |
+  | turning circle | 12.7 m kerb to kerb, 13.4 m wall to wall |
+- **The places** (`cab::PLACES`, keys 1 to 9 and 0, each a kerb stop and the way along its street the
+  cab comes so the kerb is on its right): the hospital (its back doors, on the east main street); the
+  fountain where players start (on the street you start in); the dealership (its kerb 20 m past its
+  door, across that street, since the merge with D-152 below); the race track's pits (by the gate to them under the bridge on the north-east street:
+  "never onto the race track itself", the brief's, and the gates are the track's); the factory (its
+  west wall, on the same street); the works yard and the trash depot (on the first street's run
+  south); downtown (the corner building's kerb, where the lowrider waits); the court house's plot (on
+  the street you start in, beside it; on the street south of it since the limo, below); the junk yard's plot (on the street east out of town). A town
+  street is 22 m between its blocks, its road the middle 16 m and raised sidewalks the rest: the first
+  stops and ranks stood 9.5 m out, up on the sidewalk (found by the floor's height under them, which
+  the stops' test now holds under 5 cm), and they stand 6.7 m out now, the cab's side 0.4 m from the
+  kerb. It keeps 3 m right of a street's middle, clear of the cars parked at the town's kerbs (their
+  middles 5.6 m out: at 4 m, the trash trucks' keep, it met them).
+- **The ranks** (`cab::RANKS`): the fountain's, on the street you start in north of the hospital's car
+  park, facing south; downtown's, on the east main street between the town's middle streets, facing
+  north; then each one's second place behind its first. Each is paint (a yellow box at the kerb and
+  the pad that fills a cab's battery, a dark square ringed in cyan), never a body, as the trash
+  trucks' depot. The world's `cabs` (0 to 4; 2), live, as the trash trucks' are: one more made at its
+  rank when it rises, the last taken away when it falls once nobody is in it or near it. Wrecked, or
+  stuck 30 s with nobody in it, a fresh one stands at its rank 60 s on with nobody within 30 m, the
+  wreck taken away (D-143's way); erased, it comes back to its rank as every erased vehicle comes
+  home. They are made at the first step after the works yard's machines, the last bodies of all.
+- **A ride** (`cab.rs`): E gets you in (the second rider the other seat); the screen lists the places
+  by their keys, and a number picks one; it drives you there by road and stops at its kerb, and E gets
+  you out. A pick on the way plans again from where it is. X has it pull over at the kerb ahead (or,
+  stopped behind something in its way, where it is). E while it moves has it pull over and lets you
+  out once it has stopped. Riders cannot steer it: it drives itself whoever sits in it. Its riders
+  gone 3 s, it drives back to its rank and parks over its pad.
+- **The screen** is rows of text (`screen::ink`'s colours) the server makes for each cab (where it is
+  going, its speed in mph, how far and about how long, its battery, the places by their keys with the
+  one picked lit, what it is doing, the keys) and sends to every page when they change (a `cabscreen`
+  event; every cab's in the welcome); the page draws them as the billboard's are, on the screen's face
+  in the cab's frame, so anyone near reads where it is going. Physical rather than a menu over the
+  game (the owner's minimal HUD, D-103): the menu is the screen in the car. In a cab the mouse always
+  looks (it has no wheel to steer).
+- **The road driver learns the whole town** (`autodrive.rs`): `Roads::whole` is the town's streets
+  and on from them the streets' runs out to the highway where they meet it (the west side's four, the
+  east side's two north of the off-road ground, the south side's first and third past Dock Road), the
+  highway's middle line all round (its corners in 7.5 degree steps, its nodes at the road's height, the
+  banked corners' and the north straight's bridge's), Dock Road and the second street's run down to
+  it, and the north district's two main streets up to 13 m short of the fence under the bridge with the
+  cross street between them. Never the race track: its gates are not roads. Its roads are hilly: a road
+  over or under another is told apart by height, so the streets under the bridge are never taken for
+  the bridge. A driver made for it (`Driver::whole`) takes each road at its speed (the highway's, up to
+  its own top; its cruise in town), slows ahead of a corner and for a long bend by its radius, looks
+  up to 60 m ahead, judges a solid in its way by the ground under it (the road rising ahead up a ramp
+  is not in its way: a raycast down from where it was met), minds only what is about its own level and
+  no higher than its roof, stops at a kerb (`Goal::Stop`) coming along the street the way its stop
+  faces (never down the street to turn back at its far end, if there is another way; nor straight back
+  the way it came). The town's streets have cars standing in their lanes (the police round their
+  building, cars parked where the town left them), so it passes what stays in the other lane too,
+  when that lane is clear far enough on, and stays out until its own lane is clear again (a row of
+  parked cars passed as one); stopped behind what stays with no way past for 8 s, it backs down its
+  lane to just short of the junction behind it and goes round another way, that street left alone a
+  minute and a half; right against something, the cab backs off a few metres first. A turn that is
+  not square is laid out where the two lanes cross (the mitre), a square one as before to the digit.
+- **The trash trucks are as they were**: their roads are `Roads::town` and its spur, and their driver
+  `Driver::new`, with every new way behind the whole-town driver's switch. Play's `tests::trash::` (its
+  eight that assert) and `trash_specs` on master's code (41ea798) and on this branch's print the same
+  lines to the digit, all seventeen (the stop for a player, the takeover, the debris rule, the pickups,
+  the front loader's six of seven, the specs).
+- **Seated self-drive** (`AutoSeat`, `Game::allow_self_drive`, `self_driving`, `may_auto_drive`,
+  `seated_auto`): a vehicle with a driver of its own can drive itself with a player in its seat. The
+  module that owns the vehicle's driver works out its inputs each tick while `may_auto_drive` says so
+  and hands them in as for a vehicle nobody sits in; `engines_before` drives it on them with someone in
+  the seat while it is `On`. The player takes over the moment they touch the throttle, the brake, the
+  wheel or the hand brake (where it has them), and T hands it back. The cabs are always `On` and have
+  none of those to touch. For the roadster (D-145) and the factory's deliveries (D-149) to use; AGENTS.md
+  says how.
+- **Routes** (play's `cab_routes`; a cab set down at a rank before each ride, no rider, the town of
+  1987 with its horde taken away, each ride in a fresh town; measured on 60ff57a, before the addition
+  below, nobody in the cabs' ways but the town's parked cars): 20 of 20 arrived, 69.8 s on average,
+  each 0.07 to 1.14 m from its stop.
+
+  | to | from the fountain's rank | from downtown's rank |
+  |---|---|---|
+  | the hospital | 23.8 s | 26.1 s |
+  | the fountain | 6.3 s | 42.0 s |
+  | the dealership | 17.2 s | 104.4 s |
+  | the race track pits | 31.1 s | 33.4 s |
+  | the factory | 40.2 s | 42.3 s |
+  | the works yard | 184.1 s (the highway, 62.5 km/h at the most) | 131.7 s (66.5 km/h) |
+  | the trash depot | 187.8 s (the highway) | 135.5 s (the highway) |
+  | downtown | 107.8 s | 107.2 s |
+  | the court house | 53.1 s | 49.5 s |
+  | the junk yard | 33.8 s | 38.6 s |
+
+  The long ones are the town's parked cars: the police round their building stand in a main street's
+  lane by downtown and in its junction, cars stand in the street you start in by the court house's
+  plot, and the cab passes them in the other lane or, blocked, backs out and goes round (the works
+  yard's ride first took 369.5 s, then, its line starting where it stood once turned back, 184.1 s).
+- **Tests that assert** (play's `tests/cabs.rs`, the town of 1987, its horde taken away):
+  `a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank` (in at the fountain's rank, W
+  and D held 2 s moved it 0.00 m, it drives itself; to the dealership in 17.3 s, stopped 0.08 m from
+  its stop and 0.04 m off its kerb's line, the screen's dealership row lit; E out; back at its rank
+  17.2 s on, 0.62 m from its place); `a_new_pick_on_the_way_plans_again_and_x_pulls_over` (downtown
+  picked, then the hospital 8 s on at 10.9 m/s: there 43.0 s later, 0.08 m from its stop, passing the
+  cars standing in its way; X at 10.9 m/s: stopped at a kerb 9.3 s on, its middle 1.95 m from it; E
+  at 10.9 m/s: let out 2.9 s on, once stopped); `a_seated_driver_takes_over_and_hands_back` (a sedan with a driver of its own and
+  a player at its wheel: 35.0 m by itself in 6 s; W took it over, and its own driver moved it 0.00 m
+  in 3 s with the brake held; T handed it back, 35.6 m on in 6 s); `no_cabs_with_the_setting_at_0`
+  (0 none; 2, one at each first rank within 0.01 m of its place; 0 again, none; a test's game none);
+  `a_wrecked_cab_is_replaced_at_its_rank` (blown up, nobody near: a fresh one 60.0 s on, at its
+  place); `the_whole_towns_roads_reach_every_place` (163 nodes, 182 edges, 140 of them the highway's
+  closed ring at the road's height, 7.00 m at the most, none out past the highway; every stop beside a
+  street the way it comes, reached from each rank); `the_stops_and_ranks_stand_clear` (all of a cab's
+  footprint and a metre round it on the road, no vehicle within 5 m, no source within 4 m of any stop
+  or rank). The model lists: the eyes on the
+  seat are the page's, the heads under the roofs, `windows::CLOSED`. Measures, ignored: `cab_map`,
+  `cab_places`, `cab_routes`, `cab_specs`, `cab_step_time`.
+- **What it costs** (play's `cab_step_time`, the town as the game runs it with one player at the start,
+  1,200 steps after 120, once each on 60ff57a, the machine's load 40 to 50 from the other agents' work):
+  the process's CPU a step 10.01 ms with two cabs at their ranks, 10.02 ms with them out on rides to
+  the junk yard and the works yard, 9.76 ms with none (the wall clock 27.61, 26.13 and 24.41 ms, the
+  load's); bodies 7,527 against 7,453 (each cab 37). About a quarter of a millisecond of CPU a step for
+  the two. The page (`shots.js`, the three views of the cab at its rank): a frame's median 12.1, 12.3
+  and 11.5 ms at night, 138, 244 and 142 draw calls; each cab's screen is one plane and its canvas,
+  redrawn when its rows change.
+- **Pictures** (`train/runs/cabs/`, gitignored; `shots.js`, `film.js`, headless Chromium at 1280 by 720,
+  the moon at 0.3): `pics/front-*`, `rear-*` and `side-*` (`-sun`, `-night`: the cab at the fountain's
+  rank, three-quarter front and rear and its side); `cab-ride-seat-sun.mp4` (in at the rank, the
+  dealership picked by its number, the ride from the seat with the screen in view, at the game's
+  speed by the server's own clock), `pics/ride-arrived.png` (stopped there, the screen saying so);
+  `cab-highway-above-sun.mp4` (from above, following it from the fountain to the works yard: past the
+  police cars standing in the street in the other lane, down the east main street and along the
+  highway's south straight, played twice as fast); `map.png` and `routes.png` (the town's floor from
+  above, the roads it knows and its rides drawn over it).
+- **Addition, the same day: the self-driving vehicles drive through players and zombies.** The
+  owner: "i think the self driving cars should watch for cars and other big debris but not players,
+  and certainly not zombies, that sounds fun" and "teslas self driving don't need a robot driver".
+  So the road driver (`autodrive.rs`, every vehicle that uses it: the cabs and the trash trucks) looks
+  for other vehicles and for solids, a static body or a loose one heavier than 150 kg (`HEAVY`: a
+  wreck, a heavy crate, a big torn piece; a door, a bonnet, a bin or a 30 kg crate it drives over or
+  shoves), and no longer for players on foot or for creatures (zombies, spiders): it drives on through
+  them and the physics does the rest. The trash trucks still stop for the dead lying in the road
+  ahead and go for them deliberately (their pickup is as it was); the cabs drive over the dead too
+  (`through_dead`). The cabs have no driver figure (a separate agent's work is the trucks'). From a stop
+  the whole-town driver now stands 9 m back from what stays (it stood 6 m back, and passing a sedan
+  parked across its lane it clipped the sedan's end and shoved it 1.35 m), tries the other lane first
+  and keeps 0.6 m round a parked car's points. Play's new
+  `a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car` (north up the east main
+  street past the hospital: no slower than 8.4 m/s from 15 m short of a zombie standing in its lane to
+  past a player standing in it; stopped, 0.00 m/s, in its lane short of a sedan parked across it, 4.04
+  m from it at the nearest; the sedan moved 0.01 m; round it in the other lane to its stop by the
+  pits); the trash truck's `a_trash_truck_follows_a_street_and_drives_through_a_player` in place of
+  `..._and_stops_for_a_player` (24.2 km/h at the least over the 20 m up to the player standing in its
+  lane, on past them, and stopped 0.28 m from the end of its way; its lane kept within 0.01 m). Every
+  other trash test as it was. The routes and the costs above were measured before this; the tests'
+  numbers above are after it (the hook's sedan by itself 35.0 m where it went 37.7 before it). Picture:
+  `cab-through-zombies-sun.mp4` (`PLAY_CAB_DEMO=1`: four zombies set standing in a cab's lane 12 to 21
+  m ahead of it at the fountain's rank and a sedan parked across it 50 m on as its rider picks
+  downtown; it ploughs through the four in a spray of blood and stops short of the sedan), its stills
+  `pics/through-zombies.png` and `pics/stopped-for-car.png`.
+- **With the factory (D-149), merged 2026-11-12.** The look-ahead's ground is one rule now: every
+  driver's box stands on the road under its bumper, found by a ray down, whatever its chassis's height.
+  It replaces D-149's `Driver::rise`, the chassis's height over the floor set each tick by the
+  deliveries: the same ground by another way. Measured on the merge against master bae1ff3 (seed 1987,
+  a sedan each): the factory's deliveries arrive in the same times to the tenth (the garage 12.3 s, the
+  pit box 35.0 s, the dealership 64.6 s); `trash_specs` prints its seven lines the same. The deliveries
+  keep their own `factory::roads` (the town's streets and spurs to the garage, the pit box and the
+  showroom's door). Moving them onto `Roads::whole` would mean rooting their spurs again, since the
+  whole town's north streets already run up the north-east main street where the garage's spur does.
+  It would also change their street widths, and gain them no shorter way: everywhere they go is in
+  the town's north. They drive through players and zombies, like every self-driving vehicle since
+  D-148's addition.
+- **With the helicopter on the dealership's roof (D-152) and the lap records (D-157), merged
+  2026-11-12.** D-152's rule ignored a vehicle more than 3 m over or under the looker's ground, so the
+  helicopter on the roof 7 m up no longer stopped the showroom's delivery. It is folded into the one
+  ground rule as `LEVEL_OFF`, 4 m: anything a driver looks for, vehicle or solid, more than that over
+  or under the road under its bumper is on another level. That was the whole-town driver's `HILL_LEVEL`
+  (4 m from its middle), which it replaces. The dealership's cab stop moved from the door, (-47.7,
+  152), where the deliveries turn in off the street into the showroom, to the same kerb 20 m past it,
+  (-47.7, 172), north of the door, where no delivery goes. (20 m short of it, at z 132, was too
+  near the junction behind for a cab coming round from the other way to straighten up: it stopped
+  1.8 m off its kerb's line.) The ride test there: to the dealership in 19.4 s, 0.07 m from its
+  stop, 0.02 m off its kerb's line; back at its rank in 15.3 s, 0.65 m from its place. `the_stops_and_ranks_stand_clear` now also holds every stop and rank 12 m and more
+  from each stretch of the deliveries' roads off a street's middle. Made at the first step: the court
+  house, the record board, the pit garage's ready cars (D-156), the cabs, then the factory's line and crane (the cabs and the factory only
+  in a server).
+- **With the stretch limo (D-155), merged 2026-11-12.** The limo stands at the court house's kerb,
+  z -17.6 to -7 at x -47.4, where the cab's court house stop was, (-47.7, -15). The stop moves to the
+  street south of the court house's plot: its north kerb at (-72, -34.3), coming east, midway between
+  two lamp posts. Two other places were tried first. Across the street from the limo, at (-34.3, -15)
+  and then (-34.3, 0), a jeep parked at that kerb at z -12 was 3 m from the stop, then 12 m beyond
+  it, and the cab swung out to pass it. At (-80, -34.3), a lamp post at the sidewalk's edge 2 m short
+  of the stop read as something in its way as the cab pulled in, and it stopped 4 m off its kerb.
+  `the_stops_and_ranks_stand_clear` now also holds every stop and rank clear of the lamp posts in its
+  last 8 m in and 4 m on. From each of the four ranks to the court house (`cab_routes`, `CAB_ONLY=8`):
+  4 of 4 arrived, 47.2 s on average, 0.10 to 0.11 m from the stop. Made at the first step: the court
+  house, the record board, the ready cars, the limo, then the cabs.
+- **With the bolt-on kits (D-158), merged 2026-11-12.** No kit goes on a cab: "cab" is in the `not`
+  list of each of the six kits that have one, as the limo's halves are. The hitch goes only on the
+  models it names, and the cab is not one. T, the key that hands a vehicle's wheel back to its own
+  driver, is also the first kit's key, so it hands nothing back in a vehicle wearing a kit. The page
+  was sending its inputs twice a tick, once with the kit keys and once with the crane's work keys.
+  It sends them once now, with both and T's presses.
+- **With the junk yard and the tow trucks (D-147), merged 2026-11-12.** The cabs are made at the
+  very end of the first step, after the yard and its tow trucks: new bodies go last, so every other
+  keeps its index. Only a server makes cabs, so a test's first step is as master has it. The cab
+  is in every kit's `not` list after "tow". The junk yard's cab stop, (200, 129.7) on the street's
+  north kerb, is between the yard's two gates in its south fence: 15 m east of the out gate (x 175
+  to 185) and 45 m short of the in gate (x 245 to 255). The tow trucks cross that kerb only at
+  the gates.
+- **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
+  is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
+  highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
+  whenever it is on.
 
 
 ## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)

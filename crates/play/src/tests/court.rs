@@ -476,6 +476,16 @@ fn the_kiosks_change_settings_over_the_game_socket() {
     assert!(!ok(r#"{"court": {"kiosk": "0", "key": "horde"}}"#));
     assert!(!ok(r#"{"court": {"kiosk": -1}}"#));
     assert!(!ok(r#"{"court": {"kiosk": 0}, "set": {"horde": 24}}"#));
+    // (and a cab's pick, D-148, is never a court message, nor a court message a pick: a message
+    // naming both is not a court message)
+    let pick = |t: &str| serde_json::from_str::<crate::cab::Pick>(t).is_ok();
+    assert!(!ok(r#"{"cab": "3"}"#) && pick(r#"{"cab": "3"}"#));
+    assert!(!pick(
+        r#"{"court": {"kiosk": 0, "key": "horde", "value": 3}}"#
+    ));
+    assert!(!ok(
+        r#"{"court": {"kiosk": 0, "key": "horde", "value": 3}, "cab": "3"}"#
+    ));
     let head = |extra: &str| {
         crate::settings::Head::parse(
             format!("GET /ws HTTP/1.1\r\nHost: g\r\nUpgrade: websocket\r\n{extra}\r\n").as_bytes(),

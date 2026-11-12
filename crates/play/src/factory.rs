@@ -1961,10 +1961,6 @@ impl Game {
                 &mut self.factory.runs[i].driver,
                 Driver::new(Goal::Halt, 0.0, 0.0, 1),
             );
-            // (how high its chassis stands over what it drives on, for what it looks for)
-            if let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) {
-                d.rise = (p.y - self.floor_at(p.x, p.z, p.y)).clamp(0.2, 2.0);
-            }
             let roads = std::mem::take(&mut self.factory.roads);
             let c = self.auto_drive(slot, &mut d, &roads);
             self.factory.roads = roads;
