@@ -577,6 +577,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   are real bodies printed while the chassis comes onto the line and removed at the body station
   (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
   console's canvas), its words the once-a-second `factory` event.
+- Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
+  vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
+  through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
+  (a `plow_frame` panel) is what raises it on L; a car with rams is the lowrider's switches' whatever its
+  model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
+  trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
+  are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
+  vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
   two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
   torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half
@@ -604,6 +613,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   each step (`junk::Axis`). **A test's game makes no tow truck** unless it sets `g.tow.on` (`tests/junk.rs`'s
   `yard_town`); the tidying leaves alone what the yard holds or a tow truck is after (`junk_keeps`).
   `autodrive::look_ahead` skips a vehicle whose chassis is in its `ignore` (the car a tow truck backs under).
+  The tow truck takes no bolt-on kit (each kit's `not` names `tow`: its wheel-lift and hook are its own,
+  and `refit` would remake it under a tow); a hulk is no vehicle, so no kit's list needs it.
   `PLAY_JUNK_DEMO=at,again` and `PLAY_TOW_DEMO=x,z,heading` stage pictures; `train/runs/junk/chase.js`
   follows a vehicle (`__play.objAt`).
 - `cargo fmt` before committing.

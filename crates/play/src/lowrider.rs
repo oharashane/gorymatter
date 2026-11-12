@@ -131,7 +131,11 @@ impl Game {
                 .driver
                 .and_then(|id| self.players.iter().find(|p| p.id == id))
                 .map_or(0, |p| p.input.hyd);
-            let held = self.vehs[slot].hyd.forced.unwrap_or(driver);
+            let mut held = self.vehs[slot].hyd.forced.unwrap_or(driver);
+            // (L is the plow's on a car with a plow and the hydraulics kit both, D-158)
+            if crate::plow::has_plow(&self.vehs[slot]) {
+                held &= !ALL;
+            }
             let valves = self.vehs[slot].hyd.tick(held);
             for (i, v) in valves.iter().enumerate() {
                 if let Some(r) = self.vehs[slot].built.rams.get_mut(i) {

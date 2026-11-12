@@ -19,6 +19,8 @@
 .inv-cell small{color:#ffb050}
 .shop-models{display:flex;flex-wrap:wrap;gap:6px}.shop-models button,.shop-acts button{font:13px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:8px 12px;cursor:pointer}
 .shop-models button.on{border-color:#4fd8ff;color:#e8f6ff;background:#13283a}
+.kits-list{display:grid;gap:6px;max-height:60vh;overflow-y:auto}.kit-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#11141e;border:1px solid #232a3e;padding:7px 9px}.kit-row.on{border-color:#c98a2a}.kit-row b{color:#e8f0ff}.kit-row small{grid-column:1/-1;color:#8e98ad}.kit-row em{grid-column:1/-1;color:#ffcf8a;font-style:normal}.kit-row button{font:12px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:5px 10px;cursor:pointer}.kit-row button:disabled{opacity:.45;cursor:default}
+.kit-hud{position:fixed;left:16px;bottom:16px;max-width:calc(100vw - 32px);font:13px/1.45 ui-monospace,Menlo,monospace;color:#ffd9a0;background:rgba(9,8,15,.62);border:1px solid rgba(255,170,70,.35);padding:5px 9px;pointer-events:none;transition:opacity .8s}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
 .shop-paints i.own{position:relative;background:var(--own,#3fa0ff)}.shop-paints i.own::after{content:'+';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font:bold 15px ui-monospace,Menlo,monospace;text-shadow:0 0 2px #000}
@@ -131,6 +133,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      with your speed while you go faster than your run. (.dev: the filming scripts hide them.) -->
 <div class="status dev" id="status"><span id="fps"></span><i id="conn" title="connecting"></i></div>
 <div class="speed dev" id="speed" hidden></div>
+<div class="kit-hud" id="kit-hud" hidden></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
@@ -149,6 +152,11 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="inv-label" id="shop-pad-label" hidden>BUILT HERE ON THE PAD, AS BEFORE</div><div class="shop-models" id="shop-pad" hidden></div>
   <div class="inv-label" id="shop-line" hidden></div>
   <div class="inv-label" id="shop-bay"></div>
+</div></div>
+<div class="inv" id="kits" hidden><div class="inv-box">
+  <div class="inv-head"><b id="kits-title">BOLT-ON KITS</b><span>E or Esc closes · free, fitted at once</span></div>
+  <div class="inv-label" id="kits-veh"></div>
+  <div class="kits-list" id="kits-list"></div>
 </div></div>
 <div class="inv" id="court" hidden><div class="inv-box court-box">
   <div class="inv-head"><b id="court-title">COURT HOUSE</b><span>E or Esc closes</span></div>
@@ -263,6 +271,14 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
    ["Z, X", "the left side, the right side"],
    ["", "A switch pressed over corners that are up lets them down. The back and one side up, it stands on three wheels. Press F as its nose bottoms out and the next hop goes higher. The engine on or off."]]},
+  {"title": "Bolt-on kits", "rows": [
+   ["E", "at a bolt-on terminal (the back of the auto shop's paint bay; the factory's build bay by the crane's pendant), with a car stopped on its pad: the kits that fit it, fitted or taken off, free"],
+   ["L", "the plow blade up, and L again down (a car with a plow and hydraulics: L is the plow's)"],
+   ["F B Z X, L", "hydraulics: the lowrider's switches"],
+   ["E", "on foot at the tow ball: the trailer coupled, uncoupled"],
+   ["T", "the rear winch's hook takes hold of what it touches, or lets go; G held reels in, V held pays out"],
+   ["Y", "the roof saw spun up, and Y again let run down (it stops with the engine)"],
+   ["", "The cow-catcher has no key. Kits stay on through the repair bay and the paint."]]},
   {"title": "The stretch limo", "rows": [
    ["E", "at a riders' door (one each side, behind the break): it opens, and E again shuts it; walk in and stand, or E at the bench across the back to sit"],
    ["", "Driven as any car, by its driver's door. Its middle is welded: hit it hard enough and it breaks in half, each half on its own wheels."]]},
@@ -5260,6 +5276,8 @@ function connect() {
       eUse = m.u || null;
     } else if (m.t === 'shop') {
       openShop(m);
+    } else if (m.t === 'kits') {
+      openKits(m);
     } else if (m.t === 'crane') {
       craneOn = !!m.on;
     } else if (m.t === 'court') {
@@ -5609,6 +5627,37 @@ function order(kind) {
   closeShop();
 }
 $('shop-build').addEventListener('click', () => order('build'));
+// A bolt-on station's terminal (D-158): E at it lists the kits for the car on its pad, the server's
+// `kits`: each one's name, what it is, its keys, whether it is on and why it does not fit if it does
+// not. Fit one, or take one off; the car is built again where it stands with it (fixed while in).
+let kitsOpen = false, kitHudKey = '', kitHudUntil = 0;
+const kitHudEl = $('kit-hud');
+function kitEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function openKits(m) {
+  kitsOpen = true; $('kits').hidden = false;
+  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
+  if (document.exitPointerLock) document.exitPointerLock();
+  $('kits-title').textContent = 'BOLT-ON KITS · ' + String(m.station || '').toUpperCase();
+  const have = m.veh != null;
+  $('kits-veh').textContent = have ? `ON THE PAD: THE ${String(m.name || m.model).toUpperCase()}${m.moving ? ' (STOP IT FIRST)' : ''}` : 'NOTHING ON THE PAD: DRIVE A CAR ONTO IT AND STOP';
+  $('kits-list').innerHTML = (m.kits || []).map((k) => {
+    const keyText = (k.keys || []).map(([key, what]) => `${key}: ${what}`).join(' · ');
+    const can = have && !m.moving && (k.on || !k.why);
+    return `<div class="kit-row${k.on ? ' on' : ''}"><b>${kitEsc(k.name)}${k.on ? ' · ON' : ''}</b>`
+      + `<button data-k="${kitEsc(k.id)}" data-o="${k.on ? 'unfit' : 'fit'}"${can ? '' : ' disabled'}>${k.on ? 'Take it off' : 'Fit it'}</button>`
+      + `<small>${kitEsc(k.about)}</small>`
+      + (keyText ? `<small>${kitEsc(keyText)}</small>` : '')
+      + (have && !k.on && k.why ? `<em>${kitEsc(k.why)}</em>` : '') + '</div>';
+  }).join('');
+  for (const b of document.querySelectorAll('#kits-list button')) b.addEventListener('click', () => {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify({ order: b.dataset.o, model: b.dataset.k }));
+  });
+}
+function closeKits() {
+  kitsOpen = false; $('kits').hidden = true;
+  if (canvas.requestPointerLock) canvas.requestPointerLock();
+}
 $('shop-paint').addEventListener('click', () => order('paint'));
 // The court house's kiosks (D-146): E at one opens its part of the world's settings, sent by the
 // server (`court`): each row's value now, its default and range, what it does and when a change
@@ -5835,6 +5884,7 @@ addEventListener('keydown', (e) => {
   // E uses what you look at (D-115): gets you in and out, picks up, the terminal, a bay's spot in the car lot;
   // I is the inventory (the owner, 2026-11-03: "i don't like the F key, i want to use E for use")
   if (shopOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); keys.clear(); return; }
+  if (kitsOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeKits(); keys.clear(); return; }
   // (a kiosk's rules up, D-146: E closes them unless you are typing a number)
   if (courtOpen) { if (e.code === 'Escape' || (e.code === 'KeyE' && !(e.target && e.target.tagName === 'INPUT'))) closeCourt(); keys.clear(); return; }
   if (e.code === 'KeyE') acts++;
@@ -5867,6 +5917,9 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 // a machine's levers held while you drive it (D-142): Z lowers and X raises
 const workKeys = () => (keys.has('KeyZ') ? 1 : 0) | (keys.has('KeyX') ? 2 : 0);
+// the bolt-on kits' keys held while you drive (D-158): T the winch's hook, G reel in, V pay out, Y the
+// roof saw
+const kitKeys = () => (keys.has('KeyT') ? 1 : 0) | (keys.has('KeyG') ? 2 : 0) | (keys.has('KeyV') ? 4 : 0) | (keys.has('KeyY') ? 8 : 0);
 // holding the factory's crane's controls (D-149): Z and X its hoist, sent on foot as a machine's levers
 let craneOn = false;
 addEventListener('blur', () => keys.clear());
@@ -5931,7 +5984,7 @@ document.addEventListener('pointerlockchange', () => {
 // silence the audio")
 function hush() {
   if (!ac) return;
-  const paused = (!lockEl.hidden && !shopOpen && !courtOpen) || document.hidden;
+  const paused = (!lockEl.hidden && !shopOpen && !courtOpen && !kitsOpen) || document.hidden;
   if (paused && ac.state === 'running') ac.suspend();
   else if (!paused && ac.state === 'suspended') ac.resume();
 }
@@ -5997,6 +6050,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
@@ -8867,6 +8921,16 @@ function render(dt) {
   updateArms(me, G, scopeK); // (your arms, D-104)
   // (the tests: what the arms cost each frame, ms: the others' held things and your own arms)
   window.__armsMs.push(armsT1 - armsT0 + performance.now() - armsT2); if (window.__armsMs.length > 400) window.__armsMs.shift();
+  // (the bolt-on kits on the car you drive and their keys, D-158: a line at the bottom left for ten
+  // seconds after you get in or a kit goes on; the help lists them too)
+  {
+    const v = me && me.mode === 1 ? vehicles[me.veh] : null;
+    const ks = v && Array.isArray(v.kits) ? v.kits : [];
+    const key = ks.length ? me.veh + ':' + ks.map((k) => k.id).join('+') : '';
+    if (key !== kitHudKey) { kitHudKey = key; kitHudUntil = key ? performance.now() + 10000 : 0; kitHudEl.textContent = ks.map((k) => k.name.toUpperCase() + ((k.keys || []).length ? ' · ' + k.keys.map(([a, b]) => a + ' ' + b).join(' · ') : '')).join('\n'); kitHudEl.style.whiteSpace = 'pre-line'; }
+    const show = key && performance.now() < kitHudUntil;
+    if (kitHudEl.hidden === !!show) kitHudEl.hidden = !show;
+  }
   // your eyes
   if (me) {
     if (me.mode !== meMode) {
@@ -9102,7 +9166,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
 window.__play.openShop = (m) => openShop(m);
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
