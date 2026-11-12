@@ -1,0 +1,1362 @@
+//! The tow truck (D-147; the owner, 2026-11-10: "an automated towtruck to take broken abandoned
+//! cars away maybe it just goes around looking cars (except the racetrack clearing should be
+//! instant)"). Its body is `vehicles/tow.toml`; its driver is `autodrive.rs`'s (D-143).
+//!
+//! - **Looking.** It drives round the town's streets (`autodrive::Goal::Patrol`) and every
+//!   `LOOK_EVERY` s looks over the vehicles for one to take: **broken** (`Game::wrecked`, the
+//!   tidying's rule) and left so `WRECK_WAIT` s with nobody within `WRECK_CLEAR` m, or
+//!   **abandoned**: a car that still runs, moved from where the world first had it, standing in a
+//!   street with nobody within `NEAR` m for the world's `abandoned_after` minutes. Parked cars
+//!   where the town, the lot or a home put them are left alone. It takes the nearest it can line
+//!   up with (along the street, not across it); one across a street, off the streets, or given up
+//!   on is left to the tidying's half hour (D-130), which stays as the backstop for those alone.
+//! - **Hooking.** It drives to it, passes it on the side toward the street's middle, pulls in
+//!   onto its line beyond it and backs up straight until its wheel-lift's crossbar is under the
+//!   car's near end, just short of its wheels; there the crossbar takes hold of the car (a ball
+//!   joint at the crossbar, the wheel grids' grip, rated `HOOK_HOLDS`) and its motor lifts that end
+//!   off the road. The car rolls behind on its other wheels, its hand brake off, out of gear.
+//! - **Towing** to the junk yard (`junk.rs`): along the streets to the street before its east gate
+//!   (the gates open for it), through it, west along the lane to the drop, where it lowers the car
+//!   and lets go, and out by the west gate. The crane takes it from there.
+//! - **A player at the wheel** drives it as any truck; L lowers the wheel-lift, and L again lifts
+//!   it, taking hold of a car whose end is over the crossbar; L with a car on it sets it down and
+//!   lets go. Out again, its driver takes over from where it stands, the car on it still on it.
+//! - **Wrecked**, or stuck `STUCK` s, with nobody near, a fresh one stands at its home in the yard
+//!   `AGAIN` s on (as the trash trucks', D-143).
+//! - **How many**: the world's `tow_trucks` (0 to 2, 1 by default). A test's game makes none
+//!   unless it sets `tow.on`.
+
+use super::*;
+use crate::autodrive::{Driver, Goal, Roads};
+use oxijolt::{ConstraintId, PointConstraint, PointConstraintSettings};
+
+pub(crate) const MODEL: &str = "tow";
+/// A wrecker's red.
+pub(crate) const PAINT: &str = "#b3261e";
+/// The wheel-lift's arm (its hinge has the motor) and its crossbar.
+pub(crate) const LIFT: &str = "lift_arm";
+pub(crate) const CROSSBAR: &str = "crossbar";
+/// The lift's angle carrying a car (degrees).
+pub(crate) const LIFT_UP: f32 = 12.0;
+/// The crossbar's middle behind the truck's rear axle (m, the lift down), and how far the hook's
+/// place on a car is from the middle between its axles (its axle's half wheelbase and this).
+const CROSS_BEHIND_AXLE: f32 = 3.45;
+const HOOK_PAST_AXLE: f32 = 0.4;
+/// What the crossbar's hold carries before it lets go (N, averaged over `HOLD_TICKS`).
+pub(crate) const HOOK_HOLDS: f32 = 90_000.0;
+const HOLD_TICKS: usize = 6;
+/// Its speeds (m/s): looking, and towing.
+pub(crate) const CRUISE: f32 = 30.0 / 3.6;
+pub(crate) const TOWING: f32 = 25.0 / 3.6;
+const KEEP_RIGHT: f32 = 4.0;
+/// How often it looks (s); how long a wreck lies before it takes it, with nobody within how far
+/// (m); the abandoned's nobody within how far (m), and moved how far from where it first stood
+/// (m) to be anyone's.
+const LOOK_EVERY: f32 = 2.0;
+const WRECK_WAIT: f32 = 30.0;
+const WRECK_CLEAR: f32 = 10.0;
+const NEAR: f32 = 30.0;
+const MOVED: f32 = 5.0;
+/// Along the street within this (the cosine of the car's axis on the street's way).
+const ALONG: f32 = 0.8;
+/// Its pass beside the car (m from the car's line), how far past it it stops (m, its rear axle
+/// past where it hooks), and how near the crossbar must come to the hook's place (m, along and
+/// across) to take hold.
+const PASS_BY: f32 = 3.8;
+const STOP_PAST: f32 = 10.0;
+const HOOK_ALONG: f32 = 0.45;
+const HOOK_ACROSS: f32 = 0.6;
+/// A wrecked or stuck one is replaced at home this long after (s); stuck means this long (s); a
+/// job taking longer than this (s) is given up.
+pub(crate) const AGAIN: f32 = 60.0;
+pub(crate) const STUCK: f32 = 40.0;
+const JOB_MOST: f32 = 240.0;
+/// Stood still this long (s) behind something that stays and that it does not pass, it leaves that
+/// street out of its roads for this long (s) and goes round (a police car pulled up in the kerb
+/// lane by the tallest building held it for minutes).
+const BLOCKED: f32 = 12.0;
+const BAN: f32 = 120.0;
+/// Round what blocks it this far to the side of it away from the truck's line (m).
+const DETOUR: f32 = 5.5;
+/// Where it comes along the street to the yard's east gate (the eastbound lane), and its rear
+/// axle at a drop (the car's middle then at one of `junk::DROPS`, the truck heading west).
+const GATE_STREET: [f32; 2] = [238.0, 127.0];
+
+/// The vehicles it never takes (the stretch limo's halves among them, D-155: welded, too long for
+/// its lift).
+const NOT_TOWED: [&str; 15] = [
+    "bus",
+    "semi",
+    "trailer",
+    "dump",
+    "heli",
+    "monster",
+    "dozer",
+    "roller",
+    "trash",
+    "loader",
+    "tow",
+    "motorbike",
+    "ebike",
+    "limo",
+    "limo_rear",
+];
+
+/// How it lines up with a car: the way it goes along the street as it passes (`w`), the hook's
+/// place under the car's near end, where its rear axle stops past it, and the car's slot.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Approach {
+    pub(crate) car: usize,
+    pub(crate) w: Vec3,
+    pub(crate) hook: Vec3,
+    pub(crate) stop: Vec3,
+    pub(crate) end: Vec3,
+}
+
+/// What a tow truck is doing.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Job {
+    /// Round the streets, looking.
+    Patrol,
+    /// Driving to the car (its slot).
+    Go(usize),
+    /// Passing it and pulling in beyond it.
+    Line(Approach),
+    /// Backing up under it.
+    Back(Approach),
+    /// Hooked, the lift going up (since the tick).
+    Lift(usize, u64),
+    /// Towing it to the yard's gate.
+    Tow(usize),
+    /// In through the gate, along the lane to the drop.
+    Enter(usize),
+    /// The lift down, then letting go (since the tick).
+    Lower(usize, u64),
+    /// Out of the yard by its west gate (from home, or from the drop).
+    Leave,
+    /// Driving to its driver's goal as told (a test's, a picture's): no looking.
+    Told,
+}
+
+pub(crate) struct Truck {
+    pub(crate) home: usize,
+    pub(crate) slot: Option<usize>,
+    pub(crate) driver: Driver,
+    pub(crate) job: Job,
+    pub(crate) since: u64,
+    pub(crate) manned: bool,
+    pub(crate) bad: Option<u64>,
+    /// The car it is after or towing, and its hook on it.
+    pub(crate) target: Option<usize>,
+    pub(crate) hook: Option<(ConstraintId<PointConstraint>, usize)>,
+    pulls: VecDeque<f32>,
+    /// The yard's drop it is bringing its car to (an index into `junk::DROPS`).
+    pub(crate) drop: Option<usize>,
+    /// Seconds it has stood still behind something that stays, and whether it is driving round it.
+    pub(crate) blocked: f32,
+    pub(crate) detour: bool,
+    /// Cars brought in, and fresh trucks made at home.
+    pub(crate) towed: u32,
+    pub(crate) fresh: u32,
+}
+
+/// What the tow trucks keep.
+#[derive(Default)]
+pub(crate) struct Tow {
+    pub(crate) on: bool,
+    pub(crate) trucks: Vec<Truck>,
+    pub(crate) roads: Roads,
+    /// Each vehicle's first place seen, since when nobody has been near it, and since when it has
+    /// been a wreck (ticks).
+    pub(crate) first: Vec<Option<Vec3>>,
+    pub(crate) alone: Vec<Option<u64>>,
+    pub(crate) broke: Vec<Option<u64>>,
+    /// Cars given up on (it could not line up with them, or a job ran too long).
+    pub(crate) given_up: Vec<usize>,
+    /// The yard's gates it opened.
+    pub(crate) opened: Vec<usize>,
+    pub(crate) last_look: u64,
+    /// Streets left out of its roads for a while (an edge, until the tick): it was blocked there.
+    pub(crate) banned: Vec<([usize; 2], u64)>,
+}
+
+/// Whether `model` is a tow truck's.
+pub(crate) fn is_tow(model: &str) -> bool {
+    model == MODEL
+}
+
+impl Game {
+    /// The tow trucks' setting: how many (none in a test's game that did not ask).
+    pub(crate) fn tow_wanted(&self) -> usize {
+        if !self.tow.on || !self.junk.made {
+            return 0;
+        }
+        (self.settings.n(settings::K::TowTrucks) as usize).min(self.tow.trucks.len())
+    }
+
+    /// The tow trucks at their homes in the yard (the setting's), made with it.
+    pub(crate) fn make_tow(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if !self.tow.on || !self.junk.made {
+            return Ok(());
+        }
+        self.tow.roads = Roads::town(&self.city);
+        let homes: Vec<usize> = (0..self.city.homes.len())
+            .filter(|&i| self.city.homes[i].kind == city::HomeKind::Tow)
+            .collect();
+        for (n, &i) in homes.iter().enumerate() {
+            let mut driver = Driver::new(Goal::Halt, CRUISE, KEEP_RIGHT, 31 + n as u32);
+            driver.back = 1.5;
+            self.tow.trucks.push(Truck {
+                home: i,
+                slot: None,
+                driver,
+                job: Job::Leave,
+                since: 0,
+                manned: false,
+                bad: None,
+                target: None,
+                hook: None,
+                pulls: VecDeque::new(),
+                drop: None,
+                blocked: 0.0,
+                detour: false,
+                towed: 0,
+                fresh: 0,
+            });
+        }
+        for n in 0..self.tow_wanted() {
+            self.make_tow_truck(n)?;
+        }
+        Ok(())
+    }
+
+    /// Truck `n` made at its home (in its slot if it had one), running, in first, setting out.
+    pub(crate) fn make_tow_truck(&mut self, n: usize) -> Result<(), Box<dyn std::error::Error>> {
+        self.unhook(n);
+        let h = self.city.homes[self.tow.trucks[n].home].clone();
+        let slot = self.tow.trucks[n].slot.unwrap_or(self.vehs.len());
+        if slot < self.vehs.len() && self.standing(slot) {
+            self.despawn_vehicle(slot);
+        }
+        let slot = self.lot_vehicle(&h.bay(), slot)?;
+        self.tow_ready(n, slot);
+        self.tow.trucks[n].job = Job::Leave;
+        self.leave_yard(n, slot);
+        // (for pictures, `PLAY_TOW_HOLD=1`: it waits at home)
+        if std::env::var_os("PLAY_TOW_HOLD").is_some() {
+            self.tow.trucks[n].job = Job::Told;
+            self.tow.trucks[n].driver.set(Goal::Halt);
+        }
+        println!(
+            "play: a tow truck at its home in the junk yard at ({:.0}, {:.0}), slot {slot}",
+            h.at[0], h.at[2]
+        );
+        Ok(())
+    }
+
+    /// Truck `n` set down at `at` facing `heading` (for a scene or a test): its slot.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn place_tow(
+        &mut self,
+        n: usize,
+        at: Vec3,
+        heading: f32,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        self.unhook(n);
+        let slot = self.tow.trucks[n].slot.unwrap_or(self.vehs.len());
+        if slot < self.vehs.len() && self.standing(slot) {
+            self.despawn_vehicle(slot);
+        }
+        let mut file =
+            vehicle::load(&self.root.join(vehicle::model_path(MODEL))).map_err(|e| e.join("; "))?;
+        tune(&mut file);
+        let floor = self.floor_at(at.x, at.z, at.y + 3.0);
+        let slot = self.spawn_vehicle(
+            MODEL,
+            file,
+            slot as u32 + 1,
+            at.with_y(floor),
+            heading,
+            false,
+            crate::fastcars::paint_of(MODEL),
+        )?;
+        self.tow_ready(n, slot);
+        Ok(slot)
+    }
+
+    fn tow_ready(&mut self, n: usize, slot: usize) {
+        // (a robot at its wheel, D-154)
+        self.give_robot(slot);
+        let v = &mut self.vehs[slot];
+        v.ign.run = ignition::Run::On;
+        v.ign.parked = false;
+        self.set_gear(slot, 1);
+        self.rouse(slot);
+        let tick = self.tick;
+        let t = &mut self.tow.trucks[n];
+        t.slot = Some(slot);
+        t.job = Job::Patrol;
+        t.since = tick;
+        t.bad = None;
+        t.manned = false;
+        t.target = None;
+        t.driver.set(Goal::Patrol);
+        t.driver.replan();
+        if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+            a.aim(0.0);
+        }
+    }
+
+    /// Truck `n` sent out of the yard by its west gate onto the street west.
+    fn leave_yard(&mut self, n: usize, slot: usize) {
+        let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        let mut pts = vec![p.with_y(0.0)];
+        if p.x < junk::GATE_OUT - 3.0 {
+            // (from home along the west fence)
+            pts.push(Vec3::new(174.8, 0.0, 150.0));
+            pts.push(Vec3::new(176.0, 0.0, 143.0));
+        } else {
+            pts.push(Vec3::new(186.0, 0.0, junk::LANE));
+        }
+        pts.extend([
+            Vec3::new(junk::GATE_OUT, 0.0, 139.0),
+            Vec3::new(junk::GATE_OUT, 0.0, 131.0),
+            Vec3::new(174.0, 0.0, 120.5),
+            Vec3::new(160.0, 0.0, 119.0),
+            Vec3::new(116.0, 0.0, 119.0),
+        ]);
+        let tick = self.tick;
+        let t = &mut self.tow.trucks[n];
+        t.job = Job::Leave;
+        t.since = tick;
+        t.driver.cruise = CRUISE * 0.6;
+        t.driver.set(Goal::Follow {
+            points: pts,
+            reverse: false,
+        });
+    }
+
+    /// Each tick: the setting's trucks made or let go, each truck's job and its driver's inputs.
+    pub(crate) fn tow_tick(&mut self) {
+        if !self.tow.on || self.tow.trucks.is_empty() {
+            return;
+        }
+        if self.tick % 60 == 0 {
+            self.tow_count();
+        }
+        if (self.tick - self.tow.last_look) as f32 * DT >= LOOK_EVERY {
+            self.tow.last_look = self.tick;
+            self.tow_clocks();
+        }
+        for n in 0..self.tow.trucks.len() {
+            let Some(slot) = self.tow.trucks[n].slot else {
+                continue;
+            };
+            if !self.standing(slot) || !is_tow(self.vehs[slot].model) {
+                self.unhook(n);
+                self.tow_gone(n);
+                continue;
+            }
+            self.hook_judged(n);
+            // the towed car, rolling free behind
+            if let Some((_, car)) = self.tow.trucks[n].hook
+                && car < self.vehs.len()
+                && self.vehs[car].driver.is_none()
+            {
+                self.vehs[car].ign.parked = false;
+                if self.vehs[car].gear != 0 {
+                    self.set_gear(car, 0);
+                }
+                self.auto.insert(car, Input::default());
+            }
+            if self.wrecked(slot) || self.vehs[slot].burning {
+                self.tow_bad(n, slot);
+                continue;
+            }
+            if self.vehs[slot].driver.is_some() {
+                let t = &mut self.tow.trucks[n];
+                t.manned = true;
+                t.bad = None;
+                continue;
+            }
+            if self.tow.trucks[n].manned {
+                // handed back: on from where it stands
+                self.tow.trucks[n].manned = false;
+                self.vehs[slot].ign.parked = false;
+                let p = self.body_at(self.vehs[slot].built.chassis);
+                match self.tow.trucks[n].hook {
+                    Some((_, car)) => {
+                        self.tow.trucks[n].target = Some(car);
+                        self.tow_to_yard(n, car);
+                    }
+                    None if junk::in_yard(p, 0.0) => self.leave_yard(n, slot),
+                    None => self.tow_patrol(n),
+                }
+            }
+            self.tow_job(n, slot);
+            if self.tow.trucks[n].driver.stuck > STUCK {
+                self.tow_bad(n, slot);
+            } else {
+                self.tow.trucks[n].bad = None;
+            }
+        }
+    }
+
+    /// Back to looking round the streets.
+    fn tow_patrol(&mut self, n: usize) {
+        let tick = self.tick;
+        let t = &mut self.tow.trucks[n];
+        t.job = Job::Patrol;
+        t.since = tick;
+        t.target = None;
+        t.driver.cruise = CRUISE;
+        t.driver.ignore.clear();
+        t.driver.set(Goal::Patrol);
+        t.driver.replan();
+    }
+
+    /// The hook's pull judged: past its rating it lets go.
+    fn hook_judged(&mut self, n: usize) {
+        let Some((j, _)) = self.tow.trucks[n].hook else {
+            return;
+        };
+        let pull = self
+            .world
+            .constraint(j)
+            .map_or(0.0, |c| Vec3::from(c.total_lambda_position()).length() / DT);
+        let t = &mut self.tow.trucks[n];
+        t.pulls.push_back(pull);
+        if t.pulls.len() > HOLD_TICKS {
+            t.pulls.pop_front();
+        }
+        let mean = t.pulls.iter().sum::<f32>() / t.pulls.len() as f32;
+        if t.pulls.len() == HOLD_TICKS && mean > HOOK_HOLDS {
+            println!(
+                "play: a tow truck's wheel-lift let go its car ({:.0} kN)",
+                mean / 1000.0
+            );
+            self.unhook(n);
+        }
+    }
+
+    /// Truck `n` lets go of what it holds (its car left parked, braked).
+    pub(crate) fn unhook(&mut self, n: usize) {
+        let Some(t) = self.tow.trucks.get_mut(n) else {
+            return;
+        };
+        if let Some((j, car)) = t.hook.take() {
+            let _ = self.world.remove_constraint(j);
+            t.pulls.clear();
+            if car < self.vehs.len() && self.standing(car) && self.vehs[car].driver.is_none() {
+                let v = &mut self.vehs[car];
+                v.ign.parked = true;
+                v.built.set_input(
+                    &mut self.world,
+                    DriverInput {
+                        hand_brake: 1.0,
+                        ..DriverInput::default()
+                    },
+                );
+                self.wake_vehicle(car);
+            }
+        }
+    }
+
+    /// Whether vehicle `s` hangs on a tow truck's lift.
+    pub(crate) fn tow_hooked(&self, s: usize) -> bool {
+        self.tow
+            .trucks
+            .iter()
+            .any(|t| t.hook.is_some_and(|(_, c)| c == s))
+    }
+
+    /// The crossbar's middle on truck `slot` (its top), its way along the truck, if it hangs.
+    fn crossbar(&self, slot: usize) -> Option<(Vec3, Quat, BodyId)> {
+        let p = self.vehs[slot]
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == CROSSBAR && p.weld.is_some())?;
+        let (at, r) = pose(&self.world, p.body)?;
+        Some((at + r * Vec3::Y * 0.05, r, p.body))
+    }
+
+    /// Truck `n` takes hold of car `car` at its crossbar, and lifts.
+    pub(crate) fn hook_on(&mut self, n: usize, slot: usize, car: usize) -> bool {
+        let Some((at, _, bar)) = self.crossbar(slot) else {
+            return false;
+        };
+        let chassis = self.vehs[car].built.chassis;
+        let Ok(j) =
+            self.world
+                .create_constraint(bar, chassis, &PointConstraintSettings::new(v3(at)))
+        else {
+            return false;
+        };
+        self.tow.trucks[n].hook = Some((j, car));
+        self.tow.trucks[n].pulls.clear();
+        if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+            a.aim(LIFT_UP.to_radians());
+        }
+        self.wake_vehicle(slot);
+        self.wake_vehicle(car);
+        // (the car rolls free behind: its hand brake off, out of gear)
+        self.vehs[car].ign.parked = false;
+        self.set_gear(car, 0);
+        self.rouse(car);
+        self.event("knock", at, json!({"m": "metal"}));
+        println!(
+            "play: a tow truck hooked a {} (slot {car}) at ({:.0}, {:.0})",
+            self.vehs[car].model, at.x, at.z
+        );
+        true
+    }
+
+    /// The car whose underside is over truck `slot`'s crossbar, near an end, if any: its slot.
+    fn car_over_crossbar(&self, slot: usize) -> Option<usize> {
+        let (bar, r, _) = self.crossbar(slot)?;
+        let back = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        (0..self.vehs.len())
+            .filter(|&s| s != slot && self.standing(s) && self.towable(s))
+            .find(|&s| {
+                let Some((p, cr)) = pose(&self.world, self.vehs[s].built.chassis) else {
+                    return false;
+                };
+                let u = (cr * Vec3::Z).with_y(0.0).normalize_or_zero();
+                let hook = self.hook_place(s, p, u, (p - bar).dot(u) < 0.0);
+                let d = (bar - hook).with_y(0.0);
+                d.dot(back).abs() < HOOK_ALONG + 0.3 && d.length() < 1.0
+            })
+    }
+
+    /// The hook's place under car `s` at `p` with axis `u`: under its front end or its rear.
+    fn hook_place(&self, s: usize, p: Vec3, u: Vec3, front: bool) -> Vec3 {
+        let w = &self.vehs[s].file.wheels;
+        let along = w.wheelbase / 2.0 + HOOK_PAST_AXLE;
+        let mid = w.offset;
+        p.with_y(0.0) + u * (mid + if front { along } else { -along })
+    }
+
+    /// Whether vehicle `s` is one a tow truck takes at all: a car on four wheels, not a truck of
+    /// the town's own.
+    fn towable(&self, s: usize) -> bool {
+        let v = &self.vehs[s];
+        !NOT_TOWED.contains(&v.model) && v.file.wheel_count() == 4 && v.file.tracked().is_none()
+    }
+
+    /// L at the wheel of tow truck `slot` (player `k`): the lift down, or up taking hold of a car
+    /// over it; with a car on it, down and let go.
+    pub(crate) fn tow_key(&mut self, k: usize, slot: usize) {
+        let n = self.tow.trucks.iter().position(|t| t.slot == Some(slot));
+        let hooked = n.is_some_and(|n| self.tow.trucks[n].hook.is_some());
+        let down = self.vehs[slot]
+            .built
+            .powered(LIFT)
+            .and_then(|a| a.target())
+            .is_some_and(|t| t < 0.02);
+        let what;
+        if hooked {
+            if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+                a.aim(0.0);
+            }
+            if let Some(n) = n {
+                self.unhook(n);
+            }
+            what = "set down and let go of a car";
+        } else if down {
+            let car = self.car_over_crossbar(slot);
+            match (car, n) {
+                (Some(car), Some(n)) => {
+                    self.hook_on(n, slot, car);
+                    what = "hooked a car";
+                }
+                _ => {
+                    if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+                        a.aim(LIFT_UP.to_radians());
+                    }
+                    what = "raised its wheel-lift";
+                }
+            }
+        } else {
+            if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+                a.aim(0.0);
+            }
+            what = "lowered its wheel-lift";
+        }
+        self.wake_vehicle(slot);
+        println!("play: player {} {what} (a tow truck)", self.players[k].id);
+    }
+
+    /// Every look: each vehicle's clocks (nobody near; wrecked) and its first place.
+    fn tow_clocks(&mut self) {
+        let n = self.vehs.len();
+        let tick = self.tick;
+        self.tow.first.resize(n, None);
+        self.tow.alone.resize(n, None);
+        self.tow.broke.resize(n, None);
+        let people: Vec<Vec3> = (0..self.players.len())
+            .filter_map(|k| self.player_where(k))
+            .collect();
+        for s in 0..n {
+            if !self.standing(s) {
+                self.tow.first[s] = None;
+                self.tow.alone[s] = None;
+                self.tow.broke[s] = None;
+                continue;
+            }
+            let Some((p, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
+                continue;
+            };
+            if self.tow.first[s].is_none() {
+                self.tow.first[s] = Some(p);
+            }
+            let near = people.iter().any(|q| q.distance(p) < NEAR) || self.occupied(s);
+            if near {
+                self.tow.alone[s] = None;
+            } else if self.tow.alone[s].is_none() {
+                self.tow.alone[s] = Some(tick);
+            }
+            if self.wrecked(s) {
+                self.tow.broke[s].get_or_insert(tick);
+            } else {
+                self.tow.broke[s] = None;
+            }
+        }
+    }
+
+    /// Where player `k` is (on foot or in a vehicle), none dead.
+    fn player_where(&self, k: usize) -> Option<Vec3> {
+        let p = &self.players[k];
+        match p.mode {
+            Mode::Drive { veh } => {
+                pose(&self.world, self.vehs.get(veh)?.built.chassis).map(|q| q.0)
+            }
+            Mode::Dead { .. } => None,
+            _ => p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position())),
+        }
+    }
+
+    /// Whether vehicle `s` is for a tow truck now: broken or abandoned (see the module's note),
+    /// on a street, still, not in the yard, nobody's, and not given up on.
+    pub(crate) fn wants_tow(&self, s: usize) -> bool {
+        if s >= self.vehs.len() || !self.standing(s) || !self.towable(s) || self.occupied(s) {
+            return false;
+        }
+        if self.tow.given_up.contains(&s)
+            || self.junk.held.contains(&s)
+            || self.junk.dropped.contains(&s)
+            || self.tow_hooked(s)
+            || self.gone.iter().any(|g| g.slot == s)
+        {
+            return false;
+        }
+        let Some((p, _)) = pose(&self.world, self.vehs[s].built.chassis) else {
+            return false;
+        };
+        if junk::in_yard(p, -2.0) || self.tow.roads.on_road(p).is_none() {
+            return false;
+        }
+        let moving = self
+            .world
+            .body(self.vehs[s].built.chassis)
+            .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > 0.5);
+        if moving {
+            return false;
+        }
+        let secs = |t: Option<u64>| t.map_or(0.0, |t| (self.tick - t) as f32 * DT);
+        if self.wrecked(s) {
+            let clear = (0..self.players.len())
+                .filter_map(|k| self.player_where(k))
+                .all(|q| q.distance(p) > WRECK_CLEAR);
+            return clear && secs(self.tow.broke.get(s).copied().flatten()) >= WRECK_WAIT;
+        }
+        let moved = self
+            .tow
+            .first
+            .get(s)
+            .copied()
+            .flatten()
+            .is_some_and(|f| f.distance(p) > MOVED);
+        let after = self.settings.get(settings::K::AbandonedAfter) * 60.0;
+        moved && secs(self.tow.alone.get(s).copied().flatten()) >= after
+    }
+
+    /// The car truck `n` should go for: the nearest wanted that no other truck is after and that
+    /// lies along its street.
+    fn tow_seek(&mut self, n: usize, slot: usize) -> Option<usize> {
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        let taken: Vec<usize> = self
+            .tow
+            .trucks
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| *k != n)
+            .filter_map(|(_, t)| t.target)
+            .collect();
+        let mut best: Option<(f32, usize)> = None;
+        for s in 0..self.vehs.len() {
+            if taken.contains(&s) || !self.wants_tow(s) {
+                continue;
+            }
+            let Some((p, r)) = pose(&self.world, self.vehs[s].built.chassis) else {
+                continue;
+            };
+            let Some((e, _, _)) = self.tow.roads.on_road(p) else {
+                continue;
+            };
+            let [a, b] = self.tow.roads.edges[e];
+            let d = (self.tow.roads.nodes[b] - self.tow.roads.nodes[a])
+                .with_y(0.0)
+                .normalize_or_zero();
+            let u = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+            if u.dot(d).abs() < ALONG {
+                // (across the street: left to the tidying, D-130)
+                println!(
+                    "play: a tow truck leaves a {} across the street at ({:.0}, {:.0})",
+                    self.vehs[s].model, p.x, p.z
+                );
+                self.tow.given_up.push(s);
+                continue;
+            }
+            let dist = p.distance(at);
+            if best.is_none_or(|(b, _)| dist < b) {
+                best = Some((dist, s));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// How a truck going along the street the way `w` lines up with car `car` (see `Approach`).
+    fn approach(&self, car: usize, w: Vec3) -> Option<Approach> {
+        let (cp, cr) = pose(&self.world, self.vehs[car].built.chassis)?;
+        let u = (cr * Vec3::Z).with_y(0.0).normalize_or_zero();
+        // (its near end beyond it: the end facing the way it goes)
+        let front = u.dot(w) > 0.0;
+        let hook = self.hook_place(car, cp, u, front);
+        let end = hook + w * CROSS_BEHIND_AXLE;
+        let stop = end + w * STOP_PAST;
+        Some(Approach {
+            car,
+            w,
+            hook,
+            stop,
+            end,
+        })
+    }
+
+    /// The street car `car` stands on: its edge's way (unit, first node to second), its two
+    /// nodes' places, and how far right of its middle the car stands.
+    fn car_street(&self, car: usize) -> Option<(Vec3, [Vec3; 2], f32)> {
+        let cp = self.body_at(self.vehs[car].built.chassis);
+        let (e, _, across) = self.tow.roads.on_road(cp)?;
+        let [a, b] = self.tow.roads.edges[e];
+        let (na, nb) = (self.tow.roads.nodes[a], self.tow.roads.nodes[b]);
+        Some(((nb - na).with_y(0.0).normalize_or_zero(), [na, nb], across))
+    }
+
+    /// Truck `n` sets off along car `car`'s line from where it is: past it on the side toward the
+    /// street's middle, onto its line beyond it.
+    fn tow_line(&mut self, n: usize, car: usize, pos: Vec3, f: Vec3, w: Vec3) -> bool {
+        let Some(a) = self.approach(car, w) else {
+            return false;
+        };
+        let Some((d, _, across)) = self.car_street(car) else {
+            return false;
+        };
+        let cp = self.body_at(self.vehs[car].built.chassis);
+        let side = autodrive::right_of(w);
+        let c_w = across * w.dot(d).signum();
+        let q = if c_w > 0.0 { -PASS_BY } else { PASS_BY };
+        let line = cp.with_y(0.0);
+        let mut pts = vec![pos.with_y(0.0) + f * (-2.0)];
+        if (line - pos).with_y(0.0).dot(w) > 14.0 {
+            pts.push(line - w * 12.0 + side * q);
+        }
+        pts.extend([line + side * q, line + w * 7.0 + side * (q * 0.4), a.stop]);
+        let mut ignore = vec![self.vehs[car].built.chassis];
+        ignore.extend(self.vehs[car].built.panels.iter().map(|p| p.body));
+        let t = &mut self.tow.trucks[n];
+        t.driver.ignore = ignore;
+        t.driver.cruise = CRUISE * 0.45;
+        t.driver.set(Goal::Follow {
+            points: pts,
+            reverse: false,
+        });
+        t.job = Job::Line(a);
+        true
+    }
+
+    /// Truck `n`'s job each tick, and its driver's inputs.
+    fn tow_job(&mut self, n: usize, slot: usize) {
+        let tick = self.tick;
+        let secs = (tick - self.tow.trucks[n].since) as f32 * DT;
+        let Some((pos, rot)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let job = self.tow.trucks[n].job.clone();
+        // (a job running far too long is given up: the car left for the tidying)
+        if !matches!(job, Job::Patrol | Job::Told | Job::Leave)
+            && self.tow.trucks[n].hook.is_none()
+            && secs > JOB_MOST
+        {
+            if let Some(car) = self.tow.trucks[n].target {
+                println!("play: a tow truck gives up on a car (slot {car}) after {secs:.0} s");
+                if self.tow.trucks[n].hook.is_none() {
+                    self.tow.given_up.push(car);
+                }
+            }
+            self.unhook(n);
+            if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+                a.aim(0.0);
+            }
+            self.tow_patrol(n);
+            return self.tow_drive(n, slot);
+        }
+        // (driving round something that blocked it: then on with its job, its way found afresh)
+        if self.tow.trucks[n].detour {
+            let t = &self.tow.trucks[n];
+            if t.driver.arrived || t.driver.stuck > 5.0 || t.blocked > BLOCKED * 0.5 {
+                self.tow.trucks[n].detour = false;
+                self.tow.trucks[n].driver.replan();
+                match &job {
+                    Job::Tow(car) => self.tow_to_yard(n, *car),
+                    Job::Patrol => self.tow_patrol(n),
+                    // (passing a car to take: its approach planned again from here)
+                    Job::Line(a) => {
+                        let t = &mut self.tow.trucks[n];
+                        t.job = Job::Go(a.car);
+                        t.driver.ignore.clear();
+                    }
+                    _ => {}
+                }
+            } else {
+                return self.tow_drive(n, slot);
+            }
+        }
+        match job {
+            Job::Told => {}
+            Job::Patrol => {
+                if tick % 60 == (n as u64 * 30) % 60
+                    && let Some(car) = self.tow_seek(n, slot)
+                {
+                    let cp = self.body_at(self.vehs[car].built.chassis);
+                    println!(
+                        "play: a tow truck goes for a {} (slot {car}) at ({:.0}, {:.0}){}",
+                        self.vehs[car].model,
+                        cp.x,
+                        cp.z,
+                        if self.wrecked(car) {
+                            ", a wreck"
+                        } else {
+                            ", abandoned"
+                        }
+                    );
+                    let t = &mut self.tow.trucks[n];
+                    t.target = Some(car);
+                    t.job = Job::Go(car);
+                    t.since = tick;
+                    t.driver.cruise = CRUISE;
+                }
+            }
+            Job::Go(car) => {
+                if !self.wants_tow(car) {
+                    self.tow_patrol(n);
+                    return self.tow_drive(n, slot);
+                }
+                let Some((d, [na, nb], _)) = self.car_street(car) else {
+                    self.tow.given_up.push(car);
+                    self.tow_patrol(n);
+                    return self.tow_drive(n, slot);
+                };
+                let cp = self.body_at(self.vehs[car].built.chassis);
+                // on its street already, heading for it with room to pass: along it now
+                let ahead = (cp - pos).with_y(0.0).dot(f);
+                let on_it =
+                    self.tow.roads.on_road(pos).is_some_and(|(e, _, _)| {
+                        Some(e) == self.tow.roads.on_road(cp).map(|r| r.0)
+                    });
+                if on_it && f.dot(d).abs() > 0.8 && ahead > 6.0 && ahead < 120.0 {
+                    let w = d * f.dot(d).signum();
+                    if !self.tow_line(n, car, pos, f, w) {
+                        self.tow.given_up.push(car);
+                        self.tow_patrol(n);
+                    }
+                } else {
+                    // else to the end of its street nearer, and along it from there
+                    let (from, w) = if na.distance(pos) <= nb.distance(pos) {
+                        (na, d)
+                    } else {
+                        (nb, -d)
+                    };
+                    let t = &mut self.tow.trucks[n];
+                    if t.driver.goal != Goal::To(from) {
+                        t.driver.set(Goal::To(from));
+                    }
+                    let near = (from - pos).with_y(0.0).length() < 14.0;
+                    if (t.driver.arrived || near) && !self.tow_line(n, car, pos, f, w) {
+                        self.tow.given_up.push(car);
+                        self.tow_patrol(n);
+                    }
+                }
+            }
+            Job::Line(a) => {
+                if !self.standing(a.car) || self.occupied(a.car) {
+                    self.tow_patrol(n);
+                    return self.tow_drive(n, slot);
+                }
+                if self.tow.trucks[n].driver.arrived {
+                    let t = &mut self.tow.trucks[n];
+                    t.driver.set(Goal::Follow {
+                        points: vec![a.stop, a.end - a.w * 0.6],
+                        reverse: true,
+                    });
+                    t.driver.back = 1.2;
+                    t.job = Job::Back(a);
+                }
+            }
+            Job::Back(a) => {
+                if !self.standing(a.car) || self.occupied(a.car) {
+                    self.tow_patrol(n);
+                    return self.tow_drive(n, slot);
+                }
+                // the hook's place as the car stands now
+                let (cp, cr) = pose(&self.world, self.vehs[a.car].built.chassis)
+                    .unwrap_or((a.hook, Quat::IDENTITY));
+                let u = (cr * Vec3::Z).with_y(0.0).normalize_or_zero();
+                let hook = self.hook_place(a.car, cp, u, u.dot(a.w) > 0.0);
+                if let Some((bar, _, _)) = self.crossbar(slot) {
+                    let d = (bar - hook).with_y(0.0);
+                    let along = d.dot(a.w);
+                    let across = d.dot(autodrive::right_of(a.w)).abs();
+                    let speed = self
+                        .world
+                        .body(self.vehs[slot].built.chassis)
+                        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+                    if along < HOOK_ALONG && across < HOOK_ACROSS && f.dot(a.w) > 0.9 {
+                        // there: stop, take hold, lift
+                        let t = &mut self.tow.trucks[n];
+                        t.driver.set(Goal::Halt);
+                        if speed < 0.4 {
+                            if self.hook_on(n, slot, a.car) {
+                                let t = &mut self.tow.trucks[n];
+                                t.job = Job::Lift(a.car, tick);
+                            } else {
+                                self.tow.given_up.push(a.car);
+                                self.tow_patrol(n);
+                            }
+                        }
+                    } else if self.tow.trucks[n].driver.arrived
+                        && along > HOOK_ALONG
+                        && along < 2.5
+                        && across < HOOK_ACROSS
+                        && f.dot(a.w) > 0.9
+                    {
+                        // (stopped a little short on its line: back the rest of the way)
+                        let r_axle = pos.with_y(0.0) - f * 2.0;
+                        let t = &mut self.tow.trucks[n];
+                        t.driver.set(Goal::Follow {
+                            points: vec![r_axle + a.w * 2.0, r_axle - a.w * (along + 0.3)],
+                            reverse: true,
+                        });
+                    } else if along < -0.8
+                        || (self.tow.trucks[n].driver.arrived && along > HOOK_ALONG)
+                    {
+                        // (past it, or stopped short and off: once more from the line)
+                        println!(
+                            "play: a tow truck backing under a car is off: {along:.2} m along, {across:.2} m across, heading {:.3}, arrived {}, left {:.2}",
+                            f.dot(a.w),
+                            self.tow.trucks[n].driver.arrived,
+                            self.tow.trucks[n].driver.left
+                        );
+                        let tries = self
+                            .tow
+                            .given_up
+                            .iter()
+                            .filter(|&&g| g == usize::MAX - a.car)
+                            .count();
+                        if tries >= 2 || across > 1.5 {
+                            println!(
+                                "play: a tow truck could not get under a {} (slot {}): {along:.2} m along, {across:.2} m across",
+                                self.vehs[a.car].model, a.car
+                            );
+                            self.tow.given_up.push(a.car);
+                            self.tow_patrol(n);
+                        } else {
+                            self.tow.given_up.push(usize::MAX - a.car);
+                            let t = &mut self.tow.trucks[n];
+                            t.driver.set(Goal::Follow {
+                                points: vec![pos.with_y(0.0), a.stop + a.w * 4.0],
+                                reverse: false,
+                            });
+                            t.job = Job::Line(a);
+                        }
+                    }
+                }
+            }
+            Job::Lift(car, t0) => {
+                let up = self.vehs[slot].built.powered(LIFT).is_some_and(|a| {
+                    a.angle(&self.world)
+                        .is_some_and(|x| x > (LIFT_UP - 1.5).to_radians())
+                });
+                if up || (tick - t0) as f32 * DT > 6.0 {
+                    if self.tow.trucks[n].hook.is_none() {
+                        self.tow_patrol(n);
+                    } else {
+                        self.tow_to_yard(n, car);
+                    }
+                }
+            }
+            Job::Tow(car) => {
+                if self.tow.trucks[n].hook.is_none() {
+                    self.tow_patrol(n);
+                    return self.tow_drive(n, slot);
+                }
+                if self.tow.trucks[n].driver.arrived {
+                    // (wait in the street while both drops are taken)
+                    if let Some(k) = self.free_drop(n) {
+                        let [dx, dz] = junk::DROPS[k];
+                        let cross = CROSS_BEHIND_AXLE + self.hook_reach(car);
+                        let end = Vec3::new(dx - cross, 0.0, dz);
+                        let pts = vec![
+                            pos.with_y(0.0),
+                            Vec3::new(junk::GATE_IN - 3.0, 0.0, 127.5),
+                            Vec3::new(junk::GATE_IN, 0.0, 132.0),
+                            Vec3::new(junk::GATE_IN, 0.0, 137.5),
+                            Vec3::new(junk::GATE_IN - 4.0, 0.0, junk::LANE),
+                            Vec3::new(dx + 2.0, 0.0, dz),
+                            end,
+                        ];
+                        let t = &mut self.tow.trucks[n];
+                        t.drop = Some(k);
+                        t.driver.cruise = TOWING * 0.4;
+                        t.driver.set(Goal::Follow {
+                            points: pts,
+                            reverse: false,
+                        });
+                        t.job = Job::Enter(car);
+                    }
+                }
+            }
+            Job::Enter(car) => {
+                if self.tow.trucks[n].hook.is_none() {
+                    self.leave_yard(n, slot);
+                    return self.tow_drive(n, slot);
+                }
+                if self.tow.trucks[n].driver.arrived {
+                    if let Some(a) = self.vehs[slot].built.powered(LIFT) {
+                        a.aim(0.0);
+                    }
+                    self.wake_vehicle(slot);
+                    let t = &mut self.tow.trucks[n];
+                    t.job = Job::Lower(car, tick);
+                    t.driver.set(Goal::Halt);
+                }
+            }
+            Job::Lower(car, t0) => {
+                let down = self.vehs[slot].built.powered(LIFT).is_some_and(|a| {
+                    a.angle(&self.world)
+                        .is_some_and(|x| x < 0.5f32.to_radians())
+                });
+                if down || (tick - t0) as f32 * DT > 6.0 {
+                    self.unhook(n);
+                    if !self.junk.dropped.contains(&car) {
+                        self.junk.dropped.push(car);
+                    }
+                    self.tow.trucks[n].towed += 1;
+                    self.tow.trucks[n].target = None;
+                    println!(
+                        "play: a tow truck dropped a {} (slot {car}) at the junk yard",
+                        self.vehs[car].model
+                    );
+                    self.leave_yard(n, slot);
+                }
+            }
+            Job::Leave => {
+                if self.tow.trucks[n].driver.arrived {
+                    self.tow_patrol(n);
+                }
+            }
+        }
+        self.tow_drive(n, slot);
+    }
+
+    /// How far car `car`'s hook place is from its middle along it (m).
+    fn hook_reach(&self, car: usize) -> f32 {
+        let w = &self.vehs[car].file.wheels;
+        w.wheelbase / 2.0 + HOOK_PAST_AXLE
+    }
+
+    /// The first of the yard's drops clear of any vehicle and not another truck's: its index.
+    fn free_drop(&self, n: usize) -> Option<usize> {
+        (0..junk::DROPS.len()).find(|&k| {
+            let [dx, dz] = junk::DROPS[k];
+            let d = Vec3::new(dx, 0.0, dz);
+            let clear = self.vehs.iter().enumerate().all(|(s, v)| {
+                self.tow.trucks.get(n).is_some_and(|t| t.slot == Some(s))
+                    || pose(&self.world, v.built.chassis)
+                        .is_none_or(|(p, _)| p.with_y(0.0).distance(d) > 4.5)
+            });
+            let taken = self.tow.trucks.iter().enumerate().any(|(m, t)| {
+                m != n && t.drop == Some(k) && matches!(t.job, Job::Enter(_) | Job::Lower(..))
+            });
+            clear && !taken
+        })
+    }
+
+    /// Truck `n` sets off towing car `car` to the yard.
+    fn tow_to_yard(&mut self, n: usize, car: usize) {
+        let tick = self.tick;
+        let [x, z] = GATE_STREET;
+        let to = Vec3::new(x, 0.0, z);
+        let pts = self
+            .tow
+            .trucks
+            .get(n)
+            .and_then(|t| t.slot)
+            .and_then(|slot| pose(&self.world, self.vehs[slot].built.chassis))
+            .map(|(p, r)| self.forward_route(p, (r * Vec3::Z).with_y(0.0).normalize_or_zero(), to));
+        let t = &mut self.tow.trucks[n];
+        t.job = Job::Tow(car);
+        t.since = tick;
+        t.driver.cruise = TOWING;
+        t.driver.ignore.clear();
+        match pts {
+            Some(points) if points.len() >= 2 => t.driver.set(Goal::Follow {
+                points,
+                reverse: false,
+            }),
+            _ => t.driver.set(Goal::To(to)),
+        }
+    }
+
+    /// The way along the streets from `p` heading `f` to `to` that never turns back the way it
+    /// faces (a truck with a car on its lift does not turn round in a street: one that tried, its
+    /// car behind it, left the road): on to the junction ahead, the shortest way from there without
+    /// the street it came along, in its lane, and on to `to`.
+    fn forward_route(&self, p: Vec3, f: Vec3, to: Vec3) -> Vec<Vec3> {
+        let roads = &self.tow.roads;
+        let Some((e, _, _)) = roads.on_road(p) else {
+            return Vec::new();
+        };
+        let [a, b] = roads.edges[e];
+        let ahead = |n: usize| (roads.nodes[n] - p).with_y(0.0).dot(f);
+        let (s, behind) = if ahead(a) >= ahead(b) { (a, b) } else { (b, a) };
+        let mut r = roads.clone();
+        let keep: Vec<bool> = (0..r.edges.len())
+            .map(|k| {
+                let q = r.edges[k];
+                k != e
+                    && !self
+                        .tow
+                        .banned
+                        .iter()
+                        .any(|b| b.0 == q || b.0 == [q[1], q[0]])
+            })
+            .collect();
+        let mut it = keep.iter();
+        r.edges.retain(|_| *it.next().unwrap_or(&true));
+        let mut it = keep.iter();
+        r.half.retain(|_| *it.next().unwrap_or(&true));
+        let end = roads.nearest(to);
+        let Some(way) = r.route(s, end) else {
+            return Vec::new();
+        };
+        let mut nodes = vec![behind];
+        nodes.extend(way);
+        // (the last node only if `to` lies beyond it)
+        if nodes.len() >= 3 {
+            let k = nodes.len();
+            let (a, b) = (roads.nodes[nodes[k - 2]], roads.nodes[nodes[k - 1]]);
+            if (to - b).with_y(0.0).dot(b - a) < 0.0 {
+                nodes.pop();
+            }
+        }
+        let lane = roads.lane(&nodes, KEEP_RIGHT);
+        let mut out = vec![p.with_y(0.0)];
+        out.extend(lane.into_iter().skip(1));
+        out.push(to.with_y(0.0));
+        out
+    }
+
+    /// Truck `n`'s driver's inputs this tick.
+    fn tow_drive(&mut self, n: usize, slot: usize) {
+        // (blocked a while by something standing in its way that it cannot pass: that street left
+        // out of its roads for `BAN` s and its way planned again round it)
+        let tick = self.tick;
+        self.tow.banned.retain(|b| b.1 > tick);
+        let speed = self
+            .world
+            .body(self.vehs[slot].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+        let job = self.tow.trucks[n].job.clone();
+        let roaming = matches!(job, Job::Patrol | Job::Go(_) | Job::Tow(_) | Job::Line(_));
+        let t = &mut self.tow.trucks[n];
+        if roaming && t.driver.ahead.is_some_and(|a| !a.moving) && speed < 0.2 {
+            t.blocked += DT;
+        } else {
+            t.blocked = 0.0;
+        }
+        if t.blocked > BLOCKED {
+            t.blocked = 0.0;
+            let obstacle = t.driver.ahead.map(|a| a.at);
+            let p = self.body_at(self.vehs[slot].built.chassis);
+            // (round it as a driver would, over the street's middle well clear of it, and on)
+            if let (Some(o), Some((_, r))) =
+                (obstacle, pose(&self.world, self.vehs[slot].built.chassis))
+            {
+                let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+                let side = autodrive::right_of(f);
+                let across = (o - p).with_y(0.0).dot(side);
+                // (on its far side from the truck's line: past its left if it is on the right,
+                // the street's middle; past its right if it is on the left, a kerb's corner cut)
+                let q = if across >= 0.0 {
+                    across - DETOUR
+                } else {
+                    across + DETOUR
+                };
+                let along = (o - p).with_y(0.0).dot(f).max(2.0);
+                let pts = vec![
+                    p.with_y(0.0),
+                    p.with_y(0.0) + f * (along * 0.5) + side * (q * 0.7),
+                    p.with_y(0.0) + f * (along + 4.0) + side * q,
+                    p.with_y(0.0) + f * (along + 16.0) + side * q,
+                    p.with_y(0.0) + f * (along + 26.0) + side * (q * 0.4),
+                ];
+                let t = &mut self.tow.trucks[n];
+                t.detour = true;
+                t.driver.set(Goal::Follow {
+                    points: pts,
+                    reverse: false,
+                });
+            }
+            if let Some((e, _, _)) = self.tow.roads.on_road(p) {
+                let edge = self.tow.roads.edges[e];
+                println!(
+                    "play: a tow truck blocked at ({:.0}, {:.0}) by {:?} goes round another way",
+                    p.x,
+                    p.z,
+                    obstacle.map(|o| [o.x.round(), o.y, o.z.round()])
+                );
+                self.tow.banned.push((edge, tick + (BAN / DT) as u64));
+                self.tow.trucks[n].driver.replan();
+                // (towing, its way along the streets found again without that street)
+                if let Job::Tow(car) = job {
+                    self.tow_to_yard(n, car);
+                }
+            }
+        }
+        let roads = if self.tow.banned.is_empty() {
+            std::mem::take(&mut self.tow.roads)
+        } else {
+            let mut r = self.tow.roads.clone();
+            let keep: Vec<bool> = r
+                .edges
+                .iter()
+                .map(|e| {
+                    !self
+                        .tow
+                        .banned
+                        .iter()
+                        .any(|b| b.0 == *e || b.0 == [e[1], e[0]])
+                })
+                .collect();
+            let mut k = keep.iter();
+            r.edges.retain(|_| *k.next().unwrap_or(&true));
+            let mut k = keep.iter();
+            r.half.retain(|_| *k.next().unwrap_or(&true));
+            r
+        };
+        let mut d = self.tow.trucks[n].driver.clone();
+        let c = self.auto_drive(slot, &mut d, &roads);
+        self.tow.trucks[n].driver = d;
+        if self.tow.banned.is_empty() {
+            self.tow.roads = roads;
+        }
+        self.auto_command(slot, c);
+    }
+
+    /// The setting's number of trucks: one made at its home when wanted, the last let go when not.
+    fn tow_count(&mut self) {
+        let want = self.tow_wanted();
+        for n in 0..self.tow.trucks.len() {
+            let out = self.tow.trucks[n].slot.is_some_and(|s| self.standing(s));
+            if n < want && !out && self.tow.trucks[n].bad.is_none() {
+                if self.tow_home_clear(n)
+                    && let Err(e) = self.make_tow_truck(n)
+                {
+                    eprintln!("play: a tow truck: {e}");
+                }
+            } else if n >= want
+                && out
+                && let Some(s) = self.tow.trucks[n].slot
+                && !self.occupied(s)
+                && !self.near_any_player(s, comeback::NEAR)
+            {
+                self.unhook(n);
+                self.despawn_vehicle(s);
+                println!("play: a tow truck taken off the streets (tow_trucks {want})");
+            }
+        }
+    }
+
+    fn tow_home_clear(&self, n: usize) -> bool {
+        let at = Vec3::from(self.city.homes[self.tow.trucks[n].home].at);
+        self.vehs.iter().enumerate().all(|(k, v)| {
+            Some(k) == self.tow.trucks[n].slot
+                || pose(&self.world, v.built.chassis)
+                    .is_none_or(|(p, _)| (p - at).with_y(0.0).length() > 6.0)
+        })
+    }
+
+    fn near_any_player(&self, slot: usize, r: f32) -> bool {
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        (0..self.players.len())
+            .filter_map(|k| self.player_where(k))
+            .any(|p| p.distance(at) < r)
+    }
+
+    /// Truck `n` wrecked or stuck: `AGAIN` s on, with nobody in it or near it, a fresh one at home.
+    fn tow_bad(&mut self, n: usize, slot: usize) {
+        let tick = self.tick;
+        let since = *self.tow.trucks[n].bad.get_or_insert(tick);
+        if (tick - since) as f32 * DT < AGAIN
+            || self.occupied(slot)
+            || self.near_any_player(slot, comeback::NEAR)
+            || !self.tow_home_clear(n)
+        {
+            return;
+        }
+        println!("play: a tow truck wrecked or stuck: a fresh one at its home in the junk yard");
+        self.tow.trucks[n].fresh += 1;
+        if let Some(car) = self.tow.trucks[n].target.take()
+            && self.tow.trucks[n].hook.is_none()
+        {
+            let _ = car;
+        }
+        if let Err(e) = self.make_tow_truck(n) {
+            eprintln!("play: a fresh tow truck: {e}");
+        }
+    }
+
+    /// Truck `n`'s vehicle gone (cleared, erased): a fresh one at home when its place is clear.
+    fn tow_gone(&mut self, n: usize) {
+        let Some(slot) = self.tow.trucks[n].slot else {
+            return;
+        };
+        if self.gone.iter().any(|g| g.slot == slot) || n >= self.tow_wanted() {
+            return;
+        }
+        if self.tow_home_clear(n) {
+            self.tow.trucks[n].fresh += 1;
+            if let Err(e) = self.make_tow_truck(n) {
+                eprintln!("play: a fresh tow truck: {e}");
+            }
+        }
+    }
+}

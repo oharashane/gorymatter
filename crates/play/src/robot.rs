@@ -130,6 +130,11 @@ const BYE: [&str; 3] = [
     "Drive safe! Poof!",
     "It's all yours! Toodle-oo!",
 ];
+const OPERATOR: [&str; 3] = [
+    "Mind your head! Cars coming through.",
+    "I lift cars. Tremendous cars.",
+    "Another one for the press!",
+];
 const WINDOW: [&str; 3] = [
     "Welcome! Thank you for choosing the drive-through.",
     "Drive up to the window, please!",
@@ -143,6 +148,13 @@ pub(crate) enum Mount {
     Seat { slot: usize, chassis: BodyId },
     /// Behind a counter: its eyes here, facing `facing` (radians about y; 0 faces +z).
     Fixed { eye: Vec3, facing: f32 },
+    /// Riding a machine's body on its post (the junk yard's crane, D-147): its eyes at `eye` in the
+    /// body's frame, facing `facing` there.
+    Body {
+        body: BodyId,
+        eye: Vec3,
+        facing: f32,
+    },
 }
 
 /// What it is there for.
@@ -154,6 +166,8 @@ pub(crate) enum Role {
     Valet { driver: Option<Driver> },
     /// At a window (the drive-through's).
     Window,
+    /// Working a machine (the junk yard's crane).
+    Operator,
 }
 
 /// One robot.
@@ -353,6 +367,14 @@ impl Game {
         )
     }
 
+    /// A robot on a machine (D-154; the owner's "crane"): standing on its post on `body`, its eyes
+    /// at `eye` in the body's frame, facing `facing` (radians about the body's y). Its index.
+    pub(crate) fn robot_on(&mut self, body: BodyId, eye: Vec3, facing: f32) -> usize {
+        let tick = self.tick;
+        self.robots
+            .add(Mount::Body { body, eye, facing }, Role::Operator, tick)
+    }
+
     /// Robot `i`'s frame: its eyes in the world and its turn (x its left, y up, z ahead), if it is
     /// anywhere now.
     pub(crate) fn robot_frame(&self, i: usize) -> Option<(Vec3, Quat)> {
@@ -366,6 +388,10 @@ impl Game {
                 Some((p + r * robot_eye(v), r))
             }
             Mount::Fixed { eye, facing } => Some((eye, Quat::from_rotation_y(facing))),
+            Mount::Body { body, eye, facing } => {
+                let (p, r) = pose(&self.world, body)?;
+                Some((p + r * eye, r * Quat::from_rotation_y(facing)))
+            }
         }
     }
 
@@ -612,13 +638,15 @@ impl Game {
     /// each looks at and what each says, healing, and the pieces fading and gone.
     pub(crate) fn robots_tick(&mut self) {
         let tick = self.tick;
-        // (a robot whose vehicle is gone from its slot goes with it)
+        // (a robot whose vehicle is gone from its slot goes with it, or whose machine is gone)
         let vehs = &self.vehs;
+        let world = &self.world;
         self.robots.list.retain(|r| match r.mount {
             Mount::Seat { slot, chassis } => {
                 vehs.get(slot).is_some_and(|v| v.built.chassis == chassis)
             }
             Mount::Fixed { .. } => true,
+            Mount::Body { body, .. } => world.body(body).is_ok(),
         });
         let spots: Vec<(u32, Vec3)> = (0..self.players.len())
             .filter(|&k| !matches!(self.players[k].mode, Mode::Dead { .. }))
@@ -833,12 +861,13 @@ impl Game {
                 .world
                 .body(chassis)
                 .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > 0.5),
-            Mount::Fixed { .. } => false,
+            Mount::Fixed { .. } | Mount::Body { .. } => false,
         };
         let lines: &[&str] = match &r.role {
             Role::Valet { .. } if moving => &ON_WAY,
             Role::Valet { .. } => &READY,
             Role::Window => &WINDOW,
+            Role::Operator => &OPERATOR,
             Role::Driver => &CHAT,
         };
         self.robots.list[i].chat_at = Some(tick);
@@ -904,6 +933,19 @@ impl Game {
                     rows.extend(r.id.to_le_bytes());
                     rows.push(1);
                     for f in [eye.x, eye.y, eye.z, facing] {
+                        rows.extend(f.to_le_bytes());
+                    }
+                }
+                // (on a machine: as one behind a counter, where the machine has it now)
+                Mount::Body { body, eye, facing } => {
+                    let Some((p, q)) = pose(&self.world, body) else {
+                        continue;
+                    };
+                    let at = p + q * eye;
+                    let ahead = q * Quat::from_rotation_y(facing) * Vec3::Z;
+                    rows.extend(r.id.to_le_bytes());
+                    rows.push(1);
+                    for f in [at.x, at.y, at.z, ahead.x.atan2(ahead.z)] {
                         rows.extend(f.to_le_bytes());
                     }
                 }

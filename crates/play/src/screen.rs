@@ -61,6 +61,9 @@ pub(crate) enum Feed {
     Deaths,
     /// The race track's fastest laps and each vehicle's record (D-135, the leaderboard).
     Laps,
+    /// Each car's record, then the bests of the players standing near (D-157, the record board
+    /// behind the start switch).
+    Records,
     /// The race track's laps under way, the last lap set and the record (D-135, the timing
     /// tower).
     Timing,
@@ -253,6 +256,7 @@ impl Game {
         match feed {
             Feed::Deaths => self.deaths_pages(online),
             Feed::Laps => self.laps_pages(),
+            Feed::Records => self.record_board_pages(),
             Feed::Timing => self.timing_pages(),
             Feed::Lights => self.lights_pages(),
             Feed::PhotoTop => self.photo_pages(false),
@@ -443,8 +447,8 @@ mod tests {
         assert!(g.screens.is_empty(), "no screen before the first step");
         g.step();
         // (the billboard's, then the race track's leaderboard and timing tower, D-135, its start
-        // lights (the board's and the two low on the gantry's legs, D-136's addition) and its
-        // photo board's two, D-136)
+        // lights (the board's and the two low on the gantry's legs, D-136's addition), its
+        // photo board's two, D-136, and the record board behind the start switch, D-157)
         let feeds: Vec<Feed> = g.screens.iter().map(|s| s.feed).collect();
         assert_eq!(
             feeds,
@@ -456,7 +460,9 @@ mod tests {
                 Feed::Lights,
                 Feed::Lights,
                 Feed::PhotoTop,
-                Feed::PhotoSide
+                Feed::PhotoSide,
+                // (the lap records' board behind the start switch, D-157)
+                Feed::Records
             ]
         );
         let f = g

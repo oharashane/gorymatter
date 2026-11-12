@@ -39,9 +39,11 @@ pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use court::{COURT, Court, KIOSKS};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use dealer::{DEALER, Dealer, SHOWROOM};
+pub use dealer::{
+    DEALER, Dealer, ROOF_PAD as DEALER_ROOF_PAD, ROOF_TOP as DEALER_ROOF_TOP, SHOWROOM,
+};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use grow::{DOCK, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
+pub use grow::{DOCK, DOCK_ROAD, Loose, Outskirts, TRUSS_FOOT, YARD, grip};
 pub use helipads::Helipad;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use homes::{Home, HomeKind, WORKS, WORKS_LAMP_UP, WORKS_LAMPS, WORKS_YARD};
@@ -52,7 +54,9 @@ pub use laps::LapBoard;
 pub use lot::DEALER_LOT;
 pub use lot::{Bay, CarLot};
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use north::{BAY_W, COURT_HOUSE, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK};
+pub use north::{
+    BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK,
+};
 pub use pits::{PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -63,8 +67,9 @@ pub use range::{
 };
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use track::{
-    Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate, PITS_HALF, TRACK_GROUND, TRACK_IN,
-    TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT, crossing,
+    BAY_DEEP as STAND_BAY_DEEP, Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate,
+    PITS_HALF, TRACK_GROUND, TRACK_IN, TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
+    crossing, in_bay as in_stand_bay,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -644,6 +649,10 @@ pub struct City {
     /// The race's screens (D-136): the start lights' gantry's, then the photo finish board's two.
     #[serde(skip)]
     pub race_boards: Vec<LapBoard>,
+    /// The lap records' small board behind the start switch, its face to it (D-157), generated
+    /// after the race's and made at the first step after everything else, its screen the last.
+    #[serde(skip)]
+    pub record_board: Option<LapBoard>,
     /// The help points on the race track's side of the sound wall, one under each highway lamp's
     /// track-side head (D-136's addition; the owner: "add a little 911/help thing under the lamps
     /// along the track along the wall but not too obtrusive, click the help button and be
@@ -754,12 +763,15 @@ pub enum Thing {
     StartGantry,
     /// The photo finish's board before race control (D-136): two posts and a frame with two screens.
     PhotoBoard,
+    /// The lap records' small board behind the start switch, its face to it (D-157): two posts, a
+    /// frame and its screen, one body.
+    RecordBoard,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 24] = [
+    pub const ALL: [Thing; 25] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -784,6 +796,7 @@ impl Thing {
         Thing::TimingTower,
         Thing::StartGantry,
         Thing::PhotoBoard,
+        Thing::RecordBoard,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -812,6 +825,7 @@ impl Thing {
             Thing::TimingTower => "timing-tower",
             Thing::StartGantry => "start-gantry",
             Thing::PhotoBoard => "photo-board",
+            Thing::RecordBoard => "record-board",
         }
     }
     pub fn name(self) -> &'static str {
@@ -840,6 +854,7 @@ impl Thing {
             Thing::TimingTower => "timing tower",
             Thing::StartGantry => "start gantry",
             Thing::PhotoBoard => "photo board",
+            Thing::RecordBoard => "record board",
         }
     }
 }
@@ -4288,6 +4303,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         g.works_lights();
         // and the factory's line's and build bay's after them (D-149)
         g.factory_lights();
+        // and the junk yard's after them (D-147)
+        g.junk_lights();
     }
     g.c.rng_end = g.r.0;
     // whatever stands on nothing gets its underside, for the page draws the town one-sided

@@ -479,7 +479,11 @@ pub(crate) struct Factory {
 /// 18-wheeler (22 m long with its trailer) and the motorbike (a rider alone keeps it up: off the
 /// skid it falls over, and it cannot ride itself anywhere).
 pub(crate) fn pad_only(model: &str) -> bool {
-    crate::beamcar::BEAM_MODELS.contains(&model) || model == "semi" || model == "motorbike"
+    // (and the stretch limo, two vehicles welded at the middle, D-155: made whole on the pad)
+    crate::beamcar::BEAM_MODELS.contains(&model)
+        || model == "semi"
+        || model == "motorbike"
+        || model == crate::limo::FRONT
 }
 
 /// The models the line builds: the dealership's list and the pit garage's (`shop`), but those
@@ -1961,10 +1965,6 @@ impl Game {
                 &mut self.factory.runs[i].driver,
                 Driver::new(Goal::Halt, 0.0, 0.0, 1),
             );
-            // (how high its chassis stands over what it drives on, for what it looks for)
-            if let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) {
-                d.rise = (p.y - self.floor_at(p.x, p.z, p.y)).clamp(0.2, 2.0);
-            }
             let roads = std::mem::take(&mut self.factory.roads);
             let c = self.auto_drive(slot, &mut d, &roads);
             self.factory.roads = roads;

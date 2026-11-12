@@ -734,7 +734,7 @@ impl Game {
     /// The name the player with id `by` goes by, and whether they named themselves.
     pub(crate) fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
         let p = self.players.iter().find(|p| Some(p.id) == by)?;
-        Some((p.name.clone(), p.name != format!("player {}", p.id)))
+        Some((p.name.clone(), p.named))
     }
 
     /// `v` more of counter `key` (D-77), credited to the player with id `by` if any.
@@ -813,7 +813,7 @@ impl Game {
     /// Player `k` died of `cause` (from `kill`, D-72).
     pub(crate) fn count_death(&mut self, k: usize, cause: Cause) {
         let p = &self.players[k];
-        let own = p.name != format!("player {}", p.id);
+        let own = p.named;
         let name = p.name.clone();
         self.stats.died(&name, own, cause);
     }
@@ -990,7 +990,10 @@ mod tests {
             g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
-        assert_eq!(unnamed, format!("player {}", g.players[3].id));
+        assert!(
+            !g.players[3].named && !unnamed.starts_with("player "),
+            "{unnamed}"
+        );
         // away from the town and its horde: a floor of its own
         g.world
             .create_body(

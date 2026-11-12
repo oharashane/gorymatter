@@ -5,7 +5,8 @@
 //! 2026-11-10: "race track bldgs inside the loop, turn the north part of the highway into a bridge
 //! so that you can access the bldgs under the highway"): they stood in a bay cut out of the
 //! closing wall behind the north straight's middle; they are its mirror now, across the track on
-//! its inside, under and before the highway's bridge (`bridge.rs`), and the closing wall is whole.
+//! its inside, under and before the highway's bridge (`bridge.rs`); the stand and race control are
+//! back outside the track in a bay of the closing wall since D-140's third addition.
 //!
 //! - **The pit lane**: the grass inside the north straight paved over the pits' span
 //!   (`track::PITS_HALF` either way), a pit wall along the track's inner edge with the lane's ends
@@ -24,22 +25,26 @@
 //! - **The fence**: along the deck's inner edge under the bridge, between the north district and
 //!   the track, with a gate where each main street runs on under the deck and one on the garage's
 //!   way (`NORTH_GATES`), hung as the closing wall's gates (`play::track`).
-//! - **Race control**: under the deck east of the east street, a concrete base and its glass cab
-//!   on it, both lower than the deck (it stood 13 m high in the bay); the clear switch on its east
-//!   wall (`play::race`). The timing tower and the photo board, too tall for under the deck, stand
-//!   across the track from it on the gravel, their screens to it and to the stand (`city/laps.rs`).
-//! - **The stand**: seven tiers of concrete west of the west street, under the deck, its roof,
-//!   its crowd quads drawn on the tiers and never bodies (a body and a head, each a quad to the
-//!   track and its twin behind: eight triangles a spectator): cheap to draw, as the owner's
-//!   family's iMacs need.
-//! - The footbridge went with the bay (D-140): the band north of the town runs through under the
-//!   bridge to the pits and the track, and the two main streets run on to the pits' ground.
+//! - **Race control**: in the stand's bay outside the track (D-136's, back since D-140's third
+//!   addition; the owner, 2026-11-11: "i lost track of the track updates, did the audience and the
+//!   tower get moved back outside the track loop? i'd like that please"; under the bridge's deck,
+//!   low, between): a concrete base 10 m high and its glass cab on it by the start's straight, the
+//!   timing tower and the photo board beside it (`city/laps.rs`).
+//! - **The stand**: seven tiers of concrete under a roof in the bay, west of race control, its
+//!   crowd quads drawn on the tiers and never bodies (a body and a head, each a quad to the track
+//!   and its twin behind: eight triangles a spectator): cheap to draw, as the owner's family's
+//!   iMacs need.
+//! - **The bay** (`track::BAY`, `BAY_DEEP`): behind the north straight the closing wall opens and
+//!   the world goes 30 m further out there, walled round as the closing wall is, the unseen fence
+//!   over its walls; the barrier along the track's gravel stands between the track and the bay.
+//! - **The footbridge**: from inside the north straight by the pits' ground's west end, up a
+//!   stair, over the track and its run-off, and down a stair into the bay beside the stand.
 //!
 //! Its parts are the race track's (`City::track_parts`), made at the first step with it. Nothing
 //! here draws from the town's random numbers: the crowd's gaps and colours are a hash of where
 //! each stands.
 
-use super::track::{PITS_DEEP, PITS_HALF, TRACK_IN, WALL_OUT};
+use super::track::{BAY, BAY_DEEP, EDGE_IN, PITS_DEEP, PITS_HALF, TRACK_IN, TRACK_OUT, WALL_OUT};
 use super::*;
 
 /// The pits as made, for the game and the page: their ground (x0, z0, x1, z1), the pit boxes (x0,
@@ -58,6 +63,11 @@ pub struct Pits {
     /// 0 along +z).
     pub park: [f32; 4],
     pub parked: Vec<(&'static str, [f32; 3], f32)>,
+    /// The stand's bay outside the track (x0, z0, x1, z1), and the footbridge's deck (x0, z0, x1,
+    /// z1) and its top (D-140's third addition).
+    pub bay: [f32; 4],
+    pub bridge: [f32; 4],
+    pub deck: f32,
     /// Race control's base (x0, z0, x1, z1), for the switch on its wall (D-136).
     pub control: [f32; 4],
     /// The garage's bays' floors (x0, z0, x1, z1), where the clear switch sets players down, and
@@ -109,20 +119,33 @@ pub const NORTH_GATES: [(f32, &str, f32); 3] = [
 ];
 pub const NORTH_GATE_WIDE: f32 = 16.0;
 const FENCE: [f32; 2] = [0.4, 2.6];
-/// Race control: x0, x1, east of the east street; its base's height, its cab's height (under the
-/// deck: it stood 10 m and 3 m in the bay).
+/// Race control, in the stand's bay outside the track since D-140's third addition (as it stood
+/// in D-136's bay; under the bridge's deck before, a base 3.2 m and a cab 2.2 m): x0, x1; its
+/// base's height, its cab's height.
 const CONTROL: [f32; 2] = [-6.0, 4.0];
-const CONTROL_BASE: f32 = 3.2;
-const CONTROL_CAB: f32 = 2.2;
-/// The stand: x0, x1, west of the west street under the deck (it ran 79 m to the bay's west wall,
-/// in two parts either side of the footbridge's stair; under the deck it ends where the deck
-/// comes down toward the west ramp, its underside 5.55 m up at the stand's west end); its tiers
-/// (how many, each one's depth and rise, the first's height), its back wall's height (the deck
-/// its roof); a spectator's spacing along a tier.
-const STANDS: [[f32; 2]; 1] = [[-80.0, -52.0]];
+const CONTROL_BASE: f32 = 10.0;
+const CONTROL_CAB: f32 = 3.0;
+/// The stand in its bay outside the track (D-140's third addition; the owner: "i'd like that
+/// please"): x0, x1 of each of its two parts, either side of the footbridge's stair down into the
+/// bay with an aisle 2.3 m wide or more between, west of race control and the timing tower (as
+/// D-136's stand, 79 m in two parts; its west part to the bay's west wall); its tiers (how many,
+/// each one's depth and rise, the first's height), its roof's height; a spectator's spacing along
+/// a tier.
+const STANDS: [[f32; 2]; 2] = [[-99.4, -88.2], [-80.0, -24.0]];
 const TIERS: usize = 7;
 const TIER: [f32; 3] = [1.4, 0.5, 0.6];
-const STAND_BACK: f32 = 5.0;
+const STAND_ROOF: f32 = 7.4;
+/// How far past the closing wall's inner face the stand's and race control's fronts stand in the
+/// bay (m, as in D-136's, where the pit boxes stood before them).
+const BAY_FRONT: f32 = 9.0;
+/// The footbridge over the track to the bay (D-140's third addition, where D-136's stood): its
+/// deck's x0 and x1, toward the pits' ground's west end, its stair down inside the track to the
+/// west, clear of the pit lane's way out by the track's edge; its top's height (over the gravel's barrier and anything
+/// driven on the track); a step's rise and tread (the corner building's stair's, D-131).
+const BRIDGE: [f32; 2] = [-85.3, -82.7];
+const DECK: f32 = 7.4;
+const RISE: f32 = 0.18;
+const TREAD: f32 = 0.28;
 const SEAT: f32 = 0.6;
 /// The car park in the north district by the dealership (D-136's addition, at the footbridge's
 /// town end then): x0, z0, x1, z1 (z out of the highway's inner edge, negative toward the town);
@@ -257,11 +280,14 @@ impl Gen {
             lot::PAVE + 0.01,
             "hazard",
         );
-        // ---- race control, and the stand
-        self.race_control(front);
+        // ---- the stand's bay outside the track: its walls, race control, the stand, the footbridge
+        let e = h0 + EDGE_IN;
+        let bay = self.stand_bay(h0);
+        self.race_control(e + BAY_FRONT);
         for part in STANDS {
-            self.stand(front, part);
+            self.stand(e + BAY_FRONT, part);
         }
+        let bridge = self.footbridge(h0, e);
         let (park, parked) = self.car_park(h0);
         self.c.pits = Some(Pits {
             ground,
@@ -271,7 +297,15 @@ impl Gen {
             kiosk,
             park,
             parked,
-            control: [CONTROL[0], front - 10.3, CONTROL[1], front - 0.3],
+            bay,
+            bridge,
+            deck: DECK,
+            control: [
+                CONTROL[0],
+                e + BAY_FRONT + 0.3,
+                CONTROL[1],
+                e + BAY_FRONT + 10.3,
+            ],
             garage: bays
                 .iter()
                 .map(|&(a, b)| [a, gf - GARAGE_DEEP + WALL, b, gf])
@@ -433,11 +467,94 @@ impl Gen {
         [kx, 1.07, kz]
     }
 
-    /// Race control beside the garage, its front at `zf`: a concrete base, a glass cab on it, a
-    /// roof, all under the bridge's deck; its sign to the track, a lamp under its roof's front.
+    /// The stand's bay (D-136's, back since D-140's third addition): the closing wall opens behind
+    /// the north straight over `track::BAY` and the world goes `BAY_DEEP` m further out there, its
+    /// floor paved from the track's edge, walled round as the closing wall is, the unseen fence over
+    /// its walls (`track::bay_cut` takes the wall and its fence, the gravel and the masts out of its
+    /// span; the barrier along the track's gravel stays, between the track and the bay). Its
+    /// (x0, z0, x1, z1).
+    fn stand_bay(&mut self, h0: f32) -> [f32; 4] {
+        let e = h0 + EDGE_IN;
+        let to = h0 + TRACK_OUT;
+        let back = e + BAY_DEEP;
+        // (along the ring's way, -x on the north straight)
+        let (x0, x1) = (-BAY[1], -BAY[0]);
+        self.flat(x0, to, x1, back, 0.012, "lot", 3.0);
+        let t = EDGE_THICK;
+        // (the side walls start a centimetre behind the closing wall's back face and their caps
+        // a centimetre past its cap, and stop short of the back wall's, so no two faces share a
+        // place where they meet; the back wall runs across their ends)
+        let walls = [
+            ([x0 - t, e + t + 0.01], [x0, back], [-0.1, 0.1, 0.11, -0.11]),
+            ([x1, e + t + 0.01], [x1 + t, back], [-0.1, 0.1, 0.11, -0.11]),
+            ([x0 - t, back], [x1 + t, back + t], [-0.1, 0.1, -0.1, 0.1]),
+        ];
+        for ([a0, b0], [a1, b1], [cx0, cx1, cz0, cz1]) in walls {
+            self.bx(a0, -0.15, b0, a1, HW_WALL_HEIGHT, b1, "concrete", 3.0);
+            self.bx(
+                a0 + cx0,
+                HW_WALL_HEIGHT,
+                b0 + cz0,
+                a1 + cx1,
+                HW_WALL_HEIGHT + 0.15,
+                b1 + cz1,
+                "concrete",
+                3.0,
+            );
+            let mid = Vec3::new(
+                (a0 + a1) / 2.0,
+                (HW_WALL_HEIGHT + track::EDGE_FENCE) / 2.0,
+                (b0 + b1) / 2.0,
+            );
+            self.c.fences.push((
+                mid.into(),
+                [
+                    (a1 - a0) / 2.0 + 0.06,
+                    (track::EDGE_FENCE - HW_WALL_HEIGHT) / 2.0,
+                    (b1 - b0) / 2.0 + 0.06,
+                ],
+                [0.0, 0.0, 0.0, 1.0],
+            ));
+        }
+        [x0, to, x1, back]
+    }
+
+    /// A floodlight out over the track from `at`, to -z (drawn as its lamp's glow).
+    fn flood(&mut self, at: Vec3) {
+        self.e_box(
+            STEADY,
+            at.x - 0.4,
+            at.y - 0.06,
+            at.z - 0.4,
+            at.x + 0.4,
+            at.y,
+            at.z + 0.4,
+            FLOOD,
+        );
+        self.light(
+            at.x,
+            at.y - 0.2,
+            at.z - 0.6,
+            FLOOD,
+            2.4,
+            30.0,
+            STEADY,
+            Lo {
+                dir: Some(Vec3::new(0.0, -0.6, -0.8).normalize().into()),
+                co: 0.3,
+                ci: 0.75,
+                halo: Some(3.0),
+                ..Lo::default()
+            },
+        );
+    }
+
+    /// Race control in the bay by the start's straight, its front at `zf` facing the track (as
+    /// D-136's): a concrete base, a glass cab on it, a roof; its sign to the track, a flood from
+    /// its roof.
     fn race_control(&mut self, zf: f32) {
         let [x0, x1] = CONTROL;
-        let (z0, z1) = (zf - 10.3, zf - 0.3);
+        let (z0, z1) = (zf + 0.3, zf + 10.3);
         let b = CONTROL_BASE;
         self.bx(x0, 0.0, z0, x1, b, z1, "concrete", 3.0);
         self.bx(
@@ -455,80 +572,76 @@ impl Gen {
             b + CONTROL_CAB,
             z0 - 0.5,
             x1 + 0.5,
-            b + CONTROL_CAB + 0.3,
+            b + CONTROL_CAB + 0.4,
             z1 + 0.5,
             "roof",
             3.0,
         );
         self.named(
             (x0 + x1) / 2.0,
-            b - 0.9,
-            z1 + 0.03,
+            b - 1.4,
+            z0 - 0.03,
             0.0,
-            1.0,
+            -1.0,
             8.0,
             1.1,
             "RACE CONTROL",
             "#7ad8ff",
         );
-        self.light(
-            (x0 + x1) / 2.0,
-            b + CONTROL_CAB - 0.1,
-            z1 + 0.9,
-            FLOOD,
-            1.6,
-            18.0,
-            STEADY,
-            Lo {
-                dir: Some(Vec3::new(0.0, -0.6, 0.8).normalize().into()),
-                co: 0.3,
-                ci: 0.75,
-                halo: Some(1.5),
-                ..Lo::default()
-            },
-        );
+        self.flood(Vec3::new((x0 + x1) / 2.0, b + CONTROL_CAB + 0.9, z0 - 0.5));
     }
 
-    /// The stand's part from `x0` to `x1`, its front at `zf`, rising away from the track under the
-    /// bridge's deck: its tiers, its walls, its lights, and its crowd.
+    /// The stand's part from `x0` to `x1` in the bay, its front at `zf`, rising away from the track
+    /// (as D-136's): its tiers, its walls, its roof, its lights, and its crowd.
     fn stand(&mut self, zf: f32, [x0, x1]: [f32; 2]) {
-        let z0 = zf - 0.3;
+        let z0 = zf + 0.3;
         let [deep, rise, first] = TIER;
         let top = |i: usize| first + rise * i as f32;
-        let zb = z0 - deep * TIERS as f32;
-        // the front wall, the tiers, the back and side walls
-        self.bx(x0, 0.0, z0, x1, 1.1, z0 + 0.4, "concrete", 3.0);
+        let zb = z0 + deep * TIERS as f32;
+        // the front wall, the tiers, the back and side walls, the roof
+        self.bx(x0, 0.0, z0 - 0.4, x1, 1.1, z0, "concrete", 3.0);
         for i in 0..TIERS {
-            let za = z0 - deep * i as f32;
-            self.bx(x0, 0.0, za - deep, x1, top(i), za, "concrete", 3.0);
+            let za = z0 + deep * i as f32;
+            self.bx(x0, 0.0, za, x1, top(i), za + deep, "concrete", 3.0);
         }
-        self.bx(x0, 0.0, zb - 0.4, x1, STAND_BACK, zb, "concrete", 3.0);
+        self.bx(x0, 0.0, zb, x1, STAND_ROOF, zb + 0.4, "concrete", 3.0);
         for (a, b) in [(x0 - 0.4, x0), (x1, x1 + 0.4)] {
             self.bx(
                 a,
                 0.0,
-                zb - 0.4,
+                z0 - 0.4,
                 b,
                 top(TIERS - 1) + 1.2,
-                z0 + 0.4,
+                zb + 0.4,
                 "concrete",
                 3.0,
             );
         }
-        // (a lamp over it every 20 m or so, hung under the deck)
+        let rz0 = z0 + deep * 2.0;
+        self.bx(
+            x0 - 0.4,
+            STAND_ROOF,
+            rz0,
+            x1 + 0.4,
+            STAND_ROOF + 0.3,
+            zb + 0.4,
+            "roof",
+            3.0,
+        );
+        // (a lamp under its roof every 20 m or so)
         let lamps = ((x1 - x0) / 20.0).round().max(1.0) as usize;
         for k in 0..lamps {
             let x = x0 + (x1 - x0) * (k as f32 + 0.5) / lamps as f32;
             self.light(
                 x,
-                STAND_BACK,
-                z0 - deep * 2.0,
+                STAND_ROOF - 0.3,
+                rz0 + 0.5,
                 "#f2f6ff",
                 1.2,
                 16.0,
                 STEADY,
                 Lo {
-                    dir: Some(Vec3::new(0.0, -0.8, 0.6).normalize().into()),
+                    dir: Some(Vec3::new(0.0, -0.8, -0.6).normalize().into()),
                     co: 0.25,
                     ci: 0.7,
                     halo: Some(1.5),
@@ -540,7 +653,7 @@ impl Gen {
         // body and a head each, quads only; one place in five empty
         let n = ((x1 - x0 - SEAT) / SEAT) as usize;
         for i in 0..TIERS {
-            let zr = z0 - deep * i as f32 - 0.45;
+            let zr = z0 + deep * i as f32 + 0.45;
             let y = top(i);
             for j in 0..n {
                 let h = hash(i, j);
@@ -553,7 +666,7 @@ impl Gen {
                 let face = FACES[(h >> 11) as usize % FACES.len()];
                 // (each a quad to the track and its twin behind it, so seen from the back of the
                 // stand they stand there too and no face is seen from behind)
-                for n in [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+                for n in [[0.0, 0.0, -1.0], [0.0, 0.0, 1.0]] {
                     self.facing(
                         [x - 0.22 + lean, y + 0.1, zr],
                         [0.44, 0.0, 0.0],
@@ -573,6 +686,53 @@ impl Gen {
                 }
             }
         }
+    }
+
+    /// The footbridge over the track (D-136's, back since D-140's third addition): a landing on the
+    /// grass inside the north straight toward the pits' ground's west end, its stair down to the west; a
+    /// deck over the track, its gravel and barrier; a landing in the bay with its stair down into
+    /// it; railings along the deck; a lamp under it over the track. Its deck (x0, z0, x1, z1).
+    fn footbridge(&mut self, h0: f32, e: f32) -> [f32; 4] {
+        let [x0, x1] = BRIDGE;
+        let (za, zb) = (h0 + WALL_OUT + 3.2, h0 + WALL_OUT + 6.2);
+        let (zc, zd) = (e + BAY_FRONT - 1.0, e + BAY_FRONT + 2.0);
+        // the landings, solid to the ground
+        self.bx(x0, 0.0, za, x1, DECK, zb, "concrete", 3.0);
+        self.bx(x0, 0.0, zc, x1, DECK, zd, "concrete", 3.0);
+        // the stairs: each step solid to the ground, so nothing is under them
+        let steps = (DECK / RISE).floor() as usize;
+        for k in 0..steps {
+            let y = DECK - RISE * (k + 1) as f32;
+            let xa = x0 - TREAD * (k + 1) as f32;
+            self.bx(xa, 0.0, za + 0.2, xa + TREAD, y, zb - 0.2, "concrete", 3.0);
+            let zs = zd + TREAD * k as f32;
+            self.bx(x0 + 0.2, 0.0, zs, x1 - 0.2, y, zs + TREAD, "concrete", 3.0);
+        }
+        // the deck between the landings, and the railings: the east side all along, the west side
+        // but where the inner stair leaves
+        self.bx(x0, DECK - 0.3, zb, x1, DECK, zc, "concrete", 3.0);
+        let rail = DECK + 1.1;
+        self.bx(x1 - 0.1, DECK, za, x1, rail, zd, "steel", 3.0);
+        self.bx(x0, DECK, zb - 0.1, x0 + 0.1, rail, zd, "steel", 3.0);
+        // a lamp under the deck over the track
+        let m = h0 + TRACK_IN + track::TRACK_WIDTH / 2.0;
+        self.light(
+            (x0 + x1) / 2.0,
+            DECK - 0.5,
+            m,
+            "#f2f6ff",
+            1.4,
+            14.0,
+            STEADY,
+            Lo {
+                dir: Some([0.0, -1.0, 0.0]),
+                co: 0.3,
+                ci: 0.75,
+                halo: Some(1.0),
+                ..Lo::default()
+            },
+        );
+        [x0, zb, x1, zc]
     }
 
     /// The car park in the north district by the dealership (D-136's addition): paving,
@@ -657,9 +817,10 @@ mod tests {
 
     /// In the three towns the track's test builds: the pits inside the north straight before its
     /// middle (D-140), their boxes along the lane; the garage by the factory, its terminal in its
-    /// middle bay and its pad before it, in line with the pit garage's gate under the deck; race
-    /// control and the stand under the highway's bridge and lower than its deck's underside,
-    /// nothing of the pits on the track's side of its inner edge; a gate at the middle of the
+    /// middle bay and its pad before it, in line with the pit garage's gate under the deck; what
+    /// stands under the highway's bridge lower than its deck's underside; race control and the
+    /// stand in the bay outside the track and the footbridge over the track to it (D-140's third
+    /// addition); nothing of the pits on the track's side of its inner edge; a gate at the middle of the
     /// east, west and south sides with a gate lamp either side of it, the same distance off, and
     /// no lamp in its mouth.
     #[test]
@@ -715,11 +876,27 @@ mod tests {
                     tops += 1;
                 }
             }
-            // (the stand, race control and the fence: the garage left the deck for the factory,
-            // D-140's addition, and its boxes with it)
+            // (none since the garage left the deck for the factory, D-140's addition, and the stand
+            // and race control for the bay outside the track, D-140's third addition: what stands
+            // under it is the fence along its edge and the streets' gates)
+            let _ = tops;
+            // the stand's bay outside the track behind the closing wall's line, race control and
+            // the stand in it, their fronts past the wall's line; the footbridge's deck from the
+            // grass inside the track over the track and its run-off into the bay, over anything
+            // on the track
+            let e = h0 + EDGE_IN;
+            assert_eq!(p.bay, [-BAY[1], h0 + TRACK_OUT, -BAY[0], e + BAY_DEEP]);
+            let in_bay = |x: f32, z: f32| x > p.bay[0] && x < p.bay[2] && z > e && z < p.bay[3];
+            assert!(in_bay(p.control[0], p.control[1]) && in_bay(p.control[2], p.control[3]));
+            for [x0, x1] in STANDS {
+                assert!(in_bay(x0, e + BAY_FRONT + 0.3) && in_bay(x1, e + BAY_FRONT + 12.0));
+            }
+            let [fx0, fz0, fx1, fz1] = p.bridge;
             assert!(
-                tops > 10,
-                "seed {seed}: {tops} boxes of the pits under the deck"
+                fz0 < h0 + TRACK_IN && fz1 > e && fx0 > p.bay[0] && fx1 < p.bay[2] && p.deck > 7.0,
+                "seed {seed}: the footbridge {:?} at {}",
+                p.bridge,
+                p.deck
             );
             // a gate at every side's middle but the north's, a gate lamp either side of it, no lamp
             // in its mouth; on the north side the fence's three under the deck (`track`'s test)

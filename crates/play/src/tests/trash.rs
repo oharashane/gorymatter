@@ -258,39 +258,42 @@ pub(crate) fn speed(g: &Game, slot: usize) -> f32 {
     })
 }
 
-/// Player 0's feet.
-fn feet(g: &Game) -> Vec3 {
-    let c = g.players[0].character.unwrap();
-    Vec3::from(g.world.character(c).unwrap().position())
-}
-
+/// The road driver (D-143) along a street, keeping its lane; and since D-148's addition (the owner:
+/// "i think the self driving cars should watch for cars and other big debris but not players, and
+/// certainly not zombies, that sounds fun") a player standing in its lane does not stop it: it
+/// drives on through, and stops at the end of its way.
 #[test]
-fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
+fn a_trash_truck_follows_a_street_and_drives_through_a_player() {
     let mut g = town(1.0);
     let (slot, a, b) = on_south_street(&mut g, FRONT);
     // a player standing in its lane 70 m on
     let stand = a + Vec3::X * 70.0;
     put(&mut g, stand);
     tell(&mut g, FRONT, b);
-    let (mut off, mut fastest, mut nearest) = (0.0f32, 0.0f32, f32::MAX);
-    let mut still = 0;
-    let mut stopped = None;
-    for _ in 0..(30.0 / DT) as usize {
+    let (mut off, mut fastest, mut slowest) = (0.0f32, 0.0f32, f32::MAX);
+    let mut passed = false;
+    for _ in 0..(60.0 / DT) as usize {
         g.step();
         let (p, _) = frame(&g, slot);
         off = off.max((p.z - a.z).abs());
         fastest = fastest.max(speed(&g, slot));
-        let gap = (feet(&g) - bumper(&g, slot)).with_y(0.0).dot(Vec3::X);
-        nearest = nearest.min(gap);
-        still = if speed(&g, slot) < 0.3 { still + 1 } else { 0 };
-        if still > 120 && stopped.is_none() && p.x > a.x + 10.0 {
-            stopped = Some(gap);
+        let front = bumper(&g, slot).x;
+        // (its speed over the 20 m up to where the player stood)
+        if front > stand.x - 20.0 && front < stand.x && !passed {
+            slowest = slowest.min(speed(&g, slot));
+        }
+        passed |= front > stand.x + 2.0;
+        if g.trash.trucks[FRONT].driver.arrived {
+            break;
         }
     }
-    let gap = stopped.expect("it stopped");
+    let (p, _) = frame(&g, slot);
+    let rear_axle = p + frame(&g, slot).1 * Vec3::new(0.0, 0.0, -2.0);
+    let short = (b - rear_axle).with_y(0.0).length();
     println!(
-        "TRASH STOP: its lane kept within {off:.2} m, at most {:.1} km/h, stopped {gap:.2} m short of the player (at the nearest {nearest:.2} m)",
-        fastest * 3.6
+        "TRASH THROUGH: its lane kept within {off:.2} m, at most {:.1} km/h, {:.1} km/h at the least over the 20 m up to the player, past them {passed}; it stopped {short:.2} m from the end of its way",
+        fastest * 3.6,
+        slowest * 3.6
     );
     assert!(off < 1.0, "off its lane by {off:.2} m");
     assert!(
@@ -298,27 +301,10 @@ fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
         "it drove at {:.1} km/h",
         fastest * 3.6
     );
-    assert!((1.5..8.0).contains(&gap), "stopped {gap:.2} m short");
-    assert!(nearest > 1.0, "it came within {nearest:.2} m");
+    assert!(passed, "it did not drive on past the player");
     assert!(
-        (feet(&g) - stand).with_y(0.0).length() < 0.3,
-        "the player was pushed"
-    );
-    // the player steps onto the sidewalk: on it goes, and stops at the end of its way
-    let walk = Vec3::new(stand.x, 0.0, g.city.streets[0] + 12.5);
-    put(&mut g, walk);
-    let mut moved = 0.0f32;
-    let from = frame(&g, slot).0;
-    for _ in 0..(30.0 / DT) as usize {
-        g.step();
-        moved = moved.max((frame(&g, slot).0 - from).with_y(0.0).length());
-    }
-    let (p, _) = frame(&g, slot);
-    let rear_axle = p + frame(&g, slot).1 * Vec3::new(0.0, 0.0, -2.0);
-    let short = (b - rear_axle).with_y(0.0).length();
-    println!(
-        "TRASH ON: it went on {moved:.1} m and stopped {short:.2} m from the end of its way, {:.2} m/s",
-        speed(&g, slot)
+        slowest > 2.0,
+        "it slowed to {slowest:.2} m/s for the player"
     );
     assert!(g.trash.trucks[FRONT].driver.arrived, "it did not arrive");
     assert!(short < 1.5, "{short:.2} m from where it was told");
