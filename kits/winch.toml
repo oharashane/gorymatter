@@ -1,0 +1,36 @@
+# A rear winch (D-158), new: a drum on the tail and a steel hook on 12 m of wire rope. The rope is a
+# rope of the connector wand's kind (`gmat::rope`, Jolt's distance constraint with no shortest
+# length: it pulls taut and goes slack, never pushes), from the fairlead to the hook, a body of its
+# own that swings and drags; the winch reels it in at 1 m/s and pays it out, stalling past its pull
+# (play's `kits.rs`). T at the wheel has the hook take hold of what it touches that moves (a wreck,
+# a crate, a torn panel, a thing; not flesh), as the factory's crane's magnet does, or let go; G
+# held reels in, V held pays out. Back up to a wreck, take hold, drive off and it is dragged.
+name = "rear winch"
+about = "A drum on the tail and a steel hook on 12 m of wire rope: T takes hold of what the hook touches or lets go, G reels in, V pays out."
+mount = "rear"
+keys = [["T", "the hook takes hold of what it touches, or lets go"], ["G", "held: reel in"], ["V", "held: pay out"]]
+
+[fits]
+kinds = ["car", "tracked"]
+wheels = [0, 4, 6]
+not = ["tuktuk", "trailer", "utility", "bus", "semi", "limo", "limo_rear"]
+
+[points]
+fairlead = [0, 0.62, -0.18]
+
+[[panel]]
+id = "kit_winch_drum"
+at = [0, 0.62, 0.05]
+size = [0.62, 0.26, 0.3]
+mass = 40
+breaks = 300000
+colour = "black"
+
+[[panel]]
+id = "kit_winch_fairlead"
+on = "kit_winch_drum"
+at = [0, 0.62, -0.13]
+size = [0.24, 0.12, 0.06]
+mass = 4
+breaks = 300000
+colour = "steel"

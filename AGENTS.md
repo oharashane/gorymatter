@@ -346,6 +346,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
   plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
   `tune_of("before")` is the spider as it was).
+- Names (D-157's addition): a player joins under a made-up name (`made_up_name`, from their id;
+  never "player N"), and `Player::named` says whether their page sent one (only those are kept in
+  the state folder's files: `credited`, `count_death`). The page keeps the name in a cookie (shared
+  by the host's ports, so stable and dev on the tailnet agree) and in its storage, and sends a
+  made-up one back to keep it. A test's player that wants a name in the files calls `set_name`
+  (`laps::tests::joined`); `g.join` alone is unnamed, under a made-up name.
 - Screens (D-126, `crates/play/src/screen.rs`): a screen is a place, a size in cells and a feed;
   its content is rows of text with a colour each, sent as a `screen` event only when they change
   and in the welcome, never pixels; the page draws them on the sign of state `screen` the
@@ -397,8 +403,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   comparison.
 - The helicopter (D-134, `vehicles/heli.toml`, `gmat::heli`, `crates/play/src/heli.rs`) is the town's
   last vehicle: made at the first step after the dump truck (`make_heli`; `PLAY_NO_HELI=1` leaves it
-  and its pad out), its home the last home (`city::HomeKind::Heli`) on a pad north of the town that
-  is paint, drawn and never a body. Its rotor is one panel (both blades and the hub in one body: a
+  and its pad out), its home (`city::HomeKind::Heli`) on a pad on the dealership's showroom's roof
+  since D-152 (`heli::PAD`, `PAD_Y`; the roof deck, its parapet and the outdoor stair up its north
+  side are the dealership's parts, `dealer_roof`) that is paint, drawn and never a body; a home's
+  height is its floor's (`Home::at[1]`, `floor_at` looks down from 1.5 m over it). Its rotor is one panel (both blades and the hub in one body: a
   blade welded to a hub turning 40 degrees a tick leaves its weld every tick) on a hinge with no
   limits, spun by the hinge's motor in `powered.rs`'s `spin`; its lift, its tail rotor and its drag
   are forces each tick (`Built::fly`, before the motors are tended), and `Built::after_flight` after
@@ -411,12 +419,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps
   nothing (D-136). The records are `laps.json` in the state
-  folder (`laps::Records`, written as `stats.json` is); a test's game keeps them in memory, and only
+  folder (`laps::Records`, written as `stats.json` is): each car's record whoever set it (D-157,
+  `Records::record`, `by_model`; an unnamed player too), each named player's best in each car, the last lap; a test's game keeps them in memory, and only
   `GORYMATTER_LAPS` names a file in a test, so a test that wants one sets `g.records =
   Records::open(...)` on a scratch folder. The leaderboard and the timing tower (`city/laps.rs`) are
   things generated with the dealership's and made at the first step after the helicopter
   (`make_lap_boards`), the last bodies of all; their screens are 1 and 2 after the billboard's, on
-  `Feed::Laps` and `Feed::Timing`. A test that makes bodies after the first step meets them a
+  `Feed::Laps` and `Feed::Timing`. The record board behind the start switch (D-157,
+  `Thing::RecordBoard`, `city.record_board`) is the last body made at the first step, after the
+  court house (`make_record_board`), and its screen is the last screen, on `Feed::Laps` too. The
+  leaderboard, the record board, the timing tower, the start gantry and the photo board
+  (`breakables::MENDS`) stand themselves up
+  again a minute after their weld gives or their glass is shot out, once their place is clear
+  (`Game::mend_things`, a `mended` event); a test that knocks one down and watches for longer than
+  a minute sees it back. A test that makes bodies after the first step meets them a
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
 - The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,
@@ -431,8 +447,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   north to the pit garage's gate)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
-  people down). Everything of theirs under the deck is lower than its underside (the stand, race
-  control, the fence). The crowd is quads
+  people down, under the deck). Everything of theirs under the deck is lower than its underside
+  (the fence). Race control and the stand are in a bay of the closing wall outside the north
+  straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
+  by the footbridge over the track; the timing tower and the photo board stand by race control
+  there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
   build (`sun::Switch`, `build_switch`), made last with the boards; `race_tick` runs after the laps
@@ -442,7 +462,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - D-136's addition: a race's laps are the world's `race_laps` until a lap button (`Use::RaceLess`,
   `RaceMore`, beside the start switch) sets `Race::next_laps`; a race keeps its own `laps` from the
   go. The clear switch moves every player on the track off the grid to `pit_spots` (getting them out
-  first) before it removes vehicles, so a test of it sees players moved. The timing line
+  first) before it removes vehicles, so a test of it sees players moved. Since D-140's third
+  addition it stands with the start switch (`CLEAR_BEHIND`), and what it removes is anything inside
+  the track's fences (`in_fences`: the grass from the sound wall in, the track, its run-off and the
+  stand's bay), but the grid's, an occupied vehicle, the pit boxes' (under the deck) and a vehicle
+  at its own home. The timing line
   (`Track::timing`) runs on across the pit lane, wider than the start's painted line. A highway lamp
   is a post with two lit heads (`PostMark::head2`, `Post::heads`: the last `heads` boxes are its
   lamps). The car park's cars are made in `make_lap_boards`, after the boards, the last bodies of
@@ -487,6 +511,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
+  At a stop its motor is off and it lies there by its weight; shut, `Cover::reopen_at` (5 to 10
+  minutes on, drawn from the tick and the source, never the game's random numbers) starts a push up
+  on its underside (`covers_tick`, a force, `PUSH`) until it is open, and the one that pushed climbs
+  out next (`next_source`, `rise_at`); a test brings `reopen_at` on rather than waiting.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
 - The lowrider (D-141, `vehicles/lowrider.toml`, `crates/play/src/lowrider.rs`) stands on rams: a file's
   `[hydraulics]` puts one under each wheel's spring (`gmat::powered::Ram`), and a ram out moves the
@@ -509,8 +537,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
   first step after everything else, at their depot in the south-west outskirts. The scoop picks up
   only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
-  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
-  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: a cross shaft on one
+  powered hinge carrying the outer arms; the bucket on one powered slide (`slide` in a panel,
+  `gmat::powered::PoweredSlide`) through the shaft's middle, drawn in by `trash::loader_tend` as the
+  arms lift; a broom spun under a hood on a free hinge; a narrow part holding others far from it is
+  refused by Jolt or twists apart; it sweeps along a line through the mess, `trash::sweep_line`,
+  lifting when 4 are in, and shoves empty wrecks, `trash::pushable_wrecks`), the
   second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.
@@ -530,4 +562,50 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
+  step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
+  (`make_factory`, `make_crane`), the very last bodies; **a
+  test's game makes neither** unless it sets `g.factory.on = true` before the first step
+  (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
+  whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
+  pinned to the carrier by a fixed joint, built again in place at the body station and the booth
+  (`rebuild_on_line`), and drives off on the D-143 driver with the factory's own `Roads`
+  (`factory::roads`: the town's streets and spurs to the garage, the pits and the dealership) and
+  `ignore` holding the carrier and the end ramp. A car's ordered numbers are `Veh::spec`, applied
+  after `tune` wherever it is built again (`rebuild_vehicle`, a bike got onto). The dealership's and
+  the pit garage's terminals open the order console when the line exists, their old instant builds
+  otherwise (and still for the beam jeeps and the 18-wheeler). Holding the crane's controls
+  (`Player::crane`) your walk keys drive it and you stand; the page sends Z and X then
+  (`craneOn`). `PLAY_FACTORY_DEMO=model[:place[:paint]],...` and `PLAY_CRANE_DEMO=1` for pictures.
+  Only the factory's console takes a `Spec` beyond stock (engine, power unit, gearing, springs, ride,
+  tyres; `shop::order_factory` knows which console by its place) and the pick-up place; the
+  dealership's and the pit garage's take a model, a paint and a place. The parts printer's plates
+  are real bodies printed while the chassis comes onto the line and removed at the body station
+  (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
+  console's canvas), its words the once-a-second `factory` event.
+- Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
+  vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
+  through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
+  (a `plow_frame` panel) is what raises it on L; a car with rams is the lowrider's switches' whatever its
+  model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
+  trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
+  are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
+  vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
+- The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
+  two vehicles welded at the middle (`limo::Link`, a Jolt fixed constraint judged on its force and
+  torque averaged over `limo::WINDOW`, `limos_after`): the front half a car on two axles, the back half
+  on one (`[wheels] front_wheels = 0`), braked by the front half's inputs whoever drives it and steered
+  against its front wheels at a walk (a tag axle, `limos_before`). A floor carries a standing rider no
+  harder than footing and a wall moving into one from behind does not hold them, so its pull-away is
+  held under footing (`[gearbox] axle_torque`). Code that takes a vehicle out of the world takes its weld first
+  (`despawn_vehicle` calls `unlink_limo`); code that remakes one in place remakes both halves
+  (`limo_into`, `rebuild_limo`, `limo_back`), never one with `spawn_vehicle`. Its riders stand in the
+  room across the break or sit on the back half's bench (its `seat_rN`, `limos_seen`); from the room
+  nobody's look takes the front half's wheel. The two halves are made at the end of the first step,
+  after the court house, the record board and the pit garage's ready cars, before a server's factory
+  line and crane (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), its home the last home
+  (`HomeKind::Limo`): the last vehicles of all now, so a test that counts the vehicles made after the
+  helicopter or the works yard's machines counts its two halves too; its back half's slot is always the
+  one after its front half's (its lamps light by it). `PLAY_LIMO_DEMO` (`tbone`, `jump`, `drive`) and `PLAY_LIMO_BOARD` for pictures.
 - `cargo fmt` before committing.

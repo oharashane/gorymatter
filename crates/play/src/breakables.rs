@@ -81,7 +81,33 @@ pub(crate) struct Fixture {
     /// see it there while it is held, as a lamp's post, not by the bounds of what it holds out
     /// over the street (D-89).
     pub(crate) feet: Vec<Vec3>,
+    /// Where it is held (its anchor, unturned), the lights it carries and the box it fills there
+    /// (world, low and high corners): what a board that stands itself up again goes back to
+    /// (D-157's addition, `MENDS`).
+    pub(crate) anchor: Option<Vec3>,
+    pub(crate) own_lights: Vec<usize>,
+    pub(crate) home_box: (Vec3, Vec3),
+    /// The tick it was first seen knocked down or shot out, while it is.
+    pub(crate) down_since: Option<u64>,
 }
+
+/// What stands itself up again a minute after it is knocked down or its screen shot out (D-157's
+/// addition; the owner: "also if the record billboards get knocked over, they should fix
+/// themselves after a minute"): the race track's lap records boards and its timing tower, and its
+/// start gantry and photo finish board too (asked for after).
+pub(crate) const MENDS: [Thing; 5] = [
+    Thing::LapBoard,
+    Thing::RecordBoard,
+    Thing::TimingTower,
+    Thing::StartGantry,
+    Thing::PhotoBoard,
+];
+/// How long it lies before it is stood up (60 s).
+pub(crate) const MEND_TICKS: u64 = 60 * 60;
+/// How often the boards are looked at (0.5 s).
+const MEND_EVERY: u64 = 30;
+/// How far round its box at home nobody may stand for it to be stood up (m).
+const MEND_ROOM: f32 = 0.5;
 
 /// A thing's mass, kg, over its shapes as drawn.
 pub(crate) fn mass_of(sp: &Spec, shapes: &[Shaped]) -> f32 {
@@ -631,7 +657,11 @@ impl Game {
                 (Thing::TimingTower, Some(a)) => vec![a],
                 // (the billboard's posts, each where it stands, D-126; the leaderboard's, D-135)
                 (
-                    Thing::Billboard | Thing::LapBoard | Thing::StartGantry | Thing::PhotoBoard,
+                    Thing::Billboard
+                    | Thing::LapBoard
+                    | Thing::StartGantry
+                    | Thing::PhotoBoard
+                    | Thing::RecordBoard,
                     Some(a),
                 ) => t
                     .shapes
@@ -641,6 +671,27 @@ impl Game {
                     .collect(),
                 _ => Vec::new(),
             },
+            anchor: t.anchor,
+            own_lights: t.lights.clone(),
+            home_box: t.shapes.iter().fold(
+                (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+                |(lo, hi), sh| {
+                    let m = glam::Mat3::from_quat(sh.rot);
+                    let ext = Vec3::new(
+                        m.x_axis.x.abs() * sh.half.x
+                            + m.y_axis.x.abs() * sh.half.y
+                            + m.z_axis.x.abs() * sh.half.z,
+                        m.x_axis.y.abs() * sh.half.x
+                            + m.y_axis.y.abs() * sh.half.y
+                            + m.z_axis.y.abs() * sh.half.z,
+                        m.x_axis.z.abs() * sh.half.x
+                            + m.y_axis.z.abs() * sh.half.y
+                            + m.z_axis.z.abs() * sh.half.z,
+                    );
+                    (lo.min(sh.centre - ext), hi.max(sh.centre + ext))
+                },
+            ),
+            down_since: None,
         });
         Ok(self.things.len() - 1)
     }
@@ -698,6 +749,177 @@ impl Game {
                 json!({"obj": obj, "kind": kind.name(), "lights": lights, "mat": mat}),
             );
         }
+    }
+}
+
+impl Game {
+    /// Every half second (D-157's addition): each board of `MENDS` knocked down (its weld gone) or
+    /// with its screen shot out is stood up again whole once it has been so for `MEND_TICKS` and
+    /// its place is clear (`mend_clear`).
+    pub(crate) fn mend_things(&mut self) {
+        if self.tick % MEND_EVERY != 0 {
+            return;
+        }
+        for i in 0..self.things.len() {
+            let f = &self.things[i];
+            if !MENDS.contains(&f.kind) || f.anchor.is_none() {
+                continue;
+            }
+            let body = f.body;
+            let shot = self
+                .screens
+                .iter()
+                .any(|s| s.dead && s.glass.is_some_and(|g| g.0 == body));
+            if f.weld.is_some() && !shot {
+                self.things[i].down_since = None;
+                continue;
+            }
+            let since = *self.things[i].down_since.get_or_insert(self.tick);
+            if self.tick - since < MEND_TICKS {
+                continue;
+            }
+            match self.mend_clear(i) {
+                Ok(()) => {
+                    if let Err(e) = self.mend(i) {
+                        eprintln!("play: the {} not stood up: {e}", self.things[i].kind.name());
+                    }
+                }
+                Err(why) => {
+                    // (said once a minute while it waits)
+                    if (self.tick - since) % MEND_TICKS < MEND_EVERY {
+                        println!(
+                            "play: the {} waits to stand up: {why} in its place",
+                            self.things[i].kind.name()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether thing `i`'s place at home is clear (D-157's addition): no player standing within
+    /// `MEND_ROOM` of the box it fills there, and no body but the town's own (its ground and what
+    /// is held where it stands) and its own in that box; else what is in the way.
+    pub(crate) fn mend_clear(&self, i: usize) -> Result<(), String> {
+        let f = &self.things[i];
+        let (lo, hi) = f.home_box;
+        let (lo, hi) = (lo - Vec3::splat(MEND_ROOM), hi + Vec3::splat(MEND_ROOM));
+        // (a player on foot or in what they are in, by where they are)
+        for k in 0..self.players.len() {
+            if let Some(a) = self.player_at(k) {
+                if a.cmpge(lo).all() && a.cmple(hi + Vec3::Y * 2.0).all() {
+                    return Err(format!("{} standing", self.players[k].name));
+                }
+            }
+        }
+        let held: HashSet<BodyId> = self
+            .posts
+            .iter()
+            .filter(|p| p.weld.is_some())
+            .map(|p| p.body)
+            .chain(
+                self.things
+                    .iter()
+                    .filter(|t| t.weld.is_some())
+                    .map(|t| t.body),
+            )
+            .collect();
+        let half = (hi - lo) / 2.0;
+        let shape = Shape::new_box(half.into()).map_err(|e| e.to_string())?;
+        let q = oxijolt::CollideShape::new(&shape, v3((lo + hi) / 2.0), Quat::IDENTITY.into());
+        let hits = self
+            .world
+            .collide_shape(&q, &QueryFilter::new())
+            .map_err(|e| e.to_string())?;
+        match hits.into_iter().find(|h| {
+            h.body != f.body
+                && h.object_layer != oxijolt::ObjectLayer::NON_MOVING
+                && !held.contains(&h.body)
+        }) {
+            Some(h) => Err(format!("body {:?}", h.body)),
+            None => Ok(()),
+        }
+    }
+
+    /// Thing `i` stood up again whole where it was made (D-157's addition): put back at its anchor,
+    /// still, welded to the ground again, its lights lit and its screens' glass whole, and everyone
+    /// told (a `mended` event).
+    pub(crate) fn mend(&mut self, i: usize) -> Result<(), Box<dyn std::error::Error>> {
+        let (body, anchor) = (
+            self.things[i].body,
+            self.things[i].anchor.ok_or("not held")?,
+        );
+        if let Some(weld) = self.things[i].weld.take() {
+            let _ = self.world.remove_constraint(weld);
+        }
+        {
+            let mut b = self.world.body_mut(body)?;
+            b.set_position_and_rotation(
+                v3(anchor),
+                Quat::IDENTITY.into(),
+                oxijolt::Activation::Activate,
+            )?;
+            b.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0))?;
+            b.set_angular_velocity(oxijolt::Vec3::new(0.0, 0.0, 0.0))?;
+        }
+        // (held, it passes through what it stood in or against again, as when it was made)
+        let (lo, hi) = self.things[i].home_box;
+        let shape = Shape::new_box(((hi - lo) / 2.0).into())?;
+        let q = oxijolt::CollideShape::new(&shape, v3((lo + hi) / 2.0), Quat::IDENTITY.into());
+        let mut touching: Vec<BodyId> = self
+            .world
+            .collide_shape(&q, &QueryFilter::new())?
+            .into_iter()
+            .filter(|h| h.body != body && h.object_layer == oxijolt::ObjectLayer::NON_MOVING)
+            .map(|h| h.body)
+            .collect();
+        touching.sort();
+        touching.dedup();
+        for b in touching {
+            self.flesh_contacts.keep_apart(body, b);
+        }
+        let weld = self.world.create_constraint(
+            self.ground,
+            body,
+            &FixedConstraintSettings::new(
+                v3(anchor),
+                oxijolt::Vec3::new(1.0, 0.0, 0.0),
+                oxijolt::Vec3::new(0.0, 1.0, 0.0),
+            ),
+        )?;
+        let lights = self.things[i].own_lights.clone();
+        let lamp = spec(self.things[i].kind).is_ok_and(|sp| sp.lamp);
+        let f = &mut self.things[i];
+        f.weld = Some(weld);
+        f.recent = VecDeque::from([(0.0, 0.0); 3]);
+        f.down_since = None;
+        if lamp {
+            f.lights = lights.clone();
+        }
+        let (kind, obj) = (f.kind, f.obj);
+        self.dead_lights.retain(|l| !lights.contains(l));
+        let mut screens = Vec::new();
+        for (k, s) in self.screens.iter_mut().enumerate() {
+            if s.glass.is_some_and(|g| g.0 == body) {
+                s.dead = false;
+                // (its rows sent again at the next look)
+                s.rows.clear();
+                s.page = usize::MAX;
+                screens.push(k);
+            }
+        }
+        println!(
+            "play: the {} stood up again at ({:.1}, {:.1})",
+            kind.name(),
+            anchor.x,
+            anchor.z
+        );
+        self.event(
+            "mended",
+            anchor,
+            json!({"obj": obj, "kind": kind.name(), "lights": lights, "screens": screens}),
+        );
+        Ok(())
     }
 }
 

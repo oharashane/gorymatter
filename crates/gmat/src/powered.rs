@@ -16,7 +16,9 @@
 //! Jolt's motor for a speed outright with a torque, as an engine through a governor holds its
 //! revs, and gives what the load needs up to that torque; past it the rotor slows.
 
-use oxijolt::{ConstraintId, HingeConstraint, MotorSettings, MotorState, PhysicsWorld};
+use oxijolt::{
+    ConstraintId, HingeConstraint, MotorSettings, MotorState, PhysicsWorld, SliderConstraint,
+};
 use serde::Deserialize;
 
 /// A hinge's motor, as a file gives it: the most it turns or holds with (N·m) and the fastest it
@@ -151,6 +153,94 @@ impl PoweredHinge {
         } else {
             c.set_motor_state(MotorState::Off);
         }
+        self.asked = Some(want);
+    }
+}
+
+/// A slide's motor (D-143's second addition, the front loader's telescoping arms), as a file gives
+/// it: the most it pushes or holds with (N) and the fastest it runs (m/s).
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SlideMotor {
+    pub force: f32,
+    pub speed: f32,
+}
+
+impl SlideMotor {
+    /// What is wrong with it, if anything.
+    pub fn problems(&self) -> Option<&'static str> {
+        (!(self.force > 0.0 && self.speed > 0.0 && self.speed <= 10.0))
+            .then_some("a force above 0 N and a speed above 0, at most 10 m/s")
+    }
+}
+
+/// A powered slide (D-143's second addition): a panel on a slider along a line, run in and out by
+/// its own motor to a place asked for, no faster than the motor's `speed` and with no more than its
+/// `force`, and held there with that force, as a hydraulic cylinder's piston rod runs out and in.
+/// The front loader's arms telescope on two (`vehicles/loader.toml`'s `arm_l_in` and `arm_r_in`).
+/// As the powered hinge, it is Jolt's slider motor in velocity mode: the distance still to go,
+/// times `GAIN`, is the speed asked for, at most `speed` either way; past its `force` it gives.
+#[derive(Debug, Clone)]
+pub struct PoweredSlide {
+    pub joint: ConstraintId<SliderConstraint>,
+    pub motor: SlideMotor,
+    /// Where it is asked to stand (m along its slider from where it was built, clamped by Jolt to
+    /// its limits).
+    target: f32,
+    asked: Option<(f32, f32)>,
+}
+
+impl PoweredSlide {
+    /// `joint` driven by `motor`, asked to hold where it stands when built (0).
+    pub fn new(joint: ConstraintId<SliderConstraint>, motor: SlideMotor) -> PoweredSlide {
+        PoweredSlide {
+            joint,
+            motor,
+            target: 0.0,
+            asked: None,
+        }
+    }
+
+    /// Run to `at` (m) and hold there.
+    pub fn aim(&mut self, at: f32) {
+        self.target = at;
+    }
+
+    /// Where it is asked to stand (m).
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    /// Where it stands (m), if its slider is still there.
+    pub fn at(&self, world: &PhysicsWorld) -> Option<f32> {
+        world
+            .constraint(self.joint)
+            .ok()
+            .map(|c| c.current_position())
+    }
+
+    /// Before a step: the motor asked for the speed the distance still to go calls for, with its
+    /// force. Nothing if its slider is gone (torn off).
+    pub fn tend(&mut self, world: &mut PhysicsWorld) {
+        let Some(at) = self.at(world) else {
+            return;
+        };
+        let speed = self.motor.speed;
+        let want = (
+            ((self.target - at) * GAIN).clamp(-speed, speed),
+            self.motor.force,
+        );
+        if self.asked.is_some_and(|(v, f)| {
+            (v - want.0).abs() <= ASK_SPEED && (f - want.1).abs() <= ASK_TORQUE
+        }) {
+            return;
+        }
+        let Ok(mut c) = world.constraint_mut(self.joint) else {
+            return;
+        };
+        let _ = c.set_motor_settings(MotorSettings::default().force_limits(-want.1, want.1));
+        let _ = c.set_target_velocity(want.0);
+        c.set_motor_state(MotorState::Velocity);
         self.asked = Some(want);
     }
 }

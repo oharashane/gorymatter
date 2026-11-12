@@ -1,0 +1,54 @@
+# Kits
+
+A kit is a text file: parts bolted onto a vehicle at a bolt-on station (D-158). The owner, 2026-11-11:
+"maybe stuff that we already have code for (like adding blades or cold air boosters to other cars? or
+plows, or trailer hitches?), maybe stuff we dont have yet?". Fitting costs nothing and is done at once.
+
+A kit's panels are vehicle panels (`vehicles/README.md`): welded, hinged or powered as any panel is,
+added at the end of the vehicle's list, and the vehicle is built again where it stands with them
+(`gmat::vehicle::spawn` welds every panel when it builds a vehicle). `gmat::kit` reads the files;
+play's `kits.rs` runs the stations and what a kit does once on.
+
+```toml
+name = "plow blade"            # what the station's menu calls it
+about = "..."                  # a sentence for the menu
+mount = "front"                # front, rear, roof or middle: what its coordinates are against
+slot = "springs"               # what it takes up (its mount unless given): one kit a slot
+width = 2.17                   # the vehicle width it is drawn for (front track plus a tyre), m;
+                               # on another it is scaled by that width over this (0.6 to 1.25),
+                               # its masses by the square; none: as drawn
+keys = [["L", "the plow up, and L again down"]]   # for the help and the dash's line
+front_springs = 1.4            # the front springs' frequency times this (optional)
+damping = 0.25                 # its dampers' ratio (optional)
+hydraulics_mass = 2603         # the mass its [hydraulics] forces are for (optional)
+stub = "why it waits"          # listed, never fitted (optional)
+
+[fits]                         # what it goes on
+kinds = ["car"]                # vehicle kinds (car alone unless given)
+wheels = [4]                   # wheel counts (any unless given)
+models = ["pickup"]            # only these (any unless given)
+not = ["bus"]                  # never these
+clash = ["plow_frame"]         # not on a vehicle that has one of these panels already
+
+[points]                       # points the game works it by, against the mount
+ball = [0, 0.52, -0.26]
+
+[hydraulics]                   # rams under the springs, as a vehicle file's (optional)
+
+[[panel]]                      # panels, as a vehicle file's
+```
+
+Where the mounts are, in the chassis's frame (+X its left, +Z its nose): `front` is the middle of the
+vehicle's furthest-forward panel's face at the ground's height under it standing, a kit's `z` running
+on forward and its `y` up from the ground; `rear` the same at the back, `z` running back as it goes
+negative; `roof` the top of its roof panel over that panel's middle; `middle` the chassis's centre.
+
+| file | what |
+|---|---|
+| `plow.toml` | the dually's V-plow on a powered hinge, L raises it (play's `plow.rs`) |
+| `hydraulics.toml` | the lowrider's rams under all four springs, its switches (play's `lowrider.rs`) |
+| `hitch.toml` | a receiver, ball mount and ball, and a small trailer to tow (`vehicles/utility.toml`) |
+| `boosters.toml` | the roadster's cold-gas thrusters: a stub until the roadster is in the game |
+| `winch.toml` | a drum on the tail and a hook on 12 m of rope: T, G, V |
+| `saw.toml` | a two-bladed bar spun on a mast on the roof: Y |
+| `cowcatcher.toml` | a steel V low on the nose with three spikes |

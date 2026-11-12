@@ -2,7 +2,8 @@
 //! pad on top of a building in town, and also on the hospital, and it should heal people who
 //! land"; then: "landing only on hospital pad is healing, not others").
 //!
-//! - **Where**: the helicopter's own on the open ground north of the town (D-134, `heli::PAD`);
+//! - **Where**: the helicopter's own on the dealership's showroom's roof (D-152, `heli::PAD`; on
+//!   the open ground north of the town until then, D-134);
 //!   one on the corner building's walk-out roof (D-131), the one roof in the town you can walk up
 //!   to (its stair), flat inside its parapet, in the middle of the town on the street you start
 //!   in; and one on the hospital's roof (D-80), flat inside its parapet, between the red cross's
@@ -56,10 +57,10 @@ impl Gen {
         if self.c.homes.iter().any(|h| h.kind == homes::HomeKind::Heli) {
             let [x, z] = crate::heli::PAD;
             self.helipad(Helipad {
-                at: [x, 0.0, z],
+                at: [x, crate::heli::PAD_Y, z],
                 half: crate::heli::PAD_HALF,
                 heading: crate::heli::HEADING,
-                name: "on the helicopter's pad",
+                name: "on the dealership's roof",
                 heals: false,
             });
         }
@@ -91,7 +92,13 @@ impl Gen {
         let [x, y, z] = pad.at;
         let h = pad.half;
         let roof = y > 1.0;
-        let r = FLOOD_R[roof as usize];
+        // (a roof's floods reach less than its height, as the page reaches a light, `r * 1.15`, so
+        // none lights the ground under it: the dealership's roof is 6.45 m up, D-152)
+        let r = if roof {
+            FLOOD_R[1].min(y / 1.15 - 0.2)
+        } else {
+            FLOOD_R[0]
+        };
         // a flood at each corner, 0.7 m out from it and 0.45 m up, aimed at the pad's middle
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let lamp = Vec3::new(x + sx * (h + 0.5), y + 0.45, z + sz * (h + 0.5));

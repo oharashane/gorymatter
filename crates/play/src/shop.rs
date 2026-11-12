@@ -16,6 +16,13 @@
 //! own pad facing out of its door, the same list and the same limits.
 
 use super::*;
+
+/// Whether a body's middle at `p` stands on a terminal's pad at `pad` (its floor's middle): within
+/// 3 m of its middle across, and on its floor, not over or under it (the helicopter on the
+/// dealership's roof over the showroom's pad since D-152 is 7 m up).
+fn on_pad(p: Vec3, pad: Vec3) -> bool {
+    (p - pad).with_y(0.0).length() < 3.0 && (p.y - pad.y).abs() < 3.0
+}
 use std::collections::HashSet;
 
 /// What the dealership's terminal builds (D-128; the auto shop's, until then): the model and what
@@ -25,8 +32,9 @@ use std::collections::HashSet;
 /// station wagon, but not the track car or the 18 wheeler", and "garage should build the mini,
 /// but not the bus". And D-137, 2026-11-08: "dealership should stop producing police cars but not
 /// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership". And D-141's
-/// addition, 2026-11-10: "the dealership should be able to make one", the lowrider.)
-pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
+/// addition, 2026-11-10: "the dealership should be able to make one", the lowrider. And D-155: the
+/// stretch limo, built with its back half welded on, as the lowrider was added.)
+pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -48,6 +56,8 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 18] = [
     ("van", "cargo van"),
     // (D-141's addition: the lowrider)
     ("lowrider", "lowrider"),
+    // (D-155: the stretch limo)
+    ("limo", "stretch limo"),
 ];
 /// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
@@ -106,6 +116,9 @@ const BEAM_KEY: usize = 1 << 20;
 /// The most cars the dealership's terminal has built that are kept: building another takes away
 /// the oldest nobody is in.
 const BUILT_MOST: usize = 6;
+/// How far behind the pad's middle a stretch limo built there reaches (m: its back half's bumper
+/// 8.08 m behind its front half's frame's middle, D-155), with room.
+const LIMO_BEHIND: f32 = 8.6;
 /// How far behind the pad's middle an 18-wheeler built there reaches (m: the tractor's rear and
 /// the 53 ft trailer behind it, D-112), with room.
 const RIG_BEHIND: f32 = 22.0;
@@ -395,56 +408,22 @@ impl Game {
         }
     }
 
-    /// A vehicle made again where it stands, new, in its paint or `paint`; whoever drove it
-    /// still in it.
+    /// A vehicle made again where it stands, new, in its paint or `paint`, its bolt-on kits on it
+    /// (D-158, `kits::refit`); whoever drove it still in it.
     pub(crate) fn rebuild_vehicle(
         &mut self,
         slot: usize,
         paint: Option<String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let driver = self
-            .players
-            .iter()
-            .position(|p| p.mode == Mode::Drive { veh: slot });
-        if let Some(k) = driver {
-            self.exit_vehicle(k);
+        // (a limo half: the whole limo, welded again, D-155)
+        if self.limo_of(slot).is_some() {
+            return self.rebuild_limo(slot, paint);
         }
-        // (its engine and gear as they were: made new, not parked anew, D-96)
-        let (run, gear, parked) = (
-            self.vehs[slot].ign.run,
-            self.vehs[slot].gear,
-            self.vehs[slot].ign.parked,
-        );
-        let (p, r) = pose(&self.world, self.vehs[slot].built.chassis).ok_or("no chassis")?;
-        let fwd = r * Vec3::Z;
-        let heading = fwd.x.atan2(fwd.z).to_degrees();
-        let (model, group) = (self.vehs[slot].model, self.vehs[slot].group);
-        let paint = paint.or_else(|| self.vehs[slot].paint.clone());
-        let mut file =
-            vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
-        tune(&mut file);
-        self.despawn_vehicle(slot);
-        let floor = self.floor_at(p.x, p.z, p.y + 1.5);
-        self.spawn_vehicle(
-            model,
-            file,
-            group,
-            Vec3::new(p.x, floor, p.z),
-            heading,
-            false,
-            paint,
-        )?;
-        if model == "police" {
-            self.vehs[slot].siren = false;
+        // (an 18-wheeler coupled is made again whole, in its paint, still coupled, D-156)
+        if let Some((t, r)) = self.coupled(slot) {
+            return self.rebuild_rig(t, r, paint);
         }
-        self.vehs[slot].ign.run = run;
-        self.vehs[slot].ign.parked = parked;
-        self.vehs[slot].gear = gear;
-        self.vehs[slot].want = gear;
-        if let Some(k) = driver {
-            self.enter_vehicle(k, slot)?;
-        }
-        Ok(())
+        self.refit(slot, paint, None)
     }
 
     // ------------------------------------------------------------ the terminals
@@ -460,10 +439,19 @@ impl Game {
     }
 
     /// E looking at the dealership's terminal (D-128): its menu, to you alone: the models it
-    /// builds and the paints.
+    /// builds and the paints. With the factory's line running (D-149), the order console: a car
+    /// ordered from the line, delivered here by default; the beam jeeps still built on the pad.
     pub(crate) fn open_dealer(&mut self, k: usize) {
         if self.city.dealer.is_none() {
             return;
+        }
+        if self.factory.line.is_some() {
+            let pad: Vec<(&str, &str)> = SHOP_MODELS
+                .iter()
+                .copied()
+                .filter(|(m, _)| crate::factory::pad_only(m))
+                .collect();
+            return self.open_order(k, crate::factory::Place::Dealer, "AUTO SALES", &pad, false);
         }
         let models: Vec<Value> = SHOP_MODELS
             .iter()
@@ -479,12 +467,92 @@ impl Game {
         if self.city.pits.is_none() {
             return;
         }
+        if self.factory.line.is_some() {
+            let pad: Vec<(&str, &str)> = PIT_MODELS
+                .iter()
+                .copied()
+                .filter(|(m, _)| crate::factory::pad_only(m))
+                .collect();
+            return self.open_order(k, crate::factory::Place::Garage, "PIT GARAGE", &pad, false);
+        }
         let models: Vec<Value> = PIT_MODELS
             .iter()
             .map(|(m, name)| json!([m, name]))
             .collect();
         let msg = json!({"t": "shop", "kind": "build", "title": "PIT GARAGE", "models": models})
             .to_string();
+        let _ = self.players[k].tx.send(Out::Text(msg));
+    }
+
+    /// E looking at the factory's order console by its line (D-149).
+    pub(crate) fn open_factory(&mut self, k: usize) {
+        if self.factory.line.is_none() {
+            return;
+        }
+        self.open_order(k, crate::factory::Place::Garage, "THE FACTORY", &[], true);
+    }
+
+    /// The order console's menu, to player `k` alone (D-149): the models the line builds (and
+    /// whether each can drive itself to a place: a bike cannot), the paints, the engines, the
+    /// gearing and the springs, the places it delivers to (`to` first chosen), what this terminal
+    /// still builds on its pad (`pad`), and the line's state.
+    pub(crate) fn open_order(
+        &mut self,
+        k: usize,
+        to: crate::factory::Place,
+        title: &str,
+        pad: &[(&str, &str)],
+        full: bool,
+    ) {
+        use crate::factory::{ENGINES, GEARING, PLACES, POWER, RIDE, SPRINGS, TYRES, line_models};
+        let models: Vec<Value> = line_models()
+            .iter()
+            .map(|(m, name)| {
+                let bike = vehicle::load(&self.root.join(vehicle::model_path(m)))
+                    .is_ok_and(|f| !crate::factory::delivers(&f));
+                json!([m, name, bike])
+            })
+            .collect();
+        let pick = |xs: &[(&str, &str, f32)]| -> Vec<Value> {
+            xs.iter().map(|(id, name, _)| json!([id, name])).collect()
+        };
+        // (picking it up at the factory's door is the factory's console's: "i might take it now-
+        // as soon as it's ready from the factory line, not skipping the assembly")
+        let places: Vec<Value> = PLACES
+            .iter()
+            .filter(|(p, _, _)| full || *p != crate::factory::Place::Factory)
+            .map(|(p, id, name)| {
+                if *p == crate::factory::Place::Factory {
+                    json!([id, "pick it up here, at the factory's door"])
+                } else {
+                    json!([id, name])
+                }
+            })
+            .collect();
+        let pad: Vec<Value> = pad.iter().map(|(m, name)| json!([m, name])).collect();
+        let msg = json!({
+            "t": "shop",
+            "kind": "order",
+            "title": title,
+            "models": models,
+            // (the factory's console alone, D-149's addition: everything but the paint)
+            "full": full,
+            "engines": if full { pick(&ENGINES) } else { Vec::new() },
+            "gearing": if full { pick(&GEARING) } else { Vec::new() },
+            "springs": if full { pick(&SPRINGS) } else { Vec::new() },
+            "ride": if full { pick(&RIDE) } else { Vec::new() },
+            "tyres": if full { pick(&TYRES) } else { Vec::new() },
+            "power": if full {
+                POWER.iter().map(|(id, name)| json!([id, name])).collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            },
+            "places": places,
+            "to": to.id(),
+            "pad": pad,
+            "line": self.line_status(),
+        })
+        .to_string();
         let _ = self.players[k].tx.send(Out::Text(msg));
     }
 
@@ -533,6 +601,8 @@ impl Game {
         };
         let paint = o.paint.as_deref().and_then(clean_paint);
         match o.order.as_str() {
+            // (a station's terminal: a bolt-on kit fitted or taken off, D-158)
+            "fit" | "unfit" => self.kit_order(id, &o),
             "paint" => {
                 let Some(shop) = self.city.shop.clone() else {
                     return;
@@ -597,19 +667,19 @@ impl Game {
                 else {
                     return;
                 };
+                // (in the paint picked, the beam jeeps and the 18-wheeler too, D-156)
                 if crate::beamcar::BEAM_MODELS.contains(&model) {
-                    return self.build_beam(id, model, name, &dealer);
+                    return self.build_beam(id, model, name, &dealer, paint);
                 }
                 if model == "semi" {
-                    return self.build_rig(id, &dealer);
+                    return self.build_rig(id, &dealer, paint);
+                }
+                if model == crate::limo::FRONT {
+                    return self.build_limo(id, &dealer, paint);
                 }
                 let pad = Vec3::from(dealer.at);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
-                if self
-                    .beams
-                    .iter()
-                    .any(|c| (c.body.frame().0 - pad).with_y(0.0).length() < 3.0)
-                {
+                if self.beams.iter().any(|c| on_pad(c.body.frame().0, pad)) {
                     return self.tell(id, "Something's on the pad: move it off first.");
                 }
                 // the pad clear: a car the terminal built and nobody is in is taken away; any
@@ -617,7 +687,7 @@ impl Game {
                 let on_pad: Vec<usize> = (0..self.vehs.len())
                     .filter(|&s| {
                         pose(&self.world, self.vehs[s].built.chassis)
-                            .is_some_and(|(p, _)| (p - pad).with_y(0.0).length() < 3.0)
+                            .is_some_and(|(p, _)| on_pad(p, pad))
                     })
                     .collect();
                 let driven =
@@ -681,15 +751,82 @@ impl Game {
         }
     }
 
+    /// An order at an order console (D-149): onto the factory's line, for where it asks or the
+    /// console's own place.
+    pub(crate) fn order_factory(&mut self, id: u32, o: FactoryOrder) {
+        use crate::factory::{CONSOLE, Job, Place, Spec, line_models};
+        let Some(k) = self.players.iter().position(|p| p.id == id) else {
+            return;
+        };
+        if o.order != "factory" {
+            return;
+        }
+        let paint = o.paint.as_deref().and_then(clean_paint);
+        // (the console walked up to: the factory's by its line, the dealership's, the pit
+        // garage's; each delivers to its own place unless told another)
+        let consoles = [
+            self.factory.line.as_ref().map(|_| (CONSOLE, Place::Garage)),
+            self.city.dealer.as_ref().map(|d| (d.kiosk, Place::Dealer)),
+            self.city.pits.as_ref().map(|p| (p.kiosk, Place::Garage)),
+        ];
+        let Some((at, here)) = consoles.into_iter().enumerate().find_map(|(i, c)| {
+            c.filter(|(kiosk, _)| self.near_kiosk(k, *kiosk))
+                .map(|c| (i, c.1))
+        }) else {
+            return self.tell(id, "Walk up to an order console first.");
+        };
+        // (D-149's addition, the owner: "all the console options except color should only be
+        // available in the factory itself": elsewhere a model, its paint and where it goes)
+        let factory = at == 0;
+        let models = line_models();
+        let Some(&(model, name)) = models.iter().find(|(m, _)| Some(*m) == o.model.as_deref())
+        else {
+            return self.tell(id, "The line doesn't build that one.");
+        };
+        let to =
+            o.to.as_deref()
+                .and_then(Place::named)
+                .filter(|p| factory || *p != Place::Factory)
+                .unwrap_or(here);
+        let job = Job {
+            by: id,
+            model,
+            name,
+            paint,
+            spec: if factory {
+                Spec::named(
+                    o.engine.as_deref(),
+                    o.gearing.as_deref(),
+                    o.springs.as_deref(),
+                )
+                .with(o.ride.as_deref(), o.tyres.as_deref(), o.power.as_deref())
+            } else {
+                Spec::plain()
+            },
+            to,
+            placed: self.tick,
+        };
+        match self.factory_order(id, job) {
+            Ok(said) | Err(said) => self.tell(id, &said),
+        }
+    }
+
     /// A v3 jeep (D-39) built on the pad: the beam car the terminal built standing there made
     /// new, else the oldest it built nobody is in once there are `BUILT_BEAMS_MOST`, else a new
     /// one. A vehicle the terminal built on the pad, nobody in it, is taken away; anything else
     /// there waits. It comes in its own colours.
     /// A beam car of `model` on the pad: one the terminal built of the same model is used
     /// again (each its own slot, `BUILT_BEAMS_MOST` of each model kept).
-    fn build_beam(&mut self, id: u32, model: &'static str, name: &str, dealer: &Pad) {
+    fn build_beam(
+        &mut self,
+        id: u32,
+        model: &'static str,
+        name: &str,
+        dealer: &Pad,
+        paint: Option<String>,
+    ) {
         let pad = Vec3::from(dealer.at);
-        let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
+        let on = |p: Vec3| on_pad(p, pad);
         let driven =
             |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
         let vehs_on: Vec<usize> = (0..self.vehs.len())
@@ -742,10 +879,11 @@ impl Game {
         let car = match again {
             Some(c) => {
                 self.reset_beam(c, at, heading);
+                self.repaint_beam(c, paint.clone());
                 self.built_beams.retain(|b| b.0 != c);
                 c
             }
-            None => self.spawn_beam(model, at, heading),
+            None => self.spawn_beam_painted(model, at, heading, paint.clone()),
         };
         self.built_beams.push((car, self.tick));
         println!(
@@ -753,16 +891,18 @@ impl Game {
             dealer.place
         );
         self.event("built", pad, json!({"beam": car, "model": model}));
-        self.tell(
-            id,
-            &format!("Your {name} is on the pad (in its own colours)."),
-        );
+        let colours = if paint.is_some() {
+            ""
+        } else {
+            " (in its own colours)"
+        };
+        self.tell(id, &format!("Your {name} is on the pad{colours}."));
     }
 
     /// The 18-wheeler built on the pit garage's pad (D-136): the tractor on the pad facing down
     /// the pit lane, its trailer coupled behind it. The rig it built before, nobody in it, is
     /// taken away first; one being driven, or anything else where the rig would stand, waits.
-    fn build_rig(&mut self, id: u32, pad: &Pad) {
+    fn build_rig(&mut self, id: u32, pad: &Pad, paint: Option<String>) {
         let at = Vec3::from(pad.at);
         let way = Vec3::new(
             pad.heading.to_radians().sin(),
@@ -801,9 +941,15 @@ impl Game {
                 self.unhitch(t);
                 self.despawn_vehicle(r);
                 self.despawn_vehicle(t);
-                Ok(self.respawn_rig_at(t, r, Vec3::new(at.x, floor, at.z), pad.heading))
+                Ok(self.respawn_rig_at_painted(
+                    t,
+                    r,
+                    Vec3::new(at.x, floor, at.z),
+                    pad.heading,
+                    paint,
+                ))
             }
-            None => self.spawn_rig(Vec3::new(at.x, floor, at.z), pad.heading),
+            None => self.spawn_rig_painted(Vec3::new(at.x, floor, at.z), pad.heading, paint),
         };
         match made {
             Ok((t, r)) => {
@@ -816,6 +962,71 @@ impl Game {
                 self.tell(id, "Your 18-wheeler is on the pad, its trailer coupled.");
             }
             Err(e) => eprintln!("play: building an 18-wheeler: {e}"),
+        }
+    }
+
+    /// The stretch limo built on the dealership's pad (D-155): its front half on the pad facing
+    /// out, its back half welded on behind, in the paint picked (its own pearl white if none). The
+    /// limo it built before, nobody in it, is taken away first; one being driven, or anything else
+    /// where the limo would stand, waits.
+    fn build_limo(&mut self, id: u32, pad: &Pad, paint: Option<String>) {
+        let at = Vec3::from(pad.at);
+        let way = Vec3::new(
+            pad.heading.to_radians().sin(),
+            0.0,
+            pad.heading.to_radians().cos(),
+        );
+        // (its length behind and ahead of its front half's frame's middle, and its half width
+        // with room)
+        let (behind, ahead, half) = (LIMO_BEHIND, 3.0, 1.6);
+        let on = |p: Vec3| {
+            let d = (p - at).with_y(0.0);
+            let along = d.dot(way);
+            (-behind..=ahead).contains(&along) && d.cross(way).y.abs() < half
+        };
+        let driven =
+            |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
+        let mine = self
+            .dealer_limo
+            .filter(|&(f, r)| f < self.vehs.len() && r < self.vehs.len());
+        if let Some((f, r)) = mine {
+            if driven(self, f) || self.occupied(f) || self.occupied(r) {
+                return self.tell(id, "The limo it built is in use.");
+            }
+        }
+        let theirs = |s: usize| mine.is_some_and(|(f, r)| s == f || s == r);
+        let in_the_way = (0..self.vehs.len()).any(|s| {
+            !theirs(s)
+                && self.vehs[s].objs.iter().any(|&o| self.objs[o].alive)
+                && pose(&self.world, self.vehs[s].built.chassis).is_some_and(|(p, _)| on(p))
+        }) || self.beams.iter().any(|c| on(c.body.frame().0));
+        if in_the_way {
+            return self.tell(id, "Something's where the limo goes: move it off first.");
+        }
+        let floor = self.floor_at(at.x, at.z, 3.0);
+        let place = Vec3::new(at.x, floor, at.z);
+        let made = match mine {
+            Some((f, r)) => {
+                self.despawn_vehicle(r);
+                self.despawn_vehicle(f);
+                self.limo_painted(f, r, place, pad.heading, paint)
+            }
+            None => {
+                let (f, r) = (self.vehs.len(), self.vehs.len() + 1);
+                self.limo_painted(f, r, place, pad.heading, paint)
+            }
+        };
+        match made {
+            Ok((f, r)) => {
+                self.dealer_limo = Some((f, r));
+                println!(
+                    "play: player {id} built a stretch limo at {} (slots {f} and {r})",
+                    pad.place
+                );
+                self.event("built", at, json!({"veh": f, "model": crate::limo::FRONT}));
+                self.tell(id, "Your stretch limo is on the pad.");
+            }
+            Err(e) => eprintln!("play: building a stretch limo: {e}"),
         }
     }
 
@@ -1205,4 +1416,33 @@ pub(crate) struct Order {
     pub model: Option<String>,
     #[serde(default)]
     pub paint: Option<String>,
+}
+
+/// An order at the factory's order console (D-149), from the page: `{"order": "factory", "model":
+/// "sedan", "paint": "#c0392b", "engine": "sport", "gearing": "short", "springs": "stiff", "to":
+/// "dealer"}`: the engine, the gearing, the springs (their ids, `factory::ENGINES` ...) and where
+/// it goes (`factory::PLACES`), each left out stock or this console's place.
+#[derive(Deserialize, Clone, Default)]
+pub(crate) struct FactoryOrder {
+    pub order: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub paint: Option<String>,
+    #[serde(default)]
+    pub engine: Option<String>,
+    #[serde(default)]
+    pub gearing: Option<String>,
+    #[serde(default)]
+    pub springs: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    /// The factory's console alone (D-149's addition): the ride height, the tyres and the power
+    /// unit (`factory::RIDE`, `TYRES`, `POWER`).
+    #[serde(default)]
+    pub ride: Option<String>,
+    #[serde(default)]
+    pub tyres: Option<String>,
+    #[serde(default)]
+    pub power: Option<String>,
 }

@@ -1,0 +1,423 @@
+# The stretch limo's front half (D-155; the owner: "one new car addition: a stretch limo (might need
+# to be an suv style, so it fits people sorta standing) where people can ride in the back and a person
+# or robot can drive, the stretch limo should have some break points in the middle so it can basically
+# be broken in half with enough force"). No badge, no maker's name.
+#
+# A full-size SUV stretched into a limousine with a raised roof over its back, in the everyday cars'
+# retro-futuristic look (D-144): a wedge nose, its bonnet and wings sloped down to a slit of lamps
+# over a shallow grille, smoked glass, a lamp bar that wraps round the corners, a glowing stripe.
+# It is two vehicles of the game's own kind joined at its middle by one weld (play's `limo.rs`): this
+# file, the front half (the engine, the driver's cab, the first two metres of the riders' room, the front
+# axle that steers and the middle axle that drives), and `limo_rear.toml`, the back half (the rest
+# of the riders' room, their doors and the back bench, one axle at its tail). The weld holds the two
+# rigid; past its strength it lets go and each half is a wreck on its own wheels (D-03: a joint with
+# a break force, nothing scripted).
+#
+# Coordinates against this frame's centre, which stands 2.83 m ahead of the break (the weld at its
+# back end, z = -2.83, on the frames' middle line): +X its left, +Z its nose, the ground about 0.43 m
+# under the frame's centre standing. The floor is the frame's top's height, low, so a standing player
+# (1.8 m) fits under the raised roof (1.88 m clear) behind the driver.
+#
+# ## Specifications
+#
+# As an enthusiast's magazine would print them, every figure measured in the game (D-155, play's
+# `tests/limo.rs`) or its files' where it says:
+#
+# | | |
+# |---|---|
+# | Body | a full-size SUV stretched, steel, on two ladder frames welded at the middle; a raised roof over a long riders' room, dark privacy glass, chrome bumpers and running boards; all black |
+# | Length, width, height | 10.55 m over its bumpers; 2.0 m over its body; its raised roof 2.27 m over the road (its files', over the frames' heights measured standing) |
+# | Wheels | six: the front axle steering, the middle axle 3.25 m behind it driving, the back half's axle 5.20 m behind that steering against the front at a walk; 32-inch light-truck tyres |
+# | Mass | 4,622 kg (its files': the front half 2,773, the back half 1,849); standing, 36.9% of it on the front wheels, 33.1% on the middle and 30.0% on the back |
+# | Engine | big petrol V8, 560 N·m in its file, 1,008 N·m as the game drives it, red-lined at 5,000 rpm; no more than 4,600 N·m let through to the axle |
+# | Gearbox, drive | four speeds, the middle axle |
+# | 0 to 60 / 100 km/h | 11.45 / 21.32 s |
+# | Top speed | 134.0 km/h |
+# | Braking | from 50 km/h in 10.7 m, from 100 km/h in 40.3 m |
+# | Turning circle | 27.8 m kerb to kerb |
+# | Riders | a room 1.88 m clear under the raised roof, about 6.8 m from the partition to the back bench (its files'), a door each side, three seats on the back bench and room to stand |
+# | Its middle | welded rigid (bent at most 0.056° in any turn measured); it snaps above 290 kN·m bending up or down, 350 to a side, 200 twisting or 600 kN (its files' and `limo.rs`'s): an 18-wheeler's tractor into its side at 40 km/h breaks it, the dually at 50; a sedan at 80 km/h does not; falling 1 m across a barrier on its middle breaks it, half a metre does not; kerbs struck at up to 70 km/h, the ramp jumped and every turn leave it whole |
+name = "stretch limo"
+weld_window = 0.05
+about = "A full-size SUV stretched into a limousine, raised roof over the riders' room: a big V8 to the middle axle, four gears; the front half of two joined at the middle by a weld that snaps under a hard enough blow."
+
+[chassis]
+size = [1.0, 0.16, 3.6]          # the frame, full extents, metres (its top at y = 0.08, its ends at z = ±1.8)
+# (and its stretch, a metre more of it behind, D-155's addition: the owner, "stretch limo needs to be
+# longer"; its back end at z = -2.8)
+parts = [{ at = [0, 0, -2.3], size = [1.0, 0.16, 1.0] }]
+# (the frame, two axles, the gearbox, the tank and the springs; forward with the big V8's mounts and
+# the front axle, low)
+mass = 1800
+centre_of_mass = [0, -0.06, 0.0]
+colour = "black"
+# the air on it and the road under it (D-112's `drag`): a big box of a car, about three times the
+# sedan's drag on four times its mass, 0.05 times 3.1 over 3.9
+drag = 0.04
+
+[wheels]
+radius = 0.4                     # 32-inch light-truck tyres
+width = 0.27
+track = 1.7
+wheelbase = 3.25                 # front axle to the middle axle; the back half's axle 5.2 m behind that
+offset = -0.105
+attach = 0.15
+suspension = [0.08, 0.26]
+frequency = 2.3
+front_frequency = 2.5
+damping = 0.5
+steer = 34
+drive = "rear"                   # the middle axle
+brake = 3400
+hand_brake = 5000
+anti_roll = 0                    # (none, as the bus since D-111's addition)
+inertia = 1.6
+shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a light-truck radial)
+
+# A big petrol V8 with its pull low down.
+[engine]
+torque = 560                     # 1,008 N·m as the game drives it (every car pulls 1.8 times its file)
+rpm = [600, 5000]
+inertia = 0.7
+shift = [4200, 1900]
+curve = [[0.0, 0.85], [0.3, 0.97], [0.5, 1.0], [0.8, 0.9], [1.0, 0.78]]
+
+[gearbox]
+ratios = [2.8, 1.65, 1.15, 0.85]
+reverse = [-2.6]
+final = 4.1
+clutch = 45
+# (its controller lets no more than this through to the middle axle, as the game drives it: it pulls
+# away no harder than a standing rider's footing holds, D-111's 3 m/s², D-155's addition)
+axle_torque = 4600
+
+# Panels: centres against the frame's centre (its top at y = 0.08, its ends at z = ±1.8), sizes full
+# extents; +X is the car's left.
+
+# --- the floor, the driver's cab ---
+[[panel]]
+id = "floor"
+at = [0, -0.02, -1.015]
+size = [1.9, 0.04, 3.57]
+mass = 80
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "firewall"
+at = [0, 0.4, 0.795]
+size = [1.9, 0.8, 0.05]
+mass = 20
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "door_l"
+at = [0.97, 0.43, 0.0]
+size = [0.06, 0.86, 1.2]
+mass = 40
+breaks = 60000
+hinge = { at = [0.97, 0.43, 0.6], axis = [0, 1, 0], limits = [-70, 0], bends = 15, latch = 18000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.97, 0.43, 0.0]
+size = [0.06, 0.86, 1.2]
+mass = 40
+breaks = 60000
+hinge = { at = [-0.97, 0.43, 0.6], axis = [0, 1, 0], limits = [0, 70], bends = 15, latch = 18000 }
+colour = "maroon"
+
+# (the B pillars, floor to roof, behind the doors)
+[[panel]]
+id = "side_l"
+at = [0.97, 0.725, -0.69]
+size = [0.06, 1.45, 0.18]
+mass = 14
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.97, 0.725, -0.69]
+size = [0.06, 1.45, 0.18]
+mass = 14
+breaks = 90000
+colour = "maroon"
+
+# (the windscreen raked back 41 degrees from the cowl to the roof)
+[[panel]]
+id = "windscreen"
+at = [0, 1.125, 0.485]
+size = [1.8, 0.865, 0.04]
+tilt = [-41, 0, 0]
+mass = 14
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.91, 1.125, 0.485]
+size = [0.07, 0.865, 0.07]
+tilt = [-41, 0, 0]
+mass = 4
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.91, 1.125, 0.485]
+size = [0.07, 0.865, 0.07]
+tilt = [-41, 0, 0]
+mass = 4
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "roof"
+at = [0, 1.475, -0.25]
+size = [1.98, 0.05, 1.0]
+mass = 26
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.45, 0.35, -0.2]
+size = [0.6, 0.15, 0.55]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.45, 0.35, -0.2]
+size = [0.6, 0.15, 0.55]
+mass = 15
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.45, 0.72, -0.5]
+size = [0.6, 0.6, 0.08]
+mass = 7
+breaks = 30000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.45, 0.72, -0.5]
+size = [0.6, 0.6, 0.08]
+mass = 7
+breaks = 30000
+colour = "black"
+
+# --- the partition behind the front seats: steel to the shoulder, glass over it; over the roof the
+# raised roof's front, glass too ---
+[[panel]]
+id = "partition"
+at = [0, 0.4, -0.76]
+size = [1.88, 0.8, 0.05]
+mass = 22
+breaks = 120000
+colour = "dark"
+
+[[panel]]
+id = "windscreen_div"
+at = [0, 1.12, -0.76]
+size = [1.7, 0.64, 0.03]
+mass = 8
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_brow"
+at = [0, 1.69, -0.76]
+size = [1.94, 0.38, 0.04]
+mass = 8
+breaks = 4000
+colour = "steel"
+
+# --- the first two metres of the riders' room: its walls and glass, the raised roof, the wells over the
+# middle wheels (a bench's foot each side), a post at its back end ---
+[[panel]]
+id = "wall_l"
+at = [0.97, 0.46, -1.77]
+size = [0.06, 0.92, 2.0]
+mass = 36
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "wall_r"
+at = [-0.97, 0.46, -1.77]
+size = [0.06, 0.92, 2.0]
+mass = 36
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "windscreen_l"
+at = [0.955, 1.38, -1.77]
+size = [0.03, 0.9, 1.94]
+mass = 15
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_r"
+at = [-0.955, 1.38, -1.77]
+size = [0.03, 0.9, 1.94]
+mass = 15
+breaks = 4000
+colour = "steel"
+
+[[panel]]
+id = "roof_hi"
+at = [0, 1.905, -1.77]
+size = [2.0, 0.05, 2.1]
+mass = 44
+breaks = 60000
+colour = "maroon"
+
+[[panel]]
+id = "well_l"
+at = [0.8, 0.21, -1.73]
+size = [0.32, 0.42, 0.98]
+mass = 18
+breaks = 120000
+colour = "black"
+
+[[panel]]
+id = "well_r"
+at = [-0.8, 0.21, -1.73]
+size = [0.32, 0.42, 0.98]
+mass = 18
+breaks = 120000
+colour = "black"
+
+[[panel]]
+id = "post_l"
+at = [0.97, 0.94, -2.775]
+size = [0.08, 1.88, 0.05]
+mass = 6
+breaks = 90000
+colour = "maroon"
+
+[[panel]]
+id = "post_r"
+at = [-0.97, 0.94, -2.775]
+size = [0.08, 1.88, 0.05]
+mass = 6
+breaks = 90000
+colour = "maroon"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, 0.0, 1.98]
+size = [1.0, 0.16, 0.36]
+mass = 50
+breaks = 1200000
+bend = { at = [0, 0, 1.8], limits = [4, 6, 8], bends = 90000 }
+colour = "black"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.05, 2.38]
+size = [2.0, 0.3, 0.18]
+mass = 50
+breaks = 1200000
+crush = [0.25, 220000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.26, 2.3]
+size = [1.4, 0.2, 0.05]
+mass = 7
+breaks = 60000
+crush = [0.2, 30000]
+colour = "black"
+
+# (a slit of lamps over the grille, the length of the nose)
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.47, 0.42, 2.3]
+size = [0.9, 0.05, 0.06]
+mass = 1.5
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.47, 0.42, 2.3]
+size = [0.9, 0.05, 0.06]
+mass = 1.5
+breaks = 3000
+colour = "steel"
+
+# (the big V8 between the front wheels, its mounts crushing only past 300 kN)
+[[panel]]
+id = "engine"
+at = [0, 0.25, 1.45]
+size = [0.75, 0.55, 0.85]
+mass = 280
+breaks = 1800000
+crush = [0.3, 300000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.97, 0.45, 1.55]
+size = [0.06, 0.5, 1.5]
+tilt = [6, 0, 0]
+mass = 14
+breaks = 90000
+crush = [0.3, 40000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.97, 0.45, 1.55]
+size = [0.06, 0.5, 1.5]
+tilt = [6, 0, 0]
+mass = 14
+breaks = 90000
+crush = [0.3, 40000]
+colour = "maroon"
+
+# The bonnet folds as the pickup's does: two halves, hinged at the windscreen and in the middle, its
+# front edge pinned to the grille. The air pushes on both (D-45).
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.76, 1.2]
+size = [1.9, 0.05, 0.8]
+tilt = [6, 0, 0]
+mass = 12
+air = 1.2
+breaks = 60000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.79, 0.8], axis = [1, 0, 0], limits = [-70, 0], bends = 600 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.676, 2.0]
+size = [1.9, 0.05, 0.8]
+tilt = [6, 0, 0]
+mass = 11
+air = 1.2
+breaks = 50000
+on = "bonnet_rear"
+hinge = { at = [0, 0.72, 1.6], axis = [1, 0, 0], limits = [0, 150], bends = 480 }
+pin = { to = "grille", at = [0, 0.64, 2.34], breaks = 30000, sprung = [0.18, 110] }
+colour = "maroon"

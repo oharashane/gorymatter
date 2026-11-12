@@ -56,6 +56,9 @@ pub(crate) struct BeamCar {
     /// how many times it has been made new, which its wreck's clock goes by.
     pub gone: bool,
     pub life: u32,
+    /// Its paint, a colour of its own ("#rrggbb", D-156) on its olive body, or none: its own
+    /// olive.
+    pub paint: Option<String>,
 }
 
 /// Where a beam car cleared away is kept, out of everything's reach (m).
@@ -91,6 +94,15 @@ pub(crate) fn build_beam(model: &str, at: Vec3, heading: f32) -> BeamBody {
     body
 }
 
+/// What a beam car's colour `name` is drawn in, in `paint` (a colour of its own, D-156) if it has
+/// one: its body, the olive, takes it.
+fn painted(name: &str, paint: Option<&str>) -> Value {
+    match (name, paint) {
+        ("olive", Some(h)) => json!({ "hex": h }),
+        _ => colour_of(name),
+    }
+}
+
 fn colour_of(name: &str) -> Value {
     match name {
         "glass" => json!({"p": vehicle::colour("glass"), "glass": true}),
@@ -112,6 +124,19 @@ impl Game {
     }
 
     pub(crate) fn spawn_beam(&mut self, model: &'static str, at: Vec3, heading: f32) -> usize {
+        self.spawn_beam_painted(model, at, heading, None)
+    }
+
+    /// `spawn_beam` in `paint` (D-156: a colour of its own, as the terminals build a car in; none,
+    /// its own olive).
+    pub(crate) fn spawn_beam_painted(
+        &mut self,
+        model: &'static str,
+        at: Vec3,
+        heading: f32,
+        paint: Option<String>,
+    ) -> usize {
+        let paint = paint.as_deref().and_then(crate::shop::clean_paint);
         // (left in neutral)
         let mut body = build_beam(model, at, heading);
         self.beam_tyres(&mut body);
@@ -139,7 +164,7 @@ impl Game {
                 .map(|r| json!([r.a, r.b, r.r]))
                 .collect();
             if !idx.is_empty() {
-                let mut colour = colour_of(name);
+                let mut colour = painted(name, paint.as_deref());
                 colour["pts"] = json!(pts);
                 colour["idx"] = json!(idx);
                 parts.push(Vis {
@@ -151,7 +176,7 @@ impl Game {
                 });
             }
             if !rods.is_empty() {
-                let mut colour = colour_of(name);
+                let mut colour = painted(name, paint.as_deref());
                 colour["pts"] = json!(pts);
                 colour["rods"] = json!(rods);
                 parts.push(Vis {
@@ -234,6 +259,7 @@ impl Game {
             ign: crate::ignition::Ignition::parked(),
             gone: false,
             life: 0,
+            paint,
         });
         self.beams[car].body.set_gear(1);
         self.pose_beam(car);
@@ -280,6 +306,40 @@ impl Game {
             if p.let_go.is_some_and(|g| g.0 == car) {
                 p.let_go = None;
             }
+        }
+    }
+
+    /// Beam car `car`'s body in `paint` (D-156: a colour of its own; none, its own olive), its
+    /// mesh sent to the pages again in it.
+    pub(crate) fn repaint_beam(&mut self, car: usize, paint: Option<String>) {
+        let paint = paint.as_deref().and_then(crate::shop::clean_paint);
+        let old = self.beams[car].paint.clone();
+        if old == paint {
+            return;
+        }
+        let olive = json!(vehicle::colour("olive"));
+        let obj = self.beams[car].obj;
+        for p in self.objs[obj].parts.iter_mut() {
+            let body = (p.colour["p"] == olive && p.colour.get("glass").is_none())
+                || old.as_deref().is_some_and(|h| p.colour["hex"] == h);
+            let Some(c) = p.colour.as_object_mut().filter(|_| body) else {
+                continue;
+            };
+            match &paint {
+                Some(h) => {
+                    c.remove("p");
+                    c.insert("hex".into(), json!(h));
+                }
+                None => {
+                    c.remove("hex");
+                    c.insert("p".into(), olive.clone());
+                }
+            }
+        }
+        self.beams[car].paint = paint;
+        if !self.beams[car].gone {
+            self.added.push(obj);
+            self.sheets_sent.remove(&obj);
         }
     }
 

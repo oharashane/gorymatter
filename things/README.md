@@ -92,8 +92,8 @@ downtown (D-126); `lamp-post`, `highway-lamp`, `lot-lamp` and `yard-lamp` are th
 `carton` and `drum` the freight yard's loose things (D-54); `flag-pole` and `pylon-sign` the car
 dealership's flags and its sign (D-128), the flag's colour swapped by its placer; `shelf`,
 `table`, `chair`, `bed` and `sofa` the corner building's furniture (D-131); `leaderboard` and
-`timing-tower` the race track's screens by its start line (D-135), `gate-lamp` the lamps either
-side of its gates (D-136). Each file's header says what it
+`timing-tower` the race track's screens by its start line (D-135), `record-board` its lap records
+behind the start switch (D-157), `gate-lamp` the lamps either side of its gates (D-136). Each file's header says what it
 is and where its numbers came from.
 
 ## Checks

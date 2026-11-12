@@ -151,7 +151,8 @@ impl Game {
             // truck's after that, D-133: `dump::make_dump`; the helicopter's after that, D-134:
             // `heli::make_heli`; the lowrider's after the lap boards, D-141:
             // `lowrider::make_lowrider`; the trash trucks' and the works yard's machines after
-            // everything, D-143 and D-142)
+            // everything, D-143 and D-142; the limo's two halves last of all, D-155:
+            // `limo::make_limo`)
             if self.city.homes[i].late
                 && !matches!(
                     self.city.homes[i].kind,
@@ -161,6 +162,7 @@ impl Game {
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
+                        | city::HomeKind::Limo
                 )
             {
                 self.make_home_car(i)?;
@@ -250,6 +252,16 @@ impl Game {
         b: &city::Bay,
         slot: usize,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        self.lot_vehicle_painted(b, slot, None)
+    }
+
+    /// `lot_vehicle` in `paint` (D-156, the pit garage's ready cars); none, its own.
+    pub(crate) fn lot_vehicle_painted(
+        &mut self,
+        b: &city::Bay,
+        slot: usize,
+        paint: Option<String>,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let model = b.model;
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
@@ -260,7 +272,7 @@ impl Game {
         file.chassis.sleeps = true;
         let at = Vec3::from(b.at);
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let paint = crate::fastcars::paint_of(model);
+        let paint = paint.or_else(|| crate::fastcars::paint_of(model));
         let slot = self.spawn_vehicle(
             model,
             file,

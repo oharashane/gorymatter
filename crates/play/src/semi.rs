@@ -60,6 +60,17 @@ impl Game {
         at: Vec3,
         heading: f32,
     ) -> Result<(usize, usize), Box<dyn std::error::Error>> {
+        self.spawn_rig_painted(at, heading, None)
+    }
+
+    /// `spawn_rig` in `paint` (D-156): the tractor's cab and the trailer's box both; none, the
+    /// navy cab and the white box they come in.
+    pub(crate) fn spawn_rig_painted(
+        &mut self,
+        at: Vec3,
+        heading: f32,
+        paint: Option<String>,
+    ) -> Result<(usize, usize), Box<dyn std::error::Error>> {
         let root = self.root.clone();
         let load = |m: &str| -> Result<VehicleFile, Box<dyn std::error::Error>> {
             let mut file =
@@ -69,7 +80,15 @@ impl Game {
         };
         let tractor_file = load("semi")?;
         let group = 1 + self.vehs.len() as u32;
-        let tractor = self.spawn_vehicle("semi", tractor_file, group, at, heading, false, None)?;
+        let tractor = self.spawn_vehicle(
+            "semi",
+            tractor_file,
+            group,
+            at,
+            heading,
+            false,
+            paint.clone(),
+        )?;
         let trailer_file = load("trailer")?;
         let (tp, tr) = pose(&self.world, self.vehs[tractor].built.chassis).ok_or("no tractor")?;
         let fifth = tp + tr * FIFTH_WHEEL;
@@ -85,10 +104,57 @@ impl Game {
             centre - Vec3::Y * rise,
             heading,
             false,
-            None,
+            paint,
         )?;
         self.couple(tractor, trailer)?;
         Ok((tractor, trailer))
+    }
+
+    /// The tractor and the trailer coupled together that vehicle `slot` is one of, if it is.
+    pub(crate) fn coupled(&self, slot: usize) -> Option<(usize, usize)> {
+        self.hitches
+            .iter()
+            .find(|h| h.joint.is_some() && (h.tractor == slot || h.trailer == slot))
+            .map(|h| (h.tractor, h.trailer))
+    }
+
+    /// The rig in slots `t` and `r` made again where the tractor stands, new, in its paint or
+    /// `paint` (the auto shop's, D-156), its trailer coupled straight behind; whoever drove it
+    /// still at its wheel, its engine and gear as they were.
+    pub(crate) fn rebuild_rig(
+        &mut self,
+        t: usize,
+        r: usize,
+        paint: Option<String>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let driver = self
+            .players
+            .iter()
+            .position(|p| p.mode == Mode::Drive { veh: t });
+        if let Some(k) = driver {
+            self.exit_vehicle(k);
+        }
+        let (run, gear, parked) = (
+            self.vehs[t].ign.run,
+            self.vehs[t].gear,
+            self.vehs[t].ign.parked,
+        );
+        let (p, rot) = pose(&self.world, self.vehs[t].built.chassis).ok_or("no tractor")?;
+        let fwd = rot * Vec3::Z;
+        let heading = fwd.x.atan2(fwd.z).to_degrees();
+        let paint = paint.or_else(|| self.vehs[t].paint.clone());
+        self.despawn_vehicle(r);
+        self.despawn_vehicle(t);
+        let floor = self.floor_at(p.x, p.z, p.y + 1.5);
+        self.respawn_rig_at_painted(t, r, Vec3::new(p.x, floor, p.z), heading, paint);
+        self.vehs[t].ign.run = run;
+        self.vehs[t].ign.parked = parked;
+        self.vehs[t].gear = gear;
+        self.vehs[t].want = gear;
+        if let Some(k) = driver {
+            self.enter_vehicle(k, t)?;
+        }
+        Ok(())
     }
 
     /// The joint between a tractor's fifth wheel and a trailer's kingpin, where they are now.
@@ -391,6 +457,18 @@ impl Game {
         at: Vec3,
         heading: f32,
     ) -> (usize, usize) {
+        self.respawn_rig_at_painted(t, r, at, heading, None)
+    }
+
+    /// `respawn_rig_at` in `paint` (D-156), as `spawn_rig_painted`.
+    pub(crate) fn respawn_rig_at_painted(
+        &mut self,
+        t: usize,
+        r: usize,
+        at: Vec3,
+        heading: f32,
+        paint: Option<String>,
+    ) -> (usize, usize) {
         let load = |root: &Path, m: &str| -> Option<VehicleFile> {
             let mut file = vehicle::load(&root.join(vehicle::model_path(m))).ok()?;
             tune(&mut file);
@@ -401,7 +479,7 @@ impl Game {
         };
         let (group_t, group_r) = (self.vehs[t].group, self.vehs[r].group);
         if self
-            .spawn_vehicle("semi", tf, group_t, at, heading, false, None)
+            .spawn_vehicle("semi", tf, group_t, at, heading, false, paint.clone())
             .is_err()
         {
             return (t, r);
@@ -420,7 +498,7 @@ impl Game {
                 centre - Vec3::Y * rise,
                 heading,
                 false,
-                None,
+                paint,
             )
             .is_ok()
         {

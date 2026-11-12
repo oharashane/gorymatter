@@ -1,0 +1,43 @@
+# A trailer hitch (D-158): a receiver under the tail, a ball mount and a 2-inch ball, its top 0.5 m
+# over the ground, on the pickups, the dually, the jeeps, the van and the cyber truck; fitted, a
+# small open trailer (`vehicles/utility.toml`) is made behind it, coupled. The coupling is a ball
+# joint from the ball to the trailer's coupler (play's `kits.rs`), torn off as a weld is past its
+# rating; E at the ball, on foot, uncouples it, and E again with the trailer's coupler within reach
+# of the ball couples it.
+name = "trailer hitch"
+about = "A receiver, ball mount and ball under the tail, and a small open trailer to tow: E at the ball couples and uncouples it."
+mount = "rear"
+keys = [["E", "on foot at the ball: the trailer coupled, uncoupled"]]
+
+[fits]
+kinds = ["car"]
+models = ["pickup", "dually", "jeep", "jeep2", "van", "cyber"]
+
+[points]
+ball = [0, 0.52, -0.26]
+
+[[panel]]
+id = "kit_hitch_receiver"
+at = [0, 0.42, 0.12]
+size = [0.08, 0.08, 0.5]
+mass = 14
+breaks = 400000
+colour = "black"
+
+[[panel]]
+id = "kit_hitch_mount"
+on = "kit_hitch_receiver"
+at = [0, 0.44, -0.2]
+size = [0.06, 0.06, 0.24]
+mass = 6
+breaks = 400000
+colour = "steel"
+
+[[panel]]
+id = "kit_hitch_ball"
+on = "kit_hitch_mount"
+at = [0, 0.5, -0.26]
+size = [0.06, 0.06, 0.06]
+mass = 1
+breaks = 400000
+colour = "steel"
