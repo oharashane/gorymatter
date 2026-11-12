@@ -15195,3 +15195,38 @@ US driver would see it)".
   Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
   doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
   other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+
+## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
+
+The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
+needs a retro futurism push as well / and the motorbike needs updating, some retro futurism".
+Built on dev (D-122), as D-144's look on the cars.
+
+- **The e-bike** (`ebike::dress`): drawn in a few plain shapes, as the other vehicles are. Its frame
+  one deep pearl beam from the head tube to the crank and one up to the saddle, a magenta stripe
+  along the deep one, plain fork legs and stays (eight tubes before); each wheel at first a disc
+  wheel, its tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub
+  before; open again since the addition below);
+  the basket a smooth pearl pod with a lamp bar across its front (a floor, 12 wires and a stay
+  before); the rack's tail lamp a wider bar on two struts; the mudguards plain, their curved ends
+  gone. About 70 drawn pieces became about 20.
+- **Addition, 2026-11-11** (the owner, of the first pictures: "ebike: yeah let's drop the crank and
+  pedals, and keep the wheels empty/spoked / motorbike style can be just drawn on"): the e-bike's
+  crank disc and pedals are gone (drawn only, so no body moved), and its wheels are open again, a
+  black tyre and a thin rim each a ring of ten boxes, six spokes and a hub (27 pieces; 37 before
+  D-151), no disc covers. The motorbike stays drawn on, as below.
+- **The motorbike** (`retro::motorbike`): an 80s or 90s concept bike, drawn on its frame, whose own
+  box is hidden: a wedge of a nose fairing raked back 20 degrees with a slit of a head lamp across
+  its face (its square lamp's box hidden inside it) and a smoked screen leaning back over it, side
+  fairings with a cyan and a magenta stripe, a gunmetal engine block under them, a tail cowl over
+  the back wheel with a lamp bar across its end, forks, a swing arm and an exhaust. Its tank and
+  fairings in its paint, pearl unless painted (`retro::paint`); its wheels black. Its old tail lamp
+  on the seat went with the cowl's.
+- **Physics as it was**: neither file's numbers changed (only their `about` text, the wiki's), no
+  body was added or removed, so mass, centre of mass, handling, the crash figures and every body's
+  number are master's. Night draw calls in the pictures' views 155 and 216 before and after, but the
+  e-bike's rear view, 213 against 216; about 4,000 triangles fewer. No light added.
+- **The rider's view** (`train/runs/bikes/fp.js`, the eye where the page puts it): the road clear
+  on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
+- Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
+  `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.
