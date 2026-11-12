@@ -194,7 +194,7 @@ fn the_pit_garage_builds_an_18_wheeler() {
 
 /// Player `k` walks along `marks` (on the ground) for at most `secs`: how many it reached, its
 /// feet's highest, their height where it crossed `over_z` (if it did), where it ended.
-fn walk_marks(
+pub(super) fn walk_marks(
     g: &mut Game,
     k: usize,
     marks: &[Vec3],

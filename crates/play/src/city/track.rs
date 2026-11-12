@@ -108,6 +108,14 @@ pub const START_ALONG: f32 = 100.0;
 /// sound wall's outer face their ground goes (under the highway's bridge and a little past it).
 pub const PITS_HALF: f32 = 96.0;
 pub const PITS_DEEP: f32 = 30.0;
+/// The stand's bay outside the north straight (D-136's, back since D-140's third addition; the owner, 2026-11-11:
+/// "i lost track of the track updates, did the audience and the tower get moved back outside the
+/// track loop? i'd like that please"): where the closing wall opens along the straight (from, to,
+/// along it the ring's way from its middle, m: race control and the timing tower by its east end,
+/// the stand west of them either side of the footbridge's stair down into it; within the level
+/// stretch, 103 m either way), and how far out past the wall's inner face the world goes there.
+pub const BAY: [f32; 2] = [-12.0, 100.0];
+pub const BAY_DEEP: f32 = 30.0;
 const GRID: usize = 6;
 /// The corners in the race's order from the start line (D-135): north-west, south-west,
 /// south-east, north-east (corner `k` runs from side `k` into side `k + 1`).
@@ -235,6 +243,38 @@ fn checkpoints(h0: f32) -> Vec<Checkpoint> {
             }
         })
         .collect()
+}
+
+/// Where a piece `a`-`b` along the start's straight, out past the track, crosses the stand's bay
+/// (D-136, D-140's third addition): what is left of it either side; none if it crosses no bay.
+pub fn bay_cut(a: Vec3, b: Vec3) -> Option<Vec<(Vec3, Vec3)>> {
+    let (n, t) = side(START_SIDE);
+    let (oa, ob) = (a.dot(n), b.dot(n));
+    let (sa, sb) = (a.dot(t), b.dot(t));
+    if (oa - ob).abs() > 1e-3 || oa <= HW_CORNER || (sa - sb).abs() < 1e-6 {
+        return None;
+    }
+    let (u0, u1) = ((BAY[0] - sa) / (sb - sa), (BAY[1] - sa) / (sb - sa));
+    let (lo, hi) = (u0.min(u1), u0.max(u1));
+    if hi <= 0.0 || lo >= 1.0 {
+        return None;
+    }
+    let mut rest = Vec::new();
+    if lo > 0.0 && (b - a).length() * lo > 0.05 {
+        rest.push((a, a.lerp(b, lo)));
+    }
+    if hi < 1.0 && (b - a).length() * (1.0 - hi) > 0.05 {
+        rest.push((a.lerp(b, hi), b));
+    }
+    Some(rest)
+}
+
+/// Whether `p` stands within the stand's bay's span along the start's straight (`more` m past
+/// either end), out past the track.
+pub fn in_bay(p: Vec3, more: f32) -> bool {
+    let (n, t) = side(START_SIDE);
+    let s = p.dot(t);
+    p.dot(n) > HW_CORNER && s > BAY[0] - more && s < BAY[1] + more
 }
 
 /// The gates: each one's side of the ring (0 east, 2 west, 3 south) and its place along it from
@@ -469,8 +509,14 @@ impl Gen {
             );
         };
         flat(self, TRACK_IN, TRACK_OUT, 0.004, "track", 3.0);
-        // (beyond the track, the gravel and the ground past the wall)
-        for (a, b) in [(-l, l)] {
+        // (beyond the track, the gravel and the ground past the wall; on the start's side not
+        // across the stand's bay, which is paved, D-136, D-140's third addition)
+        let spans: Vec<(f32, f32)> = if k == START_SIDE {
+            vec![(-l, BAY[0]), (BAY[1], l)]
+        } else {
+            vec![(-l, l)]
+        };
+        for (a, b) in spans {
             self.ring_surface(
                 &rows(a, b),
                 &across(TRACK_OUT, EDGE_SHELF, 3),
@@ -777,7 +823,12 @@ impl Gen {
     /// concrete barrier along the straights'.
     fn edge_wall(&mut self, h0: f32) {
         let raised = |p: Vec3, c: &City| p + Vec3::Y * c.track_y(p);
-        let walls: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, EDGE_MID, 4.0);
+        // (the stand's bay opens the wall behind the north straight, D-136, D-140's third addition: its own walls
+        // round it, `pits.rs`; the barrier before it stays)
+        let walls: Vec<(Vec3, Vec3)> = ring_pieces(&self.c, EDGE_MID, 4.0)
+            .into_iter()
+            .flat_map(|(a, b)| bay_cut(a, b).unwrap_or_else(|| vec![(a, b)]))
+            .collect();
         for (i, (a, b)) in walls.into_iter().enumerate() {
             let (a, b) = (raised(a, &self.c), raised(b, &self.c));
             let (wall, cap) = if i % 2 == 1 {
@@ -876,6 +927,10 @@ impl Gen {
     fn masts(&mut self, h0: f32) {
         let (colour, i, range) = FLOOD;
         for (a, _, n) in ring(h0, EDGE_MID + MAST_OUT, MAST_EVERY, MAST_EVERY) {
+            // (none in the stand's bay, D-136, D-140's third addition: its buildings carry its lights)
+            if in_bay(a, 2.0) {
+                continue;
+            }
             let top = Vec3::new(a.x, MAST_HIGH, a.z);
             self.bx(
                 a.x - 0.2,
@@ -1111,9 +1166,13 @@ mod tests {
                 face.iter()
                     .all(|(a, _, _)| (ring_r(*a) - (h0 + EDGE_IN)).abs() < 0.01)
             );
-            // (whole all round since the pits moved inside the track, D-140)
-            let walls = ring_pieces(&c, EDGE_MID, 4.0).len();
-            assert_eq!(c.fences.len(), walls);
+            // (the stand's bay takes the closing wall out of its span and walls itself round with
+            // three walls of its own, D-136, again since D-140's third addition)
+            let walls: usize = ring_pieces(&c, EDGE_MID, 4.0)
+                .into_iter()
+                .map(|(a, b)| bay_cut(a, b).map_or(1, |r| r.len()))
+                .sum();
+            assert_eq!(c.fences.len(), walls + 3);
             assert!(c.half + TRACK_GROUND > h0 + EDGE_SHELF + 20.0);
             // the corners banked as the highway's: the outer edge up round the middle of a
             // corner, the inner edge on the ground, level mid-straight; the gravel rising on at

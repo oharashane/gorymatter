@@ -760,7 +760,9 @@ impl Game {
         let mut out = Vec::new();
         let gone: Vec<usize> = self.gone.iter().map(|g| g.slot).collect();
         for s in 0..self.vehs.len() {
-            if gone.contains(&s) || !self.standing(s) || !self.wrecked(s) {
+            // (one the junk yard holds or a tow truck takes is theirs, D-147: the tidying is the
+            // backstop for the wrecks no tow truck reaches)
+            if gone.contains(&s) || !self.standing(s) || !self.wrecked(s) || self.junk_keeps(s) {
                 continue;
             }
             let v = &self.vehs[s];

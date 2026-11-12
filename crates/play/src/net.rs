@@ -17,8 +17,9 @@
 //!   joins from one address then one every `JOIN_EVERY`; one refused is told why (`bye`).
 //! - **What a page may send** (`Session`): at most `WS_MOST` a message; its input kept as the
 //!   latest only (`Pipe::input`, read by the game once a tick, never a command each), a name, an
-//!   order, a report and anything else each from a bucket of its own, every message from one
-//!   more (`MSGS_RATE`, a flood ends the connection); nothing heard but the same input for
+//!   order (a terminal's or a console's), a report, a court house change (at the court house's
+//!   own gap) and anything else (a cab's pick) each from a bucket of its own, every message from
+//!   one more (`MSGS_RATE`, a flood ends the connection); nothing heard but the same input for
 //!   `IDLE` ends it too.
 //! - **What a page is sent** (`Outbox`): a queue per player counted in bytes; past `QUEUE_SOFT`
 //!   its snapshots are dropped (the next carries what moved, the rolling refresh the rest within
@@ -78,6 +79,9 @@ const NAME_BUCKET: (f64, f64) = (4.0, 1.0);
 const ORDER_BUCKET: (f64, f64) = (2.0, 0.5);
 const REPORT_BUCKET: (f64, f64) = (3.0, 0.1);
 const OTHER_BUCKET: (f64, f64) = (5.0, 1.0);
+/// A court house change: one every `court::MESSAGE_GAP_MS` (D-146's addition's own gap, kept as
+/// the court house set it, as a bucket of one).
+const COURT_BUCKET: (f64, f64) = (1.0, 1000.0 / crate::court::MESSAGE_GAP_MS as f64);
 /// The lab's stats and settings are made by the game at most once a second for every reader.
 pub(crate) const LAB_FRESH: Duration = Duration::from_secs(1);
 
@@ -524,8 +528,11 @@ fn write_all(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
     Name,
+    /// An order at a terminal or a console.
     Order,
     Report,
+    Court,
+    /// Anything else (a cab's pick).
     Other,
 }
 
@@ -567,7 +574,7 @@ pub(crate) struct Session {
     heard: Instant,
     idle: Duration,
     all: Bucket,
-    buckets: [Bucket; 4],
+    buckets: [Bucket; 5],
 }
 
 /// A page told why it is let go (`{"t": "bye"}`: the word beside its dot, and what it says).
@@ -663,6 +670,7 @@ impl Session {
                 b(NAME_BUCKET),
                 b(ORDER_BUCKET),
                 b(REPORT_BUCKET),
+                b(COURT_BUCKET),
                 b(OTHER_BUCKET),
             ],
         })
@@ -736,7 +744,8 @@ impl Session {
             Kind::Name => 0,
             Kind::Order => 1,
             Kind::Report => 2,
-            Kind::Other => 3,
+            Kind::Court => 3,
+            Kind::Other => 4,
         };
         self.buckets[i].take(Instant::now())
     }

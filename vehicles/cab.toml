@@ -1,0 +1,410 @@
+# The cybercab (D-148; the owner, 2026-11-10: "and self driving tesla cybercabs that can take you
+# places on command (menu) (no steering wheel)"): a small two-seat, two-door self-driving taxi in the
+# real one's mould (two seats, no steering wheel or pedals, front-wheel drive, about 1,410 kg at the
+# kerb, butterfly doors, a fastback with no rear window), no badge and no maker's name, drawn to sit
+# with D-144's retro-future cars: a low wedge nose under a lamp bar the width of the car, a long
+# raked windscreen running up into a smoked glass canopy, a body-coloured fastback down to a full
+# width tail lamp bar, a glowing cyan stripe along its sills.
+#
+# Built as the sedan is (D-25): a floor pan carrying the cabin (the battery its weight, low), a nose
+# and a tail on the frame's bending ends (D-27), crush mounts, a short folding frunk lid, doors that
+# swing up and forward about their tops when their latches let go. Inside, the two seats, a dark
+# dash and a screen on it in the middle where a wheel would be (play's `cab.rs`): the riders' menu.
+# An electric motor drives the front wheels through one fixed reduction (D-52), from its battery
+# (D-74), which its rank's pad fills.
+name = "cab"
+weld_window = 0.05
+about = "The cybercab: a two-seat, two-door self-driving taxi with no steering wheel or pedals, 1,410 kg, an electric motor of 320 N·m and 125 kW to the front wheels through 9 to 1, butterfly doors, a screen where a wheel would be; it drives itself (play's autodrive) and takes its riders where they pick."
+
+[chassis]
+size = [1.56, 0.3, 3.0]           # the floor pan, full extents, metres (the nose and tail beyond it)
+mass = 984                        # (the battery pack is the floor)
+centre_of_mass = [0, -0.1, 0.12]
+colour = "dark"
+
+[wheels]
+radius = 0.34
+width = 0.23
+track = 1.53
+wheelbase = 2.8
+attach = 0.0
+suspension = [0.08, 0.22]
+# (set for its weight, D-109's addition: Jolt springs each wheel for the chassis's own mass; at 1.9
+# and 2.1 they stood 0.096 to 0.106 m of their 0.08 to 0.22, near their stops)
+frequency = 2.5
+front_frequency = 2.75
+damping = 0.7
+steer = 36
+drive = "front"
+brake = 1600
+hand_brake = 2600
+anti_roll = 600
+shared_tyre = { peak_along = 0.1 }  # (a modern low-rolling-resistance radial)
+
+[engine]
+electric = true
+torque = 320                      # N·m at the motor, through 9 to 1 at the wheels
+power = 125                       # kW
+rpm = [0, 9500]                   # the motor's top: about 135 km/h on its wheels
+inertia = 0.05
+
+[gearbox]
+ratios = [1.0]
+reverse = [-1.0]
+final = 9.0
+
+# Panels: centres against the floor pan's centre (its top is at y = 0.15, its ends at z = ±1.5;
+# +X is the car's left), sizes full extents.
+
+# --- the cabin ---
+[[panel]]
+id = "side_l"
+at = [0.85, 0.11, -0.97]
+size = [0.06, 0.52, 0.86]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+[[panel]]
+id = "side_r"
+at = [-0.85, 0.11, -0.97]
+size = [0.06, 0.52, 0.86]
+mass = 12
+breaks = 30000
+colour = "maroon"
+
+# The butterfly doors: each hangs on a hinge along the top of its windscreen pillar, so let go by its
+# latch it swings up and forward, as the real one's do.
+[[panel]]
+id = "door_l"
+at = [0.85, 0.11, 0.22]
+size = [0.06, 0.52, 1.32]
+mass = 22
+breaks = 22000
+hinge = { at = [0.82, 0.62, 0.86], axis = [0.12, 0.62, 0.77], limits = [-75, 0], bends = 6, latch = 7000 }
+colour = "maroon"
+
+[[panel]]
+id = "door_r"
+at = [-0.85, 0.11, 0.22]
+size = [0.06, 0.52, 1.32]
+mass = 22
+breaks = 22000
+hinge = { at = [-0.82, 0.62, 0.86], axis = [-0.12, 0.62, 0.77], limits = [0, 75], bends = 6, latch = 7000 }
+colour = "maroon"
+
+# (raked 56 degrees: from the cowl up to the canopy's front edge; its pillars slim, as the real
+# one's, so a rider's view of the road beside them is clear)
+[[panel]]
+id = "windscreen"
+at = [0, 0.69, 0.625]
+size = [1.5, 1.03, 0.04]
+tilt = [-55.7, 0, 0]
+mass = 12
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "pillar_fl"
+at = [0.77, 0.69, 0.625]
+size = [0.035, 1.03, 0.045]
+tilt = [-55.7, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+[[panel]]
+id = "pillar_fr"
+at = [-0.77, 0.69, 0.625]
+size = [0.035, 1.03, 0.045]
+tilt = [-55.7, 0, 0]
+mass = 3
+breaks = 9000
+colour = "black"
+
+# (the canopy over the seats: drawn as smoked glass, `cab::canopy`)
+[[panel]]
+id = "roof"
+at = [0, 0.985, -0.35]
+size = [1.48, 0.05, 1.1]
+mass = 12
+breaks = 8000
+colour = "maroon"
+
+[[panel]]
+id = "seat_l"
+at = [0.38, -0.03, -0.3]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.38, -0.03, -0.3]
+size = [0.5, 0.15, 0.5]
+mass = 12
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.38, 0.28, -0.58]
+size = [0.5, 0.5, 0.08]
+mass = 7
+breaks = 12000
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.38, 0.28, -0.58]
+size = [0.5, 0.5, 0.08]
+mass = 7
+breaks = 12000
+colour = "black"
+
+# The dash: low, under the windscreen's foot, and the screen standing on it in the middle where a
+# wheel would be, its top leaning away so its face looks up at the riders (its picture drawn by the page from `cab.rs`'s rows).
+[[panel]]
+id = "dash"
+at = [0, 0.29, 0.86]
+size = [1.5, 0.12, 0.34]
+mass = 10
+breaks = 20000
+colour = "black"
+
+[[panel]]
+id = "screen"
+at = [0, 0.43, 0.68]
+size = [0.5, 0.28, 0.03]
+tilt = [20, 0, 0]
+mass = 4
+breaks = 6000
+colour = "black"
+
+# --- the nose: on the frame's front end, which bends (D-27) ---
+[[panel]]
+id = "frame_front"
+at = [0, -0.12, 1.65]
+size = [1.1, 0.1, 0.3]
+mass = 35
+breaks = 400000
+bend = { at = [0, -0.1, 1.5], limits = [5, 10, 15], bends = 25000 }
+colour = "dark"
+
+[[panel]]
+id = "front_bumper"
+on = "frame_front"
+at = [0, -0.1, 2.12]
+size = [1.72, 0.22, 0.12]
+mass = 18
+breaks = 50000
+crush = [0.42, 30000]
+colour = "steel"
+
+[[panel]]
+id = "grille"
+on = "frame_front"
+at = [0, 0.04, 2.08]
+size = [1.36, 0.08, 0.05]
+mass = 4
+breaks = 9000
+crush = [0.45, 6000]
+colour = "black"
+
+# (the lamp bar across the nose, the width of the car)
+[[panel]]
+id = "headlight_l"
+on = "frame_front"
+at = [0.43, 0.13, 2.07]
+size = [0.8, 0.04, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+[[panel]]
+id = "headlight_r"
+on = "frame_front"
+at = [-0.43, 0.13, 2.07]
+size = [0.8, 0.04, 0.04]
+mass = 1.5
+breaks = 1200
+colour = "steel"
+
+# (the front motor and its electronics, low between the front wheels)
+[[panel]]
+id = "motor"
+on = "frame_front"
+at = [0, -0.02, 1.72]
+size = [0.62, 0.24, 0.5]
+mass = 95
+breaks = 90000
+crush = [0.3, 90000]
+colour = "dark"
+
+[[panel]]
+id = "wing_l"
+on = "frame_front"
+at = [0.85, 0.06, 1.6]
+size = [0.06, 0.34, 0.94]
+tilt = [8, 0, 0]
+mass = 7
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "wing_r"
+on = "frame_front"
+at = [-0.85, 0.06, 1.6]
+size = [0.06, 0.34, 0.94]
+tilt = [8, 0, 0]
+mass = 7
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+# The frunk lid folds as the sedan's bonnet does: two halves, hinged at the windscreen's foot and in
+# the middle, its front edge pinned to the grille; sloped down 9 degrees, a wedge.
+[[panel]]
+id = "bonnet_rear"
+at = [0, 0.33, 1.29]
+size = [1.62, 0.05, 0.5]
+tilt = [9, 0, 0]
+mass = 8
+air = 1.2
+breaks = 20000
+sprung = [0.18, 110]
+hinge = { at = [0, 0.37, 1.05], axis = [1, 0, 0], limits = [-70, 0], bends = 150 }
+colour = "maroon"
+
+[[panel]]
+id = "bonnet_front"
+at = [0, 0.245, 1.79]
+size = [1.62, 0.05, 0.5]
+tilt = [9, 0, 0]
+mass = 7
+air = 1.2
+breaks = 16000
+on = "bonnet_rear"
+hinge = { at = [0, 0.3, 1.545], axis = [1, 0, 0], limits = [0, 150], bends = 120 }
+pin = { to = "grille", at = [0, 0.17, 2.04], breaks = 9000, sprung = [0.18, 110] }
+colour = "maroon"
+
+# --- the tail: on the frame's back end ---
+[[panel]]
+id = "frame_rear"
+at = [0, -0.12, -1.65]
+size = [1.1, 0.1, 0.3]
+mass = 30
+breaks = 400000
+bend = { at = [0, -0.1, -1.5], limits = [5, 10, 15], bends = 22000 }
+colour = "dark"
+
+[[panel]]
+id = "rear_bumper"
+on = "frame_rear"
+at = [0, -0.06, -2.11]
+size = [1.72, 0.2, 0.12]
+mass = 16
+breaks = 40000
+crush = [0.34, 25000]
+colour = "steel"
+
+# (the tail lamp bar, the width of the car)
+[[panel]]
+id = "tail"
+on = "frame_rear"
+at = [0, 0.27, -2.07]
+size = [1.56, 0.08, 0.04]
+mass = 4
+breaks = 6000
+crush = [0.42, 5000]
+colour = "black"
+
+[[panel]]
+id = "quarter_l"
+on = "frame_rear"
+at = [0.85, 0.1, -1.83]
+size = [0.06, 0.5, 0.48]
+mass = 5
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+[[panel]]
+id = "quarter_r"
+on = "frame_rear"
+at = [-0.85, 0.1, -1.83]
+size = [0.06, 0.5, 0.48]
+mass = 5
+breaks = 14000
+crush = [0.42, 9000]
+colour = "maroon"
+
+# The fastback: one long panel from the canopy's back edge down to the tail; no rear window, as the
+# real one has none. (Hung on a latched hinge at its top it swung open by itself as the cab stood.)
+[[panel]]
+id = "tailgate"
+at = [0, 0.69, -1.45]
+size = [1.5, 0.05, 1.18]
+tilt = [-23, 0, 0]
+mass = 12
+breaks = 20000
+colour = "maroon"
+
+# (its sides under the fastback, down to the body's sides: the rear pillars)
+[[panel]]
+id = "pillar_rl"
+at = [0.82, 0.5, -1.37]
+size = [0.06, 0.42, 1.18]
+tilt = [-23, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+[[panel]]
+id = "pillar_rr"
+at = [-0.82, 0.5, -1.37]
+size = [0.06, 0.42, 1.18]
+tilt = [-23, 0, 0]
+mass = 3
+breaks = 9000
+colour = "maroon"
+
+# --- the side windows (D-101): glass, the front ones on their doors, the back ones on the sides
+[[panel]]
+id = "windscreen_fl"
+on = "door_l"
+at = [0.83, 0.6, 0.12]
+size = [0.03, 0.46, 0.86]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_fr"
+on = "door_r"
+at = [-0.83, 0.6, 0.12]
+size = [0.03, 0.46, 0.86]
+mass = 4
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rl"
+on = "side_l"
+at = [0.82, 0.62, -0.78]
+size = [0.03, 0.42, 0.5]
+mass = 3
+breaks = 3000
+colour = "steel"
+
+[[panel]]
+id = "windscreen_rr"
+on = "side_r"
+at = [-0.82, 0.62, -0.78]
+size = [0.03, 0.42, 0.5]
+mass = 3
+breaks = 3000
+colour = "steel"

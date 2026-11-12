@@ -21,6 +21,9 @@ struct Seen {
     names: usize,
     orders: usize,
     reports: usize,
+    courts: usize,
+    picks: usize,
+    factory: usize,
     outs: Vec<net::Outbox>,
 }
 
@@ -47,6 +50,9 @@ fn server(lines: impl FnOnce(SyncSender<Cmd>) -> Lines) -> (SocketAddr, Lines, A
                     Cmd::Leave { .. } => s.leaves += 1,
                     Cmd::Name { .. } => s.names += 1,
                     Cmd::Order { .. } => s.orders += 1,
+                    Cmd::Court { .. } => s.courts += 1,
+                    Cmd::Pick { .. } => s.picks += 1,
+                    Cmd::FactoryOrder { .. } => s.factory += 1,
                     Cmd::Settings(ask) => {
                         s.reports += 1;
                         let _ = ask.reply.send(json!({"ok": true}));
@@ -126,6 +132,50 @@ fn a_flood_of_orders_is_clipped_at_the_socket() {
     );
     assert!(s.orders <= 3, "{} orders reached the game", s.orders);
     assert!(left.is_some(), "the flooding page was not let go");
+}
+
+/// Every kind of message goes through its own bucket: a factory console's order as a terminal's,
+/// a cab's pick as anything else, a court house change at the court house's 200 ms.
+#[test]
+fn every_kind_of_message_has_its_bucket() {
+    let (at, _, seen) = server(Lines::new);
+    let mut ws = page(at, None);
+    let _ = text(&mut ws);
+    let t0 = Instant::now();
+    for i in 0..40 {
+        for m in [
+            r#"{"order": "factory", "model": "sedan"}"#.to_string(),
+            r#"{"cab": "3"}"#.to_string(),
+            format!(
+                r#"{{"court": {{"kiosk": 5, "key": "brakes", "value": {}}}}}"#,
+                2 + i % 2
+            ),
+        ] {
+            ws.send(Message::Text(m.into())).unwrap();
+        }
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    std::thread::sleep(Duration::from_millis(500));
+    let s = seen.lock().unwrap();
+    println!(
+        "KINDS: 40 of each in {secs:.3} s: {} factory orders, {} picks, {} court changes handed to the game; leaves {}",
+        s.factory, s.picks, s.courts, s.leaves
+    );
+    // (each bucket's burst, and what it gives back in the time the 120 took)
+    let back = |rate: f64| (secs * rate).ceil() as usize;
+    assert!(s.factory <= 2 + back(0.5), "{}", s.factory);
+    assert!(s.picks <= 5 + back(1.0), "{}", s.picks);
+    assert!(
+        s.courts <= 1 + back(1000.0 / crate::court::MESSAGE_GAP_MS as f64),
+        "{}",
+        s.courts
+    );
+    assert!(s.factory >= 1 && s.picks >= 1 && s.courts >= 1);
+    assert_eq!(
+        (s.orders, s.leaves),
+        (0, 0),
+        "120 messages are within a page's own"
+    );
 }
 
 /// A page whose socket reads nothing: its queue never holds more than `QUEUE_MOST`, snapshots

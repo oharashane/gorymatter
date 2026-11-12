@@ -151,7 +151,8 @@ impl Game {
             // truck's after that, D-133: `dump::make_dump`; the helicopter's after that, D-134:
             // `heli::make_heli`; the lowrider's after the lap boards, D-141:
             // `lowrider::make_lowrider`; the trash trucks' and the works yard's machines after
-            // everything, D-143 and D-142)
+            // everything, D-143 and D-142; the limo's two halves last of all, D-155:
+            // `limo::make_limo`)
             if self.city.homes[i].late
                 && !matches!(
                     self.city.homes[i].kind,
@@ -161,6 +162,9 @@ impl Game {
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
+                        | city::HomeKind::Limo
+                        | city::HomeKind::Tow
+                        | city::HomeKind::Yard
                 )
             {
                 self.make_home_car(i)?;
@@ -250,6 +254,16 @@ impl Game {
         b: &city::Bay,
         slot: usize,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        self.lot_vehicle_painted(b, slot, None)
+    }
+
+    /// `lot_vehicle` in `paint` (D-156, the pit garage's ready cars); none, its own.
+    pub(crate) fn lot_vehicle_painted(
+        &mut self,
+        b: &city::Bay,
+        slot: usize,
+        paint: Option<String>,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let model = b.model;
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
@@ -260,7 +274,7 @@ impl Game {
         file.chassis.sleeps = true;
         let at = Vec3::from(b.at);
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let paint = crate::fastcars::paint_of(model);
+        let paint = paint.or_else(|| crate::fastcars::paint_of(model));
         let slot = self.spawn_vehicle(
             model,
             file,
@@ -315,11 +329,18 @@ impl Game {
     /// cm/s with no grip across, so the lot is no longer made fresh one bay at a time). How many
     /// were made fresh, and why the others were not.
     pub(crate) fn fresh_lot(&mut self) -> (usize, Vec<String>) {
+        self.fresh_lot_of(false)
+    }
+
+    /// The same, with `home_only` (the court house's button, D-146's addition): only the bays whose
+    /// own car still stands in its bay, so no car someone drove off and parked is taken away.
+    pub(crate) fn fresh_lot_of(&mut self, home_only: bool) -> (usize, Vec<String>) {
         let bays = self.city.lot.as_ref().map_or(0, |l| l.bays.len());
         let mut kept = Vec::new();
         let mut ready = Vec::new();
         for i in 0..bays {
             match self.bay_ready(i) {
+                Ok(own) if home_only && !self.bay_car_home(i, own) => {}
                 Ok(own) => ready.push((i, own)),
                 Err(why) if !why.is_empty() => kept.push(why),
                 Err(_) => {}
@@ -337,6 +358,19 @@ impl Game {
             }
         }
         (fresh, kept)
+    }
+
+    /// Whether bay `i`'s own car `own` stands in its bay (within 3 m of it, as `bay_ready` looks).
+    fn bay_car_home(&self, i: usize, own: LotCar) -> bool {
+        let Some(b) = self.city.lot.as_ref().and_then(|l| l.bays.get(i)) else {
+            return false;
+        };
+        let here = Vec3::from(b.at);
+        let at = match own {
+            LotCar::Veh(s) => pose(&self.world, self.vehs[s].built.chassis).map(|(p, _)| p),
+            LotCar::Beam(c) => Some(self.beams[c].body.frame().0),
+        };
+        at.is_some_and(|p| (p - here).with_y(0.0).length() < 3.0)
     }
 
     /// Whether bay `i` may have a fresh one: its own car (none: the bay has none), or why not.

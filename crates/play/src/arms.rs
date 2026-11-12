@@ -660,6 +660,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (D-118: the pickup's from its bench; the van's high and laid back, as a truck's)
         "pickup" => (v(0.37, 0.62, 0.3), 0.19, 0.5),
         "van" => (v(0.45, 0.875, 1.2), 0.2, 0.7),
+        // (D-155: the stretch limo's from its seat, as the pickup's from its bench)
+        "limo" => (v(0.45, 0.79, 0.25), 0.19, 0.5),
         // (D-132: the monster truck's high in its cab, a truck's)
         "monster" => (v(0.42, 1.82, 0.35), 0.2, 0.55),
         // (D-133: the dump truck's big wheel from its bench, laid back as the van's)
@@ -670,6 +672,8 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "roller" => (v(0.0, 1.4, 0.6), 0.18, 0.6),
         // (D-143: the trash truck's cab is the dump truck's)
         "trash" | "loader" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
+        // (D-147: the tow truck's cab is the dump truck's)
+        "tow" => (v(0.5, 1.025, 0.95), 0.22, 0.7),
         _ => return None,
     })
 }
@@ -932,6 +936,14 @@ impl Game {
                                 side,
                                 b.arm(side, chest, cp.0 + cp.1 * at, cp.1 * palm, pole(side)),
                             ));
+                        }
+                    } else if v.model == crate::cab::MODEL {
+                        // (no wheel to hold, the cybercab's, D-148: the hands on the thighs, as a
+                        // passenger's with nothing in hand)
+                        for (side, thigh) in [(0usize, h::THIGH_L), (1, h::THIGH_R)] {
+                            let (c, r) = posed[thigh];
+                            let at = c + r * Vec3::new(0.0, -0.1, 0.06) + Vec3::Y * 0.1;
+                            set.push((side, b.arm(side, chest, at, -Vec3::Y, pole(side))));
                         }
                     }
                 }
@@ -1350,7 +1362,7 @@ pub(crate) mod tests {
     fn seated_hands_hold_the_wheel_inside_the_car() {
         for model in [
             "sedan", "police", "dually", "cyber", "wagon", "hatch", "mini", "saloon", "rally",
-            "pickup", "van", "monster", "dump", "lowrider", "trash", "loader",
+            "pickup", "van", "monster", "dump", "lowrider", "limo", "trash", "loader", "tow",
         ] {
             let (mut g, car) = crate::seats::tests::two_aboard(model);
             crate::seats::tests::press_e(&mut g, 1);
@@ -1554,7 +1566,7 @@ pub(crate) mod tests {
         for model in [
             "sedan", "jeep", "dually", "cyber", "jeep3", "jeep4", "hatch", "mini", "muscle",
             "trackcar", "semi", "saloon", "rally", "pickup", "van", "monster", "dump", "lowrider",
-            "trash", "loader",
+            "limo", "trash", "loader", "tow",
         ] {
             let (c, r, tilt) = wheel_of(model).expect("a wheel");
             let line = page

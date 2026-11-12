@@ -70,6 +70,12 @@ pub enum HomeKind {
     Trash,
     /// A machine in the works yard (D-142).
     Works,
+    /// The stretch limo (D-155): its front half's place; its back half stands behind it.
+    Limo,
+    /// A tow truck's place in the junk yard (D-147).
+    Tow,
+    /// A vehicle made with the junk yard (D-147: the second monster truck by the derby course).
+    Yard,
 }
 
 /// A vehicle's home outside the car lot: its model, where it stands (its frame's middle on the
@@ -141,6 +147,8 @@ pub const WORKS_LAMPS: [[f32; 2]; 6] = [
 ];
 pub const WORKS_LAMP_UP: f32 = 9.0;
 const WORKS_LAMP: (&str, f32, f32) = ("#ffe2b0", 2.2, 28.0);
+/// The junk yard's lamps' light (D-147): the works yard's warm white, reaching a little further.
+const JUNK_LAMP: (&str, f32, f32) = ("#ffe2b0", 2.2, 32.0);
 
 /// The bus: its frame's middle to its bumpers (ahead, behind) and its half width (`busbay`'s, D-111),
 /// and how far its side keeps from the kerb's edge.
@@ -162,14 +170,8 @@ const POLICE_END: f32 = 3.5;
 const FROM_START: f32 = 20.0;
 const FROM_RAMP: f32 = 10.0;
 const FROM_SOURCE: f32 = 8.0;
-/// The monster truck's place (D-132): how far along the north straight from its middle the race's
-/// way (west): east of the pits since they moved inside the track (D-140; it stood between the
-/// north gate's road and the grid, where the pit lane runs now), past the end of their lane's way
-/// in, 14 m short of where the corner's slant begins; and how far short of the track's inner edge,
-/// the middle of the grass between the sound wall and the track. Its half length and width,
-/// bumpers and tyres.
-const MONSTER_ALONG: f32 = -110.0;
-const MONSTER_IN: f32 = 6.0;
+/// The monster truck's half length and width, bumpers and tyres (D-132; its place since D-147 by the
+/// derby course, `junk::MONSTERS`).
 const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
 /// The lowrider's places along the corner building's front on the cross street (D-141), each its
 /// frame's middle's x: first by the restaurant's door (the building runs from x −29 to 1, the
@@ -179,6 +181,14 @@ const MONSTER_HALF: [f32; 2] = [2.95, 1.88];
 pub const LOWRIDER_XS: [f32; 4] = [-9.0, -3.5, -22.5, -26.0];
 const LOWRIDER_HALF: [f32; 2] = [2.82, 1.01];
 const LOWRIDER_BACK: f32 = 0.15;
+/// The stretch limo's places along the court house's front (D-155), each its front half's frame's
+/// middle's z: the riders' doors by the middle of the steps first, then nearer either end; its
+/// footprint's half length and width (its bumpers 2.47 m ahead of the front half's frame's middle
+/// and 8.08 m behind since D-155's addition made it longer, its running boards 1.19 m out), and its
+/// middle behind the front half's frame's.
+pub const LIMO_ZS: [f32; 3] = [-9.5, -7.0, -12.0];
+const LIMO_HALF: [f32; 2] = [5.3, 1.19];
+const LIMO_BACK: f32 = 2.8;
 /// The ground north of the middle block where play's tests build (round the open spot at (−15,
 /// 10): the footing's wall, the wand's wall 35 m along +z, its sedan): x0, z0, x1, z1.
 const TESTS_GROUND: [f32; 4] = [-45.0, 0.0, 0.0, 60.0];
@@ -334,14 +344,14 @@ impl Gen {
                 heading,
                 late: true,
             });
-            // the helicopter on its pad north of the town, after the dump truck's so no home's
-            // index moves (D-134)
+            // the helicopter on its pad on the dealership's roof (D-152), after the dump truck's
+            // so no home's index moves (D-134)
             let [x, z] = crate::heli::PAD;
             self.c.homes.push(Home {
                 model: "heli",
                 name: "helicopter",
                 kind: HomeKind::Heli,
-                at: [x, 0.0, z],
+                at: [x, crate::heli::PAD_Y, z],
                 heading: crate::heli::HEADING,
                 late: true,
             });
@@ -380,6 +390,110 @@ impl Gen {
                 });
             }
         }
+        // the stretch limo outside the court house, after the works yard's so no home's index moves
+        // (D-155)
+        self.limo_home();
+        // the junk yard's tow trucks and the second monster truck, after every other home (the
+        // limo's too) so none of theirs moves (D-147)
+        if self.c.outskirts.is_some() {
+            for [x, z, heading] in crate::junk::TOW_HOMES {
+                self.c.homes.push(Home {
+                    model: "tow",
+                    name: "tow truck",
+                    kind: HomeKind::Tow,
+                    at: [x, 0.0, z],
+                    heading,
+                    late: true,
+                });
+            }
+            let [x, z, heading] = crate::junk::MONSTERS[1];
+            self.c.homes.push(Home {
+                model: "monster",
+                name: "monster truck",
+                kind: HomeKind::Yard,
+                at: [x, 0.0, z],
+                heading,
+                late: true,
+            });
+        }
+    }
+
+    /// The junk yard's lamps' lights, lenses and halos (D-147), on the ends of the town's lists
+    /// after the works yard's: baked by the page as every town lamp is; their masts are the game's
+    /// (`junk::make_junk`), made last of all. `PLAY_NO_JUNK_LIGHTS=1` leaves them out.
+    pub(super) fn junk_lights(&mut self) {
+        if !self.c.homes.iter().any(|h| h.kind == HomeKind::Tow)
+            || std::env::var_os("PLAY_NO_JUNK_LIGHTS").is_some()
+        {
+            return;
+        }
+        let (colour, strength, reach) = JUNK_LAMP;
+        for [x, z] in crate::junk::LAMPS {
+            let y = crate::junk::LAMP_UP;
+            self.e_box(
+                STEADY,
+                x - 0.4,
+                y - 0.1,
+                z - 0.25,
+                x + 0.4,
+                y,
+                z + 0.25,
+                "#fff3dc",
+            );
+            self.light(
+                x,
+                y - 0.2,
+                z,
+                colour,
+                strength,
+                reach,
+                STEADY,
+                Lo {
+                    dir: Some([0.0, -1.0, 0.0]),
+                    co: 0.2,
+                    ci: 0.7,
+                    halo: Some(4.0),
+                    ..Lo::default()
+                },
+            );
+        }
+    }
+
+    /// The stretch limo at the kerb of the street in front of the court house (D-155), on the
+    /// court house's side, facing along it with its right side to the kerb (+Z, the way traffic
+    /// on that side runs), its riders' doors by the steps: the first of `LIMO_ZS` that is clear;
+    /// none clear, the first. Only in a town with the court house's plot (seed 1987's has it).
+    fn limo_home(&mut self) {
+        let heading = 0.0;
+        let u = way(heading);
+        let front = super::court::COURT[2];
+        // (the street whose west side the court house's front looks onto)
+        let Some(&street) = self
+            .c
+            .streets
+            .iter()
+            .filter(|&&s| s - STREET / 2.0 > front - 1.0)
+            .min_by(|a, b| a.total_cmp(b))
+        else {
+            return;
+        };
+        let x = street - STREET / 2.0 + SIDEWALK + KERB_GAP + LIMO_HALF[1];
+        let z = LIMO_ZS
+            .iter()
+            .copied()
+            .find(|&z| {
+                let mid = Vec3::new(x, 0.0, z) - u * LIMO_BACK;
+                self.street_clear(mid, u, LIMO_HALF, 0.3)
+            })
+            .unwrap_or(LIMO_ZS[0]);
+        self.c.homes.push(Home {
+            model: crate::limo::FRONT,
+            name: "stretch limo",
+            kind: HomeKind::Limo,
+            at: [x, 0.0, z],
+            heading,
+            late: true,
+        });
     }
 
     /// The works yard's lamps' lights, lenses and halos (D-142's addition), on the ends of the
@@ -453,15 +567,15 @@ impl Gen {
     /// The monster truck on the race track's grass by the grid (see the module's note): the north
     /// straight's (side 1, its way along the race's, west).
     fn monster_home(&mut self) {
-        let h0 = self.c.half + HW_VERGE;
-        let (n, t) = side(1);
-        let at = n * (h0 + track::TRACK_IN - MONSTER_IN) + t * MONSTER_ALONG;
+        // (since D-147 at the derby course's west end by the junk yard, the owner: "that's where a
+        // couple monster trucks sit"; its index as it was)
+        let [x, z, heading] = crate::junk::MONSTERS[0];
         self.c.homes.push(Home {
             model: "monster",
             name: "monster truck",
             kind: HomeKind::Monster,
-            at: [at.x, 0.0, at.z],
-            heading: t.x.atan2(t.z).to_degrees(),
+            at: [x, 0.0, z],
+            heading,
             late: true,
         });
     }
@@ -632,10 +746,12 @@ fn footprint(h: &Home) -> ([f32; 2], Vec3) {
             at - way(h.heading) * ((BUS_BEHIND - BUS_AHEAD) / 2.0),
         ),
         HomeKind::Plow => ([4.6, 1.6], at),
-        HomeKind::Monster => (MONSTER_HALF, at),
+        HomeKind::Monster | HomeKind::Yard => (MONSTER_HALF, at),
+        HomeKind::Tow => ([4.2, 1.3], at),
         HomeKind::Dump => (DUMP_HALF, at),
         HomeKind::Heli => ([crate::heli::PAD_HALF, crate::heli::PAD_HALF], at),
         HomeKind::Lowrider => (LOWRIDER_HALF, at - way(h.heading) * LOWRIDER_BACK),
+        HomeKind::Limo => (LIMO_HALF, at - way(h.heading) * LIMO_BACK),
         // (its body to the scoop down behind it, D-143)
         HomeKind::Trash => ([4.8, 1.3], at - way(h.heading) * 1.0),
         HomeKind::Works => (

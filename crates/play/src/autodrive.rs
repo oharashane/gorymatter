@@ -15,9 +15,11 @@
 //!   rear axle leading. Speed: its `cruise` on a straight, slower into a corner, braking to stop
 //!   at the end of a line and short of what is in its way.
 //! - **What is in its way** (`Ahead`), looked for every `LOOK_EVERY` ticks in a box along its way
-//!   as long as it needs to stop and more: players on foot, creatures, the dead, other vehicles,
-//!   and anything solid in the world's static layer or heavier than `HEAVY` kg. It stops short of
-//!   it; something that stays (not a player) it passes, a lane's width to the side and back.
+//!   as long as it needs to stop and more: other vehicles, anything solid in the world's static
+//!   layer or heavier than `HEAVY` kg (a wreck, a heavy crate, a big torn panel), and the dead lying
+//!   in the road unless told not to (`through_dead`). Not players on foot and not creatures, since
+//!   D-148's addition: it drives through them. It stops short of what is in its way; something that
+//!   stays it passes, a lane's width to the side and back.
 //! - **Gears** by hand as a player shifts them: up past the engine's `shift[0]` revs, down under
 //!   its `shift[1]`, first to pull away, reverse at a standstill; a stalled engine is started
 //!   again at a stop in first.
@@ -36,10 +38,12 @@ pub(crate) const HEAVY: f32 = 150.0;
 /// Braking it plans with (m/s²): to stop short of something, and into a corner.
 const BRAKE: f32 = 2.5;
 const EASE: f32 = 1.5;
-/// It stops this far short of a player or a creature, and of anything else (m): far enough to
-/// steer round what stays.
+/// It stops this far short of a player or a creature (no longer looked for, D-148's addition), and
+/// of anything else (m): far enough to steer round what stays; the whole-town driver further back
+/// (a cab passing a car parked across its lane from 6 m clipped its end).
 const GAP_FLESH: f32 = 4.0;
 const GAP: f32 = 6.0;
+const GAP_WHOLE: f32 = 9.0;
 /// Into a corner of more than these (degrees) it slows to these (m/s).
 const CORNER: [(f32, f32); 2] = [(35.0, 3.5), (12.0, 6.0)];
 /// It passes what stands in its way after waiting this long (s): a creature, a vehicle standing,
@@ -49,6 +53,37 @@ const PASS_VEHICLE: f32 = 3.0;
 const PASS_THING: f32 = 1.0;
 /// Stopped this long with nothing in the way, it counts as stuck (s).
 const STUCK_AFTER: f32 = 6.0;
+/// On hilly roads, a point this far over or under a road (m) is not on it: the bridge's deck is
+/// 7 m over the ground, a car's middle under 1.5 m over its road.
+const LEVEL: f32 = 3.5;
+/// The north district's cross street's middle (z) and where its main streets end short of the
+/// fence under the bridge (z): its gates are the race track's (D-140's addition).
+pub(crate) const NORTH_END: f32 = 262.0;
+/// The whole-town driver looks this far on along its line for a slower stretch or a corner (m),
+/// takes a long bend as fast as this pull across it lets it (m/s²), and on hilly roads minds only
+/// what is within this of its own level (m).
+const LOOK_FAR: f32 = 170.0;
+const BEND_PULL: f32 = 2.5;
+/// A route that turns back at a junction counts this much longer when choosing which way along a
+/// street to come to a stop (m).
+const U_TURN: f32 = 150.0;
+/// The whole-town driver stopped this long (s) behind what stays with no way past goes round
+/// another way, leaving that street alone this long (s).
+const REROUTE: f32 = 8.0;
+/// Passing, the whole-town driver goes back into its lane once it is clear this far on (m), or
+/// this much past where it meant to (m) whatever.
+const LANE_CLEAR: f32 = 12.0;
+/// A kerb stop's line begins where the vehicle stands when its first stretch is further off than
+/// this (m).
+const START_FAR: f32 = 8.0;
+/// Backing out of a blocked street, it stops this far short of the junction behind it (m).
+const BACK_CLEAR: f32 = 9.0;
+const PASS_MOST: f32 = 40.0;
+const AVOID_FOR: f32 = 90.0;
+/// What stands more than this over or under the road under its bumper is on another level, not in
+/// its way (m): under the bridge it crosses, on the bridge over the street, the helicopter on the
+/// dealership's roof over the showroom's pad (D-148 with D-152).
+const LEVEL_OFF: f32 = 4.0;
 
 /// The roads a driver knows: junctions and the straight carriageways between them.
 #[derive(Clone, Debug, Default)]
@@ -60,6 +95,12 @@ pub(crate) struct Roads {
     /// The nodes a patrol goes round (those before it; a spur's are after): a patrol leaves them
     /// only where nothing else is on.
     pub(crate) patrolled: usize,
+    /// Each edge's own speed (m/s; none: the driver's `cruise`), the highway's (D-148).
+    pub(crate) speed: Vec<Option<f32>>,
+    /// Its roads go up and down (the highway's banked corners and its bridge, D-148): a road is
+    /// told from one over or under it by its height, and what stands ahead is judged against the
+    /// ground under it, not the vehicle's own level.
+    pub(crate) hilly: bool,
 }
 
 impl Roads {
@@ -88,10 +129,146 @@ impl Roads {
         r
     }
 
+    /// The whole town's roads (D-148): the town's streets (`town`, its nodes first, numbered as
+    /// there), and on from them the streets' runs out to the highway where they meet it, the
+    /// highway itself all round (its middle line, its banked corners and the north straight's
+    /// bridge at their heights, `highway` m/s on it), Dock Road and the second street's run down
+    /// to it, and the north district's two main streets up to the fence under the bridge with the
+    /// cross street between them. Never the race track: its gates are not roads.
+    pub(crate) fn whole(c: &city::City, highway: f32) -> Roads {
+        use city::{HW_CORNER, HW_VERGE, HW_WIDTH, STREET};
+        let mut r = Roads::town(c);
+        r.hilly = true;
+        let st = &c.streets;
+        let n = st.len();
+        if n != 4 {
+            return r;
+        }
+        let at = |i: usize, j: usize| i * n + j;
+        let half = STREET / 2.0;
+        // the highway's middle line, round anticlockwise from the +x side as `city::ring` goes:
+        // each side's straight (a node every 15 m or less, and where a street meets it), then its
+        // corner in 7.5 degree steps; each node at the road's height there
+        let h0 = c.half + HW_VERGE;
+        let l = h0 + HW_WIDTH / 2.0;
+        let sides = [
+            (Vec3::X, Vec3::Z),
+            (Vec3::Z, -Vec3::X),
+            (-Vec3::X, -Vec3::Z),
+            (-Vec3::Z, Vec3::X),
+        ];
+        // (where the streets meet each side: (side, place along it, the town's node))
+        let mut joins: Vec<(usize, f32, usize)> = Vec::new();
+        for (j, &z) in st.iter().enumerate() {
+            // (the west side: all four; the east: the two north of the off-road ground)
+            joins.push((2, -z, at(0, j)));
+            if j >= 2 {
+                joins.push((0, z, at(3, j)));
+            }
+        }
+        // (the south side: the first and the third, past Dock Road)
+        let dock = city::DOCK_ROAD.0;
+        let mut dock_nodes = Vec::new();
+        for i in [0usize, 1, 2] {
+            let d = r.node(Vec3::new(st[i], 0.0, dock));
+            r.join(at(i, 0), d, half);
+            dock_nodes.push(d);
+        }
+        r.join(dock_nodes[0], dock_nodes[1], city::DOCK_ROAD.1 / 2.0);
+        r.join(dock_nodes[1], dock_nodes[2], city::DOCK_ROAD.1 / 2.0);
+        joins.push((3, st[0], dock_nodes[0]));
+        joins.push((3, st[2], dock_nodes[2]));
+        let ring_at = |p: Vec3| p.with_y(c.road_y(p));
+        let mut ring: Vec<usize> = Vec::new();
+        for (k, &(nrm, t)) in sides.iter().enumerate() {
+            let mut stations: Vec<f32> = vec![-HW_CORNER];
+            let mine: Vec<(f32, usize)> = joins
+                .iter()
+                .filter(|j| j.0 == k)
+                .map(|j| (j.1, j.2))
+                .collect();
+            let mut marks: Vec<f32> = mine.iter().map(|m| m.0).collect();
+            marks.push(HW_CORNER);
+            marks.sort_by(f32::total_cmp);
+            for &m in &marks {
+                let from = *stations.last().unwrap();
+                let parts = ((m - from) / 15.0).ceil().max(1.0) as usize;
+                for q in 1..=parts {
+                    stations.push(from + (m - from) * q as f32 / parts as f32);
+                }
+            }
+            for &sv in &stations {
+                let node = r.node(ring_at(nrm * l + t * sv));
+                ring.push(node);
+                if let Some(&(_, town)) = mine.iter().find(|m| (m.0 - sv).abs() < 1e-3) {
+                    r.join(town, node, half);
+                }
+            }
+            // its corner
+            let centre = (nrm + t) * HW_CORNER;
+            let rad = l - HW_CORNER;
+            let a0 = k as f32 * std::f32::consts::FRAC_PI_2;
+            for q in 1..12 {
+                let b = a0 + std::f32::consts::FRAC_PI_2 * q as f32 / 12.0;
+                ring.push(r.node(ring_at(centre + Vec3::new(b.cos(), 0.0, b.sin()) * rad)));
+            }
+        }
+        for q in 0..ring.len() {
+            let (a, b) = (ring[q], ring[(q + 1) % ring.len()]);
+            r.join(a, b, HW_WIDTH / 2.0);
+            *r.speed.last_mut().unwrap() = Some(highway);
+        }
+        // the north district: the two main streets on north to the fence under the bridge, the
+        // cross street between them
+        let cross = city::NORTH_CROSS;
+        let mut cross_nodes = Vec::new();
+        for i in [1usize, 2] {
+            let m = r.node(Vec3::new(st[i], 0.0, cross));
+            r.join(at(i, 3), m, half);
+            let end = r.node(Vec3::new(st[i], 0.0, NORTH_END));
+            r.join(m, end, half);
+            cross_nodes.push(m);
+        }
+        r.join(cross_nodes[0], cross_nodes[1], half);
+        // (a street's road is its middle 16 m: the sidewalks are the rest of its 22 m, raised; its
+        // runs out of town and Dock Road keep their own)
+        let road = STREET / 2.0 - city::SIDEWALK;
+        for e in 0..r.edges.len() {
+            let [a, b] = r.edges[e];
+            let town = |k: usize| k < n * n || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
+            if r.speed[e].is_none() && r.half[e] == half && town(a) && town(b) {
+                r.half[e] = road;
+            }
+        }
+        r.patrolled = n * n;
+        r
+    }
+
     /// A carriageway from node `a` to node `b`, `half` m either side of its middle.
     pub(crate) fn join(&mut self, a: usize, b: usize, half: f32) {
         self.edges.push([a, b]);
         self.half.push(half);
+        self.speed.push(None);
+    }
+
+    /// A node at `p` (its height the road's there): its index.
+    pub(crate) fn node(&mut self, p: Vec3) -> usize {
+        self.nodes.push(p);
+        self.nodes.len() - 1
+    }
+
+    /// Whether `p` (a point on or over a road, a vehicle's middle) is at the height of edge `e`
+    /// where it stands: always on roads that do not go up and down.
+    fn level_with(&self, e: usize, p: Vec3) -> bool {
+        if !self.hilly {
+            return true;
+        }
+        let [a, b] = self.edges[e];
+        let (pa, pb) = (self.nodes[a], self.nodes[b]);
+        let d = (pb - pa).with_y(0.0);
+        let t = ((p - pa).with_y(0.0).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+        let y = pa.y + (pb.y - pa.y) * t;
+        (p.y - y).abs() < LEVEL
     }
 
     /// A road out from node `from` through `points` (each a node, joined in turn), `half` m
@@ -99,7 +276,8 @@ impl Roads {
     pub(crate) fn spur(&mut self, from: usize, points: &[Vec3], half: f32) -> usize {
         let mut at = from;
         for &p in points {
-            self.nodes.push(p.with_y(0.0));
+            // (at the height given: the trash trucks' are on the ground)
+            self.nodes.push(p);
             let n = self.nodes.len() - 1;
             self.join(at, n, half);
             at = n;
@@ -121,6 +299,18 @@ impl Roads {
 
     /// The shortest way from node `from` to node `to` along the edges, both ends in it.
     pub(crate) fn route(&self, from: usize, to: usize) -> Option<Vec<usize>> {
+        self.route_not(from, to, &[])
+    }
+
+    /// `route`, never along an edge of `not` (from its first node to its second): a way that
+    /// does not turn straight back to the node behind, nor come down the street a kerb stop is on
+    /// to turn back at its far end (D-148).
+    pub(crate) fn route_not(
+        &self,
+        from: usize,
+        to: usize,
+        not: &[[usize; 2]],
+    ) -> Option<Vec<usize>> {
         let n = self.nodes.len();
         let mut dist = vec![f32::INFINITY; n];
         let mut prev = vec![usize::MAX; n];
@@ -138,6 +328,9 @@ impl Roads {
             }
             done[u] = true;
             for w in self.next_to(u) {
+                if not.contains(&[u, w]) {
+                    continue;
+                }
                 let d = dist[u] + self.nodes[u].distance(self.nodes[w]);
                 if d < dist[w] {
                     dist[w] = d;
@@ -170,7 +363,7 @@ impl Roads {
             let along = rel.dot(u);
             let across = rel.dot(right_of(u));
             let h = self.half[e];
-            if along >= -h && along <= len + h && across.abs() <= h {
+            if along >= -h && along <= len + h && across.abs() <= h && self.level_with(e, p) {
                 let inside = along >= 0.0 && along <= len;
                 if best.is_none_or(|(_, _, c)| inside && across.abs() < c.abs()) {
                     best = Some((e, along, across));
@@ -185,6 +378,9 @@ impl Roads {
     pub(crate) fn start(&self, p: Vec3, f: Vec3) -> usize {
         let mut best = (f32::INFINITY, 0usize);
         for (e, &[a, b]) in self.edges.iter().enumerate() {
+            if !self.level_with(e, p) {
+                continue;
+            }
             let (pa, pb) = (self.nodes[a], self.nodes[b]);
             let d = (pb - pa).with_y(0.0);
             let t = ((p - pa).with_y(0.0).dot(d) / d.length_squared()).clamp(0.0, 1.0);
@@ -209,11 +405,50 @@ impl Roads {
         }
     }
 
+    /// The street a kerb stop at `at` stands beside, coming along it the way `way` points: its
+    /// two ends, the one it comes from first (the nearest such middle, level with it).
+    pub(crate) fn beside(&self, at: Vec3, way: Vec3) -> Option<(usize, usize)> {
+        let way = way.with_y(0.0).normalize_or_zero();
+        let mut best: Option<(f32, usize, usize)> = None;
+        for (e, &[a, b]) in self.edges.iter().enumerate() {
+            let (pa, pb) = (self.nodes[a], self.nodes[b]);
+            let d = (pb - pa).with_y(0.0);
+            let len = d.length();
+            let u = d / len.max(1e-3);
+            let any = way.length_squared() < 0.01;
+            if (!any && u.dot(way).abs() < 0.9) || !self.level_with(e, at + Vec3::Y * 0.8) {
+                continue;
+            }
+            let rel = (at - pa).with_y(0.0);
+            let (along, across) = (rel.dot(u), rel.dot(right_of(u)).abs());
+            if along < 0.0 || along > len || across > self.half[e] {
+                continue;
+            }
+            let (a, b) = if any || u.dot(way) > 0.0 {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            if best.is_none_or(|(c, _, _)| across < c) {
+                best = Some((across, a, b));
+            }
+        }
+        best.map(|(_, a, b)| (a, b))
+    }
+
     /// The nearest node to `p`.
     pub(crate) fn nearest(&self, p: Vec3) -> usize {
         (0..self.nodes.len())
             .min_by(|&a, &b| {
-                let d = |n: usize| self.nodes[n].with_y(0.0).distance(p.with_y(0.0));
+                // (on hilly roads a node over or under it counts far off)
+                let d = |n: usize| {
+                    let up = if self.hilly && (self.nodes[n].y - p.y).abs() >= LEVEL {
+                        1000.0
+                    } else {
+                        0.0
+                    };
+                    self.nodes[n].with_y(0.0).distance(p.with_y(0.0)) + up
+                };
                 d(a).total_cmp(&d(b))
             })
             .unwrap_or(0)
@@ -238,6 +473,10 @@ impl Roads {
                 out.push(p + right_of(d2) * keep + d1 * keep);
             } else if d1.dot(d2) > 0.999 {
                 out.push(p + right_of(d1) * keep);
+            } else if d1.dot(d2).abs() > 1e-3 {
+                // (a turn not square, the highway's bends: where the two lanes cross, the mitre;
+                // square, as below to the digit)
+                out.push(p + (right_of(d1) + right_of(d2)) * (keep / (1.0 + d1.dot(d2))));
             } else {
                 out.push(p + right_of(d1) * keep + right_of(d2) * keep);
             }
@@ -268,12 +507,19 @@ pub(crate) enum Goal {
     To(Vec3),
     /// Along these points, backing up if `reverse`, stopping at the last.
     Follow { points: Vec<Vec3>, reverse: bool },
+    /// To a kerb: along the roads to the street `at` stands beside, coming along it the way
+    /// `way` points (so its kerb is on the right), out of its lane to the kerb and stopping at
+    /// `at` (a cab's stops and ranks, D-148).
+    Stop { at: Vec3, way: Vec3 },
 }
 
 /// What is in a driver's way.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum What {
+    /// (never seen since D-148's addition: it drives through players and creatures)
+    #[allow(dead_code)]
     Player,
+    #[allow(dead_code)]
     Creature,
     Dead,
     Vehicle,
@@ -325,6 +571,7 @@ pub(crate) struct Driver {
     /// looked at again while it does).
     offset: f32,
     pass_to: f32,
+    pass_limit: f32,
     passing: Option<Vec3>,
     pub(crate) ahead: Option<Ahead>,
     looked: Option<(u64, Vec3)>,
@@ -336,6 +583,29 @@ pub(crate) struct Driver {
     pub(crate) arrived: bool,
     /// Its line's length left (m).
     pub(crate) left: f32,
+    /// The whole-town driver's ways (D-148), all off for the trash trucks': the speed its
+    /// `Roads` give each edge (up to `top`, m/s), slowing for a long bend as for a corner, its own
+    /// corner speeds, looking up to `look_most` m ahead, and on hilly roads judging what is ahead
+    /// against the ground under it.
+    pub(crate) whole: bool,
+    pub(crate) top: f32,
+    pub(crate) corner: [(f32, f32); 2],
+    pub(crate) look_most: f32,
+    /// Each stretch of its line's speed (m/s), as its roads have it (empty: its cruise).
+    seg_speed: Vec<f32>,
+    /// Stopping at a kerb either way along a street, how far in from the kerb its middle stops
+    /// (m).
+    pub(crate) kerb_in: f32,
+    /// How far short of a kerb stop its line ends (m): its rear axle, which follows the line, is
+    /// that far behind its middle, less where it stops short of its line's end.
+    pub(crate) stop_short: f32,
+    /// Streets it found blocked (an edge, and the tick it may try it again): the whole-town
+    /// driver, stopped behind what stays and finding no way past, goes round another way.
+    pub(crate) avoid: Vec<(usize, u64)>,
+    /// Backing out of a blocked street to the junction behind it: the goal it goes on to then.
+    after_back: Option<Goal>,
+    /// The tick it planned at (avoided streets lapse by it).
+    now: u64,
 }
 
 impl Driver {
@@ -355,6 +625,7 @@ impl Driver {
             rng: seed.wrapping_mul(2_654_435_761).max(1),
             offset: 0.0,
             pass_to: 0.0,
+            pass_limit: 0.0,
             passing: None,
             ahead: None,
             looked: None,
@@ -363,11 +634,49 @@ impl Driver {
             stuck: 0.0,
             arrived: false,
             left: 0.0,
+            whole: false,
+            top: cruise,
+            corner: CORNER,
+            look_most: 30.0,
+            seg_speed: Vec::new(),
+            kerb_in: 1.5,
+            stop_short: 0.0,
+            avoid: Vec::new(),
+            after_back: None,
+            now: 0,
+        }
+    }
+
+    /// A driver for the whole town (D-148): `cruise` on the streets, up to `top` where its roads
+    /// allow more (the highway), `corner` its corner speeds.
+    pub(crate) fn whole(
+        goal: Goal,
+        cruise: f32,
+        top: f32,
+        keep: f32,
+        corner: [(f32, f32); 2],
+        seed: u32,
+    ) -> Driver {
+        Driver {
+            whole: true,
+            top,
+            corner,
+            look_most: 60.0,
+            back: 2.5,
+            ..Driver::new(goal, cruise, keep, seed)
         }
     }
 
     /// A new goal, planned afresh from where it stands.
     pub(crate) fn set(&mut self, goal: Goal) {
+        // (backing out of a blocked street: the goal it goes on to once out is kept; another
+        // goal ends the backing)
+        if let Some(after) = &self.after_back {
+            if *after == goal {
+                return;
+            }
+            self.after_back = None;
+        }
         if self.goal != goal {
             self.goal = goal;
             self.planned = None;
@@ -383,6 +692,46 @@ impl Driver {
         self.arrived = false;
         self.offset = 0.0;
         self.looked = None;
+    }
+
+    /// Backs along `points` first, then goes on to the goal it has (nothing if it is already
+    /// backing out of somewhere).
+    pub(crate) fn back_off(&mut self, points: Vec<Vec3>) {
+        if self.after_back.is_some() {
+            return;
+        }
+        self.after_back = Some(self.goal.clone());
+        self.goal = Goal::Follow {
+            points,
+            reverse: true,
+        };
+        self.planned = None;
+        self.arrived = false;
+    }
+
+    /// Whether it is backing out of somewhere (`back_off`, or a blocked street).
+    pub(crate) fn backing(&self) -> bool {
+        self.after_back.is_some()
+    }
+
+    /// Gives up backing (blocked behind it too): on to its goal from where it is.
+    pub(crate) fn stop_backing(&mut self) {
+        if let Some(goal) = self.after_back.take() {
+            self.goal = goal;
+            self.planned = None;
+            self.blocked = 0.0;
+        }
+    }
+
+    /// How long it has waited behind what is in its way (s).
+    pub(crate) fn blocked(&self) -> f32 {
+        self.blocked
+    }
+
+    /// How far right of its line it is passing something (m; 0 not passing), and the streets it
+    /// leaves alone now (for a trace).
+    pub(crate) fn passing(&self) -> (f32, usize) {
+        (self.offset, self.avoid.len())
     }
 
     /// The line it follows now.
@@ -462,8 +811,160 @@ impl Driver {
                 self.nodes.clear();
                 self.path = points.iter().map(|q| q.with_y(0.0)).collect();
             }
+            Goal::Stop { at, way } => {
+                let s = roads.start(p, f);
+                let behind = roads
+                    .next_to(s)
+                    .into_iter()
+                    .min_by(|&a, &b| {
+                        let d = |n: usize| (roads.nodes[n] - p).with_y(0.0).dot(f);
+                        d(a).total_cmp(&d(b))
+                    })
+                    .unwrap_or(s);
+                // (streets found blocked, both ways: and on one, turned back along it)
+                let now = self.now;
+                self.avoid.retain(|&(_, until)| until > now);
+                let mut banned: Vec<[usize; 2]> = Vec::new();
+                for &(e, _) in &self.avoid {
+                    let [a, b] = roads.edges[e];
+                    banned.push([a, b]);
+                    banned.push([b, a]);
+                }
+                let back = banned.contains(&[behind, s]);
+                let (s, behind) = if back { (behind, s) } else { (s, behind) };
+                // (either way along the street when no way is given: the shorter, its kerb on
+                // the right as it comes)
+                let ways: Vec<Vec3> = if way.length_squared() > 0.01 {
+                    vec![way]
+                } else {
+                    let Some((a, b)) = roads.beside(at, Vec3::ZERO) else {
+                        self.nodes.clear();
+                        self.path.clear();
+                        self.planned = Some(self.goal.clone());
+                        return;
+                    };
+                    let u = (roads.nodes[b] - roads.nodes[a]).with_y(0.0);
+                    vec![u, -u]
+                };
+                let mut best: Option<(f32, usize, usize, Vec<usize>, Vec3)> = None;
+                for w in ways {
+                    let Some((a, b)) = roads.beside(at, w) else {
+                        continue;
+                    };
+                    let (pa, pb) = (roads.nodes[a], roads.nodes[b]);
+                    let u = (pb - pa).with_y(0.0).normalize_or_zero();
+                    let along = (at - pa).with_y(0.0).dot(u);
+                    let here = roads.on_road(p).map(|(e, _, _)| roads.edges[e]);
+                    let mine = here == Some([a, b]) || here == Some([b, a]);
+                    let short = (p - pa).with_y(0.0).dot(u) < along - 12.0;
+                    let (cost, nodes) = if mine && short && f.dot(u) > 0.5 {
+                        (along - (p - pa).with_y(0.0).dot(u), vec![a, b])
+                    } else {
+                        // (not down the street itself to turn back at its far end, if there is
+                        // another way)
+                        // (nor straight back the way it came, if there is another way)
+                        let with = |extra: &[[usize; 2]]| {
+                            let mut v = banned.clone();
+                            v.extend_from_slice(extra);
+                            v
+                        };
+                        let mut n = roads
+                            .route_not(s, a, &with(&[[b, a], [s, behind]]))
+                            .or_else(|| roads.route_not(s, a, &with(&[[s, behind]])))
+                            .or_else(|| roads.route_not(s, a, &with(&[[b, a]])))
+                            .or_else(|| roads.route_not(s, a, &banned))
+                            .or_else(|| roads.route(s, a))
+                            .unwrap_or(vec![s]);
+                        if !back && behind != s && n.first() == Some(&s) {
+                            n.insert(0, behind);
+                        }
+                        let mut c = (roads.nodes[n[0]] - p).with_y(0.0).length() + along;
+                        for k in 1..n.len() {
+                            c += roads.nodes[n[k - 1]].distance(roads.nodes[n[k]]);
+                        }
+                        // (a turn back costs as much as going round a block)
+                        for k in 1..n.len().saturating_sub(1) {
+                            if n[k - 1] == n[k + 1] {
+                                c += U_TURN;
+                            }
+                        }
+                        n.push(b);
+                        (c, n)
+                    };
+                    if best.as_ref().is_none_or(|bb| cost < bb.0) {
+                        best = Some((cost, a, b, nodes, u));
+                    }
+                }
+                let Some((_, a, b, nodes, u)) = best else {
+                    self.nodes.clear();
+                    self.path.clear();
+                    self.planned = Some(self.goal.clone());
+                    return;
+                };
+                let (pa, pb) = (roads.nodes[a], roads.nodes[b]);
+                let along = (at - pa).with_y(0.0).dot(u);
+                let e = roads
+                    .edges
+                    .iter()
+                    .position(|x| *x == [a, b] || *x == [b, a])
+                    .unwrap_or(0);
+                let kerb = if way.length_squared() > 0.01 {
+                    (at - pa).with_y(0.0).dot(right_of(u))
+                } else {
+                    roads.half[e] - self.kerb_in
+                };
+                let on = |t: f32, off: f32| {
+                    let y = pa.y + (pb.y - pa.y) * (t / pa.distance(pb).max(1e-3)).clamp(0.0, 1.0);
+                    (pa + u * t + right_of(u) * off).with_y(y)
+                };
+                let mut path = if nodes.len() == 2 {
+                    vec![on(0.0, self.keep)]
+                } else {
+                    let mut l = roads.lane(&nodes, self.keep);
+                    l.pop();
+                    l
+                };
+                self.nodes = nodes;
+                // (out of its lane to the kerb over the last stretch, along the kerb to the stop)
+                if along - 26.0 > 2.0 {
+                    path.push(on(along - 26.0, self.keep));
+                }
+                path.push(on((along - 8.0).max(0.5), kerb));
+                // (its rear axle follows the line: it ends that far short, the middle at the stop)
+                path.push(on(along - self.stop_short, kerb));
+                // (from where it stands when its line's first stretch is far off, as it is turned
+                // back in a blocked street: far off its line it would only plan again)
+                let off_line = path.len() >= 2 && {
+                    let (a0, b0) = (path[0].with_y(0.0), path[1].with_y(0.0));
+                    let ab = b0 - a0;
+                    let t = ((p.with_y(0.0) - a0).dot(ab) / ab.length_squared().max(1e-6))
+                        .clamp(0.0, 1.0);
+                    (a0 + ab * t).distance(p.with_y(0.0)) > START_FAR
+                };
+                if off_line {
+                    let y = path[0].y;
+                    path.insert(0, p.with_y(y));
+                }
+                self.path = path;
+            }
+        }
+        if self.whole {
+            self.seg_speed = self.speeds(roads);
         }
         self.planned = Some(self.goal.clone());
+    }
+
+    /// Each stretch of its line's speed: its road's (up to `top`), else its cruise.
+    fn speeds(&self, roads: &Roads) -> Vec<f32> {
+        (0..self.path.len().saturating_sub(1))
+            .map(|k| {
+                let mid = (self.path[k] + self.path[k + 1]) / 2.0 + Vec3::Y * 0.8;
+                roads
+                    .on_road(mid)
+                    .and_then(|(e, _, _)| roads.speed[e])
+                    .map_or(self.cruise, |v| v.min(self.top))
+            })
+            .collect()
     }
 
     /// The patrol's nodes made up to `n` ahead: from each, any road on but the one it came by
@@ -533,6 +1034,7 @@ impl Game {
         let reverse = d.reverse();
         let r_axle = pos + f * rear_axle;
         // its plan, when the goal changed or the patrol needs more road
+        d.now = self.tick;
         if d.planned.as_ref() != Some(&d.goal) {
             d.plan(roads, r_axle, f);
         }
@@ -562,6 +1064,9 @@ impl Game {
                 d.nodes.drain(..drop);
                 d.extend(roads, 4);
                 d.path = roads.lane(&d.nodes, d.keep);
+                if d.whole {
+                    d.seg_speed = d.speeds(roads);
+                }
                 d.seg = 1;
                 continue;
             }
@@ -604,8 +1109,30 @@ impl Game {
         let (mut aim, u_aim) = along_at(d, reach);
         let done_dist = d.path_dist(seg, at_t);
         if d.offset != 0.0 && done_dist > d.pass_to {
-            d.offset = 0.0;
-            d.passing = None;
+            // (the whole-town driver back into its lane only once it is clear a little way on: a
+            // row of cars parked in it is passed as one)
+            let lane_from = pos + f * hi.z - right_of(u_aim) * d.offset;
+            let blocked_on = d.whole
+                && self
+                    .look_ahead_on(
+                        slot,
+                        lane_from,
+                        u_aim,
+                        LANE_CLEAR,
+                        half_w + 0.3,
+                        &d.ignore,
+                        true,
+                        None,
+                        roads.hilly,
+                        hi.y,
+                    )
+                    .is_some_and(|b| !b.moving);
+            if blocked_on && done_dist < d.pass_limit {
+                d.pass_to = done_dist + 2.0;
+            } else {
+                d.offset = 0.0;
+                d.passing = None;
+            }
         }
         aim += right_of(u_aim) * d.offset;
         let way = if reverse { -f } else { f };
@@ -621,11 +1148,24 @@ impl Game {
         let s_in = (-(delta / lock) * (1.0 + speed.abs() / STEER_FADE)).clamp(-1.0, 1.0);
         // its speed: its cruise, slower into the next corner, stopping at the end of a line
         let mut want = if reverse { d.back } else { d.cruise };
+        // (the whole-town driver: each stretch at its road's speed, slowing ahead of a slower one)
+        if d.whole && !reverse && !d.seg_speed.is_empty() {
+            want = d.seg_speed.get(seg).copied().unwrap_or(d.cruise);
+            let mut s = seg_len(seg) * (1.0 - at_t);
+            for k in seg + 1..d.seg_speed.len().min(d.path.len() - 1) {
+                want = want.min((d.seg_speed[k].powi(2) + 2.0 * EASE * s).sqrt());
+                s += seg_len(k);
+                if s > LOOK_FAR {
+                    break;
+                }
+            }
+        }
         if !reverse {
             let mut s = 0.0;
             let mut k = seg;
             let mut from_t = at_t;
-            while k + 2 < d.path.len() && s < 40.0 {
+            let far = if d.whole { LOOK_FAR } else { 40.0 };
+            while k + 2 < d.path.len() && s < far {
                 s += seg_len(k) * (1.0 - from_t);
                 from_t = 0.0;
                 let u1 = (d.path[k + 1] - d.path[k]).with_y(0.0).normalize_or_zero();
@@ -633,11 +1173,19 @@ impl Game {
                     .with_y(0.0)
                     .normalize_or_zero();
                 let turn = u1.dot(u2).clamp(-1.0, 1.0).acos().to_degrees();
-                for (deg, most) in CORNER {
+                for (deg, most) in d.corner {
                     if turn > deg {
                         want = want.min((most * most + 2.0 * EASE * s).sqrt());
                         break;
                     }
+                }
+                // (a long bend in short turns, the highway's corners: as fast as its radius lets it)
+                if d.whole && turn > 1.0 && turn <= d.corner[1].0 {
+                    let l1 = seg_len(k);
+                    let l2 = seg_len(k + 1);
+                    let r = 0.5 * (l1 + l2) / turn.to_radians();
+                    let most = (BEND_PULL * r).sqrt();
+                    want = want.min((most * most + 2.0 * EASE * s).sqrt());
                 }
                 k += 1;
             }
@@ -647,7 +1195,7 @@ impl Game {
         }
         // what is in its way, from its bumper (its back, backing up), looked for every so often
         let bumper = pos + way * if reverse { -lo.z } else { hi.z };
-        let len = (speed * speed / (2.0 * BRAKE) + 10.0).clamp(8.0, 30.0);
+        let len = (speed * speed / (2.0 * BRAKE) + 10.0).clamp(8.0, d.look_most);
         let fresh = d.looked.is_none_or(|(t, _)| self.tick >= t + LOOK_EVERY);
         if fresh {
             // (along the line it follows when it is given one, so merging onto a line beside a
@@ -660,7 +1208,7 @@ impl Game {
             } else {
                 way
             };
-            d.ahead = self.look_ahead(
+            d.ahead = self.look_ahead_on(
                 slot,
                 bumper,
                 look_way,
@@ -669,6 +1217,8 @@ impl Game {
                 &d.ignore,
                 !d.through_dead,
                 d.passing,
+                d.whole && roads.hilly,
+                hi.y,
             );
             d.looked = Some((self.tick, pos));
         } else if let (Some(a), Some((_, from))) = (d.ahead.as_mut(), d.looked) {
@@ -676,8 +1226,11 @@ impl Game {
             d.looked = Some((d.looked.unwrap().0, pos));
         }
         if let Some(a) = d.ahead {
+            // (the whole-town driver further back, room to steer round what stays)
             let gap = if matches!(a.what, What::Player | What::Creature) {
                 GAP_FLESH
+            } else if d.whole {
+                GAP_WHOLE
             } else {
                 GAP
             };
@@ -706,14 +1259,51 @@ impl Game {
                 (What::Thing | What::Dead, _) => PASS_THING,
             };
             if d.blocked >= wait
-                && let Some(off) = self.way_past(slot, d, roads, a, half_w, f, pos)
+                && let Some(off) = self.way_past(slot, d, roads, a, half_w, f, pos, hi.y)
             {
                 d.offset = off;
                 d.pass_to = done_dist + a.dist + (hi.z - lo.z) + 6.0;
+                d.pass_limit = d.pass_to + PASS_MOST;
                 d.passing = Some(a.at);
                 d.blocked = 0.0;
                 d.looked = None;
             }
+        }
+        // (the whole-town driver with no way past, passing or not: round another way, this street
+        // left alone a while)
+        if let Some(a) = d.ahead
+            && d.whole
+            && !reverse
+            && d.blocked >= REROUTE
+            && a.what != What::Player
+            && matches!(d.goal, Goal::Stop { .. })
+            && let Some((e, _, _)) = roads.on_road(pos)
+        {
+            d.avoid.push((e, self.tick + (AVOID_FOR / DT) as u64));
+            d.blocked = 0.0;
+            d.offset = 0.0;
+            d.passing = None;
+            // (backing down its lane to just short of the junction behind it first: turning
+            // round in the street by what blocks it, it meets it again)
+            let [ea, eb] = roads.edges[e];
+            let ue = (roads.nodes[eb] - roads.nodes[ea])
+                .with_y(0.0)
+                .normalize_or_zero();
+            let (from, u) = if ue.dot(f) > 0.0 {
+                (roads.nodes[ea], ue)
+            } else {
+                (roads.nodes[eb], -ue)
+            };
+            let to = (from + u * BACK_CLEAR + right_of(u) * d.keep).with_y(r_axle.y);
+            if (r_axle - to).with_y(0.0).dot(u) > 2.0 && d.after_back.is_none() {
+                d.after_back = Some(d.goal.clone());
+                d.goal = Goal::Follow {
+                    points: vec![r_axle, to],
+                    reverse: true,
+                };
+                d.arrived = false;
+            }
+            d.planned = None;
         }
         // stuck: wanting to go, not going, nothing in its way
         if want > 1.0 && speed.abs() < 0.2 && d.ahead.is_none() {
@@ -722,7 +1312,13 @@ impl Game {
             d.stuck = 0.0;
         }
         if finite && left < 0.6 && speed.abs() < 0.3 {
-            d.arrived = true;
+            // (backed out of a blocked street: not there, but on to its goal from here)
+            if let Some(goal) = d.after_back.take() {
+                d.goal = goal;
+                d.planned = None;
+            } else {
+                d.arrived = true;
+            }
         }
         let _ = STUCK_AFTER;
         self.pedals(slot, d, want, speed, reverse, s_in)
@@ -810,8 +1406,8 @@ impl Game {
     }
 
     /// The nearest thing in a box `len` m long and `half` m either side, from `from` along `way`:
-    /// players on foot, creatures, the dead (but `ignore`'s), other vehicles, and solids (static,
-    /// or heavier than `HEAVY`) from its knees to above its roof.
+    /// the dead when `dead` (but `ignore`'s), other vehicles, and solids (static, or heavier than
+    /// `HEAVY`) from its knees to above its roof; never players on foot or creatures (D-148).
     pub(crate) fn look_ahead(
         &self,
         slot: usize,
@@ -823,11 +1419,38 @@ impl Game {
         dead: bool,
         skip: Option<Vec3>,
     ) -> Option<Ahead> {
+        self.look_ahead_on(slot, from, way, len, half, ignore, dead, skip, false, 0.0)
+    }
+
+    /// `look_ahead`, minding only what is within `LEVEL_OFF` of the road under its bumper (every
+    /// driver); and on hilly roads (`hills`, D-148) a solid only where it stands up off the ground
+    /// under it (the road rising ahead up a ramp is not in its way), and
+    /// up to its own roof (`roof_up` m over `from`) and a little more, not 2.6 m.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn look_ahead_on(
+        &self,
+        slot: usize,
+        from: Vec3,
+        way: Vec3,
+        len: f32,
+        half: f32,
+        ignore: &[BodyId],
+        dead: bool,
+        skip: Option<Vec3>,
+        hills: bool,
+        roof_up: f32,
+    ) -> Option<Ahead> {
         let side = right_of(way);
-        let ground = from.y - 1.2;
+        // (the road under its bumper, found by a ray down, whatever the vehicle: a low car's
+        // middle is nearer the road than a trash truck's, a hill's road higher or lower ahead;
+        // what it minds is looked for from 0.45 m over it, D-148 with D-149's low cars)
+        let ground = self.floor_at(from.x, from.z, from.y + 0.5);
         let mut best: Option<Ahead> = None;
         let mut consider = |p: Vec3, r: f32, what: What, moving: bool| {
             if !moving && skip.is_some_and(|s| s.with_y(0.0).distance(p.with_y(0.0)) < 2.5) {
+                return;
+            }
+            if (p.y - ground).abs() > LEVEL_OFF {
                 return;
             }
             let rel = (p - from).with_y(0.0);
@@ -846,31 +1469,17 @@ impl Game {
                 });
             }
         };
-        for p in &self.players {
-            if !matches!(p.mode, Mode::Walk) {
-                continue;
-            }
-            if let Some(c) = p.character
-                && let Ok(ch) = self.world.character(c)
-            {
-                let at = Vec3::from(ch.position());
-                consider(at, 0.4, What::Player, p.vel.length() > 0.5);
-            }
-        }
+        // (not players on foot, not creatures, the owner, 2026-11-11: "i think the self driving
+        // cars should watch for cars and other big debris but not players, and certainly not
+        // zombies, that sounds fun": it drives through them, its body meeting theirs; the dead
+        // lying in the road only when asked, as the trash trucks do)
         for z in &self.zombies {
             let at = self.body_at(z.body.parts[h::PELVIS]);
             if at.y < ground - 1.0 || at.y > ground + 3.0 {
                 continue;
             }
-            if z.brain.is_some() {
-                consider(at, 0.4, What::Creature, true);
-            } else if dead && !z.body.parts.iter().any(|b| ignore.contains(b)) {
+            if z.brain.is_none() && dead && !z.body.parts.iter().any(|b| ignore.contains(b)) {
                 consider(at, 0.3, What::Dead, false);
-            }
-        }
-        for s in &self.spiders {
-            if s.dead.is_none() {
-                consider(self.body_at(s.spider.torso), 0.8, What::Creature, true);
             }
         }
         for b in self.pieces.iter().chain(self.corpses.iter()) {
@@ -885,7 +1494,7 @@ impl Game {
             }
         }
         for (k, o) in self.vehs.iter().enumerate() {
-            if k == slot {
+            if k == slot || ignore.contains(&o.built.chassis) {
                 continue;
             }
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {
@@ -905,7 +1514,14 @@ impl Game {
                 Vec3::new((a.x + b.x) / 2.0, 0.0, a.z),
                 Vec3::new((a.x + b.x) / 2.0, 0.0, b.z),
             ] {
-                consider(p + r * c, 0.0, What::Vehicle, moving);
+                // (on hilly roads, the whole-town driver's, a margin round a car's points: between
+                // them its body reaches out to its sides)
+                consider(
+                    p + r * c,
+                    if hills { 0.6 } else { 0.0 },
+                    What::Vehicle,
+                    moving,
+                );
             }
         }
         // solids from 0.45 m over the ground to 2.6 m: a kerb, a body lying or a ramp's foot not,
@@ -915,8 +1531,15 @@ impl Game {
             .chain(self.vehs[slot].built.panels.iter().map(|p| p.body))
             .chain(ignore.iter().copied())
             .collect();
-        if let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half, 1.075, len / 2.0)) {
-            let mid = from.with_y(ground + 0.45 + 1.075) + way * (len / 2.0);
+        // (on hilly roads, to its own roof and a little more: an awning over the road it passes
+        // under is not in its way)
+        let tall = if hills {
+            ((from.y + roof_up) - ground + 0.3).clamp(1.2, 2.15) / 2.0
+        } else {
+            1.075
+        };
+        if let Ok(shape) = Shape::new_box(oxijolt::Vec3::new(half, tall, len / 2.0)) {
+            let mid = from.with_y(ground + 0.45 + tall) + way * (len / 2.0);
             let turn = Quat::from_rotation_arc(Vec3::Z, way);
             let q = oxijolt::CollideShape::new(&shape, v3(mid), turn.into());
             let layers = [
@@ -932,6 +1555,13 @@ impl Game {
                 };
                 let solid =
                     b.motion_type() == MotionType::Static || b.mass().is_some_and(|m| m > HEAVY);
+                // (on hilly roads: a static hit no higher off the ground under it than a kerb is
+                // the road itself, rising ahead)
+                let solid = solid
+                    && !(hills && b.motion_type() == MotionType::Static && {
+                        let at = Vec3::from(hit.point_on_body) - way * 0.15;
+                        at.y - self.floor_at(at.x, at.z, at.y + 0.1) < 0.4
+                    });
                 if solid {
                     if std::env::var_os("TRASH_TRACE_THINGS").is_some() {
                         println!(
@@ -961,27 +1591,59 @@ impl Game {
         half_w: f32,
         f: Vec3,
         pos: Vec3,
+        roof_up: f32,
     ) -> Option<f32> {
         let side = right_of(f);
         let half_road = roads.half.iter().copied().fold(0.0, f32::max);
+        // (the whole-town driver: its own road's width, the other lane's middle too, and a longer
+        // look along the way past)
+        let (half_road, other, far) = if d.whole {
+            let h = roads
+                .on_road(pos)
+                .map_or(half_road, |(e, _, _)| roads.half[e]);
+            let o = -2.0 * d.keep;
+            (h, vec![o, o - 1.2, o + 1.2], 25.0)
+        } else {
+            (half_road, Vec::new(), 14.0)
+        };
         // (how far right of its line it lies, and how wide it is about there)
         let across = (a.at - pos).with_y(0.0).dot(side);
         let clear = half_w + 1.6;
         let away = if across > 0.0 { -1.0 } else { 1.0 };
-        for off in [
+        // (the whole-town driver tries the other lane first: from a stop it steers out diagonally,
+        // and the nearest way past clipped the end of a car parked across its lane)
+        let near = [
             across + away * clear,
             across + away * (clear + 1.5),
             across - away * clear,
             across - away * (clear + 1.5),
-        ] {
+        ];
+        let tries: Vec<f32> = if d.whole {
+            other.into_iter().chain(near).collect()
+        } else {
+            near.into_iter().collect()
+        };
+        for off in tries {
             // (on the carriageway: the lane it keeps plus the offset, its side short of the kerb)
             if (d.keep + off).abs() + half_w > half_road - 0.4 {
                 continue;
             }
             let from = pos + side * off;
-            let len = a.dist + 14.0;
+            let len = a.dist + far;
+            let hills = d.whole && roads.hilly;
             if self
-                .look_ahead(slot, from, f, len, half_w + 0.3, &d.ignore, true, None)
+                .look_ahead_on(
+                    slot,
+                    from,
+                    f,
+                    len,
+                    half_w + 0.3,
+                    &d.ignore,
+                    true,
+                    None,
+                    hills,
+                    roof_up,
+                )
                 .is_none_or(|b| b.dist > len - 1.0)
             {
                 return Some(off);
@@ -1002,5 +1664,109 @@ impl Driver {
             s += (self.path[seg + 1] - self.path[seg]).with_y(0.0).length() * t;
         }
         s
+    }
+}
+
+/// Seated self-drive (D-148): whether a vehicle has a driver of its own that drives it with someone
+/// in its seat. `None`: no driver of its own (every vehicle as it is made). `Off`: it has one, and
+/// whoever sits at its controls drives (T hands it back). `On`: its own driver drives it with them
+/// sitting there, until they touch its steering, throttle or brake (where it has them).
+///
+/// The hook is small and general (`Game::allow_self_drive`, `self_driving`, `may_auto_drive`): the
+/// module that owns a vehicle's `Driver` gives it the hook, and each tick, while `may_auto_drive`
+/// says so, works out its `Command` (`Game::auto_drive`) and hands it in by `auto_command`, as for a
+/// vehicle nobody sits in; `engines_before` drives it with those inputs whether its seat is empty
+/// or `On`. The cybercabs (`cab.rs`) are always `On` and have no controls to touch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum AutoSeat {
+    #[default]
+    None,
+    Off,
+    On,
+}
+
+/// What a rider touches to take over (the throttle or brake, the wheel, the hand brake).
+const TOUCH: f32 = 0.05;
+
+impl Game {
+    /// Gives vehicle `slot` a driver of its own that drives it with someone in its seat (`on`), or
+    /// leaves the seat's player at its controls (`!on`, until T hands it back).
+    pub(crate) fn allow_self_drive(&mut self, slot: usize, on: bool) {
+        if let Some(v) = self.vehs.get_mut(slot) {
+            v.auto_seat = if on { AutoSeat::On } else { AutoSeat::Off };
+        }
+    }
+
+    /// Takes vehicle `slot`'s own driver away: whoever sits at its controls drives it, as any.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn drop_self_drive(&mut self, slot: usize) {
+        if let Some(v) = self.vehs.get_mut(slot) {
+            v.auto_seat = AutoSeat::None;
+        }
+    }
+
+    /// Whether vehicle `slot` drives itself with someone in its seat now.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn self_driving(&self, slot: usize) -> bool {
+        self.vehs
+            .get(slot)
+            .is_some_and(|v| v.auto_seat == AutoSeat::On)
+    }
+
+    /// Whether vehicle `slot`'s own driver may drive it this tick: nobody at its controls, or
+    /// driving itself with them seated.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn may_auto_drive(&self, slot: usize) -> bool {
+        self.vehs
+            .get(slot)
+            .is_some_and(|v| v.driver.is_none() || v.auto_seat == AutoSeat::On)
+    }
+
+    /// Whether vehicle `slot` has a steering wheel and pedals to touch (the cybercab has none).
+    pub(crate) fn has_controls(&self, slot: usize) -> bool {
+        self.vehs
+            .get(slot)
+            .is_some_and(|v| v.model != crate::cab::MODEL)
+    }
+
+    /// Player `k` seated at vehicle `slot`'s controls this tick (from `drive`): true while it
+    /// drives itself (their keys left alone, `engines_before` drives it on its own driver's
+    /// inputs); they take over the moment they touch its controls, and T hands it back (in a
+    /// vehicle wearing no bolt-on kit: T is a kit's key, D-158).
+    pub(crate) fn seated_auto(&mut self, k: usize, slot: usize) -> bool {
+        let input = self.players[k].input;
+        let seat = self.vehs[slot].auto_seat;
+        let t = input.autos != self.players[k].autos;
+        self.players[k].autos = input.autos;
+        let id = self.players[k].id;
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        if seat == AutoSeat::None {
+            return false;
+        }
+        if seat == AutoSeat::Off {
+            // (T is a bolt-on kit's key in a vehicle wearing one, D-158: there it hands nothing
+            // back)
+            if t && self.vehs[slot].kits.is_empty() {
+                self.vehs[slot].auto_seat = AutoSeat::On;
+                println!(
+                    "play: player {id} handed a {} back to itself",
+                    self.vehs[slot].model
+                );
+                self.event("autodrive", at, json!({"veh": slot, "on": true, "by": id}));
+                return true;
+            }
+            return false;
+        }
+        let touched = input.f.abs() > TOUCH || input.s.abs() > TOUCH || input.hb;
+        if touched && self.has_controls(slot) {
+            self.vehs[slot].auto_seat = AutoSeat::Off;
+            println!("play: player {id} took a {} over", self.vehs[slot].model);
+            self.event("autodrive", at, json!({"veh": slot, "on": false, "by": id}));
+            return false;
+        }
+        // (its paddles' presses spent, so none are kept for when they take over)
+        let p = &mut self.players[k];
+        let _ = presses(p, input);
+        true
     }
 }

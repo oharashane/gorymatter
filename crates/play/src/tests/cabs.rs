@@ -1,0 +1,830 @@
+//! The cybercabs (D-148): the road driver over the whole town, the seated self-drive hook, the cab
+//! itself and its rides. The measures are ignored and print (`CAB ...`); the tests assert.
+
+use super::*;
+
+/// The town's floor seen from above (from 30 m) and from under the bridge's deck (from 3.5 m),
+/// and what moves, every metre over the world, written for `train/runs/cabs/map.py`
+/// (`CAB_MAP=path`, default the scratch folder's `cab-map.bin`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_map -- --ignored --nocapture"]
+fn cab_map() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::clear(&mut g);
+    for _ in 0..30 {
+        g.step();
+    }
+    let (x0, z0, n, cell) = (-350.0f32, -350.0f32, 700usize, 1.0f32);
+    let mut out: Vec<u8> = Vec::new();
+    for &(a, b) in &[(n as f32, n as f32), (x0, z0), (cell, 0.0)] {
+        out.extend(a.to_le_bytes());
+        out.extend(b.to_le_bytes());
+    }
+    let moving = [oxijolt::ObjectLayer::MOVING];
+    for from in [30.0f32, 3.5] {
+        for j in 0..n {
+            for i in 0..n {
+                let (x, z) = (x0 + (i as f32 + 0.5) * cell, z0 + (j as f32 + 0.5) * cell);
+                out.extend(g.floor_at(x, z, from).to_le_bytes());
+            }
+        }
+    }
+    for j in 0..n {
+        for i in 0..n {
+            let (x, z) = (x0 + (i as f32 + 0.5) * cell, z0 + (j as f32 + 0.5) * cell);
+            let ray = oxijolt::RayCast::new(
+                oxijolt::RVec3::new(x, 30.0, z),
+                oxijolt::Vec3::new(0.0, -35.0, 0.0),
+            );
+            let hit = g
+                .world
+                .cast_ray(&ray, &QueryFilter::new().object_layers(&moving))
+                .ok()
+                .flatten()
+                .is_some();
+            out.push(hit as u8);
+        }
+    }
+    let path = std::env::var("CAB_MAP").unwrap_or_else(|_| "cab-map.bin".into());
+    std::fs::write(&path, out).expect("the map written");
+    println!(
+        "CAB MAP {path}: streets {:?}, half {}, start {:?}, spawn {:?}",
+        g.city.streets, g.city.half, g.city.start, g.city.spawn
+    );
+}
+
+/// Where the places a cab goes to are, as the town has them (for choosing its stops).
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_places -- --ignored --nocapture"]
+fn cab_places() {
+    let c = city::generate(1987);
+    let h = c.hospital.as_ref().unwrap();
+    println!(
+        "CAB hospital doors {:?} facing {} apron {:?} bay {:?}",
+        h.doors, h.facing, h.apron, h.bay
+    );
+    let d = c.dealer.as_ref().unwrap();
+    println!(
+        "CAB dealer ground {:?} showroom {:?} pad {:?} heading {}",
+        d.ground, d.showroom, d.pad, d.heading
+    );
+    if let Some(p) = c.pits.as_ref() {
+        println!("CAB pits garage {:?} behind {}", p.garage, p.behind);
+    }
+    for (i, hm) in c.homes.iter().enumerate() {
+        println!(
+            "CAB home {i} {:?} {} at {:?} heading {}",
+            hm.kind, hm.model, hm.at, hm.heading
+        );
+    }
+    if let Some(o) = c.outskirts.as_ref() {
+        println!("CAB outskirts gates {}", o.gates.len());
+    }
+    println!(
+        "CAB start {:?} spawn {:?} chargers {}",
+        c.start,
+        c.spawn,
+        c.chargers.len()
+    );
+    for ch in &c.chargers {
+        println!("CAB charger {:?}", ch.at);
+    }
+}
+
+/// The town of 1987 with the cybercabs on (`n` of them, at their ranks), one player at the start,
+/// the horde taken away and the spiders told to stand; stepped once (the cabs made).
+pub(crate) fn town(n: f32) -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.cabs.on = true;
+    g.settings.set_for_test(settings::K::Cabs, n);
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g
+}
+
+fn steps(g: &mut Game, secs: f32) {
+    for _ in 0..(secs / DT).round() as usize {
+        g.step();
+    }
+}
+
+/// Cab `n` sent to place `i` as told (no rider), from where it stands: whether it got there and in
+/// how long (s), how far from the place it stopped (m) and how far from the kerb's line, the most it
+/// went (km/h), and its path.
+pub(crate) fn ride(
+    g: &mut Game,
+    n: usize,
+    i: usize,
+    most: f32,
+) -> (bool, f32, f32, f32, f32, Vec<Vec3>) {
+    let slot = g.cabs.cabs[n].slot.expect("a cab");
+    let p = &crate::cab::PLACES[i];
+    g.cabs.cabs[n].job = crate::cab::Job::Told;
+    g.cabs.cabs[n].driver.set(crate::cab::stop(p.at, p.way));
+    let mut t = 0.0;
+    let mut top: f32 = 0.0;
+    let mut path = Vec::new();
+    while t < most {
+        g.step();
+        t += DT;
+        let (pos, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let v = g
+            .world
+            .body(g.vehs[slot].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+        top = top.max(v * 3.6);
+        if g.tick % 30 == 0 {
+            path.push(pos);
+        }
+        if g.cabs.cabs[n].driver.arrived {
+            break;
+        }
+    }
+    let (pos, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let at = Vec3::from(p.at);
+    let way = Vec3::from(p.way);
+    let off = (pos - at).with_y(0.0);
+    let across = off.dot(crate::autodrive::right_of(way));
+    (
+        g.cabs.cabs[n].driver.arrived,
+        t,
+        off.length(),
+        across,
+        top,
+        path,
+    )
+}
+
+/// The roads the cabs know and a cab's ride from each of the two first ranks to every place, each
+/// in a fresh town, the cab set down at its rank (`CAB_ONLY=i` one place): whether it got there, how long it took, how
+/// far it stopped from the place and from its kerb, the most it went; and the rides from the
+/// fountain's rank written for the map (`CAB_GRAPH=path`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_routes -- --ignored --nocapture"]
+fn cab_routes() {
+    let only: Option<usize> = std::env::var("CAB_ONLY").ok().and_then(|v| v.parse().ok());
+    let ranks: usize = std::env::var("CAB_RANKS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2);
+    let mut paths = Vec::new();
+    let mut g = town(1.0);
+    let (mut ok_n, mut all, mut secs) = (0, 0, 0.0);
+    for r in 0..ranks {
+        for i in 0..crate::cab::PLACES.len() {
+            if only.is_some_and(|o| o != i) {
+                continue;
+            }
+            // (each ride in the town as it is made: what one ride pushed about is not in the next's
+            // way)
+            if all > 0 {
+                g = town(1.0);
+            }
+            let (at, way) = crate::cab::RANKS[r];
+            g.place_cab(0, Vec3::from(at), way[0].atan2(way[2]).to_degrees())
+                .expect("a cab");
+            steps(&mut g, 1.0);
+            let (ok, t, off, across, top, path) = ride(&mut g, 0, i, 400.0);
+            println!(
+                "CAB ROUTE from rank {r} to {}: arrived {ok} in {t:.1} s, {off:.2} m from the stop ({across:.2} across), top {top:.1} km/h",
+                crate::cab::PLACES[i].name
+            );
+            all += 1;
+            if ok {
+                ok_n += 1;
+                secs += t;
+            }
+            if r == 0 {
+                paths.push(path);
+            }
+        }
+    }
+    println!(
+        "CAB ROUTES: {ok_n} of {all} arrived, {:.1} s on average",
+        secs / ok_n.max(1) as f32
+    );
+    let r = &g.cabs.roads;
+    let nodes: Vec<Value> = r.nodes.iter().map(|p| json!([p.x, p.y, p.z])).collect();
+    let places: Vec<Value> = crate::cab::PLACES
+        .iter()
+        .map(|p| json!([p.name, p.at]))
+        .chain(crate::cab::RANKS.iter().map(|r| json!(["rank", r.0])))
+        .collect();
+    let paths: Vec<Value> = paths
+        .iter()
+        .map(|p| Value::Array(p.iter().map(|q| json!([q.x, q.y, q.z])).collect()))
+        .collect();
+    let out = json!({"nodes": nodes, "edges": r.edges, "places": places, "paths": paths});
+    let path = std::env::var("CAB_GRAPH").unwrap_or_else(|_| "cab-graph.json".into());
+    std::fs::write(&path, out.to_string()).unwrap();
+}
+
+/// The cab as the game drives it: its weight, its centre's height and the share on its front
+/// wheels, its springs standing; 0 to 60 and 100 km/h, its top speed, its stops from 50 and 100 and
+/// its turning circle (the measures D-144 took of the everyday cars, `monster_pace`'s).
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_specs -- --ignored --nocapture"]
+fn cab_specs() {
+    let (mut g, slot) = super::busroll::at_the_wheel_of(crate::cab::MODEL, None);
+    for _ in 0..120 {
+        g.step();
+    }
+    let w = super::dump::weight_of(&g, slot);
+    let loads: Vec<f32> = match g.vehs[slot].built.vehicle {
+        Ride::Car(id) => {
+            let c = g.world.vehicle(id).unwrap();
+            (0..c.wheel_count())
+                .filter_map(|i| c.wheel(i).map(|w| w.suspension_lambda / DT))
+                .collect()
+        }
+        _ => Vec::new(),
+    };
+    let front = (loads[0] + loads[1]) / loads.iter().sum::<f32>();
+    let (lo, hi) = g.vehs[slot].bounds;
+    println!(
+        "CAB WEIGHT: {:.1} kg, its centre {:.3} m up, the frame's middle {:.3} m up, {:.1}% on the front wheels; springs {:?}; {:.2} m long, {:.2} wide",
+        w.mass,
+        w.centre,
+        w.frame_up,
+        front * 100.0,
+        w.springs,
+        hi.z - lo.z,
+        hi.x - lo.x
+    );
+    let m = crate::cab::MODEL;
+    let (to60, to100, top, slip) = super::monster::pace(m);
+    let (s50, s100) = (
+        super::monster::stop_from(m, 50.0),
+        super::monster::stop_from(m, 100.0),
+    );
+    let (kerb, wall) = super::monster::circle(m, 8.0);
+    println!(
+        "CAB PACE: 0 to 60 km/h {to60:.2} s, to 100 {to100:.2} s, {top:.1} km/h at the top, slip {slip:.1}°; stopped from 50 km/h in {s50:.1} m, from 100 in {s100:.1} m; turning circle {kerb:.1} m kerb to kerb, {wall:.1} m wall to wall"
+    );
+}
+
+/// Cab `n`'s slot, its chassis's place and its speed (m/s).
+fn cab_at(g: &Game, n: usize) -> (usize, Vec3, f32) {
+    let slot = g.cabs.cabs[n].slot.expect("a cab");
+    let (p, _) = pose(&g.world, g.vehs[slot].built.chassis).expect("standing");
+    let v = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+    (slot, p, v)
+}
+
+/// Steps until `done` or `most` s: the seconds it took (`most` if never).
+fn until(g: &mut Game, most: f32, done: impl Fn(&Game) -> bool) -> f32 {
+    let mut t = 0.0;
+    while t < most {
+        if done(g) {
+            return t;
+        }
+        g.step();
+        t += DT;
+    }
+    most
+}
+
+/// E pressed by player `k`.
+fn press_e(g: &mut Game, k: usize) {
+    g.players[k].input.act += 1;
+    g.step();
+}
+
+/// The owner: "self driving tesla cybercabs that can take you places on command (menu) (no
+/// steering wheel)". In at its rank by the fountain: the keys move nothing (no wheel, no pedals);
+/// the dealership picked, it drives there by road and stops at its kerb; E gets you out; empty, it
+/// drives back to its rank and parks there.
+#[test]
+fn a_cab_takes_its_rider_to_the_dealership_and_goes_back_to_its_rank() {
+    let mut g = town(1.0);
+    let (slot, p0, _) = cab_at(&g, 0);
+    let rank = Vec3::from(crate::cab::RANKS[0].0);
+    crate::tests::smart::put(&mut g, rank + Vec3::new(3.2, 0.0, 0.0));
+    steps(&mut g, 0.5);
+    g.enter_vehicle(0, slot).expect("in");
+    steps(&mut g, 1.0);
+    assert!(g.self_driving(slot), "it drives itself with a rider in it");
+    // (the keys of a car: nothing to touch)
+    g.players[0].input.f = 1.0;
+    g.players[0].input.s = 1.0;
+    steps(&mut g, 2.0);
+    g.players[0].input.f = 0.0;
+    g.players[0].input.s = 0.0;
+    let crept = (cab_at(&g, 0).1 - p0).with_y(0.0).length();
+    assert!(g.self_driving(slot), "still driving itself");
+    g.cab_pick(0, "3");
+    let t = until(&mut g, 90.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Wait(Some(2)))
+    });
+    let (_, at, v) = cab_at(&g, 0);
+    let p = &crate::cab::PLACES[2];
+    let off = (at - Vec3::from(p.at)).with_y(0.0);
+    let across = off.dot(crate::autodrive::right_of(Vec3::from(p.way)));
+    let rows = g.cab_rows(0, slot);
+    // E: out
+    press_e(&mut g, 0);
+    steps(&mut g, 0.5);
+    let out = g.players[0].mode == Mode::Walk;
+    crate::tests::smart::put(&mut g, Vec3::from(p.at) + Vec3::new(-6.0, 0.0, 0.0));
+    let home = until(&mut g, 120.0, |g| {
+        g.cabs.cabs[0].job == crate::cab::Job::Rank
+    });
+    steps(&mut g, 2.0);
+    let (_, back, _) = cab_at(&g, 0);
+    let parked = (back - rank).with_y(0.0).length();
+    println!(
+        "CAB RIDE: the keys crept it {crept:.2} m; at the dealership in {t:.1} s, {:.2} m from its stop, {across:.2} m across, {v:.2} m/s; out {out}; back at its rank in {home:.1} s, {parked:.2} m from its place; the screen {:?}",
+        off.length(),
+        rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>()
+    );
+    assert!(crept < 0.3, "the keys moved it {crept:.2} m");
+    assert!(t < 60.0, "not at the dealership in {t:.1} s");
+    assert!(
+        off.length() < 1.0 && across.abs() < 0.4,
+        "stopped {off:?} from its stop"
+    );
+    assert!(rows[4].1.contains("DEALERSHIP") && rows[4].0 == crate::screen::ink::YELLOW);
+    assert!(out, "E did not get them out");
+    assert!(home < 100.0, "not back at its rank in {home:.1} s");
+    assert!(parked < 1.5, "parked {parked:.2} m from its rank's place");
+}
+
+/// A pick on the way plans again from where it is; X pulls it over at the kerb ahead; E in a moving
+/// cab has it pull over and lets the rider out once it stops.
+#[test]
+fn a_new_pick_on_the_way_plans_again_and_x_pulls_over() {
+    let mut g = town(1.0);
+    let (slot, _, _) = cab_at(&g, 0);
+    let rank = Vec3::from(crate::cab::RANKS[0].0);
+    crate::tests::smart::put(&mut g, rank + Vec3::new(3.2, 0.0, 0.0));
+    steps(&mut g, 0.5);
+    g.enter_vehicle(0, slot).expect("in");
+    g.cab_pick(0, "8");
+    steps(&mut g, 8.0);
+    let (_, a, v_a) = cab_at(&g, 0);
+    g.cab_pick(0, "1");
+    let t = until(&mut g, 120.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Wait(Some(0)))
+    });
+    let (_, at, _) = cab_at(&g, 0);
+    let off = (at - Vec3::from(crate::cab::PLACES[0].at))
+        .with_y(0.0)
+        .length();
+    // downtown again, and X on the way
+    g.cab_pick(0, "8");
+    steps(&mut g, 10.0);
+    let (_, b, v_b) = cab_at(&g, 0);
+    g.cab_pick(0, "stop");
+    let over = until(&mut g, 30.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Wait(None))
+    });
+    let (_, c, _) = cab_at(&g, 0);
+    let kerb = g.cabs.roads.on_road(c).map_or(f32::NAN, |(e, _, across)| {
+        g.cabs.roads.half[e] - across.abs()
+    });
+    // on again, and E while it moves: it pulls over and lets them out
+    g.cab_pick(0, "8");
+    steps(&mut g, 6.0);
+    let v_c = cab_at(&g, 0).2;
+    press_e(&mut g, 0);
+    let still_in = g.players[0].mode != Mode::Walk;
+    let out = until(&mut g, 30.0, |g| g.players[0].mode == Mode::Walk);
+    println!(
+        "CAB PICKS: {v_a:.1} m/s at ({:.0}, {:.0}) when the hospital was picked; there in {t:.1} s more, {off:.2} m from its stop; {v_b:.1} m/s at ({:.0}, {:.0}) when X was pressed, stopped in {over:.1} s, its side's middle {kerb:.2} m from the kerb; {v_c:.1} m/s at E, out {out:.1} s after",
+        a.x, a.z, b.x, b.z
+    );
+    assert!(v_a > 3.0 && v_b > 3.0 && v_c > 3.0, "it was not on its way");
+    assert!(t < 90.0 && off < 1.0, "the new pick: {t:.1} s, {off:.2} m");
+    assert!(over < 20.0, "it did not pull over in {over:.1} s");
+    assert!(kerb < 2.5, "pulled over {kerb:.2} m from the kerb");
+    assert!(still_in, "out of a moving cab");
+    assert!(out < 20.0, "not let out in {out:.1} s");
+}
+
+/// The seated self-drive hook on a car with controls: a sedan with a driver of its own drives
+/// itself with a player at its wheel; W takes it over (its own driver's inputs no longer used);
+/// T hands it back and it drives on.
+#[test]
+fn a_seated_driver_takes_over_and_hands_back() {
+    use crate::autodrive::{Driver, Goal, Roads};
+    let (mut g, slot) = super::busroll::at_the_wheel_of("sedan", None);
+    for _ in 0..60 {
+        g.step();
+    }
+    let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let f = (r * Vec3::Z).with_y(0.0).normalize();
+    let mut d = Driver::whole(
+        Goal::Follow {
+            points: vec![p, p + f * 400.0],
+            reverse: false,
+        },
+        8.0,
+        8.0,
+        4.0,
+        crate::cab::CORNER,
+        3,
+    );
+    let roads = Roads::default();
+    g.allow_self_drive(slot, true);
+    let drive = |g: &mut Game, d: &mut Driver, secs: f32| {
+        for _ in 0..(secs / DT) as usize {
+            if g.may_auto_drive(slot) {
+                let c = g.auto_drive(slot, d, &roads);
+                g.auto_command(slot, c);
+            }
+            g.step();
+        }
+    };
+    drive(&mut g, &mut d, 6.0);
+    let a = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    let itself = (a - p).with_y(0.0).length();
+    // W, then the brake held: the player's
+    g.players[0].input.f = 1.0;
+    drive(&mut g, &mut d, 0.2);
+    let taken = !g.self_driving(slot);
+    g.players[0].input.f = -1.0;
+    g.players[0].input.hb = true;
+    drive(&mut g, &mut d, 4.0);
+    let b = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    drive(&mut g, &mut d, 3.0);
+    let held = (pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 - b)
+        .with_y(0.0)
+        .length();
+    g.players[0].input.f = 0.0;
+    g.players[0].input.hb = false;
+    // T: handed back
+    g.players[0].input.autos += 1;
+    drive(&mut g, &mut d, 0.2);
+    let back = g.self_driving(slot);
+    let c = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+    drive(&mut g, &mut d, 6.0);
+    let on = (pose(&g.world, g.vehs[slot].built.chassis).unwrap().0 - c)
+        .with_y(0.0)
+        .length();
+    println!(
+        "CAB HOOK: by itself {itself:.1} m in 6 s; taken over {taken}, held {held:.2} m in 3 s; handed back {back}, on {on:.1} m in 6 s"
+    );
+    assert!(itself > 15.0, "it drove itself {itself:.1} m");
+    assert!(taken, "W did not take it over");
+    assert!(held < 0.3, "its own driver moved it {held:.2} m");
+    assert!(back, "T did not hand it back");
+    assert!(on > 15.0, "handed back, it went {on:.1} m");
+}
+
+/// The setting: at 0 none; at 2 the fountain's and downtown's; back at 0, none (nobody near).
+#[test]
+fn no_cabs_with_the_setting_at_0() {
+    let cabs = |g: &Game| {
+        (0..g.vehs.len())
+            .filter(|&s| g.vehs[s].model == crate::cab::MODEL && g.standing(s))
+            .map(|s| pose(&g.world, g.vehs[s].built.chassis).unwrap().0)
+            .collect::<Vec<_>>()
+    };
+    let mut g = town(0.0);
+    let none = cabs(&g).len();
+    g.settings.set_for_test(settings::K::Cabs, 2.0);
+    steps(&mut g, 2.0);
+    let two = cabs(&g);
+    // (away from them)
+    crate::tests::smart::put(&mut g, Vec3::new(-123.0, 0.0, -200.0));
+    g.settings.set_for_test(settings::K::Cabs, 0.0);
+    steps(&mut g, 2.0);
+    let after = cabs(&g).len();
+    let fresh_game = {
+        let mut h = Game::new(1987, &repo_root()).expect("a game");
+        h.step();
+        cabs(&h).len()
+    };
+    println!(
+        "CAB COUNT: {none}, then {:?}, then {after}; a test's game {fresh_game}",
+        two
+    );
+    assert_eq!(none, 0);
+    assert_eq!(two.len(), 2);
+    for (k, p) in two.iter().enumerate() {
+        let r = Vec3::from(crate::cab::RANKS[k].0);
+        assert!((*p - r).with_y(0.0).length() < 0.5, "cab {k} at {p:?}");
+    }
+    assert_eq!(after, 0);
+    assert_eq!(fresh_game, 0);
+}
+
+/// Wrecked, with nobody near, a fresh one stands at its rank a minute on.
+#[test]
+fn a_wrecked_cab_is_replaced_at_its_rank() {
+    let mut g = town(1.0);
+    crate::tests::smart::put(&mut g, Vec3::new(-123.0, 0.0, -200.0));
+    let (slot, _, _) = cab_at(&g, 0);
+    g.blow_up_vehicle(slot, None);
+    steps(&mut g, 2.0);
+    let wrecked = g.wrecked(slot) || g.vehs[slot].burning;
+    let t = 2.0 + until(&mut g, 80.0, |g| g.cabs.cabs[0].fresh > 0);
+    steps(&mut g, 1.0);
+    let (_, p, _) = cab_at(&g, 0);
+    let r = Vec3::from(crate::cab::RANKS[0].0);
+    println!(
+        "CAB WRECKED: {wrecked}; a fresh one {t:.1} s on, {:.2} m from its rank's place",
+        (p - r).with_y(0.0).length()
+    );
+    assert!(wrecked);
+    assert!(t > 59.0 && t < 70.0, "a fresh one at {t:.1} s");
+    assert!((p - r).with_y(0.0).length() < 0.5);
+    assert!(!g.wrecked(cab_at(&g, 0).0), "the fresh one is whole");
+}
+
+/// The whole town's roads: the highway's ring closed round at its heights (the bridge 7 m up), none
+/// of it on the race track, every place's and rank's stop beside a street that runs the way it
+/// comes, and a way there from each rank's street.
+#[test]
+fn the_whole_towns_roads_reach_every_place() {
+    let c = city::generate(1987);
+    let r = crate::autodrive::Roads::whole(&c, crate::cab::HIGHWAY);
+    let h0 = c.half + city::HW_VERGE;
+    let ring: Vec<usize> = (0..r.edges.len())
+        .filter(|&e| r.speed[e].is_some())
+        .collect();
+    let mut up = 0.0f32;
+    for &e in &ring {
+        for n in r.edges[e] {
+            let p = r.nodes[n];
+            let out = city::out_of(p, h0);
+            assert!(
+                (out - city::HW_WIDTH / 2.0).abs() < 0.01,
+                "a ring node {out:.2} m out"
+            );
+            assert!((p.y - c.road_y(p)).abs() < 1e-4);
+            up = up.max(p.y);
+        }
+    }
+    // (each ring node on two ring edges: closed)
+    for &e in &ring {
+        for n in r.edges[e] {
+            let k = ring.iter().filter(|&&f| r.edges[f].contains(&n)).count();
+            assert_eq!(k, 2, "ring node {n} on {k} ring edges");
+        }
+    }
+    // (no node out past the highway's outer edge)
+    for p in &r.nodes {
+        assert!(
+            city::out_of(*p, h0) <= city::HW_WIDTH,
+            "a node at {p:?} out past the highway"
+        );
+    }
+    let stops: Vec<([f32; 3], [f32; 3])> = crate::cab::PLACES
+        .iter()
+        .map(|p| (p.at, p.way))
+        .chain(crate::cab::RANKS.iter().copied())
+        .collect();
+    for (at, way) in &stops {
+        let (a, _) = r
+            .beside(Vec3::from(*at), Vec3::from(*way))
+            .expect("beside a street");
+        for (rank, _) in crate::cab::RANKS {
+            let s = r.nearest(Vec3::from(rank));
+            assert!(r.route(s, a).is_some(), "no way from {rank:?} to {at:?}");
+        }
+    }
+    println!(
+        "CAB ROADS: {} nodes, {} edges ({} the highway's), the highest {up:.2} m",
+        r.nodes.len(),
+        r.edges.len(),
+        ring.len()
+    );
+    assert!((up - city::BRIDGE_UP).abs() < 0.01);
+}
+
+/// Every place's stop and every rank's place is clear for a cab: on the road (not a sidewalk), no
+/// vehicle the town parks, no solid, no source's manhole within its footprint and a margin.
+#[test]
+fn the_stops_and_ranks_stand_clear() {
+    let mut g = town(0.0);
+    steps(&mut g, 1.0);
+    let stops: Vec<(&str, [f32; 3], [f32; 3])> = crate::cab::PLACES
+        .iter()
+        .map(|p| (p.name, p.at, p.way))
+        .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0, r.1)))
+        .collect();
+    let mut bad = Vec::new();
+    for (name, at, way) in stops {
+        let (at, u) = (Vec3::from(at), Vec3::from(way));
+        let side = crate::autodrive::right_of(u);
+        // (the cab 4.45 m by 1.8, a metre more each way)
+        for i in -6..=6 {
+            for j in -3..=3 {
+                let p = at + u * (i as f32 * 0.55) + side * (j as f32 * 0.45);
+                let floor = g.floor_at(p.x, p.z, 4.0);
+                // (on the road, not up on a sidewalk: they are 0.15 m up)
+                if floor > 0.05 {
+                    bad.push(format!(
+                        "{name}: something {floor:.2} m high at ({:.1}, {:.1})",
+                        p.x, p.z
+                    ));
+                }
+            }
+        }
+        for (s, v) in g.vehs.iter().enumerate() {
+            if let Some((p, _)) = pose(&g.world, v.built.chassis)
+                && (p - at).with_y(0.0).length() < 5.0
+            {
+                bad.push(format!(
+                    "{name}: the {} (slot {s}) at ({:.1}, {:.1})",
+                    v.model, p.x, p.z
+                ));
+            }
+        }
+        // (no lamp post at the sidewalk's edge in the last 8 m of its way in or the 4 m on: its
+        // driver, looking toward the kerb as it pulls in, takes one for something in its way and
+        // stops short, 4 m off its kerb, as it did 2 m past the post in front of the court house)
+        for post in &g.city.posts {
+            let rel = (post.base - at).with_y(0.0);
+            let (along, across) = (rel.dot(u), rel.dot(side));
+            if (-8.0..4.0).contains(&along) && across.abs() < 2.6 {
+                bad.push(format!(
+                    "{name}: a lamp post {along:.1} m along, {across:.1} m across"
+                ));
+            }
+        }
+        for src in &g.sources {
+            if (*src - at).with_y(0.0).length() < 4.0 {
+                bad.push(format!("{name}: a source at ({:.1}, {:.1})", src.x, src.z));
+            }
+        }
+    }
+    // (and none where the factory's deliveries leave a street for the garage, the pits or the
+    // showroom, D-149: 12 m and more from each stretch of their roads off a street's middle)
+    let roads = crate::factory::roads(&g.city);
+    let on_street = |p: Vec3, q: Vec3| {
+        g.city.streets.iter().any(|&s| {
+            ((p.x - s).abs() < 0.01 && (q.x - s).abs() < 0.01)
+                || ((p.z - s).abs() < 0.01 && (q.z - s).abs() < 0.01)
+        })
+    };
+    for &[a, b] in &roads.edges {
+        let (p, q) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
+        if on_street(p, q) {
+            continue;
+        }
+        for (name, at) in crate::cab::PLACES
+            .iter()
+            .map(|p| (p.name, p.at))
+            .chain(crate::cab::RANKS.iter().map(|r| ("a rank", r.0)))
+        {
+            let at = Vec3::from(at).with_y(0.0);
+            let d = q - p;
+            let t = ((at - p).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let off = (p + d * t).distance(at);
+            if off < 12.0 {
+                bad.push(format!(
+                    "{name}: {off:.1} m from a delivery's way ({:.1}, {:.1}) to ({:.1}, {:.1})",
+                    p.x, p.z, q.x, q.z
+                ));
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    println!("CAB STOPS: {bad:?}");
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// What the cabs cost (`trash_step_time`'s way): the town as the game runs it with one player at the
+/// start, 1,200 steps after 120, with `CAB_STEP` cabs (2) and with none, then a minute on with the
+/// first two out on rides to the junk yard and the works yard.
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_step_time -- --ignored --nocapture --test-threads=1"]
+fn cab_step_time() {
+    let n: f32 = std::env::var("CAB_STEP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2.0);
+    let cpu = || {
+        std::fs::read_to_string("/proc/self/stat").map_or((0.0, 0.0), |s| {
+            let f: Vec<&str> = s
+                .rsplit(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .collect();
+            let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            (tick(11) * 10.0, tick(12) * 10.0)
+        })
+    };
+    let measure = |g: &mut Game, what: &str| {
+        let (t0, c0) = (std::time::Instant::now(), cpu());
+        for _ in 0..1200 {
+            g.step();
+        }
+        let ms = t0.elapsed().as_secs_f64() * 1000.0 / 1200.0;
+        let c1 = cpu();
+        let (user, sys) = ((c1.0 - c0.0) / 1200.0, (c1.1 - c0.1) / 1200.0);
+        eprintln!(
+            "CAB STEP {what}: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} bodies",
+            g.world.body_count()
+        );
+    };
+    for cabs in [n, 0.0] {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.cabs.on = true;
+        g.settings.set_for_test(settings::K::Cabs, cabs);
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        for _ in 0..120 {
+            g.step();
+        }
+        measure(&mut g, &format!("{cabs} cabs at their ranks"));
+        if cabs > 1.0 {
+            for (k, i) in [(0usize, 9usize), (1, 5)] {
+                let p = &crate::cab::PLACES[i];
+                g.cabs.cabs[k].job = crate::cab::Job::Told;
+                g.cabs.cabs[k].driver.set(crate::cab::stop(p.at, p.way));
+            }
+            measure(&mut g, &format!("{cabs} cabs, two on rides"));
+        }
+    }
+}
+
+/// D-148's addition (the owner: "i think the self driving cars should watch for cars and other big
+/// debris but not players, and certainly not zombies, that sounds fun"): a cab told north up the
+/// east main street past the hospital drives on through a zombie standing in its lane and a player
+/// standing in it, and stops for a sedan parked across its lane further on, short of it and not
+/// touching it, before going round it.
+#[test]
+fn a_cab_drives_through_a_zombie_and_a_player_and_stops_for_a_parked_car() {
+    let mut g = town(1.0);
+    let slot = g
+        .place_cab(0, Vec3::new(38.0, 0.0, 128.0), 0.0)
+        .expect("a cab");
+    steps(&mut g, 1.0);
+    let zombie_at = Vec3::new(38.0, 0.0, 150.0);
+    let floor = g.floor_at(zombie_at.x, zombie_at.z, 2.0);
+    g.spawn_zombie_of(0, zombie_at.with_y(floor), std::f32::consts::PI)
+        .expect("a zombie");
+    let stand = Vec3::new(38.0, 0.0, 172.0);
+    crate::tests::smart::put(&mut g, stand);
+    let car = g
+        .park_across("sedan", Vec3::new(38.0, 0.0, 225.0), 90.0)
+        .expect("a sedan");
+    steps(&mut g, 1.0);
+    let car0 = cab_at_slot(&g, car).0;
+    let p = &crate::cab::PLACES[3];
+    g.cabs.cabs[0].job = crate::cab::Job::Told;
+    g.cabs.cabs[0].driver.set(crate::cab::stop(p.at, p.way));
+    let hi_z = g.vehs[slot].bounds.1.z;
+    let (mut slowest_flesh, mut gap, mut slowest_car, mut past) =
+        (f32::MAX, f32::MAX, f32::MAX, 0.0f32);
+    for _ in 0..(90.0 / DT) as usize {
+        g.step();
+        let (pos, v) = cab_at_slot(&g, slot);
+        let front = pos.z + hi_z;
+        if front > zombie_at.z - 15.0 && pos.z < stand.z + 3.0 {
+            slowest_flesh = slowest_flesh.min(v);
+        }
+        past = past.max(pos.z);
+        // (in its lane short of the sedan, its near side 1 m before its middle)
+        if (pos.x - 38.0).abs() < 1.5 && front < 225.0 {
+            gap = gap.min(224.0 - front);
+            if front > 200.0 {
+                slowest_car = slowest_car.min(v);
+            }
+        }
+        if g.cabs.cabs[0].driver.arrived {
+            break;
+        }
+    }
+    let moved = (cab_at_slot(&g, car).0 - car0).with_y(0.0).length();
+    println!(
+        "CAB THROUGH: {:.1} m/s at the least from 15 m short of the zombie to past the player; {slowest_car:.2} m/s at the least in its lane short of the sedan, {gap:.2} m from it at the nearest; the sedan moved {moved:.2} m; on to z {past:.0}, arrived {}",
+        slowest_flesh, g.cabs.cabs[0].driver.arrived
+    );
+    assert!(
+        slowest_flesh > 3.0,
+        "it slowed to {slowest_flesh:.2} m/s for flesh"
+    );
+    assert!(past > stand.z + 5.0, "it did not drive on past the player");
+    assert!(
+        slowest_car < 0.5,
+        "it did not stop for the sedan ({slowest_car:.2} m/s)"
+    );
+    assert!(gap > 2.0, "it came within {gap:.2} m of the sedan");
+    assert!(moved < 0.2, "the sedan was moved {moved:.2} m");
+}
+
+/// Vehicle `slot`'s chassis's place and speed (m/s).
+fn cab_at_slot(g: &Game, slot: usize) -> (Vec3, f32) {
+    let (p, _) = pose(&g.world, g.vehs[slot].built.chassis).expect("standing");
+    let v = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+    (p, v)
+}

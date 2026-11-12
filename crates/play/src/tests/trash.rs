@@ -258,39 +258,42 @@ fn speed(g: &Game, slot: usize) -> f32 {
     })
 }
 
-/// Player 0's feet.
-fn feet(g: &Game) -> Vec3 {
-    let c = g.players[0].character.unwrap();
-    Vec3::from(g.world.character(c).unwrap().position())
-}
-
+/// The road driver (D-143) along a street, keeping its lane; and since D-148's addition (the owner:
+/// "i think the self driving cars should watch for cars and other big debris but not players, and
+/// certainly not zombies, that sounds fun") a player standing in its lane does not stop it: it
+/// drives on through, and stops at the end of its way.
 #[test]
-fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
+fn a_trash_truck_follows_a_street_and_drives_through_a_player() {
     let mut g = town(1.0);
     let (slot, a, b) = on_south_street(&mut g, FRONT);
     // a player standing in its lane 70 m on
     let stand = a + Vec3::X * 70.0;
     put(&mut g, stand);
     tell(&mut g, FRONT, b);
-    let (mut off, mut fastest, mut nearest) = (0.0f32, 0.0f32, f32::MAX);
-    let mut still = 0;
-    let mut stopped = None;
-    for _ in 0..(30.0 / DT) as usize {
+    let (mut off, mut fastest, mut slowest) = (0.0f32, 0.0f32, f32::MAX);
+    let mut passed = false;
+    for _ in 0..(60.0 / DT) as usize {
         g.step();
         let (p, _) = frame(&g, slot);
         off = off.max((p.z - a.z).abs());
         fastest = fastest.max(speed(&g, slot));
-        let gap = (feet(&g) - bumper(&g, slot)).with_y(0.0).dot(Vec3::X);
-        nearest = nearest.min(gap);
-        still = if speed(&g, slot) < 0.3 { still + 1 } else { 0 };
-        if still > 120 && stopped.is_none() && p.x > a.x + 10.0 {
-            stopped = Some(gap);
+        let front = bumper(&g, slot).x;
+        // (its speed over the 20 m up to where the player stood)
+        if front > stand.x - 20.0 && front < stand.x && !passed {
+            slowest = slowest.min(speed(&g, slot));
+        }
+        passed |= front > stand.x + 2.0;
+        if g.trash.trucks[FRONT].driver.arrived {
+            break;
         }
     }
-    let gap = stopped.expect("it stopped");
+    let (p, _) = frame(&g, slot);
+    let rear_axle = p + frame(&g, slot).1 * Vec3::new(0.0, 0.0, -2.0);
+    let short = (b - rear_axle).with_y(0.0).length();
     println!(
-        "TRASH STOP: its lane kept within {off:.2} m, at most {:.1} km/h, stopped {gap:.2} m short of the player (at the nearest {nearest:.2} m)",
-        fastest * 3.6
+        "TRASH THROUGH: its lane kept within {off:.2} m, at most {:.1} km/h, {:.1} km/h at the least over the 20 m up to the player, past them {passed}; it stopped {short:.2} m from the end of its way",
+        fastest * 3.6,
+        slowest * 3.6
     );
     assert!(off < 1.0, "off its lane by {off:.2} m");
     assert!(
@@ -298,27 +301,10 @@ fn a_trash_truck_follows_a_street_and_stops_for_a_player() {
         "it drove at {:.1} km/h",
         fastest * 3.6
     );
-    assert!((1.5..8.0).contains(&gap), "stopped {gap:.2} m short");
-    assert!(nearest > 1.0, "it came within {nearest:.2} m");
+    assert!(passed, "it did not drive on past the player");
     assert!(
-        (feet(&g) - stand).with_y(0.0).length() < 0.3,
-        "the player was pushed"
-    );
-    // the player steps onto the sidewalk: on it goes, and stops at the end of its way
-    let walk = Vec3::new(stand.x, 0.0, g.city.streets[0] + 12.5);
-    put(&mut g, walk);
-    let mut moved = 0.0f32;
-    let from = frame(&g, slot).0;
-    for _ in 0..(30.0 / DT) as usize {
-        g.step();
-        moved = moved.max((frame(&g, slot).0 - from).with_y(0.0).length());
-    }
-    let (p, _) = frame(&g, slot);
-    let rear_axle = p + frame(&g, slot).1 * Vec3::new(0.0, 0.0, -2.0);
-    let short = (b - rear_axle).with_y(0.0).length();
-    println!(
-        "TRASH ON: it went on {moved:.1} m and stopped {short:.2} m from the end of its way, {:.2} m/s",
-        speed(&g, slot)
+        slowest > 2.0,
+        "it slowed to {slowest:.2} m/s for the player"
     );
     assert!(g.trash.trucks[FRONT].driver.arrived, "it did not arrive");
     assert!(short < 1.5, "{short:.2} m from where it was told");
@@ -947,7 +933,7 @@ fn loader_probe() {
         println!(
             "TRASH LOADER t={:.1} arms {:.1}° arm {:?} lip {:.3} m up",
             0.5 * (i + 1) as f32,
-            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            g.loader_arms(slot).unwrap_or(f32::NAN),
             g.trash.trucks[FRONT].arm,
             bucket_up(&g, slot)
         );
@@ -958,7 +944,7 @@ fn loader_probe() {
         println!(
             "TRASH LOADER down t={:.1} arms {:.1}° lip {:.3} m up",
             0.5 * (i + 1) as f32,
-            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            g.loader_arms(slot).unwrap_or(f32::NAN),
             bucket_up(&g, slot)
         );
     }
@@ -969,12 +955,40 @@ fn loader_probe() {
     g.trash_arm(FRONT, false);
     for i in 0..24 {
         steps(&mut g, 0.5);
+        if i == 15 && std::env::var_os("TRASH_PARTS").is_some() {
+            let (bp, br) = pose(&g.world, panel(&g, slot, "bucket_back")).unwrap();
+            for &part in &g.zombies[dead].body.parts {
+                let q = br.inverse() * (g.body_at(part) - bp);
+                println!(
+                    "TRASH PART in the bucket's frame ({:.2}, {:.2}, {:.2})",
+                    q.x, q.y, q.z
+                );
+            }
+            for p in &g.vehs[slot].built.panels {
+                if [
+                    "broom_hood",
+                    "broom",
+                    "bucket_floor",
+                    "bucket_lip",
+                    "arm_tube",
+                    "arm_l_in",
+                ]
+                .contains(&p.id.as_str())
+                {
+                    let q = br.inverse() * (g.body_at(p.body) - bp);
+                    println!(
+                        "TRASH PANEL {} in the bucket's frame ({:.2}, {:.2}, {:.2})",
+                        p.id, q.x, q.y, q.z
+                    );
+                }
+            }
+        }
         let (p, r) = frame(&g, slot);
         let q = r.inverse() * (g.body_at(b) - p);
         println!(
             "TRASH LOADER lift t={:.1} arms {:.1}° arm {:?} the dead at ({:.2}, {:.2}, {:.2}) in it {}",
             0.5 * (i + 1) as f32,
-            g.trash_angle(slot, crate::trash::ARMS).unwrap_or(f32::NAN),
+            g.loader_arms(slot).unwrap_or(f32::NAN),
             g.trash.trucks[FRONT].arm,
             q.x,
             q.y,
@@ -1225,14 +1239,12 @@ fn loader_specs() {
         f32::NAN
     };
     g.trash_arm(FRONT, true);
-    let down = time(&mut g, &|g| {
-        g.trash_angle(slot, crate::trash::ARMS).unwrap() < 1.0
-    });
+    let down = time(&mut g, &|g| g.loader_arms(slot).unwrap() < 1.0);
     steps(&mut g, 1.0);
     let lip = bucket_up(&g, slot);
     g.trash_arm(FRONT, false);
     let over = time(&mut g, &|g| {
-        g.trash_angle(slot, crate::trash::ARMS).unwrap() > crate::trash::ARMS_TIP - 2.0
+        g.loader_arms(slot).unwrap() > crate::trash::ARMS_TIP - 2.0
     });
     let back = time(&mut g, &|g| g.trash.trucks[FRONT].arm == Arm::Stowed);
     let top = {
@@ -1261,7 +1273,7 @@ fn debris_probe() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(300.0);
-    let (g, slot, ready) = debris_scene(n);
+    let (g, slot, ready, _) = debris_scene(n);
     let mut g = g;
     for &b in &ready {
         let v = g
@@ -1307,8 +1319,9 @@ fn debris_probe() {
     );
 }
 
-/// The debris scene for truck `n`, the other held: the game, the truck's slot, the debris ready.
-fn debris_scene(n: usize) -> (Game, usize, Vec<BodyId>) {
+/// The debris scene for truck `n`, the other held: the game, the truck's slot, the debris ready,
+/// and where the truck stood on the street.
+fn debris_scene(n: usize) -> (Game, usize, Vec<BodyId>, Vec3) {
     let mut g = town(2.0);
     only(&mut g, n);
     let (slot, a, _) = on_south_street(&mut g, n);
@@ -1332,7 +1345,130 @@ fn debris_scene(n: usize) -> (Game, usize, Vec<BodyId>) {
         .map(|d| d.body)
         .collect();
     g.trash.trucks[n].job = Job::Patrol;
-    (g, slot, ready)
+    (g, slot, ready, a)
+}
+
+/// The wreck scene (D-143's second addition, the broom and the telescoping arms): the debris
+/// scene, and the dead ahead (`dead_ahead`, 10 m short of the wreck) laid as the debris is ready,
+/// the dead left lying 2 s. For truck `n` (`TRASH_TRUCK`, the front loader unless 1), over
+/// `TRASH_SECS` (300): how many pieces of debris and of the dead have been in the truck by 150 s and
+/// by 300 s; the highest each of them was over the road while it went in (the drop into the body),
+/// and the front loader's bucket's back wall's top over the road at each tip.
+#[test]
+#[ignore = "a probe: TRASH_TRUCK=0 cargo test -p play --release wreck_probe -- --ignored --nocapture"]
+fn wreck_probe() {
+    let n: usize = std::env::var("TRASH_TRUCK")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(FRONT);
+    let secs: f32 = std::env::var("TRASH_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(300.0);
+    let (mut g, slot, debris, a) = debris_scene(n);
+    g.settings.set_for_test(settings::K::DeadLies, 2.0);
+    let dead = dead_ahead(&mut g, a);
+    let all: Vec<BodyId> = debris.iter().chain(&dead).copied().collect();
+    let mut first: Vec<Option<f32>> = vec![None; all.len()];
+    let mut high = vec![0.0f32; all.len()];
+    let start: Vec<Vec3> = all.iter().map(|&b| g.body_at(b)).collect();
+    let mut tips: Vec<f32> = Vec::new();
+    let mut tip = 0.0f32;
+    let mut tipping = false;
+    // (the seconds spent in each job and each arm's state)
+    let mut phases: std::collections::BTreeMap<String, f32> = Default::default();
+    for i in 0..(secs / DT) as usize {
+        g.step();
+        let t = i as f32 * DT;
+        let job = format!("{:?}", g.trash.trucks[n].job);
+        let job = job.split('(').next().unwrap_or("").to_string();
+        let arm = format!("{:?}", g.trash.trucks[n].arm);
+        let arm = arm.split('(').next().unwrap_or("").to_string();
+        *phases.entry(format!("job {job}")).or_default() += DT;
+        *phases.entry(format!("arm {arm}")).or_default() += DT;
+        for (k, &b) in all.iter().enumerate() {
+            if g.world.body(b).is_err() {
+                continue;
+            }
+            let at = g.body_at(b);
+            if first[k].is_none() {
+                high[k] = high[k].max(at.y - g.floor_at(at.x, at.z, at.y - 0.3));
+                if g.in_truck(slot, at) {
+                    first[k] = Some(t);
+                }
+            }
+        }
+        if n == FRONT {
+            let up = matches!(g.trash.trucks[n].arm, Arm::PackUp(_));
+            if up {
+                let (p, r) = pose(&g.world, panel(&g, slot, "bucket_back")).unwrap();
+                let mut top = f32::MIN;
+                for sx in [-1.0f32, 1.0] {
+                    for sy in [-1.0f32, 1.0] {
+                        let c = p + r * Vec3::new(sx * 1.2, sy * 0.5, 0.0);
+                        top = top.max(c.y - g.floor_at(c.x, c.z, c.y - 2.0));
+                    }
+                }
+                tip = tip.max(top);
+            } else if tipping {
+                tips.push(tip);
+                tip = 0.0;
+            }
+            tipping = up;
+        }
+    }
+    let by = |from: usize, to: usize, s: f32| {
+        first[from..to]
+            .iter()
+            .filter(|t| t.is_some_and(|t| t <= s))
+            .count()
+    };
+    let (nd, nk) = (debris.len(), all.len());
+    let drops: Vec<String> = (0..nk)
+        .filter(|&k| first[k].is_some())
+        .map(|k| format!("{:.1}", high[k]))
+        .collect();
+    println!(
+        "TRASH WRECK PROBE truck {n} ({}): of {nd} pieces of debris, {} in by 150 s, {} by 300 s; of {} of the dead, {} in by 150 s, {} by 300 s",
+        g.vehs[slot].model,
+        by(0, nd, 150.0),
+        by(0, nd, 300.0),
+        nk - nd,
+        by(nd, nk, 150.0),
+        by(nd, nk, 300.0)
+    );
+    for (k, &b) in all.iter().enumerate() {
+        let end = if g.world.body(b).is_ok() {
+            g.body_at(b)
+        } else {
+            Vec3::NAN
+        };
+        println!(
+            "TRASH WRECK PIECE {} {k}: lay at ({:.1}, {:.1}), in at {}, now at ({:.1}, {:.1})",
+            if k < nd { "debris" } else { "dead" },
+            start[k].x,
+            start[k].z,
+            first[k].map_or("-".into(), |t| format!("{t:.0} s")),
+            end.x,
+            end.z
+        );
+    }
+    println!(
+        "TRASH WRECK PROBE time: {}",
+        phases
+            .iter()
+            .map(|(k, v)| format!("{k} {v:.0} s"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!(
+        "TRASH WRECK PROBE highest over the road going in (m): {}; the bucket's back wall's top at each tip (m): {}",
+        drops.join(", "),
+        tips.iter()
+            .map(|t| format!("{t:.2}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
 }
 
 /// A sedan's panel (`PANEL`, the front bonnet unless given) torn off and laid flat 8 m ahead of the
@@ -1418,9 +1554,28 @@ fn panel_push_probe() {
     });
     let start = g.body_at(b);
     let mut deep = false;
-    for _ in 0..(12.0 / DT) as usize {
+    let broom = std::env::var_os("TRASH_BROOM").is_some();
+    for i in 0..(12.0 / DT) as usize {
         g.step();
         let qq = q(&g);
+        if broom && i % 15 == 0 {
+            let spin = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .find(|p| p.id == crate::trash::BROOM)
+                .and_then(|p| g.world.body(p.body).ok())
+                .map(|b| (r.inverse() * Vec3::from(b.angular_velocity())).x);
+            println!(
+                "TRASH BROOM t={:.2} panel at ({:.2}, {:.2}, {:.2}) broom {:?} rad/s truck {:.2} m/s",
+                i as f32 * DT,
+                qq.x,
+                qq.y,
+                qq.z,
+                spin,
+                super::trash::speed(&g, slot)
+            );
+        }
         if (n == FRONT && qq.z < 4.6 && qq.z > 3.9) || (n != FRONT && qq.z > -5.15 && qq.z < -4.4) {
             deep = true;
             break;
@@ -1431,7 +1586,20 @@ fn panel_push_probe() {
     g.trash.trucks[n].driver.set(Goal::Halt);
     steps(&mut g, 1.0);
     g.trash_arm(n, false);
-    steps(&mut g, 14.0);
+    for i in 0..28 {
+        steps(&mut g, 0.5);
+        if broom {
+            let qq = q(&g);
+            println!(
+                "TRASH SWING t={:.1} arms {:.1}° panel at ({:.2}, {:.2}, {:.2})",
+                0.5 * (i + 1) as f32,
+                g.loader_arms(slot).unwrap_or(f32::NAN),
+                qq.x,
+                qq.y,
+                qq.z
+            );
+        }
+    }
     println!(
         "TRASH PANEL {id} ({:.2} x {:.2} m, {}) at {speed} m/s: well on {deep}, at ({:.2}, {:.2}, {:.2}) in the truck's frame, moved {moved:.2} m; in the truck after the swing {}",
         dims[0],

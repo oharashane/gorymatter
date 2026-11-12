@@ -54,6 +54,17 @@ windscreen and in the middle, its front edge pinned to the grille, so the grille
 folds it up into a peak. Its boot lid folds the same way, pinned to the tail. Into a wall at
 30 km/h the bonnet rose 0.14 m, at 50 km/h 0.23 m, overlapping 40% of the car 0.42 m.
 
+A panel can run on a `slide = { axis, limits, motor = { force, speed } }` instead of a weld (D-143's
+second addition, `crates/gmat/src/powered.rs`'s `PoweredSlide`): a slider through its centre along
+`axis` (in the vehicle's frame as built) to the chassis or the panel it is `on`, from `limits[0]` to
+`limits[1]` metres of where it was built (at most 0, at least 0). Its motor runs it to the place the
+game asks for, no faster than `speed` m/s and with no more than `force` N, eases onto it and holds it
+there; past its force it gives; it starts holding where it was built. It tears off as a weld does,
+from the force across it or at its stops. The front loader's arms telescope on two, an inner arm in
+each hinged outer tube, drawn in as the arms lift so the bucket tips into the body from just above
+it (play's `trash.rs`, `loader_tend`); its broom spins on a powered hinge with no limits under a hood
+on a free hinge, so it floats over what it sweeps.
+
 A panel can be held by a `bend = { at, limits, bends }` joint instead (D-27): it does not
 slide, but turns about the vehicle's length (`limits[0]`, degrees either way), up and down
 (`limits[1]`) and side to side (`limits[2]`), each only under more than `bends` N·m, and stays
@@ -111,6 +122,15 @@ front wheel alone, `"all"` half each; an anti-roll bar, if any, is across the re
 file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
 `the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
 but its wheels: its outside corner has no wheel under it, and it tips.
+
+## One axle
+
+`front_wheels = 0` in `[wheels]` (D-155, the stretch limo's back half) is a vehicle on one axle at
+the back and none at the front: the pair at `-wheelbase / 2 + offset`, Jolt's wheels 0 (left) and 1
+(right), driving nothing (`drive = "none"`, as a trailer's), with no duals, tandem or front wheel
+sizes; with a `steer` its pair turns that far either way, by whatever steers it (the limo's tag
+axle, turned against its front wheels at a walk, play's `limo.rs`). Its front end is held up by a joint
+to another vehicle; on its own it lies on its front end. Nothing else changes for a file without it.
 
 ## A tandem, a trailer's axles, an engine that drives nothing
 
@@ -432,6 +452,10 @@ drives it must wake it (play's `drive_ebike` does while it is ridden). Play driv
 (`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
 the battery, and a rider who asks for no more lean than its bars can hold at its speed.
 
+Bolt-on kits (D-158, `kits/README.md`) add panels to a file when a car is built at a station:
+`gmat::kit` places them against the file's own nose, tail or roof and its ground, and play builds the
+car again where it stands with them.
+
 | file | what |
 |---|---|
 | `jeep.toml` | an open-top 4x4 in the Willys and CJ mould: 1,164 kg, 150 N·m, four gears, 26 panels (22 until D-144), a crumple zone |
@@ -458,8 +482,11 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `dump.toml` | a medium-duty dump truck (D-133): 8,232 kg, its weight low (D-137), a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six tyres 1.4 m tall, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.33 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 60 km/h in 14.55 s and 70.4 km/h at the top, no wheel off the ground with six tonnes in its bed and the keys' D held at 40 km/h, and its hoist lifts 9,070 kg spread over its floor |
 | `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |
 | `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |
+| `limo.toml` | the stretch limo's front half (D-155): a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, 4,622 kg with its back half, a 560 N·m V8 (1,008 in the game) to the middle axle through four gears; welded at the break to `limo_rear.toml` by a joint that snaps under a hard enough blow (play's `limo.rs`); in the game 0 to 100 km/h in 21.32 s, 134.0 km/h at the top, a turning circle of 27.8 m |
+| `limo_rear.toml` | the stretch limo's back half (D-155): the riders' room, a door each side, a bench of three across the back; one axle at its tail (`front_wheels = 0`), braked by the front half's pedal and steered against its front wheels at a walk |
 | `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
 | `roller.toml` | a single-drum steamroller (D-142): a smooth drum 1.5 m tall in two halves in front (`front_width`), both drum and tyres driven, a governed diesel, two speeds; its drum and tyres stand on panels (`over_panels`), crushing a zombie under them by the tyres' rule and tearing a car's roof off when it rolls up onto one |
+| `utility.toml` | a small open utility trailer (D-158): a steel bed 1.5 by 2.4 m with low sides and a tailgate, two small axles close together, no engine (`drive = "none"`), a tongue to a coupler 0.52 m over the ground and a jack leg; the trailer hitch kit (`kits/hitch.toml`) tows it by a ball joint |
 
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings
@@ -472,3 +499,14 @@ weighs what it did with its centre of mass where it was (the added mass taken of
 the sedan's and the police car's from their quarters and boot lid and the jeep v2's from its roll
 cage and seatbacks). The paint, the bands and stripes, the lamp bars, the
 canopy's smoked glass on the steel roofs and the wheels are drawn (`crates/play/src/retro.rs`).
+
+## A wheel-lift
+
+The tow truck (D-147, `tow.toml`) carries a wheel-lift: an arm hung on a powered hinge under its
+frame's tail (`hinge.motor`, as the dump truck's bed), down at its stop with its crossbar a hand's
+width over the road, lifted by its motor. Nothing in the file takes hold of a car: play's `tow.rs`
+backs the crossbar in under a car's nose or tail, just short of its wheels, joins the crossbar to the
+car's chassis there (a ball joint, the wheel grids' grip, rated in play) and lifts; the car rolls
+behind on its other wheels. Why not a tilt bed: Jolt's wheels find the ground by casts that pass
+through panels, so a car on a bed that is a panel sinks through it to its own floor; and a car on a
+chain swings into the truck at every stop.

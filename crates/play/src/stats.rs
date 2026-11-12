@@ -994,16 +994,13 @@ impl Game {
     /// `KEEP_AFTER` or died under, D-159.)
     pub(crate) fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
         let p = self.players.iter().find(|p| Some(p.id) == by)?;
-        Some((
-            p.name.clone(),
-            p.name != format!("player {}", p.id) && p.name_kept,
-        ))
+        Some((p.name.clone(), p.named && p.name_kept))
     }
 
     /// Player `k`'s own name kept from now on (D-159): what it counted here so far with it.
     pub(crate) fn keep_name(&mut self, k: usize) {
         let p = &mut self.players[k];
-        if p.name_kept || p.name == format!("player {}", p.id) {
+        if p.name_kept || !p.named {
             return;
         }
         p.name_kept = true;
@@ -1067,10 +1064,7 @@ impl Game {
             // (one not yet named, a moment after joining or for good, is added up when named,
             // or to the world alone when they leave: "player N" is not a person; one named
             // whose name is not kept yet is added up on this server's board, D-159)
-            let unnamed = self
-                .players
-                .iter()
-                .any(|p| p.id == id && p.name == format!("player {id}"));
+            let unnamed = self.players.iter().any(|p| p.id == id && !p.named);
             if here && unnamed {
                 self.stats.live.insert(id, l);
                 continue;
@@ -1106,7 +1100,7 @@ impl Game {
         // (a death keeps the name it came under, D-159)
         self.keep_name(k);
         let p = &self.players[k];
-        let own = p.name != format!("player {}", p.id);
+        let own = p.named;
         let name = p.name.clone();
         self.stats.died(&name, own, cause);
     }
@@ -1284,7 +1278,10 @@ mod tests {
             g.set_name(id, name, None);
         }
         let unnamed = g.players[3].name.clone();
-        assert_eq!(unnamed, format!("player {}", g.players[3].id));
+        assert!(
+            !g.players[3].named && !unnamed.starts_with("player "),
+            "{unnamed}"
+        );
         // away from the town and its horde: a floor of its own
         g.world
             .create_body(
