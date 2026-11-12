@@ -15187,6 +15187,14 @@ order console in `shop.rs`, the page's console, panel and crane keys.
   against 545,348 and 147 against 147. A frame took 13.7, 14.4 and 12.8 ms (the median) with it and
   19.0, 22.6 and 13.7 ms without: the machine's, not the build's (a step measure was running beside the
   second).
+- **What it costs the server** (play's `step_time`, seed 1987's town, its horde, one player, 1,200 steps;
+  without the factory and with it and a sedan on the line through the measure, `STEP_FACTORY=1`, in
+  turn, three rounds, the machine shared, its load near 55): the process's CPU 10.31, 9.88 and 9.88 ms
+  a step without against 9.68, 9.70 and 9.69 with, in the kernel 0.72, 0.68 and 0.77 against 0.77, 0.82
+  and 0.72: nothing measured over the rounds' own spread. By the clock 39.27, 45.56 and 35.42 ms
+  against 40.37, 42.90 and 36.84 (the machine's). Bodies 7,453 against 7,510, objects 3,490 against
+  3,570, awake on average 1,100 against 1,133; a full snapshot 109.0 against 110.2 kB, then 196.2
+  against 205.4 kB/s.
 - **Tests** (play's `tests/factory.rs`; a test's game makes the factory only if it sets `factory.on`):
   `a_sedan_is_built_on_the_line_and_drives_itself_into_the_garage`,
   `the_ordered_engine_gearing_and_springs_are_the_cars` (a muscle car ordered race, short, stiff: its
@@ -15218,6 +15226,8 @@ order console in `shop.rs`, the page's console, panel and crane keys.
   `factory-delivery-pits-night.mp4` and `factory-pitbox-delivered-night.png` (a sedan driving itself into
   the east pit box), `factory-crane-lifts-car-night.mp4` and `factory-crane-car-hanging-night.png`,
   `factory-bay-crane-night.png`, `factory-bay-crane-sun.png`.
+- **Checks** on 1147638 (the code as committed): play's full suite 542 passed, 0 failed, 259 ignored;
+  gmat 51 passed; the wiki's check passed; the page check 40 snaps, no errors.
 - **For the owner to judge, by eye and by playing**: the line's look and its pace (73 s on the line a car,
   then its carrier back), the console's choices (more engines, ride height, tyres?), whether the beam jeeps, the
   18-wheeler and the motorbike should come down the line somehow, the delivery places (another garage
