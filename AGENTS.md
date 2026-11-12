@@ -340,6 +340,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
   plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
   `tune_of("before")` is the spider as it was).
+- Names (D-157's addition): a player joins under a made-up name (`made_up_name`, from their id;
+  never "player N"), and `Player::named` says whether their page sent one (only those are kept in
+  the state folder's files: `credited`, `count_death`). The page keeps the name in a cookie (shared
+  by the host's ports, so stable and dev on the tailnet agree) and in its storage, and sends a
+  made-up one back to keep it. A test's player that wants a name in the files calls `set_name`
+  (`laps::tests::joined`); `g.join` alone is unnamed, under a made-up name.
 - Screens (D-126, `crates/play/src/screen.rs`): a screen is a place, a size in cells and a feed;
   its content is rows of text with a colour each, sent as a `screen` event only when they change
   and in the welcome, never pixels; the page draws them on the sign of state `screen` the
@@ -405,12 +411,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the checkpoint at each corner's middle in turn (`city::Track::checkpoints`, lines across the whole
   ring from the sound wall to the closing wall), and over it again, timed in ticks; the helicopter laps
   nothing (D-136). The records are `laps.json` in the state
-  folder (`laps::Records`, written as `stats.json` is); a test's game keeps them in memory, and only
+  folder (`laps::Records`, written as `stats.json` is): each car's record whoever set it (D-157,
+  `Records::record`, `by_model`; an unnamed player too), each named player's best in each car, the last lap; a test's game keeps them in memory, and only
   `GORYMATTER_LAPS` names a file in a test, so a test that wants one sets `g.records =
   Records::open(...)` on a scratch folder. The leaderboard and the timing tower (`city/laps.rs`) are
   things generated with the dealership's and made at the first step after the helicopter
   (`make_lap_boards`), the last bodies of all; their screens are 1 and 2 after the billboard's, on
-  `Feed::Laps` and `Feed::Timing`. A test that makes bodies after the first step meets them a
+  `Feed::Laps` and `Feed::Timing`. The record board behind the start switch (D-157,
+  `Thing::RecordBoard`, `city.record_board`) is the last body made at the first step, after the
+  court house (`make_record_board`), and its screen is the last screen, on `Feed::Laps` too. The
+  leaderboard, the record board, the timing tower, the start gantry and the photo board
+  (`breakables::MENDS`) stand themselves up
+  again a minute after their weld gives or their glass is shot out, once their place is clear
+  (`Game::mend_things`, a `mended` event); a test that knocks one down and watches for longer than
+  a minute sees it back. A test that makes bodies after the first step meets them a
   number further along: `PLAY_NO_LAP_BOARDS=1` leaves the two out for a dice comparison (the
   dually's plow street turned with them, D-135).
 - The race track's gates are at their sides' middles (D-136), a gate lamp (`things/gate-lamp.toml`,

@@ -117,6 +117,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock .who-pick div { padding: 0; background: none; border: 0; text-align: left; }
 .lock .who-pick div.pk-strip { border: 2px solid #232a3e; }
 .lock .who-pick div.pk-hue { background: linear-gradient(to right,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00); }
+.lock .who .name-hint { display: block; margin-top: 4px; color: #ffd36a; font-size: 0.85em; }
+.lock .who .name-hint[hidden] { display: none; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
 .turnfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: rgb(150, 0, 0); mix-blend-mode: multiply; }
@@ -160,7 +162,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      chrome, neon or slasher; the hub (/hub) cuts it from here. -->
 <div class="lock" id="lock"><div>
 <svg class="gm-logo chrome" viewBox="0 0 600 300" role="img" aria-label="Gory Matter"><style>.gm-logo{display:block;width:100%;height:auto}.gm-logo .look{display:none}.gm-logo.chrome .chrome,.gm-logo.neon .neon,.gm-logo.slasher .slasher{display:inline}</style><defs><path id="gm-gory" d="M18 0L66 0L84 18L84 33L61 33L61 23L29 23L23 29L23 71L29 77L61 77L61 70L39.5 70L39.5 47L84 47L84 82L66 100L18 100L0 82L0 18ZM111 0L159 0L177 18L177 82L159 100L111 100L93 82L93 18ZM116 29L116 71L122 77L148 77L154 71L154 29L148 23L122 23ZM186 0L250 0L268 18L268 44L259 53L268 62L268 100L245 100L245 64L209 64L209 100L186 100ZM209 41L245 41L245 29L239 23L209 23ZM277 0L300 0L300 38L340 38L340 0L363 0L363 51L351 63L331.5 63L331.5 100L308.5 100L308.5 63L289 63L277 51Z"/><path id="gm-matter" d="M0 100L0 18L18 0L86 0L104 18L104 100L81 100L81 23L63.5 23L63.5 86L40.5 86L40.5 23L23 23L23 100ZM113 100L113 18L131 0L179 0L197 18L197 100L174 100L174 64L136 64L136 100ZM136 29L136 41L174 41L174 29L168 23L142 23ZM206 0L286 0L286 23L257.5 23L257.5 100L234.5 100L234.5 23L206 23ZM295 0L375 0L375 23L346.5 23L346.5 100L323.5 100L323.5 23L295 23ZM402 0L454 0L454 23L407 23L407 38.5L444 38.5L444 61.5L407 61.5L407 77L454 77L454 100L402 100L384 82L384 18ZM463 0L527 0L545 18L545 44L536 53L545 62L545 100L522 100L522 64L486 64L486 100L463 100ZM486 41L522 41L522 29L516 23L486 23Z"/><clipPath id="gm-clip-gory"><use href="#gm-gory"/></clipPath><linearGradient id="gm-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a4a"/><stop offset=".22" stop-color="#3f7fe0"/><stop offset=".5" stop-color="#d9f4ff"/><stop offset=".53" stop-color="#2a1608"/><stop offset=".62" stop-color="#7a3d14"/><stop offset=".88" stop-color="#f0b35c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient><linearGradient id="gm-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff36b"/><stop offset=".45" stop-color="#ff9a45"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe45a"/><stop offset=".55" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-blood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a2a"/><stop offset=".5" stop-color="#c00012"/><stop offset="1" stop-color="#6e000b"/></linearGradient><linearGradient id="gm-bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#efe4c8"/><stop offset="1" stop-color="#b49c6c"/></linearGradient><linearGradient id="gm-toxic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ff7a"/><stop offset=".5" stop-color="#9dff2e"/><stop offset="1" stop-color="#2fa80c"/></linearGradient><radialGradient id="gm-fade" cy=".62" r=".5"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="gm-fade-m"><rect width="600" height="300" fill="url(#gm-fade)"/></mask><radialGradient id="gm-wall"><stop offset="0" stop-color="#5a1a6e" stop-opacity=".45"/><stop offset="1" stop-color="#5a1a6e" stop-opacity="0"/></radialGradient><linearGradient id="gm-ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".15" stop-color="#fff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="gm-ends-m" maskUnits="userSpaceOnUse" x="-20" y="-40" width="640" height="80"><rect x="-20" y="-40" width="640" height="80" fill="url(#gm-ends)"/></mask><mask id="gm-sun-m"><rect width="600" height="300" fill="#fff"/><rect y="122" width="600" height="3"/><rect y="135" width="600" height="4.6"/><rect y="148" width="600" height="6.2"/><rect y="161" width="600" height="7.8"/><rect y="174" width="600" height="9.4"/><rect y="187" width="600" height="11"/><rect y="200" width="600" height="12.6"/><rect y="213" width="600" height="14.2"/></mask><filter id="gm-glow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs><g class="look chrome"><circle cx="300" cy="116" r="110" fill="url(#gm-sun)" mask="url(#gm-sun-m)"/><g mask="url(#gm-fade-m)"><rect y="186" width="600" height="114" fill="#1a0630" opacity=".85"/><path d="M219 186L-330 300M228 186L-260 300M237 186L-190 300M246 186L-120 300M255 186L-50 300M264 186L20 300M273 186L90 300M282 186L160 300M291 186L230 300M300 186L300 300M309 186L370 300M318 186L440 300M327 186L510 300M336 186L580 300M345 186L650 300M354 186L720 300M363 186L790 300M372 186L860 300M381 186L930 300M0 190H600M0 195.8H600M0 204.2H600M0 216.4H600M0 234.1H600M0 259.7H600M0 296.9H600" stroke="#ff3fa4" stroke-width="1.6" fill="none" opacity=".8"/><path d="M0 186H600" stroke="#ffd0ea" stroke-width="2"/></g><use href="#gm-gory" transform="translate(8 8) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(7 7) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(6 6) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(5 5) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(4 4) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(3 3) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(2 2) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(1 1) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="url(#gm-chrome)" stroke="#12051f" stroke-width="8.1" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" clip-path="url(#gm-clip-gory)"><path d="M89 -6H181V9Q176 14 171 10C169.5 32 168.8 41 168.8 41A3.1 3.5 0 1 1 163.2 41C163.2 22 162.5 12 161 10Q156 14 151 10C149.8 16 149.2 9.6 149.2 9.6A2.5 2.8 0 1 1 144.8 9.6C144.8 6 144.2 12 143 10Q137 14 131 10C129.5 18.5 128.8 14 128.8 14A3.1 3.5 0 1 1 123.2 14C123.2 8.5 122.5 12 121 10Q115 14 109 10C107.2 41 106.3 58.4 106.3 58.4A3.7 4.2 0 1 1 99.7 58.4C99.7 31 98.8 12 97 10Q95 6 89 9Z" fill="url(#gm-blood)"/></g><use href="#gm-matter" transform="translate(6 6) translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#12051f" stroke="#12051f" stroke-width="9.7" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="url(#gm-hot)" stroke="#12051f" stroke-width="8.5" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" opacity=".8"/><path d="M263 259.6C266.1 262.6 268.6 268 268.4 280.2A4.5 5.2 0 1 0 273.8 280.2C273.5 268 276 262.6 279.2 259.6ZM408.5 259.6C410.6 262.6 412.3 264.1 412.1 271A3 3.4 0 1 0 415.7 271C415.6 264.1 417.2 262.6 419.3 259.6ZM499.9 259.6C503.4 262.6 506.2 271.5 505.9 289.6A5 5.8 0 1 0 511.9 289.6C511.7 271.5 514.4 262.6 517.9 259.6Z" fill="url(#gm-blood)" stroke="#2a0005" stroke-width="1.2"/><path d="M524.4 21L526.8 33.6L539.4 36L526.8 38.4L524.4 51L522 38.4L509.4 36L522 33.6Z" fill="#fff"/><circle cx="524.4" cy="36" r="3" fill="#fff"/></g><g class="look neon"><ellipse cx="300" cy="150" rx="290" ry="140" fill="url(#gm-wall)"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#ff3fa4" fill-opacity=".1" stroke="#ff3fa4" stroke-width="7.3" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ff3fa4" stroke-width="4" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ffd3ec" stroke-width="1.3" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#38f2ff" fill-opacity=".1" stroke="#38f2ff" stroke-width="10.9" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#38f2ff" stroke-width="6.1" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#d8fdff" stroke-width="1.9" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)"><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff1a2a" filter="url(#gm-glow)"/><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff2a3a" stroke="#ffc0c8" stroke-width="1.1"/></g></g><g class="look slasher"><g transform="translate(0 212) rotate(-4 300 0)" mask="url(#gm-ends-m)"><rect x="-20" y="0" width="640" height="7" fill="#ff1f2e"/><rect x="-20" y="11" width="640" height="7" fill="#ff7a00"/><rect x="-20" y="22" width="640" height="7" fill="#ffd400"/></g><use href="#gm-gory" transform="translate(7 8) translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="#000" stroke="#000" stroke-width="9.2" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="url(#gm-bone)" stroke="#000" stroke-width="6.9" stroke-linejoin="round" paint-order="stroke"/><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" clip-path="url(#gm-clip-gory)"><path d="M-4 -6H367V12Q362.5 17 358 13C356.2 28 355.3 26.4 355.3 26.4A3.7 4.2 0 1 1 348.7 26.4C348.7 15 347.8 15 346 13Q320.5 17 295 13C292.9 39 291.9 47.8 291.9 47.8A4.3 4.9 0 1 1 284.1 47.8C284.1 26 283.1 15 281 13Q272 17 263 13C261.2 32 260.3 34.4 260.3 34.4A3.7 4.2 0 1 1 253.7 34.4C253.7 19 252.8 15 251 13Q242 17 233 13C231.5 22 230.8 15 230.8 15A3.1 3.5 0 1 1 225.2 15C225.2 9 224.5 15 223 13Q213.5 17 204 13C201.9 55 200.8 79.8 200.8 79.8A4.3 4.9 0 1 1 193.2 79.8C193.2 42 192.1 15 190 13Q180.5 17 171 13C169.2 33 168.3 36.4 168.3 36.4A3.7 4.2 0 1 1 161.7 36.4C161.7 20 160.8 15 159 13Q149.5 17 140 13C138.5 20.5 137.8 12 137.8 12A3.1 3.5 0 1 1 132.2 12C132.2 7.5 131.5 15 130 13Q120.5 17 111 13C108.9 42 107.8 53.8 107.8 53.8A4.3 4.9 0 1 1 100.2 53.8C100.2 29 99.1 15 97 13Q87.5 17 78 13C76.2 28 75.3 26.4 75.3 26.4A3.7 4.2 0 1 1 68.7 26.4C68.7 15 67.8 15 66 13Q55.5 17 45 13C43.5 21 42.8 13 42.8 13A3.1 3.5 0 1 1 37.2 13C37.2 8 36.5 15 35 13Q26.5 17 18 13C15.9 52 14.9 73.8 14.9 73.8A4.3 4.9 0 1 1 7.1 73.8C7.1 39 6.1 15 4 13Q2 9 -4 12Z" fill="url(#gm-blood)"/></g><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)"><path d="M3.8 99C6.6 102 8.8 105 8.6 113.2A4 4.6 0 1 0 13.4 113.2C13.2 105 15.4 102 18.2 99ZM190.7 99C193.2 102 195.1 103.9 194.9 110.8A3.5 4 0 1 0 199.1 110.8C198.9 103.9 200.8 102 203.3 99ZM306.6 99C308.7 102 310.4 102.8 310.2 108.4A3 3.4 0 1 0 313.8 108.4C313.6 102.8 315.3 102 317.4 99Z" fill="url(#gm-blood)" stroke="#000" stroke-width="1.5"/></g><use href="#gm-matter" transform="translate(6 7) translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="url(#gm-toxic)" stroke="#000" stroke-width="9.2" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="none" stroke="#f6ffe0" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/></g></svg>
-<header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
+<header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>a made-up name: type your own</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
 <section class="help-pop" id="help-pop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title"><article class="help-box"><header class="help-head"><h2 id="help-title">Help</h2><button class="help-close" id="help-close" type="button" title="close (Esc)">close <kbd>Esc</kbd></button></header><section class="help" id="help"></section></article></section></div>
 <!-- The help (D-103), drawn in its popup over the pause screen (D-120) and read by the wiki's controls page
      (crates/lab/src/bin/wiki.rs): JSON, columns of parts, each part a title and its rows, a row
@@ -627,6 +629,26 @@ function unbake(i) {
   L.dead = true;
   geo.getAttribute('b' + L.ch).needsUpdate = true;
 }
+// a light lit again (D-157's addition: a board stood up again): back in the baking, exactly what
+// it took out
+function reviveLight(i) {
+  if (!deadLights.has(i)) return;
+  deadLights.delete(i);
+  const q = killQueue.indexOf(i);
+  if (q >= 0) killQueue.splice(q, 1);
+  const L = lights[i];
+  if (!L || !L.dead || !cityBake) return;
+  const { pos, nrm, baked, geo } = cityBake;
+  const a = baked[L.ch], nv = pos.length / 3;
+  L.dead = false;
+  for (let v = 0; v < nv; v++) {
+    const v3 = v * 3;
+    const w = lightShare(L, pos[v3], pos[v3 + 1], pos[v3 + 2], nrm[v3], nrm[v3 + 1], nrm[v3 + 2]);
+    if (!w) continue;
+    a[v3] += L.r * w; a[v3 + 1] += L.g * w; a[v3 + 2] += L.b * w;
+  }
+  geo.getAttribute('b' + L.ch).needsUpdate = true;
+}
 
 
 // C
@@ -868,6 +890,13 @@ function screenRows(i, rows, dead) {
   if (dead) s.dead = true;
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
+}
+// screen i's glass whole again (D-157's addition): drawn from its rows again on the signs wearing it
+function screenMend(i) {
+  const s = screenOf(i);
+  if (!s.dead) return;
+  s.dead = false; s.rows = []; drawScreen(s);
+  for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
 }
 function fillColors(geo, slot) {
   const a = geo.getAttribute('color'), arr = a.array;
@@ -4372,6 +4401,9 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at);
+  // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
+  // stays there while you drive on, for a few seconds
+  if (e.k === 'record' && e.text) sayNews(String(e.text));
   // the factory's line (D-149): its progress over the car on it, and the paint booth's mist
   if (e.k === 'factory') { factoryPanel(e.text, e.at); if (e.status !== undefined) { lineState = e; if (shopOpen) feedText(); } }
   if (e.k === 'paint') { const pc = new T.Color(/^#[0-9a-f]{6}$/i.test(e.c || '') ? e.c : '#c8ccd0'); burst(gore, e.at, 14, 1.4, [0, -0.2, 0], 1.5, [pc.r, pc.g, pc.b], 0.9, 0.5, { size: 0.06, drag: 2.5 }); }
@@ -4414,6 +4446,11 @@ function onEvent(e) {
   // a lamp's post down (D-29): its lights out, sparks from its head; a barrel moved, its light
   // with it; a barrel's fire out
   if (e.k === 'post_down' || e.k === 'light_off' || e.k === 'gave') for (const i of e.lights || []) killLight(i);
+  // a board stood up again a minute after it fell (D-157's addition): its lights lit, its glass whole
+  if (e.k === 'mended') {
+    for (const i of e.lights || []) reviveLight(i);
+    for (const k of e.screens || []) screenMend(k);
+  }
   // a thing broken away (D-102): sparks where it was lit
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
@@ -5201,6 +5238,12 @@ function connect() {
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
       colours = new Map(Object.entries(m.colours || {}).map(([k, v]) => [Number(k), String(v)]));
+      // no name of your own yet: the one the server made up for you, kept and sent back so it
+      // sticks (D-157's addition), until you type yours
+      if (!nameEl.value.trim() && names.has(you) && document.activeElement !== nameEl) {
+        nameEl.value = names.get(you); madeUp = true; nameHint.hidden = false;
+        keptSet('gm-name-made', '1'); sendName();
+      }
       if (colours.has(you) && colourPickEl.hidden) { showColour(colours.get(you)); colourPicker.set(colours.get(you)); }
       paintColours();
       showStats(null);
@@ -5250,9 +5293,24 @@ function connect() {
   };
 }
 $('newer').addEventListener('click', () => location.reload());
-// your name, typed on the start screen and kept in this browser
-const nameEl = $('name');
-try { nameEl.value = localStorage.getItem('gm-name') || ''; } catch (e) { /* none kept */ }
+// your name, typed on the start screen and kept in this browser: in a cookie, which the host's
+// every port shares (stable's and dev's on the tailnet, D-157's addition), and as before in its
+// storage, which each port keeps apart (a name kept only there is read once and put in the cookie)
+function keptGet(k) {
+  const m = document.cookie.split('; ').find((c) => c.startsWith(k + '='));
+  if (m) { try { return decodeURIComponent(m.slice(k.length + 1)); } catch (e) { /* torn */ } }
+  try { return localStorage.getItem(k); } catch (e) { return null; }
+}
+function keptSet(k, v) {
+  document.cookie = `${k}=${encodeURIComponent(v || '')}; path=/; max-age=${v ? 315360000 : 0}; SameSite=Lax`;
+  try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* not kept */ }
+}
+const nameEl = $('name'), nameHint = $('name-hint');
+nameEl.value = keptGet('gm-name') || '';
+// a name the server made up for you (D-157's addition: no more "player N"), kept until you type yours
+let madeUp = !!nameEl.value && keptGet('gm-name-made') === '1';
+nameHint.hidden = !madeUp;
+if (nameEl.value) keptSet('gm-name', nameEl.value);
 // The inline colour picker (D-156; the owner: "i don't like the custom color picker as a browser
 // popup (only mac?) it needs to be inline or not at all"): a row of swatches, then a hue strip and a
 // lightness strip drawn in the page itself, dragged with a mouse or a finger. `host` is emptied and
@@ -5303,10 +5361,11 @@ function inlinePicker(host, o) {
   return { set: (c) => { val = c; from(c); draw(); } };
 }
 // and your colour (D-78), picked beside it, else the one the server gives; sent with the name
-// (picked inline since D-156: the swatch beside your name opens the picker under it)
+// (picked inline since D-156: the swatch beside your name opens the picker under it; kept as the
+// name is, D-157)
 const colourEl = $('colour'), colourPickEl = $('colour-pick');
-let colourPick = null;
-try { colourPick = localStorage.getItem('gm-colour'); } catch (e) { /* none kept */ }
+let colourPick = keptGet('gm-colour');
+if (colourPick) keptSet('gm-colour', colourPick);
 const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
 let colourShown = colourPick || '#4fd8ff';
 const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
@@ -5314,22 +5373,27 @@ showColour(colourShown);
 const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
   if (!c) return;
   colourPick = c; showColour(c);
-  try { localStorage.setItem('gm-colour', colourPick); } catch (e) { /* not kept */ }
+  keptSet('gm-colour', colourPick);
   sendName();
 } });
 function sendName() {
   const name = nameEl.value.trim().slice(0, 16);
-  try { localStorage.setItem('gm-name', name); } catch (e) { /* not kept */ }
+  keptSet('gm-name', name);
   if ((name || colourPick) && ws && ws.readyState === 1) ws.send(JSON.stringify({ name, colour: colourPick }));
+}
+// you typed your own: no longer the made-up one
+function ownName() {
+  if (!madeUp) return;
+  madeUp = false; nameHint.hidden = true; keptSet('gm-name-made', '');
 }
 colourEl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); colourPickEl.hidden = !colourPickEl.hidden; });
 nameEl.addEventListener('click', (e) => e.stopPropagation());
 nameEl.addEventListener('keyup', (e) => e.stopPropagation());
 nameEl.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Enter') { sendName(); nameEl.blur(); lockEl.click(); }
+  if (e.key === 'Enter') { ownName(); sendName(); nameEl.blur(); lockEl.click(); }
 });
-nameEl.addEventListener('change', sendName);
+nameEl.addEventListener('change', () => { ownName(); sendName(); });
 // a name over each other player's head: drawn once to a canvas, a sprite that walls hide,
 // grown with distance from 6 m so it stays readable to about 30 m, faded out from 60 to 90 m
 function nameTag(text, colour = '#f2f2f2') {
@@ -5604,19 +5668,25 @@ function closeCourt() {
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
 function say(text, at) {
-  const c = document.createElement('canvas'); c.width = 768; c.height = 112;
+  // (a line a row; a long one, as a lap record's news is, set smaller until it fits, D-157)
+  const lines = String(text).split('\n'), extra = 44 * (lines.length - 1);
+  const c = document.createElement('canvas'); c.width = 768; c.height = 112 + extra;
   const g = c.getContext('2d');
-  g.font = 'bold 34px ui-monospace, Menlo, Consolas, monospace';
-  const w = Math.min(752, g.measureText(text).width + 40);
+  const font = (px) => { g.font = `bold ${px}px ui-monospace, Menlo, Consolas, monospace`; };
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
+  let size = 34; font(size);
+  while (widest() > 712 && size > 16) { size -= 2; font(size); }
+  const w = Math.min(752, widest() + 40);
   g.fillStyle = 'rgba(250, 248, 240, 0.94)'; g.strokeStyle = '#111'; g.lineWidth = 4;
-  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76, 18) : g.rect(384 - w / 2, 8, w, 76); g.fill(); g.stroke();
-  g.beginPath(); g.moveTo(370, 82); g.lineTo(384, 106); g.lineTo(398, 82); g.closePath(); g.fill();
-  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 384, 47);
+  g.beginPath(); g.roundRect ? g.roundRect(384 - w / 2, 8, w, 76 + extra, 18) : g.rect(384 - w / 2, 8, w, 76 + extra); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(370, 82 + extra); g.lineTo(384, 106 + extra); g.lineTo(398, 82 + extra); g.closePath(); g.fill();
+  g.fillStyle = '#16181d'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, 384, 47 + 44 * i));
   const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
   sp.renderOrder = 6; sp.position.set(at[0], at[1] + 0.45, at[2]);
   scene.add(sp);
   for (const b of bubbles.splice(0)) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); }
-  bubbles.push({ sp, until: performance.now() + 4000 });
+  bubbles.push({ sp, until: performance.now() + 4000, tall: c.height / 112 });
 }
 // The consoles' feed of the line (D-149's addition; the owner: "73s is ok if there is a camera
 // feed showing progress, your place in queue, and overall status"): while an order console is
@@ -5695,13 +5765,27 @@ function sayHere(text) {
   if (!at) { camera.getWorldDirection(tmpV); at = camera.position.clone().addScaledVector(tmpV, 2.5).toArray(); }
   say(text, at);
 }
+// news for everyone (a lap record, D-157): a bubble that rides before your eyes, high in the view
+// and clear of the road, for six seconds, whatever you are doing or driving
+function sayNews(text) {
+  // (its heading on one line, who and how fast on the next)
+  say(text.replace(': ', ':\n'), newsAt());
+  const b = bubbles[bubbles.length - 1];
+  if (b) { b.follow = true; b.until = performance.now() + 6000; }
+}
+function newsAt() {
+  camera.getWorldDirection(tmpV);
+  const up = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+  return camera.position.clone().addScaledVector(tmpV, 3).addScaledVector(up, 0.3).toArray();
+}
 function updateBubbles() {
   for (let i = bubbles.length - 1; i >= 0; i--) {
     const b = bubbles[i];
     if (performance.now() > b.until) { scene.remove(b.sp); b.sp.material.map.dispose(); b.sp.material.dispose(); bubbles.splice(i, 1); continue; }
+    if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
     const d = camera.position.distanceTo(b.sp.position);
     const k = 0.32 * Math.min(Math.max(d / 5, 1), 6);
-    b.sp.scale.set(k * 6.9, k, 1);
+    b.sp.scale.set(k * 6.9, k * (b.tall || 1), 1);
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
