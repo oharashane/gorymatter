@@ -16,6 +16,13 @@
 //! own pad facing out of its door, the same list and the same limits.
 
 use super::*;
+
+/// Whether a body's middle at `p` stands on a terminal's pad at `pad` (its floor's middle): within
+/// 3 m of its middle across, and on its floor, not over or under it (the helicopter on the
+/// dealership's roof over the showroom's pad since D-152 is 7 m up).
+fn on_pad(p: Vec3, pad: Vec3) -> bool {
+    (p - pad).with_y(0.0).length() < 3.0 && (p.y - pad.y).abs() < 3.0
+}
 use std::collections::HashSet;
 
 /// What the dealership's terminal builds (D-128; the auto shop's, until then): the model and what
@@ -705,11 +712,7 @@ impl Game {
                 }
                 let pad = Vec3::from(dealer.at);
                 // (a beam car on the pad waits to be driven off: it cannot be taken away)
-                if self
-                    .beams
-                    .iter()
-                    .any(|c| (c.body.frame().0 - pad).with_y(0.0).length() < 3.0)
-                {
+                if self.beams.iter().any(|c| on_pad(c.body.frame().0, pad)) {
                     return self.tell(id, "Something's on the pad: move it off first.");
                 }
                 // the pad clear: a car the terminal built and nobody is in is taken away; any
@@ -717,7 +720,7 @@ impl Game {
                 let on_pad: Vec<usize> = (0..self.vehs.len())
                     .filter(|&s| {
                         pose(&self.world, self.vehs[s].built.chassis)
-                            .is_some_and(|(p, _)| (p - pad).with_y(0.0).length() < 3.0)
+                            .is_some_and(|(p, _)| on_pad(p, pad))
                     })
                     .collect();
                 let driven =
@@ -856,7 +859,7 @@ impl Game {
         paint: Option<String>,
     ) {
         let pad = Vec3::from(dealer.at);
-        let on = |p: Vec3| (p - pad).with_y(0.0).length() < 3.0;
+        let on = |p: Vec3| on_pad(p, pad);
         let driven =
             |g: &Game, s: usize| g.players.iter().any(|p| p.mode == Mode::Drive { veh: s });
         let vehs_on: Vec<usize> = (0..self.vehs.len())

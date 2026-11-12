@@ -21,7 +21,7 @@
 //!   struck where it meets them (D-84). The blade passes through what it cuts, giving it only
 //!   what cutting it took, and the rotor takes that back: its spin, its push on the airframe, and
 //!   the moment at the blade's root (`Built::rotor_struck`).
-//! - **Its home** is a helipad on the open ground north of the town (`city::HomeKind::Heli`), made
+//! - **Its home** is a helipad on the dealership's roof (D-152, `city::HomeKind::Heli`), made
 //!   at the first step after the dump truck, last of all (`make_heli`); it comes home as the
 //!   monster truck does (`comeback::Kind::Car`). `PLAY_NO_HELI=1` leaves it and its pad out.
 
@@ -36,13 +36,17 @@ pub(crate) const PAINT: &str = "#d8d2c2";
 /// The engine's revs over the rotor's (a piston engine geared down to it: 2,700 rpm at its 400),
 /// for the dash and the sound.
 pub(crate) const ENGINE_RATIO: f32 = 6.75;
-/// The helipad: its middle on the ground (x, z), half its side (m), and the helicopter's heading
-/// on it (degrees, 0 along +Z): on the open ground north of the town (D-54's north band), west of
-/// the dealership (x −112 to −52, z 134 to 210), its nose to the town (D-140: it stood at (84,
-/// 180), where the factory's court is now); 140 m west of the open ground at (0, 200) where the
-/// thrown sword's tests throw (`throw.rs`), which met the machine on its first place, (0, 180).
-pub(crate) const PAD: [f32; 2] = [-140.0, 185.0];
-pub(crate) const PAD_HALF: f32 = 9.0;
+/// The helipad: its middle (x, z) and its floor's height, half its side (m), and the helicopter's
+/// heading on it (degrees, 0 along +Z): on the dealership's showroom's roof since D-152 (the owner,
+/// 2026-11-11: "lets move the helicopter to be on top of the dealership building, with outdoor
+/// stairs to access"; it stood on the open ground west of the dealership at (-140, 185), D-140,
+/// and at (84, 180) before), its nose to the town; the stair up the showroom's north side.
+pub(crate) const PAD: [f32; 2] = city::DEALER_ROOF_PAD;
+pub(crate) const PAD_Y: f32 = city::DEALER_ROOF_TOP;
+pub(crate) const PAD_HALF: f32 = 7.0;
+/// The half side the paint of a pad is drawn for at its full size (the ring's bars, the H's): the
+/// helicopter's own pad on the ground was 18 m across; the roofs' are drawn smaller to scale.
+const PAINT_HALF: f32 = 9.0;
 pub(crate) const HEADING: f32 = 180.0;
 /// Landed (D-138): its skids' clearance under this (m; the assist's own "on the ground"), and
 /// moving under this (m/s).
@@ -86,7 +90,7 @@ impl Game {
     fn make_pad(&mut self, pad: &city::Helipad) {
         let at = Vec3::from(pad.at);
         let half = pad.half;
-        let k = half / PAD_HALF;
+        let k = half / PAINT_HALF;
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
         let flat = |x: f32, z: f32, hx: f32, hz: f32, y: f32, colour: Value| Vis {
             kind: "box",
