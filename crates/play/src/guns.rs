@@ -2034,7 +2034,7 @@ pub(crate) mod tests {
                 g.step();
             }
             let snap = g.snapshot(true);
-            let n = snap.len();
+            let n = crate::robot::before_robots(&snap);
             let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
             let o = n - 2 - len;
             assert_eq!(snap[o], 1, "one laser");
@@ -2065,7 +2065,7 @@ pub(crate) mod tests {
         let mut g = at_the_line(&[Kind::Pistol]);
         g.step();
         let snap = g.snapshot(true);
-        let n = snap.len();
+        let n = crate::robot::before_robots(&snap);
         let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
         let pistol = snap[n - 2 - len];
         // the rifle from the hip: none
@@ -2073,7 +2073,7 @@ pub(crate) mod tests {
         g.players[0].input.aim = false;
         g.step();
         let snap = g.snapshot(true);
-        let n = snap.len();
+        let n = crate::robot::before_robots(&snap);
         let len = u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
         let hip = snap[n - 2 - len];
         eprintln!(
