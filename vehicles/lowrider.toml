@@ -38,6 +38,8 @@
 name = "lowrider"
 weld_window = 0.05
 about = "A late-60s two-door luxury hardtop on hydraulics: a ram under each spring lifts it, three-wheels it and hops its nose; a 500 N·m V8 to the rear wheels through three gears, small wheels, chrome."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "all four rams: held, up; tapped, a hop"], ["F, B", "the front, the back: press longer, hop higher"], ["Z, X", "the left side, the right side"]]
 
 [chassis]
 size = [1.9, 0.3, 3.9]           # the floor pan, full extents, metres (the nose and tail beyond it)

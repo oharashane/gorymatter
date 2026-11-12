@@ -17309,3 +17309,70 @@ with the review's probe; the live ports were never touched.
   after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
+
+## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, not built (2026-11-12)
+
+The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
+reminder, when you first get in a car (each time you get in that car) you get a reminder on the side
+of these other key options (not the usual wasd), so for boosters, pneumatics, saws, sirens, etc / but
+let's try to simplify/standardize those commands too (hmmm but what happens if you create a car that
+has many of these contraptions??)". Built on dev (D-122): `crates/play/src/keys.rs`, a `keys` row in
+the vehicle files that have keys of their own, the page's reminder.
+
+- **What it lists is the server's.** A vehicle file says its own keys beyond everyone's (WASD, the
+  mouse, E, Q, the paddles, Space) as a top-level `keys = [[key, what]]` (`gmat::vehicle::VehicleFile::
+  keys`; `vehicles/README.md`): the police car's siren, the helicopter's climb, turn, tilt, searchlight
+  and view, the dump truck's bed, the dually's plow, the trash truck's scoop, the front loader's bucket,
+  the tow truck's wheel-lift, the lowrider's five switches, the bulldozer's blade, the cab's numbers
+  and pull-over, the bus's door, the cyber truck's paddles. Play sends them as the vehicle's `keys`, with
+  its `name`, only with its objects (the welcome, and whenever objects come or go, a kit fitted among
+  them), and the page keeps them between, so the snapshots carry nothing more. A vehicle that drives
+  itself and wears no kit adds T's hand-back (D-148); each kit's keys come from its file as before
+  (D-158, `kits`). The cab's keys are its riders' (`riders`: it has no controls), so both its seats see
+  them. The factory crane's keys go with its `crane` message while you hold its controls (`keys::CRANE`).
+- **The reminder** (the page's `carKeysTick`): low at the left, at most 340 px wide, in the page's
+  colours (the vehicle's name in pink, a kit's in sodium amber, the keys in ice blue); it comes up for
+  12 s each time you get in, as a kit goes on or comes off, and as the game comes back from the pause in
+  a vehicle, then fades over 1.5 s. D-158's line of kits at the bottom left is folded into it. H was
+  already the help, so no key of its own: the help, opened at the wheel, lists that vehicle's keys at
+  its top (`helpCar`), and coming back from it brings the reminder up again. A plain car with no keys of
+  its own and no kit shows nothing. Measured in the pictures at 1280 by 720 (its box from the page):
+  the police car's 150 by 55 px, the lowrider's 340 by 114, the cab's 332 by 75, a sedan with the plow,
+  the winch and the saw 340 by 232 (its top 472 px down, its right edge 356 px in), each at the bottom
+  left; in the pictures the road, the dials, the gear and the top of the wheel stay in sight, and 16 s
+  after it came up it is gone.
+- **Two keys that did nothing or too much, fixed on the way.** L at the front loader's wheel did
+  nothing: `drive` asked the scoop of the rear loader's model alone. Now `trash::is_truck`
+  (`tests::keys::the_front_loader_works_its_bucket_on_l`: its arms from 0.1 to 20.2 degrees on L and back
+  to 0.1 on L again; with master's line, still aimed at 0 and at 0.0 degrees 6 s after L). G at the wheel (the winch's reel) was counted as the wand's G and spent on foot as
+  you got out (a rope cut, a template kept, with that tool in hand); the page no longer counts it at
+  the wheel.
+- **Every key in a vehicle now** (master, with the open branches `roadster` and `guns`):
+
+  | key | what it does | where |
+  |---|---|---|
+  | L | siren; searchlight; bed; plow; scoop; bucket; wheel-lift; all four rams; the crane's magnet | police, police roadster; helicopter; dump truck; dually and plow kit; trash truck; front loader; tow truck; lowrider and hydraulics kit; factory crane (on foot) |
+  | T | hand a self-driving car back; the winch's hook | any self-driving car; winch kit |
+  | Z, X | the blade down, up; the left, right rams; the crane's hook down, up; pull over (X) | bulldozer; lowrider, hydraulics kit; factory crane; cab |
+  | F, B | the front, back rams; F the corner thrusters | lowrider, hydraulics kit; roadster (branch) |
+  | G, V | reel in, pay out | winch kit (G on foot: the wand's put away, cut, keep) |
+  | Y | the saw | saw kit |
+  | Shift | the launch | roadster (branch), boosters kit (on foot: run; with a number: the colours) |
+  | 1 to 9, 0 | where to | cab (on foot and at any other wheel: your tool) |
+  | E | the bus's door; the tow ball on foot | bus; hitch kit |
+
+  Clashes on one vehicle today: a police car with the plow kit flips its siren and its plow on one L
+  press, as does a dump truck its bed and the plow, a trash truck its scoop and the plow; the
+  hydraulics kit on the police car or the dump truck pumps the rams and works the siren or the bed on
+  one L; a self-driving car with any kit can't be handed back (T is the winch's even when it has none);
+  the `guns` branch's hood guns have no fire key free while the left button shifts up.
+- **Proposed, not built** (the owner decides; the keys stay as they are until he says yes): a few
+  keys the same in every vehicle (L its lights, siren and searchlight only; T the hand-back only; Shift
+  the boost), and each vehicle's tools on the number row by where they sit, 1 the front, 2 the back, 3
+  the roof, 4 the springs, 5 the thrusters, 6 the guns, which answers his "a car that has many of these
+  contraptions": a kit takes up its place, one kit a place already (D-158), so no two tools ever share
+  a number, and the reminder lists the numbers that car has. Tapped, a tool's number moves it between
+  its two places (up and down, on and off, hold and let go); held, it works while held (the rams up,
+  the thrusters, the guns); Z and X held lower and raise, or reel in and out, the tool last picked; the
+  lowrider's corners on the arrow keys. At the wheel the numbers are the car's; on foot and riding
+  shotgun they stay your tools; the cab's stay its places. The table for him is in this work's report.

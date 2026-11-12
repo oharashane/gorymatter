@@ -40,6 +40,7 @@ mod hospital;
 mod ignition;
 mod instagib;
 mod junk;
+mod keys;
 mod kits;
 mod laps;
 mod limo;
@@ -5315,9 +5316,22 @@ impl Game {
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }
-                // (its bolt-on kits and their keys, for the help and the dash's line, D-158)
+                // (its bolt-on kits and their keys, for the reminder as you get in, D-158, D-162)
                 if !v.kits.is_empty() {
                     e["kits"] = self.kits_json(slot);
+                }
+                // (its name and its own keys, for the reminder as you get in, D-162: only with
+                // its objects, which come again whenever it is built again, a kit fitted; the page
+                // keeps them between; `riders` when its keys are everyone's aboard, a cab's)
+                if full {
+                    e["name"] = json!(v.file.name);
+                    let keys = self.keys_json(slot);
+                    if keys.as_array().is_some_and(|a| !a.is_empty()) {
+                        e["keys"] = keys;
+                    }
+                    if !self.has_controls(slot) {
+                        e["riders"] = json!(true);
+                    }
                 }
                 if let Some(h) = v.built.heli.as_ref() {
                     let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
@@ -6110,6 +6124,8 @@ impl Game {
         self.plow_demo();
         // (for pictures, a car fitted with kits on the station's pad, D-158)
         self.kit_demo();
+        // (for pictures, the first player put at a vehicle's wheel, D-162)
+        self.seat_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
         // (for pictures, the roadster launched and jumped, D-145)
@@ -8339,7 +8355,8 @@ impl Game {
                 self.plow_key(k, slot);
             }
             // (the trash truck's scoop down, or up and packing, D-143)
-            if self.vehs[slot].model == trash::MODEL {
+            // (the front loader's bucket too, D-143: L was asked of the rear loader alone)
+            if trash::is_truck(self.vehs[slot].model) {
                 self.trash_key(k, slot);
             }
             // (the tow truck's wheel-lift, D-147)
@@ -10365,6 +10382,7 @@ mod tests {
     mod heli;
     mod hospital;
     mod junk;
+    mod keys;
     mod kits;
     mod lamps;
     mod laps;
