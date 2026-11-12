@@ -503,8 +503,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   first step (`tests/trash.rs`'s `town`); a server makes the world's `trash_trucks` (2) at the
   first step after everything else, at their depot in the south-west outskirts. The scoop picks up
   only when backed in briskly (`trash::BACK`): slower, the dead are pushed along at its lip. The
-  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: arms and bucket on one
-  powered hinge, the bucket's back wall's, as a rod's hinge with far welds is refused by Jolt), the
+  first bay is the front loader's (`vehicles/loader.toml`, `trash::LOADER`: a cross shaft on one
+  powered hinge carrying the outer arms; the bucket on one powered slide (`slide` in a panel,
+  `gmat::powered::PoweredSlide`) through the shaft's middle, drawn in by `trash::loader_tend` as the
+  arms lift; a broom spun under a hood on a free hinge; a narrow part holding others far from it is
+  refused by Jolt or twists apart; it sweeps along a line through the mess, `trash::sweep_line`,
+  lifting when 4 are in, and shoves empty wrecks, `trash::pushable_wrecks`), the
   second the rear loader's; a test of the rear loader makes two (`town(2.0)`) and holds the other
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.
