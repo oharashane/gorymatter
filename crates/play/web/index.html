@@ -24,6 +24,16 @@
 .shop-paints input{width:40px;height:32px;padding:0;border:0;background:none;cursor:pointer}
 .shop-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.shop-acts button:hover,.shop-models button:hover{border-color:#4fb8e8}
 .shop-acts button[disabled]{opacity:.4;cursor:default}
+/* the court house's kiosks (D-146): a part of the world's settings, read-only unless the settings' gate says otherwise */
+.court-box{width:min(780px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto}
+.court-who{padding:6px 8px;border:1px solid #2a3350;margin-bottom:8px;color:#c8cfdf}.court-who.yes{border-color:#2f8f5a;color:#bff5d2}.court-who b{color:#e8f0ff}
+.court-rows{display:grid;gap:6px}.court-row{background:#11141e;border:1px solid #232a3e;padding:6px 8px}.court-row.changed{border-color:#6a5a2a}
+.court-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.court-top>label{color:#e8f0ff}
+.court-val{color:#9fe8ff;white-space:nowrap}.court-val input[type=number]{width:96px;font:12px ui-monospace,Menlo,monospace;background:#0b0d14;color:#e8f6ff;border:1px solid #2a3350;padding:3px 5px}
+.court-meta{color:#6d7690;font-size:10px;margin-top:2px}.court-what{color:#aab3c8;margin:3px 0 0}
+.court-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.court-acts span{color:#8a93ad}
+.court-acts button,.court-row button{font:11px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:4px 8px;cursor:pointer}
+.court-acts button[disabled]{opacity:.4;cursor:default}
 :root {
   /* Layout: the city fills the screen; the frame rate and the connection top right; the bunny-hop
      meter and your speed while it shows (D-103); the help in a popup over the pause screen (D-120) */
@@ -119,6 +129,11 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   <div class="shop-acts"><button id="shop-build">Build it</button><button id="shop-paint">Paint it</button></div>
   <div class="inv-label" id="shop-bay"></div>
 </div></div>
+<div class="inv" id="court" hidden><div class="inv-box court-box">
+  <div class="inv-head"><b id="court-title">COURT HOUSE</b><span>E or Esc closes</span></div>
+  <div class="court-who" id="court-who"></div>
+  <div id="court-body"></div>
+</div></div>
 <!-- The pause screen (Esc, and the start): the logo, the play prompt, your name and colour, the
      Help button and the row of links and choices. The help is in a popup of its own over it
      (D-120); the deaths board went to the billboard downtown (D-126), and Tab still holds it up
@@ -144,6 +159,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["mouse", "look"],
    ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, the terminal, a bay's square, a door"],
    ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or your sword. Looking at nothing, E does nothing."],
+   ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules (only the owner's own devices change them). The sun switch is in its hall, under the sunroof."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
    ["Q", "the next of 1 to 3"],
@@ -360,6 +376,9 @@ defSlot('lino', '#6a6964', '#5e6a66', '#9fb2a6');
 defSlot('guide', '#5f6a62', '#3f7a5c', '#3fae78');
 // the showroom's clear glass (D-131), drawn see-through on its own (`clearMat`)
 defSlot('clearglass', '#a8c4d4');
+// the court house's stone and its hall's floor (D-146)
+defSlot('marble', '#8e8b84', '#94918a', '#d9d4c8');
+defSlot('terrazzo', '#66645f', '#6c6862', '#a8a094');
 // the corner building's furniture (D-131): the beds' covers, the sofas
 defSlot('bedding', '#6a6a70', '#5a6a8a', '#8aa0c8');
 defSlot('sofa', '#5a4a44', '#6a3a34', '#8a4a3a');
@@ -2990,13 +3009,18 @@ const rearRim = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ 
 rearRim.renderOrder = 0; rearPic.renderOrder = 1;
 rearHud.add(rearRim, rearPic);
 const rcP = new T.Vector3(), rcQ = new T.Quaternion(), rcDown = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -REAR_PITCH);
-// its size and place: a quarter of the screen's width or so, at the top in the middle, clear of
-// the dash (low in the view), the frame rate (top right) and anything at the bottom
+// its size and place: a quarter of the screen's width or so, at the top, clear of the dash (low
+// in the view), the frame rate (top right) and anything at the bottom; its middle at `REAR_ACROSS`
+// of the width, where a mirror is for a driver on the left (D-150's addition; the owner: "lets move
+// the rear view camera a little to the right (like a US driver would see it)"), and never nearer
+// the right edge than `REAR_CLEAR` CSS pixels, where the frame rate is
+const REAR_ACROSS = 0.62, REAR_CLEAR = 110;
 function rearLayout() {
   const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
   const pw = Math.round(clamp(w * 0.26, 160, 360)), ph = Math.round(pw / REAR_ASPECT), top = 10, rim = 2;
   rearHudCam.left = 0; rearHudCam.right = w; rearHudCam.top = h; rearHudCam.bottom = 0; rearHudCam.updateProjectionMatrix();
-  rearPic.scale.set(pw, ph, 1); rearPic.position.set(w / 2, h - top - ph / 2, 0);
+  const mid = Math.max(pw / 2 + rim, Math.min(w * REAR_ACROSS, w - REAR_CLEAR - pw / 2 - rim));
+  rearPic.scale.set(pw, ph, 1); rearPic.position.set(Math.round(mid), h - top - ph / 2, 0);
   rearRim.scale.set(pw + 2 * rim, ph + 2 * rim, 1); rearRim.position.copy(rearPic.position);
   const k = Math.min(window.devicePixelRatio || 1, 1.5);
   rearRT.setSize(Math.round(pw * k), Math.round(ph * k));
@@ -5150,6 +5174,8 @@ function connect() {
       eUse = m.u || null;
     } else if (m.t === 'shop') {
       openShop(m);
+    } else if (m.t === 'court') {
+      openCourt(m);
     } else if (m.t === 'said') {
       // the terminal or the car lot answering you (an order it cannot fill, a car ready): said in
       // a bubble over where you asked, as the drive-through's man speaks, not over the screen (D-103)
@@ -5359,6 +5385,94 @@ function order(kind) {
 }
 $('shop-build').addEventListener('click', () => order('build'));
 $('shop-paint').addEventListener('click', () => order('paint'));
+// The court house's kiosks (D-146): E at one opens its part of the world's settings, sent by the
+// server (`court`): each row's value now, its default and range, what it does and when a change
+// takes hold. Whether this page may change them is the settings' own gate's (D-75): the page asks
+// GET /lab/settings.json, and a change goes to POST /lab/settings with the settings page's own
+// header, as the wiki's settings page sends it, and the server decides. Anywhere else (another
+// player's device, gorymatter.com) they are read-only here, and it says why. A setting that takes
+// a restart is shown and never changed here.
+let courtOpen = false, courtMsg = null, courtMay = false, courtWhy = '', courtPinned = null;
+const COURT_APPLIES = { now: 'now', 'new': 'for new things', restart: 'after a restart' };
+const COURT_NIGHTS = [['moonrise', 0], ['moon high', 0.3], ['moonset', 0.55], ['dark', 0.8]];
+function courtFmt(x, step) { const places = step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step) - 1e-9)); return Number(x).toFixed(places); }
+function courtEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function openCourt(m) {
+  courtOpen = true; courtMsg = m; courtMay = false; courtWhy = '';
+  $('court').hidden = false;
+  keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
+  if (document.exitPointerLock) document.exitPointerLock();
+  drawCourt('Asking the game server whether you may change these…');
+  fetch('/lab/settings.json', { cache: 'no-store' })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((v) => {
+      if (!courtOpen || courtMsg !== m) return;
+      // (`courtPinned`: for filming the menu as the owner sees it; a change still goes to the gate)
+      courtMay = courtPinned != null ? courtPinned : !!v.may_change;
+      courtWhy = courtPinned != null ? '(Pinned on this page for a picture; the server still decides every change.)' : v.why || '';
+      courtFresh(v); drawCourt();
+    })
+    .catch(() => { if (courtOpen && courtMsg === m) drawCourt('The game server did not say whether you may change these, so they are read-only here.'); });
+}
+// (the rows again from the settings' answer: the same rows, their values as they are now)
+function courtFresh(v) {
+  if (!courtMsg || !v || !Array.isArray(v.settings)) return;
+  courtMsg.rows = v.settings.filter((r) => r.group === courtMsg.group);
+  if (v.night != null) courtMsg.night = v.night;
+}
+function drawCourt(said) {
+  const m = courtMsg; if (!m) return;
+  $('court-title').textContent = `COURT HOUSE · ${m.title}`;
+  const may = courtMay && !said, who = $('court-who');
+  who.className = 'court-who' + (may ? ' yes' : '');
+  who.innerHTML = said ? courtEsc(said) : may
+    ? '<b>You may change these.</b> ' + courtEsc(courtWhy)
+    : '<b>Read-only here.</b> Only the owner\'s own tailnet devices change the rules. ' + courtEsc(courtWhy);
+  let h = '';
+  if (m.group === 'World') {
+    // the night's clock, set as the settings page sets it
+    h += `<div class="court-acts"><span>The night is at ${courtEsc(courtFmt(m.night || 0, 0.001))}; set it to</span>` +
+      COURT_NIGHTS.map(([n, t]) => `<button data-night="${t}"${may ? '' : ' disabled'}>${n}</button>`).join('') + '</div>';
+  }
+  h += '<div class="court-rows">';
+  for (const r of m.rows || []) {
+    const live = r.applies !== 'restart', can = may && live, changed = r.value !== r.default, unit = r.unit ? ' ' + courtEsc(r.unit) : '';
+    const shown = r.kind === 'bool' ? (r.value >= 0.5 ? 'on' : 'off') : courtFmt(r.value, r.step) + unit;
+    const ctl = !can ? `<span class="court-val">${shown}</span>`
+      : r.kind === 'bool' ? `<label class="court-val"><input type="checkbox" data-key="${courtEsc(r.key)}"${r.value >= 0.5 ? ' checked' : ''}> ${shown}</label>`
+        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${r.min}" max="${r.max}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
+    const dflt = r.kind === 'bool' ? (r.default >= 0.5 ? 'on' : 'off') : courtFmt(r.default, r.step) + unit;
+    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(r.min, r.step)} to ${courtFmt(r.max, r.step)}`;
+    h += `<div class="court-row${changed ? ' changed' : ''}"><div class="court-top"><label>${courtEsc(r.label)}</label>${ctl}</div>` +
+      `<div class="court-meta">default ${dflt}${range} · takes hold ${courtEsc(COURT_APPLIES[r.applies] || r.applies)}${live ? '' : ' (not changed here)'} · ${courtEsc(r.decision)}` +
+      (changed && can ? ` · <button data-reset="${courtEsc(r.key)}">back to ${dflt}</button>` : '') + '</div>' +
+      `<p class="court-what">${courtEsc(r.what)}</p></div>`;
+  }
+  h += '</div>';
+  if (m.group === 'Vehicles') h += `<div class="court-acts" style="margin-top:8px"><button data-do="respawn-lot"${may ? '' : ' disabled'}>Make the lot's cars fresh</button></div>`;
+  $('court-body').innerHTML = h;
+  if (!may) return;
+  for (const inp of document.querySelectorAll('#court-body input[data-key]')) inp.addEventListener('change', () => courtSend({ set: { [inp.dataset.key]: inp.type === 'checkbox' ? inp.checked : Number(inp.value) } }));
+  for (const b of document.querySelectorAll('#court-body [data-reset]')) b.addEventListener('click', () => courtSend({ reset: [b.dataset.reset] }));
+  for (const b of document.querySelectorAll('#court-body [data-night]')) b.addEventListener('click', () => courtSend({ night: Number(b.dataset.night) }));
+  for (const b of document.querySelectorAll('#court-body [data-do]')) b.addEventListener('click', () => courtSend({ do: b.dataset.do }));
+}
+// a change, as the settings page sends it (D-75): JSON with its own header; the server decides
+function courtSend(body) {
+  fetch('/lab/settings', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-Gorymatter-Settings': '1' }, body: JSON.stringify(body) })
+    .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => {
+      if (!courtOpen) return;
+      if (ok) { courtFresh(j); drawCourt(); if (j.said) $('court-who').insertAdjacentHTML('beforeend', ' ' + courtEsc(j.said)); return; }
+      courtMay = false; courtWhy = j.why || j.error || 'refused'; drawCourt();
+      $('court-who').innerHTML = '<b>Not changed.</b> ' + courtEsc(courtWhy);
+    })
+    .catch(() => { if (courtOpen) $('court-who').innerHTML = '<b>Not changed.</b> The game server did not answer.'; });
+}
+function closeCourt() {
+  courtOpen = false; courtMsg = null; $('court').hidden = true;
+  if (canvas.requestPointerLock) canvas.requestPointerLock();
+}
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
 function say(text, at) {
@@ -5416,6 +5530,8 @@ addEventListener('keydown', (e) => {
   // E uses what you look at (D-115): gets you in and out, picks up, the terminal, a bay's spot in the car lot;
   // I is the inventory (the owner, 2026-11-03: "i don't like the F key, i want to use E for use")
   if (shopOpen) { if (e.code === 'KeyE' || e.code === 'Escape') closeShop(); keys.clear(); return; }
+  // (a kiosk's rules up, D-146: E closes them unless you are typing a number)
+  if (courtOpen) { if (e.code === 'Escape' || (e.code === 'KeyE' && !(e.target && e.target.tagName === 'INPUT'))) closeCourt(); keys.clear(); return; }
   if (e.code === 'KeyE') acts++;
   if (e.code === 'KeyI') toggleInventory();
   if (e.code === 'Escape' && invOpen) toggleInventory();
@@ -5508,7 +5624,7 @@ document.addEventListener('pointerlockchange', () => {
 // silence the audio")
 function hush() {
   if (!ac) return;
-  const paused = (!lockEl.hidden && !shopOpen) || document.hidden;
+  const paused = (!lockEl.hidden && !shopOpen && !courtOpen) || document.hidden;
   if (paused && ac.state === 'running') ac.suspend();
   else if (!paused && ac.state === 'suspended') ac.resume();
 }
@@ -8676,7 +8792,7 @@ window.__envelope = async (name, secs, arg, opts) => {
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, courtOpen: () => courtOpen, courtPin: (v) => { courtPinned = v; }, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)
 window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
