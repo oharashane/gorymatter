@@ -17,6 +17,7 @@ mod bus;
 mod city;
 mod colours;
 mod comeback;
+mod court;
 mod crane;
 mod cyber;
 mod dark;
@@ -5684,8 +5685,13 @@ impl Game {
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
             }
+            // (and the court house's walls, D-146)
+            if let Err(e) = self.make_court() {
+                eprintln!("play: the court house: {e}");
+            }
             // (and the factory's line and its console, and the crane over its build bay, last
-            // of all, D-149)
+            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
+            // court house's bodies are the last of a test's first step as they were)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -9814,6 +9820,7 @@ mod tests {
     mod busroll;
     mod comeback;
     mod corner;
+    mod court;
     mod dealer;
     mod driving;
     mod dually;
