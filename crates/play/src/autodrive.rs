@@ -885,7 +885,8 @@ impl Game {
             }
         }
         for (k, o) in self.vehs.iter().enumerate() {
-            if k == slot {
+            // (nor one it is told to pay no heed, D-147: the car a tow truck backs under)
+            if k == slot || ignore.contains(&o.built.chassis) {
                 continue;
             }
             let Some((p, r)) = pose(&self.world, o.built.chassis) else {

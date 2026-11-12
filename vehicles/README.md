@@ -472,3 +472,14 @@ weighs what it did with its centre of mass where it was (the added mass taken of
 the sedan's and the police car's from their quarters and boot lid and the jeep v2's from its roll
 cage and seatbacks). The paint, the bands and stripes, the lamp bars, the
 canopy's smoked glass on the steel roofs and the wheels are drawn (`crates/play/src/retro.rs`).
+
+## A wheel-lift
+
+The tow truck (D-147, `tow.toml`) carries a wheel-lift: an arm hung on a powered hinge under its
+frame's tail (`hinge.motor`, as the dump truck's bed), down at its stop with its crossbar a hand's
+width over the road, lifted by its motor. Nothing in the file takes hold of a car: play's `tow.rs`
+backs the crossbar in under a car's nose or tail, just short of its wheels, joins the crossbar to the
+car's chassis there (a ball joint, the wheel grids' grip, rated in play) and lifts; the car rolls
+behind on its other wheels. Why not a tilt bed: Jolt's wheels find the ground by casts that pass
+through panels, so a car on a bed that is a panel sinks through it to its own floor; and a car on a
+chain swings into the truck at every stop.

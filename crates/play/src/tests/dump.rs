@@ -1149,13 +1149,20 @@ fn the_dump_truck_waits_in_the_yard_and_comes_home() {
     let parked = g.city.pits.as_ref().map_or(0, |p| p.parked.len()) + g.city.start_cars.len();
     // (and the lowrider after them, D-141, then the works yard's machines, the last of all, D-142;
     // a test's game makes no trash truck, D-143)
+    // (and the junk yard's second monster truck after them, D-147)
+    let yard = g
+        .city
+        .homes
+        .iter()
+        .filter(|h| h.kind == city::HomeKind::Yard)
+        .count();
     assert_eq!(
         g.vehs.len() - heli - 1,
-        parked + 1 + city::WORKS.len(),
-        "the car park's after it, then the lowrider, then the works yard's machines"
+        parked + 1 + city::WORKS.len() + yard,
+        "the car park's after it, then the lowrider, then the works yard's machines, then the junk yard's"
     );
     assert_eq!(
-        g.vehs[g.vehs.len() - 1 - city::WORKS.len()].model,
+        g.vehs[g.vehs.len() - 1 - city::WORKS.len() - yard].model,
         crate::lowrider::MODEL
     );
     let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();

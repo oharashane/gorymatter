@@ -161,6 +161,8 @@ impl Game {
                         | city::HomeKind::Lowrider
                         | city::HomeKind::Trash
                         | city::HomeKind::Works
+                        | city::HomeKind::Tow
+                        | city::HomeKind::Yard
                 )
             {
                 self.make_home_car(i)?;
