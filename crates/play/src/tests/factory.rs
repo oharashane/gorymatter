@@ -52,6 +52,8 @@ fn order(g: &mut Game, model: &'static str, to: crate::factory::Place, spec: cra
         .iter()
         .find(|m| m.0 == model)
         .map(|m| m.1)
+        // (the police roadster, built where the roadster is but on no list, D-145's addition)
+        .or((model == crate::roadster::POLICE).then_some("police roadster"))
         .unwrap();
     let job = crate::factory::Job {
         by: g.players[0].id,
