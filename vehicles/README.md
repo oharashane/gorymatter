@@ -510,3 +510,11 @@ car's chassis there (a ball joint, the wheel grids' grip, rated in play) and lif
 behind on its other wheels. Why not a tilt bed: Jolt's wheels find the ground by casts that pass
 through panels, so a car on a bed that is a panel sinks through it to its own floor; and a car on a
 chain swings into the truck at every stop.
+
+## Its own keys
+
+`keys = [["L", "the siren on, off"]]` (top level, D-162) lists the keys a vehicle has beyond the ones
+every vehicle has (WASD, the mouse, E, Q, the paddles, Space), as `[key, what it does]`. The file only
+says them: what a key does is play's (`drive`, the vehicle's own module). The game sends them with the
+vehicle's objects, a vehicle that drives itself adding its hand-back, and the page lists them, with
+each bolt-on kit's (`kits/README.md`), low at the left for a few seconds each time someone gets in.
