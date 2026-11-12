@@ -527,17 +527,32 @@ fn riders_stand_and_sit_in_the_back_and_stay_with_their_half() {
             let _ = b.set_linear_velocity((-side * 45.0 / 3.6).into());
         }
     }
+    // (where the riders are a quarter of a second after it broke: the halves apart, what has
+    // happened to each rider since is the blow's)
+    let (mut rider, mut how, mut from_rear, mut still_sat) =
+        (Vec3::NAN, "", Vec3::splat(f32::NAN), false);
+    let mut since: Option<usize> = None;
     for _ in 0..(4.0 / DT) as usize {
         g.step();
+        if since.is_none() && g.limo_of(f).is_some_and(|l| l.joint.is_none()) {
+            since = Some(0);
+        }
+        if let Some(n) = since.as_mut() {
+            *n += 1;
+            if *n == 15 {
+                let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+                (rider, how) = whereabouts(&g, 1);
+                from_rear = (rq.inverse() * (rider - rp)).with_y(0.0);
+                still_sat = g.riding(2) == Some(seats::Car::Jolt(r));
+            }
+        }
     }
+    let _ = rider;
     let broke = g.limo_of(f).is_some_and(|l| l.joint.is_none());
     let (fp2, _) = pose(&g.world, g.vehs[f].built.chassis).unwrap();
-    let (rp2, rq2) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
-    let (rider, how) = whereabouts(&g, 1);
-    let from_rear = (rq2.inverse() * (rider - rp2)).with_y(0.0);
-    let still_sat = g.riding(2) == Some(seats::Car::Jolt(r));
+    let (rp2, _) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
     println!(
-        "LIMO RIDERS: E at the bench {sees:?}, sat {sat}; standing in the room {in_before}, in it the whole of 10 to 16 s driven up to 30 km/h {in_driving} (at {kmh:.1}); T-boned at 45 km/h broke {broke}, the halves {:.2} m apart; the standing rider ({how}) {:.2} m across and {:.2} along the back half from its middle, in its room {}; the sitter on its bench {still_sat}",
+        "LIMO RIDERS: E at the bench {sees:?}, sat {sat}; standing in the room {in_before}, in it the whole of 10 to 16 s driven up to 30 km/h {in_driving} (at {kmh:.1}); T-boned at 45 km/h broke {broke}, the halves {:.2} m apart; a quarter of a second after it broke the standing rider ({how}) {:.2} m across and {:.2} along the back half from its middle and the sitter on its bench {still_sat}; 4 s after the blow the standing rider in its room {}",
         (fp2 - rp2).length(),
         from_rear.x,
         from_rear.z,
