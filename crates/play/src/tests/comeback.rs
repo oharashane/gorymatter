@@ -61,6 +61,11 @@ fn take_away(g: &mut Game, kind: Kind, n: usize) {
             let floor = g.floor_at(at.x, at.z, 3.0);
             g.respawn_rig_at(home[0], home[1], at.with_y(floor), 0.0);
         }
+        Kind::Limo => {
+            let floor = g.floor_at(at.x, at.z, 3.0);
+            g.limo_into(home[0], home[1], at.with_y(floor), 0.0)
+                .expect("set down");
+        }
     }
 }
 
@@ -117,6 +122,8 @@ fn the_shop_builds_the_five() {
     assert!(models.contains(&"dually"), "the plow on the menu");
     // (D-141's addition: "the dealership should be able to make one")
     assert!(models.contains(&"lowrider"), "the lowrider on the menu");
+    // (D-155: the stretch limo, as the lowrider was added)
+    assert!(models.contains(&"limo"), "the stretch limo on the menu");
     for model in ["tuktuk", "muscle", "hatch", "wagon", "mini"] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, _rx) = mpsc::channel();

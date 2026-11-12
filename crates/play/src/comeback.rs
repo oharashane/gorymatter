@@ -10,7 +10,8 @@
 //! (`Kind::Car`, a home each), since D-132 the monster truck's on the race track's grass, and since
 //! D-133 the dump truck's in the freight yard between its sheds (`Kind::Car`, `dump::make_dump`), and
 //! since D-134 the helicopter's on its pad north of the town (`Kind::Car`, made last of all,
-//! `heli::make_heli`). The one at home driven
+//! `heli::make_heli`), and since D-155 the stretch limo's outside the court house (`Kind::Limo`, its
+//! two halves). The one at home driven
 //! or pushed more than `AWAY` m from it (along the ground), or wrecked, for `AFTER` s, a fresh one
 //! is made there, parked: off, in first, its hand brake on, the rig's trailer hitched, the bus's
 //! doors shut. Not into anything: while anything that moves (a car, a zombie, a crate, a player)
@@ -57,6 +58,8 @@ pub(crate) enum Kind {
     Car,
     /// An e-bike, its home a rack (D-119): `ebike::RACK_AFTER` s, `ebike::RACK_MOST` of a rack's.
     Ebike,
+    /// The stretch limo (D-155): its front half and its back half, welded, outside the court house.
+    Limo,
 }
 
 impl Kind {
@@ -104,7 +107,7 @@ impl Game {
     /// ([tractor, trailer]), its home `at` (the ground point it was made at) facing `heading`.
     pub(crate) fn watch_home(&mut self, kind: Kind, slots: Vec<usize>, at: Vec3, heading: f32) {
         let model = self.vehs[slots[0]].model;
-        let bay = (kind != Kind::Rig).then(|| city::Bay {
+        let bay = (!matches!(kind, Kind::Rig | Kind::Limo)).then(|| city::Bay {
             model,
             name: model,
             at: [at.x, at.y, at.z],
@@ -413,6 +416,31 @@ impl Game {
                     None => None,
                 }
             }
+            Kind::Limo => {
+                let (f, r) = match reuse {
+                    Some(g) if g.len() == 2 => (g[0], g[1]),
+                    _ => (self.vehs.len(), self.vehs.len() + 1),
+                };
+                match self.limo_into(f, r, at.with_y(floor), heading) {
+                    Ok((f, r)) => {
+                        // (its home's, D-155)
+                        if let Some(k) = self
+                            .city
+                            .homes
+                            .iter()
+                            .position(|h| h.kind == city::HomeKind::Limo)
+                            && k < self.home_cars.len()
+                        {
+                            self.home_cars[k] = Some(f);
+                        }
+                        Some(vec![f, r])
+                    }
+                    Err(e) => {
+                        eprintln!("play: a fresh limo: {e}");
+                        None
+                    }
+                }
+            }
             Kind::Rig => match reuse {
                 Some(g) if g.len() == 2 => {
                     let (t, r) = self.respawn_rig_at(g[0], g[1], at.with_y(floor), heading);
@@ -446,6 +474,7 @@ impl Game {
             Kind::Bus => "bus",
             Kind::Car => self.vehs[slots[0]].model,
             Kind::Ebike => "ebike",
+            Kind::Limo => crate::limo::FRONT,
         };
         println!(
             "play: a fresh {name} at home (slots {slots:?}), {} taken in the world",

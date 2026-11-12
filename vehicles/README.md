@@ -112,6 +112,15 @@ file drives as it did to the digit (gmat's `the_files_drive_as_they_did` and
 `the_files_drive_as_they_did_on_six_wheels_code`). Nothing holds a three-wheeler up in a turn
 but its wheels: its outside corner has no wheel under it, and it tips.
 
+## One axle
+
+`front_wheels = 0` in `[wheels]` (D-155, the stretch limo's back half) is a vehicle on one axle at
+the back and none at the front: the pair at `-wheelbase / 2 + offset`, Jolt's wheels 0 (left) and 1
+(right), driving nothing (`drive = "none"`, as a trailer's), with no duals, tandem or front wheel
+sizes; with a `steer` its pair turns that far either way, by whatever steers it (the limo's tag
+axle, turned against its front wheels at a walk, play's `limo.rs`). Its front end is held up by a joint
+to another vehicle; on its own it lies on its front end. Nothing else changes for a file without it.
+
 ## A tandem, a trailer's axles, an engine that drives nothing
 
 D-112's 18-wheeler added these, each off by default, so every file before it builds the same
@@ -458,6 +467,8 @@ the battery, and a rider who asks for no more lean than its bars can hold at its
 | `dump.toml` | a medium-duty dump truck (D-133): 8,232 kg, its weight low (D-137), a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six tyres 1.4 m tall, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.33 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 60 km/h in 14.55 s and 70.4 km/h at the top, no wheel off the ground with six tonnes in its bed and the keys' D held at 40 km/h, and its hoist lifts 9,070 kg spread over its floor |
 | `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |
 | `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |
+| `limo.toml` | the stretch limo's front half (D-155): a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, 4,622 kg with its back half, a 560 N·m V8 (1,008 in the game) to the middle axle through four gears; welded at the break to `limo_rear.toml` by a joint that snaps under a hard enough blow (play's `limo.rs`); in the game 0 to 100 km/h in 21.32 s, 134.0 km/h at the top, a turning circle of 27.8 m |
+| `limo_rear.toml` | the stretch limo's back half (D-155): the riders' room, a door each side, a bench of three across the back; one axle at its tail (`front_wheels = 0`), braked by the front half's pedal and steered against its front wheels at a walk |
 | `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
 | `roller.toml` | a single-drum steamroller (D-142): a smooth drum 1.5 m tall in two halves in front (`front_width`), both drum and tyres driven, a governed diesel, two speeds; its drum and tyres stand on panels (`over_panels`), crushing a zombie under them by the tyres' rule and tearing a car's roof off when it rolls up onto one |
 
