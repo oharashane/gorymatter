@@ -17,6 +17,7 @@ mod bus;
 mod city;
 mod colours;
 mod comeback;
+mod court;
 mod cyber;
 mod dark;
 mod dealer;
@@ -5660,9 +5661,13 @@ impl Game {
             if let Err(e) = self.make_trash() {
                 eprintln!("play: the trash trucks: {e}");
             }
-            // (and the works yard's machines, last of all, D-142)
+            // (and the works yard's machines, D-142)
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
+            }
+            // (and the court house's walls, last of all, D-146)
+            if let Err(e) = self.make_court() {
+                eprintln!("play: the court house: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -9762,6 +9767,7 @@ mod tests {
     mod busroll;
     mod comeback;
     mod corner;
+    mod court;
     mod dealer;
     mod driving;
     mod dually;

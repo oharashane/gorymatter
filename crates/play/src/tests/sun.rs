@@ -1,6 +1,7 @@
 //! The sun switch (D-125): E on it brings the sun for the setting's time, then the night comes
 //! back; E again while it is up puts it out early; the sun's time goes in every snapshot and
-//! with the sky; each flip is an event; the switch stands on its sidewalk, signed.
+//! with the sky; each flip is an event; the switch stands in the court house under its sunroof,
+//! signed (D-146).
 
 use super::*;
 use crate::settings::K;
@@ -157,31 +158,55 @@ fn a_second_press_turns_it_off_early() {
     assert!(lever_up(&g));
 }
 
-/// The switch stands on the middle block's west sidewalk by the crossing you start at, off the
-/// roadway, signed; its solid is in the world; E from the road's middle does not reach it.
+/// The switch stands in the court house's hall under its sunroof, its face to the doors, signed
+/// (D-146; until then on the middle block's west sidewalk, D-125); its solid is in the world; E from
+/// the street before the court house does not reach it.
 #[test]
-fn the_switch_stands_on_the_sidewalk_signed() {
+fn the_switch_stands_in_the_court_house_under_its_sunroof() {
     let (mut g, _rx) = game();
     let (at, face, body) = {
         let sw = g.sun.as_ref().expect("the switch");
         (sw.at, sw.face, sw.body.expect("its solid"))
     };
-    let s = g.city.streets[1];
-    let kerb = s + city::STREET / 2.0 - city::SIDEWALK;
+    let court = g.city.court.clone().expect("the court house");
+    let [hx0, hz0, hx1, hz1] = court.hall;
     assert!(
-        at.x > kerb && at.x < s + city::STREET / 2.0,
-        "{at}: on the sidewalk"
+        at.x > hx0 && at.x < hx1 && at.z > hz0 && at.z < hz1,
+        "{at}: in the hall"
     );
     assert!(
-        (at.y - city::KERB_HEIGHT).abs() < 0.02,
-        "{at}: on the sidewalk's top"
+        (at.y - court.floor).abs() < 0.01,
+        "{at}: on the hall's floor"
     );
-    assert!(at.z > s + city::STREET / 2.0 && at.z < s + city::STREET / 2.0 + 15.0);
-    assert_eq!(face, Vec3::NEG_X, "its face to the street you start in");
-    let start = Vec3::from(g.city.spawn);
-    println!(
-        "SUN {:.1} m from where you start",
-        (at - start).with_y(0.0).length()
+    let [sx0, sz0, sx1, sz1] = court.sky;
+    assert!(
+        at.x - 1.0 > sx0 && at.x + 1.0 < sx1 && at.z - 1.0 > sz0 && at.z + 1.0 < sz1,
+        "{at}: under the sunroof, a metre in from its edges"
+    );
+    assert_eq!(face, Vec3::X, "its face to the doors");
+    // over it nothing but the sunroof's glass: no part of the town stands over the switch but
+    // clear glass (the sky is seen through it)
+    let over: Vec<String> = g
+        .city
+        .parts
+        .iter()
+        .filter_map(|p| match p {
+            city::Part::Box { b, s, .. }
+                if b[0] < at.x + 0.6
+                    && b[3] > at.x - 0.6
+                    && b[2] < at.z + 0.6
+                    && b[5] > at.z - 0.6
+                    && b[1] > at.y + 2.5 =>
+            {
+                Some(s.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    println!("SUN over the switch: {over:?}");
+    assert!(
+        !over.is_empty() && over.iter().all(|s| s == "clearglass"),
+        "over the switch: {over:?}"
     );
     assert!(
         g.world
@@ -189,7 +214,7 @@ fn the_switch_stands_on_the_sidewalk_signed() {
             .is_ok_and(|b| b.motion_type() == oxijolt::MotionType::Static)
     );
     // it has its room to itself: its whole box meets nothing in the world but its own body and
-    // the ground (the billboard's, D-126, and every other body made before it included)
+    // the ground (the court house's walls, made at the end of the first step, included)
     let half = Vec3::new(0.5, 1.05, 0.5);
     let shape = Shape::new_box(half.into()).unwrap();
     let probe = oxijolt::CollideShape::new(
@@ -206,12 +231,6 @@ fn the_switch_stands_on_the_sidewalk_signed() {
         .filter(|&b| b != body && b != g.ground)
         .collect();
     assert!(others.is_empty(), "the switch's room is taken: {others:?}");
-    if let Some(bb) = g.screens.first() {
-        println!(
-            "SUN the billboard's screen at ({:.1}, {:.1})",
-            bb.at.x, bb.at.z
-        );
-    }
     let sign = g
         .city
         .signs
@@ -221,8 +240,16 @@ fn the_switch_stands_on_the_sidewalk_signed() {
     assert!((Vec3::new(sign.x, 0.0, sign.z) - at.with_y(0.0)).length() < 0.2);
     assert_eq!(sign.state, "board");
     assert!(g.city_json.contains("SUN SWITCH"), "the pages are sent it");
-    // from the road's middle, out of reach
-    super::smart::put(&mut g, Vec3::new(s, 0.0, at.z));
+    println!(
+        "SUN the switch stands at ({:.1}, {:.2}, {:.1}), {:.1} m in from the middle doorway",
+        at.x,
+        at.y,
+        at.z,
+        (court.doors[1] - at).with_y(0.0).length()
+    );
+    // from the street before the court house, out of reach
+    let street = g.city.streets[1];
+    super::smart::put(&mut g, Vec3::new(street, 0.0, at.z));
     for _ in 0..10 {
         g.step();
     }
