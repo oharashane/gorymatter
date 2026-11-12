@@ -463,8 +463,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   people down, under the deck). Everything of theirs under the deck is lower than its underside
   (the fence). Race control and the stand are in a bay of the closing wall outside the north
   straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
-  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
-  by the footbridge over the track; the timing tower and the photo board stand by race control
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`), reached
+  on foot through a gap in the barrier before it (`track::BAY_GAP`, `Pits::gap`; the footbridge went
+  in D-140's fourth addition); the timing tower and the photo board stand by race control
   there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
