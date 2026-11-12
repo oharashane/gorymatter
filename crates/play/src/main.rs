@@ -17,6 +17,7 @@ mod bus;
 mod city;
 mod colours;
 mod comeback;
+mod court;
 mod cyber;
 mod dark;
 mod dealer;
@@ -5671,6 +5672,10 @@ impl Game {
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
             }
+            // (and the court house's walls, D-146)
+            if let Err(e) = self.make_court() {
+                eprintln!("play: the court house: {e}");
+            }
             // (and the roadster in the dealership's showroom, last of all, D-145)
             if let Err(e) = self.make_roadster() {
                 eprintln!("play: the roadster: {e}");
@@ -9785,6 +9790,7 @@ mod tests {
     mod busroll;
     mod comeback;
     mod corner;
+    mod court;
     mod dealer;
     mod driving;
     mod dually;

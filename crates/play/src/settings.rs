@@ -416,7 +416,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "D-119", Now),
     // (D-125: the sun switch)
     row(K::SunSecs, "sun_secs", "World", "the sun switch's sun lasts", "s", Num, (sun::SUN_SECS, 10.0, 3600.0, 10.0),
-        "How long the sun stays up once the switch downtown is turned on (the owner: \"on means 5min sun\"); E again puts it out early. Then the night comes back with its moon where its clock has it. A sun already up keeps to the new time.",
+        "How long the sun stays up once the switch in the court house is turned on (the owner: \"on means 5min sun\"); E again puts it out early. Then the night comes back with its moon where its clock has it. A sun already up keeps to the new time.",
         "D-125", Now),
     // (D-130: wrecks and the dead clear out)
     row(K::WrecksClear, "wrecks_clear", "World", "a wreck left untouched clears after", "min", Num, (tidy::WRECKS_MIN, 0.0, 480.0, 1.0),

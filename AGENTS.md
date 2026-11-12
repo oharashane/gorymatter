@@ -478,7 +478,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
 - The zombies' sources (`Game::sources`, `source_ways`) each have a manhole cover (D-140's addition,
   `crates/play/src/manhole.rs`): a body on a hinge to the ground with a motor, made at the first step
-  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines and the roadster after them stay the last bodies, D-145); E on it (`Use::Cover`) swings it
+  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines, the court house's walls and the roadster after them stay the last bodies, D-145, D-146); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
   `PLAY_COVER_DEMO=i` shuts source `i`'s cover `PLAY_COVER_DEMO_AT` s in.
@@ -535,7 +535,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (an open differential, `limited_slip = 0`), `Thrusters::vectoring` off for a comparison. The page
   hears a `thrust` event (what fires, the air left: its dash's AIR gauge, the puffs, the hiss). Its
   home is the showroom (`HomeKind::Roadster`, the last home), made at the first step after the works
-  yard's machines (`make_roadster`), the last vehicle of all; `PLAY_NO_ROADSTER=1` leaves it out,
+  yard's machines and the court house's walls (`make_roadster`), the last bodies of all; `PLAY_NO_ROADSTER=1` leaves it out,
   `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`, `show`) drives it for pictures
   (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one). The police roadster (`vehicles/roadcop.toml`,
   `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's

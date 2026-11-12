@@ -48,6 +48,7 @@
 //!
 //! - **The roadster** (D-145) on the showroom's floor in the middle of its back half, behind the
 //!   pad, facing the door (`ROADSTER_SHOWN`): made at the first step after the works yard's machines
+//!   and the court house's walls (D-146)
 //!   (`roadster::make_roadster`), the last home of all.
 //!
 //! None of these draws from the town's random numbers or adds a part: a home is a place, and the
