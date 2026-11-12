@@ -15,7 +15,7 @@ keys = [["E", "at the roof: into the turret's seat"], ["left click", "held: fire
 [fits]
 kinds = ["car"]
 wheels = [4, 6]
-not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "bus", "semi", "roller", "loader", "trash", "trackcar", "dozer"]
+not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "roadcop", "bus", "semi", "roller", "loader", "trash", "trackcar", "dozer"]
 
 [points]
 muzzle = [0, 0.55, 1.25]

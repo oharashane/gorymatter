@@ -17,7 +17,7 @@ keys = [["left click", "held: fire the chain gun (it spins up first; R shifts up
 [fits]
 kinds = ["car"]
 wheels = [4, 6]
-not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "bus", "semi", "roller", "loader", "trash", "monster"]
+not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "roadcop", "bus", "semi", "roller", "loader", "trash", "monster"]
 
 [points]
 muzzle = [-0.32, 0.27, 0.8]
