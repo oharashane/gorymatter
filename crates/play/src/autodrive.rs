@@ -1438,13 +1438,10 @@ impl Game {
         roof_up: f32,
     ) -> Option<Ahead> {
         let side = right_of(way);
-        // (the ground under its bumper: on hilly roads, found, for a low car's middle is nearer
-        // the road than 1.2 m and the box would reach under it)
-        let ground = if hills {
-            self.floor_at(from.x, from.z, from.y + 0.5)
-        } else {
-            from.y - 1.2
-        };
+        // (the road under its bumper, found by a ray down, whatever the vehicle: a low car's
+        // middle is nearer the road than a trash truck's, a hill's road higher or lower ahead;
+        // what it minds is looked for from 0.45 m over it, D-148 with D-149's low cars)
+        let ground = self.floor_at(from.x, from.z, from.y + 0.5);
         let mut best: Option<Ahead> = None;
         let mut consider = |p: Vec3, r: f32, what: What, moving: bool| {
             if !moving && skip.is_some_and(|s| s.with_y(0.0).distance(p.with_y(0.0)) < 2.5) {

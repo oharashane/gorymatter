@@ -534,9 +534,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the north straight's bridge; its edges' own `speed`), Dock Road, and the north district's main
   streets to the fence under the bridge with the cross street; never the race track. Its roads are
   `hilly`: a road over or under another is told apart by height (`LEVEL`), and a driver made by
-  `Driver::whole` judges what is ahead against the ground under it (a raycast down from each static
-  hit) and minds only what is near its own level, takes each edge at its speed up to `top`, slows for
-  a long bend by its radius, and looks `look_most` m ahead. `Goal::Stop { at, way }` drives to a kerb
+  `Driver::whole` tells the road rising ahead from a solid (a raycast down from each static hit) and
+  minds only what is near its own level, takes each edge at its speed up to `top`, slows for a long
+  bend by its radius, and looks `look_most` m ahead. Every driver's look-ahead box stands on the road
+  under its bumper, found by a ray down (`floor_at`), whatever its chassis's height: one rule for the
+  trash trucks, the cabs and the factory's deliveries (it replaced D-149's `Driver::rise`). `Goal::Stop { at, way }` drives to a kerb
   stop (a way of zero: either way along the street, the kerb on the right as it comes, `kerb_in` m in).
   It passes what stays in the other lane when that is clear (`way_past`'s extra offsets), stays out
   until its own lane is clear (`LANE_CLEAR`), and, blocked `REROUTE` s, backs out to the junction
@@ -545,8 +547,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   addition (the owner's word): every self-driving vehicle drives through them, the trash trucks too;
   it stops for vehicles, solids and loose bodies over `HEAVY` (150 kg), and the dead only when its
   `through_dead` is off (the trash trucks').
-  The trash trucks' driver (`Driver::new`, `Roads::town`) is as it was to the digit: every new way is
-  behind `whole`. **Seated self-drive** is the small hook any vehicle with a driver of its own uses:
+  The trash trucks' driver (`Driver::new`, `Roads::town`) is as it was to the digit (`trash_specs`
+  prints the same as before the cabs): every new way is behind `whole`. **Seated self-drive** is the small hook any vehicle with a driver of its own uses:
   `Game::allow_self_drive(slot, on)` gives it the hook (`Veh::auto_seat`, `AutoSeat::{None, Off,
   On}`); its owner works out its `Command` each tick while `may_auto_drive(slot)` (nobody at the
   controls, or `On`) and hands it in by `auto_command`; `engines_before` drives it on those inputs with
@@ -555,7 +557,27 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   hands it back. The cybercabs (`crates/play/src/cab.rs`, `vehicles/cab.toml`) are always `On` and
   have no controls; **a test's game makes no cab** unless it sets `g.cabs.on = true` before its first
   step (`tests/cabs.rs`'s `town`); a server makes the world's `cabs` (2) at their ranks at the first
-  step after the works yard's machines, the last bodies of all. A rider's pick is its own message
+  step after the court house's walls, before the factory's line and crane. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
   (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
+- The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
+  step after the works yard's machines (`make_factory`, `make_crane`), the very last bodies; **a
+  test's game makes neither** unless it sets `g.factory.on = true` before the first step
+  (`tests/factory.rs`'s `town`). The carrier and the hoist's spreader are bodies on slider joints
+  whose motors are driven by velocity each tick (`carrier_to`, `hoist_to`); a car on the line is
+  pinned to the carrier by a fixed joint, built again in place at the body station and the booth
+  (`rebuild_on_line`), and drives off on the D-143 driver with the factory's own `Roads`
+  (`factory::roads`: the town's streets and spurs to the garage, the pits and the dealership) and
+  `ignore` holding the carrier and the end ramp. A car's ordered numbers are `Veh::spec`, applied
+  after `tune` wherever it is built again (`rebuild_vehicle`, a bike got onto). The dealership's and
+  the pit garage's terminals open the order console when the line exists, their old instant builds
+  otherwise (and still for the beam jeeps and the 18-wheeler). Holding the crane's controls
+  (`Player::crane`) your walk keys drive it and you stand; the page sends Z and X then
+  (`craneOn`). `PLAY_FACTORY_DEMO=model[:place[:paint]],...` and `PLAY_CRANE_DEMO=1` for pictures.
+  Only the factory's console takes a `Spec` beyond stock (engine, power unit, gearing, springs, ride,
+  tyres; `shop::order_factory` knows which console by its place) and the pick-up place; the
+  dealership's and the pit garage's take a model, a paint and a place. The parts printer's plates
+  are real bodies printed while the chassis comes onto the line and removed at the body station
+  (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
+  console's canvas), its words the once-a-second `factory` event.
 - `cargo fmt` before committing.

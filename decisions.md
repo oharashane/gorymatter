@@ -15323,6 +15323,218 @@ US driver would see it)".
   doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
   other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
 
+## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
+
+The owner, his words: "let's make a real auto factory that created cars on an assembly line, customize
+colors and engines and settings, and get a car delivered to race track or dealership instead of it
+magically appearing", "the factory needs to be big and used for building other contraptions", "real
+industrial stuff that does real physics things", "i mainly want the pit stop and garages closer to the
+factory that creates cars"; and on 2026-11-11, "no need to conserve tokens any more, proceed, lets do as
+much as we can as soon as we can". He would rather not have money, mining or crafting: ordering a car
+costs nothing. Built on dev (D-122): `crates/play/src/factory.rs`, `crates/play/src/crane.rs`, the
+order console in `shop.rs`, the page's console, panel and crane keys.
+
+- **The line** (`factory.rs`) runs north up the factory's floor 2 m east of the north-west door's middle
+  (`LINE_X` 97), so a finished car drives straight out of the door into the garage's third bay (D-140's
+  addition put the garage there, before that door). Four stations 9 m apart (`STATIONS`). A **carrier**,
+  a steel skid 2.9 by 6.4 m, 1,200 kg, its deck 0.32 m up, is a body on a slider joint to the floor whose
+  motor is the line's drive: asked a speed each tick (0.8 m/s between stations, 1.6 back empty, easing on
+  and off at 0.35 m/s²) and pushing with no more than 30 kN. A car on it is held by the skid's locating
+  pins, a fixed joint between the skid and its chassis, from the hoist to the end, as an assembly line's
+  skid holds a body by its pins (a bike, which a rider alone keeps up, would otherwise fall over on it).
+  1. *The hoist*: the rolling chassis (the vehicle file's chassis and wheels, no panels) is made hanging
+     0.8 m under the hoist's spreader, a body on a slider of its own under a yellow portal frame whose
+     motor pays out at no more than 0.4 m/s with no more than 90 kN; lowered until its wheels stand on
+     the skid, it rests a second, is let go and pinned. Its making is a swap: nothing builds a chassis.
+  2. *The body*: two welding robots work along it, sparks off their torches, and its panels go on, in
+     primer. The vehicle files' panels are welded only when a vehicle is built (`gmat::vehicle::spawn`
+     welds every panel in one go; none can be welded to a car already built), so this is a swap: the car
+     is built again where it stands with its panels and pinned again (`rebuild_on_line`).
+  3. *The paint booth*, a white box round the third station lit inside: a mist of the paint, and it is
+     painted, a swap as the auto shop's painting is (D-128).
+  4. *The check*: its engine is started (its stack light amber, red as it leaves, green when the line is
+     free), the factory's north-west door opens for it, the pins are drawn and it drives off the end of
+     the skid down a ramp by its own wheels.
+  Measured (play's `tests::factory`, seed 1987): a sedan came onto the line and rolled off it 73.0 s
+  later (the hoist 8.6 s, each move 13.4 to 13.5 s, the body 9.0, the paint 10.0, the check 5.0); in the
+  3,567 ticks it rode the skid its chassis was 0.000 m off the skid's middle; each swap moved it 0.000 m
+  (it is built again where it stood, its chassis's middle where it was). The carrier is back at the hoist
+  in another 22 s or so (`Back`), so a car every minute and a half or so.
+- **Orders, free** (`Job`, `shop::order_factory`): the order console by the line's start, and the
+  dealership's terminal and the pit garage's (which built a car on their pads at once until now): a model
+  of their build lists (the track car, the rally car, the muscle car, the saloon, the sedan, the hatch,
+  the mini, the wagon, the police car, the cyber truck, the pickup, the van, the dually, the tuk tuk,
+  both jeeps and the lowrider: `line_models`), a paint (the shop's, or a colour of one's own),
+  and three of the vehicle file's numbers (`Spec`): the **engine** (its torque times 0.8, 1, 1.25 or 1.5:
+  economy, stock, sport, race; an electric motor's power with it), the **gearing** (its final drive times
+  1.2, 1 or 0.85: short, stock, tall) and the **springs** (their frequency times 0.8, 1 or 1.25: soft,
+  stock, stiff), on top of the game's own tune. A car keeps its numbers when it is built again (the repair
+  bay's or the auto shop's rebuild, a bike got onto: `Veh::spec`). And where it goes: the factory's door,
+  the garage by the factory, a pit box or the dealership; each console's own place unless another is
+  chosen (the dealership's, the dealership; the factory's and the pit garage's, the garage). Orders wait
+  in turn, six at most, two a player; the console says what is on the line and how far along, how many
+  wait and how many are on their way. The beam jeeps, the 18-wheeler and the motorbike are still built
+  on the dealership's and the pit garage's pads at once (`pad_only`: the beam jeeps' frames are not a
+  vehicle file's panels to put on; the rig with its trailer is 22 m long; a motorbike, which a rider
+  alone keeps up, sent the 7 m from the skid's end to the factory's door, had not got there when the
+  test gave up, unable to ride itself anywhere), offered
+  under the order's choices there.
+- **Delivery, not magic** (`Run`): the finished car drives itself there, empty, on D-143's road driver,
+  with the factory's own roads (`factory::roads`: the town's streets, a spur from the north-east main
+  street's corner with the town's last street up that street to the band before the bridge and east
+  along it to the garage's third bay, from beside the pit garage's pad north through its gate under the
+  bridge and along the pit lane to the east box, and from the north-west main street's corner up it to
+  the dealership's showroom door). Driven, not carried: a car carrier would be a new truck with a deck
+  to load, ramps and tie-downs, where the driver already drives any car by its file. It opens and shuts
+  the pit garage's gate as it passes (`delivery_gates`); the factory's door shuts behind it once it is
+  through. Arrived, it is parked: its engine off, in first, its hand brake on, the key in it; its orderer
+  is told, and a bubble over it says so. A player who gets into it on the way takes it. Measured from rolling
+  off the line (a sedan each, seed 1987): to the garage's third bay 12.3 s (it stood at (97.0, 261.5),
+  in the bay); to the east pit box 35.0 s, through the gate (it stood at (17.5, 292.1), in the box); to
+  the dealership 64.6 s, down the north-east main street, along the town's last street and up the
+  north-west main street into the showroom (it stood at (-67.0, 152.5), on the pad).
+- **The driver, a little more** (`autodrive.rs`, additive): a driver's `rise`, how far its chassis's
+  middle stands over the road, 1.2 m by default (the trash trucks', as before). What is in its way was
+  looked for from 1.2 m under the chassis's middle plus 0.45 m: under a car's chassis, 0.4 m up, that is
+  under the road, and the garage's floor and the pad stopped it for good. The factory's deliveries set it
+  from the floor under them each tick; the trash trucks' is as it was.
+- **The build bay and its crane** (`crane.rs`): the factory's floor east of the line, open to the big
+  doors on three sides. An overhead crane runs over it on two runway beams along the long walls: a box
+  girder bridge 43 m long, 6 t, a body on a slider along the bay (its drive 80 kN, 1.2 m/s); a trolley
+  under it, 1.5 t, on a slider across the bay (40 kN, 1 m/s); and a hook block with a lifting magnet,
+  250 kg, hung from the trolley on a rope (a distance joint, slack allowed) that the hoist winds in and
+  pays out at 0.6 m/s between 0.8 and 6.2 m, stalling while the rope carries more than 100 kN (ten
+  tonnes). E at its pendant takes the controls, E again lets go (or walk off): you stand, and the keys
+  you walk with drive it the way you look (the bridge along the bay, the trolley across it), Z lowers the
+  hook, X raises it (as the works yard's levers, D-142), L turns the magnet on or off; the magnet holds
+  what its face touches that moves (a car, a crate, a torn panel, a thing; not flesh, which Jolt's joints
+  refuse on a ragdoll) by a point joint, so a load hangs and swings from where it was picked up; a car
+  by the point on its body the magnet touched, the pull taken to its chassis, as a car's shell carries
+  it: its panels' welds are rated for crashes (D-25), and a sedan's roof's (8 kN, 12 with the game's
+  half again) gave under the car's own weight the first time it was lifted by it, where a real roof
+  bears half again its car's weight. The
+  contraption wand (wand 4, D-23) is what builds there: the crane lifts and holds while it picks things
+  out and freezes them together. No crafting: nothing is made from anything. Measured
+  (`the_crane_runs_the_way_you_look_and_lifts_a_crate`): W 4 s looking along the bay ran the bridge
+  4.80 m along it (the trolley 0.00 m), D 3 s the trolley 3.00 m across (the bridge 0.00 m), the player
+  0.000 m from where they stood; lowered onto a crate and L, it lifted it to 2.30 m (its middle), the rope
+  pulling 2,739 N; L again dropped it. (`the_crane_lifts_a_car_by_its_roof`) set on a parked sedan's
+  roof, it held the car by its chassis and the hoist lifted it 1.86 m, every panel still on, the rope
+  pulling 14,533 N as it swung (the car 1,227 kg, 12,037 N); let go, it stood back where it had stood
+  (0.00 m).
+- **Lit** (`Gen::factory_lights`, `factory::lamps`): a high-bay lamp over each of the line's stations and
+  six over the bay, cool white down onto the floor, hung from the trusses, on the ends of the town's lists
+  after the works yard's (no body; their hangers are the game's objects).
+- **What it costs the page** (headless Chromium on this machine's GPU, 1280 by 720, the moon at 0.3,
+  `train/runs/factory/shots.js`, a server of this build with the factory and one with
+  `PLAY_NO_FACTORY=1 PLAY_NO_FACTORY_LIGHTS=1`, in turn, the machine shared, its load near 50): drawn a
+  frame looking along the line 548,256 triangles against 545,856 and 158 draw calls against 158; over
+  the build bay 557,148 against 554,436 and 284 calls against 281; from above the district 547,748
+  against 545,348 and 147 against 147. A frame took 13.7, 14.4 and 12.8 ms (the median) with it and
+  19.0, 22.6 and 13.7 ms without: the machine's, not the build's (a step measure was running beside the
+  second).
+- **What it costs the server** (play's `step_time`, seed 1987's town, its horde, one player, 1,200 steps;
+  without the factory and with it and a sedan on the line through the measure, `STEP_FACTORY=1`, in
+  turn, three rounds, the machine shared, its load near 55): the process's CPU 10.31, 9.88 and 9.88 ms
+  a step without against 9.68, 9.70 and 9.69 with, in the kernel 0.72, 0.68 and 0.77 against 0.77, 0.82
+  and 0.72: nothing measured over the rounds' own spread. By the clock 39.27, 45.56 and 35.42 ms
+  against 40.37, 42.90 and 36.84 (the machine's). Bodies 7,453 against 7,510, objects 3,490 against
+  3,570, awake on average 1,100 against 1,133; a full snapshot 109.0 against 110.2 kB, then 196.2
+  against 205.4 kB/s.
+- **Tests** (play's `tests/factory.rs`; a test's game makes the factory only if it sets `factory.on`):
+  `a_sedan_is_built_on_the_line_and_drives_itself_into_the_garage`,
+  `the_ordered_engine_gearing_and_springs_are_the_cars` (a muscle car ordered race, short, stiff: its
+  torque 1,134 against 756 N·m, its final drive 4.248 against 3.540, its springs 1.806 against 1.445 Hz,
+  the same after the repair bay's rebuild; ordered for the factory's door, it stopped with its middle at
+  z 240.71, inside the doorway), `the_order_consoles_take_orders_for_their_places` (the wagon ordered at
+  the dealership's terminal drove itself into the showroom, 64.4 s after it rolled off),
+  `the_crane_runs_the_way_you_look_and_lifts_a_crate`, `the_crane_lifts_a_car_by_its_roof`; the measures
+  `factory_measured` (`FACTORY_MODELS`, `FACTORY_TO`) and `factory_map` (ignored). Play's `step_time`
+  takes `STEP_FACTORY=1` (the line made and a sedan on it through the measure).
+- **Changed, with the reason**: the town's print (the seven files made again: in each, ten more lights,
+  halos and glowing boxes, the factory's lamps, and nothing else); the dealership's and the pit garage's
+  terminals open the order console when the line exists (their old menus otherwise, so a test's game is
+  as it was); AGENTS.md's gotcha for the line and the crane; the wiki's world and vehicles pages.
+- **Departures from the brief, and why.** The chassis's coming onto the line, its body going on and its
+  painting are swaps (above: nothing builds a chassis, and a vehicle's panels are welded only when it is
+  built); the skid, the hoist, the drive, the doors, the gates, the driving off and the delivery are
+  physical. One carrier, not a loop of them: one car on the line at a time, the next order waiting; a
+  car every minute and a half or so. Deliveries drive themselves rather than ride a car carrier (above).
+  The deliveries use the roads the driver knew before `cabs`: no highway or bridge; to the pits by the
+  district's band and the pit garage's gate under the deck. The beam jeeps, the 18-wheeler and the
+  motorbike are still built on the pads. The magnet holds a car by its chassis (above). A car on the pit
+  garage's pad stands across the band the deliveries to the pits and the dealership take: the driver
+  waits behind it (the pad is the pit garage terminal's for the beam jeeps and the rig now).
+- **Pictures** (`train/runs/factory/`, gitignored; `film.js`, `mp4.py`, `shots.js`, `console.js`):
+  `factory-line-night.mp4` (the line from the east side, four times as fast: the chassis lowered onto
+  the skid, the robots, the booth, the check, out of the door), `factory-line-chassis-night.png`,
+  `factory-line-check-night.png`, `factory-line-sun.png`, `console-night.png` (the order console open),
+  `factory-delivery-pits-night.mp4` and `factory-pitbox-delivered-night.png` (a sedan driving itself into
+  the east pit box), `factory-crane-lifts-car-night.mp4` and `factory-crane-car-hanging-night.png`,
+  `factory-bay-crane-night.png`, `factory-bay-crane-sun.png`.
+- **Checks** on 1147638 (the code as committed): play's full suite 542 passed, 0 failed, 259 ignored;
+  gmat 51 passed; the wiki's check passed; the page check 40 snaps, no errors.
+- **For the owner to judge, by eye and by playing**: the line's look and its pace (73 s on the line a car,
+  then its carrier back), the console's choices (more engines, ride height, tyres?), whether the beam jeeps, the
+  18-wheeler and the motorbike should come down the line somehow, the delivery places (another garage
+  bay, the car park, the race track's grid?), and the crane's controls; and what contraptions he wants
+  to build in the bay.
+
+**Addition, 2026-11-11: a feed of the line at the consoles; everything but the paint at the factory
+alone, with a ride height, tyres and a power unit; pick it up at the factory's door; a parts printer the
+line draws from; the paint inline.** The owner, his words: "for the assembly line, 73s is ok if there is
+a camera feed showing progress, your place in queue, and overall status / let's also be able to create
+cars in the factory itself (actually all the console options except color should only be available in
+the factory itself) and get your car immediately / ride height, tires, engines, soft body physics (when
+available) should be available at the factory directly / see if you can simulate a supply shelf full of
+parts that the assembly line uses to assemble the cars instead of just appearing (could be a box that 3d
+prints parts based on orders from the line) / also i don't like the custom color picker as a browser
+popup (only mac?) it needs to be inline or not at all"; then, of getting it at once: "no i might take it
+now- as soon as it's ready from the factory line, not skipping the assembly". And of what delivers the
+cars: "i'm not sure about what delivers the other cars? maybe a robot that teleports away when you click e
+on them?" (a robot driver is another piece of work; the delivery's driver is a seat it can take).
+
+- **The feed.** At each order console, the line as a camera over its east side sees it, drawn by the
+  page into a small picture a few times a second while the console is open (the world drawn again from
+  there, as the reversing camera's is, D-150), and beside it what the server sends everyone once a second
+  (the `factory` event): the car on the line, what it is at and how far along, where it goes; the orders
+  waiting in turn; the cars on their way and where to; and yours among them (on the line, next or number
+  so-and-so in the queue, or driving to its place).
+- **The factory's console alone** offers the engine's torque, the final drive and the springs as before,
+  and three more of the vehicle file's real numbers: the **ride height** (its springs' longest 5 cm less or
+  6 cm more: a Jolt wheel's spring is at its natural length at its longest, so the car stands that much
+  lower or higher on the same springs), the **tyres** (their grip across front and back times 0.9, 1 or
+  1.12: hard, stock, soft) and the **power unit** (as it comes; a turbo diesel: torque times 1.4 on the
+  dually's curve, little below its boost, its red line and shift points times 0.65, its flywheel half again
+  as heavy; or an electric motor, `factory::electrify`, as the cyber truck's is: one reduction straight to
+  the wheels that gives the old top gear's speed at its red line at the motor's 10,000 rpm, pulling from a
+  standstill 0.9 of what the engine pulled in first, its power 1.1 of the engine's at its red line, on the
+  battery every electric car has, D-74); and "soft body physics (when available)", greyed. At the
+  dealership's and the pit garage's consoles an order is a model, its paint and where it goes: a spec
+  named there is taken as stock.
+- **Pick it up here.** At the factory's console the places begin with "pick it up here, at the factory's
+  door": the car still goes down the line and, rolled off, stops inside the door and waits, parked, the key
+  in it, its engine off. No instant build (the owner's correction). The other consoles do not offer it.
+- **The parts printer** (`make_printer`, `printer_tick`, `use_part`): a white cabinet west of the line
+  between the hoist and the body station, two feed hoppers on its top, a hatch in its east face and its
+  window lit while it prints; from the hatch a slick steel chute down onto the parts table by the body
+  station, lipped on its far sides. When a car comes onto the line the printer prints its parts: plates of
+  the car's six biggest panels' sizes (their two longest sides, no longer than the chute takes), in
+  primer, one every 2.5 s while its chassis is hoisted and moved up, each a body that slides down the
+  chute onto the table. At the body station the robots use them: one taken off the table every half
+  second with a weld's sparks where it lay, the rest at the swap, when its panels go on (the swap stays: a
+  panel is welded only when a vehicle is built). Measured
+  (`the_factory_console_orders_a_motor_a_ride_and_tyres_and_the_printer_feeds_the_line`): a sedan's six
+  parts printed, all six on the table when the body station began, none left after it.
+- **An electric sedan, lowered, on soft tyres**, ordered at the factory for pick-up: its file a motor
+  (830 N·m, 251 kW, a reduction of 6.03), its springs' longest 0.220 m against 0.270, its grip 1.120
+  against 1.000; it drove off the line on the motor and waited at the door, 6.65 s after it rolled off.
+- **The paint inline.** The order console's paints are the shop's eleven and an inline strip of 36 more
+  (twelve hues, light, middle and dark), clicked; no browser colour popup in it.
+- **Pictures** (`train/runs/factory/`): `factory-console-feed-night.png` (the factory's console, its feed
+  and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
+  the robots using them).
+
 ## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
 
 The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
@@ -15551,6 +15763,20 @@ more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122
   m ahead of it at the fountain's rank and a sedan parked across it 50 m on as its rider picks
   downtown; it ploughs through the four in a spray of blood and stops short of the sedan), its stills
   `pics/through-zombies.png` and `pics/stopped-for-car.png`.
+- **With the factory (D-149), merged 2026-11-12.** The look-ahead's ground is one rule now: every
+  driver's box stands on the road under its bumper, found by a ray down, whatever its chassis's height.
+  It replaces D-149's `Driver::rise`, the chassis's height over the floor set each tick by the
+  deliveries: the same ground by another way. Measured on the merge against master bae1ff3 (seed 1987,
+  a sedan each): the factory's deliveries arrive in the same times to the tenth (the garage 12.3 s, the
+  pit box 35.0 s, the dealership 64.6 s); `trash_specs` prints its seven lines the same. The deliveries
+  keep their own `factory::roads` (the town's streets and spurs to the garage, the pit box and the
+  showroom's door). Moving them onto `Roads::whole` would mean rooting their spurs again, since the
+  whole town's north streets already run up the north-east main street where the garage's spur does.
+  It would also change their street widths, and gain them no shorter way: everywhere they go is in
+  the town's north. They drive through players and zombies, like every self-driving vehicle since
+  D-148's addition. The dealership's cab stop is on their way into the showroom. A cab stands there
+  as long as its riders stay in it, and a delivery held behind it long enough is let go where it
+  stands, as D-149 has it.
 - **For the owner to judge**: the cab's look; the screen as the menu (and whether a menu over the game
   is wanted too); the places and where each stop is; the ranks' places; 40 km/h in town and 80 on the
   highway; that riders cannot get out at speed (it pulls over first); that it lights its lamps
