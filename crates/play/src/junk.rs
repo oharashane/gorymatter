@@ -1713,6 +1713,17 @@ impl Game {
         crane.z.target = 0.0;
         crane.y.target = 0.0;
         self.junk.crane = Some(crane);
+        // its operator, a robot on its post on the south portal's foot beside the leg, riding the
+        // crane along its rails, facing along the bridge (D-154; the owner: "crane")
+        self.robot_on(
+            gantry,
+            Vec3::new(
+                LEG_APART - 1.0,
+                0.85 + crate::robot::WINDOW_EYE,
+                RAIL_Z[0] - zc,
+            ),
+            0.0,
+        );
         Ok(())
     }
 

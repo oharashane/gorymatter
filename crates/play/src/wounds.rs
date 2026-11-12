@@ -234,6 +234,8 @@ pub(crate) enum End {
     Thing(BodyId, f32),
     /// Nothing within reach.
     Nothing,
+    /// A robot (D-154): which, the share of the reach, where, and whether at its head.
+    Robot(usize, f32, Vec3, bool),
 }
 
 impl Game {
@@ -449,8 +451,15 @@ impl Game {
                 .ok()
                 .flatten();
             let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
-            if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto) {
+            // (a robot nearer than a player and whatever the ray met, D-154)
+            let robot = self.round_meets_robot(eye, ray, from, upto);
+            if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto)
+                && robot.is_none_or(|r| s <= r.1)
+            {
                 return End::Player(j, s, at, zone);
+            }
+            if let Some((i, s, at, head)) = robot {
+                return End::Robot(i, s, at, head);
             }
             let Some(h) = hit else {
                 return End::Nothing;

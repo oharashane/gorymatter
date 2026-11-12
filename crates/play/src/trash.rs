@@ -474,6 +474,8 @@ impl Game {
         t.manned = false;
         t.driver.set(Goal::Patrol);
         t.driver.replan();
+        // (a robot at its wheel, D-154)
+        self.give_robot(slot);
         // (the front loader's bucket up to carry; the rear loader's scoop up and shut, the packer
         // after)
         if self.vehs[slot].model == LOADER {
@@ -1400,6 +1402,8 @@ impl Game {
     /// A driver's command handed to vehicle `slot`: its gear and its key now, its pedals and its
     /// wheel to `engines_before`, which drives it with them as it would a player's keys.
     pub(crate) fn auto_command(&mut self, slot: usize, c: Command) {
+        // (the wheel for a robot at it to turn, D-154)
+        self.robot_steer(slot, c.s);
         if let Some(g) = c.gear {
             self.set_gear(slot, g);
         }

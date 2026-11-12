@@ -257,7 +257,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
   `/lab/settings.json`; a change needs the router's tailnet stamp (`x-gorymatter-tailnet`, set
   only on its tailnet listener, client copies stripped) and the same Tailscale user as this
-  machine. Never print a tailnet address or name; a refusal is logged by its reason.
+  machine. Never print a tailnet address or name; a refusal is logged by its reason. The court
+  house's kiosks (D-146's addition) also change the live ones, in the game, for anyone standing at
+  one, over the game's socket (`court::Ask`), never one that takes a restart, held to
+  `court::kiosk_range` and its rate, as a layer over the owner's settings in memory
+  (`Live::court_set`), never written to the file; the `court_closed` setting or
+  `GORYMATTER_COURT_CLOSED=1` makes them only read, and the owner undoes them from the settings page
+  (`{"do": "court-undo"}`).
 - The router's public listener (`--public`, D-114) is gorymatter.com's way in: nothing passes
   without the invite (`GORYMATTER_INVITE`; gmgof's `gmgof_key` cookie), never printed or logged;
   one guess a request; it never stamps, strips every `x-gorymatter-*` header, `Authorization`
@@ -556,6 +562,21 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The robot driver (D-154, `crates/play/src/robot.rs`) is drawn, never a body: the page builds it at a
+  vehicle's `DASH` eye with its hands on that wheel, so a model it drives needs a `DASH` row. **To put
+  one in a self-driving vehicle, one line where the vehicle is made: `self.give_robot(slot)`** (it
+  drives whenever nobody is at the wheel, blinks away as a player gets in and back 1.5 s after they
+  are out; the trash trucks' `truck_ready` has it, and the tow trucks' `tow_ready`). On a machine that is not
+  a vehicle: `self.robot_on(body, eye, facing)` (the junk yard's crane has one riding its portal). **A delivery: `self.valet(slot, Some(to))`** (its
+  robot drives the car to `to` on `Roads::town` and waits, engine running; E at either door and it
+  blinks away for good, the car the player's), or `self.valet(slot, None)` for a car something else
+  drives or that waits where it stands (the factory's roll-off has it, `robot::sits_in` says which
+  models). Not in the cybercab or the roadster (the owner: "teslas self driving don't need a robot
+  driver"). A driver of your own hands its inputs over by `auto_command`, which also turns the
+  robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
+  front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
+  shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
+  scenes for pictures; the snapshot's robots section is its very end.
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
