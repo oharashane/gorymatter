@@ -16980,3 +16980,126 @@ with the review's probe; the live ports were never touched.
   after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
+
+## D-160 — Why adding bodies anywhere flipped tests, and the fix: Jolt ordered its work by body ids, and every body made earlier moves every later body's id along; now it orders by when each body was made, so bodies made elsewhere change no scene bit for bit (2026-11-12)
+
+The owner: "i need to understand better the issue with number of objects affecting tests, so far
+none of those options seem like they are addressing root cause ... we need to fix the flakiness
+soon."
+
+- **What was seen.** `tests::dually::the_dually_plows_a_street` (D-53, D-69, D-137) passed or
+  failed depending on how many bodies existed anywhere in the world, even asleep bodies far away
+  that never touched the street (D-66, D-109, D-137, D-144, D-145). D-145's probe: with 41, 43 or 50
+  little boxes of no account it passed, with 42 it failed exactly as with the roadster's 42 bodies.
+- **The cause, in plain words.** Jolt, the physics engine, gives every body an id, and the id is
+  just its slot number in a list: the first body made is 0, the next 1, and so on. So every body
+  made earlier pushes every body made after it one slot along. Each tick, Jolt works out every
+  contact (two things touching) and then solves them one after another, in a fixed order so that a
+  run is the same every time. That order was a scrambled number made from the two bodies' ids
+  (`ContactConstraintManager::SortContacts`, the sort key a hash of the two body ids and their
+  parts). Push the ids along by 42 and every contact's scrambled number changes, so the same
+  contacts are solved in a different order. The answer differs only in the last decimal places of
+  a few numbers, but the plow street is chaotic (below): a difference that small grows within
+  seconds until a wheel does or does not ride up onto a sedan. Only contacts matter because a body
+  touching nothing has nothing to put in order: the boxes far away were never solved with anything;
+  what they did was move the street's ids. The welds and hinges were never affected: Jolt orders
+  those by the order they were made, which boxes do not change.
+- **How it was found** (every scene body's position, rotation and velocities written bit for bit
+  every tick, `PLOW_HASH`, and compared; town 42 at 50 km/h, master dd8ce68 as built then):
+  - the same number of boxes twice: identical to the last bit, so a run is repeatable;
+  - 0 against 41, 42, 43 and 50 boxes made at the end of the first step: identical through tick 60.
+    The street's ids moved by exactly the count (a zombie's pelvis id 7945, 7986, 7987, 7988, 7995).
+    The first difference was at tick 61, the first step after the street is laid, and only in the
+    two zombies standing on the floor, the only street things touching anything yet. The parked
+    sedans stayed identical until the plow reached them. With 42 the truck climbed (a wheel on a
+    sedan for 1 tick, risen 0.128 m, 27.9 km/h at the slowest); with 0, 41, 43 and 50 it cleared,
+    each ending differently;
+  - 42 boxes made after the street, so no street id moved: identical until tick 1151, when the
+    zombies were hit and the pieces they came apart into were made on ids the boxes had moved;
+  - 42 boxes made and taken away again, so the first sedan was made on the freed slots: identical
+    until tick 577, the plow meeting that sedan.
+  So the boxes being there did nothing; an id that changed did something the moment its body was in
+  a contact.
+- **The fix, in Jolt itself** (`vendor/oxijolt-sys`, D-160's change marked `gorymatter (D-160)` in
+  its sources). Each body now gets a creation stamp when it is added to the world: 0, 1, 2, ...,
+  never given back, so a body's place in that count does not depend on slots freed by bodies taken
+  away. Bodies made elsewhere make every later stamp bigger, but they never change which of two
+  bodies was made first. Everywhere Jolt put two bodies in order by id, it now puts them in order by
+  stamp: the order an island's contacts are solved in (the two bodies' stamps, then a scrambled
+  number from their parts alone, no ids in it); which body of a touching pair is "body 1" (four
+  places: when a pair is first met, when it is cached, when it is read back from the cache, when a
+  contact is added); the tie-break between two fast bodies' sweeps; and a player character's
+  contacts. The stamp sits in four bytes that were padding, so a body is still 128 bytes. The first
+  try left out one of the four "body 1" places (`AddContactConstraint`). There the respawned
+  dually's ids carried a higher reuse number than the sedans', so the freed-slots probe still split
+  at tick 574. Printing each island's contacts in solve order at that tick showed every dually and
+  sedan contact with its two bodies the other way round, and that place was fixed.
+- **The proof** (the build as committed, town 42 at 50 km/h, every scene body every tick, 345,049
+  lines of positions, rotations and velocities): 0, 41, 42, 43 and 50 boxes made at the end of the
+  first step, and 42 made and taken away first, all identical to the last bit. All six cleared,
+  risen 0.025 m, 35.55 km/h at the slowest. Play's new
+  `bodies_made_elsewhere_change_no_scene` runs the same street as laid, with 42 boxes more, and
+  with 42 ids freed, and fails if any scene body differs in any bit on any tick.
+  `PLAY_PROBE_BOXES=N` (and `PLAY_PROBE_ID_GAP=N`) does the same to any test; `plow_probe`
+  (ignored) is one street run with the trace.
+- **The plow street at 50 km/h is chaotic in the physics itself** (point 3 of the brief). On the
+  fixed build, starting the truck 1 or 2 mm to either side or setting its speed 0.01 or 0.02 km/h
+  either way: every run cleared, but the most the truck rose ran from 0.021 to 0.486 m and its
+  slowest from 31.2 to 35.7 km/h (as laid: 0.025 m and 35.55). On the build before, the speed
+  nudged the same way gave 0.019 to 0.219 m. A tick with a wheel on a car is a rare edge on a street
+  this sensitive. The fix does not make that go away; it makes it the same every time, whatever is
+  made elsewhere.
+- **The street test now** (the fixed build): each of the three towns cleared 10 of 11 with 1 driver
+  killed, 30 of 33 against `PLOW_CLEARS` 30, no wheel on a car. It passes, on its bar, and gives
+  that answer with 0 or 42 bodies more.
+- **Jolt is now built here from source** (`vendor/oxijolt-sys`, through `[patch.crates-io]`; the
+  game used oxijolt's prebuilt archive before, built with GCC 12.3; this machine has GCC 13.3, with
+  the same CMake options). A different compiler rounds a few sums differently, so every scene's last
+  bits move once, patch or no patch. The unchanged Jolt built from source differed from the archive
+  from the first tick traced. Four tests turned on that alone, the same with and without the patch:
+  play's `the_cars_drive_as_they_did` (the police car 0 to 100 km/h in 8.57 s against 7.87 on
+  record, bar 3%, its top 180.9 against 188.3 km/h; the archive gives 7.82 with 0 to 3 bodies of no
+  account), play's `a_crumpled_sheet_bonnet_comes_off_at_speed` ("jeep2: it stayed on"), and gmat's
+  `the_files_drive_as_they_did` and `the_files_drive_as_they_did_on_six_wheels_code`, which hold
+  each file's numbers exactly (D-52's records of change). No bar moved. The two gmat records were
+  taken again with the new numbers in the code; the two play tests are for the owner (below).
+- **Why the compiler moved the police car by 9%: two thresholds in how the test drives it**
+  (every tick traced, `NUMBERS_TRACE`, the archive's build against this one):
+  - *0 to 100 km/h.* It pulls away in first with its tyres spinning, the engine held about 5,427
+    rpm inside the limiter's band (the throttle eases shut over the last 3% of the red line, 5,335
+    to 5,500 rpm). Both builds ran within 0.4 km/h of each other until 2.5 s. At 2.75 s this
+    build's tyres caught their grip (the driven wheels at 4,519 rpm against the road's 4,307). The
+    engine rose to 5,460 to 5,477 rpm, the limiter all but shut the throttle, the clutch slipped,
+    and 40 to 46 km/h took about 1.1 s. The archive's tyres kept spinning at a steady 5,280 and it
+    pulled on. The change to second (when the road speed in first passes 0.9 of the red line,
+    4,950 rpm) came at 3.13 s on the archive and 3.87 s here, both at 46.1 km/h. Every change after
+    it was 0.75 s apart, and so was 100 km/h: 7.82 s against 8.57.
+  - *Its "top".* In fourth the car settles at 157.98 km/h, which is 4,950 rpm on the road, the very
+    speed the driver changes up at. It creeps over that at 31.0 s on the archive's build and at
+    47.65 s on this one. The test takes the most it reached in 60 s, so 187.5 km/h against 180.9.
+    That measures when a speed the car only approaches crosses a line, not its top speed.
+  A steadier question (for the owner): change up when the engine has sat in the limiter's band a
+  moment, or when the car stops gaining, as well as at 0.9 of the red line; take the top speed as
+  where it stops gaining in top gear, not the most in 60 s; or take each number as the middle of 5
+  starts 1 mm apart.
+- **Why the jeep2's folded bonnet "stayed on": it never drove.** The test drives it into a wall at
+  30 km/h and then floors it for 20 s. On both builds the crash stalls its engine (D-96: 25 km/h off
+  its speed within a quarter second): the archive's went from 28.6 km/h to 0.2 in one tick, this
+  build's 28.6, 17.3, 12.7, 3.9 (25.3 off). On the archive's build the hard stop threw the driver
+  from the seat ("driver thrown from the jeep2 (9.9 kN)", the seat's weld letting go past 9 kN).
+  The test puts a thrown driver back in, and getting in starts the engine, so the jeep drove off
+  and the bonnet blew away. On this build the stop was spread over three ticks, the driver stayed
+  in, the engine stayed stalled, and the jeep sat still for the 20 s ("top 0 km/h"). So the test
+  passed only while the crash happened to throw its driver over a 9 kN line, through a crash stall
+  that came after the test was written (D-96 after D-45). A steadier question (for the owner): after
+  the crash the test turns the key on a stalled engine, as a driver would, thrown or not, and asks
+  only about the bonnet.
+- **The cost.** The process's CPU time a step (`step_time`, town 1987, three runs each on the shared
+  machine): the archive 10.67, 10.38 and 10.65 ms; Jolt from source unchanged 10.31, 10.28 and
+  11.46; with the fix 10.29, 10.32 and 11.71. Ordering by stamps costs nothing measurable.
+- **For the owner**: whether the plow street keeps asking about a single tick with a wheel on a car
+  at a speed this chaotic (it passes, on its bar); the two steadier questions above, for the police
+  car's numbers and the folded bonnet; neither test was changed.
+- **Not done**: our own code still sorts a query's hits by id in one place (`roadkill.rs`, a tyre on
+  flesh). An id order survives bodies made elsewhere, but not slots freed and reused. A rule for it
+  is in AGENTS.md.

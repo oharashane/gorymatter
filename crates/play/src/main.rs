@@ -1410,6 +1410,13 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// Bodies of no account made last at the first step, 1 g boxes 5 cm across asleep far from
+    /// everything: D-160's probe that bodies made elsewhere change no scene (`PLAY_PROBE_BOXES`,
+    /// or a test's own number).
+    pub(crate) extra_bodies: usize,
+    /// And that many more made and taken away again, so every body made after them is made on a
+    /// freed id (`PLAY_PROBE_ID_GAP`, D-160).
+    pub(crate) freed_bodies: usize,
     /// The court house's kiosks only read (`GORYMATTER_COURT_CLOSED=1`, the kill switch), and
     /// the changes made at them, the last `court::REMEMBER` (D-146's addition).
     court_closed: bool,
@@ -2128,6 +2135,14 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            extra_bodies: std::env::var("PLAY_PROBE_BOXES")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            freed_bodies: std::env::var("PLAY_PROBE_ID_GAP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             court_closed: court::closed_from_env(),
             court_log: std::collections::VecDeque::new(),
             court_empty: None,
@@ -5896,6 +5911,38 @@ impl Game {
         Some(id)
     }
 
+    /// D-160's probe: `extra_bodies` boxes made asleep far from everything, and `freed_bodies`
+    /// more made and taken away again, so the bodies made after them get freed ids.
+    fn probe_boxes(&mut self) {
+        let gap = self.freed_bodies;
+        if self.extra_bodies + gap == 0 {
+            return;
+        }
+        let Ok(shape) = oxijolt::Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.025)) else {
+            return;
+        };
+        let mut made = Vec::new();
+        for i in 0..self.extra_bodies + gap {
+            let at = Vec3::new(
+                -600.0 + 0.2 * (i % 50) as f32,
+                0.03,
+                600.0 + 0.2 * (i / 50) as f32,
+            );
+            if let Ok(b) = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .mass(0.001)
+                    .activation(oxijolt::Activation::DontActivate),
+            ) {
+                made.push(b);
+            }
+        }
+        for b in made.split_off(self.extra_bodies.min(made.len())) {
+            let _ = self.world.remove_body(b);
+        }
+    }
+
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
         // (the alleys' walls, after everything the town and a scene made, so every body made
@@ -6016,6 +6063,8 @@ impl Game {
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
+            // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
+            self.probe_boxes();
         }
         // (for pictures, "respawn the lot" at a set second, D-41's addition)
         self.test_respawn_lot();
@@ -12735,9 +12784,34 @@ mod tests {
                     }
                 }
                 g.step();
+                if std::env::var("HOOD_TRACE").is_ok() {
+                    let flat = g.world.body(g.vehs[slot].built.chassis).map_or(0.0, |b| {
+                        Vec3::from(b.linear_velocity()).with_y(0.0).length()
+                    });
+                    eprintln!(
+                        "HOODCRASH up {k} flat {:.3} km/h ign {:?}",
+                        flat * 3.6,
+                        g.vehs[slot].ign.run
+                    );
+                }
             }
-            for _ in 0..150 {
+            for k in 0..150 {
                 g.step();
+                // (D-160's look: `HOOD_TRACE` prints the crash tick by tick)
+                if std::env::var("HOOD_TRACE").is_ok() && k < 40 {
+                    let v = &g.vehs[slot];
+                    let flat = g.world.body(v.built.chassis).map_or(0.0, |b| {
+                        Vec3::from(b.linear_velocity()).with_y(0.0).length()
+                    });
+                    eprintln!(
+                        "HOODCRASH k {k} flat {:.3} km/h vz {:.3} ign {:?}",
+                        flat * 3.6,
+                        g.world
+                            .body(v.built.chassis)
+                            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).z * 3.6),
+                        v.ign.run
+                    );
+                }
             }
             // (thrown from the seat by the crash: back in)
             if !matches!(g.players[0].mode, Mode::Drive { .. }) {
@@ -12814,6 +12888,28 @@ mod tests {
                 built.get(&g.world, "rpm"),
                 built.get(&g.world, "forward") * 3.6,
             );
+            // (D-160's look: `HOOD_TRACE` prints the drive every 0.25 s)
+            if std::env::var("HOOD_TRACE").is_ok() && t % 15 == 0 {
+                let v = &g.vehs[slot];
+                eprintln!(
+                    "HOODTRACE t {:.2} kmh {kmh:.2} rpm {rpm:.0} gear {} want {} missed {:?} ign {:?} lug {:.2} parked {} engine {:.3} burning {} mode {} input f {:.2}",
+                    t as f32 * DT,
+                    v.gear,
+                    v.want,
+                    v.missed,
+                    v.ign.run,
+                    v.ign.lug,
+                    v.ign.parked,
+                    v.engine,
+                    v.burning,
+                    match g.players[0].mode {
+                        Mode::Drive { .. } => "drive",
+                        Mode::Walk => "walk",
+                        _ => "other",
+                    },
+                    g.players[0].input.f
+                );
+            }
             speeds.push(kmh);
             run.top = run.top.max(kmh);
             if rpm > redline * 0.9 && g.vehs[slot].gear < top_gear {

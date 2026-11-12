@@ -14,7 +14,7 @@ features = ["glam032", "mint", "debug-renderer"]
 targets = ["x86_64-unknown-linux-gnu"]
 
 [features]
-default = ["prebuilt"]
+default = [] # gorymatter (D-160): Jolt built from vendor/oxijolt-sys, patched
 # Downloads the verified prebuilt native libraries instead of building Jolt (`oxijolt-sys/prebuilt`).
 prebuilt = ["oxijolt-sys/prebuilt"]
 # Every feature adds to the API except `double-precision`, which turns `Real` into `f64` in every

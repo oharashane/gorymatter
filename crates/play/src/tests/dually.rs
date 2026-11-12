@@ -29,6 +29,19 @@ fn numbers(model: &str) -> Numbers {
         g.step();
         g.players[0].input.f = 1.0;
         let d = read(&g);
+        // (D-160's look: `NUMBERS_TRACE` prints the run every tick)
+        if std::env::var("NUMBERS_TRACE").is_ok() {
+            eprintln!(
+                "NTRACE {model} t {:.3} kmh {:.3} gear {} road {:.0} wheel {:.0} rpm {:.0} slip {:.4} wait {wait}",
+                t as f32 * DT,
+                d.speed * 3.6,
+                d.gear,
+                d.road,
+                d.wheel,
+                d.rpm,
+                d.slip
+            );
+        }
         if to_100.is_nan() && d.speed * 3.6 >= 100.0 {
             to_100 = t as f32 * DT;
         }
@@ -133,7 +146,12 @@ fn in_the_dually(adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
 
 /// `in_the_dually` in the town of `seed` (D-137: the street test judges three towns together).
 fn in_the_dually_of(seed: u32, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
-    let mut g = Game::new(seed, &repo_root()).expect("a game");
+    let g = Game::new(seed, &repo_root()).expect("a game");
+    in_the_dually_in(g, adjust)
+}
+
+/// `in_the_dually_of` in a game already made (one given bodies of no account, D-160).
+fn in_the_dually_in(mut g: Game, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usize, BodyId) {
     let (tx, _rx) = mpsc::channel();
     std::mem::forget(_rx);
     g.join(tx);
@@ -156,11 +174,16 @@ fn in_the_dually_of(seed: u32, adjust: &dyn Fn(&mut VehicleFile)) -> (Game, usiz
     tune(&mut file);
     adjust(&mut file);
     g.despawn_vehicle(slot);
+    // (D-160's probe: `PROBE_NUDGE=X` starts the truck X m to the side, a knife edge's test)
+    let nudge: f32 = std::env::var("PROBE_NUDGE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.0);
     g.spawn_vehicle(
         "dually",
         file,
         group,
-        Vec3::new(1000.0, 0.0, -1450.0),
+        Vec3::new(1000.0 + nudge, 0.0, -1450.0),
         0.0,
         false,
         None,
@@ -294,7 +317,22 @@ fn plow_at(
     seed: u32,
     shift: f32,
 ) -> Plowed {
-    let (mut g, slot, floor) = in_the_dually_of(seed, adjust);
+    let g = Game::new(seed, &repo_root()).expect("a game");
+    plow_in(g, seed, kmh, adjust, street, shift, None)
+}
+
+/// `plow_at` in a game already made in the town of `seed`, every scene body's state each tick written to `trace`
+/// if given (D-160).
+fn plow_in(
+    g: Game,
+    seed: u32,
+    kmh: f32,
+    adjust: &dyn Fn(&mut VehicleFile),
+    street: &[(&'static str, f32, f32)],
+    shift: f32,
+    mut trace: Option<&mut dyn std::io::Write>,
+) -> Plowed {
+    let (mut g, slot, floor) = in_the_dually_in(g, adjust);
     let line = 1000.0;
     let z0 = -1360.0;
     let mut crates = (0..g.objs.len())
@@ -359,6 +397,21 @@ fn plow_at(
         };
         things.push((kind, thing));
     }
+    // (D-160's probe: `PROBE_AFTER_STREET=N` bodies of no account made after the street)
+    let after: usize = std::env::var("PROBE_AFTER_STREET")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let cube = Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.025)).unwrap();
+    for i in 0..after {
+        let _ = g.world.create_body(
+            &cube,
+            &BodySettings::new_dynamic()
+                .position(RVec3::new(-600.0 + 0.2 * i as f32, 0.03, 700.0))
+                .mass(0.001)
+                .activation(oxijolt::Activation::DontActivate),
+        );
+    }
     let at_of = |g: &Game, t: &Thing| match t {
         Thing::Body(b) => g.body_at(*b),
         Thing::Zombie(o) => g.objs[*o]
@@ -398,6 +451,13 @@ fn plow_at(
     let (mut met, mut first_off) = (0.0f32, f32::NAN);
     let (mut gibbed, mut booms, mut wait) = (0, 0, 0u32);
     let mut blasts = Vec::new();
+    // (D-160's probe: `PLOW_HASH=FILE` writes every scene body's state, bit for bit, each tick,
+    // with its Jolt id)
+    let mut file = std::env::var("PLOW_HASH").ok().map(|f| {
+        std::io::BufWriter::new(
+            std::fs::File::create(format!("{f}.{seed}.{kmh}")).expect("a trace file"),
+        )
+    });
     g.events.clear();
     for _ in 0..3600 {
         let Some((p, r)) = pose(&g.world, g.vehs[slot].built.chassis) else {
@@ -506,6 +566,12 @@ fn plow_at(
                 g.players[0].input.f,
                 g.players[0].input.s
             );
+        }
+        if let Some(out) = file.as_mut() {
+            trace_state(&g, slot, &things, out, true);
+        }
+        if let Some(out) = trace.as_mut() {
+            trace_state(&g, slot, &things, *out, false);
         }
         g.step();
         gibbed += g.events.iter().filter(|e| e["k"] == "gib").count();
@@ -673,6 +739,72 @@ fn plow_at(
     }
 }
 
+/// D-160's probe: each scene body's state bit for bit (the dually and its panels, the street's
+/// cars and theirs, the crates, barrels and zombies), a line each, and its Jolt id.
+fn trace_state(
+    g: &Game,
+    slot: usize,
+    things: &[(&'static str, Thing)],
+    out: &mut dyn std::io::Write,
+    ids: bool,
+) {
+    let mut bodies: Vec<(String, BodyId)> = Vec::new();
+    let car = |bodies: &mut Vec<(String, BodyId)>, name: &str, v: &Veh| {
+        bodies.push((format!("{name}.chassis"), v.built.chassis));
+        for p in &v.built.panels {
+            bodies.push((format!("{name}.{}", p.id), p.body));
+        }
+    };
+    car(&mut bodies, "dually", &g.vehs[slot]);
+    for (i, (k, t)) in things.iter().enumerate() {
+        match t {
+            Thing::Body(b) => match g.vehs.iter().find(|v| v.built.chassis == *b) {
+                Some(v) => car(&mut bodies, &format!("{i}{k}"), v),
+                None => bodies.push((format!("{i}{k}"), *b)),
+            },
+            Thing::Zombie(o) => {
+                if let Some(z) = g
+                    .zombies
+                    .iter()
+                    .find(|z| g.objs[*o].body.is_some_and(|p| z.body.parts.contains(&p)))
+                {
+                    for (j, b) in z.body.parts.iter().enumerate() {
+                        bodies.push((format!("{i}{k}.{j}"), *b));
+                    }
+                }
+            }
+        }
+    }
+    for (name, b) in bodies {
+        let Ok(x) = g.world.body(b) else {
+            let _ = writeln!(out, "{} {name} gone", g.tick);
+            continue;
+        };
+        let p = Vec3::from(x.position());
+        let q = Quat::from(x.rotation());
+        let v = Vec3::from(x.linear_velocity());
+        let w = Vec3::from(x.angular_velocity());
+        let bits: Vec<String> = [
+            p.x, p.y, p.z, q.x, q.y, q.z, q.w, v.x, v.y, v.z, w.x, w.y, w.z,
+        ]
+        .iter()
+        .map(|f| format!("{:08x}", f.to_bits()))
+        .collect();
+        let id = if ids {
+            format!(" id{}", b.index())
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "{} {name}{id} {} {}",
+            g.tick,
+            x.is_active() as u8,
+            bits.join(" ")
+        );
+    }
+}
+
 /// The dually down `street` at each speed from 30 to 50 km/h by 2, each in a game of its own
 /// on a thread of its own: the speed and what the plow did, a line each printed.
 fn plow_sweep(name: &str, street: &[(&'static str, f32, f32)]) -> Vec<(f32, Plowed)> {
@@ -772,6 +904,90 @@ fn the_dually_plows_a_street() {
         on_cars <= PLOW_ON_CARS,
         "a wheel on a car in {on_cars} runs"
     );
+}
+
+/// D-160's probe: one run of D-53's street, `PROBE_KMH` (50) in town `PROBE_SEED` (42), its
+/// verdict and numbers printed; with `PLAY_PROBE_BOXES` and `PLOW_HASH` it says what bodies of
+/// no account do to it.
+#[test]
+#[ignore = "a probe: cargo test --release -p play plow_probe -- --ignored --nocapture"]
+fn plow_probe() {
+    let kmh: f32 = std::env::var("PROBE_KMH")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50.0);
+    let seed: u32 = std::env::var("PROBE_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(42);
+    let t0 = std::time::Instant::now();
+    let r = plow_at(kmh, &|_| {}, &STREET, seed, 0.0);
+    println!(
+        "PROBE ({:.1} s) town {seed} at {kmh}: {}, rose {:.3} m, {} ticks a wheel on {:?}, least {:.2} km/h; {:?}",
+        t0.elapsed().as_secs_f32(),
+        r.verdict(),
+        r.rose,
+        r.on_top,
+        r.stood_on,
+        r.least,
+        r.things
+    );
+}
+
+/// A writer that only hashes what it is given (D-160).
+struct Hashing(std::collections::hash_map::DefaultHasher);
+
+impl std::io::Write for Hashing {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        std::hash::Hasher::write(&mut self.0, buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn bodies_made_elsewhere_change_no_scene() {
+    // D-160: the plow street at 50 km/h in town 42 (where 42 bodies of no account turned a pass
+    // into a fail) as laid, with 42 such bodies made last at the first step, and with 42 made
+    // and taken away again (every body after them on a freed id): every scene body's position,
+    // rotation and velocities bit for bit every tick, the same in all three.
+    let runs: Vec<(u64, String)> = std::thread::scope(|s| {
+        let runs: Vec<_> = [(0usize, 0usize), (42, 0), (0, 42)]
+            .into_iter()
+            .map(|(extra, freed)| {
+                s.spawn(move || {
+                    let mut g = Game::new(42, &repo_root()).expect("a game");
+                    g.extra_bodies = extra;
+                    g.freed_bodies = freed;
+                    let mut h = Hashing(Default::default());
+                    let r = plow_in(g, 42, 50.0, &|_| {}, &STREET, 0.0, Some(&mut h));
+                    let said = format!(
+                        "{}, rose {} m, {} ticks a wheel on {:?}, {:?}",
+                        r.verdict(),
+                        r.rose,
+                        r.on_top,
+                        r.stood_on,
+                        r.things
+                    );
+                    (std::hash::Hasher::finish(&h.0), said)
+                })
+            })
+            .collect();
+        runs.into_iter().map(|r| r.join().expect("a run")).collect()
+    });
+    for (what, r) in ["as laid", "42 bodies more", "42 ids freed"]
+        .iter()
+        .zip(&runs)
+    {
+        println!("ELSEWHERE {what}: {:016x} {}", r.0, r.1);
+    }
+    assert_eq!(
+        runs[0], runs[1],
+        "42 bodies more elsewhere changed the scene"
+    );
+    assert_eq!(runs[0], runs[2], "42 freed ids changed the scene");
 }
 
 /// The towns the street test lays D-53's street in (D-137).
