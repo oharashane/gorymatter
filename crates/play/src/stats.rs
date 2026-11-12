@@ -990,11 +990,9 @@ impl Stats {
 
 impl Game {
     /// The name the player with id `by` goes by, and whether they named themselves.
-    /// (Their own name counts as theirs, written to the files, once it is kept: held
-    /// `KEEP_AFTER` or died under, D-159.)
     pub(crate) fn credited(&self, by: Option<u32>) -> Option<(String, bool)> {
         let p = self.players.iter().find(|p| Some(p.id) == by)?;
-        Some((p.name.clone(), p.named && p.name_kept))
+        Some((p.name.clone(), p.named))
     }
 
     /// Player `k`'s own name kept from now on (D-159): what it counted here so far with it.
@@ -1010,7 +1008,13 @@ impl Game {
 
     /// `v` more of counter `key` (D-77), credited to the player with id `by` if any.
     pub(crate) fn tally(&mut self, by: Option<u32>, key: &str, v: f64) {
-        let who = self.credited(by);
+        // (their name written to the files once it is kept: held `KEEP_AFTER` or died under,
+        // D-159; until then counted on this server's board)
+        let who = self
+            .players
+            .iter()
+            .find(|p| Some(p.id) == by)
+            .map(|p| (p.name.clone(), p.named && p.name_kept));
         self.stats
             .count(who.as_ref().map(|(n, own)| (n.as_str(), *own)), key, v);
     }

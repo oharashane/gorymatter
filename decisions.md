@@ -16843,3 +16843,15 @@ with the review's probe; the live ports were never touched.
   letters) for gorymatter.com, the family sent the new link.
 - **Pictures**: `train/runs/harden/game-loads.png` (the game loaded through the world's file, the
   dot green) and `game-full.png` (a 25th page: the dot red, "full").
+- **On master with the court house's second addition, the cabs, the factory's consoles and D-157's
+  made-up names** (780d805): the court house's 200 ms gap is its bucket, the factory's console orders
+  go through the orders' bucket and a cab's pick through the bucket for the rest, one 64 kB cap; a
+  name the page sent as its own (D-157's `named`) is what the stats may keep, and only after 60 s or
+  a death; lap records stay the name's at once (a lap is play). The machine less loaded then (a step
+  13 to 16 ms), against a test server of the merged build: the welcome 2.35 MB (its objects 2.30 MB:
+  the town has more things) and the world's file 7.2 MB before gzip; 3,000 orders ended the flooding
+  socket after 848, one car built, the watching page's largest gap 0.076 s after against 0.078
+  before; 3,000 messages turn about of factory orders, cab picks and court house changes ended it
+  after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
+  flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
+  second; the page check 40 snapshots, no errors.
