@@ -285,6 +285,8 @@ impl Game {
     }
 
     fn tow_ready(&mut self, n: usize, slot: usize) {
+        // (a robot at its wheel, D-154)
+        self.give_robot(slot);
         let v = &mut self.vehs[slot];
         v.ign.run = ignition::Run::On;
         v.ign.parked = false;

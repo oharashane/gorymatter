@@ -165,10 +165,13 @@ const GREET: [&str; 3] = [
     "Hello, hello. You want a cheeseburger. Everybody does.",
     "Great car. Tremendous car. Cheeseburger?",
 ];
-const HAND: [&str; 4] = [
+/// (handed over: "your burger is ready", the owner's D-154 addition, among D-36's)
+const HAND: [&str; 6] = [
+    "Your burger is ready! Hot and cheesy.",
     "Here's your cheeseburger. The best.",
+    "One cheeseburger! The greatest cheeseburger.",
     "A beautiful cheeseburger. Nobody makes them like this.",
-    "Tremendous cheeseburger. Enjoy!",
+    "Burger's up! Enjoy, enjoy!",
     "Big, beautiful burger. You're welcome.",
 ];
 
@@ -1194,12 +1197,16 @@ impl Game {
         let burger = cheeseburger();
         let mut made = Vec::new();
         for (c, half, colour, limb) in parts {
+            // (not drawn since D-154: the robot behind the window is drawn in his place, his
+            // parts kept so every object is numbered as it was)
+            let mut colour = hex(colour);
+            colour["hidden"] = json!(true);
             let vis = Vis {
                 kind: "box",
                 dims: half,
                 at: Vec3::ZERO,
                 rot: Quat::IDENTITY,
-                colour: hex(colour),
+                colour,
             };
             let id = self.add_obj(None, None, vec![vis]);
             made.push((id, c, limb));
@@ -1217,6 +1224,8 @@ impl Game {
             said: 0,
         };
         Self::pose_worker(&mut self.objs, &mut w, 0.0, 0.0, 0.0, None);
+        // the robot at the window (D-154), where he stood, facing the window
+        self.window_robot(w.feet, w.facing + std::f32::consts::PI);
         self.worker = Some(w);
     }
 
@@ -1301,7 +1310,6 @@ impl Game {
         }
         let in_lane: Vec<usize> = there.iter().map(|t| t.0).collect();
         let tick = self.tick;
-        let head_at = w.feet + Vec3::Y * 1.9;
         // left the stretch: served again next time round
         w.served
             .retain(|s| in_lane.contains(s) || w.serving.as_ref().is_some_and(|sv| sv.veh == *s));
@@ -1324,7 +1332,7 @@ impl Game {
                     handed: false,
                 });
                 let line = GREET[w.said % GREET.len()];
-                self.event("say", head_at, json!({"text": line}));
+                self.window_says(line);
             }
         }
         // the serve: a moment to greet, the arm out with the burger, a toss to the driver,
@@ -1376,7 +1384,7 @@ impl Game {
                     } else {
                         "Your hands are full! Come back hungry."
                     };
-                    self.event("say", head_at, json!({"text": line}));
+                    self.window_says(line);
                     self.event("burger", d.window.into(), json!({"by": by}));
                 }
                 w.said += 1;
@@ -1403,7 +1411,10 @@ impl Game {
             None => Some(None),
         };
         Self::pose_worker(&mut self.objs, &mut w, arm, lean, look, burger);
+        // (the robot in his place holds the burger out as he would have, D-154)
+        let serving = w.serving.is_some();
         self.worker = Some(w);
+        self.window_pose(arm, serving.then_some(look));
     }
 }
 

@@ -1868,6 +1868,10 @@ impl Game {
             left: self.tick,
             opened: Vec::new(),
         });
+        // (a robot at its wheel as it drives itself out, D-154: E at its door and it blinks away)
+        if crate::robot::sits_in(&self.vehs[slot]) {
+            self.valet(slot, None);
+        }
         println!(
             "play: the factory's {} rolled off the line {:.1} s after it came onto it, for {}",
             job.model,

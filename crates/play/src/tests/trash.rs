@@ -15,7 +15,7 @@ const FRONT: usize = 0;
 const REAR: usize = 1;
 
 /// Every truck but `n` held where it stands, doing nothing.
-fn only(g: &mut Game, n: usize) {
+pub(crate) fn only(g: &mut Game, n: usize) {
     for k in 0..g.trash.trucks.len() {
         if k != n {
             g.trash.trucks[k].job = Job::Told;
@@ -55,14 +55,14 @@ fn far_truck(n: usize) -> (Game, usize) {
     (g, slot)
 }
 
-fn steps(g: &mut Game, secs: f32) {
+pub(crate) fn steps(g: &mut Game, secs: f32) {
     for _ in 0..(secs / DT).round() as usize {
         g.step();
     }
 }
 
 /// Truck `slot`'s chassis's place and turn.
-fn frame(g: &Game, slot: usize) -> (Vec3, Quat) {
+pub(crate) fn frame(g: &Game, slot: usize) -> (Vec3, Quat) {
     pose(&g.world, g.vehs[slot].built.chassis).unwrap()
 }
 
@@ -190,7 +190,7 @@ fn tell(g: &mut Game, n: usize, to: Vec3) {
 
 /// Every vehicle but `keep` whose middle stands within `half` m of the line from `a` to `b`
 /// taken away (the town's cars left in its lanes), and the town's burnt-out wrecks there counted.
-fn clear_street(g: &mut Game, a: Vec3, b: Vec3, half: f32, keep: usize) -> usize {
+pub(crate) fn clear_street(g: &mut Game, a: Vec3, b: Vec3, half: f32, keep: usize) -> usize {
     let d = (b - a).with_y(0.0);
     let near = |p: Vec3| {
         let t = ((p - a).with_y(0.0).dot(d) / d.length_squared()).clamp(0.0, 1.0);
@@ -230,7 +230,7 @@ fn trash_drive_probe() {
 /// The first street along x (the town's south side), cleared of the town's cars from 14 m past its
 /// west junction to 20 m short of the third street: the truck set down at its start facing east in
 /// its lane (4 m right of the middle), its slot; and the lane's line's two ends.
-fn on_south_street(g: &mut Game, n: usize) -> (usize, Vec3, Vec3) {
+pub(crate) fn on_south_street(g: &mut Game, n: usize) -> (usize, Vec3, Vec3) {
     let s = g.city.streets.clone();
     let lane = s[0] + crate::trash::KEEP_RIGHT;
     let (a, b) = (
@@ -252,7 +252,7 @@ fn bumper(g: &Game, slot: usize) -> Vec3 {
 }
 
 /// Truck `slot`'s speed along the ground (m/s).
-fn speed(g: &Game, slot: usize) -> f32 {
+pub(crate) fn speed(g: &Game, slot: usize) -> f32 {
     g.world.body(g.vehs[slot].built.chassis).map_or(0.0, |b| {
         Vec3::from(b.linear_velocity()).with_y(0.0).length()
     })
