@@ -19,8 +19,8 @@
 .inv-cell small{color:#ffb050}
 .shop-models{display:flex;flex-wrap:wrap;gap:6px}.shop-models button,.shop-acts button{font:13px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:8px 12px;cursor:pointer}
 .shop-models button.on{border-color:#4fd8ff;color:#e8f6ff;background:#13283a}
+.shop-models button{position:relative}.shop-models .egg{position:absolute;right:2px;bottom:0;font-size:8px;line-height:10px;color:#6a7690;opacity:.35;padding:0 1px}.shop-models .egg.on{opacity:.95;color:#4fd8ff}
 .kits-list{display:grid;gap:6px;max-height:60vh;overflow-y:auto}.kit-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#11141e;border:1px solid #232a3e;padding:7px 9px}.kit-row.on{border-color:#c98a2a}.kit-row b{color:#e8f0ff}.kit-row small{grid-column:1/-1;color:#8e98ad}.kit-row em{grid-column:1/-1;color:#ffcf8a;font-style:normal}.kit-row button{font:12px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:5px 10px;cursor:pointer}.kit-row button:disabled{opacity:.45;cursor:default}
-.kit-hud{position:fixed;left:16px;bottom:16px;max-width:calc(100vw - 32px);font:13px/1.45 ui-monospace,Menlo,monospace;color:#ffd9a0;background:rgba(9,8,15,.62);border:1px solid rgba(255,170,70,.35);padding:5px 9px;pointer-events:none;transition:opacity .8s}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
 .shop-paints i.own{position:relative;background:var(--own,#3fa0ff)}.shop-paints i.own::after{content:'+';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font:bold 15px ui-monospace,Menlo,monospace;text-shadow:0 0 2px #000}
@@ -104,6 +104,18 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .help-close { padding: 1px 12px; font: inherit; font-size: 19px; color: var(--ink); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); cursor: pointer; }
 .help-close:hover, .help-close:focus-visible { color: #fff; border-color: var(--ice); outline: none; }
 .help-close kbd { font: inherit; margin-left: 4px; color: var(--dim); }
+/* the keys of what you drive beyond everyone's (D-162, with D-158's kits): low at the left, clear of
+   the road, the dials, the gear and the top of the wheel, for CAR_KEYS_MS as you get in, then fading */
+.car-keys { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); box-sizing: border-box; max-width: min(340px, calc(100vw - 32px)); padding: 5px 10px 7px; background: rgba(9, 8, 15, 0.8); border: 1px solid var(--line); font-size: 18px; line-height: 1.06; text-shadow: 0 0 4px #000; pointer-events: none; opacity: 1; transition: opacity 1.4s; }
+.car-keys.fade { opacity: 0; }
+.car-keys h4 { margin: 0 0 2px; color: var(--neon); font-weight: normal; font-size: 19px; letter-spacing: 0.06em; }
+.car-keys h4.kit { margin-top: 5px; color: var(--sodium); }
+.car-keys dl { display: grid; grid-template-columns: max-content 1fr; gap: 1px 9px; margin: 0; }
+.car-keys dt { color: var(--ice); white-space: nowrap; }
+.car-keys dd { margin: 0; color: var(--ink); }
+.car-keys dd.note { grid-column: 1 / -1; color: var(--dim); }
+.help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
 .help { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 22px; width: min(1180px, calc(100vw - 80px)); margin: 6px 0 4px; text-align: left; font-size: 16px; line-height: 1.12; }
 .help h3 { margin: 6px 0 2px; color: var(--neon); font-weight: normal; font-size: 19px; letter-spacing: 0.05em; }
@@ -120,6 +132,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock .who-pick div { padding: 0; background: none; border: 0; text-align: left; }
 .lock .who-pick div.pk-strip { border: 2px solid #232a3e; }
 .lock .who-pick div.pk-hue { background: linear-gradient(to right,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00); }
+.lock b.off { color: var(--dim); }
 .lock .who .name-hint { display: block; margin-top: 4px; color: #ffd36a; font-size: 0.85em; }
 .lock .who .name-hint[hidden] { display: none; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
@@ -134,7 +147,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      with your speed while you go faster than your run. (.dev: the filming scripts hide them.) -->
 <div class="status dev" id="status"><span id="fps"></span><i id="conn" title="connecting"></i></div>
 <div class="speed dev" id="speed" hidden></div>
-<div class="kit-hud" id="kit-hud" hidden></div>
+<div class="car-keys" id="car-keys" hidden></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
@@ -172,8 +185,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
      chrome, neon or slasher; the hub (/hub) cuts it from here. -->
 <div class="lock" id="lock"><div>
 <svg class="gm-logo chrome" viewBox="0 0 600 300" role="img" aria-label="Gory Matter"><style>.gm-logo{display:block;width:100%;height:auto}.gm-logo .look{display:none}.gm-logo.chrome .chrome,.gm-logo.neon .neon,.gm-logo.slasher .slasher{display:inline}</style><defs><path id="gm-gory" d="M18 0L66 0L84 18L84 33L61 33L61 23L29 23L23 29L23 71L29 77L61 77L61 70L39.5 70L39.5 47L84 47L84 82L66 100L18 100L0 82L0 18ZM111 0L159 0L177 18L177 82L159 100L111 100L93 82L93 18ZM116 29L116 71L122 77L148 77L154 71L154 29L148 23L122 23ZM186 0L250 0L268 18L268 44L259 53L268 62L268 100L245 100L245 64L209 64L209 100L186 100ZM209 41L245 41L245 29L239 23L209 23ZM277 0L300 0L300 38L340 38L340 0L363 0L363 51L351 63L331.5 63L331.5 100L308.5 100L308.5 63L289 63L277 51Z"/><path id="gm-matter" d="M0 100L0 18L18 0L86 0L104 18L104 100L81 100L81 23L63.5 23L63.5 86L40.5 86L40.5 23L23 23L23 100ZM113 100L113 18L131 0L179 0L197 18L197 100L174 100L174 64L136 64L136 100ZM136 29L136 41L174 41L174 29L168 23L142 23ZM206 0L286 0L286 23L257.5 23L257.5 100L234.5 100L234.5 23L206 23ZM295 0L375 0L375 23L346.5 23L346.5 100L323.5 100L323.5 23L295 23ZM402 0L454 0L454 23L407 23L407 38.5L444 38.5L444 61.5L407 61.5L407 77L454 77L454 100L402 100L384 82L384 18ZM463 0L527 0L545 18L545 44L536 53L545 62L545 100L522 100L522 64L486 64L486 100L463 100ZM486 41L522 41L522 29L516 23L486 23Z"/><clipPath id="gm-clip-gory"><use href="#gm-gory"/></clipPath><linearGradient id="gm-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a4a"/><stop offset=".22" stop-color="#3f7fe0"/><stop offset=".5" stop-color="#d9f4ff"/><stop offset=".53" stop-color="#2a1608"/><stop offset=".62" stop-color="#7a3d14"/><stop offset=".88" stop-color="#f0b35c"/><stop offset="1" stop-color="#fff1c9"/></linearGradient><linearGradient id="gm-hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff36b"/><stop offset=".45" stop-color="#ff9a45"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe45a"/><stop offset=".55" stop-color="#ff7a3a"/><stop offset="1" stop-color="#ff2f8e"/></linearGradient><linearGradient id="gm-blood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a2a"/><stop offset=".5" stop-color="#c00012"/><stop offset="1" stop-color="#6e000b"/></linearGradient><linearGradient id="gm-bone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset=".55" stop-color="#efe4c8"/><stop offset="1" stop-color="#b49c6c"/></linearGradient><linearGradient id="gm-toxic" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ff7a"/><stop offset=".5" stop-color="#9dff2e"/><stop offset="1" stop-color="#2fa80c"/></linearGradient><radialGradient id="gm-fade" cy=".62" r=".5"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="gm-fade-m"><rect width="600" height="300" fill="url(#gm-fade)"/></mask><radialGradient id="gm-wall"><stop offset="0" stop-color="#5a1a6e" stop-opacity=".45"/><stop offset="1" stop-color="#5a1a6e" stop-opacity="0"/></radialGradient><linearGradient id="gm-ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset=".15" stop-color="#fff"/><stop offset=".85" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient><mask id="gm-ends-m" maskUnits="userSpaceOnUse" x="-20" y="-40" width="640" height="80"><rect x="-20" y="-40" width="640" height="80" fill="url(#gm-ends)"/></mask><mask id="gm-sun-m"><rect width="600" height="300" fill="#fff"/><rect y="122" width="600" height="3"/><rect y="135" width="600" height="4.6"/><rect y="148" width="600" height="6.2"/><rect y="161" width="600" height="7.8"/><rect y="174" width="600" height="9.4"/><rect y="187" width="600" height="11"/><rect y="200" width="600" height="12.6"/><rect y="213" width="600" height="14.2"/></mask><filter id="gm-glow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4"/></filter></defs><g class="look chrome"><circle cx="300" cy="116" r="110" fill="url(#gm-sun)" mask="url(#gm-sun-m)"/><g mask="url(#gm-fade-m)"><rect y="186" width="600" height="114" fill="#1a0630" opacity=".85"/><path d="M219 186L-330 300M228 186L-260 300M237 186L-190 300M246 186L-120 300M255 186L-50 300M264 186L20 300M273 186L90 300M282 186L160 300M291 186L230 300M300 186L300 300M309 186L370 300M318 186L440 300M327 186L510 300M336 186L580 300M345 186L650 300M354 186L720 300M363 186L790 300M372 186L860 300M381 186L930 300M0 190H600M0 195.8H600M0 204.2H600M0 216.4H600M0 234.1H600M0 259.7H600M0 296.9H600" stroke="#ff3fa4" stroke-width="1.6" fill="none" opacity=".8"/><path d="M0 186H600" stroke="#ffd0ea" stroke-width="2"/></g><use href="#gm-gory" transform="translate(8 8) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(7 7) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(6 6) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(5 5) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(4 4) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(3 3) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(2 2) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(1 1) translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#12051f" stroke="#12051f" stroke-width="6.5" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="url(#gm-chrome)" stroke="#12051f" stroke-width="8.1" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" clip-path="url(#gm-clip-gory)"><path d="M89 -6H181V9Q176 14 171 10C169.5 32 168.8 41 168.8 41A3.1 3.5 0 1 1 163.2 41C163.2 22 162.5 12 161 10Q156 14 151 10C149.8 16 149.2 9.6 149.2 9.6A2.5 2.8 0 1 1 144.8 9.6C144.8 6 144.2 12 143 10Q137 14 131 10C129.5 18.5 128.8 14 128.8 14A3.1 3.5 0 1 1 123.2 14C123.2 8.5 122.5 12 121 10Q115 14 109 10C107.2 41 106.3 58.4 106.3 58.4A3.7 4.2 0 1 1 99.7 58.4C99.7 31 98.8 12 97 10Q95 6 89 9Z" fill="url(#gm-blood)"/></g><use href="#gm-matter" transform="translate(6 6) translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#12051f" stroke="#12051f" stroke-width="9.7" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="url(#gm-hot)" stroke="#12051f" stroke-width="8.5" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" opacity=".8"/><path d="M263 259.6C266.1 262.6 268.6 268 268.4 280.2A4.5 5.2 0 1 0 273.8 280.2C273.5 268 276 262.6 279.2 259.6ZM408.5 259.6C410.6 262.6 412.3 264.1 412.1 271A3 3.4 0 1 0 415.7 271C415.6 264.1 417.2 262.6 419.3 259.6ZM499.9 259.6C503.4 262.6 506.2 271.5 505.9 289.6A5 5.8 0 1 0 511.9 289.6C511.7 271.5 514.4 262.6 517.9 259.6Z" fill="url(#gm-blood)" stroke="#2a0005" stroke-width="1.2"/><path d="M524.4 21L526.8 33.6L539.4 36L526.8 38.4L524.4 51L522 38.4L509.4 36L522 33.6Z" fill="#fff"/><circle cx="524.4" cy="36" r="3" fill="#fff"/></g><g class="look neon"><ellipse cx="300" cy="150" rx="290" ry="140" fill="url(#gm-wall)"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="#ff3fa4" fill-opacity=".1" stroke="#ff3fa4" stroke-width="7.3" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ff3fa4" stroke-width="4" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(83.9 34.0) skewX(-11) scale(1.2400)" fill="none" stroke="#ffd3ec" stroke-width="1.3" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="#38f2ff" fill-opacity=".1" stroke="#38f2ff" stroke-width="10.9" stroke-linejoin="round" filter="url(#gm-glow)" opacity=".8"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#38f2ff" stroke-width="6.1" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(83.9 178.0) skewX(-11) scale(0.8259)" fill="none" stroke="#d8fdff" stroke-width="1.9" stroke-linejoin="round"/><g transform="translate(83.9 34.0) skewX(-11) scale(1.2400)"><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff1a2a" filter="url(#gm-glow)"/><path d="M116.3 23.5C120.8 26.5 124.4 38.2 124.1 59.7A6.5 7.5 0 1 0 131.9 59.7C131.6 38.2 135.2 26.5 139.7 23.5ZM138.8 23.5C141.6 26.5 143.8 29.8 143.6 38.7A4 4.6 0 1 0 148.4 38.7C148.2 29.8 150.4 26.5 153.2 23.5Z" fill="#ff2a3a" stroke="#ffc0c8" stroke-width="1.1"/></g></g><g class="look slasher"><g transform="translate(0 212) rotate(-4 300 0)" mask="url(#gm-ends-m)"><rect x="-20" y="0" width="640" height="7" fill="#ff1f2e"/><rect x="-20" y="11" width="640" height="7" fill="#ff7a00"/><rect x="-20" y="22" width="640" height="7" fill="#ffd400"/></g><use href="#gm-gory" transform="translate(7 8) translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="#000" stroke="#000" stroke-width="9.2" stroke-linejoin="round"/><use href="#gm-gory" transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" fill="url(#gm-bone)" stroke="#000" stroke-width="6.9" stroke-linejoin="round" paint-order="stroke"/><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)" clip-path="url(#gm-clip-gory)"><path d="M-4 -6H367V12Q362.5 17 358 13C356.2 28 355.3 26.4 355.3 26.4A3.7 4.2 0 1 1 348.7 26.4C348.7 15 347.8 15 346 13Q320.5 17 295 13C292.9 39 291.9 47.8 291.9 47.8A4.3 4.9 0 1 1 284.1 47.8C284.1 26 283.1 15 281 13Q272 17 263 13C261.2 32 260.3 34.4 260.3 34.4A3.7 4.2 0 1 1 253.7 34.4C253.7 19 252.8 15 251 13Q242 17 233 13C231.5 22 230.8 15 230.8 15A3.1 3.5 0 1 1 225.2 15C225.2 9 224.5 15 223 13Q213.5 17 204 13C201.9 55 200.8 79.8 200.8 79.8A4.3 4.9 0 1 1 193.2 79.8C193.2 42 192.1 15 190 13Q180.5 17 171 13C169.2 33 168.3 36.4 168.3 36.4A3.7 4.2 0 1 1 161.7 36.4C161.7 20 160.8 15 159 13Q149.5 17 140 13C138.5 20.5 137.8 12 137.8 12A3.1 3.5 0 1 1 132.2 12C132.2 7.5 131.5 15 130 13Q120.5 17 111 13C108.9 42 107.8 53.8 107.8 53.8A4.3 4.9 0 1 1 100.2 53.8C100.2 29 99.1 15 97 13Q87.5 17 78 13C76.2 28 75.3 26.4 75.3 26.4A3.7 4.2 0 1 1 68.7 26.4C68.7 15 67.8 15 66 13Q55.5 17 45 13C43.5 21 42.8 13 42.8 13A3.1 3.5 0 1 1 37.2 13C37.2 8 36.5 15 35 13Q26.5 17 18 13C15.9 52 14.9 73.8 14.9 73.8A4.3 4.9 0 1 1 7.1 73.8C7.1 39 6.1 15 4 13Q2 9 -4 12Z" fill="url(#gm-blood)"/></g><g transform="translate(60.0 36.0) rotate(-4) scale(1.3000)"><path d="M3.8 99C6.6 102 8.8 105 8.6 113.2A4 4.6 0 1 0 13.4 113.2C13.2 105 15.4 102 18.2 99ZM190.7 99C193.2 102 195.1 103.9 194.9 110.8A3.5 4 0 1 0 199.1 110.8C198.9 103.9 200.8 102 203.3 99ZM306.6 99C308.7 102 310.4 102.8 310.2 108.4A3 3.4 0 1 0 313.8 108.4C313.6 102.8 315.3 102 317.4 99Z" fill="url(#gm-blood)" stroke="#000" stroke-width="1.5"/></g><use href="#gm-matter" transform="translate(6 7) translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="#000" stroke="#000" stroke-width="11.5" stroke-linejoin="round"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="url(#gm-toxic)" stroke="#000" stroke-width="9.2" stroke-linejoin="round" paint-order="stroke"/><use href="#gm-matter" transform="translate(68.1 196.0) rotate(-4) scale(0.8659)" fill="none" stroke="#f6ffe0" stroke-width="1.6" stroke-linejoin="round" opacity=".7"/></g></svg>
-<header class="top"><b>Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>a made-up name: type your own</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
-<section class="help-pop" id="help-pop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title"><article class="help-box"><header class="help-head"><h2 id="help-title">Help</h2><button class="help-close" id="help-close" type="button" title="close (Esc)">close <kbd>Esc</kbd></button></header><section class="help" id="help"></section></article></section></div>
+<header class="top"><b id="play">Click to play</b><label class="who">your name <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="over your head"><button id="colour" class="who-colour" type="button" title="your colour: your blade, zaps, shield and name; black is the dark blade"></button><small class="name-hint" id="name-hint" hidden>type your name to play: it goes over your head</small></label><div class="who-pick" id="colour-pick" hidden></div></header><span class="newer" id="newer" hidden>A new build is up · press <b>N</b> to switch</span><button class="help-open" id="help-open" type="button">Help · the keys <kbd>H</kbd></button><footer class="foot" id="lock-foot"><nav class="links"><a href="/lab/#/" target="_blank" rel="noopener">the wiki</a> · <a href="/lab/#/stats" target="_blank" rel="noopener">stats</a> · <a href="/lab/#/settings" target="_blank" rel="noopener">world settings</a></nav></footer></div>
+<section class="help-pop" id="help-pop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title"><article class="help-box"><header class="help-head"><h2 id="help-title">Help</h2><button class="help-close" id="help-close" type="button" title="close (Esc)">close <kbd>Esc</kbd></button></header><section class="help-car" id="help-car" hidden></section><section class="help" id="help"></section></article></section></div>
 <!-- The help (D-103), drawn in its popup over the pause screen (D-120) and read by the wiki's controls page
      (crates/lab/src/bin/wiki.rs): JSON, columns of parts, each part a title and its rows, a row
      [keys, what they do]; a row with no keys is a note. Ignition's keys (D-96) are in the
@@ -258,6 +271,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "Pull away in first; in third and up it stalls at a crawl. On the gas a shift grinds into neutral. A gear down goes in at any revs: past the red line it brakes; 7 s on the red line blows the engine."],
    ["L", "siren (the police car); the dump truck: its bed up, and L again down; the dually: its plow up, and L again down; the trash truck: its scoop down, and L again up and in; the front loader: its bucket down, and L again up and over; the tow truck: its wheel-lift down, and L again up, taking hold of a car over it; the helicopter: its searchlight; the lowrider: all four rams"],
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
+   ["", "Getting in, the keys that vehicle has beyond these, its kits' too, are listed low at the left for a few seconds; this help shows them at its top while you drive."],
    ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."]]},
   {"title": "The cyber truck", "rows": [
    ["R, left click", "up: reverse, neutral, drive"],
@@ -282,6 +296,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["F, B", "the front, the back: the longer the press, the higher and harder the hop; held, they stay up"],
    ["Z, X", "the left side, the right side"],
    ["", "A switch pressed over corners that are up lets them down. The back and one side up, it stands on three wheels. Press F as its nose bottoms out and the next hop goes higher. The engine on or off."]]},
+  {"title": "The roadster", "rows": [
+   ["Shift", "held: the rear thrusters, a launch on cold air"],
+   ["F", "held: in the air the corner thrusters level it and soften the landing; on the road the side thrusters press it round a corner"],
+   ["", "Its air is on the dash under its battery: it empties as the thrusters fire and refills slowly while the motor is on. It drives as the cyber truck does: the paddles pick drive or reverse, no gears."]]},
   {"title": "Bolt-on kits", "rows": [
    ["E", "at a bolt-on terminal (the back of the auto shop's paint bay; the factory's build bay by the crane's pendant), with a car stopped on its pad: the kits that fit it, fitted or taken off, free"],
    ["L", "the plow blade up, and L again down (a car with a plow and hydraulics: L is the plow's)"],
@@ -1005,7 +1023,7 @@ const STEP = 1 / 60;
 // where your eyes are on the body you drive with (the jeep's seat body, the bike rider's head);
 // in the closed cars at the face of the body seated low enough for its head to clear the roof
 // (`seats::sit`: the owner, "let's fix the head sticking out of the sedan")
-const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], limo: [0, 0.43, 0.02], tow: [0, 0.522, 0.081], cab: [0, 0.316, -0.035] };
+const EYE = { dually: [0, 0.522, 0.081], bus: [0, 0.522, 0.081], jeep: [0, 0.62, 0.06], jeep2: [0, 0.62, 0.06], jeep3: [0, 0.45, 0.06], jeep4: [0, 0.45, 0.06], sedan: [0, 0.316, -0.035], police: [0, 0.316, -0.035], motorbike: [0, 0.06, 0.1], cyber: [0, 0.408, 0.012], muscle: [0, 0.24, -0.04], trackcar: [0, 0.3, -0.04], wagon: [0, 0.316, -0.035], hatch: [0, 0.27, -0.035], mini: [0, 0.33, -0.035], tuktuk: [0, 0.58, 0.06], semi: [0, 0.522, 0.081], saloon: [0, 0.286, -0.035], rally: [0, 0.28, -0.035], pickup: [0, 0.43, 0.02], van: [0, 0.522, 0.081], monster: [0, 0.43, 0.06], dump: [0, 0.522, 0.081], lowrider: [0, 0.24, -0.04], trash: [0, 0.522, 0.081], loader: [0, 0.522, 0.081], dozer: [0, 0.522, 0.081], roller: [0, 0.522, 0.081], limo: [0, 0.43, 0.02], tow: [0, 0.522, 0.081], cab: [0, 0.316, -0.035] , roadster: [0, 0.286, -0.035], roadcop: [0, 0.286, -0.035]};
 EYE.heli = [0, 0.43, 0.06]; // (the helicopter's pilot, upright under the bubble, D-134)
 EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-119)
 // your tools in your hands: on foot, or riding shotgun (mode 4, D-82)
@@ -1021,6 +1039,8 @@ HEADLIGHTS.ebike = [[0, 0.3, 0.68]]; // (the e-bike's lamp under its basket, D-1
 HEADLIGHTS.heli = [[0, 0.1, 1.52]]; // (the helicopter's landing lamp under its chin, D-134)
 HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's, on its grille, D-133)
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
+HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
+HEADLIGHTS.roadcop = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the police roadster's, the roadster's, D-145's addition)
 HEADLIGHTS.limo = [[0.47, 0.42, 2.34], [-0.47, 0.42, 2.34]]; // (the stretch limo's slit of lamps over its grille, D-155)
 HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
@@ -1034,6 +1054,8 @@ const ENGINE_AT = { dually: [0, 0.9, 2.4], bus: [0, 0.85, 3.3], cyber: [0, 1.2, 
 ENGINE_AT.heli = [0, 0.75, -0.65]; // (the helicopter's, under its cowl behind the cab, D-134)
 ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-133)
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
+ENGINE_AT.roadster = [0, 0.1, -1.55]; // (the roadster's drive unit between its rear wheels, D-145)
+ENGINE_AT.roadcop = ENGINE_AT.roadster;
 ENGINE_AT.limo = [0, 0.25, 1.45]; // (the stretch limo's big V8 under its sloped bonnet, D-155)
 ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
 ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
@@ -1595,8 +1617,11 @@ function addObj(o) {
       continue;
     }
     // glass: clear enough to drive through; a car's side windows tinted, so its cabin reads
+    // (the roadster's gold-tinted panes, D-145)
+    const mat = p.c && p.c.glass === 'gold'
+      ? new T.MeshLambertMaterial({ color: 0xb08a3a, emissive: 0x2a1c05, transparent: true, opacity: 0.55, depthWrite: false })
     // (a limo's riders' room behind dark privacy glass, D-155)
-    const mat = p.c && p.c.glass === 'dark'
+      : p.c && p.c.glass === 'dark'
       ? new T.MeshLambertMaterial({ color: 0x1c242c, transparent: true, opacity: 0.82, depthWrite: false })
       : p.c && p.c.glass === 'tinted'
       ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false })
@@ -2417,20 +2442,20 @@ const SOUNDS = {
       return;
     }
     if (e.why === 'start') {
-      if ((vehicles[e.veh] || {}).model === 'cyber') return;
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) return;
       for (let i = 0; i < 6; i++) { noise(out, t + i * 0.035, 0.06, 'lowpass', 700 + i * 120, 1, 0.45 - i * 0.04); tone(out, t + i * 0.035, 0.05, 'sawtooth', 90 + i * 25, 70, 0.14); }
       tone(out, t + 0.05, 0.4, 'sawtooth', 70, 150, 0.1);
       return;
     }
     if (e.why === 'stall') {
-      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
       for (let i = 0; i < 4; i++) { const at = t + i * (0.07 + i * 0.03); noise(out, at, 0.1, 'lowpass', 380, 1, 0.5 - i * 0.1); tone(out, at, 0.12, 'sine', 70 - i * 8, 40, 0.35 - i * 0.07); }
       clank(out, t + 0.3, 0.25, 110);
       return;
     }
     if (e.why === 'off') {
       tone(out, t, 0.025, 'square', 2600, 0, 0.06);
-      if ((vehicles[e.veh] || {}).model === 'cyber') { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
+      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
       noise(out, t + 0.02, 0.35, 'lowpass', 500, 0.8, 0.25, 120);
     }
   },
@@ -2899,6 +2924,9 @@ ENGINES.monster = { div: 15, t1: 'sawtooth', t2: 'square', second: 0.5, cut: 420
 // (the cybercab's motor, D-148: the cyber truck's whine, softer and higher)
 ENGINES.cab = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.28, red: 9500, whineX: 7 };
 ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cut: 2400, perRpm: 0.2, lope: 0.0, lopeDiv: 4, gain: 0.45, red: 9800, whineX: 6 };
+// (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
+ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
+ENGINES.roadcop = ENGINES.roadster; // (the police roadster's, D-145's addition)
 const feetOf = new Map();
 let wasHolding = false, turboWas = false;
 // the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
@@ -3313,7 +3341,7 @@ function updateSound(me, dt) {
     for (const q of playersAt()) {
       if (q.mode !== 1) continue;
       const v = vehicles[q.veh];
-      if (!v || v.model !== 'police' || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+      if (!v || (v.model !== 'police' && v.model !== 'roadcop') || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
       const d = tmpP.distanceTo(camera.position);
       if (d < bd) { bd = d; best = tmpP.clone(); }
     }
@@ -3331,6 +3359,7 @@ function updateSound(me, dt) {
   updateEbikeSound(me, t);
   updateHeliSound(t);
   updatePumpSound(t);
+  updateThrustSound(t);
   updateFar(t);
   updateSourceHums(t);
   // footsteps, yours and everyone's on foot, from how far they walk (strides lengthen with
@@ -4488,9 +4517,72 @@ const BLOOD = [0.62, 0.02, 0.02], BLOOD_DARK = [0.34, 0.0, 0.0], SPARK = [1, 0.7
 // each lowrider's pumps as the server last said (D-141's addition): its slot to how many rams pump,
 // the motors' speed and when it was said (ms)
 const pumpsNow = new Map();
+// each roadster's thrusters as the server last said (D-145): its slot to what fires (`on`'s bits:
+// 1 the rear four, 2 the lifts, 4 the left side, 8 the right) and each lift's share, and when (ms);
+// and the air left in its vessel, for its dash
+const thrustNow = new Map(), airOf = new Map();
+// The puffs (D-145): while a roadster's nozzles fire, cold air out of each, a white plume blown
+// the way the nozzle points that spreads and rises a little as it slows; told every few ticks, a
+// word older than 0.25 s is taken as stopped.
+const PUFF = [0.88, 0.9, 0.94];
+const R_REAR = [[0.62, 0.18, -2.23], [0.24, 0.18, -2.23], [-0.24, 0.18, -2.23], [-0.62, 0.18, -2.23]];
+const R_LIFT = [[0.8, -0.24, 1.95], [-0.8, -0.24, 1.95], [0.8, -0.24, -1.95], [-0.8, -0.24, -1.95]];
+const R_SIDE = [[1.0, -0.02, -1.0], [-1.0, -0.02, -1.0]];
+const puffP = new T.Vector3(), puffQ = new T.Quaternion(), puffA = new T.Vector3(), puffD = new T.Vector3();
+let puffCarry = 0;
+function updatePuffs(dt) {
+  const now = performance.now();
+  puffCarry += dt * 60;
+  const n = Math.floor(puffCarry);
+  puffCarry -= n;
+  if (n <= 0) return;
+  for (const [slot, q] of thrustNow) {
+    if (!q.on || now - q.ms > 250) continue;
+    const v = vehicles[slot];
+    if (!v || v.chassis == null || !poseAt(v.chassis, puffP, puffQ)) continue;
+    if (puffP.distanceToSquared(camera.position) > 200 * 200) continue;
+    const out = (at, way, k) => {
+      puffA.fromArray(at).applyQuaternion(puffQ).add(puffP);
+      puffD.fromArray(way).applyQuaternion(puffQ);
+      burst(gore, [puffA.x, puffA.y, puffA.z], Math.max(1, Math.round(4 * k * n)), 16 * (0.6 + 0.4 * k), [puffD.x, puffD.y, puffD.z], 0.22, PUFF, 0.5, -0.8, { size: 0.3, drag: 5.5 });
+    };
+    if (q.on & 1) for (const at of R_REAR) out(at, [0, 0, -1], 1);
+    if (q.on & 2) R_LIFT.forEach((at, i) => { if (q.lift[i] > 0) out(at, [0, -1, 0], Math.min(1, q.lift[i] + 0.2)); });
+    if (q.on & 4) out(R_SIDE[0], [1, 0, 0], 1);
+    if (q.on & 8) out(R_SIDE[1], [-1, 0, 0], 1);
+  }
+}
+// the nearest firing roadster's hiss (D-145): air let go through nozzles, a roar of noise, louder
+// for more of them
+let thrustLoop = null;
+function updateThrustSound(t) {
+  if (!thrustLoop) {
+    const p = ac.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 5; p.maxDistance = 300; p.rolloffFactor = 1.0; p.connect(master);
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.5;
+    const lo = ac.createBiquadFilter(); lo.type = 'lowpass'; lo.frequency.value = 260;
+    const loG = ac.createGain(); loG.gain.value = 0.8;
+    const g = ac.createGain(); g.gain.value = 0;
+    n.connect(f); n.connect(lo); lo.connect(loG); loG.connect(g); f.connect(g); g.connect(p); n.start();
+    thrustLoop = { p, g };
+  }
+  const now = performance.now();
+  let best = null, bd = 1e9, bn = 0;
+  for (const [slot, q] of thrustNow) {
+    if (!q.on || now - q.ms > 250) continue;
+    const v = vehicles[slot];
+    if (!v || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+    const d = tmpP.distanceTo(camera.position);
+    const k = ((q.on & 1) ? 4 : 0) + ((q.on & 2) ? 2 : 0) + ((q.on & 12) ? 1 : 0);
+    if (d < bd) { bd = d; best = tmpP.clone(); bn = k; }
+  }
+  if (best) { thrustLoop.p.positionX.setTargetAtTime(best.x, t, 0.03); thrustLoop.p.positionY.setTargetAtTime(best.y, t, 0.03); thrustLoop.p.positionZ.setTargetAtTime(best.z, t, 0.03); }
+  thrustLoop.g.gain.setTargetAtTime(best ? 0.09 * Math.sqrt(bn) : 0, t, best ? 0.015 : 0.08);
+}
 function onEvent(e) {
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
+  if (e.k === 'thrust') { airOf.set(e.veh, e.air); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
   if (e.k === 'land') burst(gore, e.at, 24, 2.5, [0, 0.3, 0], 1, DUST, 1.2, 1, { size: 0.09, drag: 2 });
   if (e.k === 'hit') { const key = `hit:${e.m}:${e.p < 80 ? 'soft' : e.p < 200 ? 'mid' : 'hard'}`; evCount[key] = (evCount[key] || 0) + 1; }
@@ -4779,6 +4871,8 @@ function updateSources(dt) {
 const VIEW_DIP = { dually: -0.06, bus: -0.06, jeep: -0.06, jeep2: -0.06, jeep3: -0.06, jeep4: -0.06, sedan: -0.06, police: -0.06, motorbike: -0.24, cyber: -0.06, muscle: -0.06, trackcar: -0.08, wagon: -0.06, hatch: -0.06, mini: -0.06, tuktuk: -0.12, semi: -0.15, saloon: -0.06, rally: -0.06, pickup: -0.06, van: -0.08, monster: -0.08 };
 VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
+VIEW_DIP.roadster = -0.06; // (the roadster, D-145)
+VIEW_DIP.roadcop = -0.06;
 VIEW_DIP.limo = -0.06; // (the stretch limo, D-155)
 VIEW_DIP.cab = -0.1; // (the cybercab, D-148: the road and its screen in view)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
@@ -4806,6 +4900,8 @@ RED_RPM.heli = 2700; // (the helicopter's engine, D-134)
 const MPH_TOP = { motorbike: 180, muscle: 160, trackcar: 180, saloon: 160, rally: 140, pickup: 100, van: 100, monster: 100 };
 MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
+MPH_TOP.roadster = 220; // (the roadster's, past its 211 mph, D-145)
+MPH_TOP.roadcop = 220;
 MPH_TOP.limo = 120; // (the stretch limo's, D-155)
 MPH_TOP.trash = 80; // (the trash truck's, D-143)
 MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
@@ -4836,6 +4932,9 @@ const DASH = {
   // further back, the cluster higher on a housing, so the line from the eyes to the cluster's foot
   // passes over the wheel's top)
   lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.56, 0.62], drop: 0.1, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
+  // (D-145: the roadster's from the saloon's seat, its small wheel low and near, the cluster on a
+  // housing over it, the battery over the air left in its vessel where a rev counter would be)
+  roadster: { eye: [0.38, 0.666, -0.235], at: [0.38, 0.49, 0.5], drop: 0.08, w: 0.29, wheel: [0.38, 0.27, 0.22], r: 0.17, tilt: 0.5, shelf: [[0, 0.38, 0.72], [1.6, 0.08, 0.44]], ev: true, air: true },
   // (D-155: the stretch limo's from its seat high in an SUV's cab, as the pickup's from its bench:
   // the cluster on a housing over the wheel's top from the eyes)
   limo: { eye: [0.45, 1.205, -0.18], at: [0.45, 1.01, 0.55], drop: 0.1, w: 0.28, wheel: [0.45, 0.79, 0.25], r: 0.19, tilt: 0.5, shelf: [[0, 0.89, 0.74], [1.8, 0.09, 0.22]] },
@@ -4876,7 +4975,7 @@ const DASH = {
   // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
   roller: { eye: [0, 1.897, 0.231], at: [0, 1.62, 0.7], drop: 0.12, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
-DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan;
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster;
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
 // battery and a bolt while the motor gives; no rev counter, no gear, no key's lamp)
 DASH.ebike = { eye: [0, 1.38, -0.04], bars: [0, 0.7, 0.36], at: [0, 0.83, 0.47], w: 0.14, ebike: true };
@@ -4890,6 +4989,8 @@ const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
 const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18', '0'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
+// (the roadster's battery raised so far, px, over its air's gauge, a capsule so big so far under the dial's middle, D-145)
+const BATT_UP = 34, AIR_BOX = [136, 30], AIR_DOWN = 34;
 // the ignition's lamp between the dials (D-96): its middle and its lens's size, px; green while
 // the engine runs, red with the key on and the engine stopped (stalled, or on its starter), dark
 // when it is off
@@ -4904,6 +5005,8 @@ DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
+DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
+DASH_FACES.roadcop = 21; // (the police roadster's, the roadster's cluster)
 DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
@@ -4929,7 +5032,7 @@ const dashAtlas = (() => {
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   };
   const cluster = (p, model) => {
-    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = model === 'cyber';
+    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
     if (model === 'ebike') { ebikeFace(x0, y0); return; }
     g.fillStyle = '#0d0e11'; g.fillRect(x0, y0, CELL_W, CELL_H);
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
@@ -4942,10 +5045,19 @@ const dashAtlas = (() => {
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
-      const [bw, bh] = BATT_BOX, L = x0 + DIAL_L[0] - bw / 2, T0 = y0 + DIAL_L[1] - bh / 2;
+      // (raised over the air's gauge where it has one, D-145)
+      const [bw, bh] = BATT_BOX, L = x0 + DIAL_L[0] - bw / 2, T0 = y0 + DIAL_L[1] - (air ? BATT_UP : 0) - bh / 2;
       g.strokeStyle = '#f2efe8'; g.lineWidth = 5; g.beginPath();
       if (g.roundRect) g.roundRect(L, T0, bw, bh, 10); else g.rect(L, T0, bw, bh);
       g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 12, 9, 24);
+      if (air) {
+        // the air left in the roadster's vessel (D-145): a capsule's outline, AIR beside it
+        const [aw, ah] = AIR_BOX, AL = x0 + DIAL_L[0] - aw / 2, AT = y0 + DIAL_L[1] + AIR_DOWN - ah / 2;
+        g.strokeStyle = '#9fe6ff'; g.lineWidth = 4; g.beginPath();
+        if (g.roundRect) g.roundRect(AL, AT, aw, ah, ah / 2); else g.rect(AL, AT, aw, ah);
+        g.stroke(); g.fillStyle = '#9fe6ff'; g.font = `bold 20px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('AIR', x0 + DIAL_L[0], AT + ah + 18);
+      }
     }
     // the lamp's bezel (its lens is drawn over it, lit by the engine, D-96)
     g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.fill();
@@ -4967,7 +5079,7 @@ const dashAtlas = (() => {
     if (g.roundRect) g.roundRect(L, T0, bw, bh, 8); else g.rect(L, T0, bw, bh);
     g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 10, 8, 20);
   }
-  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon') cluster(p, model);
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon' && model !== 'roadcop') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
     if (s === 'bolt') {
@@ -5048,9 +5160,15 @@ function dashKit(model) {
   { const [lx, ly] = px(IGN[0], IGN[1]), sz = IGN[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
-    const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1]), fw = (bw - 16) * s, fh = (bh - 16) * s;
+    const up = d.air ? BATT_UP : 0;
+    const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1] - up), fw = (bw - 16) * s, fh = (bh - 16) * s;
     pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
-    const [bx, by] = px(DIAL_L[0], DIAL_L[1]);
+    if (d.air) {
+      // the air's fill (D-145), pale blue, from its left
+      const [aw, ah] = AIR_BOX, [ax, ay] = px(DIAL_L[0] - aw / 2 + 7, DIAL_L[1] + AIR_DOWN), afw = (aw - 14) * s, afh = (ah - 12) * s;
+      pieces.push({ mesh: 'b', c: [0.62, 0.9, 1.0], lit: true, chain: [mul(base, TV(ax, ay, 0.003)), 'air', mul(TV(afw / 2, 0, 0), SV(afw, afh, 0.002))] });
+    }
+    const [bx, by] = px(DIAL_L[0], DIAL_L[1] - up);
     pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
   }
   if (!onBars) {
@@ -5104,7 +5222,7 @@ for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
-const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4() };
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
 function dashLayout() {
   const key = vehicles.map((v) => `${v.model}:${v.chassis}`).join(',');
@@ -5143,13 +5261,13 @@ function updateDashes(ps, dt) {
     // (lit while anyone is in it, D-81, or while its key is on, D-96: its dials then from the
     // snapshot's own list when nobody aboard carries them)
     const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
-    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && model !== 'cyber' ? q.rpm || 0 : 0;
+    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && !DASH[model].ev ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
     car.spd += (dialAngle(mph, MPH_TOP[model] || 120) - car.spd) * ease;
     car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
     // (the cyber truck's neutral, D-96)
-    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : model === 'cyber' ? 'D' : String(Math.min(q.gear, 18));
+    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : DASH[model].ev ? 'D' : String(Math.min(q.gear, 18));
     const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
@@ -5163,6 +5281,9 @@ function updateDashes(ps, dt) {
     const flat = !!batt && batt.level === 0, blink = flat && performance.now() % 1000 < 500;
     turns.fill.makeScale(batt && batt.level > 0 ? Math.max(0.055, batt.level) : blink ? 0.16 : 0.001, 1, 1);
     if (batt && batt.filling) turns.bolt.identity(); else turns.bolt.makeScale(0, 0, 0);
+    // (the roadster's air, as its thrusters last told it, D-145; a sliver while any is left)
+    const airLeft = airOf.has(car.i) ? airOf.get(car.i) : 1;
+    turns.air.makeScale(airLeft > 0 ? Math.max(0.05, airLeft) : 0.001, 1, 1);
     // (the e-bike's bolt while its motor gives, its record's revs being the motor's watts, D-119)
     if (q && model === 'ebike' && (q.rpm || 0) > 30) turns.assist.identity(); else turns.assist.makeScale(0, 0, 0);
     const mphNow = Math.round(mph), digits = !q ? '' : String(Math.min(mphNow, 99));
@@ -5343,7 +5464,9 @@ function updateTrail(slashing) {
 // ---------------------------------------------------------------- the connection
 let ws = null;
 function connect() {
-  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  // (the name you play under goes with the asking: the server lets no one in without one, D-157's
+  // second addition)
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?name=' + encodeURIComponent(nameEl.value.trim().slice(0, 16));
   ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer';
   // (the welcome's town and meshes come from the world's file, fetched once and kept by the
@@ -5400,6 +5523,7 @@ function connect() {
       openKits(m);
     } else if (m.t === 'crane') {
       craneOn = !!m.on;
+      craneKeys = craneOn && Array.isArray(m.keys) ? m.keys : null;
     } else if (m.t === 'court') {
       openCourt(m);
     } else if (m.t === 'court-said') {
@@ -5412,12 +5536,6 @@ function connect() {
     } else if (m.t === 'names') {
       names = new Map(Object.entries(m.names || {}).map(([k, v]) => [Number(k), String(v)]));
       colours = new Map(Object.entries(m.colours || {}).map(([k, v]) => [Number(k), String(v)]));
-      // no name of your own yet: the one the server made up for you, kept and sent back so it
-      // sticks (D-157's addition), until you type yours
-      if (!nameEl.value.trim() && names.has(you) && document.activeElement !== nameEl) {
-        nameEl.value = names.get(you); madeUp = true; nameHint.hidden = false;
-        keptSet('gm-name-made', '1'); sendName();
-      }
       if (colours.has(you) && colourPickEl.hidden) { showColour(colours.get(you)); colourPicker.set(colours.get(you)); }
       paintColours();
       showStats(null);
@@ -5450,7 +5568,7 @@ function connect() {
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
       // (each one's objects and wheels come only when objects came or went, D-97)
-      if (m.vehicles) { const was = vehicles; vehicles = m.vehicles; vehicles.forEach((v, i) => { if (!v.objs && was[i] && was[i].chassis === v.chassis) { v.objs = was[i].objs; v.wheels = was[i].wheels; } }); }
+      if (m.vehicles) { const was = vehicles; vehicles = m.vehicles; vehicles.forEach((v, i) => { if (!v.objs && was[i] && was[i].chassis === v.chassis) { v.objs = was[i].objs; v.wheels = was[i].wheels; v.name = was[i].name; v.keys = was[i].keys; v.riders = was[i].riders; } }); }
       if (m.ev) for (const e of m.ev) onEvent(e);
     }
   };
@@ -5479,12 +5597,21 @@ function keptSet(k, v) {
   document.cookie = `${k}=${encodeURIComponent(v || '')}; path=/; max-age=${v ? 315360000 : 0}; SameSite=Lax`;
   try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* not kept */ }
 }
-const nameEl = $('name'), nameHint = $('name-hint');
+const nameEl = $('name'), nameHint = $('name-hint'), playEl = $('play');
 nameEl.value = keptGet('gm-name') || '';
-// a name the server made up for you (D-157's addition: no more "player N"), kept until you type yours
-let madeUp = !!nameEl.value && keptGet('gm-name-made') === '1';
-nameHint.hidden = !madeUp;
+// (a name the server once made up for this browser is no name of its own: asked for again, the
+// owner: "i don't like made up [names] either, it should just expect you to add a name to play")
+if (keptGet('gm-name-made') === '1') { nameEl.value = ''; keptSet('gm-name', ''); keptSet('gm-name-made', ''); }
 if (nameEl.value) keptSet('gm-name', nameEl.value);
+// no name, no play (D-157's second addition): "Click to play" waits, a line under the name says why
+function hasName() { return nameEl.value.trim().length > 0; }
+function showNameNeed() {
+  const ok = hasName();
+  playEl.classList.toggle('off', !ok);
+  playEl.textContent = ok ? 'Click to play' : 'Name to play';
+  nameHint.hidden = ok;
+}
+showNameNeed();
 // The inline colour picker (D-156; the owner: "i don't like the custom color picker as a browser
 // popup (only mac?) it needs to be inline or not at all"): a row of swatches, then a hue strip and a
 // lightness strip drawn in the page itself, dragged with a mouse or a finger. `host` is emptied and
@@ -5555,19 +5682,15 @@ function sendName() {
   keptSet('gm-name', name);
   if ((name || colourPick) && ws && ws.readyState === 1) ws.send(JSON.stringify({ name, colour: colourPick }));
 }
-// you typed your own: no longer the made-up one
-function ownName() {
-  if (!madeUp) return;
-  madeUp = false; nameHint.hidden = true; keptSet('gm-name-made', '');
-}
 colourEl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); colourPickEl.hidden = !colourPickEl.hidden; });
 nameEl.addEventListener('click', (e) => e.stopPropagation());
 nameEl.addEventListener('keyup', (e) => e.stopPropagation());
 nameEl.addEventListener('keydown', (e) => {
   e.stopPropagation();
-  if (e.key === 'Enter') { ownName(); sendName(); nameEl.blur(); lockEl.click(); }
+  if (e.key === 'Enter' && hasName()) { sendName(); nameEl.blur(); lockEl.click(); }
 });
-nameEl.addEventListener('change', () => { ownName(); sendName(); });
+nameEl.addEventListener('input', showNameNeed);
+nameEl.addEventListener('change', () => { if (hasName()) sendName(); });
 // a name over each other player's head: drawn once to a canvas, a sprite that walls hide,
 // grown with distance from 6 m so it stays readable to about 30 m, faded out from 60 to 90 m
 function nameTag(text, colour = '#f2f2f2') {
@@ -5683,8 +5806,15 @@ function openShop(m) {
   $('shop-paint').hidden = build; $('shop-bay').hidden = build;
   const models = m.models || [];
   if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
-  $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel ? 'on' : ''}">${name}</button>`).join('');
-  for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', () => { shopModel = b.dataset.m; for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b); });
+  // (D-145's addition: a small thing tucked into the roadster's corner, picked on its own)
+  if (shopModel === 'roadcop' && !models.some((x) => x[0] === 'roadster')) shopModel = models.length ? models[0][0] : shopModel;
+  $('shop-models').innerHTML = models.map(([id, name]) => `<button data-m="${id}" class="${id === shopModel || (id === 'roadster' && shopModel === 'roadcop') ? 'on' : ''}">${name}${id === 'roadster' ? `<span class="egg${shopModel === 'roadcop' ? ' on' : ''}">&#10022;</span>` : ''}</button>`).join('');
+  for (const b of document.querySelectorAll('#shop-models button')) b.addEventListener('click', (ev) => {
+    const egg = ev.target.classList && ev.target.classList.contains('egg');
+    shopModel = egg ? 'roadcop' : b.dataset.m;
+    for (const o of document.querySelectorAll('#shop-models button')) o.classList.toggle('on', o === b);
+    for (const e of document.querySelectorAll('#shop-models .egg')) e.classList.toggle('on', egg);
+  });
   // (the paints and a colour of your own, picked inline, D-156)
   paintRow();
   // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
@@ -5703,7 +5833,10 @@ function openOrder(m, pad) {
   $('shop-paints-label').textContent = 'ITS PAINT';
   $('shop-build').hidden = true; $('shop-paint').hidden = true; $('shop-bay').hidden = true;
   const models = m.models || [];
-  if (!models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
+  // (the roadster's corner star picks the police one, D-145's addition: kept while the roadster is
+  // on this console's list)
+  const hidden = shopModel === 'roadcop' && models.some((x) => x[0] === 'roadster');
+  if (!hidden && !models.some((x) => x[0] === shopModel) && models.length) shopModel = models[0][0];
   if (!shopTo || m.fresh !== false) shopTo = m.to || 'garage';
   const bikeOf = (id) => { const x = models.find((y) => y[0] === id); return !!(x && x[2]); };
   const group = (el, list, on, pickIt, cls) => {
@@ -5715,7 +5848,8 @@ function openOrder(m, pad) {
     if (bike) shopTo = 'factory';
     for (const b of document.querySelectorAll('#shop-to button')) { b.disabled = bike && b.dataset.v !== 'factory'; b.classList.toggle('on', b.dataset.v === shopTo); }
   };
-  group('shop-models', models, shopModel, (v) => { shopModel = v; }, (id) => (bikeOf(id) ? 'bike' : ''));
+  group('shop-models', models, hidden ? 'roadster' : shopModel, (v) => { shopModel = v; }, (id) => (bikeOf(id) ? 'bike' : ''));
+  eggOn('shop-models', hidden);
   const rows = [['ENGINE', 'engines', () => shopEngine, (v) => { shopEngine = v; }], ['POWER', 'power', () => shopPower, (v) => { shopPower = v; }], ['GEARING', 'gearing', () => shopGearing, (v) => { shopGearing = v; }], ['SPRINGS', 'springs', () => shopSprings, (v) => { shopSprings = v; }], ['RIDE', 'ride', () => shopRide, (v) => { shopRide = v; }], ['TYRES', 'tyres', () => shopTyres, (v) => { shopTyres = v; }]];
   $('shop-spec').innerHTML = rows.map(([label, key]) => `<b>${label}</b><div class="shop-models" id="shop-spec-${key}"></div>`).join('') + '<b>BODY</b><div class="off">soft body physics (when available)</div>';
   for (const [, key, get, set] of rows) group(`shop-spec-${key}`, m[key] || [], get(), set);
@@ -5727,6 +5861,23 @@ function openOrder(m, pad) {
   for (const b of document.querySelectorAll('#shop-pad button')) b.addEventListener('click', () => { shopModel = b.dataset.m; order('build'); });
   $('shop-line').textContent = m.line || '';
   feedText();
+}
+// The roadster's corner (D-145's addition): a tiny dim star in its button's bottom right; a click on
+// the star itself picks the police one (the star lit), a click anywhere else on any button not.
+function eggOn(el, lit) {
+  const b = document.querySelector(`#${el} button[data-v="roadster"]`);
+  if (!b) return;
+  const egg = document.createElement('span');
+  egg.className = 'egg' + (lit ? ' on' : ''); egg.innerHTML = '&#10022;';
+  b.appendChild(egg);
+  egg.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (b.disabled) return;
+    shopModel = 'roadcop';
+    for (const o of document.querySelectorAll(`#${el} button`)) o.classList.toggle('on', o === b);
+    egg.classList.add('on');
+  });
+  for (const o of document.querySelectorAll(`#${el} button`)) o.addEventListener('click', () => egg.classList.remove('on'));
 }
 // (the paints and a colour of your own, picked inline, never the browser's own picker in a popup:
 // the page's one picker, D-156, as the shops' and your own colour are)
@@ -5753,8 +5904,7 @@ $('shop-build').addEventListener('click', () => order('build'));
 // A bolt-on station's terminal (D-158): E at it lists the kits for the car on its pad, the server's
 // `kits`: each one's name, what it is, its keys, whether it is on and why it does not fit if it does
 // not. Fit one, or take one off; the car is built again where it stands with it (fixed while in).
-let kitsOpen = false, kitHudKey = '', kitHudUntil = 0;
-const kitHudEl = $('kit-hud');
+let kitsOpen = false;
 function kitEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function openKits(m) {
   kitsOpen = true; $('kits').hidden = false;
@@ -6306,7 +6456,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') acts++;
   if (e.code === 'KeyI') toggleInventory();
   if (e.code === 'Escape' && invOpen) toggleInventory();
-  if (e.code === 'KeyG') stows++;
+  // (G at the wheel is the winch's, D-158: counted, it was spent on foot as the wand's on the way out, D-162)
+  if (e.code === 'KeyG' && meMode !== 1) stows++;
   // (Q driving: out, the engine left as it is, D-96; on foot, the next tool)
   if (e.code === 'KeyQ') { if (meMode === 1) quits++; else pick(slot % 3 + 1); }
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
@@ -6346,7 +6497,7 @@ const workKeys = () => (keys.has('KeyZ') ? 1 : 0) | (keys.has('KeyX') ? 2 : 0);
 // roof saw
 const kitKeys = () => (keys.has('KeyT') ? 1 : 0) | (keys.has('KeyG') ? 2 : 0) | (keys.has('KeyV') ? 4 : 0) | (keys.has('KeyY') ? 8 : 0);
 // holding the factory's crane's controls (D-149): Z and X its hoist, sent on foot as a machine's levers
-let craneOn = false;
+let craneOn = false, craneKeys = null;
 addEventListener('blur', () => keys.clear());
 const lockEl = $('lock');
 // the help (D-103, in its popup since D-120), from the JSON beside it: a column of parts, each a title
@@ -6378,6 +6529,7 @@ const helpPop = $('help-pop');
 let helpOnPause = false;
 function showHelp(on) {
   helpPop.hidden = !on;
+  if (on) helpCar();
   // (the focus left on a button would take Enter or Space in the game)
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (on) helpPop.querySelector('.help-box').scrollTop = 0;
@@ -6387,6 +6539,68 @@ helpPop.addEventListener('click', (e) => {
   e.stopPropagation();
   if (e.target === helpPop || e.target.closest('#help-close')) showHelp(false);
 });
+// The keys of what you drive beyond everyone's (D-162; the owner, 2026-11-12: "when you first get in
+// a car (each time you get in that car) you get a reminder on the side of these other key options
+// (not the usual wasd)"): what the server says it has, its file's own keys and each bolt-on kit's
+// (D-158, whose line at the bottom left this folds in), and the factory crane's while you hold its
+// controls. Up for CAR_KEYS_MS as you get in, as a kit goes on or off, and back in the game from the
+// pause; then it fades. The help lists them at its top while you drive.
+const CAR_KEYS_MS = 12000, CAR_KEYS_FADE_MS = 1500;
+const carKeysEl = $('car-keys');
+let carKeysKey = '', carKeysUntil = 0;
+// what you are at the controls of and its keys: { key, parts: [{ title, rows, kit }] }, or null
+function carKeysNow(me) {
+  if (!me) return null;
+  if (craneOn && craneKeys) return { key: 'crane', parts: [{ title: 'the crane', rows: craneKeys }] };
+  const v = me.mode === 1 || me.mode === 4 ? vehicles[me.veh] : null;
+  if (!v || (me.mode === 4 && !v.riders)) return null;
+  const own = Array.isArray(v.keys) ? v.keys : [], kits = Array.isArray(v.kits) ? v.kits : [];
+  if (!own.length && !kits.length) return null;
+  const parts = [{ title: v.name || v.model, rows: own }];
+  for (const k of kits) parts.push({ title: k.name, rows: k.keys || [], kit: true });
+  return { key: me.veh + ':' + v.chassis + ':' + kits.map((k) => k.id).join('+') + ':' + own.length, parts };
+}
+function carKeysFill(box, parts, h) {
+  box.textContent = '';
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  for (const p of parts) {
+    box.appendChild(el(h, p.title.toUpperCase(), p.kit ? 'kit' : ''));
+    const dl = document.createElement('dl');
+    for (const [k, what] of p.rows) { dl.appendChild(el('dt', k)); dl.appendChild(el('dd', what)); }
+    if (!p.rows.length && p.kit) dl.appendChild(el('dd', 'no key: it works by itself', 'note'));
+    if (dl.childNodes.length) box.appendChild(dl);
+  }
+}
+function carKeysTick(me, now) {
+  const c = carKeysNow(me);
+  const key = c ? c.key : '';
+  if (key !== carKeysKey) {
+    carKeysKey = key;
+    carKeysUntil = key ? now + CAR_KEYS_MS : 0;
+    if (c) carKeysFill(carKeysEl, c.parts, 'h4');
+  }
+  const show = key && now < carKeysUntil + CAR_KEYS_FADE_MS;
+  if (carKeysEl.hidden === !!show) carKeysEl.hidden = !show;
+  const fade = !!show && now >= carKeysUntil;
+  if (carKeysEl.classList.contains('fade') !== fade) carKeysEl.classList.toggle('fade', fade);
+}
+function carKeysAgain() { if (carKeysKey) carKeysUntil = performance.now() + CAR_KEYS_MS; }
+// (the help, opened while you drive: what you drive's keys at its top)
+function helpCar() {
+  const box = $('help-car');
+  const c = carKeysNow(playersAt().find((q) => q.id === you));
+  box.hidden = !c;
+  if (!c) return;
+  const inner = document.createElement('section');
+  inner.className = 'help';
+  for (const part of c.parts) {
+    const col = document.createElement('section');
+    carKeysFill(col, [part], 'h3');
+    inner.appendChild(col);
+  }
+  box.textContent = '';
+  box.appendChild(inner);
+}
 // (Esc with the help up closes it and nothing else: the pause screen stays)
 addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || helpPop.hidden) return;
@@ -6395,13 +6609,21 @@ addEventListener('keydown', (e) => {
 }, true);
 // (the wiki's, stats' and settings' links open in a tab of their own, not the game's mouse)
 for (const a of lockEl.querySelectorAll('.links a')) a.addEventListener('click', (e) => e.stopPropagation());
-lockEl.addEventListener('click', () => { canvas.requestPointerLock && canvas.requestPointerLock(); startAudio(); });
+lockEl.addEventListener('click', () => {
+  // (no name yet: nothing but the name box, D-157's second addition)
+  if (!hasName()) { showNameNeed(); nameEl.focus(); return; }
+  // (named just now: into the game under it)
+  if (!ws) { keptSet('gm-name', nameEl.value.trim().slice(0, 16)); connect(); }
+  canvas.requestPointerLock && canvas.requestPointerLock(); startAudio();
+});
 document.addEventListener('pointerlockchange', () => {
   lockEl.hidden = document.pointerLockElement === canvas || invOpen;
   if (!lockEl.hidden) grabbing = false;
   // (playing, the help is put away; paused by H, it comes up with the pause screen)
   showHelp(!lockEl.hidden && helpOnPause);
   helpOnPause = false;
+  // (back in the game in a vehicle, its keys come up again, D-162)
+  if (lockEl.hidden) carKeysAgain();
   hush();
 });
 // paused (the click-to-play screen up, or the tab hidden) the sound stops; at the terminal and
@@ -6732,6 +6954,7 @@ function showConn() {
   let cls = '', why, word = '';
   if (restarting) { why = 'the world is restarting: back in a moment'; word = 'restarting'; }
   else if (wsClosed) { cls = 'down'; why = byeWhy || 'disconnected: reload to rejoin'; word = byeWord || 'disconnected'; }
+  else if (!ws) why = 'waiting for your name';
   else if (!lastSnap) why = 'connecting';
   else if (now - lastSnap > 2000) why = `no word from the server for ${Math.round((now - lastSnap) / 1000)} s`;
   else { cls = 'live'; why = connWhy; }
@@ -8832,6 +9055,8 @@ HANDLE.ebike = [0, 0.56, -0.33]; // (the e-bike's saddle, D-119)
 HANDLE.heli = [0.63, 0.5, 0.12]; // (the helicopter's pilot's door, at its back, D-134)
 HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back, D-133)
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
+HANDLE.roadster = [1.0, 0.24, -0.4]; // (the roadster's driver's door, at its back, D-145)
+HANDLE.roadcop = HANDLE.roadster;
 HANDLE.limo = [1.015, 0.6, -0.45]; // (the stretch limo's driver's door, at its back, D-155)
 HANDLE.cab = [0.885, 0.4, -0.35]; // (the cybercab's left door, flush at its back, D-148)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)
@@ -9075,6 +9300,7 @@ function render(dt) {
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
   updateRobots(dt); // (the robot drivers, D-154)
   updateCabScreens(); // (the cybercabs' screens, D-148)
+  updatePuffs(dt); // (the roadsters' thrusters' plumes, D-145)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
   for (const v of vehicles) {
@@ -9350,16 +9576,9 @@ function render(dt) {
   updateArms(me, G, scopeK); // (your arms, D-104)
   // (the tests: what the arms cost each frame, ms: the others' held things and your own arms)
   window.__armsMs.push(armsT1 - armsT0 + performance.now() - armsT2); if (window.__armsMs.length > 400) window.__armsMs.shift();
-  // (the bolt-on kits on the car you drive and their keys, D-158: a line at the bottom left for ten
-  // seconds after you get in or a kit goes on; the help lists them too)
-  {
-    const v = me && me.mode === 1 ? vehicles[me.veh] : null;
-    const ks = v && Array.isArray(v.kits) ? v.kits : [];
-    const key = ks.length ? me.veh + ':' + ks.map((k) => k.id).join('+') : '';
-    if (key !== kitHudKey) { kitHudKey = key; kitHudUntil = key ? performance.now() + 10000 : 0; kitHudEl.textContent = ks.map((k) => k.name.toUpperCase() + ((k.keys || []).length ? ' · ' + k.keys.map(([a, b]) => a + ' ' + b).join(' · ') : '')).join('\n'); kitHudEl.style.whiteSpace = 'pre-line'; }
-    const show = key && performance.now() < kitHudUntil;
-    if (kitHudEl.hidden === !!show) kitHudEl.hidden = !show;
-  }
+  // (the keys of what you drive beyond everyone's, its kits' among them, D-162: low at the left as
+  // you get in, D-158's kit line folded in)
+  carKeysTick(me, performance.now());
   // your eyes
   if (me) {
     if (me.mode !== meMode) {
@@ -9539,7 +9758,8 @@ function frame(now) {
 camera.position.set(0, 40, 120);
 camera.lookAt(0, 0, 0);
 resize();
-connect();
+// (into the game at once with a name kept from before; else when one is typed and play clicked)
+if (hasName()) connect();
 requestAnimationFrame(frame);
 window.__carried = () => carried;
 // (the tests: a sound made offline, its envelope: the level each 5 ms, and its peaks, D-70)
@@ -9639,6 +9859,8 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (the reminder of what you drive's keys, D-162: brought up again, and what it shows)
+window.__play.carKeys = (again) => { if (again) carKeysAgain(); return { key: carKeysKey, shown: !carKeysEl.hidden, fading: carKeysEl.classList.contains('fade'), text: carKeysEl.innerText, box: carKeysEl.hidden ? null : carKeysEl.getBoundingClientRect().toJSON() }; };
 // (for pictures from far off, the whole race track from above, D-129: the fog pinned thinner; null
 // gives it back to the sky)
 window.__play.fogPin = (d) => { fogPinned = d; if (d !== null) scene.fog.density = d; };

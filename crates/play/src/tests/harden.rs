@@ -25,6 +25,8 @@ struct Seen {
     picks: usize,
     factory: usize,
     outs: Vec<net::Outbox>,
+    /// The names the joins came under (D-157's second addition).
+    join_names: Vec<String>,
 }
 
 /// A server of this build's network in front of a stand-in game loop: joins answered with a
@@ -40,7 +42,8 @@ fn server(lines: impl FnOnce(SyncSender<Cmd>) -> Lines) -> (SocketAddr, Lines, A
             while let Ok(cmd) = rx.recv() {
                 let mut s = seen.lock().unwrap();
                 match cmd {
-                    Cmd::Join { tx, reply } => {
+                    Cmd::Join { tx, name, reply } => {
+                        s.join_names.push(name);
                         let _ = tx.send(Out::Text(r#"{"t":"welcome"}"#.into()));
                         s.outs.push(tx);
                         s.joins += 1;
@@ -73,9 +76,15 @@ fn server(lines: impl FnOnce(SyncSender<Cmd>) -> Lines) -> (SocketAddr, Lines, A
 
 type Ws = tungstenite::WebSocket<TcpStream>;
 
-/// A page's socket, from `client` (a visitor's address, as Cloudflare names it to the router).
+/// A page's socket, from `client` (a visitor's address, as Cloudflare names it to the router),
+/// asking to play under a name, as every page must (D-157's second addition).
 fn page(at: SocketAddr, client: Option<&str>) -> Ws {
-    let mut req = ClientRequestBuilder::new(format!("ws://{at}/ws").parse().unwrap());
+    page_as(at, client, "?name=Tester")
+}
+
+/// A page's socket asking with `query` after `/ws`.
+fn page_as(at: SocketAddr, client: Option<&str>, query: &str) -> Ws {
+    let mut req = ClientRequestBuilder::new(format!("ws://{at}/ws{query}").parse().unwrap());
     if let Some(c) = client {
         req = req.with_header(net::CLIENT, c);
     }
@@ -224,6 +233,53 @@ fn a_page_that_stops_reading_is_let_go_and_its_queue_stays_bounded() {
         assert!(left.is_some(), "{what}: no leave");
         drop(ws);
     }
+}
+
+/// No one plays without a name (D-157's second addition; the owner: "it should just expect you to
+/// add a name to play"): a socket asking with none, with one of spaces or of nothing a name keeps,
+/// is told why (the word "name") and closed, and the game never hears of it; each counts against
+/// its place's joins as any join does (D-159), so asking again and again without one is soon "too
+/// soon"; one with a name joins under it, cleaned.
+#[test]
+fn a_page_with_no_name_is_not_let_in() {
+    let most = Most {
+        conns: 64,
+        players: 4,
+        per_client: 2,
+        joins_burst: 3.0,
+        join_every: Duration::from_secs(60),
+    };
+    let (at, _, seen) = server(|tx| Lines {
+        admit: net::Admit::new(most),
+        ..Lines::new(tx)
+    });
+    let a = Some("192.0.2.9");
+    let mut told = Vec::new();
+    for q in ["", "?name=%20%20", "?name=%3C%3E%2F"] {
+        let mut ws = page_as(at, a, q);
+        let bye = text(&mut ws).unwrap_or_default();
+        println!("NAMES: /ws{q} told {bye}");
+        told.push(bye);
+    }
+    assert!(
+        told.iter()
+            .all(|b| b.contains(r#""word":"name""#) && b.contains("Type your name")),
+        "{told:?}"
+    );
+    // (three nameless asks spent the place's burst of three: the fourth, named, is too soon)
+    let mut late = page_as(at, a, "?name=Ann");
+    let bye = text(&mut late).unwrap_or_default();
+    assert!(bye.contains("too soon"), "{bye}");
+    assert_eq!(
+        seen.lock().unwrap().joins,
+        0,
+        "the game heard of a nameless page"
+    );
+    // another place, named: in, under its name cleaned
+    let mut ann = page_as(at, Some("192.0.2.10"), "?name=%20Ann%20%3Cb%3E");
+    assert!(text(&mut ann).is_some_and(|t| t.contains("welcome")));
+    until(5.0, || seen.lock().unwrap().joins >= 1);
+    assert_eq!(seen.lock().unwrap().join_names, ["Ann b"]);
 }
 
 /// Joins past the game's size, past one place's share, and too often from one place are refused,
