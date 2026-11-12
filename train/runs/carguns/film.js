@@ -59,6 +59,27 @@ const END = Number(process.env.END || 12);
     window.__play.cam([x + e[0], y + e[1], z + e[2], x + l[0], y + l[1], z + l[2]]);
     return true;
   }, [MODEL, CAM, LOOK]);
+  // MEASURE=1: no pictures, only the page's time a frame, quiet (0.6 to QUIET s) and firing (FIRE_FROM s
+  // to END), the camera held on the car
+  if (process.env.MEASURE === '1') {
+    const QUIET = Number(process.env.QUIET || 3), FIRE_FROM = Number(process.env.FIRE_FROM || 5);
+    const med = (a) => { const t = a.slice().sort((x, y) => x - y); return t.length ? +t[Math.floor(t.length / 2)].toFixed(2) : null; };
+    const mean = (a) => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null;
+    await follow();
+    await page.evaluate(() => { window.__frameMs.length = 0; });
+    await until(t0 + QUIET);
+    const quiet = await page.evaluate(() => window.__frameMs.slice());
+    await until(t0 + FIRE_FROM);
+    await page.evaluate(() => { window.__frameMs.length = 0; });
+    await until(t0 + END);
+    const firing = await page.evaluate(() => window.__frameMs.slice());
+    const fm = { quiet_median_ms: med(quiet), quiet_mean_ms: mean(quiet), quiet_frames: quiet.length, firing_median_ms: med(firing), firing_mean_ms: mean(firing), firing_frames: firing.length };
+    fs.writeFileSync(path.join(out, 'measure.json'), JSON.stringify(fm));
+    console.log('frame ms', JSON.stringify(fm));
+    console.log('page errors:', JSON.stringify(errs));
+    await browser.close();
+    return;
+  }
   if (process.env.MENU === '1') {
     await follow(); await sleep(1500);
     await page.screenshot({ path: path.join(out, 'fitted.png') });

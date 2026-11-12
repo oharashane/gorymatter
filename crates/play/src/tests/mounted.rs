@@ -261,3 +261,76 @@ fn a_passenger_works_the_turret() {
     println!("{line}");
     assert!(seated && struck > 0, "{line}");
 }
+
+/// D-163, the owner: "zombies should only die when they are gibbed or head removed, just want to make
+/// sure that still applies to chain gun", and "body shot to the zombie could knock it down, just
+/// shouldn't kill it". A zombie standing 10 m off in the chain gun's line, a burst at its hips: what
+/// struck, how low its pelvis went, what came off; it is still a zombie, its head on, and 4 s on still.
+#[test]
+fn body_hits_knock_a_zombie_down_but_do_not_kill_it() {
+    let mut r = rig("sedan", &["chaingun"]);
+    let (at, heading, _) = r.pose();
+    let fwd = Vec3::new(heading.sin(), 0.0, heading.cos());
+    let left = Vec3::new(heading.cos(), 0.0, -heading.sin());
+    let (muzzle, x) = {
+        let m = &r.g.mounteds[0];
+        let v = &r.g.vehs[m.car];
+        let b = v
+            .built
+            .panels
+            .iter()
+            .find(|p| p.id == m.spec.pitch)
+            .unwrap();
+        let (cp, cr) = pose(&r.g.world, v.built.chassis).unwrap();
+        let bp = pose(&r.g.world, b.body).unwrap().0;
+        (bp, (cr.inverse() * (bp - cp)).x)
+    };
+    let spot = at + fwd * 10.0 + left * x;
+    let z = r.g.zombies.len();
+    r.g.spawn_zombie(spot.with_y(0.0), heading + std::f32::consts::PI)
+        .unwrap();
+    for _ in 0..30 {
+        r.g.step();
+    }
+    let pelvis =
+        |g: &Game| pose(&g.world, g.zombies[z].body.parts[h::PELVIS]).map_or(f32::NAN, |p| p.0.y);
+    let stood = pelvis(&r.g);
+    // its hips: the pitch from the muzzle to 0.9 m up there
+    let pitch = ((0.9 - muzzle.y) / 10.0).atan();
+    let spin = r.g.mounteds[0].spec.spin_up;
+    let s0 = r.g.mounteds[0].struck;
+    let mut lowest = stood;
+    r.g.mounteds[0].forced = Some((true, [0.0, pitch]));
+    for _ in 0..((spin + 0.5) / DT) as usize {
+        r.g.step();
+        lowest = lowest.min(pelvis(&r.g));
+    }
+    r.g.mounteds[0].forced = Some((false, [0.0, pitch]));
+    let struck = r.g.mounteds[0].struck - s0;
+    for _ in 0..(1.0 / DT) as usize {
+        r.g.step();
+        lowest = lowest.min(pelvis(&r.g));
+    }
+    let after = (
+        r.g.zombie_alive(z),
+        r.g.zombies[z].body.spec.parts[h::HEAD].cut,
+    );
+    for _ in 0..(4.0 / DT) as usize {
+        r.g.step();
+    }
+    let later = r.g.zombie_alive(z);
+    let cut: Vec<&str> = (0..h::PART_COUNT)
+        .filter(|&p| r.g.zombies[z].body.spec.parts[p].cut)
+        .map(|p| h::PARTS[p].name)
+        .collect();
+    println!(
+        "BODY HITS: {struck} rounds struck a zombie at its hips; its pelvis {stood:.2} m up standing, \
+         {lowest:.2} m at its lowest; alive after {}, its head off {}; alive 4 s later {later}, \
+         {:.2} m up; off it {cut:?}",
+        after.0,
+        after.1,
+        pelvis(&r.g)
+    );
+    assert!(struck > 0, "nothing struck");
+    assert!(after.0 && !after.1 && later, "a body hit killed it");
+}

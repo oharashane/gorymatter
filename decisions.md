@@ -17025,10 +17025,27 @@ are kits fitted free at D-158's stations, and they never need ammunition. Built 
 - **Seen and heard**: a `burst` event a round: a glowing tracer rod from the muzzle (the hand guns'
   one-pixel line was lost in the sun), the muzzle's flash, a spent case thrown out of its side, the
   pistol's report a little quieter; the zombies hear it as a pistol shot. An overheat hisses and steams.
-- **What a burst costs the page** (headless Chromium, 1280 by 720, the sun up, frames taken while
-  screenshots were also being taken, `train/runs/carguns/film.js`): the median frame 15.9 ms before the
-  chain gun fired and 16.2 ms during its burst while driving through zombies; on the turret 16.8 and
-  16.5; from the gunner's seat 14.2 and 14.8.
+- **What a burst costs the page** (headless Chromium on this machine's GPU, 1280 by 720, the sun up,
+  `train/runs/carguns/film.js`; the median frame before the gun fires against during 10 s of it). Filmed
+  with pictures being taken every frame, driving through a dozen zombies, the hood gun's burst read
+  15.2 against 18.2 ms; the coordinator asked where the 3 ms went. Measured with no pictures taken
+  (`MEASURE=1`), a sedan parked on the track firing straight up it: with the first page, 15.7 against
+  15.8 and 14.1 against 14.3; driving through the zombies, 16.0 against 16.5. So the burst itself cost
+  0.1 to 0.5 ms, and the rest was the pictures and the zombies' gore. The tracers were still made a
+  round, a new rod and material each, and thrown away: now a pool of six made once and used in turn,
+  three sparks a flash and a case every other round, no light; with that page 14.4 against 14.4 and 14.0
+  against 13.7 parked (13.8 against 15.7 once, while the server took 194 ms a step under the machine's
+  load of about 80), and driving through the zombies 17.4 against 16.5. Within the runs' own spread,
+  and under 1 ms in each measured without that load.
+- **Body hits do not kill** (the owner, of the first pictures: "zombies should only die when they are
+  gibbed or head removed, just want to make sure that still applies to chain gun", and "body shot to the
+  zombie could knock it down, just shouldn't kill it"). A mounted gun's round goes through `round_hits` and
+  `zombie_struck` as the pistol's does: a round to the head takes it off; a limb comes off when what it
+  has taken adds up (`gore::wears_off`); the trunk is only knocked; one round never reaches the gib's
+  momentum. Every zombie the measures above call dead had lost its head. Play's
+  `body_hits_knock_a_zombie_down_but_do_not_kill_it`: a burst at the hips of a zombie standing 10 m
+  off, 9 rounds struck; its pelvis went from 0.94 m up to 0.13 m, knocked down, its right thigh, shin and
+  foot off; still a zombie, its head on, and still one 4 s later, on the ground (its pelvis 0.16 m up).
 - **The keys, in one place**: the trigger is `mounted::FIRE`, the page's `fire` (the left button) while
   driving a car with a chain gun or sitting in a turret's seat; the paddles keep R and C there. The kit
   files' `keys` carry them to the help and the dash's line.
