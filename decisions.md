@@ -16768,7 +16768,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   (`limo::Link`), no give in it at all (bent at most 0.056° through any turn measured), judged as a
   panel's weld is (D-22): on the force it carries and the torque about the front half's own axes,
   each averaged over 0.1 s (`WINDOW`). It lets go above 600 kN, or 290 kN·m bending it up or down,
-  350 kN·m bending it to a side or 200 kN·m twisting it (`BREAKS`, `BENDS`), once and for good; then
+  175 kN·m bending it to a side (350 until its second addition) or 200 kN·m twisting it (`BREAKS`,
+  `BENDS`), once and for good; then
   each half is a wreck on its own wheels: the front half still drives on its two axles, the back half
   lies on its front end and drags. Six wheels, so each half keeps wheels of its own: a stretch on four
   would leave each half on one axle, and a wheeled vehicle is one rigid chassis to Jolt, so its wheels
@@ -16790,8 +16791,8 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   frames' height; in the everyday cars' look (D-144): a wedge nose, its bonnet and wings sloped 6° down
   to a slit of lamps over a shallow grille, a lamp bar across the tail wrapped round the corners, a
   lamp strip over the windscreen, a wing over the back glass, a chrome line low along the sides and a
-  glowing cyan stripe over it, chrome bumpers and running boards, a chrome band either side of the
-  break, the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
+  glowing cyan stripe over it, chrome bumpers and running boards, the break drawn seamless (its
+  second addition: once a chrome band either side of it), the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
   glass smoked and the windscreen clear. All black (`limo::PAINT`, its stock paint in
   `fastcars::paint_of` for both halves, so a paint of the player's own covers it, D-156, the owner's "it should start in all
   black"; it was pearl white), and any paint the dealership's terminal is given. A big V8 of 560 N·m in
@@ -16852,9 +16853,9 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   | a kerb 0.15 m high struck at 15, 30, 50, 70 km/h, square, 30° and 60° | 185 / 99 / 118 (at 70 km/h) | holds |
   | the ramp behind the dealership (`city::RAMP`) jumped at 20, 30, 40 km/h | 158 / 3 / 6 | holds |
   | a fall across the highway's barrier under its middle from 0.1, 0.5, 1, 1.5, 2, 3, 4 m | 143, 256, 338, 399, 446, 540, 607 up and down | holds from 0.5 m, breaks from 1 m |
-  | a sedan square into its side at its middle at 20 to 80 km/h | 85 to 288 to a side | holds |
-  | the dually at 20, 30, 40, 50, 60, 80 km/h | 237, 291, 324, 433, 439, 551 to a side | breaks from 50 km/h |
-  | the 18-wheeler's tractor at 20, 30, 40, 50, 60, 80 km/h | 300, 296, 405, 454, 538, 774 to a side | breaks from 40 km/h |
+  | a sedan square into its side at its middle at 20, 30, 40, 50, 60, 80 km/h | 85, 124, 163, 187, 232, 288 to a side | breaks from 50 km/h (second addition; held to 80 before) |
+  | the dually at 20, 30, 40, 50, 60, 80 km/h | 237, 291, 324, 433, 439, 551 to a side | breaks from 20 km/h (from 50 before) |
+  | the 18-wheeler's tractor at 20, 30, 40, 50, 60, 80 km/h | 300, 296, 405, 454, 538, 774 to a side | breaks from 20 km/h (from 40 before) |
 
   The truck is sent rolling in neutral, nobody at its wheel. A blast pushes both halves alike and bends
   the middle little: on its short first build a barrel's and a car's, 0.3 and 1 m under its middle, put
@@ -16880,9 +16881,42 @@ should start in all black". Built on dev (D-122). No badge, no maker's name.
   are the measures above.
 - **For the owner to feel**: its length now; whether six wheels read as a limo (a stretch on four cannot
   break into two halves that each roll on); the tag axle at a walk; its gentle pull-away (held so
-  standing riders keep their feet); how easily it breaks (the tractor from 40 km/h, the dually from 50,
-  never a sedan up to 80, a fall of a metre across a barrier, never a blast); whether riders want more
-  seats than the back bench's three.
+  standing riders keep their feet); how easily it breaks (a sedan from 50 km/h, the dually and the
+  tractor from 20, a fall of a metre across a barrier, never a blast); whether riders want more seats
+  than the back bench's three.
+
+**Second addition, 2026-11-12: seamless, and a car T-boning it at speed breaks it.** The owner: "limo
+it's great but i don't like the vertical white line, it should look seamless / it should break when t
+boned at speed from other cars".
+
+- **Seamless.** The chrome band either side of the break and the charcoal posts are gone: the posts at
+  the break are in its paint, the front half's sides and raised roof lap over the 6 cm gap between the
+  halves in its paint (`dress`, on the front half's posts and `roof_hi`), and the chrome line and the
+  cyan stripe run across the posts, so the body reads as one black limo. The weld is where it was;
+  only the drawing changed. The paint audit passes (`every_vehicle_takes_its_paint`): the lapping
+  pieces take a paint of the player's own as the body does.
+- **A car T-boning it at speed breaks it.** Measured with a weld that never lets go (`LIMO_HOLD=1`), a
+  sedan square into its middle put 159 kN·m on it to a side at 40 km/h, 190 at 50, 235 at 60 and 284 at
+  80 (the table above has the first build's run of the same, 163, 187, 232, 288). The weld now gives
+  at 175 kN·m to a side (`BENDS`, from 350); up and down and twisting as they were. With it, a sedan
+  at 40 km/h leaves it whole (160) and at 50 breaks it 0.33 s after it was sent (192), at 60 in 0.27 s
+  and at 80 in 0.20 s. The dually and the 18-wheeler's tractor break it at every speed tried, 20 km/h
+  up (199 and 189 at 20). What it still takes, re-measured: a kerb struck at up to 70 km/h puts at
+  most 99 kN·m to a side on it (at 70 km/h, 30° from square), a turn 36, the ramp 3: the side limit is
+  1.77 times a kerb's and 4.9 times a turn's. A rider standing in the room pulls away with it as
+  before (the riders' test).
+- **Pictures** (`train/runs/limo/pics3/`): `limo-side-sun.png`, `-night.png`, `limo-side-close-sun.png`,
+  `-night.png`, `limo-front34-sun.png`, `-night.png` (at its home, seamless), `limo-sedan-tbone-sun.mp4`
+  (a sedan at 60 km/h into its middle: it breaks; the server said "a limo broke in half (18 kN, 195
+  kN·m)").
+- **The riders' test** judges both riders a quarter of a second after the weld lets go: with the
+  lower limit the 18-wheeler's tractor's blow at 45 km/h breaks it sooner and then throws the standing
+  rider on past the open end of their half over the next seconds (1.99 m along the back half a
+  quarter of a second after the break, 3.44 m, past its 2.95 m, by 4 s); the sitter is on the back
+  bench either way.
+- **The owner's answer** (2026-11-12), to whether the dually and the tractor should break it from
+  20 km/h and whether the riders' test should judge a quarter of a second after the break: "ok sounds
+  good". Both stand as above.
 
 ## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
 
