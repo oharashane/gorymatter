@@ -394,11 +394,21 @@ footer details { background: none; }
           '<span class="ws-applies" title="when a change takes hold">' + esc(APPLIES[s.applies] || s.applies) + '</span></div>' +
           '<div class="ws-ctl">' + ctl + '</div>' +
           '<div class="ws-meta">default ' + dflt + range + ' · <a class="d" href="#/' + esc(s.decision) + '">' + esc(s.decision) + '</a>' +
-          (changed ? ' · <button type="button" data-reset="' + esc(s.key) + '"' + off + '>reset</button>' : '') + '</div>' +
+          (changed ? ' · <button type="button" data-reset="' + esc(s.key) + '"' + off + '>reset</button>' : '') +
+          // (set at the court house's kiosks over yours, D-146's addition: in memory only)
+          (s.court ? ' · <b>set at the court house</b> (yours: ' + esc(s.kind === 'bool' ? (s.owners >= 0.5 ? 'on' : 'off') : fmt(s.owners, s.step) + unit) + ')' : '') + '</div>' +
           '<p class="ws-what">' + esc(s.what) + '</p></div>';
       });
       h += '</div>';
     });
+    // what was changed at the court house's kiosks (D-146's addition: anyone in the game there), the
+    // newest first, and the owner's undo; a player's name is text
+    var court = v.court || { changes: [] };
+    h += '<h3>Changed at the court house</h3><div class="ws-court">' + (court.closed ? '<p><b>Its kiosks only read just now</b> (the server was started with GORYMATTER_COURT_CLOSED=1).</p>' : '') +
+      (court.changes.length ? '<ul>' + court.changes.map(function (c) {
+        return '<li>' + esc(String(c.ago)) + ' s ago, <b>' + esc(c.who) + '</b>: ' + esc(c.key) + ' ' + esc(String(c.old)) + ' → ' + esc(String(c.new)) + '</li>';
+      }).join('') + '</ul>' : '<p class="empty">Nothing changed there since the server started (it remembers the last 50).</p>') +
+      '<div class="ws-acts"><button type="button" data-do="court-undo"' + off + '>Put back what was changed at the court house</button></div></div>';
     h += '<div class="ws-acts"><button type="button" data-do="respawn-lot"' + off + '>Make the lot\'s cars fresh</button>' +
       '<button type="button" data-reset-all' + off + '>Every setting back to its default</button></div>';
     h += '<div class="ws-restart"><b>Restart the world.</b> Everyone in the game is told, the server starts again, and the settings marked "after a restart" take hold; players come back to a fresh town.' +
@@ -416,8 +426,7 @@ footer details { background: none; }
     el.querySelectorAll('[data-night]').forEach(function (b) { b.addEventListener('click', function () { send(el, { night: Number(b.dataset.night) }); }); });
     var all = el.querySelector('[data-reset-all]');
     if (all) all.addEventListener('click', function () { if (confirm('Every world setting back to its default?')) send(el, { reset: 'all' }); });
-    var lot = el.querySelector('[data-do]');
-    if (lot) lot.addEventListener('click', function () { send(el, { 'do': lot.dataset.do }); });
+    el.querySelectorAll('[data-do]').forEach(function (b) { b.addEventListener('click', function () { send(el, { 'do': b.dataset.do }); }); });
     // the restart asks twice: the first press only offers it
     var ask = el.querySelector('.ws-restart-ask');
     ask.querySelector('[data-restart]').addEventListener('click', function () {
