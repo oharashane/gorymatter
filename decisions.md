@@ -15703,6 +15703,141 @@ stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`deal
 - **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
   (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
 
+## D-155 — A stretch limo: a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, a bench across the back; two halves welded at the middle that snap in two under a hard enough blow, each on its own wheels; its back axle steers at a walk; it waits outside the court house and the dealership builds it (2026-11-11)
+
+The owner: "one new car addition: a stretch limo (might need to be an suv style, so it fits people
+sorta standing) where people can ride in the back and a person or robot can drive, the stretch limo
+should have some break points in the middle so it can basically be broken in half with enough
+force". Then, of the first pictures: "stretch limo needs to be longer, but looks pretty decent, it
+should start in all black". Built on dev (D-122). No badge, no maker's name.
+
+- **Two vehicles welded at the middle** (`vehicles/limo.toml`, `vehicles/limo_rear.toml`,
+  `crates/play/src/limo.rs`). The front half is a car as every car is: the engine, the driver's cab,
+  the first two metres of the riders' room, the front axle that steers and a middle axle that drives.
+  The back half is the rest of the riders' room, its doors and the bench across the back, on one axle
+  at its tail: a file's `[wheels] front_wheels = 0` (new in gmat; every other file is as it was),
+  Jolt's wheels 0 and 1, rolling free and braked by whatever brakes the front half (the front half's
+  inputs as they were set that tick, a player's or a driver of its own, D-143, so a robot at the
+  wheel brakes it too). The two frames are held at the break by one Jolt fixed constraint
+  (`limo::Link`), no give in it at all (bent at most 0.056° through any turn measured), judged as a
+  panel's weld is (D-22): on the force it carries and the torque about the front half's own axes,
+  each averaged over 0.1 s (`WINDOW`). It lets go above 600 kN, or 290 kN·m bending it up or down,
+  350 kN·m bending it to a side or 200 kN·m twisting it (`BREAKS`, `BENDS`), once and for good; then
+  each half is a wreck on its own wheels: the front half still drives on its two axles, the back half
+  lies on its front end and drags. Six wheels, so each half keeps wheels of its own: a stretch on four
+  would leave each half on one axle, and a wheeled vehicle is one rigid chassis to Jolt, so its wheels
+  cannot be shared across a joint that breaks.
+- **Longer** (the owner's "needs to be longer"): a metre more of each frame (`[chassis] parts`, a box
+  of the chassis's own body, so nothing else of either half moved), 10.55 m over its bumpers where it
+  was 8.55 (its files'); its riders' room about 6.8 m from the partition to the back of the back bench,
+  where it was about 4.8; the front axle 3.25 m from the middle axle and the middle axle 5.20 m from the
+  back one, where they were 2.75 and 3.70.
+- **Its back axle steers** (made longer, two straight axles 5.2 m apart would have scrubbed it round a
+  circle far wider than the town's crossings): the back half's axle turns up to 14° (`steer` in its
+  file, which a single axle may now have) against the front wheels, by all of their lock at a
+  standstill and less as it goes faster, none from 9 m/s (`TAG_SHARE`, `TAG_FADE`), as a long vehicle's
+  steered tag axle is locked straight at speed. Its circle: 27.8 m kerb to kerb, its back half's outer
+  back corner tracing 26.0 m (`limo_circle`, at 8 km/h), the weld carrying 32 kN·m.
+- **The car**: a full-size SUV stretched, 2.0 m across its body, its raised roof 2.27 m over the road
+  at the back half (its file's over its frame's height measured standing, 0.337 m; the front half's
+  0.371 m), the riders' room 1.88 m clear inside (a standing player is 1.8 m), its floor low at the
+  frames' height; in the everyday cars' look (D-144): a wedge nose, its bonnet and wings sloped 6° down
+  to a slit of lamps over a shallow grille, a lamp bar across the tail wrapped round the corners, a
+  lamp strip over the windscreen, a wing over the back glass, a chrome line low along the sides and a
+  glowing cyan stripe over it, chrome bumpers and running boards, a chrome band either side of the
+  break, the riders' room behind dark privacy glass (the page's new `glass: "dark"`), the driver's side
+  glass smoked and the windscreen clear. All black (`limo::PAINT`, its stock paint in
+  `fastcars::paint_of` for both halves, so a paint of the player's own covers it, D-156, the owner's "it should start in all
+  black"; it was pearl white), and any paint the dealership's terminal is given. A big V8 of 560 N·m in
+  its file (1,008 as the game drives it) red-lined at 5,000 rpm, four gears, to the middle axle, its
+  controller letting no more than 4,600 N·m through to it (`[gearbox] axle_torque`: at the whole of
+  it, its standing riders were left behind, below); 32-inch light-truck tyres; 36 panels on the front
+  half and 33 on the back. What every car has: the key (D-96), in by its driver's door, the shotgun
+  seat (D-82), its own dash (cell 20, its rev counter to 5,000, its speedometer to 120 mph), its own
+  engine and rumble, lamps, closed glass zombies beat on (`windows::CLOSED`, both halves).
+- **Riders.** The riders' room runs from the glass partition behind the front seats through the break
+  to the bench across the back. A door each side on the back half, hung at its front edge: E swings it
+  open and E again shuts it, from outside or inside (`Use::LimoDoor`; held by its hinge's motor as the
+  van's doors are, D-118); a running board under each. Riders walk in and stand, carried by the floor
+  under their feet (D-111's `riding`); E at one of the back bench's three seats sits you there (a
+  passenger's seat, D-82, `limos_seen`); from inside the room nobody's look ever takes the front half's
+  wheel. Whoever stands is carried by the half they stand on and whoever sits is welded to that half's
+  seat, so each stays with their half when it breaks. A floor carries a rider no harder than footing
+  (D-111's 3 m/s²), and a seat or a wall moving into a standing rider from behind does not hold them
+  as one they walk into does: at the whole of its V8's pull a standing rider slid back through the
+  bench and the back wall and off the tail (measured, `LIMO_TRACE=1`: 1.1 m back between 1.0 and 1.5 s
+  pulling away, behind the back wall at 1.5 s, on the road at 4.5 s), so its pull is held to what
+  footing carries; so held, a rider standing in the room is still in it after 10 s driven up to 30
+  km/h. Braking and turns throw riders into what they meet, which holds them.
+- **The rear camera** (D-150): while the halves are welded the front half's is the back half's, at its
+  tail (`rear_camera_of`); broken, its own.
+- **Where it lives** (`city/homes.rs`, `HomeKind::Limo`): at the kerb of the main street in front of
+  the court house (D-146), on its side, facing along it with its right side to the kerb, its riders'
+  doors by the steps: the first clear of `LIMO_ZS`; in seed 1987's town (−47.4, −9.5). Its home is the
+  last home and its two halves the last bodies of a test's game, made at the end of the first step after the
+  court house, the record board (D-157) and the pit garage's ready cars (D-156), before a server's
+  factory line and crane (D-149)
+  (`make_limo`; `PLAY_NO_LIMO=1` leaves them out), so every body made before is made as it
+  was. Parked, off, in first, its hand brake on, asleep until driven; it comes home as the showroom's
+  cars do, both halves (`comeback::Kind::Limo`): taken 30 m off and left, a fresh one at home 60.5 s
+  after, 0.00 m from its place, welded, two in the world. Erased (D-95), it comes back whole
+  (`limo_back`); in the auto shop's bay it is made new whole, welded again (`rebuild_limo`).
+- **The dealership builds it** (`shop::SHOP_MODELS`, as the lowrider was added): on the pad, its back
+  half welded on behind, in the paint picked; the one it built before is taken away first unless
+  someone is in it. With the factory's line running (D-149) it is one of the pad's models
+  (`factory::pad_only`), as the 18-wheeler is: the line carries one vehicle, and the limo is two.
+- **A robot driver later** (D-154's): the front half is a car on the game's driver interface
+  (`Game::auto`), and the back half follows its inputs, its brakes and its tag axle; nothing else is
+  needed. Its wheelbase in its file is the front half's 3.25 m.
+- **How it stands and drives** (play's `tests/limo.rs`, `monster_pace` with `MONSTER_MODELS=limo`, on
+  a floor of its own): 4,622 kg (the front half 2,773, the back half 1,849, its files'); standing, its
+  axles carry 36.9%, 33.1% and 30.0% of it front to back, the frames' middles 0.371 and 0.337 m over the
+  road, the weld carrying 3.7 kN and 7.8 kN·m. 0 to 60 km/h in 11.45 s, to 100 in 21.32 s, 134.0 km/h at
+  the top; stopped from 50 km/h in 10.7 m and from 100 in 40.3 m (its short first build, before its
+  pull was held: 6.25 s, 13.22 s, 145.9 km/h, 11.0 m, 40.7 m, a circle of 28.2 m on two straight back
+  axles).
+- **What the weld takes, and what breaks it** (`limo_weld_measured`, `LIMO_MEASURE`, the limo as made
+  longer; `LIMO_HOLD=1` a weld that never lets go, to see the whole of a blow; each the most of the
+  0.1 s means, kN·m about the front half's axes, up and down / to a side / twisting):
+
+  | | the most on it | with the weld as it is |
+  |---|---|---|
+  | the whole lock or half at 20, 40, 60 km/h, 6 s | 9 / 35 / 2 | holds, bent at most 0.056° |
+  | a kerb 0.15 m high struck at 15, 30, 50, 70 km/h, square, 30° and 60° | 185 / 99 / 118 (at 70 km/h) | holds |
+  | the ramp behind the dealership (`city::RAMP`) jumped at 20, 30, 40 km/h | 158 / 3 / 6 | holds |
+  | a fall across the highway's barrier under its middle from 0.1, 0.5, 1, 1.5, 2, 3, 4 m | 143, 256, 338, 399, 446, 540, 607 up and down | holds from 0.5 m, breaks from 1 m |
+  | a sedan square into its side at its middle at 20 to 80 km/h | 85 to 288 to a side | holds |
+  | the dually at 20, 30, 40, 50, 60, 80 km/h | 237, 291, 324, 433, 439, 551 to a side | breaks from 50 km/h |
+  | the 18-wheeler's tractor at 20, 30, 40, 50, 60, 80 km/h | 300, 296, 405, 454, 538, 774 to a side | breaks from 40 km/h |
+
+  The truck is sent rolling in neutral, nobody at its wheel. A blast pushes both halves alike and bends
+  the middle little: on its short first build a barrel's and a car's, 0.3 and 1 m under its middle, put
+  at most 32 kN·m on it, and none broke it (the brief offered a blast as one way; it is not one).
+- **Driver's view, headroom, rear camera, by eye** (D-153's sightline test lands from another branch):
+  from the driver's seat the road ahead, both dials, the gear and the top of the wheel are in sight
+  over the bonnet (`train/runs/limo/pics/limo-seat-sun.png`, the cab as it is); players stand in the
+  riders' room under the roof (`pics2/limo-inside-sun.png`); the rear camera sits at the back half's
+  tail while welded.
+- **Pictures** (`train/runs/limo/`, gitignored; `shots.js`, `inside.js`, `seat.js`, `film.js`;
+  `PLAY_LIMO_DEMO`, `PLAY_LIMO_BOARD`): as it is, `pics2/limo-front34-sun.png`, `-night.png`,
+  `pics2/limo-rear34-sun.png`, `-night.png`, `pics2/limo-side-sun.png`, `-night.png` (at its home by the
+  court house), `pics2/limo-inside-sun.png` (three riders standing in the room), `pics2/limo-tbone-sun.mp4`
+  (the 18-wheeler's tractor at 60 km/h into its middle on the open ground past the ramps: it snaps in
+  two; the server said "a limo broke in half (23 kN, 408 kN·m)"); its short white first build, `pics/`
+  (the same views, the seat, a T-bone and `limo-jump-sun.mp4`, off the ramp at 70 km/h, landing whole).
+- **Tests** (`crates/play/src/tests/limo.rs`): `the_limo_stands_welded_level_on_its_six_wheels`,
+  `the_weld_holds_through_kerbs_and_turns_and_snaps_falling_across_a_barrier`,
+  `riders_stand_and_sit_in_the_back_and_stay_with_their_half`, `the_riders_doors_open_and_shut_by_e`,
+  `the_limo_waits_outside_the_court_house_and_comes_home`,
+  `the_limo_gets_out_of_its_place_and_round_the_corner`; the shop's menu holds it; the seats', hands',
+  eyes' and wheels' lists take it; `limo_weld_measured`, `limo_circle` and `limo_walk_back` (ignored)
+  are the measures above.
+- **For the owner to feel**: its length now; whether six wheels read as a limo (a stretch on four cannot
+  break into two halves that each roll on); the tag axle at a walk; its gentle pull-away (held so
+  standing riders keep their feet); how easily it breaks (the tractor from 40 km/h, the dually from 50,
+  never a sedan up to 80, a fall of a metre across a barrier, never a blast); whether riders want more
+  seats than the back bench's three.
+
 ## D-156 — The pit garage keeps six cars standing ready, two track cars, two motorbikes and two rally cars, red and blue, each taken one coming again in orange or green and then red or blue in turn; a chosen paint shows on every vehicle, the 18-wheeler and its trailer, the track car's tubes and the beam jeeps among them; the colour pickers are inline, no browser dialog (2026-11-11)
 
 The owner: "let's have a few more prebuilt options available in the pit garage - 2 track cars, 2

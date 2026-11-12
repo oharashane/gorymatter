@@ -39,6 +39,7 @@ mod hospital;
 mod ignition;
 mod instagib;
 mod laps;
+mod limo;
 mod lot;
 mod lowrider;
 mod manhole;
@@ -1223,6 +1224,8 @@ struct Game {
     built_beams: Vec<(usize, u64)>,
     /// The 18-wheeler the pit garage's terminal built (D-136): its tractor's and trailer's slots.
     pit_rig: Option<(usize, usize)>,
+    /// The stretch limo the dealership's terminal built (D-155): its two halves' slots.
+    dealer_limo: Option<(usize, usize)>,
     /// What stands in each of the car lot's bays.
     lot: Vec<Option<lot::LotCar>>,
     /// The vehicle made at each of the city's homes (D-131: the showroom's two, the bus, the plow,
@@ -1317,6 +1320,8 @@ struct Game {
     homes: Vec<Option<(Vec3, f32)>>,
     /// Each trailer and the tractor it is coupled to (D-112).
     hitches: Vec<semi::Hitch>,
+    /// Each stretch limo's two halves and the weld at its middle (D-155).
+    limos: Vec<limo::Link>,
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
@@ -1969,6 +1974,7 @@ impl Game {
             beams: Vec::new(),
             built_beams: Vec::new(),
             pit_rig: None,
+            dealer_limo: None,
             lot: Vec::new(),
             spiders: Vec::new(),
             den,
@@ -2009,6 +2015,7 @@ impl Game {
             homes: Vec::new(),
             home_cars: Vec::new(),
             hitches: Vec::new(),
+            limos: Vec::new(),
             alleys_made: false,
             sun: None,
             garage: None,
@@ -4946,9 +4953,15 @@ impl Game {
                                 | "saloon"
                                 | "rally"
                         ) && p.id.starts_with("windscreen_"))
-                            || retro::smoked(model, &p.id))
+                            || retro::smoked(model, &p.id)
+                            || limo::smoked(model, &p.id))
                 });
-                json!({"p": t.colour, "glass": if side { json!("tinted") } else { json!(true) }})
+                // (a limo's riders' room behind dark privacy glass, D-155)
+                let dark = built
+                    .panels
+                    .iter()
+                    .any(|p| Some(p.body) == t.body && limo::dark(model, &p.id));
+                json!({"p": t.colour, "glass": if dark { json!("dark") } else if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let Some(c) = built
@@ -4956,7 +4969,9 @@ impl Game {
                 .iter()
                 .find(|p| Some(p.body) == t.body)
                 .and_then(|p| {
-                    lowrider::colour(model, &p.id).or_else(|| retro::colour(model, &p.id))
+                    lowrider::colour(model, &p.id)
+                        .or_else(|| limo::colour(model, &p.id))
+                        .or_else(|| retro::colour(model, &p.id))
                 })
             {
                 // (the lowrider's white vinyl top and its chrome, D-141; the retro-futuristic
@@ -5111,6 +5126,8 @@ impl Game {
     fn despawn_vehicle(&mut self, slot: usize) {
         // (a trailer's coupling first, D-112; an e-bike's rack's lock, D-119)
         self.unhitch(slot);
+        // (a limo's weld at its middle, D-155)
+        self.unlink_limo(slot);
         self.unlock(slot);
         // (its passengers out first, D-82)
         self.riders_out(seats::Car::Jolt(slot));
@@ -5172,7 +5189,7 @@ impl Game {
                 // rotor's own turning, D-134)
                 // (its reversing camera's place in its chassis's frame, a car or a truck's,
                 // D-150)
-                if let Some(at) = v.file.rear_camera() {
+                if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }
                 if let Some(h) = v.built.heli.as_ref() {
@@ -5511,6 +5528,8 @@ impl Game {
         let at = self.bus_board().unwrap_or(at);
         // (`PLAY_VAN_BOARD`, for pictures: standing in the lot's van's cargo box, D-118)
         let at = self.van_board().unwrap_or(at);
+        // (for pictures, standing in the limo's riders' room, D-155)
+        let at = self.limo_board().unwrap_or(at);
         let character = self.make_character(at);
         let colour = self.colour_for_joiner();
         self.players.push(Player {
@@ -5771,10 +5790,13 @@ impl Game {
             if let Err(e) = self.make_ready() {
                 eprintln!("play: the pit garage's ready cars: {e}");
             }
-            // (and the factory's line and its console, and the crane over its build bay, last
-            // of all, D-149: a server's alone, a test's game makes them only if it asks, so the
-            // court house's bodies, the record board and the ready cars are the last of a test's
-            // first step)
+            // (and the stretch limo outside the court house after them, the last bodies of a test's
+            // first step, D-155)
+            if let Err(e) = self.make_limo() {
+                eprintln!("play: the limo: {e}");
+            }
+            // (and the factory's line and its console, and the crane over its build bay, last of
+            // all, D-149: a server's alone, a test's game makes them only if it asks)
             if let Err(e) = self.make_factory() {
                 eprintln!("play: the factory's line: {e}");
             }
@@ -5851,6 +5873,9 @@ impl Game {
         self.factory_demo();
         self.factory_tick();
         self.crane_tick();
+        // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
+        // engines are driven)
+        self.limo_demo();
         // (the vehicles nobody drives, their engines as nobody pressing anything has them, D-96;
         // a driver's inputs for one with a driver of its own, D-143)
         self.engines_before();
@@ -5872,6 +5897,8 @@ impl Game {
         self.bus_turn_demo();
         // (each trailer braked as its tractor is, D-112)
         self.trailers_before();
+        // (each limo's back half braked as its front half is, D-155)
+        self.limos_before();
         // (the dump trucks' hoists as the settings have them, their tailgates' latches, D-133)
         self.dump_tick();
         // (the lowriders' switches, their rams' valves set from them, D-141)
@@ -6038,6 +6065,8 @@ impl Game {
         self.engines_after();
         // (a trailer's coupling torn by a crash, D-112)
         self.hitches_after();
+        // (a limo's weld at its middle snapped by a blow, D-155)
+        self.limos_after();
         self.tend_riders();
         self.run_over();
         self.spider_hits();
@@ -9778,6 +9807,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| monster::dress(model, part, centre, veh))
         .or_else(|| dump::dress(model, part, centre, veh))
         .or_else(|| lowrider::dress(model, part, centre, veh))
+        .or_else(|| limo::dress(model, part, centre, veh))
         .or_else(|| trash::dress(model, part, centre, veh))
         .or_else(|| works::dress(model, part, centre, veh))
     {
@@ -9922,6 +9952,7 @@ mod tests {
     mod hospital;
     mod lamps;
     mod laps;
+    mod limo;
     mod lotbays;
     mod lowrider;
     mod mix;
