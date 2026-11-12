@@ -12,6 +12,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // (a name before the page loads: since names2 the page joins only with one)
+  await page.addInitScript(() => { try { localStorage.setItem('gm-name', 'film'); } catch (e) {} });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/`);
