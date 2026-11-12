@@ -250,6 +250,16 @@ impl Game {
         b: &city::Bay,
         slot: usize,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        self.lot_vehicle_painted(b, slot, None)
+    }
+
+    /// `lot_vehicle` in `paint` (D-156, the pit garage's ready cars); none, its own.
+    pub(crate) fn lot_vehicle_painted(
+        &mut self,
+        b: &city::Bay,
+        slot: usize,
+        paint: Option<String>,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let model = b.model;
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
@@ -260,7 +270,7 @@ impl Game {
         file.chassis.sleeps = true;
         let at = Vec3::from(b.at);
         let floor = self.floor_at(at.x, at.z, at.y + 1.5);
-        let paint = crate::fastcars::paint_of(model);
+        let paint = paint.or_else(|| crate::fastcars::paint_of(model));
         let slot = self.spawn_vehicle(
             model,
             file,

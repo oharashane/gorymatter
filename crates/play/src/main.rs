@@ -41,6 +41,7 @@ mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod paint;
 mod pickup;
 mod plow;
 mod prowl;
@@ -49,6 +50,7 @@ mod pvp;
 mod race;
 mod raised;
 mod range;
+mod ready;
 mod refuge;
 mod report;
 mod retro;
@@ -4779,7 +4781,11 @@ impl Game {
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
         let own = paint.as_deref().and_then(shop::clean_paint);
-        let painted: Vec<BodyId> = built
+        // (and on the panels in the colour its body is in: the 18-wheeler's navy cab, the trailer's
+        // white box, the hatch's yellow, the tuk tuk's and the e-bike's teal, D-156)
+        let body = paint::body_colours(model);
+        let stock = paint::stock(model).filter(|s| Some(s) != own.as_ref());
+        let mut painted: Vec<BodyId> = built
             .panels
             .iter()
             .filter(|p| {
@@ -4791,10 +4797,14 @@ impl Game {
                         && file
                             .panels
                             .iter()
-                            .any(|q| q.id == p.id && (q.colour == "olive" || q.colour == "maroon")))
+                            .any(|q| q.id == p.id && body.contains(&q.colour.as_str())))
             })
             .map(|p| p.body)
             .collect();
+        // (the trailer's box is its chassis, D-156)
+        if own.is_some() && paint::chassis_painted(model) {
+            painted.push(built.chassis);
+        }
         // (a police car black, its doors and roof white, D-29)
         let white: Vec<BodyId> = built
             .panels
@@ -4853,7 +4863,8 @@ impl Game {
             {
                 json!({"hidden": true})
             } else if ebike_teal {
-                json!({"hex": ebike::BIKE_TEAL})
+                // (in a paint of its own if it has one, D-156)
+                json!({"hex": own.as_deref().unwrap_or(ebike::BIKE_TEAL)})
             } else if headlight {
                 json!({"lamp": "head", "veh": slot})
             } else if t.body.is_some_and(|b| glass.contains(&b)) {
@@ -4930,6 +4941,17 @@ impl Game {
                     (None, Some(s)) => json!({"s": s}),
                     _ => json!({"p": 6}),
                 };
+            }
+            // (a paint of its own on whatever is drawn in the colour it comes in: the track car's
+            // tubes, the e-bike's frame, D-156)
+            if let (Some(h), Some(stock)) = (&own, &stock) {
+                for p in vis.iter_mut().filter(|p| {
+                    p.colour["hex"]
+                        .as_str()
+                        .is_some_and(|c| c.eq_ignore_ascii_case(stock))
+                }) {
+                    p.colour["hex"] = json!(h);
+                }
             }
             // (a paint of its own on the cyber truck's steel)
             if let (Some(h), true) = (&own, unibody) {
@@ -5663,9 +5685,13 @@ impl Game {
             if let Err(e) = self.make_works() {
                 eprintln!("play: the works yard: {e}");
             }
-            // (and the court house's walls, last of all, D-146)
+            // (and the court house's walls, D-146)
             if let Err(e) = self.make_court() {
                 eprintln!("play: the court house: {e}");
+            }
+            // (and the pit garage's cars standing ready, after everything, D-156)
+            if let Err(e) = self.make_ready() {
+                eprintln!("play: the pit garage's ready cars: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -5683,6 +5709,8 @@ impl Game {
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
         self.rig_demo();
+        // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
+        self.ready_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -9785,6 +9813,7 @@ mod tests {
     mod mix;
     mod monster;
     mod north;
+    mod paint;
     mod pits;
     mod print;
     mod prowl;
