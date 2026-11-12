@@ -579,8 +579,6 @@ enum Cmd {
     Join {
         tx: Sender<Out>,
         reply: Sender<u32>,
-        /// Whether it came in through the router's tailnet listener (its stamp).
-        tailnet: bool,
     },
     Input {
         id: u32,
@@ -595,10 +593,11 @@ enum Cmd {
         id: u32,
         order: shop::Order,
     },
-    /// A change asked at a court house kiosk (D-146's addition).
+    /// A change asked at a court house kiosk (D-146's addition), and who asked.
     Court {
         id: u32,
         ask: court::Ask,
+        from: court::From,
     },
     Leave {
         id: u32,
@@ -980,9 +979,6 @@ struct Player {
     stride: Stride,
     /// Shown over your head to the others.
     name: String,
-    /// Came in through the router's tailnet listener (its stamp), not from gorymatter.com: the
-    /// court house's kiosks change settings for it (D-146's addition).
-    tailnet: bool,
     /// How far you lean out (−1 left to 1 right), what the walls leave of it; and the room
     /// each way (0 to 1 of `LEAN_REACH`).
     lean: f32,
@@ -1285,10 +1281,12 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
-    /// The court house's kiosks change the world's settings for players who came in from
-    /// outside the tailnet too (gorymatter.com): `GORYMATTER_COURT_OPEN=1`; off, they only read
-    /// there (D-146's addition).
-    court_open: bool,
+    /// The court house's kiosks only read (`GORYMATTER_COURT_CLOSED=1`, the kill switch), and
+    /// the changes made at them, the last `court::REMEMBER` (D-146's addition).
+    court_closed: bool,
+    court_log: std::collections::VecDeque<court::Changed>,
+    /// Since when the server has had nobody in it (ticks), for the court house's changes.
+    court_empty: Option<u64>,
     /// The sun switch downtown (D-125), if the town had room for it.
     sun: Option<sun::Switch>,
     /// The garage the track car hides in (D-110), made at the first step after the alleys.
@@ -1975,7 +1973,9 @@ impl Game {
             home_cars: Vec::new(),
             hitches: Vec::new(),
             alleys_made: false,
-            court_open: court::open_from_env(),
+            court_closed: court::closed_from_env(),
+            court_log: std::collections::VecDeque::new(),
+            court_empty: None,
             sun: None,
             garage: None,
             comebacks: Vec::new(),
@@ -5505,7 +5505,6 @@ impl Game {
             puppet: Vec::new(),
             stride: Stride::default(),
             name: format!("player {id}"),
-            tailnet: false,
             lean: 0.0,
             room: [1.0, 1.0],
             line: None,
@@ -5712,6 +5711,8 @@ impl Game {
         self.settings_tick();
         // (the sun switch's sun setting when its time is up, D-125)
         self.sun_tick();
+        // (the court house's changes gone once the server has stood empty a while, D-146's addition)
+        self.court_tick();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -9153,8 +9154,13 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         // (whether it came over the tailnet, the router's stamp: a report says so, D-76)
-        let tailnet = settings::Head::parse(&buf[..n]).is_some_and(|h| h.stamped().is_some());
-        session(stream, cmds, tailnet);
+        let head = settings::Head::parse(&buf[..n]);
+        let tailnet = head.as_ref().is_some_and(|h| h.stamped().is_some());
+        // (who it is for the court house's rate and its log, D-146's addition: the tailnet peer,
+        // else the address Cloudflare saw, which the router's public listener, bound to loopback
+        // for the tunnel alone, passes on; salted and hashed, never kept as it is)
+        let client = head.as_ref().and_then(court::client_of);
+        session(stream, cmds, tailnet, client);
         return;
     }
     // the world's settings (D-75): anyone reads them; only the owner's tailnet devices change
@@ -9221,26 +9227,30 @@ fn connection(mut stream: TcpStream, cmds: Sender<Cmd>, page: &Path) {
     let _ = stream.write_all(&body);
 }
 
-fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
-    let Ok(mut ws) = tungstenite::accept(stream) else {
+/// The largest message a page's socket takes (bytes; D-146's addition).
+const WS_MOST: usize = 64 * 1024;
+
+fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool, client: Option<u64>) {
+    // (a page sends small messages: its keys, a name, an order, a report of 2,000 characters at
+    // most, a court house change; anything past `WS_MOST` closes the socket, not the server's
+    // memory, D-146's addition: tungstenite's own limit is 64 MiB a message)
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(WS_MOST))
+        .max_frame_size(Some(WS_MOST));
+    let Ok(mut ws) = tungstenite::accept_with_config(stream, Some(config)) else {
         return;
     };
     let (tx, rx) = mpsc::channel::<Out>();
     let (rtx, rrx) = mpsc::channel();
-    if cmds
-        .send(Cmd::Join {
-            tx,
-            reply: rtx,
-            tailnet,
-        })
-        .is_err()
-    {
+    if cmds.send(Cmd::Join { tx, reply: rtx }).is_err() {
         return;
     }
     let Ok(id) = rrx.recv() else { return };
     let _ = ws
         .get_ref()
         .set_read_timeout(Some(Duration::from_millis(3)));
+    // (when this page last asked a change at a court house kiosk, D-146's addition)
+    let mut court_last: Option<Instant> = None;
     'live: loop {
         loop {
             let sent = match rx.try_recv() {
@@ -9263,12 +9273,24 @@ fn session(stream: TcpStream, cmds: Sender<Cmd>, tailnet: bool) {
                     });
                 } else if let Ok(order) = serde_json::from_str::<shop::Order>(&t) {
                     let _ = cmds.send(Cmd::Order { id, order });
-                } else if let Ok(said) = serde_json::from_str::<court::Said>(&t) {
-                    // a change at a court house kiosk (D-146's addition): the game decides
-                    let _ = cmds.send(Cmd::Court {
-                        id,
-                        ask: said.court,
-                    });
+                } else if t.len() <= court::MESSAGE_MOST
+                    && let Ok(said) = serde_json::from_str::<court::Said>(&t)
+                {
+                    // a change at a court house kiosk (D-146's addition): the game decides; one
+                    // that comes sooner than `MESSAGE_GAP_MS` after the last is dropped here
+                    if court_last.is_none_or(|l: Instant| {
+                        l.elapsed() >= Duration::from_millis(court::MESSAGE_GAP_MS)
+                    }) {
+                        court_last = Some(Instant::now());
+                        let _ = cmds.send(Cmd::Court {
+                            id,
+                            ask: said.court,
+                            from: court::From {
+                                public: !tailnet,
+                                client,
+                            },
+                        });
+                    }
                 } else if let Ok(said) = serde_json::from_str::<report::Said>(&t) {
                     // feedback and "something weird" from the pause screen (D-76)
                     if let Some(req) = said.req(id, tailnet) {
@@ -9411,11 +9433,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         loop {
             match cmd_rx.try_recv() {
-                Ok(Cmd::Join { tx, reply, tailnet }) => {
+                Ok(Cmd::Join { tx, reply }) => {
                     let id = game.join(tx);
-                    if let Some(p) = game.players.iter_mut().find(|p| p.id == id) {
-                        p.tailnet = tailnet;
-                    }
                     let _ = reply.send(id);
                 }
                 Ok(Cmd::Input { id, input }) => {
@@ -9425,7 +9444,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
                 Ok(Cmd::Order { id, order }) => game.order(id, order),
-                Ok(Cmd::Court { id, ask }) => game.court_ask(id, ask),
+                Ok(Cmd::Court { id, ask, from }) => game.court_ask(id, ask, from),
                 Ok(Cmd::Leave { id }) => game.leave(id),
                 Ok(Cmd::Settings(ask)) => {
                     let _ = ask.reply.send(game.lab_cmd(ask.req));

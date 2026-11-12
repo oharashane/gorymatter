@@ -5173,6 +5173,9 @@ function connect() {
       openShop(m);
     } else if (m.t === 'court') {
       openCourt(m);
+    } else if (m.t === 'court-said') {
+      // a change at a kiosk refused (D-146's addition): what was said, the rows as they were
+      if (courtOpen && courtMsg && courtMsg.kiosk === m.kiosk) { courtMsg.said = m.said; drawCourt(); }
     } else if (m.t === 'said') {
       // the terminal or the car lot answering you (an order it cannot fill, a car ready): said in
       // a bubble over where you asked, as the drive-through's man speaks, not over the screen (D-103)
@@ -5419,12 +5422,14 @@ function drawCourt() {
   h += '<div class="court-rows">';
   for (const r of m.rows || []) {
     const live = r.applies !== 'restart', can = may && live, changed = r.value !== r.default, unit = r.unit ? ' ' + courtEsc(r.unit) : '';
+    // (a kiosk holds some tighter than the settings page, D-146's addition: `kmin`, `kmax`)
+    const lo = Number.isFinite(r.kmin) ? r.kmin : r.min, hi = Number.isFinite(r.kmax) ? r.kmax : r.max;
     const shown = r.kind === 'bool' ? (r.value >= 0.5 ? 'on' : 'off') : courtFmt(r.value, r.step) + unit;
     const ctl = !can ? `<span class="court-val">${shown}</span>`
       : r.kind === 'bool' ? `<label class="court-val"><input type="checkbox" data-key="${courtEsc(r.key)}"${r.value >= 0.5 ? ' checked' : ''}> ${shown}</label>`
-        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${r.min}" max="${r.max}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
+        : `<span class="court-val"><input type="number" data-key="${courtEsc(r.key)}" min="${lo}" max="${hi}" step="${r.step}" value="${courtFmt(r.value, r.step)}">${unit}</span>`;
     const dflt = r.kind === 'bool' ? (r.default >= 0.5 ? 'on' : 'off') : courtFmt(r.default, r.step) + unit;
-    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(r.min, r.step)} to ${courtFmt(r.max, r.step)}`;
+    const range = r.kind === 'bool' ? '' : ` · ${courtFmt(lo, r.step)} to ${courtFmt(hi, r.step)}${lo !== r.min || hi !== r.max ? ' here' : ''}`;
     h += `<div class="court-row${changed ? ' changed' : ''}"><div class="court-top"><label>${courtEsc(r.label)}</label>${ctl}</div>` +
       `<div class="court-meta">default ${dflt}${range} · takes hold ${courtEsc(COURT_APPLIES[r.applies] || r.applies)}${live ? '' : ' (not changed here)'} · ${courtEsc(r.decision)}` +
       (changed && can ? ` · <button data-reset="${courtEsc(r.key)}">back to ${dflt}</button>` : '') + '</div>' +

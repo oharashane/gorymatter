@@ -15147,6 +15147,82 @@ page's kiosk menu in `index.html`.
   kiosk reads only and a change is refused until the switch is on, then the fog and the night's clock
   change; from the hall's middle nothing changes; the page sends a change only over the socket.
 
+**D-146's second addition (2026-11-11): open on gorymatter.com too, behind the invite, and hardened.**
+The owner: "yes let's allow visitors on public site to change (still need an invite key) but do a
+review for any potential security or denial of service vulnerabilities we're might have from doing
+that, or already have". So the guard of the first addition is gone: the kiosks change settings for
+every player on every listener, and since anyone with the invite word can now change the world, they
+are hardened (with a security reviewer's findings, relayed by the coordinating session).
+
+- **Still behind the invite.** A visitor is in the game at all only through the router's public
+  listener, which judges every connection's first head at its gate before any build is reached, a
+  WebSocket's upgrade too (`crates/router`'s `public`: `gate.judge` first; the word, its cookie or
+  the machine's key, else the page asking for the word); and that listener is bound to loopback
+  (`scripts/serve-play.sh`: `--public 127.0.0.1:8089`), so only the tunnel on this machine reaches
+  it.
+- **A layer, never the file.** A kiosk's change lies over the owner's settings in memory
+  (`settings::Live::court_set`): it is never written to `settings.json`, it is gone at a restart
+  and once the server has stood empty 10 minutes, and the owner's own change of a setting from the
+  settings page takes the kiosk's change of it away (theirs holds, and is kept as before). The
+  settings page shows which settings a kiosk changed.
+- **The owner's switch.** A world setting, `court_closed` (its own group, "Court house", which no
+  kiosk shows, so none changes it), live: on, every kiosk only reads. `GORYMATTER_COURT_CLOSED=1` in
+  the server's environment holds them closed whatever it says.
+- **The owner's undo.** The court house remembers its last 50 changes (who, from the public site or
+  not, which setting, from what to what); the settings page lists them, newest first, with a button
+  that puts every setting a kiosk changed back to the owner's (`{"do": "court-undo"}`, through the
+  settings page's own gate); every setting back to its default is there as before.
+- **Caps** (`court::kiosk_range`, every default inside its range). Measured first
+  (`tests::court::kiosk_caps_measured`: one player where players start, 40 s for the horde to rise
+  and come, then 30 s of the town's step; the process's CPU a step over all its threads, as
+  `step_time`; the machine's load 55 to 70 from other agents' work): the defaults 10.48 ms of CPU a
+  step, 7,456 bodies, 6 zombies, 91 MB held; 12 zombies refilling every 2 s 11.26 ms, 92 MB; 24
+  every 1 s 13.12 ms, 7,708 bodies, 100 MB; 24 every 1 s all smart, noticing you from 300 m, every
+  one a runner 14.43 ms, 7,750 bodies, 102 MB; 24 every 2 s, half smart, from 150 m, all runners
+  (the kiosks' tops) 13.66 ms, 101 MB. None comes near 16 ms or a gigabyte, so the horde's size keeps
+  the settings page's 24 at a kiosk; the rest are held for margin with more players and so nothing
+  piles up: a zombie rises every 2 s at the soonest; smart share at most half; noticed from 150 m at
+  most; a bite turns you in 10 to 60 s; remains kept 40 at most, the dead lie 60 s at most, the dead
+  and the wrecks always clear (5 to 120 minutes: never "0, never"); a fresh spider after 30 s at the
+  soonest, a police car 10 s; a sound draws the horde no farther than twice its default (a pistol
+  240 m, a shotgun or a rifle or a crash 300, a blast 400, revs 200, an idle 80, a body coming apart
+  120, a knock 60); blasts a quarter bigger at most; a barrel takes 3 rounds or more, an engine 4, a
+  ram blows a car up from 80 km/h; the circle's pistol again after 20 s at the soonest (the
+  default: the reviewer's 30 would have put the default out of the range); fog no thicker than
+  0.008 a metre; a player falls at 10 to 30 m/s²; back after dying in 2 to 15 s; the wand's current
+  kills in 3 s or more (a spider 5); the dump truck's hoist 50 to 400 kN·m and its tip 1 to 20°/s;
+  every page's gore at most 2. The menu shows a kiosk's own range ("here").
+- **Rate.** A person is their address: the router's tailnet stamp, else the address Cloudflare saw
+  (`CF-Connecting-IP`, passed on by the public listener), salted (a salt kept in the state folder)
+  and hashed, never kept as it is; so coming back in does not start them afresh. A visitor from the
+  public site: one change every 5 s, 5 a minute; a tailnet player: every 3 s, 10 a minute; the whole
+  server 30 a minute; the lot's cars made fresh once in 2 minutes, and from a kiosk only in the bays
+  whose own car still stands there (none someone drove off and parked is taken away). A refusal is a
+  short answer (`court-said`), not the kiosk's rows again, and one by the rate is not logged.
+- **The socket.** A court message longer than 256 bytes or sooner than 200 ms after the page's last is
+  dropped unread; its fields and types are fixed (an unknown field, a string for a number, a negative
+  kiosk: not a court message); its key must be one of that kiosk's, its value a finite number, held
+  to the ranges. Every page's socket now takes messages of 64 kB at most (tungstenite's own limit was
+  64 MiB a message), which closes the socket, not the server's memory. (The server's other socket
+  limits are D-159's, the hardening agent's.)
+- **Told and kept.** The line every page shows is drawn as text (`textContent`), never markup, and a
+  name is already cleaned to letters, digits and a little punctuation (`clean_name`). Each change
+  is a line of `court.jsonl` in the state folder (the time, the player's id and name, public or not,
+  the person's hash, the setting, before and after), written by a thread of its own so the step never
+  waits on the disk, the last 1,000 kept.
+- **The night's glare.** The hall's strips moved in from the side walls (6.5 m from them, a little
+  dimmer) and the kiosks' lamps dimmer and shorter, so the pale stone by a kiosk is no longer lit
+  near white at night.
+- **Tests** (`tests/court.rs`): a visitor from the public site, not the owner, sets the zombies to
+  keep at ZOMBIES' kiosk, everyone is told, the row shows it as the kiosk's; noticed from 300 m held
+  to 150; a restart's setting and another kiosk's refused with a short answer and nothing told; from
+  the hall's middle nothing; the same address as another player too soon, another visitor at once, a
+  tailnet player 3 s apart, the server's minute full refused, the owner's switch and the environment
+  each close every kiosk; nothing written to the settings file, the owner's own change taking the
+  kiosk's away, the owner's undo, the changes gone once the server stood empty; the message's fields
+  and types, a person the same by their address and another by another, never the address itself; the
+  page sends changes only over the socket and draws the line as text.
+
 
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
 

@@ -157,8 +157,10 @@ pub(crate) enum K {
     RaceLaps,
     // (D-143: the trash trucks)
     TrashTrucks,
+    // (D-146's addition: the court house's kill switch)
+    CourtClosed,
 }
-pub(crate) const COUNT: usize = 83;
+pub(crate) const COUNT: usize = 84;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -445,6 +447,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TrashTrucks, "trash_trucks", "Vehicles", "trash trucks on patrol", "", Int, (2.0, 0.0, 2.0, 1.0),
         "How many trash trucks drive themselves round the town's streets from their depot in the south-west, picking up the dead lying in the road into their hoppers; 0 none. One more is made at its depot when this rises, and one is taken off the streets when it falls (once nobody is in it or near it). Applies within a second.",
         "D-143", Now),
+    // (D-146's addition: the owner's switch for the court house's kiosks; no kiosk shows it)
+    row(K::CourtClosed, "court_closed", "Court house", "the court house's kiosks only read", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "On, nobody changes a setting at the court house's kiosks (they show them read-only); off, anyone in the game standing at one changes its settings that take hold without a restart, held to the kiosks' own ranges. GORYMATTER_COURT_CLOSED=1 in the server's environment holds them read-only whatever this says. What was changed there is listed below, and can be put back.",
+        "D-146", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
@@ -561,11 +567,18 @@ pub(crate) enum Change {
     Night(f64),
     /// Every car in the lot made fresh (for the engine power).
     RespawnLot,
+    /// The settings changed at the court house's kiosks put back (D-146's addition).
+    CourtUndo,
 }
 
 /// The settings a game runs with, where they are kept, and the night's clock.
 pub(crate) struct Live {
+    /// What the game runs with: the owner's (`base`, kept in the file) with the court house's
+    /// kiosks' changes over them (`layer`, D-146's addition: in memory only, gone at a restart or
+    /// once the server has stood empty a while).
     pub(crate) v: Values,
+    base: Values,
+    layer: [Option<f32>; COUNT],
     path: Option<PathBuf>,
     seen: Option<(SystemTime, u64)>,
     /// The moon's place in its night, 0 (moonrise) to 1.
@@ -579,6 +592,8 @@ impl Default for Live {
     fn default() -> Self {
         Live {
             v: Values::default(),
+            base: Values::default(),
+            layer: [None; COUNT],
             path: None,
             seen: None,
             moon: MOON_START,
@@ -652,7 +667,8 @@ impl Live {
         if let Some(path) = &l.path {
             match read_file(path) {
                 Ok(map) => {
-                    l.v = values_of(&map);
+                    l.base = values_of(&map);
+                    l.v = l.base;
                     println!(
                         "play: world settings in {} ({} changed from their defaults)",
                         path.display(),
@@ -678,6 +694,41 @@ impl Live {
     #[cfg(test)]
     pub(crate) fn set_for_test(&mut self, k: K, v: f32) {
         self.v.0[k as usize] = v;
+        self.base.0[k as usize] = v;
+    }
+
+    /// The owner's values with the court house's over them.
+    fn overlay(&mut self) {
+        let mut v = self.base;
+        for (i, x) in self.layer.iter().enumerate() {
+            if let Some(x) = x {
+                v.0[i] = *x;
+            }
+        }
+        self.v = v;
+        publish(&self.v);
+    }
+
+    /// A setting changed at a court house kiosk (D-146's addition): over the owner's, in memory
+    /// only, never written to the file.
+    pub(crate) fn court_set(&mut self, k: K, x: f32) {
+        if let Some(x) = SPECS[k as usize].clamp(x) {
+            self.layer[k as usize] = Some(x);
+            self.overlay();
+        }
+    }
+
+    /// The court house's changes taken away: the owner's values again; whether there were any.
+    pub(crate) fn court_clear(&mut self) -> bool {
+        let had = self.layer.iter().any(Option::is_some);
+        self.layer = [None; COUNT];
+        self.overlay();
+        had
+    }
+
+    /// Whether a setting is as a kiosk set it, over the owner's.
+    pub(crate) fn court_has(&self, k: K) -> bool {
+        self.layer[k as usize].is_some()
     }
 
     pub(crate) fn n(&self, k: K) -> u32 {
@@ -747,17 +798,27 @@ impl Live {
                 }
             }
             Change::ResetAll => map.clear(),
-            Change::Night(_) | Change::RespawnLot => {}
+            Change::Night(_) | Change::RespawnLot | Change::CourtUndo => {}
         };
+        // (an owner's change of a setting takes the court house's change of it away, D-146's
+        // addition: what the owner sets is what holds)
+        match c {
+            Change::Set(list) => list
+                .iter()
+                .for_each(|(k, _)| self.layer[*k as usize] = None),
+            Change::Reset(list) => list.iter().for_each(|k| self.layer[*k as usize] = None),
+            Change::ResetAll => self.layer = [None; COUNT],
+            _ => {}
+        }
         let Some(path) = self.path.clone() else {
             let mut map: BTreeMap<String, f32> = SPECS
                 .iter()
-                .filter(|s| self.v.0[s.k as usize] != s.default)
-                .map(|s| (s.key.to_string(), self.v.0[s.k as usize]))
+                .filter(|s| self.base.0[s.k as usize] != s.default)
+                .map(|s| (s.key.to_string(), self.base.0[s.k as usize]))
                 .collect();
             apply(&mut map);
-            self.v = values_of(&map);
-            publish(&self.v);
+            self.base = values_of(&map);
+            self.overlay();
             return Ok(());
         };
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -794,8 +855,8 @@ impl Live {
         fs::rename(&tmp, &path)?;
         self.seen = stamp(&path);
         drop(lock);
-        self.v = values_of(&map);
-        publish(&self.v);
+        self.base = values_of(&map);
+        self.overlay();
         Ok(())
     }
 
@@ -809,13 +870,10 @@ impl Live {
         }
         let map = read_file(path).ok()?;
         self.seen = now;
-        let v = values_of(&map);
-        if v == self.v {
-            return None;
-        }
-        let before = std::mem::replace(&mut self.v, v);
-        publish(&self.v);
-        Some(before)
+        let before = self.v;
+        self.base = values_of(&map);
+        self.overlay();
+        (self.v != before).then_some(before)
     }
 
     /// Every setting with its value, default, range, what it does, its decision and when it
@@ -828,6 +886,7 @@ impl Live {
                     "key": s.key, "group": s.group, "label": s.label, "unit": s.unit,
                     "kind": match s.kind { Kind::Num => "num", Kind::Int => "int", Kind::Bool => "bool" },
                     "value": self.v.0[s.k as usize], "default": s.default,
+                    "court": self.layer[s.k as usize].is_some(), "owners": self.base.0[s.k as usize],
                     "min": s.min, "max": s.max, "step": s.step,
                     "what": s.what, "decision": s.decision,
                     "applies": match s.applies { Applies::Now => "now", Applies::New => "new", Applies::Restart => "restart" },
@@ -854,6 +913,9 @@ impl Game {
                         "play: settings: the night's clock to {:.3}",
                         self.settings.moon
                     );
+                }
+                Change::CourtUndo => {
+                    said = self.court_undo();
                 }
                 Change::RespawnLot => {
                     let (fresh, kept) = self.fresh_lot();
@@ -886,6 +948,8 @@ impl Game {
             self.settings_applied(before);
         }
         let mut v = self.settings.view();
+        // (and what was changed at the court house's kiosks, D-146's addition)
+        v["court"] = self.court_changes();
         if !said.is_empty() {
             v["said"] = json!(said);
         }
@@ -894,7 +958,7 @@ impl Game {
 
     /// What a change of settings changes at once: the horde's refill target (unless
     /// `PLAY_HORDE` chose it), and the sky sent again.
-    fn settings_applied(&mut self, before: Values) {
+    pub(crate) fn settings_applied(&mut self, before: Values) {
         if !self.settings.horde_scripted {
             self.horde = self.settings.n(K::Horde) as usize;
         }
@@ -1271,7 +1335,7 @@ const ROUTES: [&str; 7] = [
 ];
 
 /// A change as the page sends it: `{"set": {"jump": 8}}`, `{"reset": ["jump"]}`,
-/// `{"reset": "all"}`, `{"night": 0.3}`, `{"do": "respawn-lot"}`.
+/// `{"reset": "all"}`, `{"night": 0.3}`, `{"do": "respawn-lot"}`, `{"do": "court-undo"}`.
 pub(crate) fn change_of(body: &[u8]) -> Result<Change, &'static str> {
     let v: Value = serde_json::from_slice(body).map_err(|_| "not JSON")?;
     if let Some(set) = v.get("set").and_then(Value::as_object) {
@@ -1304,6 +1368,9 @@ pub(crate) fn change_of(body: &[u8]) -> Result<Change, &'static str> {
     }
     if v.get("do").and_then(Value::as_str) == Some("respawn-lot") {
         return Ok(Change::RespawnLot);
+    }
+    if v.get("do").and_then(Value::as_str) == Some("court-undo") {
+        return Ok(Change::CourtUndo);
     }
     Err("nothing to change")
 }

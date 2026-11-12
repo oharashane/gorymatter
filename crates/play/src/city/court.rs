@@ -316,9 +316,11 @@ impl Gen {
             self.ceiling_light(-63.2, CEIL, z, false, 2.0, "#fff0d8", 0.8, 11.0);
         }
         // ---- inside: the strips under the ceiling, either side of the sunroof
+        // (in from the side walls, so the pale stone by the kiosks is not lit near white at night,
+        // D-146's addition)
         for x in [-95.0, -71.0] {
-            for z in [-20.0, -10.0] {
-                self.ceiling_light(x, CEIL, z, true, 3.0, "#eef4ff", 0.85, 14.0);
+            for z in [-18.0, -12.0] {
+                self.ceiling_light(x, CEIL, z, true, 3.0, "#eef4ff", 0.6, 13.0);
             }
         }
         // ---- the bench at the back, under its neon
@@ -418,8 +420,8 @@ impl Gen {
             FLOOR + 1.15,
             kz + face * 0.6,
             "#5fd0ff",
-            0.6,
-            5.0,
+            0.3,
+            3.0,
             STEADY,
             Lo {
                 halo: Some(0.7),
