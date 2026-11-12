@@ -68,15 +68,26 @@ fn seen(g: &Game, slot: usize) -> Seen {
     let v = &g.vehs[slot];
     let model = v.model;
     // (the colour it comes in, whatever it is: a hex, or a colour slot's name)
-    let stock = crate::fastcars::paint_of(model)
+    // (the e-bike comes in no paint: its pearl frame and its teal guard, D-151)
+    let stock: Vec<String> = crate::fastcars::paint_of(model)
         .or_else(|| crate::retro::paint(model))
-        .or_else(|| (model == "bus").then(|| crate::bus::YELLOW.to_string()));
-    let in_stock = |c: &Value| match &stock {
-        Some(s) if s.starts_with('#') => {
-            c["hex"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(s))
-        }
-        Some(s) => c["s"].as_str() == Some(s.as_str()),
-        None => false,
+        .or_else(|| (model == "bus").then(|| crate::bus::YELLOW.to_string()))
+        .into_iter()
+        .chain(
+            (model == "ebike")
+                .then(|| [crate::retro::PEARL, crate::ebike::BIKE_TEAL].map(String::from))
+                .into_iter()
+                .flatten(),
+        )
+        .collect();
+    let in_stock = |c: &Value| {
+        stock.iter().any(|s| {
+            if s.starts_with('#') {
+                c["hex"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(s))
+            } else {
+                c["s"].as_str() == Some(s.as_str())
+            }
+        })
     };
     let mut out = Seen {
         painted: 0,
@@ -125,9 +136,9 @@ fn seen(g: &Game, slot: usize) -> Seen {
             || crate::lowrider::colour(model, &name).is_some()
             || crate::retro::colour(model, &name).is_some_and(|t| t[crate::retro::BODY] != true)
             || (model == "dually" && name.starts_with("plow"));
-        // (the trailer's box and the motorbike's frame and engine are their chassis)
+        // (the trailer's box is its chassis; the motorbike's frame is hidden in its fairings, D-151)
         let body = if name == "chassis" {
-            matches!(model, "trailer" | "motorbike")
+            model == "trailer"
         } else {
             body_colours(model).contains(&file_colour.as_str())
         };
