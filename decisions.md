@@ -15143,6 +15143,106 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
+## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed only from the owner's own tailnet devices; the sun switch moves into its hall, under a sunroof (2026-11-11)
+
+The owner asked earlier for a court house on main street where you walk in to read and change the
+game's rules and settings, those that take hold without a restart (as relayed by the coordinating
+session; D-140 kept its plot), and on 2026-11-10: "so the sun switch should get moved to the court
+house (include a window or sunroof nearby to see)". Then, 2026-11-11: "no need to conserve tokens any
+more, proceed, lets do as much as we can as soon as we can". Built on dev (D-122).
+`crates/play/src/city/court.rs` (the building), `crates/play/src/court.rs` (the game's side), the
+page's kiosk menu in `index.html`.
+
+- **Where**: on the plot D-140 kept for it, the auto shop's old half of the block west across the
+  street players started in, its front to that street: the hall's walls stand from x -100 to -66 and z
+  -25 to -5, the podium and the steps out to x -58.2, inside the plot (-110, -28) to (-54, -2). The
+  corner building is across the street to the east, and the sun switch stood on that street's far
+  sidewalk.
+- **The building**: a civic hall in the town's retro-future look. A stone podium four steps up from
+  the pavement (0.15 m risers on 0.45 m treads, the hall's whole width, each under the 0.25 m where a
+  zombie's step-up begins, D-108); a portico of six columns under a deep flat canopy, a cyan line of neon
+  along the canopy's edge and a magenta one along the fascia over it, the sign `COURT HOUSE` in cyan
+  neon on the fascia's dark front; behind the columns a glass front of clear glass (the showroom's,
+  D-131) from near the floor to 6.3 m, with three open doorways, the middle one 3 m wide and the two
+  beside it 2.2 m, a steel lintel over each and glass over that; tall narrow windows of clear glass
+  down both sides, seven a side; a flat roof inside a fascia 1.1 m high. Its walls are real walls:
+  a player walks in by any of the three doorways and the glass where there is no doorway stops him.
+  Its doors are open doorways, as the corner building's are (D-131).
+- **Inside**: one hall 33 by 19 m and 7 m high, its floor terrazzo, lit by four strips under the
+  ceiling; the portico lit by three lamps under its canopy. In the roof over the hall's middle a
+  sunroof 12 by 8 m of clear glass on two steel bars, and under its middle pane the sun switch. Eight
+  kiosks, four along each side wall, each drawn as the dealership's terminal (a post, a sloped head,
+  a lit screen, a small blue lamp) under a lit board on the wall naming its part of the rules. At the
+  back, the bench under `THE RULES` in amber neon.
+- **The kiosks and what each shows**: the eight groups the world's settings already have (D-75,
+  `settings::SPECS`), one a kiosk, each group at one kiosk only: ZOMBIES (the horde), HEARING (how
+  far they hear, D-105), SPIDERS, PLAYERS, HANDS & WAND, VEHICLES, RULES (guns, barrels, blasts,
+  stuck hunters) and THE WORLD (the night, the fog, the gore, the sun switch's time, the clearing of
+  wrecks and the dead, a race's laps, the seed). E on one, looking at it within reach (D-115), sends
+  that player alone that group's rows as the settings page has them: each one's value now, its
+  default and range, what it does, its decision and when a change takes hold; the page draws them
+  over the game as the terminals' menus are drawn, E or Esc closes it. THE WORLD's also sets the
+  night's clock to moonrise, moon high, moonset or dark, and VEHICLES' makes the lot's cars fresh, as
+  the settings page does. A setting that takes a restart (the seed, the zombies at the start, the
+  spiders) is shown and never changed at a kiosk.
+- **Who may change them: the rule as it was.** The game's socket takes no change of a setting; the
+  server only sends the rows (anyone may read them at `/lab/settings.json`). The page asks
+  `/lab/settings.json` whether it may change them and sends a change to `/lab/settings` with the
+  settings page's own header, as the wiki's settings page does, and the settings' gate decides as it
+  always has (D-75: the router's tailnet stamp, the same Tailscale user as this machine, the page at
+  this machine's tailnet name; from gorymatter.com never, D-114). Anywhere else the kiosk shows the
+  values read-only, says "Read-only here. Only the owner's own tailnet devices change the rules." and
+  gives the server's reason. Nothing new can write a setting.
+- **The sun switch moves inside.** It stood from D-125 on the sidewalk of the middle block's west
+  side by the crossing players started at, its face to the street: at (-31.5, 0.15, -23.0) in seed
+  1987's town. Now it stands in the hall at (-83.0, 0.75, -15.0), on the hall's floor under the
+  sunroof's middle pane, its face to the doors, 17.0 m in from the middle doorway: whoever throws it
+  looks up and sees the sky change through the glass. Its behaviour is as it was: E on it, by
+  anyone, brings the sun for `sun_secs`, E again puts it out (D-125). Its solid keeps its turn in
+  the first step, so the bodies made after it are made as they were.
+- **Made last**: the court house's parts are the last of the places made last (`City::court_parts`,
+  after the corner building's in `last_parts`), and the game makes them solid at the very end of the
+  first step, after the works yard's machines (`Game::make_court`), as static compounds by 48 m square
+  of ground (`compounds`, the race track's); `PLAY_NO_COURT=1` leaves them out. Nothing in it draws
+  from the town's random numbers.
+- **The town's print** changes only by the court house (its parts, its lights, its signs and its
+  slots: `marble` and `terrazzo` are new on the page), so the prints were made again. In seed 1987's
+  town: 133 parts more (10,884 to 11,017), 17 lights more (564 to 581: four strips in the hall,
+  three under the canopy, eight kiosks' lamps, the two neon signs'), 10 signs more (23 to 33: the
+  eight kiosks' boards and the two neon signs; the sun switch's board is placed by the game, as
+  before). Its solids are 127 shapes in 3 static bodies (7,456 bodies against 7,453 with
+  `PLAY_NO_COURT=1`).
+- **What it costs** (the machine's load 38 to 49 from other agents' suites throughout, so these
+  are rough). The page (`train/runs/court/town.js`: retro's three views over the town plus the court
+  house from the main street and from inside its doors, sun and night, frames not held to the
+  screen; master's build and page and this one in turn, two runs each): triangles 0.9% more in every
+  view (550,420 against 545,482 from the street before it), draw calls 13 more looking at it (146
+  against 133) and 10 more from inside (132 against 122), the same elsewhere; the median frame
+  looking at it 12.4 to 12.9 ms here against 11.6 to 12.1 on master, from inside 11.5 to 13.2 against
+  11.8 to 12.7, over the town's three views 12.6 to 14.0 against 12.2 to 13.9. The server's step
+  (`step_time`, with the court house and with `PLAY_NO_COURT=1` in turn, twice): 9.95 and
+  10.26 ms of CPU a step with it, 10.07 and 10.55 without: no difference this load lets one see.
+- **Tests** (`crates/play/src/tests/court.rs`, `tests/sun.rs`): up the steps and in by each of the
+  three doorways onto the hall's floor, and a pane of the front stops you; E at each of the eight
+  kiosks sends that kiosk's group, the very rows of `SPECS`, every group at one kiosk, and a change
+  made through the settings shows at the next look; the page's kiosk reads `/lab/settings.json` and
+  sends a change only to `/lab/settings` with the settings page's header, nothing over the game's
+  socket; the sun switch in the hall on its floor, a metre and more inside the sunroof's edges, with
+  nothing over it but the sunroof's clear glass, its room its own, out of reach from the street; the
+  sun's own two tests as they were. The kept plots' test now asks that nothing but the court house
+  stands on its plot; the town's faces (D-94) and glows (D-102) for every seed.
+- **Pictures** (`train/runs/court/pics/`, gitignored, `shots.js`): `front`, `street`, `above`,
+  `hall`, `sunroof`, each `-sun` and `-night`; `kiosk-look.png`, `kiosk-menu-world.png` (as a page
+  with no tailnet stamp is answered: read-only, with the server's reason), `kiosk-menu-world-owner.png`
+  (the same menu pinned on the page to may-change, `__play.courtPin`, for the look the owner's own
+  device gets; a change from it still goes to the gate); `switch-look-night.png` and
+  `switch-sunroof.mp4` (E at the switch at night, the view lifted to the sunroof as the day comes
+  up).
+- **For the owner to judge**: the building's look (white stone and neon, the columns, the dark
+  fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
+  whether the sun switch should stay usable by anyone, as it has been since D-125.
+
+
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
 
 The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
@@ -15203,3 +15303,57 @@ not bikes". Built on dev (D-122).
   back into it in reverse, the zombie in the picture and then past on the driver's side; `film.js`).
 - **For the owner to feel**: its size and place, how far down it looks, whether it should show for a
   car rolling backwards out of reverse too, and whether bikes want a mirror of their own.
+
+**Addition, 2026-11-11: a little to the right, where a mirror is for a driver on the left; the jeep
+v2's camera on its spare.** The owner: "lets move the rear view camera a little to the right (like a
+US driver would see it)".
+
+- **The picture's place.** Its middle at 0.62 of the screen's width (`REAR_ACROSS`) from the middle:
+  from the driver's seat on the left, the windscreen's middle, where the mirror hangs, is right of the
+  view's. Never nearer the right edge than 110 CSS pixels (`REAR_CLEAR`), the frame rate's corner; its
+  size, its height and its picture as they were. At 1280 wide it spans 628 to 961 pixels across (from
+  474 to 807), the frame rate at about 1210; the dash's dials and gear are where they were, under it.
+  Pictured from the lowrider's seat in reverse, a zombie coming up behind, before and after, in the sun
+  and at night: `train/runs/rear2/rear2-seat-sun-before.png`, `rear2-seat-sun-after.png`,
+  `rear2-seat-night-before.png`, `rear2-seat-night-after.png`.
+- **The jeep v2's camera** stood 1.22 m over its frame's middle, 0.4 m over its spare: the retro wing
+  over its cab (D-144) reaches 0.01 m into the back's 0.3 m, so its top was taken for the back's. The
+  rule, not the car: what reaches less than 0.02 m into that depth (`REAR_SLIVER`) is not at the back.
+  Its camera is now 0.73 m over the middle, on its spare as the jeep's is; the van's 1.93 m (its back
+  doors' top; its roof reached 0.01 m in and stood it at 1.99) and the saloon's 0.31 m (0.32); every
+  other file's as it was (gmat's `the_reversing_cameras_go_on_cars_and_trucks` prints them).
+
+## D-151 — The e-bike drawn simpler and the motorbike faired, both in the retro-future look; their bodies, mass and handling as they were (2026-11-11)
+
+The owner: "lets simplify the ebike design, its too elaborate compared to the other models, and
+needs a retro futurism push as well / and the motorbike needs updating, some retro futurism".
+Built on dev (D-122), as D-144's look on the cars.
+
+- **The e-bike** (`ebike::dress`): drawn in a few plain shapes, as the other vehicles are. Its frame
+  one deep pearl beam from the head tube to the crank and one up to the saddle, a magenta stripe
+  along the deep one, plain fork legs and stays (eight tubes before); each wheel at first a disc
+  wheel, its tyre black and a teal cover each side (14 boxes of tyre, 14 of rim, 8 spokes and a hub
+  before; open again since the addition below);
+  the basket a smooth pearl pod with a lamp bar across its front (a floor, 12 wires and a stay
+  before); the rack's tail lamp a wider bar on two struts; the mudguards plain, their curved ends
+  gone. About 70 drawn pieces became about 20.
+- **Addition, 2026-11-11** (the owner, of the first pictures: "ebike: yeah let's drop the crank and
+  pedals, and keep the wheels empty/spoked / motorbike style can be just drawn on"): the e-bike's
+  crank disc and pedals are gone (drawn only, so no body moved), and its wheels are open again, a
+  black tyre and a thin rim each a ring of ten boxes, six spokes and a hub (27 pieces; 37 before
+  D-151), no disc covers. The motorbike stays drawn on, as below.
+- **The motorbike** (`retro::motorbike`): an 80s or 90s concept bike, drawn on its frame, whose own
+  box is hidden: a wedge of a nose fairing raked back 20 degrees with a slit of a head lamp across
+  its face (its square lamp's box hidden inside it) and a smoked screen leaning back over it, side
+  fairings with a cyan and a magenta stripe, a gunmetal engine block under them, a tail cowl over
+  the back wheel with a lamp bar across its end, forks, a swing arm and an exhaust. Its tank and
+  fairings in its paint, pearl unless painted (`retro::paint`); its wheels black. Its old tail lamp
+  on the seat went with the cowl's.
+- **Physics as it was**: neither file's numbers changed (only their `about` text, the wiki's), no
+  body was added or removed, so mass, centre of mass, handling, the crash figures and every body's
+  number are master's. Night draw calls in the pictures' views 155 and 216 before and after, but the
+  e-bike's rear view, 213 against 216; about 4,000 triangles fewer. No light added.
+- **The rider's view** (`train/runs/bikes/fp.js`, the eye where the page puts it): the road clear
+  on both; the motorbike's dash and gauges as they were, its smoked screen faint behind the dash.
+- Pictures: `train/runs/bikes/ebike-before-after.png`, `motorbike-before-after.png` and
+  `first-person-before-after.png`. The picture hook takes `PLAY_RETRO_MODELS=ebike,motorbike`.

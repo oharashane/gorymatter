@@ -1235,16 +1235,19 @@ impl VehicleFile {
 
 /// How deep the back of a vehicle is taken to be when its reversing camera is placed (m).
 pub const REAR_ZONE: f32 = 0.3;
+/// What reaches less than this into that depth is not at the back (m): the jeep v2's wing, over
+/// its cab, reached 0.01 m into it and stood the camera 0.4 m over its spare (D-150's addition).
+pub const REAR_SLIVER: f32 = 0.02;
 
 /// A reversing camera's place among a vehicle's points in its own frame (+Z forward, D-150):
 /// on its middle line, just behind its rearmost point and just under the top of what stands
-/// within `REAR_ZONE` of it (a boot lid's edge, a tailgate's top, a van's or a bus's roof), as
-/// a real one sits over the number plate or up by the roof.
+/// `REAR_SLIVER` or more within `REAR_ZONE` of it (a boot lid's edge, a tailgate's top, a van's
+/// back doors, a bus's roof), as a real one sits over the number plate or up by the roof.
 pub fn rear_camera_at(points: &[Vec3]) -> Vec3 {
     let back = points.iter().map(|p| p.z).fold(f32::INFINITY, f32::min);
     let top = points
         .iter()
-        .filter(|p| p.z < back + REAR_ZONE)
+        .filter(|p| p.z < back + REAR_ZONE - REAR_SLIVER)
         .map(|p| p.y)
         .fold(f32::NEG_INFINITY, f32::max);
     Vec3::new(0.0, top - 0.08, back - 0.04)

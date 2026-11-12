@@ -4,7 +4,10 @@ A road bike, 250 kg with its rider. Nothing holds it up but the rider: no lean
 controller, no roll limit. Parked and riderless it falls over; ridden, the rider
 steers into a fall to stay up, and leans it into turns; stopped or at a walk its
 feet are down and hold it up (D-85). A rider is welded on like
-any panel, so a crash can throw it off, and then nobody is steering.
+any panel, so a crash can throw it off, and then nobody is steering. Drawn since D-151 as an
+80s or 90s concept bike on the bodies it had: a wedge of a nose fairing with a slit head lamp, a
+smoked screen, side fairings with cyan and magenta stripes, a tail cowl with a lamp bar; pearl
+unless painted, its wheels black.
 """
 kind = "bike"
 weld_window = 0.1
