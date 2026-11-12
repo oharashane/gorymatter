@@ -11475,6 +11475,7 @@ otherwise as they were. `crates/play/src/sun.rs`; the page's sun in `index.html`
 - **For the owner to judge**: the day's look (the sun's warmth and height, the sky's blue, how far
   the lamps dim), whether 3 s is the right sunrise, and whether the switch stands where he meant by
   "near center".
+
 ## D-126 — The deaths board and tonight's numbers on a billboard downtown: the game's first screen, rows of text the page draws retro; the pause screen keeps its help and links (2026-11-07)
 
 The owner: "let's move the death score and some stats to a billboard downtown". His standing
@@ -15326,6 +15327,205 @@ page's kiosk menu in `index.html`.
   fascia with its sign), the hall's size and light, the kiosks' menus, the sunroof over the switch;
   whether the sun switch should stay usable by anyone, as it has been since D-125.
 
+
+## D-147 — The junk yard by the factory: a fenced yard of wrecks stood two high, a gantry crane whose magnet lifts them, a press that crushes a car flat and destroys it; a tow truck that drives itself round the streets, hooks broken and abandoned cars on its wheel-lift and brings them in; a dirt derby course beside it where the two monster trucks wait (2026-11-11)
+
+The owner, 2026-11-10: "and an automated towtruck to take broken abandoned cars away maybe it just
+goes around looking cars (except the racetrack clearing should be instant) / also by the factory
+should be a junk yard where the crashed or abandoned  cars are taken to, and that's where a couple
+monster trucks sit, and a dirt course for demolition derby)"; "the junk yard should be mostly but not
+completely full, and yes fully demolished or excess cars can get crushed and destroyed"; "real
+industrial stuff that does real physics things". The assumptions he accepted: a full yard crushes its
+oldest wrecks in a real crusher; D-130's half hour stays only as a backstop for the wrecks no truck
+can reach; "abandoned" is a working car left in the road with nobody near for a set time (a live
+setting), parked cars in bays and at their homes left alone; towed cars that still run are usable at
+the yard for the derby; the race track's clear switch stays instant. On the first pictures
+(2026-11-11): "can the tire truck actually drop off at the junk yard? seems like the junk yard would
+need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/play/src/junk.rs`,
+`crates/play/src/tow.rs`, `vehicles/tow.toml`.
+
+- **Where.** On the plot D-140 kept for it east of the factory (`city::JUNK_YARD`, x 170 to 230, z 136
+  to 236), and since the owner's word on the first pictures past it onto the open ground east to the
+  highway's corner. **The yard** (`junk::YARD`) is x 170 to 262, z 136 to 210, its north-east corner
+  cut across from (262, 190) to (250, 210) so its fence keeps 104 m or less from the highway corner's
+  centre (the ring's inner edge is 110 m from it): 6,688 m² inside its fence, against 3,360 for the
+  first one (60 by 56 m). **The derby course** (`ARENA`) is north of it, x 172 to 216, z 216 to 250,
+  entered from the yard through a gap in its north fence (x 196 to 206). Nothing stood on any of it:
+  open dirt, the ramps gone west since D-140's addition.
+- **The yard.** A corrugated steel fence 2.6 m high on posts. Two gates in its south fence on the
+  street that runs east out of town, hung as the race track's are (`track::hang_gate`: E opens and
+  shuts them, a latch and hinges that give by the steel's strength): the east one (x 250) the tow
+  truck comes in by, the west one (x 180) it leaves by; they open as a tow truck comes within 22 m and
+  shut behind it once nothing stands in them. Inside along the south fence a lane (z 141.5) with two
+  drops side by side across it (`DROPS`, at x 230), so a car dropped there waits for the crane while
+  the next truck drives in past it to the other. Rows of wrecks: 6 by 13 places on the ground, each a
+  car long, and a second level on the middle two columns' first 10 rows, 98 places (`SLOTS`); 78 taken
+  at the start (`STOCK`, four gaps on the ground left), four fifths. A runners' row of six by the
+  derby's gap. Twelve lamp masts round the yard and the course, 10 m up: their lights are town lights
+  (`Gen::junk_lights`, after the works yard's), baked by the page as every town lamp is.
+- **A hulk** (`junk::Hulk`) is a wreck as one body: a town car's panels as its file has them (the
+  sedan, the wagon, the hatch, the mini, the pickup, the van, the police car, the saloon), a door, a
+  bonnet, a lamp or a window missing by chance, the rest knocked a few degrees, its nose or tail pushed
+  in up to 0.45 m and raised, its roof sagged up to 0.3 m, in a faded paint or rust, on its wheels or on
+  its floor, on one convex hull of everything it kept with its mass. The stock are hulks, made asleep
+  and settling in place.
+- **The gantry crane.** A portal on rails along x at z 147 and 204, each leg two posts 7.2 m apart that
+  what it carries passes between, the girder over them 12 m up from z 136.5 to 205.5 (an outreach over
+  the lane), 42 t, on a slider to the ground driven by its motor (300 kN, 1.6 m/s); a 6 t trolley on
+  a slider along the girder (120 kN, 1.3 m/s); under it a rigid telescoping mast on a third slider
+  (160 kN up, 0.8 m/s; lowering, it pushes down with its own weight and 2 kN), a 1 t electromagnet at
+  its foot. Each slider is Jolt's, in velocity mode, the speed asked each tick from the distance still
+  to go (`junk::Axis`): a controller choosing targets, as D-03 allows. **Why a gantry and a rigid mast**:
+  a load on a cable swings at every stop, and setting a car on a stack or on the press's table meant
+  waiting out the swing; a rigid mast, as a steel mill's coil crane has, puts it where it is asked; and
+  a gantry's sliders are straight moves along x, z and y. **The magnet**: lowered until it rests on the
+  wreck's top (its roof, or the hulk), eased off 3 cm for 0.3 s, then a weld to the wreck's frame (the
+  chassis of a car, the hulk itself) rated at 60 kN over half a second (`MAGNET_HOLDS`). Taking hold
+  while pressing on the roof, the hold carried 63 to 67 kN against the roof it pushed on and let go
+  every time; eased off first it carries the car's weight, 12.8 kN for the sedan, and 270.6 kN for a
+  tick when a hanging car struck the crane's own leg: the first leg was one post in the trolley's way,
+  so the legs became portals.
+- **The press.** A portal of four columns over a bed (x 236, z 160), its platen 9 t, 6.2 by 3.4 m, on
+  a slider driven down by its motor with up to 1.2 MN (`PRESS_FORCE`): down at 0.35 m/s until 0.3 m over
+  what lies in the bed, then at 0.12 m/s pressing. A pusher plate on another slider (90 kN) shoves what
+  the crane sets on the table beside it in under the raised platen. **How a car crushes**: once the
+  platen bears 5 kN on a car, the car becomes one block of its mass (`hulk_of_vehicle`: every part of
+  it within the bed, its panels on it or shed there, drawn as they stood; the vehicle taken out of the
+  world as the tidying clears a wreck, its slot kept), as D-142's flatten turns a body into slabs past a
+  measured press. The block then gives as long as the platen bears more than it holds, as far as the
+  platen comes, to 0.5 m high (`BLOCK`), drawn squashed down to its height: it holds three times its
+  weight at its first height (a car's roof, as a roof-crush test asks) rising to twelve flat
+  (`crush_rating`). Flat, the platen holds 1.5 s, goes up, and the block lies 6 s before it is
+  destroyed: it fades from the pages as debris does and its body goes.
+- **Full, demolished, running.** Every second the yard looks at its drops: a car blown up or with three
+  quarters of its panels off goes to the press; one that still runs (`Game::wrecked` false) to the
+  runners' row, to be driven into the derby; any other wreck to the first free place, the ground's then
+  the second level's; and with every place taken the oldest wreck with nothing on it goes to the press
+  first. A place whose wreck went or was driven off is free again.
+- **The derby course.** Its ground is a body of the off-road ground's loose dirt (`city::grip("loose")`,
+  0.45, D-54), drawn dark; concrete barriers 0.9 m high round it, tyre walls three high along its long
+  sides (one solid wall each, drawn as tyres), a ring of tyre stacks 6.4 m across in its middle, earth
+  berms 9 m long and 1.2 m high across its corners. **The monster trucks** wait at its west end facing
+  into it: the town's first moved here from the race track's grass (its home's index as it was), and a
+  second (`city::HomeKind::Yard`), made with the yard. `PLAY_NO_MONSTER=1` leaves both out.
+- **The tow truck** (`vehicles/tow.toml`, "tow truck", no badge, a wrecker's red): the dump truck's
+  ladder frame, cab, straight-six diesel and five gears on the trash truck's tyres; a steel deck, tool
+  boxes, a boom over its tail for its look, amber lamps on its roof; under its tail a **wheel-lift**: an
+  arm on a powered hinge (80 kN·m, 6 degrees a second, D-133's `gmat::powered`) down at its stop with
+  its crossbar a hand's width over the road. **Why a wheel-lift**: Jolt's wheels find the ground by
+  casts that pass through panels, so a car on a tilt bed (a panel) sinks through it to its own floor;
+  a car hung on a chain swings into the truck at every stop; a crossbar slid in under a car's floor
+  carries its end on contact and holds it both ways. Backed in under a car's nose (or its tail), just
+  short of its wheels, the crossbar takes hold of the car's chassis (a ball joint, the wheel grids'
+  grip, rated 90 kN over 0.1 s, `HOOK_HOLDS`) and lifts it 12 degrees; the car rolls behind on its other
+  wheels, its hand brake off, out of gear. Its first-person view (D-153's rule) is the dump truck's cab:
+  the road ahead, both dials, the gear and the top of the wheel clear (`tow-seat-sun.png`,
+  `tow-seat-night.png`).
+- **The tow truck's specifications** (play's `tow_specs`, on the far floor, at the wheel, the tests'
+  driver shifting; in its file's table): 6,638 kg; 9.81 m long with its wheel-lift,
+  2.66 m wide, 3.79 m high. On its own 0 to 30 km/h in 2.78 s, to 50 in 6.17 s, 80.9 km/h the most in
+  60 s, stopped from there in 30.0 m, 2.77 s. With a sedan on its lift (its chassis's middle lifted to
+  0.64 m) 0 to 30 km/h in 3.13 s and 72.6 km/h the most in 60 s; the lift's hold pulled 1.5 kN on
+  average and 8.8 kN at most: the crossbar carries the car's end on contact, and the hold only drags
+  it along.
+- **What blocks it.** The D-143 driver stops behind what stands in its lane and passes it when it can;
+  a police car pulled up in the kerb lane by the tallest building, with the next 7.5 m on, held the
+  first tow truck for minutes in the test. Stood still 12 s behind something that stays, the tow truck
+  now drives round it 5.5 m to its far side (`DETOUR`: past its left, over the street's middle, when
+  it stands right of the truck's line; past its right when it stands left of it, a corner's post the
+  truck cut toward turning in), and leaves that street
+  out of its roads for 2 minutes (`BAN`); lining up with a car it plans its approach again once round; and towing, it never turns back the way it faces (a truck
+  with a car on its lift that tried to turn round in the street left the road): its way to the yard
+  goes on to the junction ahead and from there by the shortest way without the street it came along
+  (`forward_route`).
+- **How it works the streets** (`tow.rs`, the D-143 driver, `autodrive.rs`): it leaves the yard by its
+  west gate and patrols; every 2 s it looks for a car to take: **broken** (the tidying's rule) and left
+  30 s with nobody within 10 m, or **abandoned** (a car that runs, moved more than 5 m from where the
+  world first had it, standing in a street with nobody within 30 m for the world's `abandoned_after`,
+  10 minutes by default); none of the town's trucks, the bus, the bikes, the helicopter or the
+  machines. It takes the nearest one along its street; one across a street (its axis more than 37 degrees off
+  the street's way) or off the streets it leaves to the tidying, and says so. It drives to the end of that
+  street nearer to it, along it past the car on the side toward the street's middle, pulls in onto the
+  car's line 10 m beyond the hook's place and backs up straight; stopped short on the line it backs the
+  rest of the way. Under the car's near end (within 0.45 m along and 0.6 m across, its heading within
+  26 degrees of the car's line) it takes hold and lifts, then tows along the streets to the street
+  before the yard's east gate at 25 km/h, in through it, west along the lane to the first free drop,
+  sets the car down, lets go and leaves by the west gate. While both drops are taken it waits in the
+  street. A player can take it over (L lowers the lift, lifts it taking hold of a car over the crossbar,
+  and with a car on it sets it down and lets go) and hand it back: it goes on from where it stands, a
+  car on it still on it. Wrecked, or stuck 40 s, with nobody near, a fresh one at home 60 s on. A job
+  without a car on the lift taking over 240 s is given up and that car left to the tidying. The world's
+  `tow_trucks` (0 to 2, 1 by default). D-130's tidying leaves alone what the yard holds and what a tow
+  truck has on its lift or is going for (`junk_keeps`); the rest it clears as before. The race track's
+  clear switch is as it was. `autodrive::look_ahead` now skips a vehicle whose chassis is in its
+  `ignore` (the car it backs under).
+- **Measured** (play's `tests/junk.rs`, the town of 1987, one player far off, the horde away; the
+  tow truck's on 2f2f640, before the merge with master's bae1ff3; the yard's, the crane's and the
+  press's on the branch with the yard as it is now, whose code they run did not change after):
+  - *The stock*: 78 of 98 places taken, all 78 hulks asleep 6 s on, the farthest 0.02 m from its place.
+  - *The press*: the crane took a van hulk (2,005 kg, 2.52 m high) from its place to the table in 82.0 s;
+    from the platen starting down to the block 0.5 m high, 18.3 s; the most it bore on the van 399 kN
+    (its rating rises from 59 to 236 kN as it flattens; the rest is the platen's 9 t meeting it); the
+    block destroyed after.
+  - *The crane*: a sedan wrecked at the drop (its engine torn out, 3 of its 39 panels off by the end)
+    set in its place 66.3 s after it was given the move, within 0.01 m; a hatch that still ran set in
+    the runners' row 82.6 s after. In a traced run with the first yard, holding a sedan, the magnet's
+    hold carried 12.8 kN.
+  - *Three wrecks in a row* (`the_tow_truck_tows_three_wrecks_to_the_yard`: a sedan, a wagon and a hatch
+    wrecked in three streets): hooked at 84.6, 199.8 and 491.9 s, dropped at the yard at 137.0, 283.8 and
+    567.4 s, each set in its place by the crane at 207.5, 358.3 and 654.7 s, so the drops were clear for
+    the next.
+  - *Ten minutes* (`tow_ten_minutes`: six wrecks and four cars left running in streets across the town,
+    `abandoned_after` at 1 minute): **1 of 10** brought to the yard, the sedan nearest the yard at 128
+    s. The rest went this way: going for a pickup left running in the street that runs north at the
+    town's east edge, the truck turned onto its line from across the junction, cut the corner into a
+    post 1.6 m high on the kerb there, drove round it and met it again, and gave the pickup up after 240
+    s; going for a wagon it was stuck at a corner and a fresh one was made at home; the other seven
+    were never reached in the time. The hook's most 24.2 kN, towing at most 24.8 km/h.
+  - *The ceiling*: one trip out, hooking, towing in and dropping took 137 to 284 s in the test above,
+    so even a truck that never snags brings about four cars in ten minutes, and the setting's two about
+    eight.
+  - *What was tried on top of it* (kept on the branch `junk-tow-wip`, not in this): turning into the
+    car's street from its junction before lining up, every turn swung wide, a car that blocks it taken
+    instead, backing off from right behind a car, and hooking every car by its nose (a probe showed a
+    pickup towed by its tail held the rig's turn so wide that it ran 26 m on past the street it was
+    turning into and stopped off the streets). With them the pickup was hooked every time, but in ten
+    minutes one truck still brought 1 of 10 and two trucks 2 of 10: towed cars ran on past turns and
+    trucks gave cars up after lining up for 240 s. The D-143 driver steers by pure pursuit on lane
+    points, which a rig 10 m long with a car behind it does not follow through the town's corners.
+    **The tow truck's driving is to be done again on D-148's driver** (the cybercabs': the whole
+    town's roads, passing and rerouting), with what worked here as a follower that knows it tows.
+- **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
+  yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
+  process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
+  without 9.68, 9.74 and 9.53 ms; bodies 7,608 against 7,453, objects 3,650 against 3,490, awake on
+  average 1,105 against 1,100 (the stock asleep); a full snapshot 113.8 kB against 109.0 kB, then 200.1
+  against 196.2 kB/s. The page (headless Chromium, 1280 by 720, at night, the page's own render time a
+  frame, the median over 4 s, two rounds each; `PLAY_NO_JUNK_LIGHTS=1` with it): over the yard 12.4 and
+  12.4 ms against 11.1 and 10.5 ms, from low 12.1 and 12.4 against 10.4 and 10.4, inside it 12.8 and 12.1
+  against 11.1 and 11.2; the same 118 to 124 draw calls (its objects batch), 605,402 triangles against
+  545,328.
+- **Not done.** The trash trucks' debris still fades where they took it (`trash::trash_dispose`): to bring
+  it to the yard a truck would have to empty its body there, and neither has a body that tips; the
+  rear loader packs. The derby has no rules or scoring; it is a place to smash cars.
+- **With the later work.** The stretch limo (D-155) is never towed (its halves are welded and too long
+  for the lift), and the tow truck takes no bolt-on kit (D-158): its wheel-lift and hook are its own,
+  and a kit's rebuild in place would remake it under a tow. A hulk is not a vehicle, so no kit is
+  offered for one.
+- **Pictures** (`train/runs/junk/`, gitignored): `big/yard-above-sun.png`, `big/yard-low-sun.png` (the yard as it
+  is now), `yard-above-night.png`, `yard-above-sun.png`, `yard-low-night.png`, `yard-low-sun.png`,
+  `derby-night.png`, `derby-sun.png` (the first, smaller yard, and the derby course with the monster
+  trucks); `tow-hooks.mp4` (real time: past a wrecked sedan, backing the wheel-lift under its nose,
+  hooking and lifting), `tow-to-yard.mp4` (3x, into the first yard), `tow-big-yard.mp4` (2x: a wreck
+  hooked and towed in through the east gate of the yard as it is now and dropped); `crane-to-press.mp4`
+  (2x: the magnet lifts a hulk off a stack and sets it on the press's table), `press-crushes.mp4` (real
+  time: pushed in, crushed flat in 18 s, faded); `tow-seat-sun.png`, `tow-seat-night.png` (the driver's
+  eye). Filmed with `chase.js` (a vehicle followed), `film.js` and `shots.js` on a server with
+  `PLAY_JUNK_DEMO`, `PLAY_TOW_DEMO` and `PLAY_TOW_HOLD`.
+- **For the owner to judge**: the yard's size now, and whether its east half should hold more rows;
+  how the hulks look; the crane's and the press's speed; the tow truck's patience (30 s for a wreck, 10
+  minutes for an abandoned car) and how it lines up; whether runners should drive themselves to the
+  derby; the derby's walls and berms.
 
 ## D-149 — The factory's assembly line: a car ordered at a console, free, in its paint and with its engine, gearing and springs, built on a skid moved station to station by a powered slider, hoisted on, its body put on, painted, checked, then driving itself out of the factory's door to the garage by the factory, a pit box or the dealership; an overhead crane over the build bay (2026-11-11)
 

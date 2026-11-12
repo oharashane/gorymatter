@@ -526,11 +526,12 @@ mod tests {
     use crate::guns::tests::{feet, put};
 
     /// Open ground to throw over (D-140: the open ground north of the town at (0, 200) is the north
-    /// district's cross street now, the hospital's block 3 m south of it): in the junk yard's plot,
-    /// kept clear, near its north-east corner, 90 m of it south and the open band beyond it east.
+    /// district's cross street now, the hospital's block 3 m south of it; D-147: the junk yard's plot
+    /// is built on): in the derby course by the junk yard, by its north wall east of its middle,
+    /// 25 m of its level dirt south clear of its tyre island.
     fn open() -> (f32, f32) {
-        let [_, _, x1, z1] = city::JUNK_YARD;
-        (x1 - 15.0, z1 - 6.0)
+        let [_, _, ax1, az1] = crate::junk::ARENA;
+        (ax1 - 11.0, az1 - 4.0)
     }
 
     /// A game with `n` players, the first holding the sword at (x, z) looking along `yaw` (0:

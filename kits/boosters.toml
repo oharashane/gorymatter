@@ -12,7 +12,7 @@ keys = [["Shift", "the launch: the air through the nozzles"]]
 [fits]
 kinds = ["car"]
 wheels = [4]
-not = ["limo", "limo_rear"]
+not = ["limo", "limo_rear", "tow"]
 
 [[panel]]
 id = "kit_boost_tank"

@@ -70,8 +70,9 @@ fn the_track_is_made_at_the_first_step_and_the_edge_moves_out() {
     let after = g.world.body_count();
     // (the track's three, the fence's three under the bridge, D-140's addition, and the factory's
     // doors, hung as gates are, D-140)
+    // (and the junk yard's two, D-147)
     let doors = g.city.outskirts.as_ref().map_or(0, |o| o.gates.len());
-    assert_eq!(g.gates.len(), 6 + doors);
+    assert_eq!(g.gates.len(), 6 + doors + g.junk.gates.len());
     assert!(g.uncut_bodies.is_empty());
     // the fence over the sound wall gone, the one over the closing wall there
     assert!(!over_wall(&g, -60.0), "the fence over the sound wall after");
