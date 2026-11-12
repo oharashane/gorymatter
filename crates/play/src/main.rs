@@ -8099,8 +8099,10 @@ impl Game {
         if !sheet.is_empty() {
             self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
-        // and through the other players (D-83)
+        // and through the other players (D-83), and the robots, as a round strikes them (D-154's
+        // addition)
         self.blade_on_players(k);
+        self.blade_on_robots(by, &sweeps);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -8892,8 +8894,9 @@ impl Game {
         let id = self.players[k].id;
         // (an e-bike in its rack is let go, D-119)
         self.unlock(slot);
-        // (a robot at its wheel blinks away: a delivery's for good, D-154)
-        self.robot_makes_way(slot);
+        // (a robot at its wheel is pulled out onto the road, where it goes haywire and blows
+        // itself up, D-154's addition)
+        self.robot_makes_way(slot, Some(id));
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
