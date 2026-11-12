@@ -15295,3 +15295,9 @@ questions above: "yes let's see a police roadster, and pit garage can create roa
 - **Pictures**: `stills/police-front-sun.png`, `police-rear-sun.png`, `police-front-night.png`,
   `police-rear-night.png` (on the race track, its bar flashing; `PLAY_ROADSTER_DEMO=show@1` with
   `PLAY_ROADSTER_DEMO_POLICE=1`).
+- **The suite** on 273752f (this work and its addition): play 543 passed, 1 failed, 259 ignored (12,535
+  s on the shared machine, its load 46 to 71); the one, `every_car_has_its_lamps_and_its_spots_at_them`,
+  could not read the police roadster's headlamps written as the roadster's (`HEADLIGHTS.roadcop =
+  HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
+  gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
+  check against a server of it, 40 snaps, no errors.
