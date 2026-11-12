@@ -47,6 +47,7 @@ mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod mounted;
 mod net;
 mod paint;
 mod pickup;
@@ -585,6 +586,10 @@ struct Input {
     /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
     #[serde(default)]
     kit: u8,
+    /// A mounted gun's trigger held (D-163, `mounted::FIRE`: the left button, driving a car with a
+    /// chain gun or in a turret's seat).
+    #[serde(default)]
+    fire: bool,
 }
 
 /// No number a page sends is bigger than this (rad, keys, m/s: a page's own are within a few
@@ -1403,6 +1408,10 @@ struct Game {
     trailer_of: HashMap<usize, usize>,
     kit_forced: HashMap<usize, u8>,
     kit_demo_slot: Option<usize>,
+    /// The mounted guns of the bolt-on kits (D-163, `mounted`).
+    mounteds: Vec<mounted::Mounted>,
+    /// The players in a turret's seat last tick, by id (their pages are told when it changes).
+    gunners: Vec<u32>,
     kit_demo_wreck: Option<usize>,
     kit_demo_grab: bool,
     /// Each stretch limo's two halves and the weld at its middle (D-155).
@@ -2124,6 +2133,8 @@ impl Game {
             trailer_of: HashMap::new(),
             kit_forced: HashMap::new(),
             kit_demo_slot: None,
+            mounteds: Vec::new(),
+            gunners: Vec::new(),
             kit_demo_wreck: None,
             kit_demo_grab: false,
             limos: Vec::new(),
@@ -10352,6 +10363,7 @@ mod tests {
     mod lowrider;
     mod mix;
     mod monster;
+    mod mounted;
     mod north;
     mod paint;
     mod pits;

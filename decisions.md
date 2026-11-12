@@ -16980,3 +16980,57 @@ with the review's probe; the live ports were never touched.
   after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
+
+## D-163 — Mounted guns as bolt-on kits: a chain gun on the bonnet that the driver aims with their look and fires with the left button, and a roof turret a passenger takes with E, aims with the mouse and fires; both turned by powered hinges, firing the game's rounds, heating instead of running dry (2026-11-12)
+
+The owner, his words: "i think some fun contraptions would be guns you can mount on the hood or roof of
+your car, automatic chain gun style (driver controlled), also maybe a turret you can mount on top that a
+passenger can get in and control and shoot". He would rather not have money, mining or crafting: the guns
+are kits fitted free at D-158's stations, and they never need ammunition. Built on dev (D-122):
+`kits/chaingun.toml`, `kits/turret.toml`, `crates/play/src/mounted.rs`, `gmat::kit`'s `[gun]` and
+`bonnet` mount, the page's trigger, tracer and help.
+
+- **The chain gun** (`kits/chaingun.toml`): a pedestal welded over the bonnet's back half (the kits' new
+  `bonnet` mount: the top of `bonnet_rear`, else `bonnet`), to the right of the driver's line of sight; a
+  cradle on a powered hinge about the upright, 50 degrees either way; the barrels on another, 8 down to
+  20 up (`gmat::powered`, the dump truck's and the plow's motors). It aims where the driver looks against
+  the nose (in the M mode the mouse looks while A and D steer; steering with the mouse, it points ahead).
+  On any four- or six-wheeled car but the trailers, the limousine's halves, the tow truck, the cab, the
+  bus, the 18-wheeler, the roller, the loader, the trash truck and the monster truck.
+- **The roof turret** (`kits/turret.toml`): a ring welded on the roof with a gunner's seat in it, a
+  passenger seat as a car's own are (`seat_r7`, after its own), which E takes looking at the roof whether
+  or not anyone drives; a turntable on a powered hinge a whole turn round, the gun on another, 12 down to
+  40 up, a shield plate on it. The gunner aims with the mouse: the hinges are asked for the angles of
+  their view against the car. In the seat the left button is the turret's, not the hands'. On the same
+  cars but the track car and the bulldozer as well; the roof slot, so not with the roof saw.
+- **Aiming is the motors'**: a round goes from the muzzle along the barrel as the motors have got it,
+  not along the look. Measured (`tests::mounted`): asked 0.50 rad left and 0.20 up, the chain gun stood
+  at 0.503 and 0.167 after 1.5 s; the gunner looking at a zombie 15 m off a pickup's left, the turret
+  turned to 1.47 rad (1.57 asked from the gunner's eye, a little forward of the gun) and -0.12 up.
+- **Firing**: the left button held spins it up (the chain gun in 0.5 s, the turret 0.4), then each
+  round is the pistol's through `guns.rs`'s round path and hits, as D-84 has them: a head off, limbs
+  off, windows broken, a car's nose and a barrel counting the round, a player struck by D-77's rules
+  (possible, not rewarded); each round pushes the barrel back. Not the car it is fired from, nor anyone
+  in it. Measured: the chain gun fired 50 rounds in its first 3 s held and 20 a second spun up (1,200
+  rpm); the turret 30 in 2 s (900 rpm). At a zombie standing in the muzzle's line, aimed at its chest,
+  2 s each: the chain gun on the sedan at 20 m, 8 of 40 rounds struck flesh and the zombie was dead,
+  its head and a forearm off; at 50 m 2 of 40, dead, its head, a shin and a foot off. The turret on the
+  pickup at 20 m, 2 of 30, dead, its head off; at 50 m 3 of 30, still a zombie without a forearm. The
+  gunner firing 2.4 s at the zombie 15 m off the side: 30 rounds, 7 struck.
+- **Heat, not ammunition**: each round heats it (the chain gun 0.009, the turret 0.011), it cools 0.25 a
+  second, a fifth of that while the trigger is held; at 1 it stops until it has cooled to 0.35. Measured:
+  held from cold, the chain gun fired 154 rounds in 8.18 s before it overheated, and let go, it could
+  fire again 2.62 s later. Held at 0.25 a second whatever the trigger, it never overheated (1,190 rounds
+  in 60 s), so the trigger slows its cooling.
+- **Seen and heard**: a `burst` event a round: a glowing tracer rod from the muzzle (the hand guns'
+  one-pixel line was lost in the sun), the muzzle's flash, a spent case thrown out of its side, the
+  pistol's report a little quieter; the zombies hear it as a pistol shot. An overheat hisses and steams.
+- **What a burst costs the page** (headless Chromium, 1280 by 720, the sun up, frames taken while
+  screenshots were also being taken, `train/runs/carguns/film.js`): the median frame 15.9 ms before the
+  chain gun fired and 16.2 ms during its burst while driving through zombies; on the turret 16.8 and
+  16.5; from the gunner's seat 14.2 and 14.8.
+- **The keys, in one place**: the trigger is `mounted::FIRE`, the page's `fire` (the left button) while
+  driving a car with a chain gun or sitting in a turret's seat; the paddles keep R and C there. The kit
+  files' `keys` carry them to the help and the dash's line.
+- **Pictures**: `PLAY_KIT_FIRE` (an aim, or `auto`, the nearest zombie standing) and `PLAY_KIT_GUNNER`
+  (the first player into the turret's seat) with D-158's `PLAY_KIT_DEMO`; `train/runs/carguns/`.

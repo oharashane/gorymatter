@@ -125,6 +125,8 @@ impl Game {
         let s = |k| self.settings.get(k);
         use settings::K;
         let r = match kind {
+            // (a mounted gun's round, D-163, as loud as the pistol's)
+            "burst" => (s(K::HearPistol), "pistol"),
             "shot" => match more["kind"].as_str() {
                 Some("rifle") => (s(K::HearRifle), "rifle"),
                 Some("shotgun") => (s(K::HearShotgun), "shotgun"),

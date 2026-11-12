@@ -1,0 +1,79 @@
+# A roof turret (D-163; the owner: "also maybe a turret you can mount on top that a passenger can get
+# in and control and shoot"). A ring welded on the roof with a gunner's seat in it, a passenger seat
+# like any car's (`seat_r7`, after its own), which E takes looking at the roof, whether or not
+# anyone drives; a turntable on a powered hinge about the ring's middle, a whole turn round, and on
+# it the gun elevated by another, 12 down to 40 up, a shield plate in front of it. The gunner aims
+# with the mouse and the turret's motors turn it after the look; the left button held spins it up
+# and fires the game's rounds (play's `mounted.rs`) from its muzzle along the barrel as it stands.
+# It heats rather than running dry, as the chain gun does.
+name = "roof turret"
+about = "A ring on the roof with a gunner's seat, a turntable that turns a whole way round and a gun on it: a passenger gets in with E at the roof, aims with the mouse and fires with the left button."
+mount = "roof"
+slot = "roof"
+keys = [["E", "at the roof: into the turret, as its gunner"], ["mouse, left button", "the gunner aims, and fires held"]]
+
+[fits]
+kinds = ["car"]
+wheels = [4, 6]
+not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "bus", "semi", "roller", "loader", "trash", "trackcar", "dozer"]
+
+[points]
+muzzle = [0, 0.55, 1.25]
+
+[gun]
+yaw = "kit_tur_yaw"
+pitch = "kit_tur_gun"
+rpm = 900
+spin_up = 0.4
+reach = 250
+spread = 0.012
+heat = 0.011
+cool = 0.25
+resume = 0.35
+turret = "seat_r7"
+
+[[panel]]
+id = "kit_tur_ring"
+at = [0, 0.05, 0]
+size = [0.95, 0.1, 0.95]
+mass = 45
+breaks = 300000
+colour = "dark"
+
+[[panel]]
+id = "seat_r7"
+on = "kit_tur_ring"
+at = [0, 0.11, -0.05]
+size = [0.4, 0.04, 0.4]
+mass = 6
+breaks = 300000
+colour = "black"
+
+[[panel]]
+id = "kit_tur_yaw"
+on = "kit_tur_ring"
+at = [0, 0.2, 0.35]
+size = [0.5, 0.16, 0.3]
+mass = 55
+breaks = 300000
+hinge = { at = [0, 0.1, 0], axis = [0, 1, 0], limits = [-180, 180], motor = { torque = 900, speed = 120 } }
+colour = "olive"
+
+[[panel]]
+id = "kit_tur_gun"
+on = "kit_tur_yaw"
+at = [0, 0.55, 0.75]
+size = [0.16, 0.16, 1.0]
+mass = 30
+breaks = 300000
+hinge = { at = [0, 0.55, 0.35], axis = [-1, 0, 0], limits = [-12, 40], motor = { torque = 500, speed = 120 } }
+colour = "black"
+
+[[panel]]
+id = "kit_tur_shield"
+on = "kit_tur_gun"
+at = [0, 0.5, 0.42]
+size = [0.6, 0.3, 0.03]
+mass = 12
+breaks = 200000
+colour = "olive"

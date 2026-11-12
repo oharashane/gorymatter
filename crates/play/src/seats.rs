@@ -543,7 +543,10 @@ impl Game {
             return;
         }
         self.players[k].input.lean = 0.0;
-        self.hands(k);
+        // (in a turret's seat the left button is the turret's, not your hands', D-163)
+        if !self.in_turret(k) {
+            self.hands(k);
+        }
         self.players[k].line = None;
     }
 

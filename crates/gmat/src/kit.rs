@@ -92,6 +92,33 @@ pub struct KitFile {
     /// Not fitted yet, and why (the menu says so): a kit waiting on something not in the game.
     #[serde(default)]
     pub stub: Option<String>,
+    /// A gun it carries (D-163): its numbers, worked by the game (play's `mounted.rs`).
+    #[serde(default)]
+    pub gun: Option<GunSpec>,
+}
+
+/// A mounted gun (D-163): a barrel panel on a powered hinge that elevates it, on a panel on a
+/// powered hinge that turns it, aimed by whoever works it, firing the game's rounds from its
+/// `muzzle` point along the barrel. `rpm` its rate of fire once spun up over `spin_up` s; each
+/// round the pistol's (play fires `guns::Kind::Pistol`'s rounds) out to `reach` m, scattered up to
+/// `spread` rad; `heat` added a round, `cool` taken
+/// off a second (play takes a fifth of it while it fires), and it stops at 1 until it has cooled to `resume`. `yaw` and `pitch` are its hinges'
+/// panels' ids; `turret`, worked by a passenger in the seat it names (a passenger seat panel), else
+/// by the driver.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GunSpec {
+    pub yaw: String,
+    pub pitch: String,
+    pub rpm: f32,
+    pub spin_up: f32,
+    pub reach: f32,
+    pub spread: f32,
+    pub heat: f32,
+    pub cool: f32,
+    pub resume: f32,
+    #[serde(default)]
+    pub turret: Option<String>,
 }
 
 /// The vehicles a kit fits: of these kinds (`car` alone if not given), on so many wheels (any if
@@ -146,6 +173,9 @@ pub struct Mounts {
     pub front: Vec3,
     pub rear: Vec3,
     pub roof: Vec3,
+    /// The top of its bonnet (D-163): its `bonnet_rear` panel's, else its `bonnet`'s, over that
+    /// panel's middle; a car with neither, its highest point in the metre behind its nose.
+    pub bonnet: Vec3,
     pub ground: f32,
     pub width: f32,
     pub mass: f32,
@@ -184,10 +214,32 @@ impl Mounts {
             Some(p) => Vec3::new(0.0, p.at[1] + p.size[1] / 2.0, p.at[2]),
             None => Vec3::new(0.0, hi.y, (lo.z + hi.z) / 2.0),
         };
+        let top = |p: &Panel| Vec3::new(0.0, p.at[1] + p.size[1] / 2.0, p.at[2]);
+        let bonnet = match ["bonnet_rear", "bonnet"]
+            .iter()
+            .find_map(|id| file.panels.iter().find(|p| p.id == *id))
+        {
+            Some(p) => top(p),
+            None => {
+                let mut y = half.y;
+                for p in &file.panels {
+                    if p.at[2] + p.size[2] / 2.0 > hi.z - 1.0 {
+                        y = y.max(p.at[1] + p.size[1] / 2.0);
+                    }
+                }
+                for &[z, yy] in file.chassis.hull.iter().flatten() {
+                    if z > hi.z - 1.0 {
+                        y = y.max(yy);
+                    }
+                }
+                Vec3::new(0.0, y, hi.z - 0.6)
+            }
+        };
         Mounts {
             front: Vec3::new(0.0, ground, hi.z),
             rear: Vec3::new(0.0, ground, lo.z),
             roof,
+            bonnet,
             ground,
             width: w.track + w.width,
             mass: file.chassis.mass + file.panels.iter().map(|p| p.mass).sum::<f32>(),
@@ -200,6 +252,7 @@ impl Mounts {
             "front" => self.front,
             "rear" => self.rear,
             "roof" => self.roof,
+            "bonnet" => self.bonnet,
             _ => Vec3::ZERO,
         }
     }
@@ -367,9 +420,9 @@ pub fn load(path: &Path) -> Result<KitFile, Vec<String>> {
 /// What is wrong with a kit's file.
 pub fn problems(kit: &KitFile) -> Vec<String> {
     let mut errors = Vec::new();
-    if !["front", "rear", "roof", "middle"].contains(&kit.mount.as_str()) {
+    if !["front", "rear", "roof", "bonnet", "middle"].contains(&kit.mount.as_str()) {
         errors.push(format!(
-            "mount {:?}: front, rear, roof or middle",
+            "mount {:?}: front, rear, roof, bonnet or middle",
             kit.mount
         ));
     }
@@ -409,6 +462,22 @@ pub fn problems(kit: &KitFile) -> Vec<String> {
     for (n, p) in &kit.points {
         if p.iter().any(|x| !x.is_finite()) {
             errors.push(format!("points.{n}: a point"));
+        }
+    }
+    if let Some(g) = &kit.gun {
+        for id in [&g.yaw, &g.pitch].into_iter().chain(g.turret.as_ref()) {
+            if !kit.panels.iter().any(|p| &p.id == id) {
+                errors.push(format!("gun: no panel {id:?}"));
+            }
+        }
+        if !kit.points.contains_key("muzzle") {
+            errors.push("gun: a points.muzzle".into());
+        }
+        let pos = |x: f32| x > 0.0 && x.is_finite();
+        if !(pos(g.rpm) && g.rpm <= 3600.0 && g.spin_up >= 0.0 && pos(g.reach))
+            || !(g.spread >= 0.0 && pos(g.heat) && g.cool >= 0.0 && (0.0..1.0).contains(&g.resume))
+        {
+            errors.push("gun: rpm 0 to 3600, reach above 0, heat above 0, resume 0 to 1".into());
         }
     }
     if kit.fits.kinds.is_empty() {
