@@ -357,12 +357,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   walls are made at the first step (`make_alleys`), so a test that looks at the walk grid or
   plans steps once first. `Den::tune` turns the spiders' knobs in a test (`tests/prowl.rs`'s
   `tune_of("before")` is the spider as it was).
-- Names (D-157's addition): a player joins under a made-up name (`made_up_name`, from their id;
-  never "player N"), and `Player::named` says whether their page sent one (only those are kept in
-  the state folder's files: `credited`, `count_death`). The page keeps the name in a cookie (shared
-  by the host's ports, so stable and dev on the tailnet agree) and in its storage, and sends a
-  made-up one back to keep it. A test's player that wants a name in the files calls `set_name`
-  (`laps::tests::joined`); `g.join` alone is unnamed, under a made-up name.
+- Names (D-157's additions): no one plays without a name. A page joins with it in the address
+  (`/ws?name=`, `net::name_in_query`), cleaned (`clean_name`); none, and it is refused (word
+  "name") after its seat is taken. `Game::join_named` puts a page's player in under it, theirs
+  (`Player::named`: only those are kept in the state folder's files, `credited`, `count_death`).
+  The page keeps the name in a cookie (shared by the host's ports, so stable and dev on the tailnet
+  agree) and in its storage, and holds "Click to play" until one is typed. A test's player that
+  wants a name in the files calls `set_name` (`laps::tests::joined`); `g.join` alone holds
+  "player N", which no page can.
 - Screens (D-126, `crates/play/src/screen.rs`): a screen is a place, a size in cells and a feed;
   its content is rows of text with a colour each, sent as a `screen` event only when they change
   and in the welcome, never pixels; the page draws them on the sign of state `screen` the
