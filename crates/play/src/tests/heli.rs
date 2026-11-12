@@ -877,7 +877,8 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
     assert!(g.vehs[slot].ign.parked, "parked");
     // (the last home but the trash trucks' bays, D-143, and the lowrider's, D-141, after it)
     assert!(
-        // (but the works yard's machines', D-142)
+        // (but the works yard's machines', D-142, and the junk yard's tow trucks and second monster
+        // truck, D-147)
         g.city
             .homes
             .iter()
@@ -885,7 +886,11 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
             .find(|h| {
                 !matches!(
                     h.kind,
-                    city::HomeKind::Lowrider | city::HomeKind::Trash | city::HomeKind::Works
+                    city::HomeKind::Lowrider
+                        | city::HomeKind::Trash
+                        | city::HomeKind::Works
+                        | city::HomeKind::Tow
+                        | city::HomeKind::Yard
                 )
             })
             .is_some_and(|h| h.kind == city::HomeKind::Heli),
