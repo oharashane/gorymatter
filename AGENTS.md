@@ -265,6 +265,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   different visitors' requests down one kept-alive connection. Keep the play server's one
   request a connection (D-75) too. Never send a forged stamp to the live router: test against a
   router and a server of your own.
+- The network's limits (D-159, `crates/play/src/net.rs`): a page's socket is a `net::Session`
+  (read on its thread, written by another); each kind of message has a bucket there, the input is
+  kept as the latest (`Pipe::input`, read once a tick), never a command; the commands' channel is
+  bounded and drained 4 ms a tick. What the game sends a player goes through `net::Outbox`: `send`
+  for what must arrive, `offer` for a snapshot (dropped when the page is behind). Who a connection
+  is (`net::Client`) is the court house's identity: the tailnet stamp, else `CF-Connecting-IP`, a
+  v6 one by its /64. A test that sends a player something uses `p.tx.send` as before; a test's
+  `g.join(tx)` takes a plain `mpsc::Sender<Out>`. Orders wait `shop::ORDER_GAP` a player, names
+  `NAME_GAP`, a template `tidy::TAKE_GAP`: a test that orders twice steps between. The welcome names
+  the world's file (`Game::world_file`, `/world/<key>.json`) only in a server; a test's welcome
+  carries the town and the meshes.
 - Feedback and "something weird" reports (D-76, `crates/play/src/report.rs`) are kept in the
   state folder (`feedback.jsonl`, `weird/weird-N.json` and `.bin`), from tailnet players and
   devices and from the family playing at gorymatter.com behind the invite (D-114's addition; a

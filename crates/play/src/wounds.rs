@@ -1206,7 +1206,7 @@ mod tests {
     fn the_hospital_heals() {
         let mut g = far(1);
         let (tx, rx) = mpsc::channel();
-        g.players[0].tx = tx;
+        g.players[0].tx = tx.into();
         g.injure(0, Cause::Gun, false);
         let spot = g.lobby_spot().expect("the lobby");
         let cid = g.players[0].character.unwrap();

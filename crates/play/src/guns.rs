@@ -1074,7 +1074,12 @@ impl Game {
         p.arms.loading = false;
         for (i, gun) in guns.into_iter().enumerate() {
             let at = feet + Vec3::new(0.0, 0.3, 0.45 * i as f32 - 0.4);
-            let _ = self.place_wand_at(Some(at), gun);
+            if self.place_wand_at(Some(at), gun).is_ok()
+                && let Some(&(obj, _)) = self.guns.last()
+            {
+                // (lying about: tidied past `tidy::DROPPED_MOST` or left long, D-159)
+                self.note_made(obj, None);
+            }
         }
     }
 

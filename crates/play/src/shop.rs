@@ -104,8 +104,15 @@ pub(crate) const WORN_BENT: f32 = 0.01;
 /// Beam car `c` is `BEAM_KEY + c` in `repairing`, apart from the vehicles' slots.
 const BEAM_KEY: usize = 1 << 20;
 /// The most cars the dealership's terminal has built that are kept: building another takes away
-/// the oldest nobody is in.
+/// the oldest nobody is in; with every one of them driven, it builds none (D-159).
 const BUILT_MOST: usize = 6;
+/// A player's orders (a build, a paint) are worked one every `ORDER_GAP` ticks (1 s; a page's
+/// socket passes one every 2 s, `net`), and the terminals work one from anyone every
+/// `ORDER_BUSY` (0.25 s): D-159 (each takes a vehicle away, reads its file and makes it anew,
+/// 21 ms a build measured on a loaded machine; 3,000 orders sent at once stopped the step for
+/// 10 s and the server with it).
+pub(crate) const ORDER_GAP: u64 = 60;
+pub(crate) const ORDER_BUSY: u64 = 15;
 /// How far behind the pad's middle an 18-wheeler built there reaches (m: the tractor's rear and
 /// the 53 ft trailer behind it, D-112), with room.
 const RIG_BEHIND: f32 = 22.0;
@@ -525,6 +532,26 @@ impl Game {
         }
     }
 
+    /// Whether player `k` may have an order worked now (`ORDER_GAP`, `ORDER_BUSY`; D-159), told
+    /// why not; taken if so.
+    fn order_turn(&mut self, k: usize) -> bool {
+        let (tick, id) = (self.tick, self.players[k].id);
+        if self.players[k]
+            .ordered_at
+            .is_some_and(|t| tick < t + ORDER_GAP)
+        {
+            self.tell(id, "One at a time: give it a moment.");
+            return false;
+        }
+        if self.ordered_last.is_some_and(|t| tick < t + ORDER_BUSY) {
+            self.tell(id, "The terminal is busy: try again in a moment.");
+            return false;
+        }
+        self.players[k].ordered_at = Some(tick);
+        self.ordered_last = Some(tick);
+        true
+    }
+
     /// An order at a terminal: paint the car in the auto shop's bay (its terminal), or build a
     /// car on the dealership's pad (its terminal, D-128).
     pub(crate) fn order(&mut self, id: u32, o: Order) {
@@ -549,6 +576,9 @@ impl Game {
                 let Some(paint) = paint else {
                     return self.tell(id, "Pick a colour first.");
                 };
+                if !self.order_turn(k) {
+                    return;
+                }
                 match self.rebuild_vehicle(slot, Some(paint)) {
                     Ok(()) => {
                         let at = self.body_at(self.vehs[slot].built.chassis);
@@ -597,6 +627,9 @@ impl Game {
                 else {
                     return;
                 };
+                if !self.order_turn(k) {
+                    return;
+                }
                 if crate::beamcar::BEAM_MODELS.contains(&model) {
                     return self.build_beam(id, model, name, &dealer);
                 }
@@ -632,7 +665,17 @@ impl Game {
                 let slot = if let Some(&s) = on_pad.first() {
                     Some(s)
                 } else if self.built.len() >= BUILT_MOST {
-                    self.built.iter().map(|b| b.0).find(|&s| !driven(self, s))
+                    // (every one driven: none built, D-159; a new slot here grew the world
+                    // without end)
+                    match self.built.iter().map(|b| b.0).find(|&s| !driven(self, s)) {
+                        Some(s) => Some(s),
+                        None => {
+                            return self.tell(
+                                id,
+                                &format!("All {BUILT_MOST} cars it built are being driven."),
+                            );
+                        }
+                    }
                 } else {
                     None
                 };

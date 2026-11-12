@@ -11,8 +11,11 @@ The owner: "i'm very interested in the lab ui showing stats in the game, what ev
 
 - **Deaths by name**: every player's deaths by creature, car, gun and other, "most deaths first" [D-72], kept across deploys. A player who never named themselves is "counted on that server's board only, never in the file" [D-72].
 - **Lap records**: the race track's fastest laps and each vehicle's record, with their dates ([[records]]): "The file keeps the best lap of each name in each model, and the last lap set." [D-135]
+- **Which names are kept**: "a name is written to the stats' files only once kept: held 60 s or died under" [D-159]; until then its counts are on that server's board only. "Each file keeps 200 names at most" [D-159], the least played or the fewest deaths dropped.
 - **The server's health**: how long a step takes, who is playing, how much the snapshots send, how long it has been up, its build and seed, and what keeping the last half minute costs [D-76]: "4.48 MB for the last 30.0 s (966 frames), 7.0 µs a tick to keep" [D-76].
+
+"The lab's stats and settings are made by the game once a second and shared by every reader" [D-159], however many have the page open.
 
 The board is the one Tab shows in the game [D-72], and the one on the billboard downtown ([[world]]): the owner, "let's move the death score and some stats to a billboard downtown" [D-126]. "The lab's stats page keeps it" [D-126].
 
-{{decisions D-72 D-76 D-126 D-135}}
+{{decisions D-72 D-76 D-126 D-135 D-159}}
