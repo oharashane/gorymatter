@@ -524,4 +524,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   in the props' print) and masts made last. A tyre pressing a body past `roadkill::FLATTEN` flattens
   it (`flatten_body`: the ragdoll goes, flat slabs on flesh's layer stay, `Game::flats`, the page's
   mesh `squash`); a test that follows a zombie through a heavy tyre finds it gone from `zombies`.
+- The robot driver (D-154, `crates/play/src/robot.rs`) is drawn, never a body: the page builds it at a
+  vehicle's `DASH` eye with its hands on that wheel, so a model it drives needs a `DASH` row. **To put
+  one in a self-driving vehicle, one line where the vehicle is made: `self.give_robot(slot)`** (it
+  drives whenever nobody is at the wheel, blinks away as a player gets in and back 1.5 s after they
+  are out; the trash trucks' `truck_ready` has it). **A delivery: `self.valet(slot, Some(to))`** (its
+  robot drives the car to `to` on `Roads::town` and waits, engine running; E at either door and it
+  blinks away for good, the car the player's), or `self.valet(slot, None)` for a car set down where
+  it waits. Not in the cybercab or the roadster (the owner: "teslas self driving don't need a robot
+  driver"). A driver of your own hands its inputs over by `auto_command`, which also turns the
+  robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
+  front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
+  shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
+  scenes for pictures; the snapshot's robots section is its very end.
 - `cargo fmt` before committing.

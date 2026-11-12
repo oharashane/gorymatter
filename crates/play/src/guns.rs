@@ -348,7 +348,14 @@ impl Game {
                 .ok()
                 .flatten();
             let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
-            if let Some((_, s, _, _)) = self.round_meets_player(k, eye, ray, upto) {
+            // (a robot, D-154, or a player, whichever is nearer)
+            let robot = self.round_meets_robot(eye, ray, from, upto).map(|r| r.1);
+            let player = self.round_meets_player(k, eye, ray, upto).map(|p| p.1);
+            if let Some(s) = robot
+                .into_iter()
+                .chain(player)
+                .min_by(|a, b| a.total_cmp(b))
+            {
                 return (true, s);
             }
             let Some(h) = hit else {
@@ -534,7 +541,7 @@ impl Game {
     /// One shot of `gun` from `eye`: its rounds (pellets) along where it pointed at the
     /// click, cast to what they meet; the paper they pass through holed; what they strike
     /// struck (`round_hits`); the shooter pushed back by what they carry.
-    fn fire(&mut self, k: usize, eye: Vec3, swung: Vec3, gun: Gun) {
+    pub(crate) fn fire(&mut self, k: usize, eye: Vec3, swung: Vec3, gun: Gun) {
         let input = self.players[k].input;
         let id = self.players[k].id;
         let spec = gun.kind.spec();
@@ -556,6 +563,7 @@ impl Game {
         // (rounds that met a player first, D-77; and whether any holed a range's paper)
         let mut on_players = Vec::new();
         let mut holed = false;
+        let mut on_robots = Vec::new();
         for _ in 0..spec.pellets {
             // (pellets spread evenly over the cone's disc)
             let dir = if spec.cone > 0.0 {
@@ -576,6 +584,12 @@ impl Game {
                 }
                 wounds::End::Thing(b, f) => (Some(b), eye + dir * spec.reach * f),
                 wounds::End::Nothing => (None, eye + dir * spec.reach),
+                // (a robot: sparks, smoke, bits off it, D-154)
+                wounds::End::Robot(i, f, at, head) => {
+                    ends.push(eye + dir * spec.reach * f);
+                    on_robots.push((i, at, dir, head));
+                    continue;
+                }
             };
             holed |= self.paper_holes(eye, to);
             ends.push(to);
@@ -606,6 +620,7 @@ impl Game {
         self.rounds_on_spider_joints(&hits, id, gun.kind);
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
+        self.rounds_on_robots(&on_robots, id);
         self.tally_end();
         // the kick: what the rounds carry away, the gun gives you (the shotgun far more); on
         // foot only, a seat holds you

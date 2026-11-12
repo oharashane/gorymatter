@@ -824,7 +824,10 @@ impl Game {
         skip: Option<Vec3>,
     ) -> Option<Ahead> {
         let side = right_of(way);
-        let ground = from.y - 1.2;
+        // (the ground under a trash truck's frame, 1.2 m below it; a car rides lower, and its box
+        // from 1.2 m under its chassis dipped into the road and stopped it for the road itself:
+        // the ground under it then, less a little, D-154)
+        let ground = (from.y - 1.2).max(self.floor_at(from.x, from.z, from.y) - 0.2);
         let mut best: Option<Ahead> = None;
         let mut consider = |p: Vec3, r: f32, what: What, moving: bool| {
             if !moving && skip.is_some_and(|s| s.with_y(0.0).distance(p.with_y(0.0)) < 2.5) {
