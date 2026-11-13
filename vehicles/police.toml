@@ -11,6 +11,8 @@
 name = "police"
 weld_window = 0.05
 about = "The sedan as a police car, built heavier: 320 N·m, grippier and stiffer, crush mounts twice as stiff and everything held 1.6 times as hard; its light bar on the roof, torn off at 2.5 kN; 41 pieces."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the siren on, off"]]
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)

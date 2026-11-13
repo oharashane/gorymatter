@@ -144,6 +144,11 @@ pub struct VehicleFile {
     /// lets it back in. None, the default: every other file's springs sit on the chassis.
     #[serde(default)]
     pub hydraulics: Option<crate::powered::RamSpec>,
+    /// Its own keys while you drive it, beyond the ones every vehicle has (WASD, the mouse, E, Q,
+    /// the gears, Space): `[["L", "the siren on, off"]]`. The game lists them, with its kits', in
+    /// the reminder you see as you get in (D-162).
+    #[serde(default)]
+    pub keys: Vec<[String; 2]>,
 }
 
 /// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`
@@ -4198,8 +4203,12 @@ mod tests {
             // 6.9813743, 0.55993956, -321.84662])
             ("sedan", [34.681778, 0.0005895198, 0.3999932, -325.59863]),
             ("police", [47.215157, 2.3032978, 0.4201057, -313.94412]),
-            ("jeep", [32.4868, 1.0568004, 0.57455134, -324.1425]),
-            ("jeep2", [34.12755, 7.0535297, 0.55997187, -321.76468]),
+            // (the jeep measured again for D-153, its targa roof taken off and its 8 kg put back on
+            // its chassis, balanced where it was; it was [32.4868, 1.0568004, 0.57455134, -324.1425])
+            ("jeep", [32.43522, 1.093316, 0.5711639, -324.2265]),
+            // (the v2 measured again for D-153, its targa roof taken off; it was [34.12755,
+            // 7.0535297, 0.55997187, -321.76468])
+            ("jeep2", [34.037262, 7.026391, 0.55993336, -321.92517]),
             // (D-85: its rider's feet hold it up below 2 m/s, and its hands steer as asked
             // there; it was [74.72274, 36.61647, 0.5129311, -284.28226])
             ("motorbike", [74.309814, 36.712856, 0.5123943, -284.42047]),
@@ -4474,25 +4483,29 @@ mod tests {
         // the gear below the one it had changed up into by then before)
         for (path, was) in [
             (
+                // (the jeep measured again for D-153, its targa roof taken off; it was [9.062982,
+                // 14.298233, 66.08307, 2.974529e-11, 15.364868, 3609.089])
                 "vehicles/jeep.toml",
                 [
-                    9.062982,
-                    14.298233,
-                    66.08307,
-                    2.974529e-11,
-                    15.364868,
-                    3609.089,
+                    9.046427,
+                    14.285158,
+                    65.9892,
+                    -1.9750017e-9,
+                    15.123352,
+                    3606.3823,
                 ],
             ),
             (
+                // (the v2 measured again for D-153, its targa roof taken off; it was [9.488898,
+                // 15.504793, 72.8089, -0.00018351796, 17.457153, 3059.1052])
                 "vehicles/jeep2.toml",
                 [
-                    9.488898,
-                    15.504793,
-                    72.8089,
-                    -0.00018351796,
-                    17.457153,
-                    3059.1052,
+                    9.50643,
+                    15.510188,
+                    72.79065,
+                    -0.00021224751,
+                    17.597778,
+                    3048.9324,
                 ],
             ),
             (

@@ -391,11 +391,22 @@ impl Game {
         ray: Vec3,
         upto: f32,
     ) -> Option<(usize, f32, Vec3, Zone)> {
+        self.round_meets_player_by(Some(k), eye, ray, upto)
+    }
+
+    /// `round_meets_player` for a round from player `k`, or nobody (D-163).
+    pub(crate) fn round_meets_player_by(
+        &self,
+        k: Option<usize>,
+        eye: Vec3,
+        ray: Vec3,
+        upto: f32,
+    ) -> Option<(usize, f32, Vec3, Zone)> {
         let end = eye + ray * upto;
         (0..self.players.len())
-            .filter(|&j| j != k && self.struck_able(j))
+            .filter(|&j| Some(j) != k && self.struck_able(j))
             .filter_map(|j| {
-                segment_meets(&self.body_of(j, Some(k)), eye, end)
+                segment_meets(&self.body_of(j, k), eye, end)
                     .map(|(s, at, zone)| (j, s * upto, at, zone))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -439,7 +450,19 @@ impl Game {
     /// breaks, into the car behind it; to the first player it meets, or the thing that stops
     /// it.
     pub(crate) fn round_path(&mut self, k: usize, eye: Vec3, ray: Vec3) -> End {
-        let mut skip = self.own_bodies(k);
+        let skip = self.own_bodies(k);
+        self.round_path_by(Some(k), skip, eye, ray)
+    }
+
+    /// `round_path` for a round from player `k` (or nobody: a mounted gun nobody works, D-163),
+    /// passing the bodies in `skip` (the car it is fired from).
+    pub(crate) fn round_path_by(
+        &mut self,
+        k: Option<usize>,
+        mut skip: Vec<BodyId>,
+        eye: Vec3,
+        ray: Vec3,
+    ) -> End {
         skip.extend(self.sitters());
         let mut from = 0.0f32;
         for _ in 0..4 {
@@ -453,7 +476,7 @@ impl Game {
             let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
             // (a robot nearer than a player and whatever the ray met, D-154)
             let robot = self.round_meets_robot(eye, ray, from, upto);
-            if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto)
+            if let Some((j, s, at, zone)) = self.round_meets_player_by(k, eye, ray, upto)
                 && robot.is_none_or(|r| s <= r.1)
             {
                 return End::Player(j, s, at, zone);
@@ -469,7 +492,7 @@ impl Game {
             };
             // the glass breaks (to pieces, D-101), and the round goes on into the car
             let at = eye + ray * upto;
-            let by = self.players[k].id;
+            let by = k.map(|k| self.players[k].id);
             self.shatter(slot, i, at, json!({"by": by}));
             let v = &self.vehs[slot];
             skip.push(v.built.chassis);

@@ -192,6 +192,24 @@ fn hex(c: &str) -> Value {
     json!({ "hex": c })
 }
 
+/// The paints every terminal offers (the page's `SHOP_PAINTS`, the same order); a colour of one's
+/// own, and the metal paints, only at the factory's own console (D-164; the owner, 2026-11-12: "the
+/// full color picker only from factory too otherwise just the presets").
+pub(crate) const PRESETS: [&str; 11] = [
+    "#b3261e", "#e8731c", "#e8c21c", "#2f8f3a", "#1f9f9a", "#1f5fbf", "#6a3fa0", "#ff5fb0",
+    "#e8e8e8", "#7a7f87", "#202020",
+];
+
+/// A paint from the presets alone.
+pub(crate) fn preset_paint(p: &str) -> Option<String> {
+    clean_paint(p).filter(|c| PRESETS.contains(&c.as_str()))
+}
+
+/// A paint the factory's own console takes: any colour, or a metal paint (`paint::METALS`).
+pub(crate) fn factory_paint(p: &str) -> Option<String> {
+    clean_paint(p).or_else(|| crate::paint::metal(p).map(|_| p.to_string()))
+}
+
 /// A paint of the player's own: `#` and six hex digits.
 pub(crate) fn clean_paint(p: &str) -> Option<String> {
     let ok = p.len() == 7 && p.starts_with('#') && p[1..].chars().all(|c| c.is_ascii_hexdigit());
@@ -634,7 +652,8 @@ impl Game {
         let Some(k) = self.players.iter().position(|p| p.id == id) else {
             return;
         };
-        let paint = o.paint.as_deref().and_then(clean_paint);
+        // (the presets alone at a terminal: the auto shop's, the dealership's, the pit garage's)
+        let paint = o.paint.as_deref().and_then(preset_paint);
         match o.order.as_str() {
             // (a station's terminal: a bolt-on kit fitted or taken off, D-158)
             "fit" | "unfit" => self.kit_order(id, &o),
@@ -822,7 +841,6 @@ impl Game {
         if o.order != "factory" {
             return;
         }
-        let paint = o.paint.as_deref().and_then(clean_paint);
         // (the console walked up to: the factory's by its line, the dealership's, the pit
         // garage's; each delivers to its own place unless told another)
         let consoles = [
@@ -839,6 +857,12 @@ impl Game {
         // (D-149's addition, the owner: "all the console options except color should only be
         // available in the factory itself": elsewhere a model, its paint and where it goes)
         let factory = at == 0;
+        // (any colour, and gold and silver metal, at the factory's own console; the presets at the
+        // others, D-164)
+        let paint = o
+            .paint
+            .as_deref()
+            .and_then(if factory { factory_paint } else { preset_paint });
         let models = line_models();
         // (and one not on the list: where the line builds the roadster it builds the police one
         // too, asked for by name, D-145's addition)

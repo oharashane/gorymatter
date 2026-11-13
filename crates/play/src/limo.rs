@@ -41,9 +41,12 @@ pub(crate) const JOINT_REAR: Vec3 = Vec3::new(0.0, 0.0, 2.93);
 /// in D-155's addition: a kerb struck at up to 70 km/h put at most 185 kN·m up and down on it and 118
 /// twisting, the ramp jumped at up to 40 km/h 158 up and down, a full-lock turn 35 to a side; a fall of half a metre across a barrier 256 up and
 /// down and of a metre 338; a sedan into its side at 80 km/h 288 to a side, the dually at 40 km/h 324
-/// and at 50 433, the 18-wheeler's tractor at 30 km/h 296 and at 40 405.)
+/// and at 50 433, the 18-wheeler's tractor at 30 km/h 296 and at 40 405. D-155's second addition, the
+/// owner: "it should break when t boned at speed from other cars": a sedan square into its middle
+/// at 40 km/h 159 to a side, at 50 190, at 60 235, at 80 284, so it now gives at 175 to a side; the
+/// most a kerb put on it to a side was 99, a turn 36.)
 pub(crate) const BREAKS: f32 = 600_000.0;
-pub(crate) const BENDS: Vec3 = Vec3::new(290_000.0, 350_000.0, 200_000.0);
+pub(crate) const BENDS: Vec3 = Vec3::new(290_000.0, 175_000.0, 200_000.0);
 pub(crate) const WINDOW: f32 = 0.1;
 /// Its paint unless it is given one (D-155's addition, the owner: "it should start in all black").
 pub(crate) const PAINT: &str = "#141518";
@@ -698,7 +701,8 @@ impl Game {
 }
 
 /// What a limo half's part is drawn in, whatever its paint: its bumpers, grille and running boards
-/// chrome; the posts at the break a dark band.
+/// chrome. (The posts at the break are in its paint, so its body reads as one, D-155's second
+/// addition: the owner, "i don't like the vertical white line, it should look seamless".)
 pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
     if model != FRONT && model != REAR {
         return None;
@@ -706,8 +710,6 @@ pub(crate) fn colour(model: &str, part: &str) -> Option<Value> {
     match part {
         "front_bumper" | "rear_bumper" | "step_l" | "step_r" => Some(json!({ "hex": CHROME })),
         "grille" => Some(json!({"p": 6})),
-        "post_l" | "post_r" if model == FRONT => Some(json!({ "hex": CHARCOAL })),
-        "post_fl" | "post_fr" => Some(json!({ "hex": CHARCOAL })),
         _ => None,
     }
 }
@@ -730,8 +732,10 @@ pub(crate) fn dark(model: &str, part: &str) -> bool {
 
 /// What `part` of a limo half (its middle `centre` against the chassis's) is drawn with beyond its
 /// box: the lamp bars across the nose and the tail that wrap round the corners, the glowing cyan
-/// stripe and the charcoal band along the sides, a chrome band either side of the break, door
-/// mirrors, the riders' doors' handles, a wing over the back glass.
+/// stripe and the chrome line along the sides (carried across the posts at the break, and the
+/// front half's posts and raised roof lapped over the break's gap in its paint, so the body reads
+/// as one, D-155's second addition), door mirrors, the riders' doors' handles, a wing over the back
+/// glass.
 pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
     if model != FRONT && model != REAR {
         return None;
@@ -762,6 +766,8 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
     let black = || json!({"p": 6});
     let glow = json!({ "glow": CYAN });
     let band = json!({ "hex": CHARCOAL });
+    // (a piece in the car's own paint, whatever it is: `retro::BODY`'s key)
+    const PAINTED: &str = crate::retro::BODY;
     let chrome = json!({ "hex": CHROME });
     let s = if part.ends_with('r') && part.contains('_') && !part.ends_with("rear") {
         -1.0f32
@@ -792,16 +798,24 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         ("limo", "side_l" | "side_r") => flank(&mut v, 1.0, [-0.78, -0.6]),
         ("limo", "wall_l" | "wall_r") => flank(&mut v, 1.0, [-2.77, -0.77]),
         ("limo", "post_l" | "post_r") => {
-            // a chrome band at the break, floor to roof
+            // its side lapped over the gap at the break, floor to roof, in its paint, and the
+            // stripes carried across
             v.push(boxed(
-                [s * 1.012, 0.94, -2.775],
-                [0.012, 1.88, 0.07],
-                chrome,
+                [s * 0.97, 0.94, -2.83],
+                [0.06, 1.88, 0.06],
+                json!({ PAINTED: true }),
+            ));
+            flank(&mut v, 1.0, [-2.86, -2.75]);
+        }
+        ("limo", "roof_hi") => {
+            // the raised roof lapped over the gap at the break, in its paint
+            v.push(boxed(
+                [0.0, 1.905, -2.85],
+                [2.0, 0.05, 0.07],
+                json!({ PAINTED: true }),
             ));
         }
-        ("limo_rear", "post_fl" | "post_fr") => {
-            v.push(boxed([s * 1.012, 0.94, 2.875], [0.012, 1.88, 0.07], chrome));
-        }
+        ("limo_rear", "post_fl" | "post_fr") => flank(&mut v, 1.0, [2.85, 2.9]),
         ("limo_rear", "wall_fl" | "wall_fr") => flank(&mut v, 1.0, [1.79, 2.85]),
         ("limo_rear", "door_rl" | "door_rr") => {
             flank(&mut v, 1.0, [0.8, 1.8]);

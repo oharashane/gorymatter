@@ -83,18 +83,18 @@ fn belt(z: f32) -> f32 {
 
 /// Flat faces of one colour, drawn as the page draws a beam car's (`poly`).
 #[derive(Default)]
-struct Faces {
-    pts: Vec<Vec3>,
-    idx: Vec<u32>,
+pub(crate) struct Faces {
+    pub(crate) pts: Vec<Vec3>,
+    pub(crate) idx: Vec<u32>,
 }
 
 impl Faces {
-    fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3) {
+    pub(crate) fn tri(&mut self, a: Vec3, b: Vec3, c: Vec3) {
         let n = self.pts.len() as u32;
         self.pts.extend([a, b, c]);
         self.idx.extend([n, n + 1, n + 2]);
     }
-    fn quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
+    pub(crate) fn quad(&mut self, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
         self.tri(a, b, c);
         self.tri(a, c, d);
     }
@@ -107,7 +107,7 @@ impl Faces {
             }
         }
     }
-    fn vis(self, mut colour: Value) -> Option<Vis> {
+    pub(crate) fn vis(self, mut colour: Value) -> Option<Vis> {
         if self.idx.is_empty() {
             return None;
         }
@@ -401,7 +401,8 @@ fn body(veh: usize) -> Vec<Vis> {
         );
     }
     let mut out = Vec::new();
-    out.extend(steel.vis(json!({ "s": STEEL })));
+    // (brushed stainless, drawn as metal where the page can afford it, D-164)
+    out.extend(steel.vis(json!({ "s": STEEL, "metal": "steel" })));
     out.extend(black.vis(json!({ "p": 6 })));
     out.extend(glass.vis(json!({ "p": 9, "glass": true })));
     out.extend(tinted.vis(json!({ "p": 9, "glass": "tinted" })));

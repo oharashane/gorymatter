@@ -511,3 +511,105 @@ fn no_colour_dialog_on_the_page() {
     );
     assert!(page.contains("'pointerdown'") && page.contains("touch-action:none"));
 }
+
+/// D-164 (the owner, 2026-11-12: "let's give the silver cybercab the same reflection treatment, and
+/// allow gold and silver paint when getting cars directly from factory / and the full color picker
+/// only from factory too otherwise just the presets"): a sedan made again in gold metal has every
+/// painted part in the gold and marked metal, none left in the colour it comes in, and stays so made
+/// again with no paint asked (a repair); the cyber truck's steel faces are brushed steel metal; the
+/// factory's own console takes a colour of one's own and the metal paints, every terminal the
+/// presets alone.
+#[test]
+fn metal_paints_go_on_as_metal_and_only_the_factory_takes_them() {
+    let mut g = game();
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == "sedan")
+        .expect("a sedan");
+    let gold = crate::paint::metal("metal:gold").expect("gold").0;
+    let count = |g: &Game, slot: usize| {
+        let (mut metal, mut stock) = (0, 0);
+        for &o in &g.vehs[slot].objs {
+            for p in &g.objs[o].parts {
+                if p.colour["hex"] == gold && p.colour["metal"] == "gold" {
+                    metal += 1;
+                }
+                let c = &p.colour;
+                if crate::paint::stock("sedan").iter().any(|s| {
+                    c["hex"].as_str().is_some_and(|h| h.eq_ignore_ascii_case(s))
+                        || c["s"].as_str() == Some(s.as_str())
+                }) {
+                    stock += 1;
+                }
+            }
+        }
+        (metal, stock)
+    };
+    g.rebuild_vehicle(slot, Some("metal:gold".into()))
+        .expect("made in gold");
+    g.step();
+    let made = count(&g, slot);
+    g.rebuild_vehicle(slot, None).expect("made again");
+    g.step();
+    let again = count(&g, slot);
+    let kept = g.vehs[slot].paint.clone();
+    let cyber = g
+        .vehs
+        .iter()
+        .position(|v| v.model == "cyber")
+        .expect("the cyber truck");
+    let steel = g.vehs[cyber]
+        .objs
+        .iter()
+        .flat_map(|&o| g.objs[o].parts.iter())
+        .filter(|p| p.colour["s"] == crate::cyber::STEEL && p.colour["metal"] == "steel")
+        .count();
+    println!(
+        "PAINT METAL: the sedan in gold metal {made:?} (metal parts, stock), made again {again:?}, its paint {kept:?}; the cyber truck's steel faces as metal {steel}"
+    );
+    assert!(made.0 >= 8 && made.1 == 0, "{made:?}");
+    assert_eq!(again, made);
+    assert_eq!(kept.as_deref(), Some("metal:gold"));
+    assert!(steel >= 1);
+    // (a bolt-on gun on a gold car keeps its own colours: the turret's olive drab, its gun's black)
+    g.refit(slot, None, Some(vec!["turret".into(), "chaingun".into()]))
+        .expect("the guns fitted");
+    g.step();
+    let v = &g.vehs[slot];
+    let kit_bodies: Vec<_> = v
+        .built
+        .panels
+        .iter()
+        .filter(|p| p.id.starts_with("kit_"))
+        .map(|p| p.body)
+        .collect();
+    let kit_parts: Vec<&Value> = v
+        .objs
+        .iter()
+        .filter(|&&o| g.objs[o].body.is_some_and(|b| kit_bodies.contains(&b)))
+        .flat_map(|&o| g.objs[o].parts.iter().map(|p| &p.colour))
+        .collect();
+    let gilded = kit_parts
+        .iter()
+        .filter(|c| c.get("metal").is_some() || c["hex"] == gold)
+        .count();
+    let body_metal = count(&g, slot).0;
+    println!(
+        "PAINT METAL GUNS: {} parts on {} kit bodies, {gilded} in the gold or metal; the body's metal parts {body_metal}",
+        kit_parts.len(),
+        kit_bodies.len()
+    );
+    assert!(kit_bodies.len() >= 4, "the guns not fitted");
+    assert_eq!(gilded, 0, "a gun went gold");
+    assert_eq!(body_metal, made.0, "the body's gold changed with the guns");
+    use crate::shop::{factory_paint, preset_paint};
+    assert_eq!(
+        factory_paint("metal:silver").as_deref(),
+        Some("metal:silver")
+    );
+    assert_eq!(factory_paint("#123456").as_deref(), Some("#123456"));
+    assert_eq!(preset_paint("metal:gold"), None);
+    assert_eq!(preset_paint("#123456"), None);
+    assert_eq!(preset_paint("#B3261E").as_deref(), Some("#b3261e"));
+}
