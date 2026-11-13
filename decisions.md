@@ -17894,7 +17894,7 @@ covered inside the game by the tests above).
   world's file, 200 and gzipped, whole (answered 0.152 s after the first piece); against a server of
   the build, "GET /world/" then the rest 50 ms on is answered 200.
 
-## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, not built (2026-11-12)
+## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, which the owner turned down: keep L (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
 reminder, when you first get in a car (each time you get in that car) you get a reminder on the side
@@ -17960,6 +17960,8 @@ the vehicle files that have keys of their own, the page's reminder.
   the thrusters, the guns); Z and X held lower and raise, or reel in and out, the tool last picked; the
   lowrider's corners on the arrow keys. At the wheel the numbers are the car's; on foot and riding
   shotgun they stay your tools; the cab's stay its places. The table for him is in this work's report.
+- **His answer** (2026-11-12): "keep L, not the numbers". So no number row: L stays each vehicle's key
+  for its own tool, and every key stays as it is; the reminder is what makes them known.
 
 ## D-163 — Mounted guns as bolt-on kits: a chain gun on the bonnet that the driver aims with their look and fires with the left button, and a roof turret a passenger takes with E, aims with the mouse and fires; both turned by powered hinges, firing the game's rounds, heating instead of running dry (2026-11-12)
 
