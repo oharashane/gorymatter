@@ -1647,9 +1647,24 @@ fn sightlines_place_dashes() {
         let mut wheel_moves = vec![(0.0f32, 0.0f32, 0.0f32)];
         if let (Some(w), Some(t)) = (wheel, tilt) {
             wheel_moves.clear();
-            for ky in -3..=15 {
-                for wdz in [0.0f32, -0.05, 0.05, -0.1, 0.1, 0.15] {
-                    for dt in [0.0f32, 0.25, -0.2] {
+            // (`SIGHT_PLACE_WIDE`: the wheel down as well, further on, laid back or up more)
+            let wide = std::env::var("SIGHT_PLACE_WIDE").is_ok();
+            let (kys, wdzs, dts): (Vec<i32>, Vec<f32>, Vec<f32>) = if wide {
+                (
+                    (-10..=15).collect(),
+                    vec![0.0, -0.05, 0.05, -0.1, 0.1, 0.15, 0.2, 0.25, 0.3],
+                    vec![0.0, 0.15, 0.25, -0.1, -0.2, -0.25, -0.4],
+                )
+            } else {
+                (
+                    (-3..=15).collect(),
+                    vec![0.0, -0.05, 0.05, -0.1, 0.1, 0.15],
+                    vec![0.0, 0.25, -0.2],
+                )
+            };
+            for &ky in &kys {
+                for &wdz in &wdzs {
+                    for &dt in &dts {
                         let wdy = 0.02 * ky as f32;
                         let d = with(
                             &with(d0, "wheel", arr3(w + Vec3::new(0.0, wdy, wdz))),
@@ -1689,7 +1704,14 @@ fn sightlines_place_dashes() {
                 d = with(&d, "tilt", Lit::Num(t + dt));
             }
             let v = sc.view(&page, Some(&d), true);
-            if v.fails().is_empty() {
+            // (`SIGHT_ROAD_MOST=m`: the road seen, dash and all, from no further than m ahead)
+            let road_ok = || {
+                std::env::var("SIGHT_ROAD_MOST")
+                    .ok()
+                    .and_then(|m| m.parse::<f32>().ok())
+                    .is_none_or(|m| sc.view(&page, Some(&d), false).road_from <= m)
+            };
+            if v.fails().is_empty() && road_ok() {
                 found = Some((
                     dy,
                     cdz,
