@@ -16946,6 +16946,36 @@ degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's he
 screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
 from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
 
+
+**Addition, 2026-11-12: the wheel before the cluster; the bar at 15%; the bus near its old dash.** The
+owner, of the bus pictures: "for the bus view, it seems like gauges are being drawn as a layer over the
+steering wheel though, that isn't right / if you want to move the steering wheel visible minimum to 15%
+then fine / i also didn't think gauges were obstructing the view on the bus either".
+
+- **Why the gauges looked laid over the wheel**: not the drawing order. The dash's faces, boxes and rim
+  are depth-tested meshes in the scene like any other (no `depthTest` off, no `renderOrder`, no layer of
+  their own; the reversing camera's inset and the screen's words are untouched). The rim was behind the
+  cluster in the world: in the bus, the steamroller, the bulldozer and the 18-wheeler the top of the
+  rim's tube stood behind the cluster's face or visor, so the cluster was drawn over it, rightly, by
+  depth, but a real wheel stands before its dials. The test now holds it: no point of the rim, its
+  middle line and its tube's four edges all round, that is on the screen and that the body leaves in
+  sight may be behind the cluster's face, housing or visor. Those four failed it, every other vehicle
+  passed.
+- **The wheel's bar** is 15% of its height from its top on the screen, as the owner said.
+- **The bus**, from its layout before D-153 (master 41ea798) toward the bars, the least move: its
+  cluster 2 cm lower and 10 cm further on (to the windscreen's foot), its wheel 4 cm higher and 5 cm
+  further on, laid back as before (1 rad). From its seat: the road seen from 12.2 m ahead (12.5 before
+  D-153), the cluster hiding at most 69% of the fan's width (80 before), every dial in sight, the rim's
+  top in sight and before the cluster, 18% of the wheel's height on the screen.
+- **The other three**, the least move each: the bulldozer's cluster 6.5 cm higher and 5 cm further on;
+  the steamroller's cluster 5 cm further on and its wheel laid back 0.15 rad more (0.75); the
+  18-wheeler's cluster 2.5 cm lower and its wheel standing up 0.25 rad (0.55).
+- **Moved only for the 25% bar** (D-153's wheel round), with their layouts before it tried at 15%: the
+  monster truck's passes every bar as it was (the road seen from 25.6 m, where it is 31.0 now, the
+  wheel 31% on the screen) and could go back; the dually, the van, the dump truck, the trash truck,
+  the front loader, the tow truck, the jeeps and the beam jeeps show 4 to 8% of their wheels as they
+  were, under 15%, and would need part of their moves; none is moved yet.
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like

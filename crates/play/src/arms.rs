@@ -650,12 +650,12 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "roadster" | "roadcop" => (v(0.38, 0.27, 0.22), 0.17, 0.5),
         "jeep" | "jeep2" => (v(0.27, 0.94, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 1.055, 0.9), 0.2, 0.55),
-        // (the bus's big wheel, D-111; D-153's second round: 15 cm further on and standing up to 0.6
-        // rad, its cluster at master's height, the road seen from no further than before D-153)
-        "bus" => (v(0.62, 1.05, 2.27), 0.25, 0.6),
+        // (the bus's big wheel laid back 1 rad, D-111; D-153's third round: near its old place, 4 cm
+        // higher and 5 cm further on, before its cluster, which is 10 cm further on)
+        "bus" => (v(0.62, 1.09, 2.17), 0.25, 1.0),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
-        "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.8),
+        "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.55),
         "jeep3" => (v(0.38, 0.68, 0.5), 0.19, 0.5),
         "jeep4" => (v(0.38, 0.79, 0.5), 0.19, 0.5),
         // (D-153: the muscle car's lower and laid back, as the lowrider's, under its dials)
@@ -675,7 +675,7 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (D-142: the bulldozer's small wheel on a column before its seat, in the middle)
         "dozer" => (v(0.0, 1.26, -0.37), 0.17, 0.6),
         // (D-142: the steamroller's on a column before its seat on its deck)
-        "roller" => (v(0.0, 1.4, 0.65), 0.18, 0.6),
+        "roller" => (v(0.0, 1.4, 0.65), 0.18, 0.75),
         // (D-143: the trash truck's cab is the dump truck's)
         "trash" | "loader" => (v(0.5, 1.165, 0.9), 0.22, 0.75),
         // (D-147: the tow truck's cab is the dump truck's, D-153's placing with it)
