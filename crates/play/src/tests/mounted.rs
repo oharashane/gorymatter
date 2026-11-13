@@ -337,7 +337,7 @@ fn body_hits_knock_a_zombie_down_but_do_not_kill_it() {
 
 /// D-154's addition with D-163: the chain gun's and the turret's rounds strike a robot as a pistol's
 /// do (`wounds::End::Robot`, `rounds_on_robots`): a robot set on its post 12 m before each gun, the
-/// gun forced to aim at its torso and fire a second.
+/// gun forced to aim at its torso and fire 1.5 s (its spin-up in it).
 #[test]
 fn the_mounted_guns_strike_a_robot_as_a_pistol_does() {
     let mut out = String::new();
@@ -368,7 +368,8 @@ fn the_mounted_guns_strike_a_robot_as_a_pistol_does() {
         r.g.events.clear();
         let r0 = r.g.mounteds[0].rounds;
         let mut hits = 0;
-        for _ in 0..(1.0 / DT) as usize {
+        r.g.mounteds[0].forced = Some((true, aim));
+        for _ in 0..(1.5 / DT) as usize {
             r.g.step();
             hits += r.g.events.iter().filter(|e| e["k"] == "robot_hit").count();
             r.g.events.clear();
@@ -377,7 +378,7 @@ fn the_mounted_guns_strike_a_robot_as_a_pistol_does() {
         let rounds = r.g.mounteds[0].rounds - r0;
         let hurt = r.g.robots.list[i].hurt;
         out += &format!(
-            "{kit} on the {model}: {rounds} rounds in 1 s at a robot 12 m off, {hits} struck it, its hurt {hurt:.2}; "
+            "{kit} on the {model}: {rounds} rounds in 1.5 s at a robot 12 m off, {hits} struck it, its hurt {hurt:.2}; "
         );
         assert!(hits >= 1, "{kit}: no round struck the robot");
         assert!(hurt > 0.0);
