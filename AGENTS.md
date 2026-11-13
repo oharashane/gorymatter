@@ -312,6 +312,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   1 and 2 (rear): code that reads a car's rear pair as wheels 2 and 3 takes
   `VehicleFile::single_front()` into account, or uses `driven_wheels()`. A car's passenger seats
   are its `seat_r`, then `seat_r2`... (`Game::passenger_seat_n`).
+- What a driver sees is play's `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`
+  (D-153, `crates/play/src/tests/sightlines.rs`): every drivable file (an engine driving wheels or
+  a rotor) and the beam cars, from the eye the page places (its `EYE`, `VIEW_DIP` and `DASH`, read
+  from the page), against what the server sends the page of the vehicle and the dash the page
+  builds (and the driver's arms): no bar across the road, the cluster hiding no more of it than
+  before D-144 (`CLUSTER_WAS`), the dials, the gear and the wheel's top in sight, the wheel's top
+  quarter on the screen, the driver's head under any roof. A new vehicle,
+  panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
+  move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -691,6 +700,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
   trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
   are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  A kit with a `[gun]` (D-163, play's `mounted.rs`) is a `Mounted`: its worker is the driver, or the
+  passenger in its `turret` seat (a `seat_rN` panel, taken by E without a driver); `Input::fire` is its
+  trigger, and in a turret's seat `ride` skips the hands. Its rounds go through `round_path_by` (a
+  shooter that may be nobody, the firing car skipped) and `round_hits` as the pistol's.
   The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
   vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is

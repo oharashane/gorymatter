@@ -503,8 +503,8 @@ car again where it stands with them.
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings
 sloped down to a slit of lamps over a shallow grille; the jeep v2's sheet bonnet as it was), and
-bodies are added at the end of each list, so no earlier body moved: the jeeps' smoked glass targa
-roofs, glass wind wings and wings; the sedan's and the police car's tail fins and wing; the
+bodies are added at the end of each list, so no earlier body moved: the jeeps' glass wind wings and
+wings (their smoked glass targa roofs taken off by D-153, their 8 kg back on the chassis); the sedan's and the police car's tail fins and wing; the
 pickups' buttresses from cab to bed and wings, the pickup's wing in the place its bull bar had (its
 front bumper now as deep and as far forward as the bar, with its mass, crush and strength). Each
 weighs what it did with its centre of mass where it was (the added mass taken off the chassis, but

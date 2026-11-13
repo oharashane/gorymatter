@@ -572,6 +572,37 @@ fn metal_paints_go_on_as_metal_and_only_the_factory_takes_them() {
     assert_eq!(again, made);
     assert_eq!(kept.as_deref(), Some("metal:gold"));
     assert!(steel >= 1);
+    // (a bolt-on gun on a gold car keeps its own colours: the turret's olive drab, its gun's black)
+    g.refit(slot, None, Some(vec!["turret".into(), "chaingun".into()]))
+        .expect("the guns fitted");
+    g.step();
+    let v = &g.vehs[slot];
+    let kit_bodies: Vec<_> = v
+        .built
+        .panels
+        .iter()
+        .filter(|p| p.id.starts_with("kit_"))
+        .map(|p| p.body)
+        .collect();
+    let kit_parts: Vec<&Value> = v
+        .objs
+        .iter()
+        .filter(|&&o| g.objs[o].body.is_some_and(|b| kit_bodies.contains(&b)))
+        .flat_map(|&o| g.objs[o].parts.iter().map(|p| &p.colour))
+        .collect();
+    let gilded = kit_parts
+        .iter()
+        .filter(|c| c.get("metal").is_some() || c["hex"] == gold)
+        .count();
+    let body_metal = count(&g, slot).0;
+    println!(
+        "PAINT METAL GUNS: {} parts on {} kit bodies, {gilded} in the gold or metal; the body's metal parts {body_metal}",
+        kit_parts.len(),
+        kit_bodies.len()
+    );
+    assert!(kit_bodies.len() >= 4, "the guns not fitted");
+    assert_eq!(gilded, 0, "a gun went gold");
+    assert_eq!(body_metal, made.0, "the body's gold changed with the guns");
     use crate::shop::{factory_paint, preset_paint};
     assert_eq!(
         factory_paint("metal:silver").as_deref(),

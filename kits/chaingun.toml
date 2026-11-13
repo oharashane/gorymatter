@@ -1,0 +1,62 @@
+# A chain gun on the bonnet (D-163; the owner: "i think some fun contraptions would be guns you can
+# mount on the hood or roof of your car, automatic chain gun style (driver controlled)"). A pedestal
+# welded on over the bonnet's back half, to the right of the driver's line of sight; on it a cradle
+# turned by a powered hinge about the upright, 50 degrees either way, and on that the gun's barrels
+# elevated by another, 8 down to 20 up (`gmat::powered`, the motors the dump truck's bed and the
+# plow use). It aims where the driver looks (in a car you steer with A and D, M, the mouse looks;
+# steering with the mouse, the gun points ahead), spins up while the left button is held and fires
+# the game's rounds (play's `mounted.rs`, through `guns.rs`'s round path and hits) from its muzzle
+# along its barrels as they stand: where the motors have got them to, not where you look. No
+# ammunition: it heats, and past its limit it stops until it has cooled (no money, no crafting).
+name = "chain gun"
+about = "A rotary gun on the bonnet that aims where the driver looks within 50 degrees either way: left button held spins it up and fires; it overheats if held too long."
+mount = "bonnet"
+slot = "bonnet"
+keys = [["left click", "held: fire the chain gun (it spins up first; R shifts up)"], ["M", "the mouse aims it, A D steer"]]
+
+[fits]
+kinds = ["car"]
+wheels = [4, 6]
+not = ["trailer", "utility", "limo", "limo_rear", "tow", "cab", "roadster", "roadcop", "bus", "semi", "roller", "loader", "trash", "monster"]
+
+[points]
+muzzle = [-0.32, 0.27, 0.8]
+
+[gun]
+yaw = "kit_cg_yaw"
+pitch = "kit_cg_gun"
+rpm = 1200
+spin_up = 0.5
+reach = 250
+spread = 0.01
+heat = 0.009
+cool = 0.25
+resume = 0.35
+
+[[panel]]
+id = "kit_cg_base"
+at = [-0.32, 0.06, 0]
+size = [0.26, 0.12, 0.3]
+mass = 18
+breaks = 200000
+colour = "black"
+
+[[panel]]
+id = "kit_cg_yaw"
+on = "kit_cg_base"
+at = [-0.32, 0.17, 0]
+size = [0.22, 0.1, 0.26]
+mass = 12
+breaks = 200000
+hinge = { at = [-0.32, 0.12, 0], axis = [0, 1, 0], limits = [-50, 50], motor = { torque = 300, speed = 150 } }
+colour = "dark"
+
+[[panel]]
+id = "kit_cg_gun"
+on = "kit_cg_yaw"
+at = [-0.32, 0.27, 0.3]
+size = [0.15, 0.15, 0.95]
+mass = 28
+breaks = 200000
+hinge = { at = [-0.32, 0.27, 0], axis = [-1, 0, 0], limits = [-8, 20], motor = { torque = 300, speed = 150 } }
+colour = "black"
