@@ -4071,7 +4071,7 @@ impl Game {
                     .iter()
                     .any(|&o| self.objs[o].sheet == Some((slot, i)));
                 if !have {
-                    let colour = match v.paint.as_deref().and_then(shop::clean_paint) {
+                    let colour = match v.paint.as_deref().and_then(paint::hex_of) {
                         Some(h) => json!({ "hex": h }),
                         None => json!({ "p": vehicle::colour(&s.spec.colour) }),
                     };
@@ -4963,7 +4963,9 @@ impl Game {
         ];
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
-        let own = paint.as_deref().and_then(shop::clean_paint);
+        let own = paint.as_deref().and_then(paint::hex_of);
+        // (a metal paint from the factory, D-164: what is painted drawn as that metal)
+        let metal = paint.as_deref().and_then(paint::metal).map(|m| m.1);
         // (and on the panels in the colour its body is in: the 18-wheeler's navy cab, the trailer's
         // white box, the hatch's yellow, the tuk tuk's and the e-bike's teal, D-156)
         let body = paint::body_colours(model);
@@ -5169,10 +5171,19 @@ impl Game {
                     p.colour["hex"] = json!(h);
                 }
             }
-            // (a paint of its own on the cyber truck's steel)
+            // (a paint of its own on the cyber truck's steel: no longer its brushed steel)
             if let (Some(h), true) = (&own, unibody) {
                 for p in vis.iter_mut().filter(|p| p.colour["s"] == cyber::STEEL) {
                     p.colour = json!({"hex": h, "pts": p.colour["pts"], "idx": p.colour["idx"]});
+                }
+            }
+            // (a metal paint, D-164: whatever is in its colour drawn as that metal)
+            if let (Some(kind), Some(h)) = (metal, &own) {
+                for p in vis
+                    .iter_mut()
+                    .filter(|p| p.colour["hex"].as_str() == Some(h.as_str()))
+                {
+                    p.colour["metal"] = json!(kind);
                 }
             }
             let id = match t.body {
@@ -6128,6 +6139,7 @@ impl Game {
         self.cabs_tick();
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
         self.factory_demo();
+        self.metal_demo(); // (D-164: metal paints for pictures)
         self.factory_tick();
         self.crane_tick();
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)

@@ -17520,3 +17520,52 @@ the vehicle files that have keys of their own, the page's reminder.
   the thrusters, the guns); Z and X held lower and raise, or reel in and out, the tool last picked; the
   lowrider's corners on the arrow keys. At the wheel the numbers are the car's; on foot and riding
   shotgun they stay your tools; the cab's stay its places. The table for him is in this work's report.
+
+## D-164 — Metal paint: the cyber truck's steel reflects as the cab's gold does; gold and silver metal paints at the factory's own console; the full colour picker only there, the presets everywhere else (2026-11-12)
+
+The owner (2026-11-12): "let's give the silver cybercab the same reflection treatment, and allow gold
+and silver paint when getting cars directly from factory / and the full color picker only from factory
+too otherwise just the presets".
+
+- **"The silver cybercab"** is read as the cyber truck, the stainless one (D-52); there is no silver
+  cab. Its steel faces carry `metal: "steel"`: stainless, metalness 0.95, roughness 0.22, its steel at
+  0.62 of its lightness (mid-grey, so the sky's band and the dark street show in it), in the
+  shared sky reflection at full resolution (D-148's second addition) and flat in its own steel below
+  it. Painted a colour of one's own it is that colour, not metal; painted gold or silver metal it is
+  that metal.
+- **Metal paints.** A car's paint may be `metal:gold` or `metal:silver` (`paint::METALS`): drawn in
+  #cdbb8e and #c8ccd2, and on the page as polished gold (the cab's: metalness 0.92, roughness 0.17, the
+  colour's saturation 1.7 times and lightness 0.82) or polished silver (metalness 0.95, roughness 0.2,
+  lightness 0.6: a mid-grey under its reflections). No brushed grain: three's standard material here
+  has no anisotropy, and a texture of streaks on every metal part was not worth its cost. Every part a paint goes on (D-156: the paint panels, the panels in the body's colour,
+  whatever is drawn in the colour the car comes in) is in that colour with `metal` set, boxes as well
+  as flat faces (`metalPair` takes the kind and the side). It is the car's paint as any other: the
+  server keeps it (`Veh::paint`), every page draws it, and it stays through a repair, a rebuild, its
+  kits refitted. `metal_paints_go_on_as_metal_and_only_the_factory_takes_them`: a sedan made in gold
+  metal had 22 parts in the gold and marked metal and none in the colour it comes in, the same made
+  again with no paint asked, its paint still `metal:gold`; the cyber truck's steel faces metal. The
+  paint audit holds.
+- **The picker.** The factory's own console (by its line) offers the presets, gold and silver metal
+  (swatches drawn as brushed gradients) and a colour of one's own (the hue and lightness strips).
+  Every other terminal, the auto shop's, the dealership's and the pit garage's (their order consoles
+  and their instant builds), offers the presets alone: no strips. The server holds to it: those take a
+  preset only (`shop::PRESETS`, the page's `SHOP_PAINTS`; `preset_paint`), the factory's console any
+  colour or a metal paint (`factory_paint`). A player's own colour on the start screen keeps the
+  presets and the strips: it is not a car.
+- **Frame time** (`train/runs/metal/metal.js`, the page's timer, 4 s a view, twice each; the machine's
+  load average about 56): over the car lot with nine metal cars in view (eight of the lot's made
+  again in gold and silver, `PLAY_METAL_DEMO=8`, and the cyber truck), 373 to 376 draws, the medians
+  with the metal on against forced off over four runs: by day +1.2, +0.9, +1.3, +1.1, +0.9, +0.1 ms,
+  by night +0.4, +1.1, -0.3, -0.6, -2.5, +1.5 ms: under 1 ms more on average, in the noise. The frame
+  rate in a picture's corner is the machine's load: at the cyber truck by night, back to back, 46 fps
+  with the metal and 48 without; in another run 48 with it and 10 without. The metal's parts are drawn
+  on their own, not in the batches (D-67), metal or not: at 75% and 50% they cost their draws without
+  the reflection.
+- **Pictures** (`train/runs/metal/`, gitignored, `metal.js`): the three terminals' paint rows
+  (`pics/shop-autoshop.png`, `shop-dealership.png`: the presets alone; `shop-factory.png`: the presets,
+  gold, silver and the strips); the cyber truck (`pics/cyber-steel-{sun,night}-{metal,plain}.png`); a
+  gold and a silver sedan built on the factory's line (`PLAY_FACTORY_DEMO=sedan:pits:gold,
+  sedan:pits:silver`: `pics4/sedan-gold-{sun,night}-{metal,plain}.png`; the silver one stood under the
+  bridge's deck at the pit boxes where no camera framed it, so a silver sedan made again in the lot
+  instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
+  silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).

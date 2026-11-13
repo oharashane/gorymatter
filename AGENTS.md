@@ -636,6 +636,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   only the drawing; the bodies are the file's. On the page, a part whose colour has `metal` is drawn
   with a shared sky reflection at full resolution and as Lambert below it (`metalPair`, `metalFrame`;
   `__play.metal(on)` forces it, `__play.metalState()` reads it).
+- Metal paints and the picker (D-164): a car's paint may be `metal:gold` or `metal:silver`
+  (`paint::METALS`, `paint::metal`, `paint::hex_of`): its painted parts are drawn in that metal's
+  colour with `metal` set to its kind (`gold`, `silver`; the cyber truck's steel faces `steel`), on
+  boxes as on a shell's faces (`metalPair` takes the kind and the side). Only the factory's own
+  console takes a metal paint or a colour of one's own (`shop::factory_paint`); every other terminal
+  takes the presets alone (`shop::PRESETS`, the page's `SHOP_PAINTS`; `shop::preset_paint`), and the
+  page's picker shows the strips only there (`inlinePicker`'s `own`, `metals`) and on the start
+  screen. `PLAY_METAL_DEMO=n` makes the lot's first n cars again in the metals, turn about;
+  `PLAY_FACTORY_DEMO`'s paint may be `gold` or `silver`. `__play.openShop(m)` and `closeShop()` open
+  a terminal's screen for pictures.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a

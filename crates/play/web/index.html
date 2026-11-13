@@ -1333,20 +1333,32 @@ function colourOf(c) {
 // (polished: mostly mirror, a little blur; its colour the paint's own hue made deeper and richer,
 // `metalTone`, as gold leaf is to cream paint)
 const METAL = { metalness: 0.92, roughness: 0.17, env: 1.35, every: 1000, sat: 1.7, light: 0.82 };
+// (the kinds a colour's `metal` names, D-164: `true` and `gold` polished gold as the cab's,
+// `silver` polished silver, `steel` the cyber truck's stainless, a touch blurrier)
+const METALS = {
+  gold: METAL,
+  // (mid-grey under their reflections, so the sky's band and the dark street show in them, as
+  // gold's deeper colour does)
+  silver: { metalness: 0.95, roughness: 0.2, env: 1.4, sat: 1.0, light: 0.6 },
+  steel: { metalness: 0.95, roughness: 0.22, env: 1.4, sat: 1.0, light: 0.62 },
+};
+const metalKind = (m) => METALS[m] || METAL;
 const metalParts = [];
 let metalOn = false, metalForce = null, metalEnv = null, metalPmrem = null, metalKey = '', metalAt = -1e9;
 const metalCanvas = document.createElement('canvas'); metalCanvas.width = 128; metalCanvas.height = 64;
 const metalTmp = [new T.Color(), new T.Color(), new T.Color(), new T.Vector3()];
 // (the two materials for a part, its colour: kept on the Lambert one, which is returned)
-function metalPair(albedo) {
-  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
-  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true, metalness: METAL.metalness, roughness: METAL.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: METAL.env });
+// (`kind` the colour's `metal`; a box's faces one side, a shell's flat faces both)
+function metalPair(albedo, kind, side) {
+  const k = metalKind(kind), flat = side !== T.FrontSide;
+  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat });
+  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat, metalness: k.metalness, roughness: k.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: k.env });
   lam.userData.metal = { lam, met };
   return lam;
 }
 function metalWanted() { return metalForce !== null ? metalForce : renderShare() >= 1; }
 // a paint's colour as polished metal: its hue kept, its saturation raised, a little darker
-function metalTone(c) { const hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * METAL.sat), hsl.l * METAL.light); }
+function metalTone(c, kind) { const k = metalKind(kind), hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * k.sat), Math.min(1, hsl.l * k.light)); }
 // the sky all round, drawn: up (y) is the canvas's top, round (x) as three's equirect maps it
 function metalPaint() {
   const W = metalCanvas.width, H = metalCanvas.height, c = metalCanvas.getContext('2d');
@@ -1403,7 +1415,7 @@ function metalFrame(now) {
   // (its colour the paint's made deeper and richer, metal or not: at less than full resolution the
   // same gold, without the reflections)
   for (const p of metalParts) {
-    const want = metalTone(colourOf(p.entry.c));
+    const want = metalTone(colourOf(p.entry.c), p.entry.c.metal);
     if (!p.entry.albedo.equals(want)) { p.entry.albedo.copy(want); p.entry.mat.color.copy(want); }
   }
   if (on && metalParts.length) metalSky(now);
@@ -1573,7 +1585,7 @@ function addObj(o) {
         : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
         : p.c.metal
-        ? metalPair(albedo)
+        ? metalPair(albedo, p.c.metal)
         : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
       if (p.k === 'beam' || p.k === 'poly') {
         const geom = new T.BufferGeometry();
@@ -1728,6 +1740,9 @@ function addObj(o) {
       ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false })
       : p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
+      // (a panel in a metal paint from the factory, D-164: drawn as metal as the page allows)
+      : p.c && p.c.metal
+      ? metalPair(albedo, p.c.metal, T.FrontSide)
       : new T.MeshLambertMaterial({ color: albedo.clone() });
     // a vehicle's box is cut finer (a cell every 12 cm or so), so a crash can dent it
     const seg = (half) => (p.c && p.c.dent ? Math.max(1, Math.min(10, Math.round(half * 2 / 0.12))) : 1);
@@ -1740,6 +1755,13 @@ function addObj(o) {
     m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
     m.castShadow = true; m.receiveShadow = true;
     group.add(m);
+    if (mat.userData.metal) {
+      const entry = { mat: metalOn ? mat.userData.metal.met : mat, albedo, c: p.c };
+      m.material = entry.mat; m.userData.metal = mat.userData.metal;
+      metalParts.push({ m, entry, id: o.id });
+      mats.push(entry);
+      continue;
+    }
     mats.push({ mat, albedo, c: p.c });
   }
   group.visible = false;
@@ -5732,21 +5754,27 @@ const hueLitOf = (c) => {
   if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [h * 60, l, d];
 };
+// (D-164: `o.own` false leaves out the colour of your own and its strips, the presets alone; `o.metals`
+// adds metal paints as swatches, [value, its look, its name])
 function inlinePicker(host, o) {
   let val = o.value || null, hue = 210, lit = 0.62;
+  const ownOk = o.own !== false, metals = o.metals || [];
   // (a grey keeps the hue the strip had)
   const from = (c) => { if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return; const [h, l, d] = hueLitOf(c); if (d > 0) hue = h; lit = l; };
   from(val);
   const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}<i class="own" data-own="1" title="a colour of your own: the strips below"></i></div>`
-    + `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div></div>`;
+  const msw = ([c, look, name]) => `<i data-c="${c}" class="metal" title="${name}" style="background:${look}"></i>`;
+  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}${metals.map(msw).join('')}${ownOk ? '<i class="own" data-own="1" title="a colour of your own: the strips below"></i>' : ''}</div>`
+    + (ownOk ? `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div>` : '') + '</div>';
   const hueEl = host.querySelector('.pk-hue'), litEl = host.querySelector('.pk-lit'), own = host.querySelector('i.own');
   const draw = () => {
-    hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
-    litEl.firstChild.style.left = (lit * 100) + '%';
-    litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
-    own.style.setProperty('--own', hexOf(hue, lit));
-    const mine = val && !o.swatches.includes(val);
+    if (ownOk) {
+      hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
+      litEl.firstChild.style.left = (lit * 100) + '%';
+      litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
+      own.style.setProperty('--own', hexOf(hue, lit));
+    }
+    const mine = val && !o.swatches.includes(val) && !metals.some((m) => m[0] === val);
     for (const i of host.querySelectorAll('.shop-paints i')) i.classList.toggle('on', i.dataset.own ? !!mine : (i.dataset.c || null) === val);
   };
   const choose = (c) => { val = c; draw(); o.pick(c); };
@@ -5758,8 +5786,7 @@ function inlinePicker(host, o) {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('click', (e) => e.stopPropagation());
   };
-  drag(hueEl, (k) => { hue = k * 360; });
-  drag(litEl, (k) => { lit = k; });
+  if (ownOk) { drag(hueEl, (k) => { hue = k * 360; }); drag(litEl, (k) => { lit = k; }); }
   host.addEventListener('click', (e) => e.stopPropagation());
   draw();
   return { set: (c) => { val = c; from(c); draw(); } };
@@ -5919,7 +5946,7 @@ function openShop(m) {
     for (const e of document.querySelectorAll('#shop-models .egg')) e.classList.toggle('on', egg);
   });
   // (the paints and a colour of your own, picked inline, D-156)
-  paintRow();
+  paintRow(false);
   // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
   const bay = !build && Array.isArray(m.bay) ? m.bay : null;
   $('shop-paint').disabled = !bay;
@@ -5959,7 +5986,7 @@ function openOrder(m, pad) {
   orderFull = !!m.full;
   group('shop-to', m.places || [], shopTo, (v) => { shopTo = v; });
   markTo();
-  paintRow();
+  paintRow(orderFull);
   $('shop-pad').innerHTML = pad.map(([id, name]) => `<button data-m="${id}">${name}</button>`).join('');
   for (const b of document.querySelectorAll('#shop-pad button')) b.addEventListener('click', () => { shopModel = b.dataset.m; order('build'); });
   $('shop-line').textContent = m.line || '';
@@ -5984,8 +6011,16 @@ function eggOn(el, lit) {
 }
 // (the paints and a colour of your own, picked inline, never the browser's own picker in a popup:
 // the page's one picker, D-156, as the shops' and your own colour are)
-function paintRow() {
-  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, value: shopPaint, pick: (c) => { shopPaint = c; } });
+// (D-164, the owner: "allow gold and silver paint when getting cars directly from factory / and
+// the full color picker only from factory too otherwise just the presets": the factory's own console
+// offers gold and silver metal and a colour of your own; every other terminal the presets alone)
+const METAL_PAINTS = [
+  ['metal:gold', 'linear-gradient(135deg,#f6e3a1,#c99a2e 45%,#7a5a14 60%,#e8c463)', 'gold metal'],
+  ['metal:silver', 'linear-gradient(135deg,#ffffff,#b9bec6 45%,#5d636b 60%,#dfe3e8)', 'silver metal'],
+];
+function paintRow(full) {
+  if (!full && shopPaint && !SHOP_PAINTS.includes(shopPaint)) shopPaint = null;
+  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, own: !!full, metals: full ? METAL_PAINTS : [], value: shopPaint, pick: (c) => { shopPaint = c; } });
 }
 function orderCar() {
   if (!ws || ws.readyState !== 1) return;
@@ -9965,6 +10000,9 @@ window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
 // (metal forced on or off for a measure, `null` as the resolution has it; the resolution's share)
 window.__play.metal = (on) => { metalForce = on; return { on: metalOn, parts: metalParts.length, env: !!metalEnv }; };
+// (a terminal's screen opened and shut as the server would, for pictures, D-164)
+window.__play.openShop = (m) => openShop(m);
+window.__play.closeShop = () => closeShop();
 window.__play.metalState = () => ({ on: metalOn, force: metalForce, parts: metalParts.length, env: !!metalEnv, share: renderShare() });
 window.__play.scale = (v) => { gfx.scale = String(v); resize(); return renderShare(); };
 // (the reminder of what you drive's keys, D-162: brought up again, and what it shows)
