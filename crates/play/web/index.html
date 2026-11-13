@@ -1033,7 +1033,7 @@ EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
 let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
-const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
+const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) }, lampOff = new T.Color();
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
@@ -1774,9 +1774,13 @@ function addObj(o) {
   // standing up out of its open end however the barrel lies
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
-  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`)
-  const rests = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`; since
+  // D-166 anything may that is not drawn afresh each frame: a vehicle's parts, a hulk, a pallet; not
+  // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
+  // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
+  const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2164,6 +2168,7 @@ function onSnapshot(buf) {
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
+  if (mpTap) mpTap.snap(snaps[snaps.length - 1]); // (the multiplayer tests', D-161)
 }
 const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = new T.Quaternion();
 // A running engine rumbles (D-96; the owner: "the bigger clue should be the sound it makes, and a
@@ -3887,6 +3892,7 @@ function updateTurning() {
 const fadingObjs = new Map();
 function fadeObj(id, secs, left) {
   if (!(secs > 0)) return;
+  wake(objs.get(id)); // (D-166)
   fadingObjs.set(id, { t0: performance.now() - Math.max(0, secs - left) * 1000, dur: secs * 1000, set: false });
 }
 function updateFading() {
@@ -4717,7 +4723,9 @@ function updateThrustSound(t) {
   thrustLoop.g.gain.setTargetAtTime(best ? 0.09 * Math.sqrt(bn) : 0, t, best ? 0.015 : 0.08);
 }
 function onEvent(e) {
+  if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
   evCount[e.k] = (evCount[e.k] || 0) + 1;
+  wakeNamed(e); // (what it names, at rest, wakes, D-166)
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'thrust') { airOf.set(e.veh, e.air); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
@@ -5161,7 +5169,7 @@ const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT 
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
-DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
+DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
@@ -5170,9 +5178,10 @@ DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.tow = 22; // (the tow truck's, the dump truck's cab, D-147)
-DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
-DASH_FACES.roller = 22;
-DASH_FACES.cab = 21; // (the cybercab's, the last cell free, D-153)
+DASH_FACES.dozer = 30; // (the works yard's machines, D-142: diesel clusters red at their own revs, each a cell of its own, D-153)
+DASH_FACES.roller = 31;
+DASH_FACES.cab = 28; // (the cybercab's, D-153: its one dial; in the roadster's cell it had drawn over the roadster's dials)
+// (cells 24 to 27 are the glyphs'; with 28 to 31 taken the atlas is full: a new cluster needs a bigger atlas, sightlines_no_two_clusters_share_an_atlas_cell)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -5844,13 +5853,30 @@ function inlinePicker(host, o) {
 const colourEl = $('colour'), colourPickEl = $('colour-pick');
 let colourPick = keptGet('gm-colour');
 if (colourPick) keptSet('gm-colour', colourPick);
-const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
+// A colour as the server keeps it (`colours::clamp`, D-78, D-90): bright enough to read at night
+// (its value at least 0.85), or black when nearly black and grey; so what you pick is what everyone
+// sees (D-161's addition). The swatches are already as kept (play's test holds them to it).
+const nightColour = (c) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+  const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  const h = d <= 1e-6 ? 0 : hi === r ? 60 * ((((g - b) / d) % 6 + 6) % 6) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  const s = hi > 0 ? d / hi : 0;
+  if (hi < 0.25 && hi * s < 0.06) return '#000000';
+  const v = Math.max(hi, 0.85), hh = ((h % 360) + 360) % 360 / 60, cc = v * s, x = cc * (1 - Math.abs(hh % 2 - 1)), m = v - cc;
+  const [R, G, B] = [[cc, x, 0], [x, cc, 0], [0, cc, x], [0, x, cc], [x, 0, cc], [cc, 0, x]][Math.min(5, Math.floor(hh))];
+  return '#' + [R, G, B].map((f) => Math.round(Math.min(1, Math.max(0, f + m)) * 255).toString(16).padStart(2, '0')).join('');
+};
+const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#236cd9', '#9055d9', '#ff5fb0', '#d92e24', '#e8731c', '#e8c21c', '#47d958', '#2ad9d2', '#000000'];
+// (one kept from before as picked: as kept now)
+if (colourPick) { colourPick = nightColour(colourPick); keptSet('gm-colour', colourPick); }
 let colourShown = colourPick || '#4fd8ff';
 const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
 showColour(colourShown);
 const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
   if (!c) return;
-  colourPick = c; showColour(c);
+  c = nightColour(c);
+  colourPick = c; showColour(c); colourPicker.set(c);
   keptSet('gm-colour', colourPick);
   sendName();
 } });
@@ -7076,14 +7102,16 @@ function updateBatches() {
     // (a thing at rest: only the frame its light was freshened, for its glow)
     if (o.dormant && o.relit !== frameN) continue;
     const vis = o.group.visible;
-    let moved = false;
+    let moved = false, changed = false;
     if (vis && (!o.batP.equals(o.group.position) || !o.batQ.equals(o.group.quaternion))) {
       o.group.updateMatrix(); o.batP.copy(o.group.position); o.batQ.copy(o.group.quaternion); moved = true;
+      // (out of the scene, three makes none of its matrices: made here as it moves, for the rays, D-166)
+      if (o.group.parent !== scene) o.group.updateMatrixWorld(true);
     }
     for (const e of E) {
       const mat = e.m.material;
       if (!e.bent && e.m.geometry.attributes.position.version !== e.ver) e.bent = true;
-      if (!vis || mat.transparent !== e.glass || e.bent) { batchOut(e); fadeOut(e); continue; }
+      if (!vis || mat.transparent !== e.glass || e.bent) { if (e.slot >= 0 || e.fslot >= 0) changed = true; batchOut(e); fadeOut(e); continue; }
       // a zombie's or a dead player's part fading out moves to the see-through batch of its shape
       // (D-130's addition): one draw for every fading part of that shape
       const fading = e.zombie && o.fadeA !== undefined;
@@ -7095,7 +7123,7 @@ function updateBatches() {
       if (slot < 0) {
         slot = b.free.length ? b.free.pop() : b.n++;
         if (slot >= b.cap) batchGrow(b, b.cap * 2);
-        fresh = true; e.c[0] = e.e[0] = -1; e.fa = -1;
+        fresh = true; changed = true; e.c[0] = e.e[0] = -1; e.fa = -1;
         if (fading) e.fslot = slot; else e.slot = slot;
       }
       e.m.visible = false;
@@ -7108,6 +7136,8 @@ function updateBatches() {
       }
       if (fading && o.fadeA !== e.fa) { e.fa = o.fadeA; b.alpha.array[slot] = o.fadeA; batMark(b, 'a', slot); }
     }
+    // (a part into its batch or out of it: in the scene or out of it again, D-166)
+    if (changed && restMode) placeObj(o);
   }
   // (only the stretch of each that changed goes to the GPU)
   for (const b of batches.values()) {
@@ -9458,6 +9488,7 @@ let ghosts = new Set();
 function ghost(id, on) {
   const o = objs.get(id);
   if (!o) return;
+  wake(o); // (D-166)
   for (const p of o.mats) {
     if (!p.mat || (p.c && p.c.glass)) continue;
     p.mat.transparent = on; p.mat.opacity = on ? 0.38 : 1; p.mat.depthWrite = !on; p.mat.needsUpdate = true;
@@ -9470,23 +9501,70 @@ function ghost(id, on) {
 // scene (its batch still draws it where it lies), passed over each frame but for its light,
 // freshened every `REST_LIGHT` frames, until a snapshot moves it or it is aimed at or held.
 const REST_AFTER = 60, REST_LIGHT = 24;
+// Everything still rests (D-166; the owner: "either sleeping vehicles, or sleeping sections, or just
+// not rendering some when not in view, or some other performance ideas"). Measured: of 4,400 things
+// about 400 move at a time, and the other 4,000 (parked cars, the junk yard's hulks, pallets, props)
+// were posed, lit, batched and walked by three every frame: 17.7 to 18.5 ms of the page's frame
+// against 7.3 to 8.1 with them at rest. So anything not drawn afresh each frame rests once it has lain
+// still a second (`rests`, made in `addObj`), as the rubble did. It wakes when a snapshot moves it,
+// when it is aimed at, held or picked, when an event names it (a dent, a crack, a hit), when a lamp of
+// it turns on or off (it is driven), while its vehicle's engine runs (it shakes), while it fades or
+// turns, and for a ridden bike's bars. A part that draws itself (metal, a sign, cracks, a bent or held
+// part) keeps its thing in the scene, at rest or not; a thing all of whose parts are in the batches is
+// out of the scene whether it rests or not (three's walk over its matrices and its hidden meshes was
+// 3 ms a frame), its matrices made when it moves (`updateBatches`). `restMode` 0 is D-102 as it was
+// (for a comparison, `__play.restMode`).
+let restMode = 1;
+// does it draw anything itself, not through the batches (a mesh, line, points or sprite shown)
+function drawsAlone(o) {
+  let n = false;
+  o.group.traverseVisible((m) => { if (!n && m !== o.group && (m.isMesh || m.isLine || m.isPoints || m.isSprite)) n = true; });
+  return n;
+}
+// in the scene or out of it: in while it draws a part itself (or has no batched parts at all)
+function placeObj(o) {
+  const want = restMode ? !o.bat || drawsAlone(o) : !o.dormant;
+  if (want && o.group.parent !== scene) { scene.add(o.group); o.group.matrixWorldNeedsUpdate = true; }
+  else if (!want && o.group.parent === scene) { o.group.updateMatrixWorld(true); scene.remove(o.group); }
+}
+// ready to rest: its batch caught up with where it lies, nothing of it changing by itself
+function restReady(o, id) {
+  if (!restMode) return o.bat && o.bat.every((e) => e.slot >= 0);
+  if (fadingObjs.has(id) || bodyParts.has(id) || engineShakes(id)) return false;
+  if (turningParts.length && turningParts.some((P) => P.id === id)) return false;
+  return !o.bat || (o.batP.equals(o.group.position) && o.batQ.equals(o.group.quaternion) && o.bat.every((e) => e.slot >= 0 || e.fslot >= 0 || e.bent));
+}
+function restObj(o) {
+  o.group.updateMatrixWorld(true);
+  o.dormant = true;
+  o.group.matrixAutoUpdate = false; // (in the scene, its matrix stands)
+  placeObj(o);
+}
+// (its vehicle's engine running: shaken each frame as drawn, D-96)
+function engineShakes(id) { return rumbles.size > 0 && rumbles.has(objVeh.has(id) ? objVeh.get(id) : seatVeh.get(id)); }
+// (an event naming things wakes them: a dent, a crack, a hit, a fade)
+function wakeNamed(e) {
+  for (const k of ['id', 'obj', 'o']) { const v = e[k]; if (typeof v === 'number') { const o = objs.get(v); if (o) wake(o); } }
+  for (const k of ['ids', 'objs']) { const a = e[k]; if (Array.isArray(a)) for (const v of a) { const o = objs.get(v); if (o) wake(o); } }
+}
 function relight(o, id) {
   lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
   o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
   for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
 }
 function wake(o) {
-  if (!o.dormant) return;
+  if (!o || !o.dormant) return;
   o.dormant = false; o.still = 0;
-  scene.add(o.group);
+  o.group.matrixAutoUpdate = true;
+  placeObj(o);
 }
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)
   for (const [id, o] of objs) {
     if (o.dormant) {
-      if (o.aimed || selected.has(id) || ghosts.has(id)) wake(o);
-      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; } continue; }
+      if (o.aimed || selected.has(id) || ghosts.has(id) || (restMode && (engineShakes(id) || fadingObjs.has(id)))) wake(o);
+      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; if (restMode) placeObj(o); } continue; }
     }
     if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
     if (o.sheet) {
@@ -9504,11 +9582,13 @@ function render(dt) {
     }
     o.group.visible = true;
     if ((frameN + id) % 3 === 0) relight(o, id);
-    if (o.rests) {
+    // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
+    if (restMode && (frameN + id) % 30 === 0) placeObj(o);
+    if (restMode ? o.rests : o.rests0) {
       if (o.restP.equals(o.group.position) && o.restQ.equals(o.group.quaternion)) o.still++;
       else { o.still = 0; o.restP.copy(o.group.position); o.restQ.copy(o.group.quaternion); }
       // (at rest once its batch and its matrices have caught up with where it lies)
-      if (o.still > REST_AFTER && o.bat && o.bat.every((e) => e.slot >= 0)) { o.group.updateMatrixWorld(true); o.dormant = true; scene.remove(o.group); }
+      if (o.still > REST_AFTER && restReady(o, id)) restObj(o);
     }
   }
   const ps = playersAt();
@@ -9523,7 +9603,9 @@ function render(dt) {
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
     const on = lampsForce || (l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj));
-    if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
+    // (a lamp turned on or off wakes what wears it, D-166: its batch takes the colour)
+    const want = on ? LAMP_ON[l.kind] : lampOff.setHex(LAMP_OFF[l.kind]);
+    if (!l.mat.color.equals(want)) { l.mat.color.copy(want); if (o.dormant) wake(o); }
     if (!on || l.kind !== 'head') continue;
     const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
     if (!headAt.has(key)) headAt.set(key, []);
@@ -9537,6 +9619,7 @@ function render(dt) {
     const v = vehicles[p.veh];
     const o = v && v.bars != null ? objs.get(v.bars) : null;
     if (!o || !o.group.visible) continue;
+    if (o.dormant) { wake(o); continue; } // (posed again from the next frame, D-166)
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
@@ -10133,9 +10216,32 @@ window.__play.lampsOn = (on) => { lampsForce = !!on; };
 let robotsHidden = false;
 window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here, shown: R.root.visible, show: R.show, at: R.root.position.toArray(), head: R.head.getWorldPosition(new T.Vector3()).toArray(), rec: R.rec }));
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
+// (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
+// had it, mode 0, against everything still, mode 1, for a comparison)
+window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
+window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
+// For the multiplayer tests (D-161, `train/runs/mp/mp.js`): each snapshot as it is heard and each
+// event (`tap`), what this page draws (`renderT`, a pose at it, a player's part, the names and their
+// tags), and a player's own doings as their keys and mouse do them (a name and a colour, a click).
+let mpTap = null;
+window.__play.tap = (snap, ev) => { mpTap = snap || ev ? { snap: snap || (() => {}), ev: ev || (() => {}) } : null; };
+window.__play.renderT = () => renderT;
+window.__play.drawnPose = (id) => { const p = new T.Vector3(), q = new T.Quaternion(); return poseRaw(id, p, q) ? [p.x, p.y, p.z, q.x, q.y, q.z, q.w] : null; };
+window.__play.part = (who, name) => { const id = puppetPart(who, name), o = id != null ? objs.get(id) : null; return o && o.group.visible ? o.group.position.toArray() : null; };
+window.__play.partId = (who, name) => puppetPart(who, name) ?? null;
+window.__play.hasObj = (id) => objs.has(id);
+window.__play.names = () => ({ names: Object.fromEntries(names), colours: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]) });
+window.__play.objColours = (id) => { const o = objs.get(id); return o ? o.mats.filter((m) => m.c).map((m) => '#' + colourOf(m.c).getHexString()) : null; };
+window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
+window.__play.setName = (n, c) => { nameEl.value = n; if (c) colourPick = c; sendName(); };
+window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
+window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
+window.__play.hold = (on) => { grabbing = !!on; };
+window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 })();
 </script>

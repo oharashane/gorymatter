@@ -56,6 +56,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
+## Landing a change
+
+- **The multiplayer check** (D-161), `node train/runs/mp/mp.js [PORT]` (a port of the brief's; it
+  starts and stops its own server of `target/release/play`): before every stable deploy, and before
+  dev whenever the network, the sessions, the snapshot or the page's syncing changes (`net.rs`,
+  `serve` and `session`, `Game::snapshot`, `Game::take_commands` and `Game::send_out`, the page's
+  `onSnapshot`, `playersAt` and `poseRaw`). Its last line is `mp: N passed, M failed, K waived`; a
+  WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
+  time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
+
 ## Gotchas
 
 - Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the
@@ -321,6 +331,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   quarter on the screen, the driver's head under any roof. A new vehicle,
   panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
   move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
+  A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
+  whose cluster draws the same: `sightlines_no_two_clusters_share_an_atlas_cell`; the atlas is full
+  (cells 0 to 23 and 28 to 31), so a new cluster grows it.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
