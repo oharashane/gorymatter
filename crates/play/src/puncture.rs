@@ -134,6 +134,13 @@ pub(crate) fn ray_cylinder(o: Vec3, d: Vec3, c: Vec3, a: Vec3, r: f32, h: f32) -
     best
 }
 
+/// `PLAY_NO_PUNCTURES=1`: no debris punctures a tyre, for a dice comparison (a plow tearing a
+/// street's cars apart rolls over their glass and their panels).
+fn no_debris() -> bool {
+    static NO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *NO.get_or_init(|| std::env::var_os("PLAY_NO_PUNCTURES").is_some())
+}
+
 /// A number in 0..1 from these, the same every run (no random numbers of the game's: a pass rolled
 /// changes nothing else's dice).
 fn roll(tick: u64, slot: usize, wheel: usize, what: u64) -> f32 {
@@ -416,7 +423,7 @@ impl Game {
     /// Each rolling tyre's contact against the sharp debris: a pass rolls its chance once.
     fn sharp_passes(&mut self) {
         let share = self.settings.get(settings::K::TyreDebris);
-        if share <= 0.0 {
+        if share <= 0.0 || no_debris() {
             self.punctures.on.clear();
             return;
         }

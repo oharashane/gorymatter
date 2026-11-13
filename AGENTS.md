@@ -699,5 +699,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `sharp_panel`), each pass rolled by a hash of the tick, never the game's random numbers. E held is
   `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
   flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
-  its very end now, after the robots'. `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]` for pictures.
+  its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
+  for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
+  street flips with it: the plow's tyres roll over the panels it tears off).
 - `cargo fmt` before committing.
