@@ -15,6 +15,8 @@
 # addition.
 name = "front loader"
 about = "A front-loading refuse truck: the trash truck's frame, cab and straight-six diesel, five gears, rear drive on duals; an open-topped steel body, and two long telescoping arms hinged at its top that swing a bucket from the road in front of the bumper up over the cab, drawing it in as they go, to tip into the body from just above it; a powered broom across the bucket's mouth sweeps what lies there into it."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the bucket down, and L again up and over"]]
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)
 # (the frame and all that hangs from it: two axles, six wheels, the gearbox and driveshaft, the

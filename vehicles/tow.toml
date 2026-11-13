@@ -31,6 +31,8 @@
 # | Towing a sedan on its lift | 0 to 30 km/h in 3.13 s; 72.6 km/h, the most in 60 s; the lift's hold pulled 1.5 kN on average, 8.8 kN at most (the crossbar carries the car's weight on contact) |
 name = "tow truck"
 about = "A medium-duty wrecker: the dump truck's ladder frame, cab and 600 N·m straight-six diesel (1,080 in the game), five gears, rear drive on duals; a steel deck, tool boxes and a boom; under its tail a wheel-lift whose arm a motor lowers to the road and lifts, its crossbar slid in under a car's nose to carry that end while the car rolls behind on its other wheels."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the wheel-lift down, and L again up, taking hold of a car over it"]]
 
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)

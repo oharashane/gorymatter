@@ -34,7 +34,7 @@ use std::collections::HashSet;
 /// plow trucks / no monster trucks, dump trucks, 18 wheelers, helicopters at dealership". And D-141's
 /// addition, 2026-11-10: "the dealership should be able to make one", the lowrider. And D-155: the
 /// stretch limo, built with its back half welded on, as the lowrider was added.)
-pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
+pub(crate) const SHOP_MODELS: [(&str, &str); 20] = [
     ("jeep", "jeep"),
     ("jeep2", "jeep, v2"),
     ("jeep3", "jeep, v3 (beams)"),
@@ -58,12 +58,14 @@ pub(crate) const SHOP_MODELS: [(&str, &str); 19] = [
     ("lowrider", "lowrider"),
     // (D-155: the stretch limo)
     ("limo", "stretch limo"),
+    // (D-145: the roadster, the showroom's own)
+    ("roadster", "roadster"),
 ];
 /// What the race track's pit garage's terminal builds (D-136; the owner: "the garage should be
 /// able to create cars, including track cars and rally cars, and 18 wheelers (maybe)", and "no
 /// racing helicopters"): the track car and the rally car first, the dealership's list, and the
 /// 18-wheeler (`semi`, built with its trailer coupled). Never the helicopter.
-pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
+pub(crate) const PIT_MODELS: [(&str, &str); 21] = [
     ("trackcar", "track car"),
     ("rally", "rally car"),
     ("muscle", "muscle car"),
@@ -84,6 +86,9 @@ pub(crate) const PIT_MODELS: [(&str, &str); 20] = [
     ("jeep3", "jeep, v3 (beams)"),
     ("jeep4", "jeep, v4 (beams)"),
     ("semi", "18-wheeler"),
+    // (D-145's addition, the owner: "yes let's see a police roadster, and pit garage can create
+    // roadsters")
+    ("roadster", "roadster"),
 ];
 /// Where a terminal builds: its pad's middle on the floor, the way a car built there faces
 /// (degrees), what it builds, and what to call it.
@@ -185,6 +190,24 @@ const HAND: [&str; 6] = [
 /// A colour for the page: `{"hex": "#rrggbb"}`.
 fn hex(c: &str) -> Value {
     json!({ "hex": c })
+}
+
+/// The paints every terminal offers (the page's `SHOP_PAINTS`, the same order); a colour of one's
+/// own, and the metal paints, only at the factory's own console (D-164; the owner, 2026-11-12: "the
+/// full color picker only from factory too otherwise just the presets").
+pub(crate) const PRESETS: [&str; 11] = [
+    "#b3261e", "#e8731c", "#e8c21c", "#2f8f3a", "#1f9f9a", "#1f5fbf", "#6a3fa0", "#ff5fb0",
+    "#e8e8e8", "#7a7f87", "#202020",
+];
+
+/// A paint from the presets alone.
+pub(crate) fn preset_paint(p: &str) -> Option<String> {
+    clean_paint(p).filter(|c| PRESETS.contains(&c.as_str()))
+}
+
+/// A paint the factory's own console takes: any colour, or a metal paint (`paint::METALS`).
+pub(crate) fn factory_paint(p: &str) -> Option<String> {
+    clean_paint(p).or_else(|| crate::paint::metal(p).map(|_| p.to_string()))
 }
 
 /// A paint of the player's own: `#` and six hex digits.
@@ -636,7 +659,8 @@ impl Game {
         let Some(k) = self.players.iter().position(|p| p.id == id) else {
             return;
         };
-        let paint = o.paint.as_deref().and_then(clean_paint);
+        // (the presets alone at a terminal: the auto shop's, the dealership's, the pit garage's)
+        let paint = o.paint.as_deref().and_then(preset_paint);
         match o.order.as_str() {
             // (a station's terminal: a bolt-on kit fitted or taken off, D-158)
             "fit" | "unfit" => self.kit_order(id, &o),
@@ -700,10 +724,20 @@ impl Game {
                 else {
                     return self.tell(id, "Walk up to a terminal first.");
                 };
-                let Some(&(model, name)) = dealer
+                // (and one not on the list: a terminal that builds the roadster builds the police
+                // one too, asked for by name, D-145's addition)
+                let hidden = (o.model.as_deref() == Some(crate::roadster::POLICE)
+                    && dealer
+                        .models
+                        .iter()
+                        .any(|(m, _)| *m == crate::roadster::MODEL))
+                .then_some((crate::roadster::POLICE, "police roadster"));
+                let Some((model, name)) = dealer
                     .models
                     .iter()
                     .find(|(m, _)| Some(*m) == o.model.as_deref())
+                    .copied()
+                    .or(hidden)
                 else {
                     return;
                 };
@@ -814,7 +848,6 @@ impl Game {
         if o.order != "factory" {
             return;
         }
-        let paint = o.paint.as_deref().and_then(clean_paint);
         // (the console walked up to: the factory's by its line, the dealership's, the pit
         // garage's; each delivers to its own place unless told another)
         let consoles = [
@@ -831,8 +864,23 @@ impl Game {
         // (D-149's addition, the owner: "all the console options except color should only be
         // available in the factory itself": elsewhere a model, its paint and where it goes)
         let factory = at == 0;
+        // (any colour, and gold and silver metal, at the factory's own console; the presets at the
+        // others, D-164)
+        let paint = o
+            .paint
+            .as_deref()
+            .and_then(if factory { factory_paint } else { preset_paint });
         let models = line_models();
-        let Some(&(model, name)) = models.iter().find(|(m, _)| Some(*m) == o.model.as_deref())
+        // (and one not on the list: where the line builds the roadster it builds the police one
+        // too, asked for by name, D-145's addition)
+        let hidden = (o.model.as_deref() == Some(crate::roadster::POLICE)
+            && models.iter().any(|(m, _)| *m == crate::roadster::MODEL))
+        .then_some((crate::roadster::POLICE, "police roadster"));
+        let Some((model, name)) = models
+            .iter()
+            .find(|(m, _)| Some(*m) == o.model.as_deref())
+            .copied()
+            .or(hidden)
         else {
             return self.tell(id, "The line doesn't build that one.");
         };

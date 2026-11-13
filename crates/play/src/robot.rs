@@ -52,8 +52,22 @@ const BIT_MASS: f32 = 0.08;
 pub(crate) const BIT_SECS: f32 = 5.0;
 const BIT_FADE: f32 = 1.5;
 const BITS_MOST: usize = 40;
-/// Vacated, a driver blinks back into its seat this long (s) after the player is out.
+/// Vacated, a driver's seat gets a new robot (blinking in) this long (s) after the player is out.
 const BACK_AFTER: f32 = 1.5;
+/// Pulled out (D-154's addition): its body's mass (kg), how far out of the driver's door from its
+/// eyes (m), how hard it is thrown clear (m/s); haywire this long (s) before it blows itself up, a
+/// jolt every `TWITCH_EVERY` ticks of up to `TWITCH` N·s (more as it goes); the blast's reach (m;
+/// `explode`'s, the barrels' and the cars' are 11) and the pieces it flings; the page's number for
+/// the haywire animation.
+const PULLED_KG: f32 = 40.0;
+const PULL_OUT: f32 = 1.15;
+const PULL_SPEED: f32 = 2.5;
+pub(crate) const HAYWIRE_SECS: f32 = 4.0;
+const TWITCH_EVERY: u64 = 9;
+const TWITCH: f32 = 60.0;
+pub(crate) const ROBOT_BOOM: f32 = 2.0;
+const BOOM_BITS: u32 = 6;
+pub(crate) const HAYWIRE: u8 = 9;
 /// Its head: a sphere about this point (m, in its own frame: x its left, y up, z ahead, from its
 /// eyes), and its torso as three spheres down its middle.
 pub(crate) const HEAD_AT: Vec3 = Vec3::new(0.0, 0.02, -0.09);
@@ -125,10 +139,17 @@ const ON_WAY: [&str; 3] = [
     "On my way with a beautiful car!",
     "Delivering! Nobody delivers like me.",
 ];
-const BYE: [&str; 3] = [
-    "Enjoy your car! Bye-bye!",
-    "Drive safe! Poof!",
-    "It's all yours! Toodle-oo!",
+const PULLED: [&str; 4] = [
+    "Hey! Hands off the uniform!",
+    "Unhand me! I have a schedule!",
+    "Whoa whoa whoa! Put me down!",
+    "Rude! Very rude! Error!",
+];
+const FAILING: [&str; 4] = [
+    "Error! Error! Does not compute!",
+    "Self-destruct engaged. Bye-bye!",
+    "Warning! Overheating! Tremendously!",
+    "I'll be back... in a new truck!",
 ];
 const OPERATOR: [&str; 3] = [
     "Mind your head! Cars coming through.",
@@ -155,6 +176,9 @@ pub(crate) enum Mount {
         eye: Vec3,
         facing: f32,
     },
+    /// Pulled out of a seat (D-154's addition): a body of its own on the road, its frame the
+    /// body's (its eyes at the body's origin, as in a seat).
+    Loose { body: BodyId },
 }
 
 /// What it is there for.
@@ -168,6 +192,9 @@ pub(crate) enum Role {
     Window,
     /// Working a machine (the junk yard's crane).
     Operator,
+    /// Pulled out of its seat (since the tick, by whom): it fritzes and goes haywire, then blows
+    /// itself up (`HAYWIRE_SECS`).
+    Haywire { since: u64, by: Option<u32> },
 }
 
 /// One robot.
@@ -200,6 +227,9 @@ pub(crate) struct Robot {
     chat_at: Option<u64>,
     ouch_at: Option<u64>,
     way_at: Option<u64>,
+    /// The blades that struck it lately (the player's id, the tick): a blade strikes it again only
+    /// `saber::BLADE_AGAIN` ticks on, one pass through it one stroke.
+    blades: Vec<(u32, u64)>,
 }
 
 /// A small piece broken off a robot: its object and the tick it fades.
@@ -222,6 +252,10 @@ pub(crate) struct Robots {
     pub(crate) hits: u32,
     pub(crate) broken: u32,
     pub(crate) blinks: u32,
+    /// Pulled out of a seat, blown up, struck by a blade (D-154's addition).
+    pub(crate) pulled: u32,
+    pub(crate) blown: u32,
+    pub(crate) cuts: u32,
 }
 
 impl Robots {
@@ -265,6 +299,7 @@ impl Robots {
             chat_at: None,
             ouch_at: None,
             way_at: None,
+            blades: Vec::new(),
         });
         self.list.len() - 1
     }
@@ -392,38 +427,209 @@ impl Game {
                 let (p, r) = pose(&self.world, body)?;
                 Some((p + r * eye, r * Quat::from_rotation_y(facing)))
             }
+            Mount::Loose { body } => pose(&self.world, body),
         }
     }
 
-    /// A vehicle's driver out of the way of a player getting in (D-154): it blinks away (a valet
-    /// for good, the car theirs; a driver until they are out again).
-    pub(crate) fn robot_makes_way(&mut self, slot: usize) {
+    /// A vehicle's driver out of the way of a player getting in (D-154's addition; the owner:
+    /// "maybe you need to pull out the robot to get it out of the car instead of disappearing on e
+    /// key"): it is pulled out of the seat, a body of its own (`pull_out`) flung out of the
+    /// driver's door onto the road, where it goes haywire and blows itself up. A driver's seat gets
+    /// a new robot `BACK_AFTER` s after the player is out again; a delivery's is the player's.
+    pub(crate) fn robot_makes_way(&mut self, slot: usize, by: Option<u32>) {
         let Some(i) = self.robots.in_seat(slot) else {
             return;
         };
         if !self.robots.list[i].present {
             return;
         }
-        let at = self.robot_frame(i).map(|(e, r)| e + r * HEAD_AT);
-        let id = self.robots.list[i].id;
         let tick = self.tick;
         let valet = matches!(self.robots.list[i].role, Role::Valet { .. });
-        if let Some(at) = at {
-            if valet {
-                let line = BYE[self.robots.list[i].said as usize % BYE.len()];
-                self.event("say", at, json!({"text": line, "robot": id}));
-            }
-            self.event("robot_blink", at, json!({"robot": id, "out": true}));
-        }
-        self.robots.blinks += 1;
+        let frame = self.robot_frame(i);
+        let (hurt, askew) = (self.robots.list[i].hurt, self.robots.list[i].askew);
         if valet {
-            println!("play: a delivery's robot blinked away, the car taken (slot {slot})");
+            println!("play: a delivery's robot pulled out, the car taken (slot {slot})");
             self.robots.list.remove(i);
         } else {
             let r = &mut self.robots.list[i];
             r.present = false;
             r.left_at = tick;
             r.talk = None;
+        }
+        if let Some((eye, rot)) = frame {
+            self.pull_out(slot, eye, rot, by, hurt, askew);
+        }
+    }
+
+    /// The robot from vehicle `slot`'s seat (its eyes at `eye`, turned `rot`) as a body of its own:
+    /// its head, its torso and its lap as boxes and a ball, `PULLED_KG`, out of the driver's door
+    /// (the vehicle's left) and thrown clear of it with the vehicle's own speed, the pull and a
+    /// turn; haywire from now.
+    fn pull_out(
+        &mut self,
+        slot: usize,
+        eye: Vec3,
+        rot: Quat,
+        by: Option<u32>,
+        hurt: f32,
+        askew: [f32; 2],
+    ) {
+        let side = rot * Vec3::X;
+        let at = eye + side * PULL_OUT + Vec3::Y * 0.1;
+        let vel = self
+            .world
+            .body(self.vehs[slot].built.chassis)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()))
+            + side * PULL_SPEED
+            + Vec3::Y * 1.2;
+        let spin = Vec3::new(self.robots.draw(), self.robots.draw(), self.robots.draw()) * 3.0;
+        let parts: Vec<(Vec3, Shape)> = [
+            (HEAD_AT, Shape::new_sphere(HEAD_R)),
+            (
+                Vec3::new(0.0, -0.44, -0.13),
+                Shape::new_box(oxijolt::Vec3::new(0.2, 0.24, 0.12)),
+            ),
+            (
+                Vec3::new(0.0, -0.79, 0.04),
+                Shape::new_box(oxijolt::Vec3::new(0.19, 0.065, 0.21)),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(c, sh)| sh.ok().map(|sh| (c, sh)))
+        .collect();
+        let children: Vec<oxijolt::CompoundChild> = parts
+            .iter()
+            .map(|(c, sh)| oxijolt::CompoundChild {
+                shape: sh,
+                position: (*c).into(),
+                rotation: Quat::IDENTITY.into(),
+                user_data: 0,
+            })
+            .collect();
+        let Ok(shape) = Shape::new_compound(&children) else {
+            return;
+        };
+        let Ok(body) = self.world.create_body(
+            &shape,
+            &BodySettings::new_dynamic()
+                .position(v3(at))
+                .rotation(rot.into())
+                .linear_velocity(vel.into())
+                .angular_velocity(spin.into())
+                .mass(PULLED_KG)
+                .friction(0.7)
+                .allow_sleeping(false)
+                .motion_quality(MotionQuality::LinearCast),
+        ) else {
+            return;
+        };
+        let tick = self.tick;
+        let i = self.robots.add(
+            Mount::Loose { body },
+            Role::Haywire { since: tick, by },
+            tick,
+        );
+        let r = &mut self.robots.list[i];
+        (r.hurt, r.askew) = (hurt, askew);
+        let id = r.id;
+        self.robots.pulled += 1;
+        self.event("robot_pulled", at, json!({"robot": id, "by": by}));
+        let line = PULLED[self.robots.pulled as usize % PULLED.len()];
+        self.robot_says(i, line);
+    }
+
+    /// Haywire robot `i` (pulled out at `since`): it twitches (a jolt at a point of it now and
+    /// then), says it is failing, and at `HAYWIRE_SECS` blows itself up. Whether it is gone.
+    fn robot_haywire(&mut self, i: usize, since: u64, by: Option<u32>) -> bool {
+        let tick = self.tick;
+        let Mount::Loose { body } = self.robots.list[i].mount else {
+            return false;
+        };
+        let secs = (tick - since) as f32 * DT;
+        if secs >= HAYWIRE_SECS {
+            self.robot_blows(i, body, by);
+            return true;
+        }
+        // a jolt now and then, harder as it goes, at a point of it off its middle
+        if (tick - since) % TWITCH_EVERY == 0 && secs > 0.4 {
+            let k = 0.5 + secs / HAYWIRE_SECS;
+            let j = Vec3::new(
+                self.robots.draw(),
+                self.robots.draw().abs(),
+                self.robots.draw(),
+            );
+            let off = Vec3::new(self.robots.draw(), self.robots.draw(), self.robots.draw()) * 0.3;
+            if let Some((p, _)) = pose(&self.world, body) {
+                if let Ok(mut b) = self.world.body_mut(body) {
+                    b.activate();
+                }
+                gmat::push::push_at(&mut self.world, body, j * TWITCH * k, p + off);
+            }
+            if let Some((e, _)) = self.robot_frame(i) {
+                let id = self.robots.list[i].id;
+                self.event("robot_fritz", e, json!({"robot": id}));
+            }
+        }
+        // (its last words, once, a second and a half before)
+        if tick - since == ((HAYWIRE_SECS - 1.5) / DT) as u64 {
+            let n = self.robots.pulled as usize;
+            self.robot_says(i, FAILING[n % FAILING.len()]);
+        }
+        false
+    }
+
+    /// Haywire robot `i` (its body `body`) blows itself up: a small blast by the game's own
+    /// (`explode`, `ROBOT_BOOM` m), a few pieces flung, its body gone.
+    fn robot_blows(&mut self, i: usize, body: BodyId, by: Option<u32>) {
+        let at = self
+            .robot_frame(i)
+            .map_or(self.body_at(body), |(e, r)| e + r * TORSO[1]);
+        let id = self.robots.list[i].id;
+        self.robots.list.remove(i);
+        let _ = self.world.remove_body(body);
+        for _ in 0..BOOM_BITS {
+            let d = Vec3::new(self.robots.draw(), self.robots.draw(), self.robots.draw())
+                .normalize_or(Vec3::Y);
+            let head = self.robots.draw() > 0.0;
+            self.robot_bit(at + d * 0.1, -d, head);
+        }
+        self.robots.blown += 1;
+        println!("play: a pulled-out robot blew itself up");
+        self.event("robot_boom", at, json!({"robot": id}));
+        self.explode(at, ROBOT_BOOM, by, crate::stats::Cause::Other);
+    }
+
+    /// A blade's sweep this tick (each of its points from where it was to where it is) by the
+    /// player with id `by` through the robots (D-154's addition; the owner: "melee hits should
+    /// work like bullets"): each robot it passes through is struck where it first met it, as a
+    /// round strikes it, once a stroke.
+    pub(crate) fn blade_on_robots(&mut self, by: u32, sweeps: &[(Vec3, Vec3)]) {
+        let tick = self.tick;
+        let mut hits: Vec<(usize, Vec3, Vec3, bool)> = Vec::new();
+        for &(a, b) in sweeps {
+            let d = b - a;
+            if d.length() < 1e-3 {
+                continue;
+            }
+            if let Some((i, _, at, head)) = self.round_meets_robot(a, d, 0.0, 1.0)
+                && !hits.iter().any(|h| h.0 == i)
+                && !self.robots.list[i]
+                    .blades
+                    .iter()
+                    .any(|&(p, t)| p == by && tick < t + crate::saber::BLADE_AGAIN)
+            {
+                hits.push((i, at, d.normalize(), head));
+            }
+        }
+        for h in &hits {
+            let r = &mut self.robots.list[h.0];
+            r.blades
+                .retain(|&(_, t)| tick < t + crate::saber::BLADE_AGAIN);
+            r.blades.push((by, tick));
+        }
+        if !hits.is_empty() {
+            self.robots.cuts += hits.len() as u32;
+            self.rounds_on_robots(&hits, by);
         }
     }
 
@@ -646,7 +852,7 @@ impl Game {
                 vehs.get(slot).is_some_and(|v| v.built.chassis == chassis)
             }
             Mount::Fixed { .. } => true,
-            Mount::Body { body, .. } => world.body(body).is_ok(),
+            Mount::Body { body, .. } | Mount::Loose { body } => world.body(body).is_ok(),
         });
         let spots: Vec<(u32, Vec3)> = (0..self.players.len())
             .filter(|&k| !matches!(self.players[k].mode, Mode::Dead { .. }))
@@ -672,7 +878,16 @@ impl Game {
             })
             .collect();
         for slot in manned {
-            self.robot_makes_way(slot);
+            let by = self.vehs[slot].driver;
+            self.robot_makes_way(slot, by);
+        }
+        // (the pulled-out ones twitching, and blowing up: from the end, as one goes)
+        let mut i = self.robots.list.len();
+        while i > 0 {
+            i -= 1;
+            if let Role::Haywire { since, by } = self.robots.list[i].role {
+                self.robot_haywire(i, since, by);
+            }
         }
         for i in 0..self.robots.list.len() {
             // who sits where
@@ -719,6 +934,9 @@ impl Game {
                 continue;
             }
             self.robot_heals(i);
+            if matches!(self.robots.list[i].role, Role::Haywire { .. }) {
+                continue;
+            }
             self.robot_looks(i, &spots);
             self.robot_chats(i, &spots);
         }
@@ -862,13 +1080,14 @@ impl Game {
                 .body(chassis)
                 .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > 0.5),
             Mount::Fixed { .. } | Mount::Body { .. } => false,
+            Mount::Loose { .. } => true,
         };
         let lines: &[&str] = match &r.role {
             Role::Valet { .. } if moving => &ON_WAY,
             Role::Valet { .. } => &READY,
             Role::Window => &WINDOW,
             Role::Operator => &OPERATOR,
-            Role::Driver => &CHAT,
+            Role::Driver | Role::Haywire { .. } => &CHAT,
         };
         self.robots.list[i].chat_at = Some(tick);
         self.robot_says_from(i, lines);
@@ -937,6 +1156,17 @@ impl Game {
                     }
                 }
                 // (on a machine: as one behind a counter, where the machine has it now)
+                // (pulled out, D-154's addition: where its body is and how it lies, 2 and seven f32)
+                Mount::Loose { body } => {
+                    let Some((p, q)) = pose(&self.world, body) else {
+                        continue;
+                    };
+                    rows.extend(r.id.to_le_bytes());
+                    rows.push(2);
+                    for f in [p.x, p.y, p.z, q.x, q.y, q.z, q.w] {
+                        rows.extend(f.to_le_bytes());
+                    }
+                }
                 Mount::Body { body, eye, facing } => {
                     let Some((p, q)) = pose(&self.world, body) else {
                         continue;
@@ -962,8 +1192,10 @@ impl Game {
             rows.push(q8(r.askew[0], ASKEW_MOST));
             rows.push(q8(r.askew[1], ASKEW_MOST));
             rows.push((r.arm.clamp(0.0, 1.0) * 255.0).round() as u8);
-            let (talk, anim) = match r.talk {
-                Some((t, a)) if ((tick - t) as f32 * DT) < TALK_SECS => {
+            let (talk, anim) = match (&r.role, r.talk) {
+                // (haywire: the ticks/2 since it was pulled out and the page's `HAYWIRE` animation)
+                (Role::Haywire { since, .. }, _) => (((tick - since) / 2).min(254) as u8, HAYWIRE),
+                (_, Some((t, a))) if ((tick - t) as f32 * DT) < TALK_SECS => {
                     (((tick - t) / 2).min(254) as u8, a)
                 }
                 _ => (255, 0),

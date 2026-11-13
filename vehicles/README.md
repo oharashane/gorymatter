@@ -410,6 +410,16 @@ switches); none is set in a scenario yet. A four-wheeled car's alone. The game k
 own dampers (every other car's are 0.7 or more): against 0.7 the rams' hop lifted the front wheels
 2 cm. Nothing else changes for a file without it.
 
+## Two motors, and thrusters
+
+The roadster (D-145, `roadster.toml`) is an electric car (`[engine] electric = true`) built as the
+sports saloon is, panels and all. Its two rear motors are one engine to Jolt through an open
+differential (`[gearbox] limited_slip = 0`); play's `roadster.rs` moves torque between the rear
+wheels as a motor at each would (the vendored oxijolt's `add_wheel_spin`: equal and opposite on the
+two wheels, so the differential's engine side is as it was). Its cold-gas thrusters are play's, not
+the file's: forces on the chassis at their nozzles each tick, from the air in its `tank` panel, so a
+vessel torn off feeds nothing. Nothing else changes for a file without them.
+
 ## A helicopter
 
 `kind = "heli"` (D-134, `crates/gmat/src/heli.rs`) is a vehicle that flies: no `[wheels]`,
@@ -502,6 +512,8 @@ car again where it stands with them.
 | `dump.toml` | a medium-duty dump truck (D-133): 8,232 kg, its weight low (D-137), a 600 N·m straight-six diesel red-lined at 2,600 rpm and governed at 100 km/h, five gears, rear drive on six tyres 1.4 m tall, duals behind; a steel bed on a powered hinge at its back edge (`motor`), tipped to 50° in 10.33 s with L at the wheel (play's `dump.rs`), a tailgate that drops as it rises; in the game 0 to 60 km/h in 14.55 s and 70.4 km/h at the top, no wheel off the ground with six tonnes in its bed and the keys' D held at 40 km/h, and its hoist lifts 9,070 kg spread over its floor |
 | `heli.toml` | a two-seat helicopter (D-134, `kind = "heli"`): 464 kg on skids, a 90 kW piston engine spinning a two-bladed rotor 8.5 m across at 400 rpm on a hinge's motor, a tail rotor on a boom; flown by its rotor's lift, its tail rotor's push and its drag as forces each tick (`gmat::heli`, play's `heli.rs`); its blades cut zombies and snap on a wall; in the game it hovers on 55.0 kW, climbs 4.03 m/s as its assist asks and 7.16 at its best, and reaches 97.1 km/h with its assist's 15° of tilt; it waits on a pad north of the town |
 | `lowrider.toml` | a late-60s two-door luxury hardtop on hydraulics (D-141): 2,603 kg, a 500 N·m big-block V8 to the rear wheels through three gears, small wheels on whitewalls; a ram under each spring lifts it 0.25 m, a tap at the front throws its front tyres 0.218 m off the road, and the back and one side up it stands on three wheels |
+| `roadster.toml` | an electric supercar of 2026 (D-145): a two-seat wedge with butterfly doors and a T-top, 1,690 kg, two rear motors of 1,000 kW together through one reduction, semi-slick tyres; cold-gas thrusters (play's) push it from behind, lift its corners in the air and press it round a corner |
+| `roadcop.toml` | the police roadster (D-145's addition): the roadster black and white, a light bar across its roof that flashes red and blue, its siren on L; the same weight |
 | `limo.toml` | the stretch limo's front half (D-155): a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, 4,622 kg with its back half, a 560 N·m V8 (1,008 in the game) to the middle axle through four gears; welded at the break to `limo_rear.toml` by a joint that snaps under a hard enough blow (play's `limo.rs`); in the game 0 to 100 km/h in 21.32 s, 134.0 km/h at the top, a turning circle of 27.8 m |
 | `limo_rear.toml` | the stretch limo's back half (D-155): the riders' room, a door each side, a bench of three across the back; one axle at its tail (`front_wheels = 0`), braked by the front half's pedal and steered against its front wheels at a walk |
 | `dozer.toml` | a mid-size crawler bulldozer (D-142, `kind = "tracked"`): a straight blade 3.4 m wide on push arms that its powered hinge raises and lowers (Z and X held at its seat, play's `works.rs`), a governed six-cylinder diesel, three gears; it turns on the spot by its tracks and pushes what it meets by contact alone |
@@ -511,8 +523,8 @@ car again where it stands with them.
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings
 sloped down to a slit of lamps over a shallow grille; the jeep v2's sheet bonnet as it was), and
-bodies are added at the end of each list, so no earlier body moved: the jeeps' smoked glass targa
-roofs, glass wind wings and wings; the sedan's and the police car's tail fins and wing; the
+bodies are added at the end of each list, so no earlier body moved: the jeeps' glass wind wings and
+wings (their smoked glass targa roofs taken off by D-153, their 8 kg back on the chassis); the sedan's and the police car's tail fins and wing; the
 pickups' buttresses from cab to bed and wings, the pickup's wing in the place its bull bar had (its
 front bumper now as deep and as far forward as the bar, with its mass, crush and strength). Each
 weighs what it did with its centre of mass where it was (the added mass taken off the chassis, but
@@ -530,3 +542,11 @@ car's chassis there (a ball joint, the wheel grids' grip, rated in play) and lif
 behind on its other wheels. Why not a tilt bed: Jolt's wheels find the ground by casts that pass
 through panels, so a car on a bed that is a panel sinks through it to its own floor; and a car on a
 chain swings into the truck at every stop.
+
+## Its own keys
+
+`keys = [["L", "the siren on, off"]]` (top level, D-162) lists the keys a vehicle has beyond the ones
+every vehicle has (WASD, the mouse, E, Q, the paddles, Space), as `[key, what it does]`. The file only
+says them: what a key does is play's (`drive`, the vehicle's own module). The game sends them with the
+vehicle's objects, a vehicle that drives itself adding its hand-back, and the page lists them, with
+each bolt-on kit's (`kits/README.md`), low at the left for a few seconds each time someone gets in.

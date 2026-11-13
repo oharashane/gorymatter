@@ -38,6 +38,8 @@
 # | Driver | keeps its lane within 0.01 m on a straight at 24.8 km/h at most; stops 3.91 m short of a player in its lane |
 name = "trash truck"
 about = "A rear-loading refuse truck: the dump truck's ladder frame, cab and 600 N·m straight-six diesel (1,080 in the game), five gears, rear drive on duals; a closed steel body, and at its tail a hopper whose back wall is a scoop that swings down to the road and up over the sill, and whose floor tips up to pack what it holds into the body."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["L", "the scoop down, and L again up and in"]]
 
 [chassis]
 size = [0.9, 0.28, 7.0]          # the ladder frame, full extents, metres (its top at y = 0.14, its ends at z = ±3.5)

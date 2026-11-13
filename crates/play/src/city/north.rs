@@ -55,7 +55,9 @@ pub const START: [f32; 2] = [-17.5, 166.0];
 /// fountain need to be parked more naturally in parking spots as of a real hospital".)
 pub const START_JEEP: [f32; 3] = [-26.0, 162.5, 270.0];
 pub const START_SEDAN: [f32; 3] = [-26.0, 159.5, 270.0];
-pub const START_BIKE: [f32; 3] = [-26.0, 165.5, 270.0];
+/// (The motorbike a bay further on since D-140's fourth addition, an empty bay between it and the
+/// jeep; the owner, 2026-11-12: "by the hospital, the jeep is spawning on top of the motorcycle".)
+pub const START_BIKE: [f32; 3] = [-26.0, 168.5, 270.0];
 /// The hospital's car park (D-140's addition): a row of bays along the plaza's west side, their
 /// noses to the street: x0, x1 (6 m deep) and the bays' sides from z0 every `BAY_W` m.
 pub const PARK: [f32; 3] = [-29.0, -23.0, 152.0];

@@ -15,6 +15,7 @@ mod beamtools;
 mod breakables;
 mod bus;
 mod cab;
+mod cabshell;
 mod city;
 mod colours;
 mod comeback;
@@ -40,6 +41,7 @@ mod hospital;
 mod ignition;
 mod instagib;
 mod junk;
+mod keys;
 mod kits;
 mod laps;
 mod limo;
@@ -47,6 +49,7 @@ mod lot;
 mod lowrider;
 mod manhole;
 mod monster;
+mod mounted;
 mod net;
 mod paint;
 mod pickup;
@@ -64,9 +67,11 @@ mod report;
 mod retro;
 mod riding;
 mod roadkill;
+mod roadster;
 mod robot;
 mod saber;
 mod screen;
+mod seatdemo;
 mod seats;
 mod semi;
 mod settings;
@@ -589,6 +594,10 @@ struct Input {
     /// E held (D-165): on foot, looking at a flat tyre, it fixes it in `puncture::FIX_SECS`.
     #[serde(default)]
     eh: bool,
+    /// A mounted gun's trigger held (D-163, `mounted::FIRE`: the left button, driving a car with a
+    /// chain gun or in a turret's seat).
+    #[serde(default)]
+    fire: bool,
 }
 
 /// No number a page sends is bigger than this (rad, keys, m/s: a page's own are within a few
@@ -819,6 +828,15 @@ fn vis_reach(rot: Quat, v: &Vis) -> f32 {
             up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
         }
         "cap" => m.y_axis.y.abs() * v.dims[0] + v.dims[1],
+        // (flat faces by their points, turned: a cab's shell, D-148's second addition)
+        "poly" => v.colour["pts"].as_array().map_or(0.0, |p| {
+            p.chunks(3)
+                .filter_map(|c| {
+                    let f = |i: usize| c.get(i).and_then(Value::as_f64).map(|x| x as f32);
+                    Some((rot * Vec3::new(f(0)?, f(1)?, f(2)?)).y.abs())
+                })
+                .fold(0.0f32, f32::max)
+        }),
         _ => v.dims.iter().fold(0.0f32, |a, &d| a.max(d)),
     }
 }
@@ -902,6 +920,8 @@ struct Veh {
     bounds: (Vec3, Vec3),
     /// The lowrider's switch box (D-141, `lowrider`): its rams' corners held up.
     hyd: lowrider::Switches,
+    /// The roadster's thrusters and the air in their vessel (D-145, `roadster`).
+    air: roadster::Thrusters,
     /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
     auto_seat: autodrive::AutoSeat,
     /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
@@ -1383,6 +1403,10 @@ struct Game {
     trailer_of: HashMap<usize, usize>,
     kit_forced: HashMap<usize, u8>,
     kit_demo_slot: Option<usize>,
+    /// The mounted guns of the bolt-on kits (D-163, `mounted`).
+    mounteds: Vec<mounted::Mounted>,
+    /// The players in a turret's seat last tick, by id (their pages are told when it changes).
+    gunners: Vec<u32>,
     kit_demo_wreck: Option<usize>,
     kit_demo_grab: bool,
     /// Each stretch limo's two halves and the weld at its middle (D-155).
@@ -2106,6 +2130,8 @@ impl Game {
             trailer_of: HashMap::new(),
             kit_forced: HashMap::new(),
             kit_demo_slot: None,
+            mounteds: Vec::new(),
+            gunners: Vec::new(),
             kit_demo_wreck: None,
             kit_demo_grab: false,
             limos: Vec::new(),
@@ -4064,7 +4090,7 @@ impl Game {
                     .iter()
                     .any(|&o| self.objs[o].sheet == Some((slot, i)));
                 if !have {
-                    let colour = match v.paint.as_deref().and_then(shop::clean_paint) {
+                    let colour = match v.paint.as_deref().and_then(paint::hex_of) {
                         Some(h) => json!({ "hex": h }),
                         None => json!({ "p": vehicle::colour(&s.spec.colour) }),
                     };
@@ -4956,7 +4982,9 @@ impl Game {
         ];
         // (a paint of its own, D-36, goes on what is in the body's colour too: a jeep's olive,
         // a bike's maroon)
-        let own = paint.as_deref().and_then(shop::clean_paint);
+        let own = paint.as_deref().and_then(paint::hex_of);
+        // (a metal paint from the factory, D-164: what is painted drawn as that metal)
+        let metal = paint.as_deref().and_then(paint::metal).map(|m| m.1);
         // (and on the panels in the colour its body is in: the 18-wheeler's navy cab, the trailer's
         // white box, the hatch's yellow, the tuk tuk's and the e-bike's teal, D-156)
         let body = paint::body_colours(model);
@@ -4967,6 +4995,9 @@ impl Game {
         let mut painted: Vec<BodyId> = built
             .panels
             .iter()
+            // (a bolt-on kit keeps its own colours, D-163: the turret's olive drab and its gun's
+            // black stay so on a car in any paint, gold and silver metal too, D-164)
+            .filter(|p| !p.id.starts_with("kit_"))
             .filter(|p| {
                 PAINTED.contains(&p.id.as_str())
                     // (the bus's yellow body, D-111)
@@ -4988,7 +5019,7 @@ impl Game {
         let white: Vec<BodyId> = built
             .panels
             .iter()
-            .filter(|p| model == "police" && ["door_l", "door_r", "roof"].contains(&p.id.as_str()))
+            .filter(|p| is_police(model) && ["door_l", "door_r", "roof"].contains(&p.id.as_str()))
             .map(|p| p.body)
             .collect();
         for (handle, t) in rec.tracked().into_iter().enumerate() {
@@ -5038,6 +5069,13 @@ impl Game {
                 || ebike_hidden
                 // (the motorbike's frame and lamp, inside its drawn fairing, D-151)
                 || retro::hides(model, t.body == Some(built.chassis), headlight)
+                // (the cybercab's painted panels, drawn as its one-piece shell, D-148)
+                || t.body.is_some_and(|b| {
+                    built
+                        .panels
+                        .iter()
+                        .any(|p| p.body == b && cabshell::hides(model, &p.id))
+                })
                 || bar
                 || frame
                 || skid
@@ -5067,14 +5105,17 @@ impl Game {
                         ) && p.id.starts_with("windscreen_"))
                             || retro::smoked(model, &p.id)
                             || cab::smoked(model, &p.id)
-                            || limo::smoked(model, &p.id))
+                            || limo::smoked(model, &p.id)
+                            || roadster::tinted(model, &p.id))
                 });
-                // (a limo's riders' room behind dark privacy glass, D-155)
+                // (a limo's riders' room behind dark privacy glass, D-155; the roadster's gold-tinted,
+                // D-145)
                 let dark = built
                     .panels
                     .iter()
                     .any(|p| Some(p.body) == t.body && limo::dark(model, &p.id));
-                json!({"p": t.colour, "glass": if dark { json!("dark") } else if side { json!("tinted") } else { json!(true) }})
+                let gold = side && roadster::is_roadster(model);
+                json!({"p": t.colour, "glass": if dark { json!("dark") } else if gold { json!("gold") } else if side { json!("tinted") } else { json!(true) }})
             } else if t.body.is_some_and(|b| white.contains(&b)) {
                 json!({"s": "copwhite"})
             } else if let Some(c) = built
@@ -5086,6 +5127,7 @@ impl Game {
                         .or_else(|| limo::colour(model, &p.id))
                         .or_else(|| retro::colour(model, &p.id))
                         .or_else(|| cab::colour(model, &p.id))
+                        .or_else(|| roadster::colour(model, &p.id))
                 })
             {
                 // (the lowrider's white vinyl top and its chrome, D-141; the retro-futuristic
@@ -5126,12 +5168,19 @@ impl Game {
                 }
             }
             // (a wheel cover in the car's own paint, D-144)
+            // (a shell's faces keep their points and how they are drawn, D-148's second addition)
             for p in vis.iter_mut().filter(|p| p.colour[retro::BODY] == true) {
-                p.colour = match (&own, &paint) {
+                let mut c = match (&own, &paint) {
                     (Some(h), _) => json!({"hex": h}),
                     (None, Some(s)) => json!({"s": s}),
                     _ => json!({"p": 6}),
                 };
+                for k in ["pts", "idx", "metal", "fixed"] {
+                    if let Some(v) = p.colour.get(k) {
+                        c[k] = v.clone();
+                    }
+                }
+                p.colour = c;
             }
             // (a paint of its own on whatever is drawn in the colour it comes in: the track car's
             // tubes, the e-bike's frame, D-156)
@@ -5144,10 +5193,19 @@ impl Game {
                     p.colour["hex"] = json!(h);
                 }
             }
-            // (a paint of its own on the cyber truck's steel)
+            // (a paint of its own on the cyber truck's steel: no longer its brushed steel)
             if let (Some(h), true) = (&own, unibody) {
                 for p in vis.iter_mut().filter(|p| p.colour["s"] == cyber::STEEL) {
                     p.colour = json!({"hex": h, "pts": p.colour["pts"], "idx": p.colour["idx"]});
+                }
+            }
+            // (a metal paint, D-164: whatever is in its colour drawn as that metal)
+            if let (Some(kind), Some(h)) = (metal, &own) {
+                for p in vis
+                    .iter_mut()
+                    .filter(|p| p.colour["hex"].as_str() == Some(h.as_str()))
+                {
+                    p.colour["metal"] = json!(kind);
                 }
             }
             let id = match t.body {
@@ -5216,6 +5274,7 @@ impl Game {
             van_open: [false; 2],
             bounds,
             hyd: lowrider::Switches::default(),
+            air: roadster::Thrusters::default(),
             auto_seat: autodrive::AutoSeat::None,
             kits: Vec::new(),
             spec: None,
@@ -5285,7 +5344,7 @@ impl Game {
                 // (a police car's light bar flashing: its lights on, parked or driven, unless it
                 // burns, and the bar still on its roof (D-137: "police cars should leave their
                 // lights on"); its siren only while driven and on, D-30)
-                let bar = v.model == "police"
+                let bar = is_police(v.model)
                     && v.built
                         .panels
                         .iter()
@@ -5314,9 +5373,22 @@ impl Game {
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }
-                // (its bolt-on kits and their keys, for the help and the dash's line, D-158)
+                // (its bolt-on kits and their keys, for the reminder as you get in, D-158, D-162)
                 if !v.kits.is_empty() {
                     e["kits"] = self.kits_json(slot);
+                }
+                // (its name and its own keys, for the reminder as you get in, D-162: only with
+                // its objects, which come again whenever it is built again, a kit fitted; the page
+                // keeps them between; `riders` when its keys are everyone's aboard, a cab's)
+                if full {
+                    e["name"] = json!(v.file.name);
+                    let keys = self.keys_json(slot);
+                    if keys.as_array().is_some_and(|a| !a.is_empty()) {
+                        e["keys"] = keys;
+                    }
+                    if !self.has_controls(slot) {
+                        e["riders"] = json!(true);
+                    }
                 }
                 if let Some(h) = v.built.heli.as_ref() {
                     let rotor = v.by_body.get(&v.built.panels[h.rotor].body);
@@ -6009,6 +6081,11 @@ impl Game {
             if let Err(e) = self.make_cabs() {
                 eprintln!("play: the cybercabs: {e}");
             }
+            // (and the roadster in the dealership's showroom, after them, the last bodies of all,
+            // D-145: so every body of master's is made as it was)
+            if let Err(e) = self.make_roadster() {
+                eprintln!("play: the roadster: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -6088,6 +6165,7 @@ impl Game {
         self.cabs_tick();
         // (the factory's line, and its deliveries' drivers' inputs, D-149)
         self.factory_demo();
+        self.metal_demo(); // (D-164: metal paints for pictures)
         self.factory_tick();
         self.crane_tick();
         // (the tow trucks' jobs and the junk yard's crane and press, D-147)
@@ -6108,9 +6186,15 @@ impl Game {
         self.plow_demo();
         // (for pictures, a car fitted with kits on the station's pad, D-158)
         self.kit_demo();
+        // (for pictures, the first player put at a vehicle's wheel, D-162)
+        self.seat_demo();
         // (for pictures, the lowrider's switches worked, D-141)
         self.lowrider_demo();
+        // (for pictures, the roadster launched and jumped, D-145)
+        self.roadster_demo();
         self.retro_demo();
+        // (for pictures, the first player at the wheel of each model in turn, D-153)
+        self.seat_views_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
         self.roller_demo();
@@ -6129,6 +6213,8 @@ impl Game {
         self.kits_tick();
         // (the lowriders' switches, their rams' valves set from them, D-141)
         self.lowrider_tick();
+        // (the roadsters' motors' torque split and their thrusters, D-145)
+        self.roadster_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -8116,8 +8202,10 @@ impl Game {
         if !sheet.is_empty() {
             self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
-        // and through the other players (D-83)
+        // and through the other players (D-83), and the robots, as a round strikes them (D-154's
+        // addition)
         self.blade_on_players(k);
+        self.blade_on_robots(by, &sweeps);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -8334,7 +8422,7 @@ impl Game {
             self.players[k].sirens = input.siren;
             // (and the helicopter's searchlight, D-138: the siren's flag, as nothing else on it
             // has one)
-            if self.vehs[slot].model == "police" || self.vehs[slot].model == heli::MODEL {
+            if is_police(self.vehs[slot].model) || self.vehs[slot].model == heli::MODEL {
                 self.vehs[slot].siren = !self.vehs[slot].siren;
             }
             // (its switch heard, and the vehicles sent with it, so the page lights it at once)
@@ -8353,7 +8441,8 @@ impl Game {
                 self.plow_key(k, slot);
             }
             // (the trash truck's scoop down, or up and packing, D-143)
-            if self.vehs[slot].model == trash::MODEL {
+            // (the front loader's bucket too, D-143: L was asked of the rear loader alone)
+            if trash::is_truck(self.vehs[slot].model) {
                 self.trash_key(k, slot);
             }
             // (the tow truck's wheel-lift, D-147)
@@ -8909,8 +8998,9 @@ impl Game {
         let id = self.players[k].id;
         // (an e-bike in its rack is let go, D-119)
         self.unlock(slot);
-        // (a robot at its wheel blinks away: a delivery's for good, D-154)
-        self.robot_makes_way(slot);
+        // (a robot at its wheel is pulled out onto the road, where it goes haywire and blows
+        // itself up, D-154's addition)
+        self.robot_makes_way(slot, Some(id));
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
@@ -9014,7 +9104,7 @@ impl Game {
         self.set_gear(slot, gear);
         // a police car's siren comes on as you set off in it (D-30); L turns it off and on; its
         // lights are on whether anyone drives it or not (D-137)
-        if self.vehs[slot].model == "police" {
+        if is_police(self.vehs[slot].model) {
             self.vehs[slot].siren = true;
         }
         // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
@@ -10154,6 +10244,12 @@ fn tune(file: &mut VehicleFile) {
     file.wheels.suspension[1] += 0.05;
 }
 
+/// Whether `model` is a police car: its light bar, its siren on L, its doors and roof white (D-29;
+/// the police roadster too, D-145's addition).
+fn is_police(model: &str) -> bool {
+    model == "police" || model == roadster::POLICE
+}
+
 /// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,
 /// and the lamps (lit while it is driven). Each piece rides on the
 /// body it belongs to, `part` ("chassis" or a panel's id, whose centre is `centre` against the
@@ -10220,6 +10316,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         .or_else(|| limo::dress(model, part, centre, veh))
         .or_else(|| trash::dress(model, part, centre, veh))
         .or_else(|| works::dress(model, part, centre, veh))
+        .or_else(|| roadster::dress(model, part, centre, veh))
     {
         return v;
     }
@@ -10341,6 +10438,17 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
 mod tests {
     use super::*;
 
+    /// A bar the owner has let a test fail without failing the suite (D-145's addition; the owner,
+    /// 2026-11-12: "you can make the tests as known flaky (because i want to try the roadster), but
+    /// [we] need to fix the flakiness soon"): the test still runs and prints all it measured, and its
+    /// bar is still judged; missed, one line says what failed, and the test passes. For a test whose
+    /// result the count of bodies made before it turns (D-60's chaos at one speed), until it is fixed.
+    pub(crate) fn known_flaky(name: &str, ok: bool, why: &str) {
+        if !ok {
+            println!("KNOWN FLAKY (D-60, owner's yes 2026-11-12): {name}: {why}");
+        }
+    }
+
     mod beamfix;
     mod breakables;
     mod bus;
@@ -10363,6 +10471,7 @@ mod tests {
     mod heli;
     mod hospital;
     mod junk;
+    mod keys;
     mod kits;
     mod lamps;
     mod laps;
@@ -10371,6 +10480,7 @@ mod tests {
     mod lowrider;
     mod mix;
     mod monster;
+    mod mounted;
     mod north;
     mod paint;
     mod pits;
@@ -10380,8 +10490,10 @@ mod tests {
     mod rearview;
     mod risers;
     mod roadkill;
+    mod roadster;
     mod robot;
     mod semi;
+    mod sightlines;
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
@@ -12330,7 +12442,13 @@ mod tests {
             eprintln!("  at rest: {}", fmt(&rest));
             eprintln!("  left:    {}", fmt(&after));
             assert!(sag < 0.02, "it sags");
-            assert!(left > 0.1, "it did not fold up and stay");
+            // (the jeep v2's sheet: dice-sensitive since D-144, failed at 50 km/h once D-153 took
+            // its targa roof off)
+            known_flaky(
+                "a_sheet_bonnet_folds_and_stays_folded",
+                left > 0.1,
+                &format!("it did not fold up and stay at {kmh} km/h: left {left:.3} m up"),
+            );
             assert!(sets >= 1);
         }
     }

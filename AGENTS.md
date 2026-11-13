@@ -312,6 +312,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   1 and 2 (rear): code that reads a car's rear pair as wheels 2 and 3 takes
   `VehicleFile::single_front()` into account, or uses `driven_wheels()`. A car's passenger seats
   are its `seat_r`, then `seat_r2`... (`Game::passenger_seat_n`).
+- What a driver sees is play's `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`
+  (D-153, `crates/play/src/tests/sightlines.rs`): every drivable file (an engine driving wheels or
+  a rotor) and the beam cars, from the eye the page places (its `EYE`, `VIEW_DIP` and `DASH`, read
+  from the page), against what the server sends the page of the vehicle and the dash the page
+  builds (and the driver's arms): no bar across the road, the cluster hiding no more of it than
+  before D-144 (`CLUSTER_WAS`), the dials, the gear and the wheel's top in sight, the wheel's top
+  quarter on the screen, the driver's head under any roof. A new vehicle,
+  panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
+  move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -463,8 +472,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   people down, under the deck). Everything of theirs under the deck is lower than its underside
   (the fence). Race control and the stand are in a bay of the closing wall outside the north
   straight since D-140's third addition (`track::BAY`, `bay_cut`, `in_bay`: the closing wall, its
-  fence, the masts and the gravel are cut out of its span; `Pits::bay`, `bridge`, `deck`), reached
-  by the footbridge over the track; the timing tower and the photo board stand by race control
+  fence, the masts and the gravel are cut out of its span; `Pits::bay`), reached
+  on foot through a gap in the barrier before it (`track::BAY_GAP`, `Pits::gap`; the footbridge went
+  in D-140's fourth addition); the timing tower and the photo board stand by race control
   there. The crowd is quads
   with twins, never bodies. The helicopter laps nothing (`laps::NO_LAPS`).
 - Races (D-136, `crates/play/src/race.rs`): the clear switch and the start switch are the sun switch's
@@ -521,7 +531,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `the_kept_plots_stay_clear_and_the_district_stands_north` checks.
 - The zombies' sources (`Game::sources`, `source_ways`) each have a manhole cover (D-140's addition,
   `crates/play/src/manhole.rs`): a body on a hinge to the ground with a motor, made at the first step
-  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines stay the very last bodies); E on it (`Use::Cover`) swings it
+  after the lowrider and before the trash trucks and the works yard's machines (`make_covers`; the machines, the court house's walls and the roadster after them stay the last bodies, D-145, D-146); E on it (`Use::Cover`) swings it
   shut or open, and `rise` skips a source whose cover is shut over its hole (`source_covered`). The
   page draws the hole and its glow (the welcome's `shut`, the `cover` event); the cover is an object.
   At a stop its motor is off and it lies there by its weight; shut, `Cover::reopen_at` (5 to 10
@@ -560,7 +570,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (`only`). Debris (torn panels, knocked-down things) is spotted by `trash::spot_debris`, and what a
   truck takes in goes in one place, `trash::trash_dispose`.
 - The works yard (D-142, `crates/play/src/works.rs`, `vehicles/dozer.toml`, `vehicles/roller.toml`): its
-  machines are the town's very last vehicles, made at the first step after the lap boards and the car
+  machines are the town's last vehicles but the roadster (D-145), made at the first step after the lap boards and the car
   park's cars (`make_works`, `city::HomeKind::Works`, after every other home), with its loading ramp
   (a static body drawn as an object, never a city part); `PLAY_NO_WORKS=1` leaves them out. A test
   that counts the vehicles made after the helicopter counts `city::WORKS` too. The bulldozer is
@@ -589,7 +599,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its end but the flats' (D-165).
+  scenes for pictures; the snapshot's robots section is its end but the flats' (D-165). Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
+  goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
+  so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
+  blade strikes it through `blade_on_robots`.
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
@@ -625,7 +639,26 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   step's very end, after everything else (the junk yard and its tow trucks included): new bodies go
   last, so every other keeps its index. A rider's pick is its own message
   (`cab::Pick`, `{"cab": "3"}` or `"stop"`), and a cab's screen is rows sent as `cabscreen` events
-  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`).
+  (every cab's in the welcome) that the page draws on its dash (`updateCabScreens`). Not hired, a cab cruises to random
+  kerbs and rests there (`Job::Cruise`, `Job::Rest`); a player on foot on a street looking at one
+  for hire for a second hails it (`cab_hails`: cone, distance and a static ray between), and it comes
+  to the kerb beside them (`kerb_beside`, `Job::Fetch`, `Job::Greet`). Its battery is kept full.
+  `PLAY_CAB_DEMO=hail` holds the first cab at its rank until a player jumps, then sends it down the
+  street you start in (pictures). Its painted panels' boxes are hidden and drawn as one faceted shell
+  (`crates/play/src/cabshell.rs`, each panel's share a `poly` in its own frame, `fixed`, `metal`):
+  only the drawing; the bodies are the file's. On the page, a part whose colour has `metal` is drawn
+  with a shared sky reflection at full resolution and as Lambert below it (`metalPair`, `metalFrame`;
+  `__play.metal(on)` forces it, `__play.metalState()` reads it).
+- Metal paints and the picker (D-164): a car's paint may be `metal:gold` or `metal:silver`
+  (`paint::METALS`, `paint::metal`, `paint::hex_of`): its painted parts are drawn in that metal's
+  colour with `metal` set to its kind (`gold`, `silver`; the cyber truck's steel faces `steel`), on
+  boxes as on a shell's faces (`metalPair` takes the kind and the side). Only the factory's own
+  console takes a metal paint or a colour of one's own (`shop::factory_paint`); every other terminal
+  takes the presets alone (`shop::PRESETS`, the page's `SHOP_PAINTS`; `shop::preset_paint`), and the
+  page's picker shows the strips only there (`inlinePicker`'s `own`, `metals`) and on the start
+  screen. `PLAY_METAL_DEMO=n` makes the lot's first n cars again in the metals, turn about;
+  `PLAY_FACTORY_DEMO`'s paint may be `gold` or `silver`. `__play.openShop(m)` and `closeShop()` open
+  a terminal's screen for pictures.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a
@@ -647,6 +680,23 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   are real bodies printed while the chassis comes onto the line and removed at the body station
   (`use_part`); the consoles' feed is the page's (`drawFeed`, a second camera read back into the
   console's canvas), its words the once-a-second `factory` event.
+- The roadster (D-145, `vehicles/roadster.toml`, `crates/play/src/roadster.rs`) is an electric car
+  with panels (its battery the world's `roadster_battery`, `battery::capacity` by model; every other
+  electric car's the cyber truck's `battery`). Its cold-gas thrusters are forces on its chassis each
+  tick before the step (`roadster_tick`, after `lowrider_tick`), from the air in its vessel (the
+  `tank` panel: torn off, nothing fires), Shift (`Input::run`, unused while driving before it) the
+  rear four, F (`Input::hyd`'s `lowrider::FRONT` bit) the corner lifts in the air and the sides on
+  the road; `Thrusters::forced` holds the keys for a picture or a test. Its two rear motors' torque
+  vectoring moves torque between the rear wheels through the vendored oxijolt's `add_wheel_spin`
+  (an open differential, `limited_slip = 0`), `Thrusters::vectoring` off for a comparison. The page
+  hears a `thrust` event (what fires, the air left: its dash's AIR gauge, the puffs, the hiss). Its
+  home is the showroom (`HomeKind::Roadster`, the last home), made at the first step after the works
+  yard's machines and the court house's walls (`make_roadster`), the last bodies of all; `PLAY_NO_ROADSTER=1` leaves it out,
+  `PLAY_ROADSTER_DEMO=launch@secs[,again]` (or `jump`, `jump0`, `show`) drives it for pictures
+  (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one). The police roadster (`vehicles/roadcop.toml`,
+  `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
+  `is_police` (its bar, its siren on L, its white doors and roof); no home and on no list: how it is
+  reached is `roadster.rs`'s module note, and nowhere for players.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
@@ -654,6 +704,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
   trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
   are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  A kit with a `[gun]` (D-163, play's `mounted.rs`) is a `Mounted`: its worker is the driver, or the
+  passenger in its `turret` seat (a `seat_rN` panel, taken by E without a driver); `Input::fire` is its
+  trigger, and in a turret's seat `ride` skips the hands. Its rounds go through `round_path_by` (a
+  shooter that may be nobody, the firing car skipped) and `round_hits` as the pistol's.
   The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
   vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
@@ -691,6 +745,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_TOW_DEMO=x,z,heading[,model]` (several split by `;`) stage pictures; `train/runs/junk/chase.js`
   follows a vehicle (`__play.objAt`); `tests::junk::tow_turn_probe` and `tow_route_probe` trace a
   tow (`PROBE_AT`, `PROBE_FROM`, `PROBE_CAR`, `PROBE_SECS`, `PROBE_PATHS`).
+- A vehicle's own keys (D-162, `crates/play/src/keys.rs`): a vehicle file's top-level `keys` (`[[key, what]]`)
+  says what its keys are beyond everyone's; play sends them as the vehicle's `keys` with its objects only
+  (`vehicles_json(true)`: the welcome, and whenever objects come or go, a kit fitted among them), with
+  `name` and `riders` (a cab's keys are its riders'), and the page keeps them between. A vehicle that
+  drives itself adds T's hand-back there (`keys_json`); a kit's keys are its file's, sent as `kits`. The
+  page's reminder (`carKeysNow`, `carKeysTick`) lists them low at the left for `CAR_KEYS_MS` as you get
+  in, a kit goes on or off, or the game comes back from the pause; the help lists them at its top while
+  you drive (`helpCar`). A new key for a vehicle: a row in its file, or in its kit's. The factory's
+  crane's are `keys::CRANE`, sent with its `crane` message. `PLAY_SEAT=model[,secs]` (or `kits`) puts the
+  first player at a wheel, for pictures (`train/runs/keys/scenes.sh`).
 - Flat tyres (D-165, `crates/play/src/puncture.rs`): a wheel's tyre is `Built::tyres` (whole, flat,
   on its rim), set in Jolt by `Built::set_tyre` (radius, friction curves, angular damping), never by
   hand; a vehicle made again has whole tyres, so the repair bay's rebuild fixes them. Rounds meet a
