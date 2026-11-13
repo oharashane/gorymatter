@@ -17945,3 +17945,92 @@ too otherwise just the presets".
   bridge's deck at the pit boxes where no camera framed it, so a silver sedan made again in the lot
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
+
+## D-166 — The frame rate again, measured (draft): the page spends its frame on the four thousand things that lie still; the server is not what caps it (2026-11-12)
+
+The owner: "the biggest issue i think is the fps is now 40-50 fps, even on my fast machine, and
+resolution settings dont change that. i think we are rendering too much on screen at once, and it
+might be the self driving cars and robo johnnies as well. we can finish what we are in the middle of,
+but then we need to devote attention to that matter. either sleeping vehicles, or sleeping sections,
+or just not rendering some when not in view, or some other performance ideas. but it might also have
+to do with server load?"
+
+A draft: measured findings and the options, nothing in the game changed. The owner picks.
+
+- **How it was measured** (`train/runs/perf/m166.js`, `inject166.js`, `x166.js`, `k166.js`, `k2.js`;
+  gitignored). Headless Chromium on the RTX 3090 through ANGLE on OpenGL, 1920×1080 at two pixels a
+  point (3840×2160 drawn), frame rate unlimited. Servers of master b1e819a (port 8480) and of the
+  stable build f00fb16 (its release, 8481), each with its own scratch state. Per frame: the page's
+  own timers round the frame's sections (its `render`, three's `render`, `updateBatches` and the
+  other updates), the main thread's CPU time in each animation frame from Chrome's trace, and the
+  GPU time of the main draw by timer query. Also renderer.info, a census of the scene, and each
+  snapshot's size, poses and handling. Eight views: where you appear, downtown (D-67's start), down
+  the street, from the east highway, over the track's pits, the factory's line, the junk yard and
+  the town from above. Each in sun and by night, at full, 75% and 50%: 48 cells a build, 4 s each.
+  The machine's load average was 44 to 79 throughout, so CPU times (the trace's) are compared, not
+  wall times or the frame rate.
+- **It is the CPU, not the pixels.** On master the main thread's CPU a frame was 15.5 to 18.0 ms
+  (median) in every cell. Resolution moved it by 0.5 ms at most; the GPU's time was 3.0 to 4.6 ms
+  and moved by 1 ms at most. Draws were 150 to 375 a frame (D-67's instancing holds), so draw calls
+  are not the cost either. Hence "resolution settings dont change that".
+- **What grew since stable.** Median over the 48 cells: CPU a frame 12.1 ms (f00fb16) → 17.3
+  (b1e819a), +43%; the frame rate here 43 → 35; draws 253 → 306; triangles 527k → 682k; GPU 3.1 →
+  4.0 ms. By section (means, downtown by night, full): three's render 9.8 → 11.3 ms,
+  `updateBatches` 3.35 → 5.3, the page's own per-thing loops in `render` 8.0 → 9.5 (posing each
+  thing, its light, the lamps, the aim). Everything added to the frame since stable together cost
+  under 0.5 ms: the robot drivers, the cabs' screens, the plumes, metal, the reversing camera, the
+  factory's feed, the keys' reminder. What grew is the number of things:
+  - objects 3,400 → 4,394;
+  - meshes in the scene graph 4,532 → 10,773;
+  - instances in the batches 6,043 → 12,286;
+  - vehicles 62 → 79, two of them driving themselves.
+
+  The junk yard alone is 193 objects and 3,416 meshes, none moving. Over 1.3 s of snapshots only
+  about 410 of the 4,394 truly moved (348 of 3,400 on stable). Only 437 rested (D-102 rests only
+  `thing`s: the rubble, trees, roofs, counters). The other 3,950 or so were posed, relit,
+  compared for their batches and walked by three's world matrices every frame.
+- **With and without** (downtown by night, full; each change and its baseline alternated, two runs):
+
+  | changed | CPU a frame (ms), baseline → with it |
+  |---|---|
+  | every still thing at rest (vehicles, hulks, posts, pallets: 3,650 to 3,900 of 4,400 at rest) | 17.7 → 7.3; 18.5 → 8.1 |
+  | three's walk of the world matrices off | 18.1 → 15.0; 18.9 → 15.4 |
+  | every object's group hidden (the batches still drawn) | 17.9 → 15.6; 18.6 → 16.1 |
+  | the robots hidden | 17.7 → 17.8; 18.4 → 17.4 |
+  | metal off | 17.9 → 18.4; 18.1 → 18.0 |
+  | the moving lights off | 19.1 → 18.4; 19.7 → 18.5 |
+
+  With everything at rest the frame rate here went from 28–30 to 64–67, three's render from 10.4 to
+  4.8 ms and `updateBatches` from 4 to 0.8. A caveat: in that experiment about 69 draws of parts
+  drawn on their own (metal shells, signboards, sheets) vanished with their resting groups. Done for
+  real they must stay drawn, so expect about 9 ms rather than 10.
+- **The server.** The live dev build (b1e819a) steps in 12–13 ms (the 30 s lines), the stable build
+  in 9.2 at the same moments. Dev against stable at the same times was 1.11–1.16 until 07:40 this
+  morning and 1.26–1.33 since. No 30 s line was over 16.7 ms in 36 hours of logs, so 60 Hz holds,
+  with less to spare. The page is not paced by the snapshots: it draws on its own animation frames
+  and its render clock runs at wall speed. The local servers here, at the lowest priority on the
+  loaded machine, fell to 6–37 ticks a second, and the page kept its own frame rate. A server that
+  falls behind shows as things stopping and jumping, not as a lower number in the corner.
+  Snapshots: 10.2 kB and 324 poses each on master (stable 5.7 kB, 185). The page handles one in
+  0.4 ms (median; 0.6 mean), about 18 ms a second at 30 a second: small.
+- **The options, ranked by what they save** (estimates from the measures above):
+  1. *Things that lie still rest on the page*: every thing that has not moved for a second leaves the
+     per-frame work, its batch still drawing it, until a snapshot moves it, it is driven (lamps on),
+     aimed at or held; parts drawn on their own stay drawn. About −9 ms a frame (−50%), the
+     owner's "sleeping vehicles" on the page.
+  2. *Three's walk only over what moved*: the scene's world matrices made only for things that
+     moved, and the batched parts' hidden meshes taken out of the scene graph (10,773 meshes, most
+     hidden). −3 ms alone, largely the same saving as 1.
+  3. *The batches' upload in pieces*: only the slots that changed, not the stretch between the first
+     and the last; small once 1 is in.
+  4. *Not drawing what is out of view or far* (per section, LOD for far vehicles): every instance is
+     drawn wherever you look (682k triangles), but the GPU is 3–4.6 ms here. A GPU saving for weaker
+     Macs, not measured on one.
+  5. *The robots, metal, the moving lights, the screen's text*: under 1 ms each, within the noise.
+  6. *Snapshots coalesced*: each copies the whole pose map forward (4,400 entries); under 1 ms a
+     frame.
+  7. *The server*: nothing for the frame rate; why its step rose about 30% today (awake bodies, the
+     junk yard, the factory) is worth knowing before the margin is gone.
+- **Pictures of the views** (`train/runs/perf/v166-master-*-{sun,night}.png`). Results in
+  `m166-{master,stable}-1.json`, `x166-master-town.json` and the CPU profiles
+  `m166-*-town-night.cpuprofile`.
