@@ -15619,6 +15619,24 @@ is as it was).
   first player at its wheel): `loop-side-fans-top.png`, `loop-side-fans-top-square.png`,
   `loop-driver-eye-top.png`, `loop-side-nofans-falling.png`, `loop-side34-fans.mp4`,
   `loop-side34-nofans.mp4`, `loop-seat-fans.mp4`.
+- **Checks.** Focused on the 6 m road before the widening (play: the roadster, the loop, engines,
+  driving, cabs, pits, beamfix, smallcars, dump, lamps): 65 passed, 1 failed, 36 ignored. The one was
+  the loop line's own test (its tolerance at the top), corrected after and passed on the 9 m road
+  (`the_loop_line_goes_round_and_comes_down_beside_itself`, 26.11 m high, 403 panels). D-96's
+  addition held D-96's own tests: on its side it cuts out, a hard crash stalls it, the tuk tuk tips.
+  On the 9 m road, `the_fans_take_it_round_the_loop_and_without_them_it_falls` passed. The page check
+  against the merge of master 08ec442 (perf, D-166): 40 snaps, no errors; filmed after it, the
+  roadster still moves round the loop, its FANS lamp lights and its puffs blow (they are drawn from
+  the snapshots' poses and the dash, not from a resting thing's parts). The driver's-eye still and the
+  clips are of the 6 m road; the side stills are of the 9 m road.
+- **Status at the pause** (2026-11-12, the machine restarting for the owner's trip): HEAD is the
+  merge of master 08ec442 (c9527d0) and this note after it, all committed on the `roadster` branch,
+  nothing running. The full suite the coordinator asked for (for D-96's addition, a rule for every
+  vehicle) was started twice and stopped by PID unfinished: on the merge of e114689 at 446 passed
+  and none failed, then on the merge of 08ec442 at 87 passed and none failed, with no KNOWN FLAKY
+  lines in either. Next: the full suite on HEAD (play, gmat, the wiki's tests and `--check`, the page
+  check; `train/runs/roadster/suite.sh` runs the first four), `sightlines` among them (the roadster
+  passes it on master; it stands with its fans off, so their squat does not reach it), then land.
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
