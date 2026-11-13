@@ -161,6 +161,23 @@ impl Game {
 mod tests {
     use super::*;
 
+    /// D-161's addition: the page's swatches are the colours they become (`clamp`), so a colour
+    /// picked is the colour everyone sees.
+    #[test]
+    fn the_pages_swatches_are_as_kept() {
+        let page = std::fs::read_to_string(repo_root().join("crates/play/web/index.html")).unwrap();
+        let line = page
+            .lines()
+            .find(|l| l.starts_with("const PLAYER_COLOURS = ["))
+            .expect("the swatches");
+        let swatches: Vec<&str> = line.split('\'').filter(|s| s.starts_with('#')).collect();
+        println!("SWATCHES {swatches:?}");
+        assert!(swatches.len() >= 8, "{line}");
+        for c in swatches {
+            assert_eq!(clamp(c).as_deref(), Some(c), "a swatch as kept");
+        }
+    }
+
     #[test]
     fn the_colours_given_are_far_apart_and_never_zombie_green() {
         let mut taken = Vec::new();
