@@ -15932,6 +15932,40 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   nothing seen (6 m, towing 3 m), the plain driver's nearer look in and out of the yard with its
   gates' leaves not minded, a missed gate taken again by road, and its way out of the yard begun again
   when held.
+- **Stuck in traffic** (the owner on dev, 2026-11-12: "the current build is getting tow trucks stuck
+  in traffic, i think due to the police cars stopped in the road?"). What stands in the roads of seed
+  1987 (play's `tow_police_probe`): the town's abandoned cars, put in the traffic lanes on purpose
+  since the town was first made (`city.rs`, "cars along the streets": 55 in 100 of them 3.6 m off a
+  street's middle, in a lane, the rest at the kerbs 6.9 m off; six in lanes in this town), the police
+  cars pulled up at angles in the kerb lane round the tallest building (D-131: three, reaching 0.6 m
+  into the lane a driver keeps 3 m off the middle) and the police car at a crossing (D-31, in the
+  junction at (-39, -42)), the limo at the court house's kerb and the bus at its stop. Nothing in the
+  game parks a car after a chase; the police roadster is only built at a console. They are meant to
+  be there (a town left in a hurry, the police round something going on), so the driver is to get
+  past them, not they be moved. Traced on a server of master b1e819a (`PLAY_TOW_TRACE=1`, every 10 s
+  where each truck is held and by what): the truck patrolling turned west at (41, 41), its nose still
+  over the street's middle, its look fell on a sedan abandoned facing the wrong way in the other lane
+  at (22.7, 44.6), the way past it judged along its nose was blocked by the police beyond, and a patrol
+  never goes round another way: held 79 s and still held when stopped. The fix, on the branch `tow3`:
+  the whole-town driver minds only what stands on its line ahead within its own width and 0.6 m either
+  side, and judges a way past from its line, not its heading (the cabs too; the trash trucks' driver is
+  as it was); the tow truck drives over the dead as the cabs do (stopped for one by the court house it
+  turned round into the limo), goes round another way when held 15 s on patrol or after backing off
+  four times in a minute (a car it was going for then left to the tidying), and stops for a car less
+  than 10 m into its street on the street before it, straight on (at the junction itself its line
+  turned back on itself and it ended facing up the cross street, "could not line up"). After, the same
+  server for 13 minutes: never held longer than 8 s, once round another way, three back-offs, no loop.
+  Ten minutes (`tow_ten_minutes`, the town's police and abandoned cars as they are), before and after:
+  3 of 10 with one truck both times (127, 259, 472 s before; 127, 259, 471 s after) and 4 of 10 with two
+  (141, 215, 277, 466 s; 141, 215, 276, 448 s): the run's cars are not where the patrol was held.
+  Play's tow, junk, autodrive, cab, trash, robot and dually tests: 59 passed, 0 failed.
+- **Status at the pause** (2026-11-12, the machine restarted for two weeks): the fix above is
+  committed on `tow3` and checked by the tests named; not done: the page check on a server of `tow3`
+  (two tries timed out loading the page while the machine was loaded) and a clip of a tow truck
+  getting past a stopped police car (the chase script timed out the same way; on the traced server it
+  passed the police car standing in the junction at (-39, -42) at about 110 s and the corner at (41,
+  41) at about 95 s, game time). Next: the page check, the clip (`train/runs/junk/chase.js 8338
+  train/runs/junk/police tow 75 135` on a fresh server with `PLAY_TOW_TRACE=1`), then land `tow3`.
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
