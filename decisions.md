@@ -17865,6 +17865,15 @@ covered inside the game by the tests above).
   where you are"). `net::Session::open` now gives the place back first; the join it spent still
   counts.
 
+- **A request's head read whole** (the coordinator's yes to what the gzip flake showed): the server
+  took a request's head from one look at what had come, so a head sent in pieces was answered from
+  its first piece ("GET /world/" a 404, and a close with the rest unread could reset the
+  connection). `connection()` now peeks until the blank line that ends the head, 16 KiB (the
+  settings' reader's limit) or its 10 s request wait (`peek_head`). Play's
+  `harden::a_head_in_pieces_is_answered_whole` sends a head in three pieces 50 ms apart and gets the
+  world's file, 200 and gzipped, whole (answered 0.152 s after the first piece); against a server of
+  the build, "GET /world/" then the rest 50 ms on is answered 200.
+
 ## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, not built (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a

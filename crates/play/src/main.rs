@@ -9647,6 +9647,25 @@ fn serve(listener: TcpListener, lines: net::Lines, page: PathBuf) {
 /// How long a connection may take to send its request (D-159: a peek with no limit held a
 /// thread for good).
 const REQUEST_WAIT: Duration = Duration::from_secs(10);
+/// The most of a request's head looked at (bytes): the settings' own reader's limit.
+const HEAD_MOST: usize = 16 * 1024;
+
+/// A request's head as it has come, peeked (left in the socket for whoever reads it next: the
+/// socket's handshake, the settings' reader), until the blank line that ends it, `HEAD_MOST`
+/// bytes, or `REQUEST_WAIT` since the connection came; its length (D-161's addition: one peek took
+/// what had come, so a head sent in pieces was answered from its first piece, "GET /world/" a 404).
+fn peek_head(stream: &TcpStream, buf: &mut [u8]) -> usize {
+    let until = Instant::now() + REQUEST_WAIT;
+    loop {
+        // (nothing yet: the peek waits, as long as the read timeout; something: it returns at once)
+        let n = stream.peek(buf).unwrap_or(0);
+        let whole = buf[..n].windows(4).any(|w| w == b"\r\n\r\n");
+        if n == 0 || whole || n >= buf.len() || Instant::now() >= until {
+            return n;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// One request a connection, answered and closed (every reply says `Connection: close`): keep it
 /// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
@@ -9657,8 +9676,8 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(REQUEST_WAIT));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-    let mut buf = [0u8; 4096];
-    let n = stream.peek(&mut buf).unwrap_or(0);
+    let mut buf = vec![0u8; HEAD_MOST];
+    let n = peek_head(&stream, &mut buf);
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         // (whether it came over the tailnet, the router's stamp: a report says so, D-76)
