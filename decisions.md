@@ -17381,3 +17381,9 @@ covered inside the game by the tests above).
   `colours::tests::the_pages_swatches_are_as_kept`), so what you pick is what everyone sees; and the
   check runs before every stable deploy, and on dev whenever the network, the sessions, the snapshot
   or the page's syncing changes (AGENTS.md, Landing a change).
+- **Found by the full suite on the merge with master's names2** (D-157's second addition): a page
+  refused for having no name was told before its place was given back, so one trying again at once
+  could be told "full" where "name" was due (`harden::a_page_with_no_name_is_not_let_in` failed so,
+  twice, in full suites on the loaded machine: its third nameless page told "2 players are in from
+  where you are"). `net::Session::open` now gives the place back first; the join it spent still
+  counts.
