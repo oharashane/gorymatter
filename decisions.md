@@ -16685,6 +16685,287 @@ stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`deal
 - **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
   (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
 
+## D-153 — What the driver sees: a test from every driver's seat that the road ahead, every dial, the gear and the steering wheel's top are in sight; the jeeps' bar across the windscreen gone; a few dashes moved (2026-11-11)
+
+The owner: "the restyled jeep is nice but the top bar of the windshield is right in the view of the
+driver blocking driving, maybe we just remove the top bar? / we need to have tests for driving each
+car that the view of the road, view of the guages, view of the gears are unobstructed, and you can
+see the top of the steering wheel too / (the one exception is a smashed hood, it can properly
+obstruct your vision until you drive fast enough that the hood flies off)". Built on dev (D-122).
+
+- **The test** (play's `tests/sightlines.rs`, `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`):
+  every vehicle a player can drive, by its file (each one in `vehicles/` with an engine driving
+  wheels or a rotor, so not the trailer) and the beam cars, 30 today, each made new on a floor of
+  its own and settled 1.5 s, a player put in as the game puts one in (`enter_running`) and 0.5 s
+  more. The camera
+  stands where the page puts it in first person: the eye object's pose (the seat body, a bike's
+  rider's head, a beam car's seat) and the page's `EYE` on it, turned by its `VIEW_DIP`, read from
+  the page itself, as the seats' tests read it (the page's `DASH.eye` and this eye agree within
+  5 mm for every vehicle). From there rays go to what the driver must see, tested against what is
+  drawn of the vehicle: its objects' parts exactly as the server sends them to the page (boxes,
+  cylinders, sheets, a beam car's faces and rods, the cyber truck's faces), glass and hidden parts
+  left out, and its dash as the page builds it from `DASH` (the cluster's face, housing and visor,
+  the shelf, the wheel's rim, spokes, hub, mark and column, a bike's clamp, grips and stalk, the
+  helicopter's stick). A part nearer the eye than the camera's near plane (0.25 m) is not drawn,
+  and the inside of a box is not drawn (the page's materials are one-sided), so neither hides
+  anything. The vehicle is new: a smashed bonnet folded up into the view is the owner's exception.
+- **The bars**, written in the test's head:
+  - *The road*: a fan of rays every degree across 25 degrees either side of straight ahead and
+    every half degree from level down to the road 7 m ahead of the eye (no further than 20 degrees
+    down: from the monster truck's cab the road 7 m ahead is 25 degrees down, under its nose). A
+    thin pillar is normal and a bar across the view is not: once the vehicle's own body hides more
+    than a fifth of a height of the fan, it hides more than a fifth of every height under it (its
+    nose, not a bar with the road in sight under it); the body leaves the road in sight down to 3
+    degrees below level; and the dash hides no more than half of any height of the fan where the
+    body leaves the road in sight (a cluster before the driver, as D-81 stood each one, not a wall
+    across the road).
+  - *The dials, the battery and the gear*: each dial's middle and eight points round it at nine
+    tenths of its radius, the battery's and the gear window's middle and four corners (the e-bike's
+    two digits and its battery), every one in plain sight, and within the view's height.
+  - *The wheel's top*: the rim's top and 12 degrees either side of it, where the vehicle has a
+    wheel (not the bikes, the tuk tuk or the helicopter), in plain sight and within the view's
+    height (36 degrees either side of its middle).
+  - The driver's own arms, drawn holding the rim at ten and two (D-104), are not counted; the
+    pictures show them.
+- **What failed** (master, 41ea798; the page's half measured with this test on master's page, the
+  jeeps' with the dress and rods as they were):
+
+  | vehicle | what was hidden | by |
+  |---|---|---|
+  | jeep | the road 3.5 to 9 degrees down, the whole width, and part of it at 9.5; the road seen from 35.6 m ahead | the black lamp bar along the targa roof's leading edge (D-144, drawn) |
+  | jeep v2 | the road 3 to 7.5 degrees down, 94% of the width at 3; seen from 42.7 m | the same lamp bar |
+  | jeep v3 (beam) | the road 5.5 to 9 degrees down, the whole width; seen from 19.7 m | the windscreen frame's top rod (drawn over its beam) |
+  | jeep v4 (beam) | the road 7 to 10 degrees down, the whole width; seen from 15.8 m | the same rod |
+  | bus | 80% of the road's width 11.5 degrees down | the cluster's visor |
+  | dually | 76%, 11.5 degrees down | the cluster's visor |
+  | van | 80%, 10.5 degrees down | the cluster's visor |
+  | monster truck | 61%, 5.5 degrees down; the gear window | the cluster's visor; the wheel's mark and rim |
+  | steamroller | 53%, 19.5 degrees down; the wheel's top | the cluster's visor; the cluster's face |
+  | muscle car | 10 of 23 points on its dials and gear | the wheel's rim |
+  | dump truck, trash truck, front loader | the gear window's two bottom corners | the wheel's rim |
+  | lowrider | the gear window's two bottom corners | the shelf |
+  | track car | the gear window's middle and bottom corners | the wheel's mark |
+  | 18-wheeler, jeep v3, jeep v4 | the wheel's top below the view, 37.3, 37.0 and 39.2 degrees under its middle (measured on this branch before their wheels moved, the same as master's) | the wheel's place |
+
+  Clear on master: the cyber truck, the bulldozer, the e-bike, the hatch, the helicopter, the mini,
+  the motorbike, the pickup, the police car, the rally car, the saloon, the sedan, the tuk tuk, the
+  wagon. 16 of 30 failed.
+- **The fixes**, each moving or taking away the part that hid, never the eye (every eye is where
+  D-81's table and the seats' tests have it):
+  - *The jeeps*: the lamp bar along the targa roof's leading edge and its black housing are gone,
+    as the owner said (`retro::dress`). They were drawn, never a body, so no body moved, nothing
+    weighs differently and no body made after them is a number further along; the roof, the
+    screen and the wind wings are the glass they were. The road is seen from 5.1 m ahead in both.
+  - *The beam jeeps (v3, v4)*: their eyes stand over their windscreen's frame as the first jeeps'
+    do, and its top rod was the same bar across the road. The rod is no longer drawn (`beam.rs`,
+    `beam/jeep4.rs`); its beam is where it was and holds as it did, the glass reaching up to it.
+    The road is seen from 5.0 and 5.8 m ahead.
+  - *The dashes* (the page's `DASH`, drawn, not bodies; the wheels' hands follow `arms::wheel_of`,
+    held equal to the page by `the_wheels_are_the_pages`): the bus's cluster 2.5 cm lower, the
+    dually's 2.5 cm, the van's 4.5 cm with its wheel 2 cm lower; the monster truck's cluster 3.5 cm
+    lower and its wheel 6 cm; the steamroller's cluster 2 cm lower; the dump truck's, the trash
+    truck's and the front loader's wheels 2 cm lower; the lowrider's cluster 0.5 cm higher; the
+    track car's 2 cm higher; the 18-wheeler's wheel 4 cm higher and its cluster 2 cm, the beam
+    jeeps' wheels 2 and 6 cm higher; the muscle car's wheel 5 cm lower and laid further back (its top
+    leaning 0.75 rad away from 0.5), its cluster 2 cm higher on a housing, as D-141 did the
+    lowrider's. Each the least move that clears its view, found by `sightlines_place_dashes`
+    (ignored; it tries the cluster up and down in 5 mm steps, nearer and further, the wheel lower
+    and further back and laid back, the wheel higher, the least change first).
+- **After** (the test on this branch): all 30 clear. How near the road is seen straight across the
+  fan (down from level until a height is hidden over a fifth), with the dash and by the body alone:
+
+  | vehicle | eye over the road | seen from, m | by the body alone, m |
+  |---|---|---|---|
+  | jeep, jeep v2 | 1.87, 1.86 | 5.1, 5.1 | 4.0, 4.7 |
+  | jeep v3, v4 | 1.63, 1.73 | 5.0, 5.8 | 5.0, 5.8 |
+  | sedan, police car, wagon | 1.10, 1.11, 1.19 | 13.2, 13.3, 14.3 | 5.6, 5.7, 7.5 |
+  | hatch, mini, saloon | 1.01, 1.12, 1.14 | 11.5, 12.8, 15.3 | 5.9, 5.5, 7.6 |
+  | rally car, muscle car, track car | 1.22, 1.02, 0.96 | 13.3, 13.0, 4.0 | 12.1, 10.1, 4.0 |
+  | lowrider | 0.98 | 18.6 | 18.6 |
+  | cyber truck, pickup, van | 1.63, 1.60, 1.81 | 11.6, 13.1, 7.0 | 11.6, 7.9, 5.1 |
+  | dually, bus, 18-wheeler | 2.13, 2.20, 2.60 | 9.4, 10.1, 15.9 | 9.4, 10.1, 15.9 |
+  | monster truck | 3.26 | 25.6 | 24.8 |
+  | dump truck, trash truck, front loader | 2.67, 2.43, 2.47 | 18.4, 16.7, 17.1 | 18.4, 16.7, 17.1 |
+  | bulldozer, steamroller | 2.64, 2.94 | 15.0, 8.8 | 15.0, 8.8 |
+  | motorbike, e-bike, tuk tuk, helicopter | 1.58, 1.75, 1.45, 1.83 | 2.1, 1.9, 3.0, 4.3 | 1.6, 1.9, 3.0, 3.3 |
+
+- **For the owner to judge**: the clusters standing on the dash before the driver as D-81 placed
+  them still hide the middle of the road where the bonnet would leave it in sight, under the half
+  the test allows: at most 49% of the fan's width in the pickup, 45% in the sedan, the police car,
+  the wagon, the hatch, the mini, the saloon and the bus, 41% in the rally car and the muscle car,
+  33% in the dually, 27% in the dump truck's family. In the low cars that is the road between where
+  the bonnet leaves it (5.5 to 12.1 m ahead) and 11.5 to 15.3 m ahead (the table). With the dash
+  held to a fifth, as the body is, the search clears the sedan's family, the hatch, the mini and
+  the saloon only with their clusters 25.5 to 27 cm lower (four with their wheels 2 cm lower too),
+  about the height of the wheel's hub, seen through the wheel: a new dash, left for his word. The lowrider's long flat bonnet hides the road
+  nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
+  the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
+  7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
+  in an open jeep): the head is through the glass (the roof taken off in the addition below). The wheel's top is in the view in every one,
+  but in the high cabs and the jeeps only at its bottom edge: 33.6 to 35.6 degrees under the
+  view's middle in the dump truck's family, the dually, the van, the bus, the jeeps, the 18-wheeler
+  and the beam jeeps (the view reaches 36): a look down shows it. Holding it further in would
+  move those wheels up into their dials' sight, a second round of moves, left for his word.
+- **Pictures** (`PLAY_SEAT_DEMO=x,z,heading[,secs[,models]]` puts the first player to join at the
+  wheel of each model in turn, its engine running, `crates/play/src/seatdemo.rs`; the page's
+  `__play.heliView` for the pilot's seat; `train/runs/sightlines/seats.js`, `stitch.py`), from the
+  driver's seat at the corner building's kerb facing east, in the sun:
+  `train/runs/sightlines/<model>-before-after.png` for each vehicle moved (before above, after
+  below) and `train/runs/sightlines/every-driver-view-after.png`.
+
+**Addition, 2026-11-11: the jeeps' targa roof off, and a headroom check.**
+The coordinating session, of the head through the jeep's glass roof (above): a bug, to be fixed.
+
+- **The check** (in the same test): the top of the driver's drawn head (its mesh as posed, as
+  `seats::heads_sit_under_the_roofs` reads it) must be under whatever of the vehicle stands over it,
+  glass too, along the vehicle's up through the eye and through the head's middle, from 0.15 m
+  under the eye. On the merged branch, before the fix, two failed: the jeep and the jeep v2, each
+  head 0.262 m through its targa roof (the head's top 0.157 m over the eyes). Every other driver's
+  head is under its roof: the least room 0.022 m (the rally car), the sedan's family 0.027 m, the
+  helicopter 0.024 m, the monster truck 0.049 m; nothing over the bikes, the track car and the beam
+  jeeps.
+- **The fix, first**: both jeeps' `windscreen_roof` raised 0.312 m (its middle from 1.215 to 1.527 m
+  over the frame's middle), its underside 0.050 m over the head's top, each chassis's centre of mass
+  lowered to keep the jeep's, four posts drawn at its corners. Two of the jeep v2's sheet bonnet
+  tests then failed, both dice-sensitive (D-144): `a_crumpled_sheet_bonnet_comes_off_at_speed`
+  ("jeep2: it stayed on": its engine stalled in the 30 km/h crash, top 0 km/h after, no wind to
+  take the bonnet) and `a_dented_bonnet_stays_on_at_top_speed` ("jeep2: [bonnet, 122 km/h]", off at
+  its top speed). With master's jeep2 file both passed; with the roof raised alone, or the centre of
+  mass moved alone, the first failed too.
+- **The fix, as it stands**: the owner, told so: "honestly the jeeps don't need roofs, so if it's an
+  issue just remove the roof". Both jeeps' targa roofs are taken off, the panel and its drawn posts
+  (a body fewer in each file: the jeep 25 panels, the v2 34, so every body made after a jeep in the
+  town is a number earlier); its 8 kg back on the chassis (the jeep's 791 kg, the v2's 648) and the
+  chassis's centre of mass moved so each weighs what it did, 1,164 and 1,118 kg over chassis and
+  panels, with its centre of mass where it was to the files' ninth decimal. Nothing stands over a
+  jeep driver's head now.
+- **The dice, the roof off** (a body fewer in each jeep): the v2's sheet bonnet tests, its crumpled
+  bonnet off in the wind passes (into a wall at 30 km/h, the bonnet up 0.29 m, off at 67 km/h), its
+  dented one stays on at its top speed (116 km/h) as the sedan's and the jeep's do, its landing
+  passes; its folding fails at 50 km/h ("it did not fold up and stay": its middle rose 0.271 m and
+  was left 0.041 m under where it was built, at 30 km/h 0.234 m up), where master's file left it
+  0.263 m up. D-144 measured the folding passing 6 of 11 times on its own file with the v2's mirrors
+  moved 1 to 5 mm (10 of 11 on master's before it). No bar is loosened; it is the owner's call.
+  gmat's drive pins (`the_files_drive_as_they_did` and `..._on_six_wheels_code`) are the files'
+  numbers to the digit: the jeep's and the v2's measured again without the roof, the old numbers kept
+  in comments, as D-144 did (the jeep's 4 s of throttle 32.44 km/h where 32.49, the v2's 34.04 where
+  34.13).
+
+**Addition, 2026-11-11: the owner's answers; the hands counted, the cluster held to its old share of
+the road, the wheel's top quarter on the screen.** The owner, of the pictures: "track car gear on dash
+is partially blocked by steering wheel / the gauge cluster can obscure part of the road if it's no
+more than it was in earlier versions of the cars. off you have the ability to lower or shrink the
+cluster while still keeping everything visible that's fine / we need to see at least the top 25% of
+the steering wheel above the bottom of the screen / i think the bonnets obscuring the road for some of
+these cars are what really occurs in real life so no need to change that".
+
+- **The driver's hands and arms are counted**: the upper arms and forearms (with the hands) as the
+  page draws them at a wheel, their meshes as posed, may hide no dial, gear window or rim top (never
+  counted against the road). The gear window is now looked at to its very edges (its corners were
+  at nine tenths). The track car: with both, its gear window clear on this branch (D-153's cluster
+  2 cm higher); its picture from the seat at 1920 by 1080 and 2560 by 1080 below.
+- **The cluster against the road**: no more of any height of the fan hidden by the dash than its
+  version before D-144 hid, measured with this test on master's 3a35efc (D-141: its page and its
+  vehicle files, from a copy of the repo by `GORYMATTER_ROOT`; the drawn dress is today's), the trash
+  trucks and the works yard's machines, which came after, on 41ea798 (`CLUSTER_WAS`, in rays of the
+  fan's 51). Then: the bus and the van 80%, the monster truck 61%, the steamroller 53%, the pickup
+  49%, the dually 47%, the sedan, the police car, the wagon, the hatch, the mini and the saloon 45%,
+  the rally car and the muscle car 41%, the dump truck's family 27%, every other 0. A vehicle with no
+  earlier version may hide half.
+- **The wheel's top quarter on the screen**: the rim within 60 degrees of its top (the top quarter
+  of the wheel's own height) all over the screen's bottom edge. The page keeps its 72 degrees up and
+  down at any width (the frame's height is the same at 16:9 and at 2560 by 1080), so one bar holds
+  both. A first measure, the share of the rim's height as it is drawn on the screen, let a wheel laid
+  back nearly flat pass with only a dark sliver of it in the picture (the dump truck's): put right
+  before anything was kept. On this branch before the moves: the bus 0, the van, the dump truck, the
+  trash truck and the front loader 1%, the dually, the 18-wheeler and the v3 jeep 2%, the v4 3%,
+  the jeeps 5%, the bulldozer 9%, the steamroller 17%, the monster truck 21% (by the first measure).
+- **Moved** (the page's `DASH` and `arms::wheel_of`; found by `sightlines_place_dashes`, now trying
+  the wheel up to 30 cm higher, 10 cm nearer or 15 cm further, laid back 0.25 rad or up 0.2, and
+  the cluster 25 cm up to 6 cm down, the least change first, the hands left out of the search and
+  counted by the test after), against master:
+  - the bus's wheel 14 cm higher, 5 cm further and laid back 0.25 rad (its top leaning 1.25 rad
+    away), its cluster 3.5 cm higher;
+  - the dually's wheel 18 cm higher and 10 cm nearer, its cluster 2.5 cm lower;
+  - the dump truck's, the trash truck's and the front loader's wheels 14 cm higher, 5 cm nearer and
+    laid back 0.05 rad, their clusters 5 cm lower;
+  - the van's wheel 14 cm higher, 5 cm nearer and laid back 0.05 rad, its cluster 3.5 cm lower;
+  - the 18-wheeler's wheel 12 cm higher and 15 cm further;
+  - the jeeps' wheels 14 cm higher, their cluster 4.5 cm lower; the v3 jeep's 18 cm higher, its
+    cluster 5 cm lower; the v4's 22 cm higher, its cluster 1 cm lower;
+  - the bulldozer's wheel 6 cm higher and 5 cm further, its cluster 1 cm lower;
+  - the steamroller's wheel and cluster 5 cm further, its cluster 2 cm lower;
+  - the monster truck's wheel 4 cm lower and stood up 0.2 rad, its cluster 2 cm lower;
+  - the muscle car's wheel 5 cm lower and laid back to 0.75 rad, its cluster 2 cm higher (D-153);
+  - the lowrider's cluster 0.5 cm higher and 5 cm nearer (its gear window's foot was behind the
+    shelf); the track car's cluster 2 cm higher and its wheel 2 cm lower, the gear window clear of
+    the wheel's mark by more than it was.
+  Every cluster's housing reaches down to where it did: D-153's first moves had its `drop` the wrong
+  way (a lowered cluster's housing reached lower still, a raised one's less), put right.
+- **The bonnets** are left as they are, as the owner said.
+- **After** (the test on this branch, every vehicle clear): the top of the wheel's own height on the
+  screen, the lowrider 82%, the muscle car 74%, the sedan's family, the hatch, the mini and the
+  saloon 60%, the rally car 55%, the jeeps, the beam jeeps, the pickup, the track car, the
+  18-wheeler and the bulldozer 40%, the cyber truck, the monster truck and the steamroller 35%, the
+  bus 31%, the dually, the van and the dump truck's family 26%. The dash's share of the road, each no
+  more than before D-144: the bus 80% (80), the van 78% (80), the monster truck 61% (61), the
+  steamroller 53% (53), the pickup 49% (49), the sedan's family, the hatch, the mini and the saloon
+  45% (45), the rally and muscle cars 41% (41), the dually 33% (47), the dump truck's family 20% (27),
+  every other 0.
+- Pictures: `train/runs/sightlines/final/trackcar-sun-1920x1080.png`, `trackcar-sun-2560x1080.png`,
+  `dump-sun-1920x1080.png`, `dump-sun-2560x1080.png` (from the driver's seat, in the sun).
+
+
+**Addition, 2026-11-12: master dd8ce68 merged; the cybercab's dash.** The test meets the vehicles
+that came since: the cybercab (D-148), the stretch limo (D-155) and the tow truck (D-147), the tow
+truck's cab the dump truck's with D-153's placing. The cybercab had no `DASH` at all (D-148's screen in
+the middle of its dash is its menu): it has a small cluster now, before the left seat, its speed alone,
+one dial in its middle on the atlas's last free cell, no revs and no gear window (the owner: it is
+electric, with no gears and a battery that never runs down; a dash's `speed`), and no wheel (the
+page's kit stops before the wheel where a dash has none). From its seat: the road seen from 9.6 m
+ahead, the cluster hiding at most 33% of the fan's width, its dial in sight, the head 0.172 m under its
+roof. The limo: the head 0.167 m under its roof, the wheel's top 40% on the screen; the tow
+truck: 0.144 m and 26%. (A first run reported the three heads through their roofs: it was the test
+binary from before the merge reading the merged files, without master's seats for them.)
+`tests::known_flaky` (D-60; the owner, 2026-11-12: "you can make the tests as known flaky ... but [we]
+need to fix the flakiness soon") is added, and the v2's sheet bonnet fold says its bar when it fails
+(since master d114024, the one helper is the roadster's, D-145's addition, the same).
+
+
+**Addition, 2026-11-12: the bus's road as it was before D-153.** D-153's moves for the wheel's top
+quarter had raised the bus's cluster 6 cm and its wheel 14 cm, the cluster hiding the 80% of the
+road's width it hid before D-144 but higher, from 7.5 degrees down: the road seen from 20.9 m ahead
+where master's 41ea798 saw it from 12.5 m (an earlier note put this on master's later merges; it was
+these moves). The coordinating session asked for the road as it was, the cluster held near master's
+height. Now the cluster is back at master's height (1.3 m over the frame's middle, its housing's drop
+0.2), and the wheel at master's height 15 cm further on and standing up to 0.6 rad from 1.0 (laid back
+1.25 by D-153), found by `sightlines_place_dashes` (`SIGHT_PLACE_WIDE`, wider moves for the wheel,
+and `SIGHT_ROAD_MOST=12.5`, the road seen from no further). From the driver's seat: the road seen
+from 12.5 m ahead (10.1 m by the body alone), the cluster hiding at most 80% of the fan's width 11.5
+degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's height from its top on the
+screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
+from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
+
+**Addition, 2026-11-12: a cluster a cell of its own.** The owner, on dev: "the roadster dash not lining
+up or even not appearing at all". The page draws every model's cluster into its cell of one 2048-pixel
+atlas in turn, so two models given one cell both show whichever was drawn last. D-153's cybercab had
+been given cell 21, the roadster's (and the police roadster's): the roadster showed the cab's one
+speed dial in the middle, no battery and no AIR, its needles turning against a face not theirs. The
+same check found two older clashes: the helicopter in the sedan's cell 0 (the sedan, the police car
+and the wagon showed the helicopter's 140 mph and red line at 2,700 revs), and the bulldozer and the
+steamroller in the dump truck's cell 22 (the dump truck, trash truck, front loader and tow truck showed
+the steamroller's red line at 2,300 revs where their needles run to 2,600). The cab, the helicopter,
+the bulldozer and the steamroller now take cells 28 to 31, the four left after the glyphs (24 to 27):
+the atlas is full, 35 clusters in 28 cells, and a new cluster needs a bigger atlas.
+`sightlines_no_two_clusters_share_an_atlas_cell` reads the page's `DASH_FACES`, `RED_RPM`, `MPH_TOP`
+and `DASH` and fails when a model with a dash has no cell, a cell lies over the glyphs or past the
+atlas, or two models share a cell their clusters would draw differently (sharing stays for the same
+cluster: the police car the sedan's, the police roadster the roadster's, the beam jeep v4 the v3's, the
+trash truck, front loader and tow truck the dump truck's). On master b1e819a's page it fails with
+those three clashes; with the fix it passes. The FANS lamp under AIR is on the roadster's own branch
+(D-145's second step, not on master yet); it draws into the roadster's cell, so the fix holds for it.
+Pictures: `train/runs/sightlines/cells2/` (each model's `-sun-before.png` and `-sun-after.png`).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
@@ -16798,6 +17079,44 @@ the road or any other fun message".
 - **For the owner to judge**: the face (a caricature from a canvas, cartoonish on purpose); its
   uniform; how fast it heals (whole 7 s after the worst); that it keeps driving shot; the blink; the
   silly animations; the lines.
+
+**Addition, 2026-11-12: pulled out, haywire and a small blast; melee strikes it.** The owner: "trump
+robot looks good, melee hits should work like bullets, self healing is good / maybe you need to pull
+out the robot to get it out of the car instead of disappearing on e key. and the robot should
+fritz/haywire and self destruct (small explosion) automatically after a few seconds (and respawn
+where needed)".
+
+- **Melee.** The sword's lit blade, in the hand and thrown, strikes the robot as a round does
+  (`blade_on_robots`): each of the blade's points swept since the last tick against its head and
+  torso; where it first meets it, the round's sparks, smoke, hurt, knocked head and small pieces,
+  then the same healing; once a stroke (`saber::BLADE_AGAIN` ticks before the same blade strikes it
+  again). The game has no other melee (no bat, no fists).
+- **Pulled out.** E at a robot-driven vehicle's door no longer blinks it away: it is pulled out of
+  the seat (`pull_out`), a body of its own (its head a ball, its torso and its lap boxes, 40 kg,
+  `PULLED_KG`) put 1.15 m out of the driver's door (`PULL_OUT`) with the vehicle's own speed, 2.5
+  m/s more outward and 1.2 up and a tumble, and the player takes the seat as before. It says so
+  ("Hey! Hands off the uniform!" and the like). The page draws it where its body lies, turned as
+  its body is (the snapshot's robot record of kind 2: place and turn).
+- **Haywire, then a small blast.** Out on the road it goes haywire for `HAYWIRE_SECS` (4 s): a jolt
+  of up to 60 N·s at a point off its middle every 9 ticks, harder as it goes (`TWITCH`), crackles
+  of blue sparks (`robot_fritz`), on the page its head whirling and jerking, its jaw and brows going,
+  its arms flailing in jerks, sparks and smoke off it, and its last words a second and a half
+  before ("Self-destruct engaged. Bye-bye!" and the like). Then it blows itself up by the game's own
+  blast (`explode`), at its torso's middle, reaching `ROBOT_BOOM` (2 m; the barrels' and the cars'
+  reach 11), with six of its small pieces flung; its body goes. By `explode`'s rules a player within
+  0.45 of its reach (0.9 m) dies, one within it is thrown, a zombie within 1.2 m comes apart.
+- **Respawn.** A trash truck's or a tow truck's seat gets a new robot, blinking in, 1.5 s after the
+  player is out again (`BACK_AFTER`), as the driver came back before; each delivery the factory
+  rolls off its line has its own. A delivery's robot pulled out is the car's last.
+- **Measured** (play's `tests/robot.rs`, focused): pulled out of the patrolling front loader, 4.12 m
+  from its middle a second on, 24 crackles, its two lines, blown up 4.0 s after, its body gone, a new
+  robot in the seat 1.47 s after the player got out (`a_robot_drives_the_trash_truck_and_is_pulled_
+  out_for_a_player`); **the blast** (`the_robots_blast_measured_at_one_and_three_metres`, two players
+  on foot set down beside where it would blow, three ticks before): the one 1.14 m from it lived,
+  thrown at 3.8 m/s, 0.83 m from where they stood 1.5 s on; the one 3.12 m from it was not touched
+  (0.0 m/s, 0.00 m); **the sword** (`the_sword_strikes_the_robot_as_a_round_does`, two swings across
+  it at 240° a second from beside its door): 2 strikes (1 at its head), hurt 0.65, 2 pieces; the
+  delivery's robot pulled out at E, the player at the wheel, none back.
 
 ## D-155 — A stretch limo: a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, a bench across the back; two halves welded at the middle that snap in two under a hard enough blow, each on its own wheels; its back axle steers at a walk; it waits outside the court house and the dealership builds it (2026-11-11)
 
@@ -17577,7 +17896,128 @@ soon."
   flesh). An id order survives bodies made elsewhere, but not slots freed and reused. A rule for it
   is in AGENTS.md.
 
-## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, not built (2026-11-12)
+## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
+
+The owner: "do we have tests around multiplayer? interacting, seeing updates, seeing players move
+correctly, seeing other players drive, being in a car driven by others, etc?"
+
+**What there was.** Play's tests put several players in one game often, but checked one player's
+effect on another only inside the game: riders and passengers (the sedan, the v4 jeep, the tuk tuk's
+bench, the bus's standing riders, the limo, the helicopter, the monster truck; a passenger thrown in a
+crash, healed at the hospital), shooting and cutting a player (each gun at each zone, a passenger
+shooting out, a rider cutting the driver, a thrown sword), being run down, blown up, grabbed and
+shocked, the lobby a dead player starts again in, races and the lap boards, and the names message
+with its colours. What no test read was what a second player is sent: the snapshot's records and
+poses, the objects and events, the welcome, what a leave tells the others. The network's tests
+(D-159) opened many sockets against a stand-in loop with no game behind it. Nothing ran two real
+clients against a real game, and nothing ran the page with another player in it. Players cannot talk
+to each other (no chat; the bubbles are the drive-through's and the robots').
+
+**The end-to-end check** (`node train/runs/mp/mp.js [PORT]`, 8450 unless given; it starts and stops
+its own server of `target/release/play`, with no state folder). Three players, each the real page in
+a headless Chromium context of its own (three devices: nothing kept is shared): Ann beside the sedan
+parked nearest the start, Bo beside her, Cy at the dealership's terminal (`PLAY_START`, from where the
+town put them, read first from a server started for it), and D, a raw socket client speaking the
+game's protocol (`train/runs/mp/proto.js`: the welcome, the world's file, the snapshot's bytes),
+which draws nothing, so what it heard and when is what the server sent and when. From each one's own
+point of view it checks: everyone sees each one who joins after them, with the name and colour they
+joined under (the tags over their heads in that colour, their bodies drawn); Bo's walk out and back
+as Ann, Cy and D get it, tick by tick to the bit, and as Ann and Cy draw it; Cy buying a sedan in a
+paint and the others drawing it in that paint; Ann in at the wheel of the parked sedan and Bo in beside
+her by E at the passenger door, every page and D having Ann driving and Bo riding, the car's pose the
+same to the bit at every tick and drawn where the server had it on every page, Bo's eyes in his seat
+and Cy drawing both seated; Ann out, Bo out by his door and in again at the wheel by the same door,
+backing the car out while Ann and Cy watch; Ann shooting Bo in the leg from a few metres (injured) and
+cutting him with the sword, all four seeing him dead in the same snapshot and on foot again where he
+started; and Bo leaving, the others told and his name, tag, record and body gone. A drawing is held
+against D's record at the render time the page drew (or the newest it had, when its clock ran past
+it), how far behind D's latest record it was, and how long after D heard of it; the timing checks are
+held only while the server keeps 90% of real time, and waived, said so and counted apart, below it.
+The pages draw with the page's own code: a few test hooks were added to `window.__play` (each
+snapshot and event as heard, the render time, a pose as drawn, a player's part, the names and their
+tags, a name and colour set, a click as the mouse makes it).
+
+**Measured** on this machine while it was loaded (a load average near 60 on 12 cores; the server at
+14% to 19% of real time, so the timing checks were waived): 34 checks passed, none failed and 4
+waived, in 366 s (most of it waits counted in the server's own time). Each later joiner was first in an
+earlier page's snapshot 239 to 1,283 ms after its socket opened (the page fetching the world's file
+meanwhile), D 16 to 26 ms after its welcome; every page and D had the names and colours as joined.
+The walk: Ann, Bo and Cy matched D's record of Bo at 165 and 166 snapshots to the bit, each heard 26
+to 29 ms (median) after D; Ann and Cy drew Bo 0.000 m (p95) from his record at the time shown over
+1,821 and 1,890 frames, his pelvis 0.08 m across from his feet and his feet apart 0.01 to 0.96 m as
+they swung, 191 and 194 ms (median) after D heard it. The paint: Ann and Bo drew the new sedan in it
+297 and 285 ms after the order; D was sent 18 of the 44 objects carrying it. The ride: Ann in at the
+wheel in 809 ms, Bo beside her in 1,060 ms; the car went 17.67 m, its pose the same to the bit at 366
+snapshots, drawn 0.000 m and 0.03 degrees (p95) from it on every page; at the same moment Ann's
+drawing and Bo's 0.000 m apart (median, 0.091 m p95), Bo's camera 0.81 m from the chassis and Cy
+drawing both pelvises 0.39 m from it (p95; once 2.27 m, the first frame after they were shown).
+Bo at the wheel in 1,050 ms, backing it 32.64 m, its pose the same at 528 snapshots. Ann's round from
+3.79 m at Bo's knee struck his leg and his page showed him hurt; her sword from 1.02 m struck his arm;
+the snapshot of tick 2,678 first had him dead, Ann, Bo and Cy heard it 26 to 49 ms after D and Ann and
+Cy drew him dead 83 and 47 ms after; he was on foot again 4.03 s of the server's later, at (6.30,
+166.00), drawn there 52 and 56 ms after D heard it. Bo's page closed: his name, tag, record and body
+were gone from Ann's and Cy's 423 and 444 ms later, from D's names and snapshot 317 ms later.
+
+**A two-player socket test in play's suite** (`tests::mp::two_players_see_each_other_through_the_sockets`):
+a game behind this build's own network (`serve`, `net::Session`, and the game loop's own
+`Game::take_commands` and `Game::send_out`, which `main` now calls too), stepped at 60 ticks a
+second, and two clients on real sockets speaking the page's protocol. They join under names and
+colours and each is told both; each is in the other's snapshot and Bo's fourteen body parts are sent
+to Ann; Bo walks and both are sent the same record at every tick, his body where he is; Ann drives a
+sedan with Bo beside her (E at its door through his socket), both sent the same car pose at every
+tick and Bo's seat with it; Ann orders a painted sedan at the dealership and Bo is sent its objects in
+that paint; Ann shoots Bo in the chest through her socket's input and both are sent him dead, then on
+foot again; Bo's socket closes and Ann is told he left, his body taken away. On the loaded machine it took 68 s: both told both
+names, Bo's fourteen parts sent to Ann; Bo walked 6.83 m and both were sent his record at 61 ticks,
+none apart, his pelvis 0.08 m across from his feet; the car went 11.02 m, its pose the same to both at
+75 ticks, Bo's seat at most 0.56 m from the chassis; Bo sent 18 objects in the paint; the round struck
+Bo's chest, both were sent him dead and then on foot again; Ann was told he left.
+
+**Found.**
+- No bug in what a second player is sent or draws: at every tick each page and the raw client had the
+  same records and poses, and each page drew them at its render time to the millimetre.
+- Under a server slower than real time (a loaded machine) the page's render clock runs at wall speed
+  and passes the newest snapshot: what moves is drawn standing at the newest snapshot, then the clock
+  is pulled back (5% a frame, or reset past 0.3 s) and it jumps on. That is how a page lives with a
+  slow server, not a fault of the network; it is why the timing checks wait for a server at real time.
+- A colour picked is kept bright enough to read at night (`colours::clamp`): two of the page's own
+  swatches, `#6a3fa0` and `#2f8f3a`, come back to everyone as `#9055d9` and `#47d958`. As designed;
+  the owner may want the swatches to be the colours they become (they now are: the additions).
+- E inside a car turns its engine on or off (D-96), so a test that starts an engine left running
+  stops it; and four seconds of the sedan's gas from where it parks takes it into the dealership's
+  wall, which moved its seats. Both were this check's own mistakes, mended in it.
+
+**Not covered yet**: talking between players (there is none), throwing or carrying another player
+with the wand, a player run down by another's car through the page, standing in the bus or the van
+while another drives through the page, and the helicopter with a passenger through the page (each is
+covered inside the game by the tests above).
+
+- **Pictures**: `train/runs/mp/out/` (gitignored): `names-a-sees-b.png`, `walk-a-sees-b.png`,
+  `paint-b-sees-c-car.png`, `ride-c-sees-a-drive-b-ride.png`, `ride-b-in-a-car.png`,
+  `drive-a-sees-b-drive.png`, `pvp-a-aims.png`, `pvp-a-sees-b-dead.png`; each phase's samples as
+  `phase-N.json` beside them.
+- **Additions** (the coordinator, after the first look): the colour swatches are the colours they
+  become (the page runs a pick through the same clamp, and its swatches are already as kept: play's
+  `colours::tests::the_pages_swatches_are_as_kept`), so what you pick is what everyone sees; and the
+  check runs before every stable deploy, and on dev whenever the network, the sessions, the snapshot
+  or the page's syncing changes (AGENTS.md, Landing a change).
+- **Found by the full suite on the merge with master's names2** (D-157's second addition): a page
+  refused for having no name was told before its place was given back, so one trying again at once
+  could be told "full" where "name" was due (`harden::a_page_with_no_name_is_not_let_in` failed so,
+  twice, in full suites on the loaded machine: its third nameless page told "2 players are in from
+  where you are"). `net::Session::open` now gives the place back first; the join it spent still
+  counts.
+
+- **A request's head read whole** (the coordinator's yes to what the gzip flake showed): the server
+  took a request's head from one look at what had come, so a head sent in pieces was answered from
+  its first piece ("GET /world/" a 404, and a close with the rest unread could reset the
+  connection). `connection()` now peeks until the blank line that ends the head, 16 KiB (the
+  settings' reader's limit) or its 10 s request wait (`peek_head`). Play's
+  `harden::a_head_in_pieces_is_answered_whole` sends a head in three pieces 50 ms apart and gets the
+  world's file, 200 and gzipped, whole (answered 0.152 s after the first piece); against a server of
+  the build, "GET /world/" then the rest 50 ms on is answered 200.
+
+## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, which the owner turned down: keep L (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
 reminder, when you first get in a car (each time you get in that car) you get a reminder on the side
@@ -17643,3 +18083,131 @@ the vehicle files that have keys of their own, the page's reminder.
   the thrusters, the guns); Z and X held lower and raise, or reel in and out, the tool last picked; the
   lowrider's corners on the arrow keys. At the wheel the numbers are the car's; on foot and riding
   shotgun they stay your tools; the cab's stay its places. The table for him is in this work's report.
+- **His answer** (2026-11-12): "keep L, not the numbers". So no number row: L stays each vehicle's key
+  for its own tool, and every key stays as it is; the reminder is what makes them known.
+
+## D-163 — Mounted guns as bolt-on kits: a chain gun on the bonnet that the driver aims with their look and fires with the left button, and a roof turret a passenger takes with E, aims with the mouse and fires; both turned by powered hinges, firing the game's rounds, heating instead of running dry (2026-11-12)
+
+The owner, his words: "i think some fun contraptions would be guns you can mount on the hood or roof of
+your car, automatic chain gun style (driver controlled), also maybe a turret you can mount on top that a
+passenger can get in and control and shoot". He would rather not have money, mining or crafting: the guns
+are kits fitted free at D-158's stations, and they never need ammunition. Built on dev (D-122):
+`kits/chaingun.toml`, `kits/turret.toml`, `crates/play/src/mounted.rs`, `gmat::kit`'s `[gun]` and
+`bonnet` mount, the page's trigger, tracer and help.
+
+- **The chain gun** (`kits/chaingun.toml`): a pedestal welded over the bonnet's back half (the kits' new
+  `bonnet` mount: the top of `bonnet_rear`, else `bonnet`), to the right of the driver's line of sight; a
+  cradle on a powered hinge about the upright, 50 degrees either way; the barrels on another, 8 down to
+  20 up (`gmat::powered`, the dump truck's and the plow's motors). It aims where the driver looks against
+  the nose (in the M mode the mouse looks while A and D steer; steering with the mouse, it points ahead).
+  On any four- or six-wheeled car but the trailers, the limousine's halves, the tow truck, the cab, the
+  bus, the 18-wheeler, the roller, the loader, the trash truck and the monster truck.
+- **The roof turret** (`kits/turret.toml`): a ring welded on the roof with a gunner's seat in it, a
+  passenger seat as a car's own are (`seat_r7`, after its own), which E takes looking at the roof whether
+  or not anyone drives; a turntable on a powered hinge a whole turn round, the gun on another, 12 down to
+  40 up, a shield plate on it. The gunner aims with the mouse: the hinges are asked for the angles of
+  their view against the car. In the seat the left button is the turret's, not the hands'. On the same
+  cars but the track car and the bulldozer as well; the roof slot, so not with the roof saw.
+- **Aiming is the motors'**: a round goes from the muzzle along the barrel as the motors have got it,
+  not along the look. Measured (`tests::mounted`): asked 0.50 rad left and 0.20 up, the chain gun stood
+  at 0.503 and 0.167 after 1.5 s; the gunner looking at a zombie 15 m off a pickup's left, the turret
+  turned to 1.47 rad (1.57 asked from the gunner's eye, a little forward of the gun) and -0.12 up.
+- **Firing**: the left button held spins it up (the chain gun in 0.5 s, the turret 0.4), then each
+  round is the pistol's through `guns.rs`'s round path and hits, as D-84 has them: a head off, limbs
+  off, windows broken, a car's nose and a barrel counting the round, a player struck by D-77's rules
+  (possible, not rewarded); each round pushes the barrel back. Not the car it is fired from, nor anyone
+  in it. Measured: the chain gun fired 50 rounds in its first 3 s held and 20 a second spun up (1,200
+  rpm); the turret 30 in 2 s (900 rpm). At a zombie standing in the muzzle's line, aimed at its chest,
+  2 s each: the chain gun on the sedan at 20 m, 8 of 40 rounds struck flesh and the zombie was dead,
+  its head and a forearm off; at 50 m 2 of 40, dead, its head, a shin and a foot off. The turret on the
+  pickup at 20 m, 2 of 30, dead, its head off; at 50 m 3 of 30, still a zombie without a forearm. The
+  gunner firing 2.4 s at the zombie 15 m off the side: 30 rounds, 7 struck.
+- **Heat, not ammunition**: each round heats it (the chain gun 0.009, the turret 0.011), it cools 0.25 a
+  second, a fifth of that while the trigger is held; at 1 it stops until it has cooled to 0.35. Measured:
+  held from cold, the chain gun fired 154 rounds in 8.18 s before it overheated, and let go, it could
+  fire again 2.62 s later. Held at 0.25 a second whatever the trigger, it never overheated (1,190 rounds
+  in 60 s), so the trigger slows its cooling.
+- **Seen and heard**: a `burst` event a round: a glowing tracer rod from the muzzle (the hand guns'
+  one-pixel line was lost in the sun), the muzzle's flash, a spent case thrown out of its side, the
+  pistol's report a little quieter; the zombies hear it as a pistol shot. An overheat hisses and steams.
+- **What a burst costs the page** (headless Chromium on this machine's GPU, 1280 by 720, the sun up,
+  `train/runs/carguns/film.js`; the median frame before the gun fires against during 10 s of it). Filmed
+  with pictures being taken every frame, driving through a dozen zombies, the hood gun's burst read
+  15.2 against 18.2 ms; the coordinator asked where the 3 ms went. Measured with no pictures taken
+  (`MEASURE=1`), a sedan parked on the track firing straight up it: with the first page, 15.7 against
+  15.8 and 14.1 against 14.3; driving through the zombies, 16.0 against 16.5. So the burst itself cost
+  0.1 to 0.5 ms, and the rest was the pictures and the zombies' gore. The tracers were still made a
+  round, a new rod and material each, and thrown away: now a pool of six made once and used in turn,
+  three sparks a flash and a case every other round, no light; with that page 14.4 against 14.4 and 14.0
+  against 13.7 parked (13.8 against 15.7 once, while the server took 194 ms a step under the machine's
+  load of about 80), and driving through the zombies 17.4 against 16.5. Within the runs' own spread,
+  and under 1 ms in each measured without that load.
+- **Body hits do not kill** (the owner, of the first pictures: "zombies should only die when they are
+  gibbed or head removed, just want to make sure that still applies to chain gun", and "body shot to the
+  zombie could knock it down, just shouldn't kill it"). A mounted gun's round goes through `round_hits` and
+  `zombie_struck` as the pistol's does: a round to the head takes it off; a limb comes off when what it
+  has taken adds up (`gore::wears_off`); the trunk is only knocked; one round never reaches the gib's
+  momentum. Every zombie the measures above call dead had lost its head. Play's
+  `body_hits_knock_a_zombie_down_but_do_not_kill_it`: a burst at the hips of a zombie standing 10 m
+  off, 9 rounds struck; its pelvis went from 0.94 m up to 0.13 m, knocked down, its right thigh, shin and
+  foot off; still a zombie, its head on, and still one 4 s later, on the ground (its pelvis 0.16 m up).
+- **The keys, in one place**: the trigger is `mounted::FIRE`, the page's `fire` (the left button) while
+  driving a car with a chain gun or sitting in a turret's seat; the paddles keep R and C there. The kit
+  files' `keys` carry them to D-162's reminder as you get in (the turret's own to its gunner, in its seat)
+  and to the help: "left click" fires.
+- **Pictures**: `PLAY_KIT_FIRE` (an aim, or `auto`, the nearest zombie standing) and `PLAY_KIT_GUNNER`
+  (the first player into the turret's seat) with D-158's `PLAY_KIT_DEMO`; `train/runs/carguns/`.
+
+## D-164 — Metal paint: the cyber truck's steel reflects as the cab's gold does; gold and silver metal paints at the factory's own console; the full colour picker only there, the presets everywhere else (2026-11-12)
+
+The owner (2026-11-12): "let's give the silver cybercab the same reflection treatment, and allow gold
+and silver paint when getting cars directly from factory / and the full color picker only from factory
+too otherwise just the presets".
+
+- **"The silver cybercab"** is read as the cyber truck, the stainless one (D-52); there is no silver
+  cab. Its steel faces carry `metal: "steel"`: stainless, metalness 0.95, roughness 0.22, its steel at
+  0.62 of its lightness (mid-grey, so the sky's band and the dark street show in it), in the
+  shared sky reflection at full resolution (D-148's second addition) and flat in its own steel below
+  it. Painted a colour of one's own it is that colour, not metal; painted gold or silver metal it is
+  that metal.
+- **Metal paints.** A car's paint may be `metal:gold` or `metal:silver` (`paint::METALS`): drawn in
+  #cdbb8e and #c8ccd2, and on the page as polished gold (the cab's: metalness 0.92, roughness 0.17, the
+  colour's saturation 1.7 times and lightness 0.82) or polished silver (metalness 0.95, roughness 0.2,
+  lightness 0.6: a mid-grey under its reflections). No brushed grain: three's standard material here
+  has no anisotropy, and a texture of streaks on every metal part was not worth its cost. Every part a paint goes on (D-156: the paint panels, the panels in the body's colour,
+  whatever is drawn in the colour the car comes in) is in that colour with `metal` set, boxes as well
+  as flat faces (`metalPair` takes the kind and the side). It is the car's paint as any other: the
+  server keeps it (`Veh::paint`), every page draws it, and it stays through a repair, a rebuild, its
+  kits refitted. `metal_paints_go_on_as_metal_and_only_the_factory_takes_them`: a sedan made in gold
+  metal had 22 parts in the gold and marked metal and none in the colour it comes in, the same made
+  again with no paint asked, its paint still `metal:gold`; the cyber truck's steel faces metal. The
+  paint audit holds.
+- **The picker.** The factory's own console (by its line) offers the presets, gold and silver metal
+  (swatches drawn as metal gradients, named Gold and Silver under them) and a colour of one's own (the hue and lightness strips).
+  Every other terminal, the auto shop's, the dealership's and the pit garage's (their order consoles
+  and their instant builds), offers the presets alone: no strips. The server holds to it: those take a
+  preset only (`shop::PRESETS`, the page's `SHOP_PAINTS`; `preset_paint`), the factory's console any
+  colour or a metal paint (`factory_paint`). A player's own colour on the start screen keeps the
+  presets and the strips: it is not a car.
+- **The bolt-on kits keep their own colours** (D-163's guns on a car in a paint): a kit's panels
+  (`kit_` ids) are never painted, so the roof turret's olive drab mount and shield and its guns' black
+  stay so on a gold or silver car, as on a car in any colour. Before, the turret's olive panels took a
+  paint of one's own as a jeep's olive body does. The test fits the turret and the chain gun on the
+  gold sedan: none of their parts in the gold or marked metal, the body's metal parts as they were.
+- **Frame time** (`train/runs/metal/metal.js`, the page's timer, 4 s a view, twice each; the machine's
+  load average about 56): over the car lot with nine metal cars in view (eight of the lot's made
+  again in gold and silver, `PLAY_METAL_DEMO=8`, and the cyber truck), 373 to 376 draws, the medians
+  with the metal on against forced off over four runs: by day +1.2, +0.9, +1.3, +1.1, +0.9, +0.1 ms,
+  by night +0.4, +1.1, -0.3, -0.6, -2.5, +1.5 ms: under 1 ms more on average, in the noise. The frame
+  rate in a picture's corner is the machine's load: at the cyber truck by night, back to back, 46 fps
+  with the metal and 48 without; in another run 48 with it and 10 without. The metal's parts are drawn
+  on their own, not in the batches (D-67), metal or not: at 75% and 50% they cost their draws without
+  the reflection.
+- **Pictures** (`train/runs/metal/`, gitignored, `metal.js`): the three terminals' paint rows
+  (`pics/shop-autoshop.png`, `shop-dealership.png`: the presets alone; `shop-factory.png`: the presets,
+  gold, silver and the strips); the cyber truck (`pics/cyber-steel-{sun,night}-{metal,plain}.png`); a
+  gold and a silver sedan built on the factory's line (`PLAY_FACTORY_DEMO=sedan:pits:gold,
+  sedan:pits:silver`: `pics4/sedan-gold-{sun,night}-{metal,plain}.png`; the silver one stood under the
+  bridge's deck at the pit boxes where no camera framed it, so a silver sedan made again in the lot
+  instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
+  silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).

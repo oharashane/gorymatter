@@ -62,6 +62,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   3.28 and g++ 13.3), nothing else. No prebuilt archive is fetched (`vendor/oxijolt`'s default
   features are empty). Jolt's own changes are marked `gorymatter (D-160)` in its sources.
 
+## Landing a change
+
+- **The multiplayer check** (D-161), `node train/runs/mp/mp.js [PORT]` (a port of the brief's; it
+  starts and stops its own server of `target/release/play`): before every stable deploy, and before
+  dev whenever the network, the sessions, the snapshot or the page's syncing changes (`net.rs`,
+  `serve` and `session`, `Game::snapshot`, `Game::take_commands` and `Game::send_out`, the page's
+  `onSnapshot`, `playersAt` and `poseRaw`). Its last line is `mp: N passed, M failed, K waived`; a
+  WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
+  time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
+
 ## Gotchas
 
 - A body's Jolt id is its slot number, so every body made before it moves it along. Never let an
@@ -326,6 +336,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   1 and 2 (rear): code that reads a car's rear pair as wheels 2 and 3 takes
   `VehicleFile::single_front()` into account, or uses `driven_wheels()`. A car's passenger seats
   are its `seat_r`, then `seat_r2`... (`Game::passenger_seat_n`).
+- What a driver sees is play's `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`
+  (D-153, `crates/play/src/tests/sightlines.rs`): every drivable file (an engine driving wheels or
+  a rotor) and the beam cars, from the eye the page places (its `EYE`, `VIEW_DIP` and `DASH`, read
+  from the page), against what the server sends the page of the vehicle and the dash the page
+  builds (and the driver's arms): no bar across the road, the cluster hiding no more of it than
+  before D-144 (`CLUSTER_WAS`), the dials, the gear and the wheel's top in sight, the wheel's top
+  quarter on the screen, the driver's head under any roof. A new vehicle,
+  panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
+  move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
+  A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
+  whose cluster draws the same: `sightlines_no_two_clusters_share_an_atlas_cell`; the atlas is full
+  (cells 0 to 23 and 28 to 31), so a new cluster grows it.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -604,7 +626,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end.
+  scenes for pictures; the snapshot's robots section is its very end. Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
+  goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
+  so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
+  blade strikes it through `blade_on_robots`.
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
@@ -650,6 +676,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   only the drawing; the bodies are the file's. On the page, a part whose colour has `metal` is drawn
   with a shared sky reflection at full resolution and as Lambert below it (`metalPair`, `metalFrame`;
   `__play.metal(on)` forces it, `__play.metalState()` reads it).
+- Metal paints and the picker (D-164): a car's paint may be `metal:gold` or `metal:silver`
+  (`paint::METALS`, `paint::metal`, `paint::hex_of`): its painted parts are drawn in that metal's
+  colour with `metal` set to its kind (`gold`, `silver`; the cyber truck's steel faces `steel`), on
+  boxes as on a shell's faces (`metalPair` takes the kind and the side). Only the factory's own
+  console takes a metal paint or a colour of one's own (`shop::factory_paint`); every other terminal
+  takes the presets alone (`shop::PRESETS`, the page's `SHOP_PAINTS`; `shop::preset_paint`), and the
+  page's picker shows the strips only there (`inlinePicker`'s `own`, `metals`) and on the start
+  screen. `PLAY_METAL_DEMO=n` makes the lot's first n cars again in the metals, turn about;
+  `PLAY_FACTORY_DEMO`'s paint may be `gold` or `silver`. `__play.openShop(m)` and `closeShop()` open
+  a terminal's screen for pictures.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a
@@ -695,6 +731,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
   trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
   are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  A kit with a `[gun]` (D-163, play's `mounted.rs`) is a `Mounted`: its worker is the driver, or the
+  passenger in its `turret` seat (a `seat_rN` panel, taken by E without a driver); `Input::fire` is its
+  trigger, and in a turret's seat `ride` skips the hands. Its rounds go through `round_path_by` (a
+  shooter that may be nobody, the firing car skipped) and `round_hits` as the pistol's.
   The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
   vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is

@@ -401,7 +401,8 @@ fn body(veh: usize) -> Vec<Vis> {
         );
     }
     let mut out = Vec::new();
-    out.extend(steel.vis(json!({ "s": STEEL })));
+    // (brushed stainless, drawn as metal where the page can afford it, D-164)
+    out.extend(steel.vis(json!({ "s": STEEL, "metal": "steel" })));
     out.extend(black.vis(json!({ "p": 6 })));
     out.extend(glass.vis(json!({ "p": 9, "glass": true })));
     out.extend(tinted.vis(json!({ "p": 9, "glass": "tinted" })));

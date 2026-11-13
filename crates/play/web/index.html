@@ -22,6 +22,7 @@
 .shop-models button{position:relative}.shop-models .egg{position:absolute;right:2px;bottom:0;font-size:8px;line-height:10px;color:#6a7690;opacity:.35;padding:0 1px}.shop-models .egg.on{opacity:.95;color:#4fd8ff}
 .kits-list{display:grid;gap:6px;max-height:60vh;overflow-y:auto}.kit-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#11141e;border:1px solid #232a3e;padding:7px 9px}.kit-row.on{border-color:#c98a2a}.kit-row b{color:#e8f0ff}.kit-row small{grid-column:1/-1;color:#8e98ad}.kit-row em{grid-column:1/-1;color:#ffcf8a;font-style:normal}.kit-row button{font:12px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:5px 10px;cursor:pointer}.kit-row button:disabled{opacity:.45;cursor:default}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
+.shop-paints i.metal{position:relative;margin-bottom:12px}.shop-paints i.metal::after{content:attr(data-n);position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;font:9px ui-monospace,Menlo,monospace;color:#cfd6e6;white-space:nowrap;letter-spacing:.04em}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
 .shop-paints i.own{position:relative;background:var(--own,#3fa0ff)}.shop-paints i.own::after{content:'+';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font:bold 15px ui-monospace,Menlo,monospace;text-shadow:0 0 2px #000}
 /* the inline colour picker (D-156): swatches, a hue strip and a lightness strip drawn in the page, no browser dialog; mouse and touch */
@@ -307,6 +308,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["E", "on foot at the tow ball: the trailer coupled, uncoupled"],
    ["T", "the rear winch's hook takes hold of what it touches, or lets go; G held reels in, V held pays out"],
    ["Y", "the roof saw spun up, and Y again let run down (it stops with the engine)"],
+   ["left held", "the chain gun on the bonnet spins up and fires where you look (M: the mouse aims it, A D steer); R shifts up; held too long it overheats and stops until it cools"],
+   ["E, mouse, left", "the roof turret: E at the roof into its seat, the mouse aims it, left held fires"],
    ["", "The cow-catcher has no key. Kits stay on through the repair bay and the paint."]]},
   {"title": "The stretch limo", "rows": [
    ["E", "at a riders' door (one each side, behind the break): it opens, and E again shuts it; walk in and stand, or E at the bench across the back to sit"],
@@ -1333,20 +1336,32 @@ function colourOf(c) {
 // (polished: mostly mirror, a little blur; its colour the paint's own hue made deeper and richer,
 // `metalTone`, as gold leaf is to cream paint)
 const METAL = { metalness: 0.92, roughness: 0.17, env: 1.35, every: 1000, sat: 1.7, light: 0.82 };
+// (the kinds a colour's `metal` names, D-164: `true` and `gold` polished gold as the cab's,
+// `silver` polished silver, `steel` the cyber truck's stainless, a touch blurrier)
+const METALS = {
+  gold: METAL,
+  // (mid-grey under their reflections, so the sky's band and the dark street show in them, as
+  // gold's deeper colour does)
+  silver: { metalness: 0.95, roughness: 0.2, env: 1.4, sat: 1.0, light: 0.6 },
+  steel: { metalness: 0.95, roughness: 0.22, env: 1.4, sat: 1.0, light: 0.62 },
+};
+const metalKind = (m) => METALS[m] || METAL;
 const metalParts = [];
 let metalOn = false, metalForce = null, metalEnv = null, metalPmrem = null, metalKey = '', metalAt = -1e9;
 const metalCanvas = document.createElement('canvas'); metalCanvas.width = 128; metalCanvas.height = 64;
 const metalTmp = [new T.Color(), new T.Color(), new T.Color(), new T.Vector3()];
 // (the two materials for a part, its colour: kept on the Lambert one, which is returned)
-function metalPair(albedo) {
-  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
-  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true, metalness: METAL.metalness, roughness: METAL.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: METAL.env });
+// (`kind` the colour's `metal`; a box's faces one side, a shell's flat faces both)
+function metalPair(albedo, kind, side) {
+  const k = metalKind(kind), flat = side !== T.FrontSide;
+  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat });
+  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat, metalness: k.metalness, roughness: k.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: k.env });
   lam.userData.metal = { lam, met };
   return lam;
 }
 function metalWanted() { return metalForce !== null ? metalForce : renderShare() >= 1; }
 // a paint's colour as polished metal: its hue kept, its saturation raised, a little darker
-function metalTone(c) { const hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * METAL.sat), hsl.l * METAL.light); }
+function metalTone(c, kind) { const k = metalKind(kind), hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * k.sat), Math.min(1, hsl.l * k.light)); }
 // the sky all round, drawn: up (y) is the canvas's top, round (x) as three's equirect maps it
 function metalPaint() {
   const W = metalCanvas.width, H = metalCanvas.height, c = metalCanvas.getContext('2d');
@@ -1403,7 +1418,7 @@ function metalFrame(now) {
   // (its colour the paint's made deeper and richer, metal or not: at less than full resolution the
   // same gold, without the reflections)
   for (const p of metalParts) {
-    const want = metalTone(colourOf(p.entry.c));
+    const want = metalTone(colourOf(p.entry.c), p.entry.c.metal);
     if (!p.entry.albedo.equals(want)) { p.entry.albedo.copy(want); p.entry.mat.color.copy(want); }
   }
   if (on && metalParts.length) metalSky(now);
@@ -1573,7 +1588,7 @@ function addObj(o) {
         : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
         : p.c.metal
-        ? metalPair(albedo)
+        ? metalPair(albedo, p.c.metal)
         : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
       if (p.k === 'beam' || p.k === 'poly') {
         const geom = new T.BufferGeometry();
@@ -1728,6 +1743,9 @@ function addObj(o) {
       ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false })
       : p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
+      // (a panel in a metal paint from the factory, D-164: drawn as metal as the page allows)
+      : p.c && p.c.metal
+      ? metalPair(albedo, p.c.metal, T.FrontSide)
       : new T.MeshLambertMaterial({ color: albedo.clone() });
     // a vehicle's box is cut finer (a cell every 12 cm or so), so a crash can dent it
     const seg = (half) => (p.c && p.c.dent ? Math.max(1, Math.min(10, Math.round(half * 2 / 0.12))) : 1);
@@ -1740,6 +1758,13 @@ function addObj(o) {
     m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
     m.castShadow = true; m.receiveShadow = true;
     group.add(m);
+    if (mat.userData.metal) {
+      const entry = { mat: metalOn ? mat.userData.metal.met : mat, albedo, c: p.c };
+      m.material = entry.mat; m.userData.metal = mat.userData.metal;
+      metalParts.push({ m, entry, id: o.id });
+      mats.push(entry);
+      continue;
+    }
     mats.push({ mat, albedo, c: p.c });
   }
   group.visible = false;
@@ -2119,6 +2144,8 @@ function onSnapshot(buf) {
       const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
       const r = { id, kind };
       if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      // (pulled out, D-154's addition: its body's place and turn)
+      else if (kind === 2) { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.q = [dv.getFloat32(o + 12, true), dv.getFloat32(o + 16, true), dv.getFloat32(o + 20, true), dv.getFloat32(o + 24, true)]; o += 28; }
       else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
       if (o + 10 > dv.byteLength) break;
       r.steer = dv.getInt8(o) / 127; r.yaw = dv.getInt8(o + 1) / 127 * 1.3; r.pitch = dv.getInt8(o + 2) / 127 * 0.5;
@@ -2137,6 +2164,7 @@ function onSnapshot(buf) {
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
+  if (mpTap) mpTap.snap(snaps[snaps.length - 1]); // (the multiplayer tests', D-161)
 }
 const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = new T.Quaternion();
 // A running engine rumbles (D-96; the owner: "the bigger clue should be the sound it makes, and a
@@ -2419,6 +2447,10 @@ const SOUNDS = {
   // a gear change: the paddle's click and the box's clunk
   shift: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.25); noise(out, t + 0.02, 0.08, 'lowpass', 400, 2, 0.4); tone(out, t + 0.02, 0.07, 'square', 120, 80, 0.08); },
   shot: (out, t, e) => (e.kind === 'rifle' ? rifleShotInto : e.kind === 'shotgun' ? shotgunShotInto : soundShot)(out, t, 1),
+  // a mounted gun's round (D-163): the pistol's report, a little quieter, many a second
+  burst: (out, t) => soundShot(out, t, 0.6),
+  // a mounted gun overheating (D-163): a hiss of steam and a clunk as it stops
+  overheat: (out, t) => { noise(out, t, 0.6, 'highpass', 3000, 1, 0.35); noise(out, t, 0.08, 'lowpass', 300, 2, 0.5); },
   // the shotgun worked (D-66): a pump, a shell into the tube
   pump: (out, t, e) => pumpInto(out, t, e.hull),
   bolt: (out, t, e) => boltInto(out, t, e.hull),
@@ -2469,6 +2501,9 @@ const SOUNDS = {
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
+  // pulled out (a thump and a whine running down), fritzing (a crackle), D-154's addition
+  robot_pulled: (out, t) => { noise(out, t, 0.12, 'lowpass', 600, 1, 0.35); tone(out, t + 0.05, 0.5, 'sawtooth', 700, 120, 0.08); },
+  robot_fritz: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.03, 0.03, 'highpass', 3000 + Math.random() * 3000, 1, 0.25); tone(out, t, 0.08, 'square', 900 + Math.random() * 900, 300, 0.05); },
   robot_honk: (out, t) => { for (const dt of [0, 0.22]) { tone(out, t + dt, 0.16, 'sawtooth', 415, 405, 0.13); tone(out, t + dt, 0.16, 'sawtooth', 523, 515, 0.1); } },
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => dryInto(out, t),
@@ -4683,6 +4718,7 @@ function updateThrustSound(t) {
   thrustLoop.g.gain.setTargetAtTime(best ? 0.09 * Math.sqrt(bn) : 0, t, best ? 0.015 : 0.08);
 }
 function onEvent(e) {
+  if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'thrust') { airOf.set(e.veh, e.air); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
@@ -4708,6 +4744,15 @@ function onEvent(e) {
   }
   if (['shot', 'reloaded', 'pumped', 'loaded'].includes(e.k) && e.by === you) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; if (e.k === 'reloaded') reloadPending = false; if (e.k === 'pumped') pumpFeeds = false; }
   if (e.k === 'shot') { tracer(e.at, e.to); if (e.tos) for (const q of e.tos.slice(1)) tracer(e.at, q, 0.35); }
+  // a mounted gun's round (D-163): its tracer, the muzzle's flash, a spent case thrown out of its side
+  if (e.k === 'burst') {
+    gunTracer(e.at, e.to);
+    const d = e.dir || [0, 0, 1], sd = e.side || [1, 0, 0];
+    // (the flash a few short-lived sparks, a case every other round: the particle pools' own, no light)
+    burst(sparks, [e.at[0] + d[0] * 0.05, e.at[1] + d[1] * 0.05, e.at[2] + d[2] * 0.05], 3, 3.5, d, 0.4, [1.0, 0.82, 0.4], 0.05, 0, { size: 0.08 });
+    if ((gunCases = (gunCases + 1) % 2) === 0) burst(gore, e.at, 1, 2.5, [sd[0], sd[1] + 0.8, sd[2]], 0.25, [0.78, 0.6, 0.22], 0.6, 9.8, { size: 0.025 });
+  }
+  if (e.k === 'overheat') burst(gore, e.at, 16, 0.8, [0, 1, 0], 0.5, [0.85, 0.85, 0.85], 1.4, -0.5, { size: 0.09, drag: 1.5 });
   // the action worked by hand (D-70): the hull or the case thrown out at the back of the stroke
   if ((e.k === 'pump' || e.k === 'bolt') && e.by === you) {
     pumpAt = performance.now(); reloadUntil = 0; pumpFeeds = !gunReady && gunMag > 0;
@@ -4726,7 +4771,7 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at, e.robot);
-  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed') robotEvent(e);
+  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
   if (e.k === 'record' && e.text) sayNews(String(e.text));
@@ -5018,30 +5063,37 @@ const rpmTop = (model) => (RED_RPM[model] || 6000) * 14 / 12;
 // (it faces your eyes), the wheel's middle, its radius and how far its top leans away, and the
 // dark shelf under the windscreen (middle, size); `drop`, how far its housing reaches down to
 // the shelf. The bike's ride on its bars (`bars`: where they turn), the cluster given from them.
+// (D-153: from the driver's eye the road ahead, every dial, the gear and the top quarter of the wheel
+// are in sight, the cluster hiding no more of the road than it did before D-144, play's
+// `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`: the muscle car's wheel lower and
+// laid back under a cluster on a housing, as the lowrider's; the bus's, the dually's, the van's, the
+// monster truck's and the steamroller's clusters lower; the jeeps', the trucks' and the works
+// machines' wheels higher, nearer or laid back; the track car's and the lowrider's clusters clear of
+// the wheel's mark and the shelf)
 const DASH = {
   sedan: { eye: [0.38, 0.696, -0.185], at: [0.38, 0.52, 0.63], w: 0.3, wheel: [0.38, 0.31, 0.33], r: 0.19, tilt: 0.44, shelf: [[0, 0.41, 0.63], [1.5, 0.09, 0.18]] },
-  jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.96, 0.38], drop: 0.14, w: 0.3, wheel: [0.27, 0.8, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
-  dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.069, 1.25], drop: 0.13, w: 0.26, wheel: [0.45, 0.875, 1.0], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
+  jeep: { eye: [0.27, 1.305, -0.24], at: [0.27, 0.915, 0.38], drop: 0.095, w: 0.3, wheel: [0.27, 0.94, 0.12], r: 0.19, tilt: 0.5, shelf: [[0, 0.75, 0.4], [1.08, 0.07, 0.14]] },
+  dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.044, 1.25], drop: 0.105, w: 0.26, wheel: [0.45, 1.055, 0.9], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
   // (the school bus, D-111: high up behind its big flat wheel, laid back; the cluster on a housing
   // in front of the windscreen's foot, above the wheel's rim from the eyes)
-  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.12], r: 0.25, tilt: 1.0, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
+  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.27], r: 0.25, tilt: 0.6, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
   cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
-  jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.66, 0.86], drop: 0.06, w: 0.3, wheel: [0.38, 0.5, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
-  jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.76, 0.82], drop: 0.09, w: 0.3, wheel: [0.38, 0.57, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
+  jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.61, 0.86], drop: 0.01, w: 0.3, wheel: [0.38, 0.68, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
+  jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.75, 0.82], drop: 0.08, w: 0.3, wheel: [0.38, 0.79, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
   motorbike: { eye: [0, 1.12, -0.02], bars: [0, 0.42, 0.55], at: [0, 0.6, 0.53], w: 0.2 },
-  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.4, 0.62], w: 0.3, wheel: [0.4, 0.27, 0.3], r: 0.2, tilt: 0.5, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
+  muscle: { eye: [0.4, 0.6, -0.29], at: [0.4, 0.42, 0.62], drop: 0.03, w: 0.3, wheel: [0.4, 0.22, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.33, 0.8], [1.7, 0.08, 0.3]] },
   // (D-141: the lowrider's from its seat as the muscle car's, a big thin wheel, a long dash; its
   // addition, the owner: "steering wheel is covering the gear and dials": the wheel lower and laid
   // further back, the cluster higher on a housing, so the line from the eyes to the cluster's foot
   // passes over the wheel's top)
-  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.56, 0.62], drop: 0.1, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
+  lowrider: { eye: [0.42, 0.725, -0.34], at: [0.42, 0.565, 0.57], drop: 0.105, w: 0.3, wheel: [0.42, 0.36, 0.3], r: 0.2, tilt: 0.75, shelf: [[0, 0.46, 0.75], [1.8, 0.08, 0.3]] },
   // (D-145: the roadster's from the saloon's seat, its small wheel low and near, the cluster on a
   // housing over it, the battery over the air left in its vessel where a rev counter would be)
   roadster: { eye: [0.38, 0.666, -0.235], at: [0.38, 0.49, 0.5], drop: 0.08, w: 0.29, wheel: [0.38, 0.27, 0.22], r: 0.17, tilt: 0.5, shelf: [[0, 0.38, 0.72], [1.6, 0.08, 0.44]], ev: true, air: true },
   // (D-155: the stretch limo's from its seat high in an SUV's cab, as the pickup's from its bench:
   // the cluster on a housing over the wheel's top from the eyes)
   limo: { eye: [0.45, 1.205, -0.18], at: [0.45, 1.01, 0.55], drop: 0.1, w: 0.28, wheel: [0.45, 0.79, 0.25], r: 0.19, tilt: 0.5, shelf: [[0, 0.89, 0.74], [1.8, 0.09, 0.22]] },
-  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.53, 0.52], w: 0.22, wheel: [0.24, 0.42, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
+  trackcar: { eye: [0.24, 0.82, -0.14], at: [0.24, 0.55, 0.52], drop: 0.02, w: 0.22, wheel: [0.24, 0.4, 0.3], r: 0.15, tilt: 0.35, shelf: [[0, 0.47, 0.56], [0.86, 0.04, 0.12]] },
   // (D-109: the hatch's and the mini's as the sedan's from their own seats; the tuk tuk's on its
   // bars, as the bike's)
   hatch: { eye: [0.36, 0.65, -0.105], at: [0.36, 0.474, 0.71], w: 0.28, wheel: [0.36, 0.26, 0.41], r: 0.18, tilt: 0.44, shelf: [[0, 0.364, 0.74], [1.38, 0.09, 0.26]] },
@@ -5052,33 +5104,37 @@ const DASH = {
   saloon: { eye: [0.38, 0.666, -0.235], at: [0.38, 0.5, 0.58], w: 0.29, wheel: [0.38, 0.29, 0.25], r: 0.18, tilt: 0.44, shelf: [[0, 0.39, 0.62], [1.5, 0.09, 0.22]] },
   rally: { eye: [0.37, 0.665, -0.155], at: [0.37, 0.49, 0.62], w: 0.26, wheel: [0.37, 0.28, 0.33], r: 0.175, tilt: 0.36, shelf: [[0, 0.38, 0.7], [1.38, 0.08, 0.26]] },
   // (the 18-wheeler's tractor, D-112: high in its cab, a big wheel lying flatter)
-  semi: { eye: [0.55, 1.497, 1.431], at: [0.55, 1.07, 2.0], drop: 0.06, w: 0.3, wheel: [0.55, 0.83, 1.75], r: 0.24, tilt: 0.8, shelf: [[0, 0.9, 2.05], [2.1, 0.1, 0.2]] },
+  semi: { eye: [0.55, 1.497, 1.431], at: [0.55, 1.07, 2], drop: 0.06, w: 0.3, wheel: [0.55, 0.95, 1.9], r: 0.24, tilt: 0.8, shelf: [[0, 0.9, 2.05], [2.1, 0.1, 0.2]] },
   // (the work trucks, D-118: the pickup's from its bench, the cluster in a housing on a high dash;
   // the van's high in its cab, its wheel laid back as a truck's)
   pickup: { eye: [0.37, 1.035, -0.13], at: [0.37, 0.84, 0.6], drop: 0.1, w: 0.28, wheel: [0.37, 0.62, 0.3], r: 0.19, tilt: 0.5, shelf: [[0, 0.74, 0.79], [1.5, 0.09, 0.22]] },
-  van: { eye: [0.45, 1.247, 1.031], at: [0.45, 1.07, 1.46], drop: 0.13, w: 0.28, wheel: [0.45, 0.875, 1.2], r: 0.2, tilt: 0.7, shelf: [[0, 0.83, 1.55], [1.84, 0.09, 0.3]] },
+  van: { eye: [0.45, 1.247, 1.031], at: [0.45, 1.035, 1.46], drop: 0.095, w: 0.28, wheel: [0.45, 1.015, 1.15], r: 0.2, tilt: 0.75, shelf: [[0, 0.83, 1.55], [1.84, 0.09, 0.3]] },
   // (the monster truck, D-132: high in its cab over the bonnet, the cluster in a housing on the
   // shelf under the windscreen's foot)
-  monster: { eye: [0.42, 2.155, 0.01], at: [0.42, 2.0, 0.62], drop: 0.14, w: 0.3, wheel: [0.42, 1.82, 0.35], r: 0.2, tilt: 0.55, shelf: [[0, 1.86, 0.78], [2.2, 0.09, 0.26]] },
+  monster: { eye: [0.42, 2.155, 0.01], at: [0.42, 1.98, 0.62], drop: 0.12, w: 0.3, wheel: [0.42, 1.78, 0.35], r: 0.2, tilt: 0.35, shelf: [[0, 1.86, 0.78], [2.2, 0.09, 0.26]] },
   // (the dump truck, D-133: high in its cab behind a big wheel laid back, the cluster on a housing
   // under the windscreen's foot)
-  dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  dump: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.17, 1.2], drop: 0.13, w: 0.3, wheel: [0.5, 1.165, 0.9], r: 0.22, tilt: 0.75, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the trash truck, D-143: the dump truck's cab)
-  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  trash: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.17, 1.2], drop: 0.13, w: 0.3, wheel: [0.5, 1.165, 0.9], r: 0.22, tilt: 0.75, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the front loader, D-143's addition: the same cab)
-  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  loader: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.17, 1.2], drop: 0.13, w: 0.3, wheel: [0.5, 1.165, 0.9], r: 0.22, tilt: 0.75, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the tow truck, D-147: the same cab)
-  tow: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.22, 1.2], drop: 0.18, w: 0.3, wheel: [0.5, 1.025, 0.95], r: 0.22, tilt: 0.7, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
+  tow: { eye: [0.5, 1.397, 0.781], at: [0.5, 1.17, 1.2], drop: 0.13, w: 0.3, wheel: [0.5, 1.165, 0.9], r: 0.22, tilt: 0.75, shelf: [[0, 0.98, 1.3], [2.0, 0.09, 0.2]] },
   // (the helicopter, D-134: the cluster on its instrument panel under the bubble, no wheel but the
   // cyclic's stick between the pilot's knees)
   heli: { eye: [0.28, 1.21, 0.36], at: [0.28, 0.8, 1.06], drop: 0.08, w: 0.26, stick: [0.28, 0.42, 0.66], shelf: [[0, 0.62, 1.12], [0.88, 0.1, 0.28]] },
   // (the bulldozer, D-142: high on its seat in the middle, a small wheel on a column, the cluster on
   // a housing before it)
-  dozer: { eye: [0, 1.697, -0.769], at: [0, 1.42, -0.3], drop: 0.12, w: 0.28, wheel: [0, 1.2, -0.42], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
+  dozer: { eye: [0, 1.697, -0.769], at: [0, 1.41, -0.3], drop: 0.11, w: 0.28, wheel: [0, 1.26, -0.37], r: 0.17, tilt: 0.6, shelf: [[0, 1.3, -0.25], [0.7, 0.08, 0.2]] },
   // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
-  roller: { eye: [0, 1.897, 0.231], at: [0, 1.62, 0.7], drop: 0.12, w: 0.28, wheel: [0, 1.4, 0.6], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
+  roller: { eye: [0, 1.897, 0.231], at: [0, 1.6, 0.75], drop: 0.1, w: 0.28, wheel: [0, 1.4, 0.65], r: 0.18, tilt: 0.6, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
 DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster;
+// (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed alone, on a
+// small cluster before the left seat (`speed`: one dial in the middle, no revs and no gear: the owner,
+// it is electric, with no gears and a battery that never runs down)
+DASH.cab = { eye: [0.38, 0.711, -0.335], at: [0.42, 0.5, 0.6], drop: 0.06, w: 0.24, shelf: [[0, 0.37, 0.7], [1.3, 0.06, 0.16]], speed: true };
 // (the e-bike's display, D-119: small, on a stalk from its bars' clamp, its speed in mph, its
 // battery and a bolt while the motor gives; no rev counter, no gear, no key's lamp)
 DASH.ebike = { eye: [0, 1.38, -0.04], bars: [0, 0.7, 0.36], at: [0, 0.83, 0.47], w: 0.14, ebike: true };
@@ -5099,13 +5155,15 @@ const BATT_UP = 34, AIR_BOX = [136, 30], AIR_DOWN = 34;
 // when it is off
 // (small and dim, the owner: "for the dash lamp, ok as long as it's small and not too bright")
 const IGN = [256, 60, 16];
+// (a speed-only cluster's, D-153: its one dial in the middle, the lamp low at its right)
+const SPEED_DIAL = [256, 124], SPEED_IGN = [452, 212, 16];
 // the e-bike's display (D-119), in its cell's pixels: the digits' middles and height, the battery's
 // middle and size, the bolt's middle
 const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT = [150, 64], EB_BOLT = [390, 190];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
-DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
+DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
@@ -5114,8 +5172,10 @@ DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.tow = 22; // (the tow truck's, the dump truck's cab, D-147)
-DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
-DASH_FACES.roller = 22;
+DASH_FACES.dozer = 30; // (the works yard's machines, D-142: diesel clusters red at their own revs, each a cell of its own, D-153)
+DASH_FACES.roller = 31;
+DASH_FACES.cab = 28; // (the cybercab's, D-153: its one dial; in the roadster's cell it had drawn over the roadster's dials)
+// (cells 24 to 27 are the glyphs'; with 28 to 31 taken the atlas is full: a new cluster needs a bigger atlas, sightlines_no_two_clusters_share_an_atlas_cell)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -5144,7 +5204,9 @@ const dashAtlas = (() => {
     const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
-    if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
+    const only = !!(DASH[model] && DASH[model].speed);
+    if (only) dial(x0, y0, SPEED_DIAL, mph);
+    else if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
@@ -5163,8 +5225,10 @@ const dashAtlas = (() => {
       }
     }
     // the lamp's bezel (its lens is drawn over it, lit by the engine, D-96)
-    g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + IGN[0], y0 + IGN[1], IGN[2] * 0.85, 0, Math.PI * 2); g.stroke();
+    const ign = only ? SPEED_IGN : IGN;
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(x0 + ign[0], y0 + ign[1], ign[2] * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(x0 + ign[0], y0 + ign[1], ign[2] * 0.85, 0, Math.PI * 2); g.stroke();
+    if (only) return;
     const [wx, wy, ww, wh] = GEAR_WIN;
     g.fillStyle = '#020203'; g.fillRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
     g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.strokeRect(x0 + wx - ww / 2, y0 + wy - wh / 2, ww, wh);
@@ -5250,17 +5314,20 @@ function dashKit(model) {
   const drop = d.drop || 0;
   pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, 0.004 - drop / 2, -0.026), SV(W + 0.03, W / 2 + 0.03 + drop, 0.05))] });
   pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, W / 4 + 0.02, 0.012), SV(W + 0.03, 0.012, 0.07))] });
+  // (a speed-only cluster has no gear window, D-153)
+  const only = !!d.speed;
   const [gx, gy] = px(GEAR_WIN[0], GEAR_WIN[1]);
-  pieces.push({ mesh: 'f', gear: true, uv: glyphUv('N'), chain: [...pre, mul(base, TV(gx, gy, 0.002), SV(GEAR_WIN[2] * s * 0.95, GEAR_WIN[3] * s * 0.95, 1))] });
+  if (!only) pieces.push({ mesh: 'f', gear: true, uv: glyphUv('N'), chain: [...pre, mul(base, TV(gx, gy, 0.002), SV(GEAR_WIN[2] * s * 0.95, GEAR_WIN[3] * s * 0.95, 1))] });
   const needle = (at, turn) => {
     const [nx, ny] = px(at[0], at[1]), len = DIAL_PX * 0.86 * s, tail = DIAL_PX * 0.14 * s;
     pieces.push({ mesh: 'b', c: DASH_NEEDLE, lit: true, chain: [...pre, mul(base, TV(nx, ny, 0.004)), turn, mul(TV(0, (len - tail) / 2, 0), SV(Math.max(0.0028, W * 0.012), len + tail, 0.002))] });
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(nx, ny, 0.006), SV(W * 0.032, W * 0.032, 0.004))] });
   };
-  if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
+  if (only) needle(SPEED_DIAL, 'spd');
+  else if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
   else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
   // the ignition's lamp (D-96)
-  { const [lx, ly] = px(IGN[0], IGN[1]), sz = IGN[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
+  { const ign = only ? SPEED_IGN : IGN, [lx, ly] = px(ign[0], ign[1]), sz = ign[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
     const up = d.air ? BATT_UP : 0;
@@ -5285,6 +5352,8 @@ function dashKit(model) {
       pieces.push({ mesh: 'b', c: DASH_RUBBER, chain: [mul(TV(st[0], st[1] + 0.03, st[2]), SV(0.04, 0.1, 0.04))] });
       return pieces;
     }
+    // (no wheel in the cybercab, D-148)
+    if (!d.wheel) return pieces;
     // the wheel: its rim, three spokes, the hub, a mark at its top, and its column
     const Wm = mul(TV(d.wheel[0], d.wheel[1], d.wheel[2]), m4().makeRotationX(d.tilt)), r = d.r;
     pieces.push({ mesh: 'r', chain: [Wm, 'wheel', SV(r, r, r * 1.1)] });
@@ -5624,6 +5693,9 @@ function connect() {
       openShop(m);
     } else if (m.t === 'kits') {
       openKits(m);
+    } else if (m.t === 'turret') {
+      // in a turret's seat (D-163): the left button fires the turret, not what your hands hold
+      turretOn = !!m.on; firing = false;
     } else if (m.t === 'crane') {
       craneOn = !!m.on;
       craneKeys = craneOn && Array.isArray(m.keys) ? m.keys : null;
@@ -5732,21 +5804,27 @@ const hueLitOf = (c) => {
   if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [h * 60, l, d];
 };
+// (D-164: `o.own` false leaves out the colour of your own and its strips, the presets alone; `o.metals`
+// adds metal paints as swatches, [value, its look, its name])
 function inlinePicker(host, o) {
   let val = o.value || null, hue = 210, lit = 0.62;
+  const ownOk = o.own !== false, metals = o.metals || [];
   // (a grey keeps the hue the strip had)
   const from = (c) => { if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return; const [h, l, d] = hueLitOf(c); if (d > 0) hue = h; lit = l; };
   from(val);
   const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}<i class="own" data-own="1" title="a colour of your own: the strips below"></i></div>`
-    + `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div></div>`;
+  const msw = ([c, look, name]) => `<i data-c="${c}" data-n="${name}" class="metal" title="${name} (metal)" style="background:${look}"></i>`;
+  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}${metals.map(msw).join('')}${ownOk ? '<i class="own" data-own="1" title="a colour of your own: the strips below"></i>' : ''}</div>`
+    + (ownOk ? `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div>` : '') + '</div>';
   const hueEl = host.querySelector('.pk-hue'), litEl = host.querySelector('.pk-lit'), own = host.querySelector('i.own');
   const draw = () => {
-    hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
-    litEl.firstChild.style.left = (lit * 100) + '%';
-    litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
-    own.style.setProperty('--own', hexOf(hue, lit));
-    const mine = val && !o.swatches.includes(val);
+    if (ownOk) {
+      hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
+      litEl.firstChild.style.left = (lit * 100) + '%';
+      litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
+      own.style.setProperty('--own', hexOf(hue, lit));
+    }
+    const mine = val && !o.swatches.includes(val) && !metals.some((m) => m[0] === val);
     for (const i of host.querySelectorAll('.shop-paints i')) i.classList.toggle('on', i.dataset.own ? !!mine : (i.dataset.c || null) === val);
   };
   const choose = (c) => { val = c; draw(); o.pick(c); };
@@ -5758,8 +5836,7 @@ function inlinePicker(host, o) {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('click', (e) => e.stopPropagation());
   };
-  drag(hueEl, (k) => { hue = k * 360; });
-  drag(litEl, (k) => { lit = k; });
+  if (ownOk) { drag(hueEl, (k) => { hue = k * 360; }); drag(litEl, (k) => { lit = k; }); }
   host.addEventListener('click', (e) => e.stopPropagation());
   draw();
   return { set: (c) => { val = c; from(c); draw(); } };
@@ -5770,13 +5847,30 @@ function inlinePicker(host, o) {
 const colourEl = $('colour'), colourPickEl = $('colour-pick');
 let colourPick = keptGet('gm-colour');
 if (colourPick) keptSet('gm-colour', colourPick);
-const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
+// A colour as the server keeps it (`colours::clamp`, D-78, D-90): bright enough to read at night
+// (its value at least 0.85), or black when nearly black and grey; so what you pick is what everyone
+// sees (D-161's addition). The swatches are already as kept (play's test holds them to it).
+const nightColour = (c) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+  const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  const h = d <= 1e-6 ? 0 : hi === r ? 60 * ((((g - b) / d) % 6 + 6) % 6) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  const s = hi > 0 ? d / hi : 0;
+  if (hi < 0.25 && hi * s < 0.06) return '#000000';
+  const v = Math.max(hi, 0.85), hh = ((h % 360) + 360) % 360 / 60, cc = v * s, x = cc * (1 - Math.abs(hh % 2 - 1)), m = v - cc;
+  const [R, G, B] = [[cc, x, 0], [x, cc, 0], [0, cc, x], [0, x, cc], [x, 0, cc], [cc, 0, x]][Math.min(5, Math.floor(hh))];
+  return '#' + [R, G, B].map((f) => Math.round(Math.min(1, Math.max(0, f + m)) * 255).toString(16).padStart(2, '0')).join('');
+};
+const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#236cd9', '#9055d9', '#ff5fb0', '#d92e24', '#e8731c', '#e8c21c', '#47d958', '#2ad9d2', '#000000'];
+// (one kept from before as picked: as kept now)
+if (colourPick) { colourPick = nightColour(colourPick); keptSet('gm-colour', colourPick); }
 let colourShown = colourPick || '#4fd8ff';
 const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
 showColour(colourShown);
 const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
   if (!c) return;
-  colourPick = c; showColour(c);
+  c = nightColour(c);
+  colourPick = c; showColour(c); colourPicker.set(c);
   keptSet('gm-colour', colourPick);
   sendName();
 } });
@@ -5919,7 +6013,7 @@ function openShop(m) {
     for (const e of document.querySelectorAll('#shop-models .egg')) e.classList.toggle('on', egg);
   });
   // (the paints and a colour of your own, picked inline, D-156)
-  paintRow();
+  paintRow(false);
   // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
   const bay = !build && Array.isArray(m.bay) ? m.bay : null;
   $('shop-paint').disabled = !bay;
@@ -5959,7 +6053,7 @@ function openOrder(m, pad) {
   orderFull = !!m.full;
   group('shop-to', m.places || [], shopTo, (v) => { shopTo = v; });
   markTo();
-  paintRow();
+  paintRow(orderFull);
   $('shop-pad').innerHTML = pad.map(([id, name]) => `<button data-m="${id}">${name}</button>`).join('');
   for (const b of document.querySelectorAll('#shop-pad button')) b.addEventListener('click', () => { shopModel = b.dataset.m; order('build'); });
   $('shop-line').textContent = m.line || '';
@@ -5984,8 +6078,16 @@ function eggOn(el, lit) {
 }
 // (the paints and a colour of your own, picked inline, never the browser's own picker in a popup:
 // the page's one picker, D-156, as the shops' and your own colour are)
-function paintRow() {
-  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, value: shopPaint, pick: (c) => { shopPaint = c; } });
+// (D-164, the owner: "allow gold and silver paint when getting cars directly from factory / and
+// the full color picker only from factory too otherwise just the presets": the factory's own console
+// offers gold and silver metal and a colour of your own; every other terminal the presets alone)
+const METAL_PAINTS = [
+  ['metal:gold', 'linear-gradient(135deg,#f6e3a1,#c99a2e 45%,#7a5a14 60%,#e8c463)', 'Gold'],
+  ['metal:silver', 'linear-gradient(135deg,#ffffff,#b9bec6 45%,#5d636b 60%,#dfe3e8)', 'Silver'],
+];
+function paintRow(full) {
+  if (!full && shopPaint && !SHOP_PAINTS.includes(shopPaint)) shopPaint = null;
+  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, own: !!full, metals: full ? METAL_PAINTS : [], value: shopPaint, pick: (c) => { shopPaint = c; } });
 }
 function orderCar() {
   if (!ws || ws.readyState !== 1) return;
@@ -6262,7 +6364,7 @@ function updateBubbles() {
 // its head: a spin, a double spin, a bobble, a side to side, an owl's look back and forth).
 let robotRecs = [];
 const robotVis = new Map();
-const ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
+const ROBOT_HAYWIRE = 9, ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
 const ROBOT_SHOULDER = [0.2, -0.25, -0.11], ROBOT_NECK = [0, -0.11, -0.09], ROBOT_HEAD_UP = 0.13;
 const robotMat = {};
 function rMat(name, hex, extra) { return robotMat[name] || (robotMat[name] = new T.MeshLambertMaterial(Object.assign({ color: hex, flatShading: true }, extra || {}))); }
@@ -6374,7 +6476,7 @@ function makeRobot(kind) {
   rPart(body, 'box', tie, [0, -0.225, -0.004], [0.05, 0.035, 0.016]);
   rPart(body, 'cyl', chrome, [0, -0.15, -0.1], [0.045, 0.08, 0.045]);
   rPart(body, 'cyl', chrome, [0, -0.195, -0.1], [0.075, 0.03, 0.065]);
-  if (kind === 0) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
+  if (kind === 0 || kind === 2) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
   else { rPart(body, 'cyl', chrome, [0, -0.68 - (ROBOT_WINDOW_EYE - 0.7) / 2, -0.12], [0.06, ROBOT_WINDOW_EYE - 0.7, 0.06]); rPart(body, 'cyl', chrome, [0, -ROBOT_WINDOW_EYE + 0.02, -0.12], [0.2, 0.04, 0.2]); }
   // the head: the moulded shell, the face on its front, chrome ears, the hair's swoop, the cap
   rPart(head, 'ball', skin, [0, 0, 0], [0.112, 0.138, 0.122]);
@@ -6439,7 +6541,8 @@ function updateRobots(dt) {
   for (const r of robotRecs) {
     seen.add(r.id);
     let R = robotVis.get(r.id);
-    if (!R) { R = makeRobot(r.kind); robotVis.set(r.id, R); }
+    // (one pulled out is there at once, out of the door, D-154's addition)
+    if (!R) { R = makeRobot(r.kind); if (r.kind === 2) R.show = 1; robotVis.set(r.id, R); }
     R.rec = r; R.here = true;
     if (r.talk === 255) R.talk0 = null;
     else if (R.talk0 === null || R.talkAnim !== r.anim) { R.talk0 = now - r.talk * 2 / 60; R.talkAnim = r.anim; }
@@ -6448,6 +6551,8 @@ function updateRobots(dt) {
     if (!seen.has(id)) R.here = false;
     // (blinking in and out: drawn thin and tall as it goes, and gone)
     R.show = Math.min(1, Math.max(0, R.show + (R.here ? dt : -dt) / 0.35));
+    // (blown up: gone at once, the blast in its place)
+    if (!R.here && R.kind === 2) R.show = 0;
     if (!R.here && R.show <= 0) {
       if (now - R.seenAt > 30) { scene.remove(R.root); robotVis.delete(id); continue; }
       R.root.visible = false; continue;
@@ -6461,6 +6566,9 @@ function updateRobots(dt) {
       model = v.model;
       R.root.position.fromArray(DASH[model].eye).applyQuaternion(robotQ).add(robotP);
       R.root.quaternion.copy(robotQ);
+    } else if (r.kind === 2) {
+      R.root.position.fromArray(r.at);
+      R.root.quaternion.set(r.q[0], r.q[1], r.q[2], r.q[3]);
     } else {
       R.root.position.fromArray(r.at);
       R.root.quaternion.setFromAxisAngle(rUp, r.facing);
@@ -6479,7 +6587,15 @@ function updateRobots(dt) {
     // the head: its look, a silly animation while it talks, knocked askew, a twitch when hurt
     let [ay, ap, ar, al] = [0, 0, 0, 0];
     const tt = R.talk0 === null ? null : now - R.talk0;
-    if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
+    // haywire, pulled out (D-154's addition): its head whirling and jerking, its jaw and brows
+    // going, its arms flailing in jerks, sparks and smoke off it
+    const hay = r.anim === ROBOT_HAYWIRE && r.talk !== 255, ht = hay ? r.talk * 2 / 60 : 0;
+    if (hay) {
+      ay = ht * 14 + (Math.random() - 0.5) * 0.6; ap = Math.sin(ht * 23) * 0.3; ar = Math.sin(ht * 17) * 0.4; al = 0.02 * Math.abs(Math.sin(ht * 31));
+      R.head.getWorldPosition(rB);
+      if (Math.random() < dt * 22) burst(sparks, [rB.x + (Math.random() - 0.5) * 0.3, rB.y - Math.random() * 0.6, rB.z + (Math.random() - 0.5) * 0.3], 8, 2.6, null, 1, Math.random() < 0.5 ? SPARK : [0.6, 0.85, 1], 0.3, 6, { size: 0.028 });
+      if (Math.random() < dt * 10) burst(gore, [rB.x, rB.y - 0.1, rB.z], 1, 0.6, [0, 1, 0], 0.5, [0.2, 0.2, 0.22], 1.4, -0.6, { size: 0.12, drag: 1.4 });
+    } else if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
     const twitch = r.hurt > 0.35 && Math.random() < dt * 6 * r.hurt ? (Math.random() - 0.5) * 0.5 * r.hurt : 0;
     robotE.set(-(R.pitch + ap) + r.tip, R.yaw + ay + twitch, r.roll + ar);
     R.pivot.quaternion.setFromEuler(robotE);
@@ -6487,7 +6603,7 @@ function updateRobots(dt) {
     R.body.position.z = r.kind === 1 ? 0.18 * r.arm : 0;
     // the jaw flapping and the brows going while it talks
     const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
-    const open = talking && Math.sin(tt * 44) > 0, brows = talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
+    const open = hay ? Math.random() < 0.5 : talking && Math.sin(tt * 44) > 0, brows = hay ? Math.random() < 0.5 : talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
     R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
     // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
     // turn); behind a counter, resting on it, the right one out with the burger as it serves
@@ -6503,6 +6619,10 @@ function updateRobots(dt) {
         // the arm raised `arm` of a right angle, 0.68 long, leaning in)
         const raise = r.arm * Math.PI / 2;
         hand = new T.Vector3(-0.34, 1.43 - 0.68 * Math.cos(raise) - ROBOT_WINDOW_EYE, 0.68 * Math.sin(raise) + 0.18 * r.arm);
+      } else if (hay) {
+        // (flailing: a new place for each hand every few frames)
+        if (!arm.flail || now - arm.flailAt > 0.08) { arm.flail = new T.Vector3(arm.sx * (0.15 + Math.random() * 0.35), -0.65 + Math.random() * 0.9, -0.1 + Math.random() * 0.5); arm.flailAt = now; }
+        hand = arm.flail.clone();
       } else hand = new T.Vector3(arm.sx * 0.22, -0.62, 0.22);
       // (leaning in to the window as it serves, as D-36's man did)
       if (r.kind === 1) sh.z += 0.18 * r.arm;
@@ -6531,6 +6651,12 @@ function robotEvent(e) {
   } else if (e.k === 'robot_blink') {
     burst(sparks, e.at, 70, 2.2, [0, 0.4, 0], 1, [0.75, 0.9, 1], 0.7, -0.5, { size: 0.035, drag: 1.2 });
     burst(sparks, [e.at[0], e.at[1] - 0.4, e.at[2]], 50, 1.6, [0, 1, 0], 0.5, [1, 0.9, 0.55], 0.9, -1.2, { size: 0.03, drag: 1.0 });
+  } else if (e.k === 'robot_pulled') {
+    burst(gore, e.at, 10, 1.2, [0, 0.3, 0], 1, DUST, 0.9, 2, { size: 0.08, drag: 2 });
+  } else if (e.k === 'robot_fritz') {
+    burst(sparks, e.at, 30, 3.5, null, 1, [0.6, 0.85, 1], 0.35, 5, { size: 0.03 });
+  } else if (e.k === 'robot_boom') {
+    burst(sparks, e.at, 60, 6, [0, 1, 0], 1, [0.6, 0.85, 1], 0.6, 6, { size: 0.035 });
   } else if (e.k === 'robot_healed') {
     burst(sparks, e.at, 24, 1.2, [0, 1, 0], 0.6, [0.5, 1, 0.6], 0.6, -0.8, { size: 0.025, drag: 1.2 });
     if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
@@ -6601,7 +6727,7 @@ const workKeys = () => (keys.has('KeyZ') ? 1 : 0) | (keys.has('KeyX') ? 2 : 0);
 const kitKeys = () => (keys.has('KeyT') ? 1 : 0) | (keys.has('KeyG') ? 2 : 0) | (keys.has('KeyV') ? 4 : 0) | (keys.has('KeyY') ? 8 : 0);
 // holding the factory's crane's controls (D-149): Z and X its hoist, sent on foot as a machine's levers
 let craneOn = false, craneKeys = null;
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => { keys.clear(); firing = false; });
 const lockEl = $('lock');
 // the help (D-103, in its popup since D-120), from the JSON beside it: a column of parts, each a title
 // over its keys and what they do (a row with no keys a note across both)
@@ -6656,6 +6782,11 @@ function carKeysNow(me) {
   if (!me) return null;
   if (craneOn && craneKeys) return { key: 'crane', parts: [{ title: 'the crane', rows: craneKeys }] };
   const v = me.mode === 1 || me.mode === 4 ? vehicles[me.veh] : null;
+  // (in a turret's seat, D-163: the turret's own keys, the gunner's)
+  if (v && me.mode === 4 && turretOn) {
+    const tk = (Array.isArray(v.kits) ? v.kits : []).filter((k) => k.turret);
+    if (tk.length) return { key: me.veh + ':' + v.chassis + ':turret', parts: tk.map((k) => ({ title: k.name, rows: k.keys || [], kit: true })) };
+  }
   if (!v || (me.mode === 4 && !v.riders)) return null;
   const own = Array.isArray(v.keys) ? v.keys : [], kits = Array.isArray(v.kits) ? v.kits : [];
   if (!own.length && !kits.length) return null;
@@ -6742,6 +6873,9 @@ document.addEventListener('visibilitychange', hush);
 // the hands: hold the left button to grab what you look at; the right button hurls it (Shift: tosses)
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) return;
+  // (a mounted gun's trigger, D-163: the left button, driving a car with a chain gun or in a turret's
+  // seat; the paddles keep R and C)
+  if (e.button === 0 && (turretOn || (meMode === 1 && gunCar()))) { firing = true; return; }
   if (meMode === 1) { if (e.button === 0) ups++; if (e.button === 2) downs++; return; } // driving: the paddles
   if (e.button === 1) { stows++; e.preventDefault(); return; }
   // (the gravity wand, D-95: the left tapped pulses, held grabs; the server tells them apart)
@@ -6753,10 +6887,14 @@ document.addEventListener('mousedown', (e) => {
   if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
-  if (e.button === 0) { grabbing = false; grabFrom = null; }
+  if (e.button === 0) { grabbing = false; grabFrom = null; firing = false; }
   if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; }
 });
 let chargeFrom = null, grabFrom = null, charge = 0, sirens = 0, beamHeld = false;
+// a mounted gun (D-163): its trigger held, whether you sit in a turret's seat, and whether the car you
+// drive has a chain gun (the kits the server sent with it)
+let firing = false, turretOn = false, gunCases = 0;
+function gunCar() { const me = playersAt().find((q) => q.id === you); const v = me && me.mode === 1 ? vehicles[me.veh] : null; return !!(v && Array.isArray(v.kits) && v.kits.some((k) => k.gun && !k.turret)); }
 // a fling's charge, over CHARGE_TIME ms once the grab holds (a tap's 200 ms); the eraser's,
 // seconds held (ready at ERASE_READY, off in your hand at ERASE_SELF, D-95)
 const CHARGE_TIME = 1500, ERASE_READY = 5, ERASE_SELF = 10;
@@ -6800,7 +6938,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -8349,6 +8487,27 @@ function tracer(a, b) {
   const l = new T.Line(g, new T.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.7, blending: T.AdditiveBlending, depthWrite: false }));
   l.frustumCulled = false; scene.add(l); tracers.push({ l, t: performance.now() });
 }
+// a mounted gun's tracer (D-163): a glowing rod from the muzzle to where the round went, seen in the sun
+// as the hand guns' thin line is not. A pool of GUN_TRACERS rods made once and used in turn (one
+// geometry, a material each for its fade): nothing made or thrown away a round
+const GUN_TRACERS = 6, GUN_TRACER_MS = 70;
+const gunTracerGeo = new T.CylinderGeometry(0.022, 0.022, 1, 6, 1, true);
+const gunTracers = [];
+let gunTracerNext = 0;
+function gunTracer(a, b) {
+  if (!gunTracers.length) for (let i = 0; i < GUN_TRACERS; i++) {
+    const m = new T.Mesh(gunTracerGeo, new T.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+    m.frustumCulled = false; m.visible = false; scene.add(m); gunTracers.push({ m, t: 0 });
+  }
+  const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), len = d.length();
+  if (len < 0.01) return;
+  const q = gunTracers[gunTracerNext]; gunTracerNext = (gunTracerNext + 1) % GUN_TRACERS;
+  q.m.scale.set(1, len, 1); q.m.position.copy(A).addScaledVector(d, 0.5); q.m.quaternion.setFromUnitVectors(Y, d.normalize());
+  q.m.visible = true; q.t = performance.now();
+}
+function fadeGunTracers(now) {
+  for (const q of gunTracers) { if (!q.m.visible) continue; const a = (now - q.t) / GUN_TRACER_MS; if (a >= 1) q.m.visible = false; else q.m.material.opacity = 0.85 * (1 - a); }
+}
 const tipM = wandParts.crystal;
 const blade = new T.Mesh(new T.CylinderGeometry(0.018, 0.022, 1.7, 8), new T.MeshBasicMaterial({ color: 0xe8fbff }));
 blade.rotation.x = Math.PI / 2; blade.position.z = -1.15;
@@ -9634,6 +9793,7 @@ function render(dt) {
   if (flashOn && G) { G.parts.muzzle.getWorldPosition(muzzleW); flashLight.position.copy(muzzleW); }
   flashLight.intensity = flashOn && G ? G.flash : 0;
   for (const k in GUNS) { const f = GUNS[k].parts.flare; f.visible = flashOn && GUNS[k] === G; f.rotation.z = Math.random() * 6.3; }
+  fadeGunTracers(performance.now());
   for (let i = tracers.length - 1; i >= 0; i--) { const q = tracers[i], a = (performance.now() - q.t) / 80; if (a >= 1) { scene.remove(q.l); q.l.geometry.dispose(); q.l.material.dispose(); tracers.splice(i, 1); } else q.l.material.opacity = 0.7 * (1 - a); }
   blade.visible = bladeGlow.visible = !!hasWand && me.tool === 2 && bladeExt > 0;
   bladeGlow.material.opacity = 0.35 + 0.5 * bladeFlash; bladeFlash = Math.max(0, bladeFlash - dt * 5);
@@ -9963,8 +10123,13 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (for pictures from the pilot's seat, D-153: the helicopter's view as the wheel would set it, 0 in the seat)
+window.__play.heliView = (v) => { heliView = v; };
 // (metal forced on or off for a measure, `null` as the resolution has it; the resolution's share)
 window.__play.metal = (on) => { metalForce = on; return { on: metalOn, parts: metalParts.length, env: !!metalEnv }; };
+// (a terminal's screen opened and shut as the server would, for pictures, D-164)
+window.__play.openShop = (m) => openShop(m);
+window.__play.closeShop = () => closeShop();
 window.__play.metalState = () => ({ on: metalOn, force: metalForce, parts: metalParts.length, env: !!metalEnv, share: renderShare() });
 window.__play.scale = (v) => { gfx.scale = String(v); resize(); return renderShare(); };
 // (the reminder of what you drive's keys, D-162: brought up again, and what it shows)
@@ -9991,6 +10156,25 @@ window.__play.robotsShow = (on) => { robotsHidden = !on; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
+// For the multiplayer tests (D-161, `train/runs/mp/mp.js`): each snapshot as it is heard and each
+// event (`tap`), what this page draws (`renderT`, a pose at it, a player's part, the names and their
+// tags), and a player's own doings as their keys and mouse do them (a name and a colour, a click).
+let mpTap = null;
+window.__play.tap = (snap, ev) => { mpTap = snap || ev ? { snap: snap || (() => {}), ev: ev || (() => {}) } : null; };
+window.__play.renderT = () => renderT;
+window.__play.drawnPose = (id) => { const p = new T.Vector3(), q = new T.Quaternion(); return poseRaw(id, p, q) ? [p.x, p.y, p.z, q.x, q.y, q.z, q.w] : null; };
+window.__play.part = (who, name) => { const id = puppetPart(who, name), o = id != null ? objs.get(id) : null; return o && o.group.visible ? o.group.position.toArray() : null; };
+window.__play.partId = (who, name) => puppetPart(who, name) ?? null;
+window.__play.hasObj = (id) => objs.has(id);
+window.__play.names = () => ({ names: Object.fromEntries(names), colours: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]) });
+window.__play.objColours = (id) => { const o = objs.get(id); return o ? o.mats.filter((m) => m.c).map((m) => '#' + colourOf(m.c).getHexString()) : null; };
+window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
+window.__play.setName = (n, c) => { nameEl.value = n; if (c) colourPick = c; sendName(); };
+window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
+window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
+window.__play.hold = (on) => { grabbing = !!on; };
+window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 })();
 </script>

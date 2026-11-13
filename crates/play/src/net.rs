@@ -661,8 +661,10 @@ impl Session {
         // you to add a name to play": refused after the seat is taken, so a page trying again
         // and again without one counts against the joins as any other does, D-159)
         let Some(name) = crate::clean_name(&asked) else {
-            refuse(ws, "name", "Type your name to play.");
+            // (its place given back before it is told: told first, a page that tried again at
+            // once found the place still held, "full" where "name" was due, D-161's suite)
             drop(seat);
+            refuse(ws, "name", "Type your name to play.");
             return None;
         };
         let (tx, rx) = mpsc::channel::<Out>();
