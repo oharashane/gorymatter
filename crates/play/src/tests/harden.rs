@@ -867,7 +867,13 @@ fn the_welcome_s_town_and_meshes_are_a_gzipped_file() {
     let (at, lines, _) = server(Lines::new);
     let key = lines.world.set(json);
     let mut s = TcpStream::connect(at).unwrap();
-    write!(s, "GET /world/{key}.json HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    // (the request's head in one write, as a browser sends it: `write!` writes each piece of the
+    // format on its own, and the server takes the head it has when it first looks; sent as
+    // "GET /world/" then the rest 50 ms on, it answers 404 to the first piece and closes, and a
+    // close with the rest unread can reset the connection, which is how this failed under load,
+    // D-161's suite)
+    s.write_all(format!("GET /world/{key}.json HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes())
+        .unwrap();
     let mut got = Vec::new();
     s.read_to_end(&mut got).unwrap();
     let head = String::from_utf8_lossy(&got[..got.len().min(400)]).to_string();

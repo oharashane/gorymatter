@@ -9997,40 +9997,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        // the commands waiting, for `net::DRAIN_MS` at most (D-159: a flood drained whole
-        // before the step stopped the step); the rest wait for the next tick
-        let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
-        while Instant::now() < until {
-            match cmd_rx.try_recv() {
-                Ok(Cmd::Join { tx, name, reply }) => {
-                    let id = game.join_named(tx, &name);
-                    // (its socket gave up waiting: out again at once, D-159)
-                    if reply.send(id).is_err() {
-                        game.leave(id);
-                    }
-                }
-                Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
-                Ok(Cmd::Order { id, order }) => game.order(id, order),
-                Ok(Cmd::Court { id, ask, from }) => game.court_ask(id, ask, from),
-                Ok(Cmd::Pick { id, pick }) => {
-                    if let Some(k) = game.players.iter().position(|p| p.id == id) {
-                        game.cab_pick(k, &pick.cab);
-                    }
-                }
-                Ok(Cmd::FactoryOrder { id, order }) => game.order_factory(id, order),
-                Ok(Cmd::Leave { id }) => game.leave(id),
-                Ok(Cmd::Settings(ask)) => {
-                    let _ = ask.reply.send(game.lab_cmd(ask.req));
-                }
-                Err(_) => break,
-            }
-        }
-        // each page's latest input (D-159: kept by its socket, not a command each)
-        for p in game.players.iter_mut() {
-            if let Some(i) = p.tx.take_input() {
-                p.input = i;
-            }
-        }
+        // the commands waiting and each page's latest input (D-159)
+        game.take_commands(&cmd_rx);
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();
@@ -10054,22 +10022,77 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stepping = Duration::ZERO;
             game.bytes = 0;
         }
-        if game.tick % SNAPSHOT_EVERY == 0 && !game.players.is_empty() {
-            let changes = game.changes();
+        // what moved, to everyone (D-25)
+        game.send_out();
+        next += dt;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else if now - next > Duration::from_millis(250) {
+            next = now;
+        }
+    }
+}
+
+impl Game {
+    /// The commands waiting, for `net::DRAIN_MS` at most (D-159: a flood drained whole before the
+    /// step stopped the step; the rest wait for the next tick), then each page's latest input (kept
+    /// by its socket, not a command each). The server's loop and the multiplayer test's (D-161).
+    fn take_commands(&mut self, cmds: &Receiver<Cmd>) {
+        let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
+        while Instant::now() < until {
+            match cmds.try_recv() {
+                Ok(Cmd::Join { tx, name, reply }) => {
+                    let id = self.join_named(tx, &name);
+                    // (its socket gave up waiting: out again at once, D-159)
+                    if reply.send(id).is_err() {
+                        self.leave(id);
+                    }
+                }
+                Ok(Cmd::Name { id, name, colour }) => self.set_name(id, &name, colour.as_deref()),
+                Ok(Cmd::Order { id, order }) => self.order(id, order),
+                Ok(Cmd::Court { id, ask, from }) => self.court_ask(id, ask, from),
+                Ok(Cmd::Pick { id, pick }) => {
+                    if let Some(k) = self.players.iter().position(|p| p.id == id) {
+                        self.cab_pick(k, &pick.cab);
+                    }
+                }
+                Ok(Cmd::FactoryOrder { id, order }) => self.order_factory(id, order),
+                Ok(Cmd::Leave { id }) => self.leave(id),
+                Ok(Cmd::Settings(ask)) => {
+                    let _ = ask.reply.send(self.lab_cmd(ask.req));
+                }
+                Err(_) => break,
+            }
+        }
+        // each page's latest input (D-159: kept by its socket, not a command each)
+        for p in self.players.iter_mut() {
+            if let Some(i) = p.tx.take_input() {
+                p.input = i;
+            }
+        }
+    }
+
+    /// After a step, every `SNAPSHOT_EVERY` ticks: the objects come and gone and the events, and
+    /// the snapshot (in full to one who has had nothing yet), to every player; the server's loop
+    /// and the multiplayer test's (D-161).
+    fn send_out(&mut self) {
+        if self.tick % SNAPSHOT_EVERY == 0 && !self.players.is_empty() {
+            let changes = self.changes();
             // someone just joined has had nothing yet: everything, once
-            let full = game
+            let full = self
                 .players
                 .iter()
                 .any(|p| !p.posed)
-                .then(|| game.snapshot(true));
-            let snap = game.snapshot(false);
-            game.bytes += snap.len() as u64;
+                .then(|| self.snapshot(true));
+            let snap = self.snapshot(false);
+            self.bytes += snap.len() as u64;
             // (the last half minute kept for "something weird just happened", D-76)
-            game.keep(changes.as_deref(), &snap);
+            self.keep(changes.as_deref(), &snap);
             // (and what E would use for each, as it changes: the page glows on it, D-115)
-            game.tell_uses();
+            self.tell_uses();
             // A player whose connection has gone is taken out by its Leave.
-            for p in game.players.iter_mut() {
+            for p in self.players.iter_mut() {
                 if let Some(c) = &changes {
                     let _ = p.tx.send(Out::Text(c.clone()));
                 }
@@ -10084,17 +10107,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-        } else if game.players.is_empty() {
-            game.added.clear();
-            game.removed.clear();
-            game.events.clear();
-        }
-        next += dt;
-        let now = Instant::now();
-        if next > now {
-            std::thread::sleep(next - now);
-        } else if now - next > Duration::from_millis(250) {
-            next = now;
+        } else if self.players.is_empty() {
+            self.added.clear();
+            self.removed.clear();
+            self.events.clear();
         }
     }
 }
@@ -10448,6 +10464,7 @@ mod tests {
     mod mix;
     mod monster;
     mod mounted;
+    mod mp;
     mod north;
     mod paint;
     mod pits;
