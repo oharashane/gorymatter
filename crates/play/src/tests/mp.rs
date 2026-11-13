@@ -478,7 +478,19 @@ fn two_players_see_each_other_through_the_sockets() {
                 .then_some(())
         })
         .is_some();
-    let b_rides = b.rec(ib).is_some_and(|r| r.mode == 4 && r.veh == slot);
+    // (B's own socket waited on too: its reader can be a snapshot or two behind A's)
+    let b_rides = b
+        .wait(60.0, |h| {
+            let r = h
+                .snaps
+                .last()?
+                .players
+                .iter()
+                .find(|r| r.id == ib)
+                .copied()?;
+            (r.mode == 4 && r.veh == slot).then_some(())
+        })
+        .is_some();
     let from = a.latest_tick();
     a.send(json!({"f": 1.0}));
     ticks(&a, 120);
@@ -630,7 +642,18 @@ fn two_players_see_each_other_through_the_sockets() {
                 .then_some(())
         })
         .is_some();
-    let back_b = b.rec(ib).is_some_and(|r| r.mode == 0);
+    let back_b = b
+        .wait(60.0, |h| {
+            let r = h
+                .snaps
+                .last()?
+                .players
+                .iter()
+                .find(|r| r.id == ib)
+                .copied()?;
+            (r.mode == 0).then_some(())
+        })
+        .is_some();
     println!(
         "MP shot: A's page told of the strike in {struck:?}; B dead on A's {dead_a} and B's {dead_b}; on foot again on A's {back} and B's {back_b}"
     );

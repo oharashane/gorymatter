@@ -398,20 +398,30 @@ async function outByDoor(p, slot) {
 // run toward player `id` as drawn until within `near` m, `most` s of the server's at most
 async function walkTo(p, id, near, most = 15) {
   const t0 = serverNow(), w0 = Date.now();
-  await p.keys(['KeyW', 'ShiftLeft']);
-  let d = Infinity;
+  const dist = () => p.ev((id) => {
+    const P = window.__play, me = P.me(), o = P.players().find((q) => q.id === id);
+    if (!me || !o) return Infinity;
+    const dx = o.feet[0] - me.feet[0], dz = o.feet[2] - me.feet[2];
+    P.setYaw(Math.atan2(-dx, -dz));
+    return Math.hypot(dx, dz);
+  }, id);
+  let d = await dist();
+  // (running while far, walking the last 3 m, so as not to run into them)
+  await p.keys(d > near + 3 ? ['KeyW', 'ShiftLeft'] : ['KeyW']);
   while (serverNow() - t0 < most && Date.now() - w0 < most * 20000) {
-    d = await p.ev((id) => {
-      const P = window.__play, me = P.me(), o = P.players().find((q) => q.id === id);
-      if (!me || !o) return Infinity;
-      const dx = o.feet[0] - me.feet[0], dz = o.feet[2] - me.feet[2];
-      P.setYaw(Math.atan2(-dx, -dz));
-      return Math.hypot(dx, dz);
-    }, id);
+    d = await dist();
     if (d < near) break;
-    await sleep(50);
+    if (d < near + 3) await p.keys([], ['ShiftLeft']);
+    await sleep(30);
   }
   await p.keys([], ['KeyW', 'ShiftLeft']);
+  // (too close, past where a blade or a sight would meet them: a step back)
+  if (d < near * 0.7) {
+    await p.keys(['KeyS']);
+    const t1 = serverNow();
+    while (serverNow() - t1 < 2 && (d = await dist()) < near * 0.8) await sleep(30);
+    await p.keys([], ['KeyS']);
+  }
   return d;
 }
 // the look from this page's eye at player `id`'s part as drawn
