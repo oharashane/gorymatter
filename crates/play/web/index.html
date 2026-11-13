@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
 .inv{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,3,6,.55);z-index:20}
-.inv-box{background:#0b0d14;border:1px solid #2a3350;box-shadow:0 0 0 1px #000,0 0 24px rgba(79,184,232,.18);padding:14px;font:12px/1.3 ui-monospace,Menlo,monospace;color:#cfd6e6;max-width:calc(100vw - 32px)}
+.inv-box{background:#0b0d14;border:1px solid #2a3350;box-shadow:0 0 0 1px #000,0 0 24px rgba(79,184,232,.18);padding:14px;font:12px/1.3 ui-monospace,Menlo,monospace;color:#cfd6e6;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);overflow-y:auto;box-sizing:border-box}
 .inv-head{display:flex;justify-content:space-between;gap:16px;margin-bottom:10px}.inv-head b{color:#9fe8ff;letter-spacing:.12em}.inv-head span{color:#6d7690}
 .inv-label{color:#6d7690;letter-spacing:.08em;margin:8px 0 4px;font-size:10px}
 .inv-row,.inv-grid{display:grid;grid-template-columns:repeat(9,58px);gap:4px}
@@ -5990,7 +5990,25 @@ function renderInventory() {
 const SHOP_PAINTS = ['#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#e8e8e8', '#7a7f87', '#202020'];
 let shopOpen = false, shopModel = 'jeep2', shopPaint = null, shopAt = null, dinerAt = null, lotAt = null, garageAt = null, dealerAt = null, pitsAt = null;
 let shopEngine = 'stock', shopGearing = 'stock', shopSprings = 'stock', shopRide = 'stock', shopTyres = 'stock', shopPower = 'stock', shopTo = null, orderFull = false, lineState = null;
+// One terminal's screen at a time, and nothing over it (the owner, 2026-11-12: "the computer at the
+// factory was inoperable, there seems to be a second popup covering the main popup configuring the
+// car"): opening one shuts any other (a terminal's, the court's kiosk, the inventory, the help) and
+// keeps the pause screen down while it is up; shut, the pause screen comes back if the mouse is not
+// the game's again.
+function onlyScreen(keep) {
+  if (keep !== 'shop' && shopOpen) { shopOpen = false; $('shop').hidden = true; }
+  if (keep !== 'kits' && kitsOpen) { kitsOpen = false; $('kits').hidden = true; }
+  if (keep !== 'court' && courtOpen) { courtOpen = false; courtMsg = null; $('court').hidden = true; }
+  if (invOpen) { invOpen = false; $('inv').hidden = true; }
+  if (!helpPop.hidden) showHelp(false);
+  lockEl.hidden = true;
+}
+function screenShut() {
+  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  lockEl.hidden = document.pointerLockElement === canvas;
+}
 function openShop(m) {
+  onlyScreen('shop');
   shopOpen = true; $('shop').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
@@ -6104,7 +6122,7 @@ function orderCar() {
 $('shop-order').addEventListener('click', () => orderCar());
 function closeShop() {
   shopOpen = false; $('shop').hidden = true;
-  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  screenShut();
 }
 function order(kind) {
   if (!ws || ws.readyState !== 1) return;
@@ -6118,6 +6136,7 @@ $('shop-build').addEventListener('click', () => order('build'));
 let kitsOpen = false;
 function kitEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function openKits(m) {
+  onlyScreen('kits');
   kitsOpen = true; $('kits').hidden = false;
   keys.clear(); grabbing = false; grabFrom = null; aiming = false; beamHeld = false; chargeFrom = null;
   if (document.exitPointerLock) document.exitPointerLock();
@@ -6140,7 +6159,7 @@ function openKits(m) {
 }
 function closeKits() {
   kitsOpen = false; $('kits').hidden = true;
-  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  screenShut();
 }
 $('shop-paint').addEventListener('click', () => order('paint'));
 // The court house's kiosks (D-146): E at one opens its part of the world's settings, sent by the
@@ -6157,6 +6176,7 @@ function courtFmt(x, step) { const places = step >= 1 ? 0 : Math.min(4, Math.cei
 function courtEsc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function openCourt(m) {
   const again = courtOpen && courtMsg && courtMsg.kiosk === m.kiosk;
+  if (!again) onlyScreen('court');
   courtOpen = true; courtMsg = m;
   $('court').hidden = false;
   if (!again) {
@@ -6219,7 +6239,7 @@ function ruleSaid(text) {
 }
 function closeCourt() {
   courtOpen = false; courtMsg = null; $('court').hidden = true;
-  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  screenShut();
 }
 // What the one at the drive-through window says: a bubble over his head for a few seconds.
 const bubbles = [];
@@ -6857,7 +6877,7 @@ lockEl.addEventListener('click', () => {
   canvas.requestPointerLock && canvas.requestPointerLock(); startAudio();
 });
 document.addEventListener('pointerlockchange', () => {
-  lockEl.hidden = document.pointerLockElement === canvas || invOpen;
+  lockEl.hidden = document.pointerLockElement === canvas || invOpen || shopOpen || kitsOpen || courtOpen;
   if (!lockEl.hidden) grabbing = false;
   // (playing, the help is put away; paused by H, it comes up with the pause screen)
   showHelp(!lockEl.hidden && helpOnPause);
