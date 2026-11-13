@@ -2121,6 +2121,8 @@ function onSnapshot(buf) {
       const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
       const r = { id, kind };
       if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      // (pulled out, D-154's addition: its body's place and turn)
+      else if (kind === 2) { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.q = [dv.getFloat32(o + 12, true), dv.getFloat32(o + 16, true), dv.getFloat32(o + 20, true), dv.getFloat32(o + 24, true)]; o += 28; }
       else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
       if (o + 10 > dv.byteLength) break;
       r.steer = dv.getInt8(o) / 127; r.yaw = dv.getInt8(o + 1) / 127 * 1.3; r.pitch = dv.getInt8(o + 2) / 127 * 0.5;
@@ -2475,6 +2477,9 @@ const SOUNDS = {
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
+  // pulled out (a thump and a whine running down), fritzing (a crackle), D-154's addition
+  robot_pulled: (out, t) => { noise(out, t, 0.12, 'lowpass', 600, 1, 0.35); tone(out, t + 0.05, 0.5, 'sawtooth', 700, 120, 0.08); },
+  robot_fritz: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.03, 0.03, 'highpass', 3000 + Math.random() * 3000, 1, 0.25); tone(out, t, 0.08, 'square', 900 + Math.random() * 900, 300, 0.05); },
   robot_honk: (out, t) => { for (const dt of [0, 0.22]) { tone(out, t + dt, 0.16, 'sawtooth', 415, 405, 0.13); tone(out, t + dt, 0.16, 'sawtooth', 523, 515, 0.1); } },
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => dryInto(out, t),
@@ -4741,7 +4746,7 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at, e.robot);
-  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed') robotEvent(e);
+  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
   if (e.k === 'record' && e.text) sayNews(String(e.text));
@@ -6303,7 +6308,7 @@ function updateBubbles() {
 // its head: a spin, a double spin, a bobble, a side to side, an owl's look back and forth).
 let robotRecs = [];
 const robotVis = new Map();
-const ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
+const ROBOT_HAYWIRE = 9, ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
 const ROBOT_SHOULDER = [0.2, -0.25, -0.11], ROBOT_NECK = [0, -0.11, -0.09], ROBOT_HEAD_UP = 0.13;
 const robotMat = {};
 function rMat(name, hex, extra) { return robotMat[name] || (robotMat[name] = new T.MeshLambertMaterial(Object.assign({ color: hex, flatShading: true }, extra || {}))); }
@@ -6415,7 +6420,7 @@ function makeRobot(kind) {
   rPart(body, 'box', tie, [0, -0.225, -0.004], [0.05, 0.035, 0.016]);
   rPart(body, 'cyl', chrome, [0, -0.15, -0.1], [0.045, 0.08, 0.045]);
   rPart(body, 'cyl', chrome, [0, -0.195, -0.1], [0.075, 0.03, 0.065]);
-  if (kind === 0) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
+  if (kind === 0 || kind === 2) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
   else { rPart(body, 'cyl', chrome, [0, -0.68 - (ROBOT_WINDOW_EYE - 0.7) / 2, -0.12], [0.06, ROBOT_WINDOW_EYE - 0.7, 0.06]); rPart(body, 'cyl', chrome, [0, -ROBOT_WINDOW_EYE + 0.02, -0.12], [0.2, 0.04, 0.2]); }
   // the head: the moulded shell, the face on its front, chrome ears, the hair's swoop, the cap
   rPart(head, 'ball', skin, [0, 0, 0], [0.112, 0.138, 0.122]);
@@ -6480,7 +6485,8 @@ function updateRobots(dt) {
   for (const r of robotRecs) {
     seen.add(r.id);
     let R = robotVis.get(r.id);
-    if (!R) { R = makeRobot(r.kind); robotVis.set(r.id, R); }
+    // (one pulled out is there at once, out of the door, D-154's addition)
+    if (!R) { R = makeRobot(r.kind); if (r.kind === 2) R.show = 1; robotVis.set(r.id, R); }
     R.rec = r; R.here = true;
     if (r.talk === 255) R.talk0 = null;
     else if (R.talk0 === null || R.talkAnim !== r.anim) { R.talk0 = now - r.talk * 2 / 60; R.talkAnim = r.anim; }
@@ -6489,6 +6495,8 @@ function updateRobots(dt) {
     if (!seen.has(id)) R.here = false;
     // (blinking in and out: drawn thin and tall as it goes, and gone)
     R.show = Math.min(1, Math.max(0, R.show + (R.here ? dt : -dt) / 0.35));
+    // (blown up: gone at once, the blast in its place)
+    if (!R.here && R.kind === 2) R.show = 0;
     if (!R.here && R.show <= 0) {
       if (now - R.seenAt > 30) { scene.remove(R.root); robotVis.delete(id); continue; }
       R.root.visible = false; continue;
@@ -6502,6 +6510,9 @@ function updateRobots(dt) {
       model = v.model;
       R.root.position.fromArray(DASH[model].eye).applyQuaternion(robotQ).add(robotP);
       R.root.quaternion.copy(robotQ);
+    } else if (r.kind === 2) {
+      R.root.position.fromArray(r.at);
+      R.root.quaternion.set(r.q[0], r.q[1], r.q[2], r.q[3]);
     } else {
       R.root.position.fromArray(r.at);
       R.root.quaternion.setFromAxisAngle(rUp, r.facing);
@@ -6520,7 +6531,15 @@ function updateRobots(dt) {
     // the head: its look, a silly animation while it talks, knocked askew, a twitch when hurt
     let [ay, ap, ar, al] = [0, 0, 0, 0];
     const tt = R.talk0 === null ? null : now - R.talk0;
-    if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
+    // haywire, pulled out (D-154's addition): its head whirling and jerking, its jaw and brows
+    // going, its arms flailing in jerks, sparks and smoke off it
+    const hay = r.anim === ROBOT_HAYWIRE && r.talk !== 255, ht = hay ? r.talk * 2 / 60 : 0;
+    if (hay) {
+      ay = ht * 14 + (Math.random() - 0.5) * 0.6; ap = Math.sin(ht * 23) * 0.3; ar = Math.sin(ht * 17) * 0.4; al = 0.02 * Math.abs(Math.sin(ht * 31));
+      R.head.getWorldPosition(rB);
+      if (Math.random() < dt * 22) burst(sparks, [rB.x + (Math.random() - 0.5) * 0.3, rB.y - Math.random() * 0.6, rB.z + (Math.random() - 0.5) * 0.3], 8, 2.6, null, 1, Math.random() < 0.5 ? SPARK : [0.6, 0.85, 1], 0.3, 6, { size: 0.028 });
+      if (Math.random() < dt * 10) burst(gore, [rB.x, rB.y - 0.1, rB.z], 1, 0.6, [0, 1, 0], 0.5, [0.2, 0.2, 0.22], 1.4, -0.6, { size: 0.12, drag: 1.4 });
+    } else if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
     const twitch = r.hurt > 0.35 && Math.random() < dt * 6 * r.hurt ? (Math.random() - 0.5) * 0.5 * r.hurt : 0;
     robotE.set(-(R.pitch + ap) + r.tip, R.yaw + ay + twitch, r.roll + ar);
     R.pivot.quaternion.setFromEuler(robotE);
@@ -6528,7 +6547,7 @@ function updateRobots(dt) {
     R.body.position.z = r.kind === 1 ? 0.18 * r.arm : 0;
     // the jaw flapping and the brows going while it talks
     const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
-    const open = talking && Math.sin(tt * 44) > 0, brows = talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
+    const open = hay ? Math.random() < 0.5 : talking && Math.sin(tt * 44) > 0, brows = hay ? Math.random() < 0.5 : talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
     R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
     // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
     // turn); behind a counter, resting on it, the right one out with the burger as it serves
@@ -6544,6 +6563,10 @@ function updateRobots(dt) {
         // the arm raised `arm` of a right angle, 0.68 long, leaning in)
         const raise = r.arm * Math.PI / 2;
         hand = new T.Vector3(-0.34, 1.43 - 0.68 * Math.cos(raise) - ROBOT_WINDOW_EYE, 0.68 * Math.sin(raise) + 0.18 * r.arm);
+      } else if (hay) {
+        // (flailing: a new place for each hand every few frames)
+        if (!arm.flail || now - arm.flailAt > 0.08) { arm.flail = new T.Vector3(arm.sx * (0.15 + Math.random() * 0.35), -0.65 + Math.random() * 0.9, -0.1 + Math.random() * 0.5); arm.flailAt = now; }
+        hand = arm.flail.clone();
       } else hand = new T.Vector3(arm.sx * 0.22, -0.62, 0.22);
       // (leaning in to the window as it serves, as D-36's man did)
       if (r.kind === 1) sh.z += 0.18 * r.arm;
@@ -6572,6 +6595,12 @@ function robotEvent(e) {
   } else if (e.k === 'robot_blink') {
     burst(sparks, e.at, 70, 2.2, [0, 0.4, 0], 1, [0.75, 0.9, 1], 0.7, -0.5, { size: 0.035, drag: 1.2 });
     burst(sparks, [e.at[0], e.at[1] - 0.4, e.at[2]], 50, 1.6, [0, 1, 0], 0.5, [1, 0.9, 0.55], 0.9, -1.2, { size: 0.03, drag: 1.0 });
+  } else if (e.k === 'robot_pulled') {
+    burst(gore, e.at, 10, 1.2, [0, 0.3, 0], 1, DUST, 0.9, 2, { size: 0.08, drag: 2 });
+  } else if (e.k === 'robot_fritz') {
+    burst(sparks, e.at, 30, 3.5, null, 1, [0.6, 0.85, 1], 0.35, 5, { size: 0.03 });
+  } else if (e.k === 'robot_boom') {
+    burst(sparks, e.at, 60, 6, [0, 1, 0], 1, [0.6, 0.85, 1], 0.6, 6, { size: 0.035 });
   } else if (e.k === 'robot_healed') {
     burst(sparks, e.at, 24, 1.2, [0, 1, 0], 0.6, [0.5, 1, 0.6], 0.6, -0.8, { size: 0.025, drag: 1.2 });
     if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }

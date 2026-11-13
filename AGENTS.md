@@ -599,7 +599,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end.
+  scenes for pictures; the snapshot's robots section is its very end. Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
+  goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
+  so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
+  blade strikes it through `blade_on_robots`.
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,

@@ -17045,6 +17045,44 @@ the road or any other fun message".
   uniform; how fast it heals (whole 7 s after the worst); that it keeps driving shot; the blink; the
   silly animations; the lines.
 
+**Addition, 2026-11-12: pulled out, haywire and a small blast; melee strikes it.** The owner: "trump
+robot looks good, melee hits should work like bullets, self healing is good / maybe you need to pull
+out the robot to get it out of the car instead of disappearing on e key. and the robot should
+fritz/haywire and self destruct (small explosion) automatically after a few seconds (and respawn
+where needed)".
+
+- **Melee.** The sword's lit blade, in the hand and thrown, strikes the robot as a round does
+  (`blade_on_robots`): each of the blade's points swept since the last tick against its head and
+  torso; where it first meets it, the round's sparks, smoke, hurt, knocked head and small pieces,
+  then the same healing; once a stroke (`saber::BLADE_AGAIN` ticks before the same blade strikes it
+  again). The game has no other melee (no bat, no fists).
+- **Pulled out.** E at a robot-driven vehicle's door no longer blinks it away: it is pulled out of
+  the seat (`pull_out`), a body of its own (its head a ball, its torso and its lap boxes, 40 kg,
+  `PULLED_KG`) put 1.15 m out of the driver's door (`PULL_OUT`) with the vehicle's own speed, 2.5
+  m/s more outward and 1.2 up and a tumble, and the player takes the seat as before. It says so
+  ("Hey! Hands off the uniform!" and the like). The page draws it where its body lies, turned as
+  its body is (the snapshot's robot record of kind 2: place and turn).
+- **Haywire, then a small blast.** Out on the road it goes haywire for `HAYWIRE_SECS` (4 s): a jolt
+  of up to 60 N·s at a point off its middle every 9 ticks, harder as it goes (`TWITCH`), crackles
+  of blue sparks (`robot_fritz`), on the page its head whirling and jerking, its jaw and brows going,
+  its arms flailing in jerks, sparks and smoke off it, and its last words a second and a half
+  before ("Self-destruct engaged. Bye-bye!" and the like). Then it blows itself up by the game's own
+  blast (`explode`), at its torso's middle, reaching `ROBOT_BOOM` (2 m; the barrels' and the cars'
+  reach 11), with six of its small pieces flung; its body goes. By `explode`'s rules a player within
+  0.45 of its reach (0.9 m) dies, one within it is thrown, a zombie within 1.2 m comes apart.
+- **Respawn.** A trash truck's or a tow truck's seat gets a new robot, blinking in, 1.5 s after the
+  player is out again (`BACK_AFTER`), as the driver came back before; each delivery the factory
+  rolls off its line has its own. A delivery's robot pulled out is the car's last.
+- **Measured** (play's `tests/robot.rs`, focused): pulled out of the patrolling front loader, 4.12 m
+  from its middle a second on, 24 crackles, its two lines, blown up 4.0 s after, its body gone, a new
+  robot in the seat 1.47 s after the player got out (`a_robot_drives_the_trash_truck_and_is_pulled_
+  out_for_a_player`); **the blast** (`the_robots_blast_measured_at_one_and_three_metres`, two players
+  on foot set down beside where it would blow, three ticks before): the one 1.14 m from it lived,
+  thrown at 3.8 m/s, 0.83 m from where they stood 1.5 s on; the one 3.12 m from it was not touched
+  (0.0 m/s, 0.00 m); **the sword** (`the_sword_strikes_the_robot_as_a_round_does`, two swings across
+  it at 240° a second from beside its door): 2 strikes (1 at its head), hurt 0.65, 2 pieces; the
+  delivery's robot pulled out at E, the player at the wheel, none back.
+
 ## D-155 — A stretch limo: a full-size SUV stretched to 10.55 m, all black, a raised roof over a long riders' room you stand in, a bench across the back; two halves welded at the middle that snap in two under a hard enough blow, each on its own wheels; its back axle steers at a walk; it waits outside the court house and the dealership builds it (2026-11-11)
 
 The owner: "one new car addition: a stretch limo (might need to be an suv style, so it fits people
