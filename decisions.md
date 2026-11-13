@@ -18067,7 +18067,7 @@ too otherwise just the presets".
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
 
-## D-166 — The frame rate again, measured (draft): the page spends its frame on the four thousand things that lie still; the server is not what caps it (2026-11-12)
+## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk, and the batches send only what changed (2026-11-12)
 
 The owner: "the biggest issue i think is the fps is now 40-50 fps, even on my fast machine, and
 resolution settings dont change that. i think we are rendering too much on screen at once, and it
@@ -18076,7 +18076,7 @@ but then we need to devote attention to that matter. either sleeping vehicles, o
 or just not rendering some when not in view, or some other performance ideas. but it might also have
 to do with server load?"
 
-A draft: measured findings and the options, nothing in the game changed. The owner picks.
+First measured (below, to the options), then options 1 to 3 built on the coordinating session's word ("Go ahead and build A then B"), the rest left; the last part is what was built and what it measured.
 
 - **How it was measured** (`train/runs/perf/m166.js`, `inject166.js`, `x166.js`, `k166.js`, `k2.js`;
   gitignored). Headless Chromium on the RTX 3090 through ANGLE on OpenGL, 1920×1080 at two pixels a
@@ -18155,3 +18155,62 @@ A draft: measured findings and the options, nothing in the game changed. The own
 - **Pictures of the views** (`train/runs/perf/v166-master-*-{sun,night}.png`). Results in
   `m166-{master,stable}-1.json`, `x166-master-town.json` and the CPU profiles
   `m166-*-town-night.cpuprofile`.
+- **What was built** (the page only; "the frame rate (D-67)" section and D-102's rest, `render`,
+  `updateBatches`, `batSend`, `wake`, `addObj`):
+  - *Everything still rests.* Anything not drawn afresh each frame rests once it has lain still a
+    second (60 frames), as D-102's rubble did. Excluded: lamp posts, burning barrels, police light
+    bars, signs, things with halos, beam cars' sheets, players' bodies, thrown blades and balls,
+    helicopters' rotors, a corpse with a player's body. A resting thing is passed over each frame,
+    its light freshened every 24 frames. It wakes when a snapshot moves it; when it is aimed at,
+    held or picked; when an event names it (a dent, a crack, a hit, a fade); when a lamp on it turns
+    on or off; while its vehicle's engine runs; and for a ridden bike's bars.
+  - *Out of three's walk.* A thing all of whose parts draw in the batches is out of the scene graph,
+    resting or not; its matrices are made when it moves, for the hands' and the wand's rays. A thing
+    with a part that draws itself stays in the scene: metal, a sign, cracks, a bent or held part, a
+    glow. Whether it does is looked at again whenever a part goes into or out of its batch, and
+    every 30 frames.
+  - *Only what changed goes to the GPU.* three (r149) sent one stretch of each batch a frame, from
+    the first slot changed to the last. Once three has made a batch attribute's buffer, the changed
+    slots now go to it in runs of their own; three's own way stays until then.
+  - `__play.restMode(0)` gives D-102's rest back, for comparison; `__play.restStats()` counts.
+- **Before and after** (same server, the page before and after, all eight views, sun and night,
+  full resolution, two runs each alternating; load 43 to 48). Main thread CPU a frame, median of
+  the 32 cells: 16.5 ms → 8.2 (range 14.4–18.1 → 6.4–8.9). The frame rate in this headless
+  browser on the loaded machine: median 41 → 66. By view (night, two runs):
+
+  | view | CPU before (ms) | after (ms) |
+  |---|---|---|
+  | where you appear | 17.9 / 16.5 | 8.3 / 8.4 |
+  | downtown | 17.8 / 16.4 | 8.0 / 7.8 |
+  | the street | 18.1 / 16.9 | 8.7 / 8.8 |
+  | the highway | 17.2 / 16.9 | 8.9 / 8.6 |
+  | the track's pits | 15.3 / 15.3 | 6.4 / 7.1 |
+  | the factory | 15.2 / 14.4 | 6.7 / 6.6 |
+  | the junk yard | 15.3 / 15.2 | 6.7 / 6.9 |
+  | above | 16.4 / 16.7 | 8.1 / 8.5 |
+
+  Downtown by night: three's render 10.5 / 8.8 ms → 5.0 / 4.5; `updateBatches` 4.1 / 3.6 → 1.0 /
+  1.0. The scene graph three walks: 4,296 objects → 537, 10,703 meshes → 445, 3,908 groups → 157.
+  At rest: 3,705 of 4,324 things (437 before). Draws were the same in both modes, as were the GPU's
+  times. The batches' uploads: before, 259 kB a frame sent for 8.9 kB changed. After, the batches'
+  own buffers took about 2 kB a frame (all ARRAY_BUFFER uploads: 738 kB a frame → 486). The rest
+  is other systems sending whole buffers each frame: a 9,000-float array at 144 kB a frame, a
+  32,768-float one at 131, sixteen 1,920-float sends at 123. They are the next thing to look at.
+- **Nothing drawn goes missing** (`train/runs/perf/r166.js`, `r166cmp.py`). At every view, sun and
+  night: rest on, again in the same mode, rest as D-102 (mode 0), rest on again. Each picture's
+  draws were the same within the noise of things moving (e.g. 292 / 292 / 292 / 293). Three checks
+  in the page were 0 every time:
+  - every object shown that draws a part itself is in the scene;
+  - every resting thing's batch slots hold the matrix of where it lies;
+  - every resting thing's pose is where the snapshots have it.
+
+  The pixel compare is 16 × 9 blocks, a block flagged where the rest-off picture differs from both
+  rest-on pictures round it by more than they differ from each other, plus 3. It flagged one block
+  in 16 pictures: the street by day, a wall lamp's band on its neon channel, darker in one picture.
+  Read back from the GPU, each check of the batches' buffers covered about 244,000 values. In the
+  picture runs 8 of 20 checks found 3 to 23 values unlike the page's arrays; those sampled differed
+  by at most 0.00016, a part a hair behind where it lies. In 210 checks made apart from the
+  picture runs none differed. It is not explained; at that size it is not to be seen.
+- **Pictures**: `train/runs/perf/pics166/before-after-166.png` (left before, right after: downtown and
+  the junk yard, night and day), and the rest checks' pictures in `train/runs/perf/r166b/`.
+

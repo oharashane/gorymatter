@@ -1033,7 +1033,7 @@ EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
 let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
-const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
+const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) }, lampOff = new T.Color();
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
@@ -1774,9 +1774,13 @@ function addObj(o) {
   // standing up out of its open end however the barrel lies
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
-  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`)
-  const rests = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`; since
+  // D-166 anything may that is not drawn afresh each frame: a vehicle's parts, a hulk, a pallet; not
+  // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
+  // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
+  const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -3888,6 +3892,7 @@ function updateTurning() {
 const fadingObjs = new Map();
 function fadeObj(id, secs, left) {
   if (!(secs > 0)) return;
+  wake(objs.get(id)); // (D-166)
   fadingObjs.set(id, { t0: performance.now() - Math.max(0, secs - left) * 1000, dur: secs * 1000, set: false });
 }
 function updateFading() {
@@ -4720,6 +4725,7 @@ function updateThrustSound(t) {
 function onEvent(e) {
   if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
   evCount[e.k] = (evCount[e.k] || 0) + 1;
+  wakeNamed(e); // (what it names, at rest, wakes, D-166)
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'thrust') { airOf.set(e.veh, e.air); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
   if (e.k === 'skid') { skidAt(e); return; }
@@ -7095,14 +7101,16 @@ function updateBatches() {
     // (a thing at rest: only the frame its light was freshened, for its glow)
     if (o.dormant && o.relit !== frameN) continue;
     const vis = o.group.visible;
-    let moved = false;
+    let moved = false, changed = false;
     if (vis && (!o.batP.equals(o.group.position) || !o.batQ.equals(o.group.quaternion))) {
       o.group.updateMatrix(); o.batP.copy(o.group.position); o.batQ.copy(o.group.quaternion); moved = true;
+      // (out of the scene, three makes none of its matrices: made here as it moves, for the rays, D-166)
+      if (o.group.parent !== scene) o.group.updateMatrixWorld(true);
     }
     for (const e of E) {
       const mat = e.m.material;
       if (!e.bent && e.m.geometry.attributes.position.version !== e.ver) e.bent = true;
-      if (!vis || mat.transparent !== e.glass || e.bent) { batchOut(e); fadeOut(e); continue; }
+      if (!vis || mat.transparent !== e.glass || e.bent) { if (e.slot >= 0 || e.fslot >= 0) changed = true; batchOut(e); fadeOut(e); continue; }
       // a zombie's or a dead player's part fading out moves to the see-through batch of its shape
       // (D-130's addition): one draw for every fading part of that shape
       const fading = e.zombie && o.fadeA !== undefined;
@@ -7114,7 +7122,7 @@ function updateBatches() {
       if (slot < 0) {
         slot = b.free.length ? b.free.pop() : b.n++;
         if (slot >= b.cap) batchGrow(b, b.cap * 2);
-        fresh = true; e.c[0] = e.e[0] = -1; e.fa = -1;
+        fresh = true; changed = true; e.c[0] = e.e[0] = -1; e.fa = -1;
         if (fading) e.fslot = slot; else e.slot = slot;
       }
       e.m.visible = false;
@@ -7127,6 +7135,8 @@ function updateBatches() {
       }
       if (fading && o.fadeA !== e.fa) { e.fa = o.fadeA; b.alpha.array[slot] = o.fadeA; batMark(b, 'a', slot); }
     }
+    // (a part into its batch or out of it: in the scene or out of it again, D-166)
+    if (changed && restMode) placeObj(o);
   }
   // (only the stretch of each that changed goes to the GPU)
   for (const b of batches.values()) {
@@ -7137,12 +7147,42 @@ function updateBatches() {
     if (b.alpha) batSend(b.alpha, b.a, 1);
   }
 }
-function batMark(b, k, slot) { const r = b[k]; if (slot < r[0]) r[0] = slot; if (slot > r[1]) r[1] = slot; }
+function batMark(b, k, slot) { const r = b[k]; if (slot < r[0]) r[0] = slot; if (slot > r[1]) r[1] = slot; (r[2] || (r[2] = [])).push(slot); }
+// Only what changed goes to the GPU (D-166): three (r149) sends one stretch of an attribute a frame,
+// from the first slot changed to the last, and with a few hundred things moving anywhere in a batch of
+// thousands that was 250 kB a frame for 7 kB changed. So once three has made an attribute's buffer
+// (seen as it sends it: `batBuf`), the changed slots go in runs of their own, straight to that buffer;
+// until then, or when the slots changed are most of the stretch, three's own way.
+const batGl = renderer.getContext(), batBuf = new WeakMap(), batPending = new WeakSet();
+let batBound = null;
+if (renderer.capabilities.isWebGL2) {
+  const bind = batGl.bindBuffer.bind(batGl), data = batGl.bufferData.bind(batGl), sub = batGl.bufferSubData.bind(batGl);
+  batGl.bindBuffer = (t, b) => { if (t === batGl.ARRAY_BUFFER) batBound = b; return bind(t, b); };
+  batGl.bufferData = (t, a, ...r) => { if (t === batGl.ARRAY_BUFFER && a && a.buffer) { batBuf.set(a, batBound); batPending.delete(a); } return data(t, a, ...r); };
+  batGl.bufferSubData = (t, o, a, ...r) => { if (t === batGl.ARRAY_BUFFER && a && a.buffer) { batBuf.set(a, batBound); batPending.delete(a); } return sub(t, o, a, ...r); };
+}
 function batSend(attr, r, size) {
   if (r[1] < r[0]) return;
-  attr.updateRange.offset = r[0] * size; attr.updateRange.count = (r[1] - r[0] + 1) * size;
-  attr.needsUpdate = true;
-  r[0] = Infinity; r[1] = -1;
+  const list = r[2] || [], buf = batBuf.get(attr.array), span = r[1] - r[0] + 1;
+  if (buf && !batPending.has(attr.array) && span > 2 * list.length + 8) {
+    list.sort((a, b) => a - b);
+    const B = attr.array.BYTES_PER_ELEMENT;
+    batGl.bindBuffer(batGl.ARRAY_BUFFER, buf);
+    for (let i = 0; i < list.length;) {
+      let j = i;
+      while (j + 1 < list.length && list[j + 1] - list[j] <= 2) j++;
+      const a = list[i], n = list[j] - a + 1;
+      batGl.bufferSubData(batGl.ARRAY_BUFFER, a * size * B, attr.array, a * size, n * size);
+      i = j + 1;
+    }
+  } else {
+    // (a stretch still waiting to be sent, three not having drawn its batch since, is sent with it)
+    let lo = r[0], hi = r[1];
+    if (batPending.has(attr.array) && attr.updateRange.count > 0) { lo = Math.min(lo, attr.updateRange.offset / size); hi = Math.max(hi, (attr.updateRange.offset + attr.updateRange.count) / size - 1); }
+    attr.updateRange.offset = lo * size; attr.updateRange.count = (hi - lo + 1) * size;
+    attr.needsUpdate = true; batPending.add(attr.array);
+  }
+  r[0] = Infinity; r[1] = -1; list.length = 0;
 }
 // (3) the picture's resolution: a share of the device's pixels (at most two a point, as before)
 const GFX_KEY = 'gm-gfx', AUTO_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
@@ -9477,6 +9517,7 @@ let ghosts = new Set();
 function ghost(id, on) {
   const o = objs.get(id);
   if (!o) return;
+  wake(o); // (D-166)
   for (const p of o.mats) {
     if (!p.mat || (p.c && p.c.glass)) continue;
     p.mat.transparent = on; p.mat.opacity = on ? 0.38 : 1; p.mat.depthWrite = !on; p.mat.needsUpdate = true;
@@ -9489,23 +9530,70 @@ function ghost(id, on) {
 // scene (its batch still draws it where it lies), passed over each frame but for its light,
 // freshened every `REST_LIGHT` frames, until a snapshot moves it or it is aimed at or held.
 const REST_AFTER = 60, REST_LIGHT = 24;
+// Everything still rests (D-166; the owner: "either sleeping vehicles, or sleeping sections, or just
+// not rendering some when not in view, or some other performance ideas"). Measured: of 4,400 things
+// about 400 move at a time, and the other 4,000 (parked cars, the junk yard's hulks, pallets, props)
+// were posed, lit, batched and walked by three every frame: 17.7 to 18.5 ms of the page's frame
+// against 7.3 to 8.1 with them at rest. So anything not drawn afresh each frame rests once it has lain
+// still a second (`rests`, made in `addObj`), as the rubble did. It wakes when a snapshot moves it,
+// when it is aimed at, held or picked, when an event names it (a dent, a crack, a hit), when a lamp of
+// it turns on or off (it is driven), while its vehicle's engine runs (it shakes), while it fades or
+// turns, and for a ridden bike's bars. A part that draws itself (metal, a sign, cracks, a bent or held
+// part) keeps its thing in the scene, at rest or not; a thing all of whose parts are in the batches is
+// out of the scene whether it rests or not (three's walk over its matrices and its hidden meshes was
+// 3 ms a frame), its matrices made when it moves (`updateBatches`). `restMode` 0 is D-102 as it was
+// (for a comparison, `__play.restMode`).
+let restMode = 1;
+// does it draw anything itself, not through the batches (a mesh, line, points or sprite shown)
+function drawsAlone(o) {
+  let n = false;
+  o.group.traverseVisible((m) => { if (!n && m !== o.group && (m.isMesh || m.isLine || m.isPoints || m.isSprite)) n = true; });
+  return n;
+}
+// in the scene or out of it: in while it draws a part itself (or has no batched parts at all)
+function placeObj(o) {
+  const want = restMode ? !o.bat || drawsAlone(o) : !o.dormant;
+  if (want && o.group.parent !== scene) { scene.add(o.group); o.group.matrixWorldNeedsUpdate = true; }
+  else if (!want && o.group.parent === scene) { o.group.updateMatrixWorld(true); scene.remove(o.group); }
+}
+// ready to rest: its batch caught up with where it lies, nothing of it changing by itself
+function restReady(o, id) {
+  if (!restMode) return o.bat && o.bat.every((e) => e.slot >= 0);
+  if (fadingObjs.has(id) || bodyParts.has(id) || engineShakes(id)) return false;
+  if (turningParts.length && turningParts.some((P) => P.id === id)) return false;
+  return !o.bat || (o.batP.equals(o.group.position) && o.batQ.equals(o.group.quaternion) && o.bat.every((e) => e.slot >= 0 || e.fslot >= 0 || e.bent));
+}
+function restObj(o) {
+  o.group.updateMatrixWorld(true);
+  o.dormant = true;
+  o.group.matrixAutoUpdate = false; // (in the scene, its matrix stands)
+  placeObj(o);
+}
+// (its vehicle's engine running: shaken each frame as drawn, D-96)
+function engineShakes(id) { return rumbles.size > 0 && rumbles.has(objVeh.has(id) ? objVeh.get(id) : seatVeh.get(id)); }
+// (an event naming things wakes them: a dent, a crack, a hit, a fade)
+function wakeNamed(e) {
+  for (const k of ['id', 'obj', 'o']) { const v = e[k]; if (typeof v === 'number') { const o = objs.get(v); if (o) wake(o); } }
+  for (const k of ['ids', 'objs']) { const a = e[k]; if (Array.isArray(a)) for (const v of a) { const o = objs.get(v); if (o) wake(o); } }
+}
 function relight(o, id) {
   lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
   o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
   for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
 }
 function wake(o) {
-  if (!o.dormant) return;
+  if (!o || !o.dormant) return;
   o.dormant = false; o.still = 0;
-  scene.add(o.group);
+  o.group.matrixAutoUpdate = true;
+  placeObj(o);
 }
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)
   for (const [id, o] of objs) {
     if (o.dormant) {
-      if (o.aimed || selected.has(id) || ghosts.has(id)) wake(o);
-      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; } continue; }
+      if (o.aimed || selected.has(id) || ghosts.has(id) || (restMode && (engineShakes(id) || fadingObjs.has(id)))) wake(o);
+      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; if (restMode) placeObj(o); } continue; }
     }
     if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
     if (o.sheet) {
@@ -9523,11 +9611,13 @@ function render(dt) {
     }
     o.group.visible = true;
     if ((frameN + id) % 3 === 0) relight(o, id);
-    if (o.rests) {
+    // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
+    if (restMode && (frameN + id) % 30 === 0) placeObj(o);
+    if (restMode ? o.rests : o.rests0) {
       if (o.restP.equals(o.group.position) && o.restQ.equals(o.group.quaternion)) o.still++;
       else { o.still = 0; o.restP.copy(o.group.position); o.restQ.copy(o.group.quaternion); }
       // (at rest once its batch and its matrices have caught up with where it lies)
-      if (o.still > REST_AFTER && o.bat && o.bat.every((e) => e.slot >= 0)) { o.group.updateMatrixWorld(true); o.dormant = true; scene.remove(o.group); }
+      if (o.still > REST_AFTER && restReady(o, id)) restObj(o);
     }
   }
   const ps = playersAt();
@@ -9542,7 +9632,9 @@ function render(dt) {
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
     const on = lampsForce || (l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj));
-    if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
+    // (a lamp turned on or off wakes what wears it, D-166: its batch takes the colour)
+    const want = on ? LAMP_ON[l.kind] : lampOff.setHex(LAMP_OFF[l.kind]);
+    if (!l.mat.color.equals(want)) { l.mat.color.copy(want); if (o.dormant) wake(o); }
     if (!on || l.kind !== 'head') continue;
     const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
     if (!headAt.has(key)) headAt.set(key, []);
@@ -9556,6 +9648,7 @@ function render(dt) {
     const v = vehicles[p.veh];
     const o = v && v.bars != null ? objs.get(v.bars) : null;
     if (!o || !o.group.visible) continue;
+    if (o.dormant) { wake(o); continue; } // (posed again from the next frame, D-166)
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
@@ -10152,6 +10245,10 @@ window.__play.lampsOn = (on) => { lampsForce = !!on; };
 let robotsHidden = false;
 window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here, shown: R.root.visible, show: R.show, at: R.root.position.toArray(), head: R.head.getWorldPosition(new T.Vector3()).toArray(), rec: R.rec }));
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
+// (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
+// had it, mode 0, against everything still, mode 1, for a comparison)
+window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
+window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
