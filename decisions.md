@@ -16946,6 +16946,26 @@ degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's he
 screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
 from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
 
+**Addition, 2026-11-12: a cluster a cell of its own.** The owner, on dev: "the roadster dash not lining
+up or even not appearing at all". The page draws every model's cluster into its cell of one 2048-pixel
+atlas in turn, so two models given one cell both show whichever was drawn last. D-153's cybercab had
+been given cell 21, the roadster's (and the police roadster's): the roadster showed the cab's one
+speed dial in the middle, no battery and no AIR, its needles turning against a face not theirs. The
+same check found two older clashes: the helicopter in the sedan's cell 0 (the sedan, the police car
+and the wagon showed the helicopter's 140 mph and red line at 2,700 revs), and the bulldozer and the
+steamroller in the dump truck's cell 22 (the dump truck, trash truck, front loader and tow truck showed
+the steamroller's red line at 2,300 revs where their needles run to 2,600). The cab, the helicopter,
+the bulldozer and the steamroller now take cells 28 to 31, the four left after the glyphs (24 to 27):
+the atlas is full, 35 clusters in 28 cells, and a new cluster needs a bigger atlas.
+`sightlines_no_two_clusters_share_an_atlas_cell` reads the page's `DASH_FACES`, `RED_RPM`, `MPH_TOP`
+and `DASH` and fails when a model with a dash has no cell, a cell lies over the glyphs or past the
+atlas, or two models share a cell their clusters would draw differently (sharing stays for the same
+cluster: the police car the sedan's, the police roadster the roadster's, the beam jeep v4 the v3's, the
+trash truck, front loader and tow truck the dump truck's). On master b1e819a's page it fails with
+those three clashes; with the fix it passes. The FANS lamp under AIR is on the roadster's own branch
+(D-145's second step, not on master yet); it draws into the roadster's cell, so the fix holds for it.
+Pictures: `train/runs/sightlines/cells2/` (each model's `-sun-before.png` and `-sun-after.png`).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
