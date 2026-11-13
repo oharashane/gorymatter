@@ -17895,6 +17895,49 @@ soon."
 - **Not done**: our own code still sorts a query's hits by id in one place (`roadkill.rs`, a tyre on
   flesh). An id order survives bodies made elsewhere, but not slots freed and reused. A rule for it
   is in AGENTS.md.
+- **The owner's answer** (2026-11-12, on the police car's and the folded bonnet's tests): "tests
+  should be made to be as predictable and deterministic as possible". Done on this branch since:
+  - *the police car's numbers*: the test's driver changes up after the engine has sat in the
+    limiter's band 0.1 s (`change_up`, `LIMITED_FOR` 6 ticks) as well as at 0.9 of the red line,
+    and the top speed is where it stops gaining in top gear (under 0.05 km/h in a second). The
+    record taken again on this build: the sedan 8.63 s to 100 km/h, 151.6 km/h at the top, stopped
+    in 39.07 m and 3.05 s; the police car 7.45 s, 187.4 km/h, 37.91 m, 2.77 s (the dually through
+    the same driver 21.58 s, 107.5 km/h, 44.04 m);
+  - *the folded bonnet*: after the crash the test turns the key on a stalled engine, thrown or
+    not, and the test's driver keeps the wheel to the floor's middle (left straight, the sedan in
+    `a_dented_bonnet_stays_on_at_top_speed`, its wheels turned by the crash, curved 395 m aside in
+    28 s and drove off the floor's edge at 142 km/h on this build). The six bonnet tests passed;
+  - *the plow street*: no longer known flaky. A wheel on a car counts once it stands there 6 ticks
+    (0.1 s; the grazes were 1 tick, risen 0.08 to 0.13 m), and a run counts as cleared when every
+    car ended off to a side, whatever a barrel did to the driver after (D-31; the kills are
+    printed, not barred). Not yet run on this build;
+  - the gmat records of the two jeeps, which D-153 took again on master meanwhile (the targa roof
+    off), still hold master's numbers from the archive's build: they must be taken again here;
+  - play's `trackbend` fresh-car record taken again on the build before the last merge (aside
+    0.485 m, turned 0.25°, 36.1 and 45.1°/s, stopped in 7.15 m); not yet run since.
+- **The full suite on d1ad0e9** (master d1e4703 merged in, before the changes above, CPU-bound on
+  the shared machine): play 619 passed, 6 failed, 281 ignored (12,677 s); gmat 53 passed, 11 ignored;
+  the wiki's 7 passed and 271 pages, 0 problems; the page check 40 snapshots, no errors. The six:
+  the police car's numbers and the jeep v2's folded bonnet (above); `a_dented_bonnet_stays_on_at_top_speed`
+  (the sedan off the floor's edge, above); `the_wagon_drives_as_a_heavier_sedan` (0 to 100 km/h in
+  8.97 s against a bar of 9 to 11: the same launch as the police car's, by the look of it; through
+  the new driver it reads 8.00 s, and the sedan 8.63, so its bar, set by the sedan's 10 s, would
+  need the owner); `trackbend::the_bent_track_car_steers_as_its_frame_is_bent` (the fresh car's
+  record, above); and `harden::the_welcome_s_town_and_meshes_are_a_gzipped_file` (a broken pipe on
+  a socket write under load; alone it passed in 7.3 s).
+- **The jeep v2's fold at 50 km/h** (`a_sheet_bonnet_folds_and_stays_folded`, still known flaky):
+  a real edge, not dice. The same crash 0.1 km/h apart from 49.5 to 50.5 km/h stayed folded at 6 of
+  11 speeds; at the other five the sheet was strained past what it holds and reset to its shape
+  (left 0.04 m below where it was built, at 49.5 it never set bent). At 30 km/h it folded and stayed
+  at all 11 (0.19 to 0.25 m up). A stable question needs the owner to say whether a sheet lost
+  and reset in a 50 km/h crash is acceptable, or the sheet's limit looked at.
+- **Status at the pause** (2026-11-12, the machine restarted for the owner's two-week trip): branch
+  `flaky`, everything committed, nothing running. Next: build (`CARGO_TARGET_DIR=target-src`, Jolt
+  from source once); take the two jeeps' gmat records again; run the plow street with the truck
+  started 0, +1 and -1 mm aside (`PROBE_NUDGE`) to see that its new question holds; the wagon's bar
+  and the jeep v2's fold at 50 km/h to the owner; merge master (keeping the `tyres` branch's
+  `VehicleMut::tyre`/`set_tyre` in vendor/oxijolt beside this branch's default features and the
+  oxijolt-sys patch); then the full suite, gmat, the wiki and the page check on that merge.
 
 ## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
 

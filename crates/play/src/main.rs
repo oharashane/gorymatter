@@ -12477,6 +12477,23 @@ mod tests {
         }
     }
 
+    /// D-160's look at the fold test's edge: the same crash at speeds a hair apart.
+    #[test]
+    #[ignore = "a measure: cargo test --release -p play sheet_fold_edge -- --ignored --nocapture"]
+    fn sheet_fold_edge() {
+        let speeds: Vec<f32> = std::env::var("SHEET_SPEEDS")
+            .unwrap_or("49.8,49.9,50.0,50.1,50.2".into())
+            .split(',')
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        for kmh in speeds {
+            let (_, rose, left, crush, sets, _, _, _) = sheet_bonnet(kmh);
+            println!(
+                "SHEETEDGE {kmh} km/h: rose {rose:.3} m, left {left:.3} m up, grille crushed {crush:.3} m, set bent {sets} times"
+            );
+        }
+    }
+
     #[test]
     fn a_sheet_bonnet_folds_and_stays_folded() {
         for kmh in [30.0, 50.0] {
@@ -12963,6 +12980,16 @@ mod tests {
                 g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
             }
+            // (a crash that takes 25 km/h off stalls the engine, D-96: the driver turns the key,
+            // thrown or not, so the test asks about the bonnet alone; D-160, the owner: "tests
+            // should be made to be as predictable and deterministic as possible")
+            if matches!(
+                g.vehs[slot].ign.run,
+                ignition::Run::Off | ignition::Run::Stalled
+            ) {
+                g.set_gear(slot, 1);
+                g.turn_key(0);
+            }
         }
         let _ = g.world.remove_body(wall);
         for _ in 0..30 {
@@ -13022,6 +13049,13 @@ mod tests {
         g.players[0].input.f = 1.0;
         let mut was = pieces(&g);
         for t in 0..(secs / DT) as u32 {
+            // (the wheel kept to the floor's middle, as the plow's driver keeps it, D-160: left
+            // straight, a car whose crash had turned its wheels drove off the floor's side)
+            if let Some((p, r)) = pose(&g.world, g.vehs[slot].built.chassis) {
+                let nose = r * Vec3::Z;
+                g.players[0].input.s =
+                    (0.4 * (p.x - x0) + 2.0 * nose.x.atan2(nose.z)).clamp(-1.0, 1.0);
+            }
             g.step();
             let built = &g.vehs[slot].built;
             let (rpm, kmh) = (
@@ -13031,9 +13065,13 @@ mod tests {
             // (D-160's look: `HOOD_TRACE` prints the drive every 0.25 s)
             if std::env::var("HOOD_TRACE").is_ok() && t % 15 == 0 {
                 let v = &g.vehs[slot];
+                let at = pose(&g.world, v.built.chassis).map_or(Vec3::NAN, |p| p.0);
                 eprintln!(
-                    "HOODTRACE t {:.2} kmh {kmh:.2} rpm {rpm:.0} gear {} want {} missed {:?} ign {:?} lug {:.2} parked {} engine {:.3} burning {} mode {} input f {:.2}",
+                    "HOODTRACE t {:.2} at {:.1} {:.2} {:.1} kmh {kmh:.2} rpm {rpm:.0} gear {} want {} missed {:?} ign {:?} lug {:.2} parked {} engine {:.3} burning {} mode {} input f {:.2}",
                     t as f32 * DT,
+                    at.x,
+                    at.y,
+                    at.z,
                     v.gear,
                     v.want,
                     v.missed,
@@ -17030,6 +17068,23 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
+    }
+
+    /// Ticks in the limiter's band after which the test's driver changes up whatever the road speed
+    /// (D-160): a car whose tyres catch their grip near the end of a gear sits on its limiter, the
+    /// clutch slipping, until the road speed reaches 0.9 of the red line, or never does.
+    pub(crate) const LIMITED_FOR: u32 = 6;
+
+    /// Whether the test's driver changes up now (D-160, the owner: "tests should be made to be as
+    /// predictable and deterministic as possible"): at 0.9 of the red line on the road, as before, or
+    /// once the engine has sat in the limiter's band `LIMITED_FOR` ticks (`limited` counts them).
+    pub(crate) fn change_up(d: &Dash, redline: f32, limited: &mut u32) -> bool {
+        if d.rpm >= redline * (1.0 - gmat::vehicle::LIMITER_BAND) {
+            *limited += 1;
+        } else {
+            *limited = 0;
+        }
+        d.road > 0.9 * redline || *limited >= LIMITED_FOR
     }
 
     /// Whether the strain's time runs (`strained`), as a `Dash` reads it.
