@@ -14473,6 +14473,9 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     delivery finds its car in the garage's east bay.
   - *Pictures* (`train/runs/north4/`, gitignored): `garage-above-sun`, `garage-front-sun`,
     `garage-door-sun` (from the garage's door over the boxes and the lane to the track).
+  - *Merged with master's perf (D-166)*: the garage, its ready cars, its terminal and the boxes draw as
+    before on the merged build (`merged-garage-front-sun`); the page check on it gave 40 snaps and
+    no errors.
 
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
