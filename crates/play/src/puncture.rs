@@ -499,10 +499,16 @@ impl Game {
         let mut flats: Vec<(usize, usize, &'static str, Vec3)> = Vec::new();
         for &(slot, i, c) in &contacts {
             let mut under: Vec<(u64, &'static str)> = Vec::new();
-            for g in &self.punctures.glass {
-                if (c - g.at).with_y(0.0).length() <= g.r && (c.y - g.at.y).abs() < 0.3 {
-                    under.push(((1u64 << 40) + g.id as u64, "glass"));
-                }
+            // (glassy ground is one area however many patches overlap there: one roll a tyre as
+            // it comes onto it, the owner's "unless its easy to have ten shards of glass in one
+            // area", D-165's addition)
+            if self
+                .punctures
+                .glass
+                .iter()
+                .any(|g| (c - g.at).with_y(0.0).length() <= g.r && (c.y - g.at.y).abs() < 0.3)
+            {
+                under.push((1u64 << 40, "glass"));
             }
             for &(key, at, rot, half) in &metal {
                 if at.distance(c) > half.length() + 0.5 {
