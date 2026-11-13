@@ -469,7 +469,7 @@ pub(crate) const SPECS: [Spec; COUNT] = [
         "D-146", Now),
     // (D-165: the owner, "maaaybe some debris but certainly not all debris")
     row(K::TyreDebris, "tyre_debris", "Vehicles", "sharp debris punctures a tyre", "x", Num, (1.0, 0.0, 5.0, 0.1),
-        "How likely a tyre rolling over sharp debris (the broken glass a car's window leaves on the road, a torn-off metal panel) is to go flat, as a multiple of the measured chances: 1 is one pass in ten over glass and one in five over torn metal; 0 never. Crates, barrels, the dead and soft things never puncture a tyre. Applies at once.",
+        "How likely a tyre rolling over the broken glass a car's window leaves on the road is to go flat, as a multiple of the measured chance: 1 is one pass in ten; 0 never. Torn metal, crates, barrels, the dead and soft things never puncture a tyre. Applies at once.",
         "D-165", Now),
 ];
 

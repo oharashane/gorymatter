@@ -388,8 +388,8 @@ fn the_repair_bay_fixes_a_flat() {
 /// patches across its way, so each tyre crosses one) or a door torn off another sedan and laid flat
 /// under its left tyres' way (`metal`). How many tyres went flat, the speed it crossed each at
 /// (km/h), and how far each piece was shoved by the car (m).
-fn debris_run(kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
-    let mut r = Rig::new("sedan");
+fn debris_run(model: &'static str, kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
+    let mut r = Rig::new(model);
     r.by_revs = true;
     let slot = r.slot;
     super::grip::to_speed(&mut r, 40.0);
@@ -413,11 +413,12 @@ fn debris_run(kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
         let floor = r.g.floor_at(mark.x, mark.z, mark.y + 1.0);
         let mark = mark.with_y(floor);
         let piece = if kind == "glass" {
+            let tw = r.g.vehs[slot].file.wheels.track / 2.0;
             for k in [-1.0, 0.0, 1.0] {
                 let id = 9000 + r.g.punctures.glass.len() as u32;
                 r.g.punctures.glass.push(Glass {
                     id,
-                    at: mark + left * (0.9 * k),
+                    at: mark + left * (tw * k),
                     r: 0.6,
                     made: r.g.tick,
                 });
@@ -459,7 +460,7 @@ fn debris_run(kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
         if let (Some(b), Some(at)) = (piece, laid) {
             shoved.push(r.g.body_at(b).distance(at));
         }
-        for i in 0..4 {
+        for i in 0..r.g.vehs[slot].built.tyres.len() {
             if r.g.vehs[slot].built.tyres[i] != TyreState::Whole {
                 flats += 1;
                 r.g.fix_tyre(slot, i, None);
@@ -469,12 +470,21 @@ fn debris_run(kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
     (flats, speeds, shoved)
 }
 
-/// D-165: the debris rule, measured: ten glass fields at 40 km/h, ten torn doors; and nothing soft
-/// counted sharp.
+/// D-165: the debris rule, measured: ten glass fields at 40 km/h; ten torn doors, which puncture
+/// nothing by default (`METAL_CHANCE` 0); and nothing soft counted sharp.
 #[test]
 fn sharp_debris_now_and_then() {
-    let (glass, gs, _) = debris_run("glass");
-    let (metal, ms, shoved) = debris_run("metal");
+    let (glass, gs, _) = debris_run("sedan", "glass");
+    let (metal, ms, shoved) = debris_run("sedan", "metal");
+    let (monster, _, _) = debris_run("monster", "glass");
+    // (the trucks the owner named: debris-proof in their files)
+    let proof: Vec<(&str, bool)> = ["trash", "loader", "tow", "monster", "sedan"]
+        .iter()
+        .map(|m| {
+            let f = vehicle::load(&repo_root().join(vehicle::model_path(m))).unwrap();
+            (*m, f.wheels.debris_proof)
+        })
+        .collect();
     // (what is not sharp: a seat, a bumper, a lamp, glass held in its frame; crates, barrels and
     // the dead are not panels at all, and only glass patches and torn panels are looked at)
     let soft = [
@@ -488,9 +498,21 @@ fn sharp_debris_now_and_then() {
     .filter(|id| crate::puncture::sharp_panel(id))
     .count();
     println!(
-        "TYRES debris: {glass} flats over 10 glass fields (each tyre over glass), crossed at {gs:.0?} km/h; {metal} over 10 torn doors laid flat in the left tyres' way, crossed at {ms:.0?} km/h, each shoved {shoved:.2?} m by the car; soft panels counted sharp: {soft}"
+        "TYRES debris: {glass} flats over 10 glass fields (each tyre over glass), crossed at {gs:.0?} km/h; {metal} over 10 torn doors laid flat in the left tyres' way, crossed at {ms:.0?} km/h, each shoved {shoved:.2?} m by the car; soft panels counted sharp: {soft}; the monster truck over 10 glass fields: {monster} flats; debris-proof: {proof:?}"
     );
     assert!(glass > 0 && glass < 40, "glass now and then");
+    assert_eq!(metal, 0, "torn metal never, by default");
+    assert_eq!(monster, 0, "a monster truck's tyres never to glass");
+    assert_eq!(
+        proof,
+        vec![
+            ("trash", true),
+            ("loader", true),
+            ("tow", true),
+            ("monster", true),
+            ("sedan", false)
+        ]
+    );
     assert_eq!(soft, 0, "nothing soft");
 }
 

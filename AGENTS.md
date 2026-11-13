@@ -695,11 +695,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   on its rim), set in Jolt by `Built::set_tyre` (radius, friction curves, angular damping), never by
   hand; a vehicle made again has whole tyres, so the repair bay's rebuild fixes them. Rounds meet a
   tyre in `round_path` (`wounds::End::Tyre`), the sword in its sweeps, sharp debris in
-  `punctures_after` (the glass a broken car window leaves, `Punctures::glass`, and torn metal panels,
-  `sharp_panel`), each pass rolled by a hash of the tick, never the game's random numbers. E held is
+  `punctures_after` (the glass a broken car window leaves, `Punctures::glass`; torn metal panels,
+  `sharp_panel`, only if `METAL_CHANCE` is raised from its 0; never a file's `[wheels] debris_proof`:
+  the trash trucks', the tow truck's, the monster truck's), each pass rolled by a hash of the tick, never the game's random numbers. E held is
   `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
   flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
   its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
   for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
-  street flips with it: the plow's tyres roll over the panels it tears off).
+  street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
 - `cargo fmt` before committing.

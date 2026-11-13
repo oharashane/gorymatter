@@ -6,11 +6,11 @@
 //! - **What punctures.** A round (`round_path`, as a robot is met: the tyre's own cylinder, the
 //!   wheel as Jolt has it now, nearer than whatever else the ray meets) and the sword's blade
 //!   (each point's sweep since the last tick, as it meets the world) puncture a whole tyre at once.
-//!   Of the debris, only sharp things: the glass a car's window leaves on the road when it breaks
-//!   (`Glass`, a patch where it fell) and a torn-off metal panel (`sharp_panel`: not a seat, a
-//!   lamp, glass or a rubber bumper). A tyre rolling onto one at `SHARP_FROM` m/s or more is a pass,
-//!   and a pass punctures it at `GLASS_CHANCE` or `METAL_CHANCE` (times the world's
-//!   `tyre_debris`), once a pass however long it stays on it. Crates, barrels, the dead, zombie
+//!   Of the debris, only the glass a car's window leaves on the road when it breaks (`Glass`, a
+//!   patch where it fell); a torn-off metal panel (`sharp_panel`: not a seat, a lamp, glass or a
+//!   rubber bumper) only if `METAL_CHANCE` is raised from 0. A tyre rolling onto one at
+//!   `SHARP_FROM` m/s or more is a pass, and a pass punctures it at `GLASS_CHANCE` (times the
+//!   world's `tyre_debris`), once a pass however long it stays on it. Crates, barrels, the dead, zombie
 //!   parts and soft things never do.
 //! - **What a flat is.** Jolt's wheel made a flat tyre (`gmat::vehicle::Built::set_tyre`): a
 //!   smaller rolling radius (the corner sits that much lower), much less grip and much more rolling
@@ -35,9 +35,12 @@ pub(crate) const ROBOT_FIX_SECS: f32 = 10.0;
 const ROBOT_STILL: f32 = 0.4;
 /// A tyre rolling over sharp debris at this or faster is a pass (m/s).
 pub(crate) const SHARP_FROM: f32 = 2.0;
-/// A pass's chance of a puncture: a patch of broken glass, a torn metal panel.
+/// A pass's chance of a puncture: a patch of broken glass, a torn metal panel. Torn metal at 0.2
+/// punctured the dually's own tyres 40 times in its plow street's 33 runs, and it cleared 29 of
+/// them where it cleared 32 without (D-165): torn metal punctures nothing unless the owner asks
+/// for it back.
 pub(crate) const GLASS_CHANCE: f32 = 0.1;
-pub(crate) const METAL_CHANCE: f32 = 0.2;
+pub(crate) const METAL_CHANCE: f32 = 0.0;
 /// A car's broken window leaves its glass in a patch this wide on the ground (m, its radius), for
 /// this long (s); at most this many patches at once (the oldest goes).
 pub(crate) const GLASS_R: f32 = 0.6;
@@ -432,7 +435,8 @@ impl Game {
         let any_glass = !self.punctures.glass.is_empty();
         let mut contacts: Vec<(usize, usize, Vec3)> = Vec::new();
         for slot in 0..self.vehs.len() {
-            if !self.has_tyres(slot) {
+            // (the trash trucks', the tow truck's and the monster trucks' tyres: never to debris)
+            if !self.has_tyres(slot) || self.vehs[slot].file.wheels.debris_proof {
                 continue;
             }
             let v = &self.vehs[slot];
@@ -469,7 +473,7 @@ impl Game {
             self.punctures.on.clear();
             return;
         }
-        for v in &self.vehs {
+        for v in self.vehs.iter().filter(|_| METAL_CHANCE > 0.0) {
             for p in &v.built.panels {
                 if p.weld.is_some() || !sharp_panel(&p.id) {
                     continue;

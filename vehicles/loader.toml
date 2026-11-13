@@ -24,6 +24,7 @@ centre_of_mass = [0, -0.18, -0.1]
 colour = "black"
 
 [wheels]
+debris_proof = true  # (D-165: immune to broken glass and debris; rounds and the blade still puncture)
 radius = 0.51                    # 10R22.5 truck tyres
 width = 0.25
 track = 2.0                      # the front, centre to centre

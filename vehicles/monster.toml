@@ -66,6 +66,7 @@ parts = [
 ]
 
 [wheels]
+debris_proof = true  # (D-165: immune to broken glass and debris; rounds and the blade still puncture)
 radius = 0.84                    # 66-inch tyres
 width = 0.86
 track = 2.9

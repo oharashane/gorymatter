@@ -574,6 +574,11 @@ pub struct Wheels {
     pub front_radius: Option<f32>,
     #[serde(default)]
     pub front_width: Option<f32>,
+    /// Its tyres never go flat to debris (D-165: the owner, "trash trucks, tow trucks and monster
+    /// trucks should be immune to broken glass and debris"); a round or a blade still punctures
+    /// them. False by default.
+    #[serde(default)]
+    pub debris_proof: bool,
 }
 
 /// A tyre of a car's kind, for when its grip is shared (`Wheels::shared_tyre`).
