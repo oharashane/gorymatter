@@ -353,7 +353,8 @@ pub fn jeep4(at: Vec3, heading: f32) -> BeamBody {
     b.quad([cl, cr, wsr, wsl], "glass");
     b.rod(wsl, cl, 0.03, "dark");
     b.rod(wsr, cr, 0.03, "dark");
-    b.rod(wsl, wsr, 0.03, "dark");
+    // (the frame's top is not drawn, D-153: the driver's eyes are above it, and drawn it was a
+    // bar across the road ahead; its beam is as it was, the glass up to it)
     let (rbl, rbr) = (b.n("rbl"), b.n("rbr"));
     for (s, top) in [("l", rbl), ("r", rbr)] {
         let (a, c, d) = (

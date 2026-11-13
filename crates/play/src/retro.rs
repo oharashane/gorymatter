@@ -7,8 +7,8 @@
 //!
 //! What is physical is in their files (`vehicles/`): wedge noses (the bonnets and wings sloped down
 //! to a slit of lamps over a shallow grille; the v2's sheet bonnet is as it was), raked screens,
-//! the sedan's and the police car's tail fins and wing, the jeeps' smoked targa roofs, wind wings
-//! and wings, the pickups' buttresses from cab to bed and wings, the pickup's bull bar gone. Each
+//! the sedan's and the police car's tail fins and wing, the jeeps' wind wings and wings (their
+//! smoked targa roofs taken off by D-153), the pickups' buttresses from cab to bed and wings, the pickup's bull bar gone. Each
 //! file weighs what it did, its centre of mass where it was. Here is what is drawn:
 //!
 //! - **Paint** (`paint`, `town_paint`): unpainted, the jeep is burnt orange, the v2 deep teal, the
@@ -559,17 +559,10 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
                 v.push(boxed([x, 0.645, -1.305], [0.24, 0.045, 0.02], lamp("tail")));
             }
         }
-        // a lamp bar along the targa roof's leading edge (the v2's screen stands upright, its
-        // roof's edge further forward)
-        ("jeep" | "jeep2", "windscreen_roof") => {
-            let z = if model == "jeep2" { 0.44 } else { 0.3 };
-            v.push(boxed([0.0, 1.245, z], [1.06, 0.05, 0.08], black()));
-            v.push(boxed(
-                [0.0, 1.245, z + 0.045],
-                [0.98, 0.034, 0.016],
-                lamp("head"),
-            ));
-        }
+        // (no lamp bar along the targa roof's leading edge since D-153, nor the roof: the owner, "the
+        // top bar of the windshield is right in the view of the driver blocking driving, maybe we
+        // just remove the top bar?"; it crossed the driver's view 3.5 to 9 degrees down, the whole
+        // width)
         // the v2's spare: a tyre, round, black, on the box that is its body
         ("jeep2", "spare") => v.push(round([0.0, 0.5, -1.41], 0.31, 0.2, black())),
         // ---- the pickup ----

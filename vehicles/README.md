@@ -505,8 +505,8 @@ car again where it stands with them.
 The everyday cars' retro-futuristic look (D-144): the jeeps, the sedan, the police car, the pickup
 and the dually as 1985 to 1995 drew the 2030s. Their noses are wedges (the bonnets and wings
 sloped down to a slit of lamps over a shallow grille; the jeep v2's sheet bonnet as it was), and
-bodies are added at the end of each list, so no earlier body moved: the jeeps' smoked glass targa
-roofs, glass wind wings and wings; the sedan's and the police car's tail fins and wing; the
+bodies are added at the end of each list, so no earlier body moved: the jeeps' glass wind wings and
+wings (their smoked glass targa roofs taken off by D-153, their 8 kg back on the chassis); the sedan's and the police car's tail fins and wing; the
 pickups' buttresses from cab to bed and wings, the pickup's wing in the place its bull bar had (its
 front bumper now as deep and as far forward as the bar, with its mass, crush and strength). Each
 weighs what it did with its centre of mass where it was (the added mass taken off the chassis, but
@@ -524,3 +524,11 @@ car's chassis there (a ball joint, the wheel grids' grip, rated in play) and lif
 behind on its other wheels. Why not a tilt bed: Jolt's wheels find the ground by casts that pass
 through panels, so a car on a bed that is a panel sinks through it to its own floor; and a car on a
 chain swings into the truck at every stop.
+
+## Its own keys
+
+`keys = [["L", "the siren on, off"]]` (top level, D-162) lists the keys a vehicle has beyond the ones
+every vehicle has (WASD, the mouse, E, Q, the paddles, Space), as `[key, what it does]`. The file only
+says them: what a key does is play's (`drive`, the vehicle's own module). The game sends them with the
+vehicle's objects, a vehicle that drives itself adding its hand-back, and the page lists them, with
+each bolt-on kit's (`kits/README.md`), low at the left for a few seconds each time someone gets in.

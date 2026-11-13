@@ -434,6 +434,15 @@ impl Game {
     fn kit_parts_in(&mut self, slot: usize) {
         let kits = self.vehs[slot].kits.clone();
         for f in &kits {
+            // (a mounted gun, D-163)
+            let gun = self
+                .kit_lib
+                .iter()
+                .find(|(i, _)| *i == f.id)
+                .and_then(|(_, k)| k.gun.clone());
+            if let (Some(spec), Some(&muzzle)) = (gun, f.points.get("muzzle")) {
+                self.make_mounted(slot, &f.id, spec, muzzle);
+            }
             if let Some(&fairlead) = f.points.get("fairlead") {
                 if let Err(e) = self.make_winch(slot, fairlead) {
                     eprintln!("play: a winch on slot {slot}: {e}");
@@ -470,6 +479,7 @@ impl Game {
             let _ = self.world.remove_body(w.hook);
         }
         self.saws.retain(|s| s.car != slot);
+        self.mounteds.retain(|m| m.car != slot);
         let (gone, kept): (Vec<Tow>, Vec<Tow>) = std::mem::take(&mut self.tows)
             .into_iter()
             .partition(|t| t.car == slot || t.trailer == slot);
@@ -865,6 +875,8 @@ impl Game {
                 let _ = self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 0.0));
             }
         }
+        // (the mounted guns aimed and fired, D-163)
+        self.mounted_tick();
         // (a coupling whose ball or tongue is torn off goes with it)
         let loose: Vec<usize> = self
             .tows
@@ -1138,7 +1150,8 @@ impl Game {
             .iter()
             .filter_map(|f| {
                 let (_, k) = self.kit_lib.iter().find(|(i, _)| *i == f.id)?;
-                Some(json!({"id": f.id, "name": k.name, "keys": k.keys}))
+                Some(json!({"id": f.id, "name": k.name, "keys": k.keys,
+                            "gun": k.gun.is_some(), "turret": k.gun.as_ref().is_some_and(|g| g.turret.is_some())}))
             })
             .collect();
         Value::Array(list)
@@ -1173,6 +1186,9 @@ impl Game {
     /// - `PLAY_KIT_CRATES=n,ahead`: a row of `n` crates across its way `ahead` m in front of it;
     /// - `PLAY_KIT_ZOMBIES=n,ahead,gap,side`: `n` zombies standing in its way from `ahead` m on, `gap`
     ///   m apart, `side` m off its middle to the left and right in turn;
+    /// - `PLAY_KIT_FIRE=yaw,pitch@from-to[;...]` or `auto@from-to`: its mounted guns fired at that aim
+    ///   (rad, against its nose) or at the nearest zombie standing (D-163);
+    /// - `PLAY_KIT_GUNNER=secs`: the first player into its turret's seat;
     /// - `PLAY_KIT_MENU=secs`: the menu of the station it stands on sent to every page;
     /// - `PLAY_KIT_WRECK=behind`: a sedan parked `behind` m behind it, the winch's hook on its bonnet
     ///   and holding it.
@@ -1382,6 +1398,45 @@ impl Game {
             if (t - a).abs() < DT * 0.5 {
                 self.plow_lift(slot, w == "up");
             }
+        }
+        // (a mounted gun fired at an aim, or at the nearest zombie standing within its reach: `auto`,
+        // D-163; for pictures, the aim a gunner would take)
+        let mut fire: Option<String> = None;
+        for (aim, a, z) in spans("PLAY_KIT_FIRE") {
+            if now(a, z) {
+                fire = Some(aim);
+            }
+        }
+        if env("PLAY_KIT_FIRE").is_some() {
+            let guns: Vec<usize> = (0..self.mounteds.len())
+                .filter(|&i| self.mounteds[i].car == slot)
+                .collect();
+            for i in guns {
+                let aim = match fire.as_deref() {
+                    Some("auto") => self.aim_at_nearest(i),
+                    Some(a) => {
+                        let n: Vec<f32> = a.split(',').filter_map(|v| v.parse().ok()).collect();
+                        (n.len() == 2).then(|| [n[0], n[1]])
+                    }
+                    None => None,
+                };
+                let last = self.mounteds[i].forced.map_or([0.0, 0.0], |f| f.1);
+                self.mounteds[i].forced =
+                    Some((fire.is_some() && aim.is_some(), aim.unwrap_or(last)));
+            }
+        }
+        // (the first player into the turret's seat, D-163)
+        if let Some(at) = env("PLAY_KIT_GUNNER").and_then(|v| v.parse::<f32>().ok())
+            && (t - at).abs() < DT * 0.5
+            && !self.players.is_empty()
+            && let Some(seat) = self
+                .mounteds
+                .iter()
+                .find(|m| m.car == slot)
+                .and_then(|m| m.spec.turret.clone())
+            && let Some(n) = self.turret_seat(slot, &seat)
+        {
+            let _ = self.ride_shotgun_in(0, seats::Car::Jolt(slot), n);
         }
         for (fs, a, z) in spans("PLAY_KIT_DRIVE") {
             if !now(a, z) {

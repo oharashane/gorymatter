@@ -36,6 +36,7 @@
 name = "roadster"
 weld_window = 0.05
 about = "An electric supercar of 2026 (D-145): a two-seat wedge with butterfly doors and a T-top, about 1,690 kg, two rear motors of 1,000 kW together, one reduction, its torque split between the rear wheels; cold-gas thrusters fed from a vessel of compressed air."
+keys = [["Shift", "held: the rear thrusters, a launch on cold air"], ["F", "held: corner thrusters, level in the air, pressed round a corner on the road"]]
 
 [chassis]
 size = [1.72, 0.18, 3.2]         # the floor pan (the battery), full extents, metres

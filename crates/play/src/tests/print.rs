@@ -17,7 +17,7 @@ use crate::city::{self, Part, Shaped, Thing};
 use std::fmt::Write as _;
 
 /// The seeds compared (the game's, then the tests').
-const SEEDS: [u32; 7] = [1987, 1, 2, 3, 42, 777, 2024];
+pub(super) const SEEDS: [u32; 7] = [1987, 1, 2, 3, 42, 777, 2024];
 
 fn testdata(seed: u32) -> PathBuf {
     repo_root().join(format!("crates/play/testdata/town/{seed}.txt"))

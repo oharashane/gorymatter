@@ -39,10 +39,27 @@ pub(crate) const KEEP_RIGHT: f32 = 3.0;
 pub(crate) const AGAIN: f32 = 60.0;
 pub(crate) const STUCK: f32 = 30.0;
 const REPLAN: f32 = 12.0;
-/// Its riders gone this long (s), it drives back to its rank.
+/// Its riders gone this long (s), it goes back to cruising.
 const EMPTY_FOR: f32 = 3.0;
-/// Its rank's pad fills its battery from empty in this long (s), while it stands there.
-const RANK_FILL: f32 = 60.0;
+/// Hailing (D-148's third addition; the owner, 2026-11-12: "you should be able to stand on a
+/// sidewalk or road and look in the direction of a cyber cab to hail it, they otherwise drive
+/// around or pull over and keep themselves busy"): a player on foot on a street (its road or its
+/// sidewalks) looking within `HAIL_CONE` degrees of a cab's middle, `HAIL_FAR` m off at most, with
+/// nothing standing between, for `HAIL_HOLD` s, looked for every `HAIL_EVERY` ticks.
+pub(crate) const HAIL_CONE: f32 = 15.0;
+pub(crate) const HAIL_FAR: f32 = 60.0;
+pub(crate) const HAIL_HOLD: f32 = 1.0;
+const HAIL_EVERY: u64 = 3;
+/// Hailed, it gives up getting to them after this long (s); stopped beside them, it waits this
+/// long (s) for them to get in, or until they have walked this far (m) away.
+const FETCH_MOST: f32 = 150.0;
+const GREET_WAIT: f32 = 40.0;
+const GREET_AWAY: f32 = 30.0;
+/// Not hired: at its rank this long first (s, from and to); at a kerb it pulled over at, this long.
+const RANK_WAIT: [f32; 2] = [5.0, 25.0];
+const REST: [f32; 2] = [15.0, 60.0];
+/// A kerb it cruises to is this far from a junction's middle at least (m), on a street this long.
+const CRUISE_SHORT: f32 = 16.0;
 /// Stopped this long (s) nearer what stays in its way than `BACK_NEAR` (m), it backs `BACK_BY` m
 /// before it goes on.
 const BACK_OFF: f32 = 4.0;
@@ -160,10 +177,16 @@ pub(crate) struct Pick {
 /// What a cab is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Job {
-    /// Parked at its rank.
-    Rank,
-    /// Driving back to its rank.
-    Home,
+    /// Parked at its rank, where it was made, until the tick: then off to cruise.
+    Rank(u64),
+    /// Cruising the town to a kerb it picked, for a fare (D-148's third addition).
+    Cruise,
+    /// Pulled over at a kerb a while, until the tick.
+    Rest(u64),
+    /// Hailed by player `id` at the tick: on its way to the kerb beside them.
+    Fetch(u32, u64),
+    /// Stopped beside player `id`, who hailed it, since the tick: waiting for them to get in.
+    Greet(u32, u64),
     /// Taking its riders to place `i`.
     Ride(usize),
     /// Pulling over at the kerb ahead.
@@ -200,6 +223,30 @@ pub(crate) struct Cabs {
     pub(crate) on: bool,
     pub(crate) cabs: Vec<Cab>,
     pub(crate) roads: Roads,
+    /// Who is looking at which cab, since when (a player's id, the cab, the tick): held for
+    /// `HAIL_HOLD` s, a hail.
+    pub(crate) looks: Vec<(u32, usize, u64)>,
+    /// Hails and pick-ups (the tick hailed, when stopped beside them), for the measure.
+    pub(crate) hails: Vec<(u64, Option<u64>)>,
+}
+
+/// A number from 0 to 1 for cab `n` at `tick` (`salt` for each thing it picks): the same each run.
+pub(crate) fn roll(tick: u64, n: u64, salt: u64) -> f32 {
+    let mut x = tick
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(n.wrapping_mul(0xBF58_476D_1CE4_E5B9))
+        .wrapping_add(salt.wrapping_mul(0x94D0_49BB_1331_11EB));
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 27;
+    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    (x >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// A time from `range` (s, from and to) by `k` (0 to 1), in ticks.
+fn secs(k: f32, range: [f32; 2]) -> u64 {
+    ((range[0] + k * (range[1] - range[0])) / DT) as u64
 }
 
 /// A rank's or a place's kerb stop as a driver's goal.
@@ -239,7 +286,8 @@ pub(crate) fn smoked(model: &str, part: &str) -> bool {
 
 /// What `part` of the cab (its middle `centre` against the chassis's) is drawn with beyond its box:
 /// lamp bars the width of the car across its nose and its tail, wrapped round onto its wings and
-/// quarters; a glowing cyan stripe along its sills; its wheels under aero covers in its own paint.
+/// quarters; its wheels under dark aero covers; its share of the one-piece shell, in
+/// place of the box it hides (`cabshell`), with a glowing cyan line along each side's crease.
 pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option<Vec<Vis>> {
     if model != MODEL {
         return None;
@@ -259,16 +307,16 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
         rot: Quat::IDENTITY,
         colour,
     };
-    let cyan = || json!({"glow": "#19d3e0"});
     let black = || json!({"p": 6});
     let mut v = Vec::new();
     match part {
-        // the wheels under aero covers in the car's own paint, a black cap at the middle
+        // the wheels under dark charcoal aero covers, a black cap at the middle, the tyre round them
+        // (in the car's paint they read as cream wheels against the gold shell)
         "wheel" => {
             let (w, r) = (0.23, 0.34);
             for s in [1.0f32, -1.0] {
                 for (out, radius, thick, colour) in [
-                    (0.003, 0.8 * r, 0.006, json!({ crate::retro::BODY: true })),
+                    (0.003, 0.6 * r, 0.006, json!({"hex": "#2c2e33"})),
                     (0.008, 0.14 * r, 0.012, black()),
                 ] {
                     v.push(Vis {
@@ -297,41 +345,15 @@ pub(crate) fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Option
             }
             v.push(boxed([0.0, 0.27, -2.092], [1.5, 0.05, 0.006], lamp("tail")));
         }
-        // the glowing stripe along the sills, and a charcoal band under it
-        "side_l" | "side_r" | "door_l" | "door_r" | "quarter_l" | "quarter_r" => {
-            let s = if part.ends_with('l') { 1.0 } else { -1.0 };
-            let z = match part {
-                "side_l" | "side_r" => [-1.4, -0.54],
-                "door_l" | "door_r" => [-0.44, 0.88],
-                _ => [-2.07, -1.59],
-            };
-            let mid = (z[0] + z[1]) / 2.0;
-            v.push(boxed(
-                [s * 0.882, -0.1, mid],
-                [0.012, 0.1, z[1] - z[0]],
-                json!({"hex": "#26282e"}),
-            ));
-            v.push(boxed(
-                [s * 0.883, -0.035, mid],
-                [0.012, 0.03, z[1] - z[0]],
-                cyan(),
-            ));
-        }
-        // the canopy's frame: rails along its sides and headers across its ends, in its paint
-        "roof" => {
-            let body = || json!({ crate::retro::BODY: true });
-            for x in [0.72f32, -0.72] {
-                v.push(boxed([x, 1.0, -0.35], [0.07, 0.035, 1.12], body()));
-            }
-            for z in [0.19f32, -0.89] {
-                v.push(boxed([0.0, 1.0, z], [1.5, 0.035, 0.07], body()));
-            }
-        }
         // the screen's bezel: a thin frame round its glass (its picture is the page's)
         "screen" => {
             v.push(own([0.0, 0.0, 0.016], [0.5, 0.012, 0.004], black()));
         }
         _ => {}
+    }
+    // (its share of the one-piece shell, D-148's second addition)
+    if let Some(shell) = crate::cabshell::dress(part) {
+        v.extend(shell);
     }
     Some(v)
 }
@@ -366,7 +388,7 @@ impl Game {
                 rank: n,
                 slot: None,
                 driver,
-                job: Job::Rank,
+                job: Job::Rank(0),
                 bad: None,
                 empty_since: None,
                 out: Vec::new(),
@@ -507,9 +529,10 @@ impl Game {
         v.ign.parked = false;
         self.set_gear(slot, 1);
         self.allow_self_drive(slot, true);
+        let until = self.tick + secs(roll(self.tick, n as u64, 1), RANK_WAIT);
         let c = &mut self.cabs.cabs[n];
         c.slot = Some(slot);
-        c.job = Job::Rank;
+        c.job = Job::Rank(until);
         c.bad = None;
         c.empty_since = None;
         c.out.clear();
@@ -691,6 +714,229 @@ impl Game {
                 self.cab_screen(n, slot);
             }
         }
+        if self.tick % HAIL_EVERY == 0 {
+            self.cab_hails();
+        }
+    }
+
+    /// Cab `n` off cruising: to a kerb it picks on the town's streets.
+    pub(crate) fn cab_cruise(&mut self, n: usize) {
+        let mut goal = self.cruise_goal(n);
+        // (for pictures, `PLAY_CAB_DEMO=hail`: the first cab's first cruise down the street you
+        // start in, past the sidewalk south of its rank)
+        static HAIL_DEMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if n == 0
+            && std::env::var("PLAY_CAB_DEMO").is_ok_and(|v| v == "hail")
+            && !HAIL_DEMO.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            goal = stop([-34.3, 0.0, 60.0], [0.0, 0.0, -1.0]);
+        }
+        if let Goal::Stop { at, .. } = goal
+            && std::env::var_os("CAB_TRACE").is_some()
+        {
+            println!("play: cab {n} off cruising to ({:.0}, {:.0})", at.x, at.z);
+        }
+        let c = &mut self.cabs.cabs[n];
+        c.job = Job::Cruise;
+        c.driver.set(goal);
+        c.driver.replan();
+    }
+
+    /// A kerb somewhere on the town's streets for cab `n` to cruise to: a street picked at random
+    /// (not the highway's), long enough, a place along it `CRUISE_SHORT` m from its ends at least,
+    /// either way along it.
+    fn cruise_goal(&self, n: usize) -> Goal {
+        let roads = &self.cabs.roads;
+        let kerb_in = self.cabs.cabs[n].driver.kerb_in;
+        let streets: Vec<usize> = (0..roads.edges.len())
+            .filter(|&e| {
+                let [a, b] = roads.edges[e];
+                roads.speed[e].is_none()
+                    && roads.nodes[a].y.abs() < 0.5
+                    && roads.nodes[b].y.abs() < 0.5
+                    && roads.nodes[a]
+                        .with_y(0.0)
+                        .distance(roads.nodes[b].with_y(0.0))
+                        > 2.0 * CRUISE_SHORT + 10.0
+            })
+            .collect();
+        if streets.is_empty() {
+            return Goal::Halt;
+        }
+        let pick = |salt: u64| roll(self.tick, n as u64, salt);
+        let e = streets[((pick(3) * streets.len() as f32) as usize).min(streets.len() - 1)];
+        let [mut a, mut b] = roads.edges[e];
+        if pick(4) < 0.5 {
+            std::mem::swap(&mut a, &mut b);
+        }
+        let (pa, pb) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
+        let u = (pb - pa).normalize_or_zero();
+        let along = CRUISE_SHORT + pick(5) * (pa.distance(pb) - 2.0 * CRUISE_SHORT);
+        Goal::Stop {
+            at: pa + u * along + autodrive::right_of(u) * (roads.half[e] - kerb_in),
+            way: u,
+        }
+    }
+
+    /// The kerb beside `p` (a player standing on a street, its road or its sidewalk) as a cab's
+    /// stop: on the nearest street, on `p`'s side of it, its way along it so that side is on its
+    /// right, kept `OVER_SHORT` m from the junctions at its ends.
+    pub(crate) fn kerb_beside(&self, p: Vec3, kerb_in: f32) -> Option<Goal> {
+        let roads = &self.cabs.roads;
+        let p0 = p.with_y(0.0);
+        let (e, _) = (0..roads.edges.len())
+            .filter(|&e| roads.speed[e].is_none())
+            .map(|e| {
+                let [a, b] = roads.edges[e];
+                let (pa, pb) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
+                let d = pb - pa;
+                let t = ((p0 - pa).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                (e, (pa + d * t).distance(p0))
+            })
+            .min_by(|x, y| x.1.total_cmp(&y.1))?;
+        let [mut a, mut b] = roads.edges[e];
+        let (mut pa, mut pb) = (roads.nodes[a].with_y(0.0), roads.nodes[b].with_y(0.0));
+        let mut u = (pb - pa).normalize_or_zero();
+        if (p0 - pa).dot(autodrive::right_of(u)) < 0.0 {
+            std::mem::swap(&mut a, &mut b);
+            std::mem::swap(&mut pa, &mut pb);
+            u = -u;
+        }
+        let len = pa.distance(pb);
+        let along = if len > 2.0 * OVER_SHORT {
+            (p0 - pa).dot(u).clamp(OVER_SHORT, len - OVER_SHORT)
+        } else {
+            len / 2.0
+        };
+        Some(Goal::Stop {
+            at: pa + u * along + autodrive::right_of(u) * (roads.half[e] - kerb_in),
+            way: u,
+        })
+    }
+
+    /// Whether `p` (a player's feet) is on a street: its road or its sidewalks.
+    fn on_street(&self, p: Vec3) -> bool {
+        let roads = &self.cabs.roads;
+        let p0 = p.with_y(0.0);
+        (0..roads.edges.len()).any(|e| {
+            let [a, b] = roads.edges[e];
+            let (pa, pb) = (roads.nodes[a], roads.nodes[b]);
+            let d = (pb - pa).with_y(0.0);
+            let t = ((p0 - pa.with_y(0.0)).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let on = pa + (pb - pa) * t;
+            on.with_y(0.0).distance(p0) < roads.half[e] + city::SIDEWALK + 0.5
+                && (p.y - on.y).abs() < 2.5
+        })
+    }
+
+    /// Players on foot on a street looking at a cab for hire (`HAIL_CONE`, `HAIL_FAR`, nothing
+    /// standing between) for `HAIL_HOLD` s: hailed, it comes to the kerb beside them.
+    fn cab_hails(&mut self) {
+        let tick = self.tick;
+        let free: Vec<(usize, Vec3)> = (0..self.cabs.cabs.len())
+            .filter_map(|n| {
+                let c = &self.cabs.cabs[n];
+                let slot = c.slot?;
+                (matches!(c.job, Job::Rank(_) | Job::Cruise | Job::Rest(_))
+                    && c.bad.is_none()
+                    && self.standing(slot)
+                    && self.cab_riders(slot).is_empty())
+                .then(|| (n, self.body_at(self.vehs[slot].built.chassis)))
+            })
+            .collect();
+        let mut looks = std::mem::take(&mut self.cabs.looks);
+        looks.retain(|l| self.players.iter().any(|p| p.id == l.0));
+        for k in 0..self.players.len() {
+            let id = self.players[k].id;
+            let feet = self.players[k]
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()));
+            let seen = (self.players[k].mode == Mode::Walk)
+                .then_some(feet)
+                .flatten()
+                .filter(|&f| self.on_street(f))
+                .and_then(|_| self.look_of(k))
+                .and_then(|(eye, dir)| {
+                    free.iter()
+                        .filter_map(|&(n, at)| {
+                            let to = at + Vec3::Y * 0.4 - eye;
+                            let d = to.length();
+                            let cone = dir
+                                .dot(to / d.max(1e-3))
+                                .clamp(-1.0, 1.0)
+                                .acos()
+                                .to_degrees();
+                            (d < HAIL_FAR
+                                && cone < HAIL_CONE
+                                && self.clear_between(eye, at + Vec3::Y * 0.4))
+                            .then_some((n, cone))
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|(n, _)| n)
+                });
+            let was = looks.iter().position(|l| l.0 == id);
+            match (seen, was) {
+                (None, Some(i)) => {
+                    looks.remove(i);
+                }
+                (Some(n), Some(i)) if looks[i].1 != n => looks[i] = (id, n, tick),
+                (Some(n), None) => looks.push((id, n, tick)),
+                _ => {}
+            }
+            if let Some(i) = looks.iter().position(|l| l.0 == id)
+                && (tick - looks[i].2) as f32 * DT >= HAIL_HOLD
+            {
+                let n = looks.remove(i).1;
+                if let Some(f) = feet {
+                    self.cab_hailed(n, k, f);
+                }
+            }
+        }
+        self.cabs.looks = looks;
+    }
+
+    /// Whether nothing static stands between `a` and `b` (the town's walls, the ground).
+    fn clear_between(&self, a: Vec3, b: Vec3) -> bool {
+        let d = b - a;
+        let ray =
+            oxijolt::RayCast::new(RVec3::new(a.x, a.y, a.z), oxijolt::Vec3::new(d.x, d.y, d.z));
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        !self
+            .world
+            .cast_ray(&ray, &QueryFilter::new().object_layers(&layers))
+            .ok()
+            .flatten()
+            .is_some_and(|h| h.fraction < 0.97)
+    }
+
+    /// Cab `n` hailed by player `k` standing at `feet`: it says so, and comes to the kerb beside them.
+    fn cab_hailed(&mut self, n: usize, k: usize, feet: Vec3) {
+        let Some(slot) = self.cabs.cabs[n].slot else {
+            return;
+        };
+        let kerb_in = self.cabs.cabs[n].driver.kerb_in;
+        let Some(goal) = self.kerb_beside(feet, kerb_in) else {
+            return;
+        };
+        let id = self.players[k].id;
+        let tick = self.tick;
+        let c = &mut self.cabs.cabs[n];
+        c.job = Job::Fetch(id, tick);
+        c.driver.set(goal);
+        c.driver.replan();
+        self.cabs.hails.push((tick, None));
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        println!(
+            "play: player {id} hailed a cybercab ({:.0} m off)",
+            at.distance(feet)
+        );
+        self.event("cabhail", at, json!({"veh": slot, "by": id}));
+        self.event(
+            "say",
+            at + Vec3::Y * 1.2,
+            json!({"text": "On my way!", "robot": format!("cab{n}")}),
+        );
     }
 
     /// Cab `n`'s job this tick, and its driver's inputs.
@@ -748,8 +994,6 @@ impl Game {
         let empty_long = c
             .empty_since
             .is_some_and(|t| (tick - t) as f32 * DT > EMPTY_FOR);
-        let (rank_at, rank_way) = RANKS[c.rank];
-        let rank_at = Vec3::from(rank_at);
         // stopped right against what stays (it pulled in behind it passing another, or it moved
         // across its way): backed off a few metres first, then on its way again, round another way
         // if need be (`autodrive`'s `REROUTE`)
@@ -771,50 +1015,113 @@ impl Game {
         if self.cabs.cabs[n].driver.backing() && self.cabs.cabs[n].driver.blocked() > BACK_OFF {
             self.cabs.cabs[n].driver.stop_backing();
         }
-        let c = &mut self.cabs.cabs[n];
-        match c.job {
-            Job::Rank => {
-                c.driver.set(Goal::Halt);
-                // (pushed off its place, it drives back)
-                if riders.is_empty() && (pos - rank_at).with_y(0.0).length() > 6.0 {
-                    c.job = Job::Home;
+        // not hired, it keeps itself busy: off from its rank, cruising to a kerb it picks, pulled
+        // over there a while, and on again
+        let hailer = |id: u32| self.players.iter().position(|p| p.id == id);
+        let job = self.cabs.cabs[n].job;
+        match job {
+            Job::Rank(until) => {
+                self.cabs.cabs[n].driver.set(Goal::Halt);
+                // (for pictures, `PLAY_CAB_DEMO=hail`: the first cab waits until a player jumps)
+                let held = n == 0
+                    && std::env::var("PLAY_CAB_DEMO").is_ok_and(|v| v == "hail")
+                    && self.players.iter().all(|p| p.input.jump == 0);
+                if riders.is_empty() && tick >= until && !held {
+                    self.cab_cruise(n);
                 }
             }
-            Job::Home => {
-                c.driver.set(stop(rank_at.into(), rank_way));
-                if c.driver.arrived {
-                    c.job = Job::Rank;
+            Job::Cruise => {
+                let d = &self.cabs.cabs[n].driver;
+                // (there, or held up close short of it behind what is in its way: pulled over)
+                if d.arrived || d.goal == Goal::Halt || (d.blocked() > OVER_WAIT && d.left < 20.0) {
+                    let until = tick + secs(roll(tick, n as u64, 2), REST);
+                    let c = &mut self.cabs.cabs[n];
+                    c.job = Job::Rest(until);
                     c.driver.set(Goal::Halt);
                 }
             }
+            Job::Rest(until) => {
+                self.cabs.cabs[n].driver.set(Goal::Halt);
+                if riders.is_empty() && tick >= until {
+                    self.cab_cruise(n);
+                }
+            }
+            Job::Fetch(id, hailed) => {
+                let d = &self.cabs.cabs[n].driver;
+                let there =
+                    d.arrived || d.goal == Goal::Halt || (d.blocked() > OVER_WAIT && d.left < 15.0);
+                let fetching = (tick - hailed) as f32 * DT;
+                if !riders.is_empty() {
+                    let c = &mut self.cabs.cabs[n];
+                    c.job = Job::Wait(None);
+                    c.driver.set(Goal::Halt);
+                } else if hailer(id).is_none_or(|k| self.players[k].mode != Mode::Walk)
+                    || fetching > FETCH_MOST
+                {
+                    self.cab_cruise(n);
+                } else if there {
+                    let c = &mut self.cabs.cabs[n];
+                    c.job = Job::Greet(id, tick);
+                    c.driver.set(Goal::Halt);
+                    if let Some(h) = self.cabs.hails.iter_mut().find(|h| h.0 == hailed) {
+                        h.1 = Some(tick);
+                    }
+                    println!(
+                        "play: a cybercab pulled over for player {id} {:.1} s after they hailed it",
+                        fetching
+                    );
+                    self.event(
+                        "say",
+                        pos + Vec3::Y * 1.2,
+                        json!({"text": "Hello! E to get in.", "robot": format!("cab{n}")}),
+                    );
+                }
+            }
+            Job::Greet(id, since) => {
+                self.cabs.cabs[n].driver.set(Goal::Halt);
+                let away = hailer(id)
+                    .and_then(|k| self.players[k].character)
+                    .and_then(|c| self.world.character(c).ok())
+                    .is_none_or(|c| {
+                        (Vec3::from(c.position()) - pos).with_y(0.0).length() > GREET_AWAY
+                    });
+                if !riders.is_empty() {
+                    self.cabs.cabs[n].job = Job::Wait(None);
+                } else if away || (tick - since) as f32 * DT > GREET_WAIT {
+                    self.cab_cruise(n);
+                }
+            }
             Job::Ride(i) => {
+                let c = &mut self.cabs.cabs[n];
                 if c.driver.arrived {
                     c.job = Job::Wait(Some(i));
                     c.rides += 1;
                     c.driver.set(Goal::Halt);
                     println!("play: a cybercab at {}", PLACES[i].name.to_lowercase());
                 } else if empty_long {
-                    c.job = Job::Home;
+                    self.cab_cruise(n);
                 }
             }
             Job::Over => {
                 // (there, or stopped short behind what is in its way: pulled over where it is)
+                let c = &mut self.cabs.cabs[n];
                 if c.driver.arrived || c.driver.goal == Goal::Halt || c.driver.blocked() > OVER_WAIT
                 {
                     c.job = Job::Wait(None);
                     c.driver.set(Goal::Halt);
                 } else if empty_long {
-                    c.job = Job::Home;
+                    self.cab_cruise(n);
                 }
             }
             Job::Wait(_) => {
-                c.driver.set(Goal::Halt);
+                self.cabs.cabs[n].driver.set(Goal::Halt);
                 if empty_long {
-                    c.job = Job::Home;
+                    self.cab_cruise(n);
                 }
             }
             Job::Told => {}
         }
+        let c = &mut self.cabs.cabs[n];
         // (stuck with riders: planned again every so often)
         if !riders.is_empty() && c.driver.stuck > REPLAN {
             c.driver.stuck = 0.0;
@@ -829,14 +1136,12 @@ impl Game {
         self.cabs.cabs[n].driver = d;
         self.cabs.roads = roads;
         self.auto_command(slot, cmd);
-        // its rank's pad fills its battery while it stands there
-        if self.cabs.cabs[n].job == Job::Rank && speed < 0.5 {
-            let b = &mut self.vehs[slot].battery;
-            b.charge = (b.charge + DT / RANK_FILL).min(1.0);
-            if b.charge > battery::LIMP_UNTIL {
-                b.limp = false;
-            }
-        }
+        // its battery never runs down: it is driven by its own driver alone, and never needs
+        // charging (the owner, 2026-11-12: "unlimited battery due to being completely ai
+        // controlled")
+        let b = &mut self.vehs[slot].battery;
+        b.charge = 1.0;
+        b.limp = false;
         if riders.is_empty() && self.cabs.cabs[n].driver.stuck > STUCK {
             self.cab_bad(n, slot);
         } else if self.cabs.cabs[n].job != Job::Told {
@@ -951,12 +1256,13 @@ impl Game {
             Job::Ride(i) => format!("TO {}", PLACES[i].name),
             Job::Wait(Some(i)) => PLACES[i].name.to_string(),
             Job::Over | Job::Wait(None) => "PULLING OVER".into(),
-            Job::Home => "TO ITS RANK".into(),
-            Job::Rank | Job::Told => "WHERE TO?".into(),
+            Job::Fetch(..) => "ON ITS WAY TO YOU".into(),
+            Job::Rank(_) | Job::Cruise | Job::Rest(_) | Job::Greet(..) | Job::Told => {
+                "WHERE TO?".into()
+            }
         };
         let mut rows: Vec<Row> = vec![(ink::BRIGHT_CYAN, pad("CYBERCAB", &to))];
         let mph = (speed * 2.237).round() as i32;
-        let batt = (v.battery.charge * 100.0).round() as i32;
         let trip = if matches!(c.job, Job::Ride(_)) && c.driver.left > 0.0 {
             let mins = (c.driver.left / (CRUISE * 0.75) / 60.0).ceil().max(1.0) as i32;
             format!("{:.1} KM  {} MIN", c.driver.left / 1000.0, mins)
@@ -965,7 +1271,7 @@ impl Game {
         };
         rows.push((
             ink::WHITE,
-            pad(&format!("{mph} MPH  {trip}"), &format!("BATT {batt}%")),
+            pad(&format!("{mph} MPH  {trip}"), "SELF-DRIVING"),
         ));
         for (i, p) in PLACES.iter().enumerate() {
             let on = picked == Some(i);
@@ -979,8 +1285,10 @@ impl Game {
             Job::Ride(_) if c.driver.ahead.is_some() && speed < 0.5 => "WAITING FOR THE WAY",
             Job::Ride(_) => "ON ITS WAY",
             Job::Over => "PULLING OVER",
-            Job::Home => "GOING BACK TO ITS RANK",
-            Job::Rank | Job::Told => "PICK A PLACE: ITS NUMBER",
+            Job::Cruise => "FOR HIRE: LOOK AT IT TO HAIL",
+            Job::Fetch(..) => "HAILED: COMING TO THE KERB",
+            Job::Greet(..) => "HELLO! E TO GET IN",
+            Job::Rank(_) | Job::Rest(_) | Job::Told => "PICK A PLACE: ITS NUMBER",
         };
         rows.push((ink::BRIGHT_GREEN, state.to_string()));
         rows.push((ink::DARK, pad("X PULL OVER", "E GET OUT")));
@@ -1022,7 +1330,7 @@ impl Game {
     /// across that lane 50 m ahead (a cab at its rank stands 3.7 m right of that lane).
     pub(crate) fn cab_demo(&mut self, slot: usize) {
         static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if std::env::var_os("PLAY_CAB_DEMO").is_none()
+        if std::env::var("PLAY_CAB_DEMO").map_or(true, |v| v != "1")
             || DONE.swap(true, std::sync::atomic::Ordering::Relaxed)
         {
             return;
