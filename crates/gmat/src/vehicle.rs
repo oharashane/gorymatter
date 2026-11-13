@@ -144,6 +144,11 @@ pub struct VehicleFile {
     /// lets it back in. None, the default: every other file's springs sit on the chassis.
     #[serde(default)]
     pub hydraulics: Option<crate::powered::RamSpec>,
+    /// Its own keys while you drive it, beyond the ones every vehicle has (WASD, the mouse, E, Q,
+    /// the gears, Space): `[["L", "the siren on, off"]]`. The game lists them, with its kits', in
+    /// the reminder you see as you get in (D-162).
+    #[serde(default)]
+    pub keys: Vec<[String; 2]>,
 }
 
 /// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`

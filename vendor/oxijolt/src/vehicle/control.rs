@@ -281,6 +281,28 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Adds `delta` rad/s to wheel `index`'s angular velocity (Jolt's `Wheel::SetAngularVelocity`):
+    /// a torque `T` on the wheel alone for `dt` is `T * dt / inertia`, which the tyre then hands to
+    /// the road in the next step. Added in gorymatter's vendored copy, for a car with a motor at each
+    /// wheel (D-145, the roadster's torque vectoring): equal and opposite changes on the two wheels
+    /// of an open differential leave the engine's side of it as it was.
+    pub fn add_wheel_spin(&mut self, index: u32, delta: f32) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        if !delta.is_finite() {
+            return Err(VehicleError::InvalidValue("a wheel's spin must be finite"));
+        }
+        // SAFETY: the wheel is the constraint's own, which the world borrowed mutably through this
+        // view keeps alive; written while no step runs.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let w = JPH_Wheel_GetAngularVelocity(wheel);
+            JPH_Wheel_SetAngularVelocity(wheel, w + delta);
+        }
+        Ok(())
+    }
+
     /// Shares a sliding tyre's grip out along its slide (Jolt `WheeledVehicleController::
     /// SetTireMaxImpulseCallback`). Jolt limits a tyre's push along and across each by its own
     /// friction, so a locked wheel, sliding, holds sideways as hard as a rolling one, and a

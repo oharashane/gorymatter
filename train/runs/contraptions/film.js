@@ -21,6 +21,8 @@ const END = Number(process.env.END || 12);
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // (a name, as every page needs one to join now, D-157's second addition)
+  await page.addInitScript((n) => { try { localStorage.setItem('gm-name', n); } catch (e) { /* none kept */ } document.cookie = `gm-name=${n}; path=/; max-age=86400; SameSite=Lax`; }, 'film');
   const errs = [];
   page.on('pageerror', (e) => { errs.push(e.message); console.log('page error:', e.message); });
   await page.goto(`http://127.0.0.1:${port}/`);

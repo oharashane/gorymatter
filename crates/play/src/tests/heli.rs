@@ -893,6 +893,7 @@ fn the_helicopter_waits_on_its_pad_and_comes_home() {
                         | city::HomeKind::Limo
                         | city::HomeKind::Tow
                         | city::HomeKind::Yard
+                        | city::HomeKind::Roadster
                 )
             })
             .is_some_and(|h| h.kind == city::HomeKind::Heli),

@@ -919,50 +919,231 @@ fn up_the_dealerships_stair_to_the_helicopter_on_its_roof() {
     assert!((end.y - pad.y).abs() < 0.3, "not on the roof");
 }
 
-/// The stand and race control back outside the track (D-140's third addition; the owner: "i lost
-/// track of the track updates, did the audience and the tower get moved back outside the track
-/// loop? i'd like that please"): a player walks from the pits' ground inside the north straight
-/// along the grass to the footbridge's stair, up it, over the track on its deck, down into the
-/// stand's bay, and to the stand's front by race control, on their feet all the way.
+/// The stand and race control outside the track (D-140's third addition) and the way in to them on
+/// foot since the footbridge went (D-140's fourth addition; the owner: "the race track over walk
+/// isn't needed anymore"): a player walks from the pits' ground inside the north straight across
+/// the track, through the gap in the barrier before the stand's bay, up the aisle between the
+/// stand's two parts and to the stand's front by race control, on the ground all the way; a step to
+/// the side of the gap, the barrier stops them.
 #[test]
-fn over_the_footbridge_to_the_stand_outside_the_track() {
+fn through_the_barriers_gap_to_the_stand_outside_the_track() {
     let (mut g, id) = game();
     let k = g.players.iter().position(|q| q.id == id).unwrap();
     let p = g.city.pits.clone().unwrap();
     let h0 = g.city.half + city::HW_VERGE;
-    let [fx0, fz0, fx1, fz1] = p.bridge;
-    let fx = (fx0 + fx1) / 2.0;
-    let inner = fz0 - 1.5;
+    let [gx0, _, gx1, _] = p.gap;
+    let gx = (gx0 + gx1) / 2.0;
     let e = h0 + city::EDGE_IN;
     let w = h0 + city::WALL_OUT;
     let marks = [
-        Vec3::new(fx0 - 14.0, 0.0, w + 1.0),
-        Vec3::new(fx0 - 14.0, 0.0, inner),
-        Vec3::new(fx, 0.0, inner),
-        Vec3::new(fx, 0.0, fz1 + 1.0),
-        Vec3::new(fx, 0.0, fz1 + 15.0),
-        Vec3::new(fx1 + 1.2, 0.0, fz1 + 15.0),
-        Vec3::new(fx1 + 1.2, 0.0, e + 6.0),
-        Vec3::new(-30.0, 0.0, e + 6.0),
+        Vec3::new(gx, 0.0, w + 1.0),
+        Vec3::new(gx, 0.0, e + 3.0),
+        Vec3::new(gx, 0.0, e + 22.0),
+        Vec3::new(-20.0, 0.0, e + 22.0),
+        Vec3::new(-20.0, 0.0, e + 6.0),
     ];
-    put(&mut g, k, -60.0, w + 1.0);
+    put(&mut g, k, gx, w + 1.0);
     for _ in 0..10 {
         g.step();
     }
-    let (m, highest, over, end) = walk_marks(&mut g, k, &marks, h0 + city::TRACK_IN + 8.0, 90.0);
+    let (m, highest, _, end) = walk_marks(&mut g, k, &marks, f32::MAX, 90.0);
+    // and 4 m to the side of the gap, the barrier there
+    let beside = gx + 4.0;
+    put(&mut g, k, beside, e - 6.0);
+    for _ in 0..10 {
+        g.step();
+    }
+    let (m2, _, _, stopped) =
+        walk_marks(&mut g, k, &[Vec3::new(beside, 0.0, e + 3.0)], f32::MAX, 8.0);
     println!(
-        "FOOTBRIDGE: {m} of {} marks; over the track's middle {over:?} m up, {highest:.2} at the highest (the deck {:.1}); ended at ({:.1}, {:.2}, {:.1}) in the bay {:?}",
+        "THROUGH THE GAP: {m} of {} marks, {highest:.2} m at the highest; ended at ({:.1}, {:.2}, {:.1}) in the bay {:?}; beside the gap stopped at z {:.1} (the barrier before {:.1}), {m2} of 1",
         marks.len(),
-        p.deck,
         end.x,
         end.y,
         end.z,
-        p.bay
+        p.bay,
+        stopped.z,
+        e
     );
     assert_eq!(m, marks.len(), "stuck");
     assert!(
-        over.is_some_and(|y| (y - p.deck).abs() < 0.3),
-        "not over on the deck"
+        highest < 0.5 && end.z > e && end.y < 0.5,
+        "not on the ground in the bay"
     );
-    assert!(end.z > e && end.y < 0.5, "not down in the bay");
+    assert!(m2 == 0 && stopped.z < e, "over the barrier beside the gap");
+}
+
+/// What stands by the fountain where players start, the first step and four seconds on: each
+/// vehicle within 15 m, where its chassis is and how high. `cargo test -p play --release
+/// start_probe -- --ignored --nocapture`
+#[test]
+#[ignore = "a measure"]
+fn start_probe() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let _ = crate::laps::tests::joined(&mut g, "Ann");
+    let start = Vec3::from(g.city.start);
+    for t in [1, 120] {
+        while g.tick < t {
+            g.step();
+        }
+        for (s, v) in g.vehs.iter().enumerate() {
+            if let Some((p, _)) = pose(&g.world, v.built.chassis)
+                && p.with_y(0.0).distance(start.with_y(0.0)) < 15.0
+            {
+                println!(
+                    "START PROBE tick {t}: {} (slot {s}) at ({:.2}, {:.2}, {:.2}), bounds {:?}",
+                    v.model, p.x, p.y, p.z, v.bounds
+                );
+            }
+        }
+    }
+    for h in &g.city.homes {
+        if Vec3::from(h.at).with_y(0.0).distance(start.with_y(0.0)) < 15.0 {
+            println!(
+                "START PROBE home: {} {:?} {:?} heading {}",
+                h.model, h.kind, h.at, h.heading
+            );
+        }
+    }
+    for p in &g.city.parked {
+        if p.at.with_y(0.0).distance(start.with_y(0.0)) < 15.0 {
+            println!(
+                "START PROBE parked: {} {:?} heading {}",
+                p.model, p.at, p.heading
+            );
+        }
+    }
+}
+
+/// No two vehicles stand in one another's place where the town puts them (D-140's fourth addition;
+/// the owner: "by the hospital, the jeep is spawning on top of the motorcycle"): in every town the
+/// prints are made of, two steps in (the homes made late at the first step made too), every
+/// vehicle's footprint (its box across the ground, turned as it stands, 0.15 m more each way)
+/// meets no other's.
+#[test]
+fn no_two_vehicles_start_in_one_place() {
+    let mut worst: Vec<String> = Vec::new();
+    for seed in super::print::SEEDS {
+        let mut g = Game::new(seed, &repo_root()).expect("a game");
+        let _ = crate::laps::tests::joined(&mut g, "Ann");
+        for _ in 0..2 {
+            g.step();
+        }
+        // each one's footprint: its middle across the ground, its two half axes
+        let feet: Vec<(usize, Vec3, Vec3, Vec3)> = g
+            .vehs
+            .iter()
+            .enumerate()
+            .filter_map(|(s, v)| {
+                let (p, r) = pose(&g.world, v.built.chassis)?;
+                let (a, b) = v.bounds;
+                let mid = p + r * ((a + b) / 2.0);
+                let half = (b - a) / 2.0 + Vec3::splat(0.15);
+                let ax = (r * Vec3::X).with_y(0.0).normalize_or_zero() * half.x;
+                let az = (r * Vec3::Z).with_y(0.0).normalize_or_zero() * half.z;
+                // (its middle's height kept in y, for one over another: the helicopter on the
+                // dealership's roof over the showroom's cars)
+                Some((s, mid.with_y(mid.y), ax, az))
+            })
+            .collect();
+        // (a tractor and its trailer coupled, and the limo's two halves, stand as one)
+        let joined = |s: usize, t: usize| {
+            g.hitches
+                .iter()
+                .any(|h| (h.tractor, h.trailer) == (s, t) || (h.tractor, h.trailer) == (t, s))
+                || (g.vehs[s].model.starts_with("limo") && g.vehs[t].model.starts_with("limo"))
+        };
+        // (two boxes across the ground meet unless one of their four axes parts them)
+        let parted = |a: &(usize, Vec3, Vec3, Vec3), b: &(usize, Vec3, Vec3, Vec3)| {
+            if (a.1.y - b.1.y).abs() > 3.0 {
+                return true;
+            }
+            let d = (b.1 - a.1).with_y(0.0);
+            [a.2, a.3, b.2, b.3].iter().any(|axis| {
+                let n = axis.normalize_or_zero();
+                let reach = |x: Vec3, z: Vec3| x.dot(n).abs() + z.dot(n).abs();
+                d.dot(n).abs() > reach(a.2, a.3) + reach(b.2, b.3)
+            })
+        };
+        let mut met = Vec::new();
+        for i in 0..feet.len() {
+            for j in i + 1..feet.len() {
+                if !parted(&feet[i], &feet[j]) && !joined(feet[i].0, feet[j].0) {
+                    let (s, t) = (feet[i].0, feet[j].0);
+                    met.push(format!(
+                        "seed {seed}: the {} (slot {s}) at ({:.1}, {:.1}) and the {} (slot {t}) at ({:.1}, {:.1})",
+                        g.vehs[s].model, feet[i].1.x, feet[i].1.z, g.vehs[t].model, feet[j].1.x, feet[j].1.z
+                    ));
+                }
+            }
+        }
+        println!(
+            "ONE PLACE seed {seed}: {} vehicles, {} met",
+            feet.len(),
+            met.len()
+        );
+        worst.extend(met);
+    }
+    for m in &worst {
+        println!("ONE PLACE: {m}");
+    }
+    assert!(worst.is_empty(), "{} pairs met", worst.len());
+}
+
+/// An erased vehicle comes back only to a clear place (D-140's fourth addition; the owner: "by the
+/// hospital, the jeep is spawning on top of the motorcycle"): the jeep by the fountain erased, and
+/// the motorbike left standing on the jeep's place; when the jeep is due back it waits while the
+/// motorbike is there, nothing made in its place; the motorbike taken off, the jeep comes back in
+/// its place a second or so later, not on anything.
+#[test]
+fn an_erased_jeep_waits_for_the_motorbike_on_its_place() {
+    let (mut g, _) = game();
+    let jeep_at = Vec3::new(city::START_JEEP[0], 0.0, city::START_JEEP[1]);
+    let near = |g: &Game, model: &str, at: Vec3| {
+        g.vehs.iter().position(|v| {
+            v.model == model
+                && pose(&g.world, v.built.chassis)
+                    .is_some_and(|(p, _)| p.with_y(0.0).distance(at) < 2.0)
+        })
+    };
+    let jeep = near(&g, "jeep", jeep_at).expect("the jeep in its bay");
+    let bike_at = Vec3::new(city::START_BIKE[0], 0.0, city::START_BIKE[1]);
+    let bike = near(&g, "motorbike", bike_at).expect("the motorbike in its bay");
+    g.erase_vehicle(jeep);
+    // the motorbike left on the jeep's place
+    let (model, group) = (g.vehs[bike].model, g.vehs[bike].group);
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    tune(&mut file);
+    g.despawn_vehicle(bike);
+    let y = g.floor_at(jeep_at.x, jeep_at.z, 3.0);
+    let bike = g
+        .spawn_vehicle(model, file, group, jeep_at.with_y(y), 270.0, false, None)
+        .unwrap();
+    for _ in 0..30 {
+        g.step();
+    }
+    // (its time brought on, so the test need not wait half a minute)
+    for gone in g.gone.iter_mut() {
+        gone.due = g.tick + 1;
+    }
+    for _ in 0..150 {
+        g.step();
+    }
+    let waited = near(&g, "jeep", jeep_at).is_none() && g.gone.iter().any(|x| x.model == "jeep");
+    // the motorbike taken off its place, back to its own
+    g.despawn_vehicle(bike);
+    let back_at = g.tick;
+    let mut came = None;
+    for t in 0..150 {
+        g.step();
+        if came.is_none() && near(&g, "jeep", jeep_at).is_some() {
+            came = Some(t as f32 * DT);
+        }
+    }
+    let _ = back_at;
+    println!(
+        "ERASED JEEP BACK: waited while the motorbike stood in its place {waited}; back in its place {came:?} s after it was taken off"
+    );
+    assert!(waited, "made on the motorbike");
+    assert!(came.is_some_and(|s| s < 2.5), "not back");
 }
