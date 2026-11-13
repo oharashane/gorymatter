@@ -24,7 +24,9 @@
 //!   second pulling away, unless the engine is strong (`SECOND_FROM` N·m and more) or the car
 //!   already rolls downhill. In first and reverse, and in second off the gas, the clutch dips
 //!   and it idles at a stop. A crash that takes `STALL_CRASH` off its speed within a quarter
-//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`) it cuts out.
+//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`, not on its wheels) it
+//!   cuts out. (Its speed for a crash is along its own floor, and a car on its wheels is not on its
+//!   side, however it is tipped: one driven round a loop runs on, D-145's second step.)
 //! - **Nobody in it**, a running engine is driven as a driver pressing nothing drives it: engine
 //!   braking, the clutch dipping in first and second, idling along in a higher gear, and
 //!   stalling if something slows it.
@@ -63,7 +65,8 @@ pub(crate) const STALL_CRASH: f32 = 25.0;
 /// (396), the jeeps (270 to 306; the beam jeeps 190 and 205) and the motorbike (80) do not.
 pub(crate) const SECOND_FROM: f32 = 500.0;
 /// Tipped further than this from upright (its up more than this from the world's), a running
-/// engine cuts out, degrees.
+/// engine cuts out, degrees: unless three of its wheels or more are on something (`on_wheels`),
+/// pressed onto a wall or a loop's road as onto the ground.
 pub(crate) const CUT_TILT: f32 = 70.0;
 /// Rolling downhill: forward faster than `DOWNHILL_SPEED` m/s with its nose this many degrees or
 /// more below level.
@@ -238,6 +241,23 @@ impl Game {
         }
     }
 
+    /// Whether a car is on its wheels: three of them or more on something (a four-wheeled Jolt car;
+    /// a bike, a tracked vehicle and a beam car never count, as before D-145's second step).
+    pub(crate) fn on_wheels(&self, car: Car) -> bool {
+        let Car::Jolt(slot) = car else {
+            return false;
+        };
+        let Ride::Car(id) = self.vehs[slot].built.vehicle else {
+            return false;
+        };
+        self.world.vehicle(id).is_ok_and(|c| {
+            (0..c.wheel_count())
+                .filter(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                .count()
+                >= 3
+        })
+    }
+
     /// How far a car is tipped from upright: its up against the world's, degrees.
     pub(crate) fn tilt(&self, car: Car) -> f32 {
         self.car_pose(car).map_or(0.0, |(_, r)| {
@@ -409,7 +429,7 @@ impl Game {
             Car::Beam(c) => self.beams[c].body.gear,
         };
         let electric = matches!(car, Car::Jolt(slot) if self.vehs[slot].file.engine.electric);
-        let alive = self.engine_alive(car) && self.tilt(car) < CUT_TILT;
+        let alive = self.engine_alive(car) && (self.tilt(car) < CUT_TILT || self.on_wheels(car));
         let (idle, _, _) = self.engine_of(car);
         let rolling = self.turned_revs(car, gear) >= stall_share * idle;
         let low = match car {
@@ -510,13 +530,17 @@ impl Game {
             {
                 continue;
             }
+            // (its speed along its own floor, D-145's second step: level, the speed over the
+            // ground; round a loop, along the road, as it was over the ground before)
             let flat = match car {
-                Car::Jolt(slot) => self
-                    .world
-                    .body(self.vehs[slot].built.chassis)
-                    .map_or(0.0, |b| {
-                        Vec3::from(b.linear_velocity()).with_y(0.0).length()
-                    }),
+                Car::Jolt(slot) => {
+                    let chassis = self.vehs[slot].built.chassis;
+                    let up = pose(&self.world, chassis).map_or(Vec3::Y, |(_, r)| r * Vec3::Y);
+                    self.world.body(chassis).map_or(0.0, |b| {
+                        let v = Vec3::from(b.linear_velocity());
+                        (v - up * v.dot(up)).length()
+                    })
+                }
                 Car::Beam(c) => self.beams[c].body.velocity().with_y(0.0).length(),
             };
             let flat = if flat.is_finite() { flat } else { 0.0 };
@@ -561,7 +585,7 @@ impl Game {
                     } else if was - flat >= crash {
                         self.ign_mut(car).speeds.clear();
                         self.stall(car, "crash");
-                    } else if tilt > CUT_TILT {
+                    } else if tilt > CUT_TILT && !self.on_wheels(car) {
                         self.stall(car, "tip");
                     }
                 }
