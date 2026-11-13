@@ -34,7 +34,7 @@ pub(crate) fn drivable(root: &std::path::Path) -> Vec<String> {
 }
 
 impl Game {
-    pub(crate) fn seat_demo(&mut self) {
+    pub(crate) fn seat_views_demo(&mut self) {
         let Ok(v) = std::env::var("PLAY_SEAT_DEMO") else {
             return;
         };

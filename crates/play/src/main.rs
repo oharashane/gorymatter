@@ -6167,7 +6167,8 @@ impl Game {
         // (for pictures, the roadster launched and jumped, D-145)
         self.roadster_demo();
         self.retro_demo();
-        self.seat_demo();
+        // (for pictures, the first player at the wheel of each model in turn, D-153)
+        self.seat_views_demo();
         // (for pictures, the works yard's machines at work, D-142)
         self.works_demo();
         self.roller_demo();
