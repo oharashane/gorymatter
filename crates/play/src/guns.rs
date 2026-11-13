@@ -290,7 +290,7 @@ use crate::gore::limb;
 
 impl Game {
     /// A number from -1 to 1 off the game's own generator.
-    fn draw(&mut self) -> f32 {
+    pub(crate) fn draw(&mut self) -> f32 {
         self.rng ^= self.rng << 13;
         self.rng ^= self.rng >> 17;
         self.rng ^= self.rng << 5;
@@ -890,7 +890,7 @@ impl Game {
 
     /// Whether `b` is a living zombie's part, a living spider's, or a range's steel (D-77's
     /// hits).
-    fn alive_or_target(&self, b: BodyId) -> bool {
+    pub(crate) fn alive_or_target(&self, b: BodyId) -> bool {
         self.zombies
             .iter()
             .enumerate()

@@ -508,6 +508,11 @@ impl Game {
                 let taken = self.riders.iter().any(|r| r.car == car && r.n == n);
                 (!taken && !burning).then_some(Use::Shotgun { car, n })
             }
+            // (a turret's seat is taken whether or not anyone drives, D-163)
+            (Some(n), false) if matches!(car, Car::Jolt(slot) if self.is_turret_seat(slot, n)) => {
+                let taken = self.riders.iter().any(|r| r.car == car && r.n == n);
+                (!taken && !burning).then_some(Use::Shotgun { car, n })
+            }
             (door, false) => Some(match car {
                 Car::Jolt(slot) => Use::Drive { slot, door },
                 Car::Beam(c) => Use::Beam { car: c, door },

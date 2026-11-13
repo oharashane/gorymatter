@@ -681,6 +681,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   model. What a kit makes beyond its panels (a winch's hook and rope, a saw's state, a coupling to a small
   trailer, `kits::TRAILER`) is taken away in `despawn_vehicle` (`kit_parts_out`). The stations' terminals
   are drawn objects made at the first step after everything, no bodies. `PLAY_KIT_DEMO` makes pictures.
+  A kit with a `[gun]` (D-163, play's `mounted.rs`) is a `Mounted`: its worker is the driver, or the
+  passenger in its `turret` seat (a `seat_rN` panel, taken by E without a driver); `Input::fire` is its
+  trigger, and in a turret's seat `ride` skips the hands. Its rounds go through `round_path_by` (a
+  shooter that may be nobody, the firing car skipped) and `round_hits` as the pistol's.
   The limo's two halves take no kit (each kit's `not` names `limo` and `limo_rear`): `refit` remakes one
   vehicle, and a limo half must be remade with its other half (`rebuild_limo`).
 - The stretch limo (D-155, `vehicles/limo.toml`, `vehicles/limo_rear.toml`, `crates/play/src/limo.rs`) is
