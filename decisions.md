@@ -16963,10 +16963,17 @@ then fine / i also didn't think gauges were obstructing the view on the bus eith
   passed.
 - **The wheel's bar** is 15% of its height from its top on the screen, as the owner said.
 - **The bus**, from its layout before D-153 (master 41ea798) toward the bars, the least move: its
-  cluster 2 cm lower and 10 cm further on (to the windscreen's foot), its wheel 4 cm higher and 5 cm
-  further on, laid back as before (1 rad). From its seat: the road seen from 12.2 m ahead (12.5 before
-  D-153), the cluster hiding at most 69% of the fan's width (80 before), every dial in sight, the rim's
-  top in sight and before the cluster, 18% of the wheel's height on the screen.
+  cluster at the same height and drop, 5 cm further on, its wheel 4 cm higher and 5 cm further on, laid
+  back as before (1 rad). From its seat: the road seen from 13.5 m ahead (12.5 before D-153), the
+  cluster hiding at most 73% of the fan's width (80 before), every dial in sight, the rim's top in sight
+  and before the cluster, 18% of the wheel's height on the screen.
+- **The cluster inside the glass.** A first try put the bus's cluster 10 cm further on and 2 cm lower
+  (the road from 12.2 m), and its picture showed the cluster's top through the windscreen: the glass's
+  tint over its upper third. The test now holds that too: no point of the dials or the gear may be seen
+  through the vehicle's glass. With it the jeeps' and the stretch limo's clusters failed as well, as
+  landed (their speedometers' tops 3 and 7 cm past the windscreen's inner face): the jeeps' cluster now
+  2 cm higher and 5 cm nearer (both jeeps share it), the limo's 5 cm lower and 5 cm nearer and its wheel
+  2 cm lower (the road seen from 8.0 m where it was 13.0, 35% of the wheel on the screen where it was 40).
 - **The other three**, the least move each: the bulldozer's cluster 6.5 cm higher and 5 cm further on;
   the steamroller's cluster 5 cm further on and its wheel laid back 0.15 rad more (0.75); the
   18-wheeler's cluster 2.5 cm lower and its wheel standing up 0.25 rad (0.55).

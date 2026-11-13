@@ -29,7 +29,8 @@
 //!     earlier versions of the cars".
 //! - **The dials, the battery and the gear**: each dial's middle and eight points round it, the
 //!   battery's and the gear window's middle and corners, every one in plain sight (the driver's
-//!   own arms and hands, drawn holding the wheel, count) and in the view's height.
+//!   own arms and hands, drawn holding the wheel, count) and in the view's height, and none seen
+//!   through the vehicle's glass (a cluster poking out past the windscreen).
 //! - **The wheel**: the rim's top and 12 degrees either side of it in plain sight and in the view's
 //!   height, at least the top 15% of its height on the screen above its bottom edge (`WHEEL_SHOWN`;
 //!   the owner: "we need to see at least the top 25% of the steering wheel above the bottom of the
@@ -1037,6 +1038,9 @@ pub(crate) struct View {
     pub rim_n: usize,
     /// Points of the rim on the screen drawn behind the cluster, and what of it.
     pub rim_behind: Vec<(String, String)>,
+    /// Points on the dials and gear seen through the vehicle's glass (the cluster out past the
+    /// windscreen), and which glass.
+    pub dials_past_glass: Vec<(String, String)>,
     /// The share of the wheel's height on the screen, from its top down to the screen's bottom.
     pub wheel_shown: Option<f32>,
     /// The driver's head's top under whatever stands over it (m; negative, through it), and
@@ -1104,6 +1108,12 @@ impl View {
         }
         for (what, by) in &self.rim_hidden {
             out.push(format!("{what} hidden by {by}"));
+        }
+        if let Some((what, by)) = self.dials_past_glass.first() {
+            out.push(format!(
+                "the cluster past the glass: {what} seen through {by} ({} points of the dials)",
+                self.dials_past_glass.len()
+            ));
         }
         if let Some((what, by)) = self.rim_behind.first() {
             out.push(format!(
@@ -1251,6 +1261,13 @@ fn measure(
         hi = hi.max(deg);
         if let Some(p) = hidden_by(pieces, eye, fwd, dir, to.length() - 0.003, &[Role::Dial]) {
             view.dials_hidden.push((what.clone(), p.what.clone()));
+        }
+        // (the cluster inside the cab: no glass between the eye and its dials)
+        let glass = pieces.iter().filter(|p| p.glass).find(|p| {
+            meets(&p.solid, eye, dir).is_some_and(|t| (dir * t).dot(fwd) >= NEAR && t < to.length())
+        });
+        if let Some(p) = glass {
+            view.dials_past_glass.push((what.clone(), p.what.clone()));
         }
     }
     view.dials_n = dash.dials.len();

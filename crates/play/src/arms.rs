@@ -667,7 +667,7 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "pickup" => (v(0.37, 0.62, 0.3), 0.19, 0.5),
         "van" => (v(0.45, 1.015, 1.15), 0.2, 0.75),
         // (D-155: the stretch limo's from its seat, as the pickup's from its bench)
-        "limo" => (v(0.45, 0.79, 0.25), 0.19, 0.5),
+        "limo" => (v(0.45, 0.77, 0.25), 0.19, 0.5),
         // (D-132: the monster truck's high in its cab, a truck's)
         "monster" => (v(0.42, 1.78, 0.35), 0.2, 0.35),
         // (D-133: the dump truck's big wheel from its bench, laid back as the van's)
