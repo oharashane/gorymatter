@@ -5402,18 +5402,36 @@ for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
 let dashKey = '', dashCars = [];
 const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
+// (the vehicles within `DASH_NEAR` of the camera, the nearest first, as many as the meshes hold: the
+// world has more vehicles with a dash than the meshes hold, and taken in the world's order the
+// last ones, a car just built at the factory among them, had none, D-153's addition)
+const DASH_NEAR = 80, dashNear = [];
 function dashLayout() {
-  const key = vehicles.map((v) => `${v.model}:${v.chassis}`).join(',');
-  if (key === dashKey) return;
-  dashKey = key; dashCars = [];
-  const n = { f: 0, b: 0, r: 0 };
+  dashNear.length = 0;
   vehicles.forEach((v, i) => {
-    const kit = DASH_KITS[v.model];
-    if (!kit || v.chassis == null) return;
-    const slots = kit.map((p) => n[p.mesh]++);
-    if (n.f > DASH_CAP.f || n.b > DASH_CAP.b || n.r > DASH_CAP.r) { for (const p of kit) n[p.mesh]--; return; }
-    dashCars.push({ i, v, kit, slots, spd: 0, rpm: 0, steer: 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
+    if (!DASH_KITS[v.model] || v.chassis == null || !poseAt(v.chassis, dashP, dashQ)) return;
+    const d = dashP.distanceToSquared(camera.position);
+    if (d < DASH_NEAR * DASH_NEAR) dashNear.push([d, i]);
   });
+  dashNear.sort((a, b) => a[0] - b[0]);
+  const n = { f: 0, b: 0, r: 0 }, take = [];
+  for (const [, i] of dashNear) {
+    const kit = DASH_KITS[vehicles[i].model];
+    for (const p of kit) n[p.mesh]++;
+    if (n.f > DASH_CAP.f || n.b > DASH_CAP.b || n.r > DASH_CAP.r) { for (const p of kit) n[p.mesh]--; continue; }
+    take.push(i);
+  }
+  take.sort((a, b) => a - b);
+  const key = take.map((i) => `${i}:${vehicles[i].model}:${vehicles[i].chassis}`).join(',');
+  if (key === dashKey) return;
+  const was = new Map(dashCars.map((c) => [c.v, c]));
+  dashKey = key; dashCars = [];
+  n.f = n.b = n.r = 0;
+  for (const i of take) {
+    const v = vehicles[i], kit = DASH_KITS[v.model], slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
+    // (a dash kept through a new layout keeps its needles where they were)
+    dashCars.push({ i, v, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
+  }
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
   for (const car of dashCars) car.kit.forEach((p, k) => { if (p.uv) uv.array.set(p.uv, car.slots[k] * 4); });

@@ -16966,6 +16966,24 @@ those three clashes; with the fix it passes. The FANS lamp under AIR is on the r
 (D-145's second step, not on master yet); it draws into the roadster's cell, so the fix holds for it.
 Pictures: `train/runs/sightlines/cells2/` (each model's `-sun-before.png` and `-sun-after.png`).
 
+**Addition, 2026-11-12: a dash for the newest car.** The owner: "mini dash gauges missing/messed up,
+so might need to check on them all again, at least the one made at the factory". The page's dashes
+share three instanced meshes with room for 512 faces, 2,048 boxes and 64 rims, and it laid them out in
+the world's order of vehicles, dropping any that no longer fitted. The town now starts with 79
+vehicles, 66 of them with a steering wheel's rim, so the last in the list had none, and a car the
+factory builds (or the dealership, or anything spawned) comes last. Put in each drivable vehicle at
+the end of the list, as the factory's are, 30 of 34 had no dash (the motorbike, the tuk tuk, the
+e-bike and the cybercab, with no rim, kept theirs). The page now lays out only the vehicles within
+80 m of the camera (beyond that a dash was never drawn), the nearest first, as many as the meshes
+hold, and lays them out again when that set changes; all 34 then have their dash from the seat, lit,
+its face 0.47 to 0.96 m from the eyes (11 to 14 dashes laid out at the test's place). The check is
+`train/runs/sightlines/dashall.js` against `PLAY_SEAT_DEMO`. Not changed: a factory power unit is
+not shown on the dash. A turbo diesel's red line is 0.65 of the engine's, so its needle never reaches
+the face's red, and an electric motor revs to 10,000 against a face drawn for the engine, with no
+battery. The page is told only the model, and the atlas is full, so honest faces for those need the
+server to send the spec and a bigger atlas. Pictures: `train/runs/sightlines/mini/`
+(`mini-`, `sedan-` and `roadster-before-after.png`, before above).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
