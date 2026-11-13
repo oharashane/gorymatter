@@ -16685,6 +16685,252 @@ stairs to access". Built on dev (D-122): `crates/play/src/city/dealer.rs` (`deal
 - **For the owner to judge, by eye and by flying**: the stair's side (north, to the lot) and its look
   (a solid rail), the parapet's height, the pad's size on the roof, a landing on it at night.
 
+## D-153 — What the driver sees: a test from every driver's seat that the road ahead, every dial, the gear and the steering wheel's top are in sight; the jeeps' bar across the windscreen gone; a few dashes moved (2026-11-11)
+
+The owner: "the restyled jeep is nice but the top bar of the windshield is right in the view of the
+driver blocking driving, maybe we just remove the top bar? / we need to have tests for driving each
+car that the view of the road, view of the guages, view of the gears are unobstructed, and you can
+see the top of the steering wheel too / (the one exception is a smashed hood, it can properly
+obstruct your vision until you drive fast enough that the hood flies off)". Built on dev (D-122).
+
+- **The test** (play's `tests/sightlines.rs`, `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel`):
+  every vehicle a player can drive, by its file (each one in `vehicles/` with an engine driving
+  wheels or a rotor, so not the trailer) and the beam cars, 30 today, each made new on a floor of
+  its own and settled 1.5 s, a player put in as the game puts one in (`enter_running`) and 0.5 s
+  more. The camera
+  stands where the page puts it in first person: the eye object's pose (the seat body, a bike's
+  rider's head, a beam car's seat) and the page's `EYE` on it, turned by its `VIEW_DIP`, read from
+  the page itself, as the seats' tests read it (the page's `DASH.eye` and this eye agree within
+  5 mm for every vehicle). From there rays go to what the driver must see, tested against what is
+  drawn of the vehicle: its objects' parts exactly as the server sends them to the page (boxes,
+  cylinders, sheets, a beam car's faces and rods, the cyber truck's faces), glass and hidden parts
+  left out, and its dash as the page builds it from `DASH` (the cluster's face, housing and visor,
+  the shelf, the wheel's rim, spokes, hub, mark and column, a bike's clamp, grips and stalk, the
+  helicopter's stick). A part nearer the eye than the camera's near plane (0.25 m) is not drawn,
+  and the inside of a box is not drawn (the page's materials are one-sided), so neither hides
+  anything. The vehicle is new: a smashed bonnet folded up into the view is the owner's exception.
+- **The bars**, written in the test's head:
+  - *The road*: a fan of rays every degree across 25 degrees either side of straight ahead and
+    every half degree from level down to the road 7 m ahead of the eye (no further than 20 degrees
+    down: from the monster truck's cab the road 7 m ahead is 25 degrees down, under its nose). A
+    thin pillar is normal and a bar across the view is not: once the vehicle's own body hides more
+    than a fifth of a height of the fan, it hides more than a fifth of every height under it (its
+    nose, not a bar with the road in sight under it); the body leaves the road in sight down to 3
+    degrees below level; and the dash hides no more than half of any height of the fan where the
+    body leaves the road in sight (a cluster before the driver, as D-81 stood each one, not a wall
+    across the road).
+  - *The dials, the battery and the gear*: each dial's middle and eight points round it at nine
+    tenths of its radius, the battery's and the gear window's middle and four corners (the e-bike's
+    two digits and its battery), every one in plain sight, and within the view's height.
+  - *The wheel's top*: the rim's top and 12 degrees either side of it, where the vehicle has a
+    wheel (not the bikes, the tuk tuk or the helicopter), in plain sight and within the view's
+    height (36 degrees either side of its middle).
+  - The driver's own arms, drawn holding the rim at ten and two (D-104), are not counted; the
+    pictures show them.
+- **What failed** (master, 41ea798; the page's half measured with this test on master's page, the
+  jeeps' with the dress and rods as they were):
+
+  | vehicle | what was hidden | by |
+  |---|---|---|
+  | jeep | the road 3.5 to 9 degrees down, the whole width, and part of it at 9.5; the road seen from 35.6 m ahead | the black lamp bar along the targa roof's leading edge (D-144, drawn) |
+  | jeep v2 | the road 3 to 7.5 degrees down, 94% of the width at 3; seen from 42.7 m | the same lamp bar |
+  | jeep v3 (beam) | the road 5.5 to 9 degrees down, the whole width; seen from 19.7 m | the windscreen frame's top rod (drawn over its beam) |
+  | jeep v4 (beam) | the road 7 to 10 degrees down, the whole width; seen from 15.8 m | the same rod |
+  | bus | 80% of the road's width 11.5 degrees down | the cluster's visor |
+  | dually | 76%, 11.5 degrees down | the cluster's visor |
+  | van | 80%, 10.5 degrees down | the cluster's visor |
+  | monster truck | 61%, 5.5 degrees down; the gear window | the cluster's visor; the wheel's mark and rim |
+  | steamroller | 53%, 19.5 degrees down; the wheel's top | the cluster's visor; the cluster's face |
+  | muscle car | 10 of 23 points on its dials and gear | the wheel's rim |
+  | dump truck, trash truck, front loader | the gear window's two bottom corners | the wheel's rim |
+  | lowrider | the gear window's two bottom corners | the shelf |
+  | track car | the gear window's middle and bottom corners | the wheel's mark |
+  | 18-wheeler, jeep v3, jeep v4 | the wheel's top below the view, 37.3, 37.0 and 39.2 degrees under its middle (measured on this branch before their wheels moved, the same as master's) | the wheel's place |
+
+  Clear on master: the cyber truck, the bulldozer, the e-bike, the hatch, the helicopter, the mini,
+  the motorbike, the pickup, the police car, the rally car, the saloon, the sedan, the tuk tuk, the
+  wagon. 16 of 30 failed.
+- **The fixes**, each moving or taking away the part that hid, never the eye (every eye is where
+  D-81's table and the seats' tests have it):
+  - *The jeeps*: the lamp bar along the targa roof's leading edge and its black housing are gone,
+    as the owner said (`retro::dress`). They were drawn, never a body, so no body moved, nothing
+    weighs differently and no body made after them is a number further along; the roof, the
+    screen and the wind wings are the glass they were. The road is seen from 5.1 m ahead in both.
+  - *The beam jeeps (v3, v4)*: their eyes stand over their windscreen's frame as the first jeeps'
+    do, and its top rod was the same bar across the road. The rod is no longer drawn (`beam.rs`,
+    `beam/jeep4.rs`); its beam is where it was and holds as it did, the glass reaching up to it.
+    The road is seen from 5.0 and 5.8 m ahead.
+  - *The dashes* (the page's `DASH`, drawn, not bodies; the wheels' hands follow `arms::wheel_of`,
+    held equal to the page by `the_wheels_are_the_pages`): the bus's cluster 2.5 cm lower, the
+    dually's 2.5 cm, the van's 4.5 cm with its wheel 2 cm lower; the monster truck's cluster 3.5 cm
+    lower and its wheel 6 cm; the steamroller's cluster 2 cm lower; the dump truck's, the trash
+    truck's and the front loader's wheels 2 cm lower; the lowrider's cluster 0.5 cm higher; the
+    track car's 2 cm higher; the 18-wheeler's wheel 4 cm higher and its cluster 2 cm, the beam
+    jeeps' wheels 2 and 6 cm higher; the muscle car's wheel 5 cm lower and laid further back (its top
+    leaning 0.75 rad away from 0.5), its cluster 2 cm higher on a housing, as D-141 did the
+    lowrider's. Each the least move that clears its view, found by `sightlines_place_dashes`
+    (ignored; it tries the cluster up and down in 5 mm steps, nearer and further, the wheel lower
+    and further back and laid back, the wheel higher, the least change first).
+- **After** (the test on this branch): all 30 clear. How near the road is seen straight across the
+  fan (down from level until a height is hidden over a fifth), with the dash and by the body alone:
+
+  | vehicle | eye over the road | seen from, m | by the body alone, m |
+  |---|---|---|---|
+  | jeep, jeep v2 | 1.87, 1.86 | 5.1, 5.1 | 4.0, 4.7 |
+  | jeep v3, v4 | 1.63, 1.73 | 5.0, 5.8 | 5.0, 5.8 |
+  | sedan, police car, wagon | 1.10, 1.11, 1.19 | 13.2, 13.3, 14.3 | 5.6, 5.7, 7.5 |
+  | hatch, mini, saloon | 1.01, 1.12, 1.14 | 11.5, 12.8, 15.3 | 5.9, 5.5, 7.6 |
+  | rally car, muscle car, track car | 1.22, 1.02, 0.96 | 13.3, 13.0, 4.0 | 12.1, 10.1, 4.0 |
+  | lowrider | 0.98 | 18.6 | 18.6 |
+  | cyber truck, pickup, van | 1.63, 1.60, 1.81 | 11.6, 13.1, 7.0 | 11.6, 7.9, 5.1 |
+  | dually, bus, 18-wheeler | 2.13, 2.20, 2.60 | 9.4, 10.1, 15.9 | 9.4, 10.1, 15.9 |
+  | monster truck | 3.26 | 25.6 | 24.8 |
+  | dump truck, trash truck, front loader | 2.67, 2.43, 2.47 | 18.4, 16.7, 17.1 | 18.4, 16.7, 17.1 |
+  | bulldozer, steamroller | 2.64, 2.94 | 15.0, 8.8 | 15.0, 8.8 |
+  | motorbike, e-bike, tuk tuk, helicopter | 1.58, 1.75, 1.45, 1.83 | 2.1, 1.9, 3.0, 4.3 | 1.6, 1.9, 3.0, 3.3 |
+
+- **For the owner to judge**: the clusters standing on the dash before the driver as D-81 placed
+  them still hide the middle of the road where the bonnet would leave it in sight, under the half
+  the test allows: at most 49% of the fan's width in the pickup, 45% in the sedan, the police car,
+  the wagon, the hatch, the mini, the saloon and the bus, 41% in the rally car and the muscle car,
+  33% in the dually, 27% in the dump truck's family. In the low cars that is the road between where
+  the bonnet leaves it (5.5 to 12.1 m ahead) and 11.5 to 15.3 m ahead (the table). With the dash
+  held to a fifth, as the body is, the search clears the sedan's family, the hatch, the mini and
+  the saloon only with their clusters 25.5 to 27 cm lower (four with their wheels 2 cm lower too),
+  about the height of the wheel's hub, seen through the wheel: a new dash, left for his word. The lowrider's long flat bonnet hides the road
+  nearer than 18.6 m (its front edge within 3.5 degrees of level from the driver's eye; both are on
+  the car, so pumped up too); the monster truck's nearer than 24.8 m. The first jeep's eye stands
+  7.5 cm over its glass targa roof's top (D-144 put the roof under the eyes of a driver who had sat
+  in an open jeep): the head is through the glass (the roof taken off in the addition below). The wheel's top is in the view in every one,
+  but in the high cabs and the jeeps only at its bottom edge: 33.6 to 35.6 degrees under the
+  view's middle in the dump truck's family, the dually, the van, the bus, the jeeps, the 18-wheeler
+  and the beam jeeps (the view reaches 36): a look down shows it. Holding it further in would
+  move those wheels up into their dials' sight, a second round of moves, left for his word.
+- **Pictures** (`PLAY_SEAT_DEMO=x,z,heading[,secs[,models]]` puts the first player to join at the
+  wheel of each model in turn, its engine running, `crates/play/src/seatdemo.rs`; the page's
+  `__play.heliView` for the pilot's seat; `train/runs/sightlines/seats.js`, `stitch.py`), from the
+  driver's seat at the corner building's kerb facing east, in the sun:
+  `train/runs/sightlines/<model>-before-after.png` for each vehicle moved (before above, after
+  below) and `train/runs/sightlines/every-driver-view-after.png`.
+
+**Addition, 2026-11-11: the jeeps' targa roof off, and a headroom check.**
+The coordinating session, of the head through the jeep's glass roof (above): a bug, to be fixed.
+
+- **The check** (in the same test): the top of the driver's drawn head (its mesh as posed, as
+  `seats::heads_sit_under_the_roofs` reads it) must be under whatever of the vehicle stands over it,
+  glass too, along the vehicle's up through the eye and through the head's middle, from 0.15 m
+  under the eye. On the merged branch, before the fix, two failed: the jeep and the jeep v2, each
+  head 0.262 m through its targa roof (the head's top 0.157 m over the eyes). Every other driver's
+  head is under its roof: the least room 0.022 m (the rally car), the sedan's family 0.027 m, the
+  helicopter 0.024 m, the monster truck 0.049 m; nothing over the bikes, the track car and the beam
+  jeeps.
+- **The fix, first**: both jeeps' `windscreen_roof` raised 0.312 m (its middle from 1.215 to 1.527 m
+  over the frame's middle), its underside 0.050 m over the head's top, each chassis's centre of mass
+  lowered to keep the jeep's, four posts drawn at its corners. Two of the jeep v2's sheet bonnet
+  tests then failed, both dice-sensitive (D-144): `a_crumpled_sheet_bonnet_comes_off_at_speed`
+  ("jeep2: it stayed on": its engine stalled in the 30 km/h crash, top 0 km/h after, no wind to
+  take the bonnet) and `a_dented_bonnet_stays_on_at_top_speed` ("jeep2: [bonnet, 122 km/h]", off at
+  its top speed). With master's jeep2 file both passed; with the roof raised alone, or the centre of
+  mass moved alone, the first failed too.
+- **The fix, as it stands**: the owner, told so: "honestly the jeeps don't need roofs, so if it's an
+  issue just remove the roof". Both jeeps' targa roofs are taken off, the panel and its drawn posts
+  (a body fewer in each file: the jeep 25 panels, the v2 34, so every body made after a jeep in the
+  town is a number earlier); its 8 kg back on the chassis (the jeep's 791 kg, the v2's 648) and the
+  chassis's centre of mass moved so each weighs what it did, 1,164 and 1,118 kg over chassis and
+  panels, with its centre of mass where it was to the files' ninth decimal. Nothing stands over a
+  jeep driver's head now.
+- **The dice, the roof off** (a body fewer in each jeep): the v2's sheet bonnet tests, its crumpled
+  bonnet off in the wind passes (into a wall at 30 km/h, the bonnet up 0.29 m, off at 67 km/h), its
+  dented one stays on at its top speed (116 km/h) as the sedan's and the jeep's do, its landing
+  passes; its folding fails at 50 km/h ("it did not fold up and stay": its middle rose 0.271 m and
+  was left 0.041 m under where it was built, at 30 km/h 0.234 m up), where master's file left it
+  0.263 m up. D-144 measured the folding passing 6 of 11 times on its own file with the v2's mirrors
+  moved 1 to 5 mm (10 of 11 on master's before it). No bar is loosened; it is the owner's call.
+  gmat's drive pins (`the_files_drive_as_they_did` and `..._on_six_wheels_code`) are the files'
+  numbers to the digit: the jeep's and the v2's measured again without the roof, the old numbers kept
+  in comments, as D-144 did (the jeep's 4 s of throttle 32.44 km/h where 32.49, the v2's 34.04 where
+  34.13).
+
+**Addition, 2026-11-11: the owner's answers; the hands counted, the cluster held to its old share of
+the road, the wheel's top quarter on the screen.** The owner, of the pictures: "track car gear on dash
+is partially blocked by steering wheel / the gauge cluster can obscure part of the road if it's no
+more than it was in earlier versions of the cars. off you have the ability to lower or shrink the
+cluster while still keeping everything visible that's fine / we need to see at least the top 25% of
+the steering wheel above the bottom of the screen / i think the bonnets obscuring the road for some of
+these cars are what really occurs in real life so no need to change that".
+
+- **The driver's hands and arms are counted**: the upper arms and forearms (with the hands) as the
+  page draws them at a wheel, their meshes as posed, may hide no dial, gear window or rim top (never
+  counted against the road). The gear window is now looked at to its very edges (its corners were
+  at nine tenths). The track car: with both, its gear window clear on this branch (D-153's cluster
+  2 cm higher); its picture from the seat at 1920 by 1080 and 2560 by 1080 below.
+- **The cluster against the road**: no more of any height of the fan hidden by the dash than its
+  version before D-144 hid, measured with this test on master's 3a35efc (D-141: its page and its
+  vehicle files, from a copy of the repo by `GORYMATTER_ROOT`; the drawn dress is today's), the trash
+  trucks and the works yard's machines, which came after, on 41ea798 (`CLUSTER_WAS`, in rays of the
+  fan's 51). Then: the bus and the van 80%, the monster truck 61%, the steamroller 53%, the pickup
+  49%, the dually 47%, the sedan, the police car, the wagon, the hatch, the mini and the saloon 45%,
+  the rally car and the muscle car 41%, the dump truck's family 27%, every other 0. A vehicle with no
+  earlier version may hide half.
+- **The wheel's top quarter on the screen**: the rim within 60 degrees of its top (the top quarter
+  of the wheel's own height) all over the screen's bottom edge. The page keeps its 72 degrees up and
+  down at any width (the frame's height is the same at 16:9 and at 2560 by 1080), so one bar holds
+  both. A first measure, the share of the rim's height as it is drawn on the screen, let a wheel laid
+  back nearly flat pass with only a dark sliver of it in the picture (the dump truck's): put right
+  before anything was kept. On this branch before the moves: the bus 0, the van, the dump truck, the
+  trash truck and the front loader 1%, the dually, the 18-wheeler and the v3 jeep 2%, the v4 3%,
+  the jeeps 5%, the bulldozer 9%, the steamroller 17%, the monster truck 21% (by the first measure).
+- **Moved** (the page's `DASH` and `arms::wheel_of`; found by `sightlines_place_dashes`, now trying
+  the wheel up to 30 cm higher, 10 cm nearer or 15 cm further, laid back 0.25 rad or up 0.2, and
+  the cluster 25 cm up to 6 cm down, the least change first, the hands left out of the search and
+  counted by the test after), against master:
+  - the bus's wheel 14 cm higher, 5 cm further and laid back 0.25 rad (its top leaning 1.25 rad
+    away), its cluster 3.5 cm higher;
+  - the dually's wheel 18 cm higher and 10 cm nearer, its cluster 2.5 cm lower;
+  - the dump truck's, the trash truck's and the front loader's wheels 14 cm higher, 5 cm nearer and
+    laid back 0.05 rad, their clusters 5 cm lower;
+  - the van's wheel 14 cm higher, 5 cm nearer and laid back 0.05 rad, its cluster 3.5 cm lower;
+  - the 18-wheeler's wheel 12 cm higher and 15 cm further;
+  - the jeeps' wheels 14 cm higher, their cluster 4.5 cm lower; the v3 jeep's 18 cm higher, its
+    cluster 5 cm lower; the v4's 22 cm higher, its cluster 1 cm lower;
+  - the bulldozer's wheel 6 cm higher and 5 cm further, its cluster 1 cm lower;
+  - the steamroller's wheel and cluster 5 cm further, its cluster 2 cm lower;
+  - the monster truck's wheel 4 cm lower and stood up 0.2 rad, its cluster 2 cm lower;
+  - the muscle car's wheel 5 cm lower and laid back to 0.75 rad, its cluster 2 cm higher (D-153);
+  - the lowrider's cluster 0.5 cm higher and 5 cm nearer (its gear window's foot was behind the
+    shelf); the track car's cluster 2 cm higher and its wheel 2 cm lower, the gear window clear of
+    the wheel's mark by more than it was.
+  Every cluster's housing reaches down to where it did: D-153's first moves had its `drop` the wrong
+  way (a lowered cluster's housing reached lower still, a raised one's less), put right.
+- **The bonnets** are left as they are, as the owner said.
+- **After** (the test on this branch, every vehicle clear): the top of the wheel's own height on the
+  screen, the lowrider 82%, the muscle car 74%, the sedan's family, the hatch, the mini and the
+  saloon 60%, the rally car 55%, the jeeps, the beam jeeps, the pickup, the track car, the
+  18-wheeler and the bulldozer 40%, the cyber truck, the monster truck and the steamroller 35%, the
+  bus 31%, the dually, the van and the dump truck's family 26%. The dash's share of the road, each no
+  more than before D-144: the bus 80% (80), the van 78% (80), the monster truck 61% (61), the
+  steamroller 53% (53), the pickup 49% (49), the sedan's family, the hatch, the mini and the saloon
+  45% (45), the rally and muscle cars 41% (41), the dually 33% (47), the dump truck's family 20% (27),
+  every other 0.
+- Pictures: `train/runs/sightlines/final/trackcar-sun-1920x1080.png`, `trackcar-sun-2560x1080.png`,
+  `dump-sun-1920x1080.png`, `dump-sun-2560x1080.png` (from the driver's seat, in the sun).
+
+
+**Addition, 2026-11-12: master dd8ce68 merged; the cybercab's dash.** The test meets the vehicles
+that came since: the cybercab (D-148), the stretch limo (D-155) and the tow truck (D-147), the tow
+truck's cab the dump truck's with D-153's placing. The cybercab had no `DASH` at all (D-148's screen in
+the middle of its dash is its menu): it has a small cluster now, before the left seat, its speed alone,
+one dial in its middle on the atlas's last free cell, no revs and no gear window (the owner: it is
+electric, with no gears and a battery that never runs down; a dash's `speed`), and no wheel (the
+page's kit stops before the wheel where a dash has none). From its seat: the road seen from 9.6 m
+ahead, the cluster hiding at most 33% of the fan's width, its dial in sight, the head 0.172 m under its
+roof. The limo: the head 0.167 m under its roof, the wheel's top 40% on the screen; the tow
+truck: 0.144 m and 26%. (A first run reported the three heads through their roofs: it was the test
+binary from before the merge reading the merged files, without master's seats for them.)
+`tests::known_flaky` (D-60; the owner, 2026-11-12: "you can make the tests as known flaky ... but [we]
+need to fix the flakiness soon") is added, and the v2's sheet bonnet fold says its bar when it fails
+(since master d114024, the one helper is the roadster's, D-145's addition, the same).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
