@@ -341,6 +341,8 @@ impl Game {
             .retain(|&(_, t)| tick < t + saber::BLADE_AGAIN);
         let mut sweeps: Vec<(Vec3, Vec3)> = was.iter().copied().zip(now.iter().copied()).collect();
         sweeps.push((now[0], now[now.len() - 1]));
+        // (through a robot, as a round strikes it, D-154's addition)
+        self.blade_on_robots(by, &sweeps);
         let mut hits: Vec<(BodyId, Vec3, Vec3)> = Vec::new();
         for &(a, b) in &sweeps {
             let d = b - a;

@@ -223,12 +223,25 @@ fn lit(s: &str) -> Option<(Lit, &str)> {
     Some((v, &s[end..]))
 }
 
+/// The page's tables read: the view's, and the dash atlas's (each model's cell, and what its
+/// cluster's dials read to).
+const TABLES: [&str; 6] = [
+    "EYE",
+    "VIEW_DIP",
+    "DASH",
+    "DASH_FACES",
+    "RED_RPM",
+    "MPH_TOP",
+];
+
 /// The page's tables a driver's view is placed by: `EYE`, `VIEW_DIP` and `DASH`, with the
 /// entries added to each after it (`EYE.heli = [...]`, `DASH.police = DASH.sedan`), and the
 /// cluster's layout in its picture's pixels.
 pub(crate) struct Page {
     tables: BTreeMap<String, BTreeMap<String, Lit>>,
     consts: BTreeMap<String, Lit>,
+    /// How many glyphs the atlas holds after its clusters (`GLYPHS`).
+    glyphs: usize,
 }
 
 impl Page {
@@ -240,7 +253,7 @@ impl Page {
 
     fn from(text: &str) -> Page {
         let mut tables: BTreeMap<String, BTreeMap<String, Lit>> = BTreeMap::new();
-        for name in ["EYE", "VIEW_DIP", "DASH"] {
+        for name in TABLES {
             let head = format!("const {name} = ");
             let at = text
                 .find(&head)
@@ -257,7 +270,7 @@ impl Page {
         for line in text.lines() {
             for stmt in line.split(';') {
                 let stmt = stmt.trim();
-                for name in ["EYE", "VIEW_DIP", "DASH"] {
+                for name in TABLES {
                     let Some(rest) = stmt.strip_prefix(&format!("{name}.")) else {
                         continue;
                     };
@@ -292,6 +305,9 @@ impl Page {
             "EB_BATT_AT",
             "EB_BATT",
             "SPEED_DIAL",
+            "DASH_PX",
+            "GLYPH",
+            "GLYPH_Y",
         ] {
             let key = format!(" {name} = ");
             let at = text
@@ -300,7 +316,15 @@ impl Page {
                 + key.len();
             consts.insert(name.to_string(), lit(&text[at..]).expect("a literal").0);
         }
-        Page { tables, consts }
+        let head = "const GLYPHS = [";
+        let at = text.find(head).expect("the page's GLYPHS") + head.len();
+        let list = &text[at..at + text[at..].find(']').expect("the glyphs' end")];
+        let glyphs = list.split(',').filter(|g| !g.trim().is_empty()).count();
+        Page {
+            tables,
+            consts,
+            glyphs,
+        }
     }
 
     /// Your eyes on the body you drive with (the seat body, a bike's rider's head): the page's
@@ -1602,6 +1626,91 @@ fn sightlines_every_driver_sees_the_road_the_dials_and_the_wheel() {
     assert!(failed.is_empty(), "blocked views:\n{}", failed.join("\n"));
 }
 
+/// The owner (2026-11-12, on dev): "the roadster dash not lining up or even not appearing at
+/// all". The page draws each model's cluster into its cell of one atlas, in turn, so two models
+/// given one cell show whichever was drawn last (the cybercab's one dial had taken the
+/// roadster's cell). Every model with a dash has a cell of its own on the atlas, clear of the
+/// glyphs; models share one only where their clusters are drawn the same (the police car the
+/// sedan's).
+#[test]
+fn sightlines_no_two_clusters_share_an_atlas_cell() {
+    let page = Page::read();
+    let faces = &page.tables["DASH_FACES"];
+    let num = |t: &str, m: &str| page.tables[t].get(m).and_then(Lit::num);
+    let flag = |m: &str, k: &str| page.dash(m).and_then(|d| d.get(k)).is_some_and(Lit::truthy);
+    // what a model's cluster is drawn with: as `cluster()` reads it
+    let face = |m: &str| {
+        let bike = m == "motorbike";
+        format!(
+            "ebike {} bike {bike} red {} mph {} ev {} air {} speed {}",
+            flag(m, "ebike"),
+            num("RED_RPM", m).unwrap_or(6000.0),
+            if bike {
+                180.0
+            } else {
+                num("MPH_TOP", m).unwrap_or(120.0)
+            },
+            flag(m, "ev"),
+            flag(m, "air"),
+            flag(m, "speed"),
+        )
+    };
+    let (px, cw, ch) = (
+        page.c("DASH_PX")[0],
+        page.c("CELL_W")[0],
+        page.c("CELL_H")[0],
+    );
+    let (glyph, glyph_y) = (page.c("GLYPH")[0], page.c("GLYPH_Y")[0]);
+    let per_row = (px / cw) as usize;
+    let glyph_rows = page.glyphs.div_ceil((px / glyph) as usize) as f32;
+    let (glyph_top, glyph_end) = (glyph_y, glyph_y + glyph_rows * glyph);
+    let mut problems = Vec::new();
+    let mut cells: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
+    for model in page.tables["DASH"].keys() {
+        match faces.get(model).and_then(Lit::num) {
+            None => problems.push(format!("{model}: a dash but no atlas cell")),
+            Some(p) if p < 0.0 || p.fract() != 0.0 => problems.push(format!("{model}: cell {p}")),
+            Some(p) => {
+                let p = p as usize;
+                let top = (p / per_row) as f32 * ch;
+                if top + ch > px {
+                    problems.push(format!("{model}: cell {p} past the atlas"));
+                } else if top < glyph_end && top + ch > glyph_top {
+                    problems.push(format!("{model}: cell {p} over the glyphs"));
+                }
+                cells
+                    .entry(p)
+                    .or_default()
+                    .push((model.clone(), face(model)));
+            }
+        }
+    }
+    for (p, models) in &cells {
+        let (first, f0) = &models[0];
+        for (m, f) in &models[1..] {
+            if f != f0 {
+                problems.push(format!("cell {p}: {first} ({f0}) and {m} ({f})"));
+            }
+        }
+    }
+    let free: Vec<usize> = (0..per_row * (px / ch) as usize)
+        .filter(|p| {
+            let top = (p / per_row) as f32 * ch;
+            !cells.contains_key(p) && !(top < glyph_end && top + ch > glyph_top)
+        })
+        .collect();
+    eprintln!(
+        "sightlines: {} clusters in {} atlas cells; cells free: {free:?}",
+        cells.values().map(Vec::len).sum::<usize>(),
+        cells.len()
+    );
+    assert!(
+        problems.is_empty(),
+        "the dash atlas:\n{}",
+        problems.join("\n")
+    );
+}
+
 /// `d` with `key` set to `v`.
 fn with(d: &Lit, key: &str, v: Lit) -> Lit {
     let Lit::Obj(kv) = d else {
@@ -1647,9 +1756,24 @@ fn sightlines_place_dashes() {
         let mut wheel_moves = vec![(0.0f32, 0.0f32, 0.0f32)];
         if let (Some(w), Some(t)) = (wheel, tilt) {
             wheel_moves.clear();
-            for ky in -3..=15 {
-                for wdz in [0.0f32, -0.05, 0.05, -0.1, 0.1, 0.15] {
-                    for dt in [0.0f32, 0.25, -0.2] {
+            // (`SIGHT_PLACE_WIDE`: the wheel down as well, further on, laid back or up more)
+            let wide = std::env::var("SIGHT_PLACE_WIDE").is_ok();
+            let (kys, wdzs, dts): (Vec<i32>, Vec<f32>, Vec<f32>) = if wide {
+                (
+                    (-10..=15).collect(),
+                    vec![0.0, -0.05, 0.05, -0.1, 0.1, 0.15, 0.2, 0.25, 0.3],
+                    vec![0.0, 0.15, 0.25, -0.1, -0.2, -0.25, -0.4],
+                )
+            } else {
+                (
+                    (-3..=15).collect(),
+                    vec![0.0, -0.05, 0.05, -0.1, 0.1, 0.15],
+                    vec![0.0, 0.25, -0.2],
+                )
+            };
+            for &ky in &kys {
+                for &wdz in &wdzs {
+                    for &dt in &dts {
                         let wdy = 0.02 * ky as f32;
                         let d = with(
                             &with(d0, "wheel", arr3(w + Vec3::new(0.0, wdy, wdz))),
@@ -1689,7 +1813,14 @@ fn sightlines_place_dashes() {
                 d = with(&d, "tilt", Lit::Num(t + dt));
             }
             let v = sc.view(&page, Some(&d), true);
-            if v.fails().is_empty() {
+            // (`SIGHT_ROAD_MOST=m`: the road seen, dash and all, from no further than m ahead)
+            let road_ok = || {
+                std::env::var("SIGHT_ROAD_MOST")
+                    .ok()
+                    .and_then(|m| m.parse::<f32>().ok())
+                    .is_none_or(|m| sc.view(&page, Some(&d), false).road_from <= m)
+            };
+            if v.fails().is_empty() && road_ok() {
                 found = Some((
                     dy,
                     cdz,

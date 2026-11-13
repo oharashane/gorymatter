@@ -2268,7 +2268,7 @@ impl Game {
     }
 
     /// For pictures, `PLAY_FACTORY_DEMO=model[:place[:paint]],...`: those orders placed at the
-    /// start, as if by nobody.
+    /// start, as if by nobody (a paint `gold` or `silver` the metal paints).
     pub(crate) fn factory_demo(&mut self) {
         if self.tick != 2 {
             return;
@@ -2281,7 +2281,14 @@ impl Game {
             let mut it = item.split(':');
             let model = it.next().unwrap_or("sedan");
             let to = it.next().and_then(Place::named).unwrap_or(Place::Garage);
-            let paint = it.next().and_then(crate::shop::clean_paint);
+            // (`gold` and `silver` the metal paints, D-164)
+            let paint = it
+                .next()
+                .map(|p| match p {
+                    "gold" | "silver" => format!("metal:{p}"),
+                    _ => p.to_string(),
+                })
+                .and_then(|p| crate::shop::factory_paint(&p));
             let Some(&(m, name)) = models.iter().find(|(m, _)| *m == model) else {
                 continue;
             };

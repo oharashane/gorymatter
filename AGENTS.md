@@ -56,6 +56,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
 
+## Landing a change
+
+- **The multiplayer check** (D-161), `node train/runs/mp/mp.js [PORT]` (a port of the brief's; it
+  starts and stops its own server of `target/release/play`): before every stable deploy, and before
+  dev whenever the network, the sessions, the snapshot or the page's syncing changes (`net.rs`,
+  `serve` and `session`, `Game::snapshot`, `Game::take_commands` and `Game::send_out`, the page's
+  `onSnapshot`, `playersAt` and `poseRaw`). Its last line is `mp: N passed, M failed, K waived`; a
+  WAIVED line is a timing check the loaded machine could not measure (the server below 90% of real
+  time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
+
 ## Gotchas
 
 - Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the
@@ -321,6 +331,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   quarter on the screen, the driver's head under any roof. A new vehicle,
   panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
   move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
+  A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
+  whose cluster draws the same: `sightlines_no_two_clusters_share_an_atlas_cell`; the atlas is full
+  (cells 0 to 23 and 28 to 31), so a new cluster grows it.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -599,7 +612,11 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end.
+  scenes for pictures; the snapshot's robots section is its very end. Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
+  goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
+  so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
+  blade strikes it through `blade_on_robots`.
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
@@ -645,6 +662,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   only the drawing; the bodies are the file's. On the page, a part whose colour has `metal` is drawn
   with a shared sky reflection at full resolution and as Lambert below it (`metalPair`, `metalFrame`;
   `__play.metal(on)` forces it, `__play.metalState()` reads it).
+- Metal paints and the picker (D-164): a car's paint may be `metal:gold` or `metal:silver`
+  (`paint::METALS`, `paint::metal`, `paint::hex_of`): its painted parts are drawn in that metal's
+  colour with `metal` set to its kind (`gold`, `silver`; the cyber truck's steel faces `steel`), on
+  boxes as on a shell's faces (`metalPair` takes the kind and the side). Only the factory's own
+  console takes a metal paint or a colour of one's own (`shop::factory_paint`); every other terminal
+  takes the presets alone (`shop::PRESETS`, the page's `SHOP_PAINTS`; `shop::preset_paint`), and the
+  page's picker shows the strips only there (`inlinePicker`'s `own`, `metals`) and on the start
+  screen. `PLAY_METAL_DEMO=n` makes the lot's first n cars again in the metals, turn about;
+  `PLAY_FACTORY_DEMO`'s paint may be `gold` or `silver`. `__play.openShop(m)` and `closeShop()` open
+  a terminal's screen for pictures.
 - The factory's line and crane (D-149, `crates/play/src/factory.rs`, `crane.rs`): made at the first
   step after the works yard's machines, the court house, the record board, the ready cars and the limo's halves
   (`make_factory`, `make_crane`), the very last bodies; **a

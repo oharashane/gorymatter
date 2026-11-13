@@ -22,6 +22,7 @@
 .shop-models button{position:relative}.shop-models .egg{position:absolute;right:2px;bottom:0;font-size:8px;line-height:10px;color:#6a7690;opacity:.35;padding:0 1px}.shop-models .egg.on{opacity:.95;color:#4fd8ff}
 .kits-list{display:grid;gap:6px;max-height:60vh;overflow-y:auto}.kit-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#11141e;border:1px solid #232a3e;padding:7px 9px}.kit-row.on{border-color:#c98a2a}.kit-row b{color:#e8f0ff}.kit-row small{grid-column:1/-1;color:#8e98ad}.kit-row em{grid-column:1/-1;color:#ffcf8a;font-style:normal}.kit-row button{font:12px ui-monospace,Menlo,monospace;background:#11141e;color:#cfd6e6;border:1px solid #2a3350;padding:5px 10px;cursor:pointer}.kit-row button:disabled{opacity:.45;cursor:default}
 .shop-paints{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.shop-paints i{display:block;width:28px;height:28px;border:2px solid #232a3e;cursor:pointer}.shop-paints i.on{border-color:#fff}
+.shop-paints i.metal{position:relative;margin-bottom:12px}.shop-paints i.metal::after{content:attr(data-n);position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;font:9px ui-monospace,Menlo,monospace;color:#cfd6e6;white-space:nowrap;letter-spacing:.04em}
 .shop-paints i.factory{background:repeating-linear-gradient(45deg,#2a2d38 0 6px,#3a3d48 6px 12px)}
 .shop-paints i.own{position:relative;background:var(--own,#3fa0ff)}.shop-paints i.own::after{content:'+';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font:bold 15px ui-monospace,Menlo,monospace;text-shadow:0 0 2px #000}
 /* the inline colour picker (D-156): swatches, a hue strip and a lightness strip drawn in the page, no browser dialog; mouse and touch */
@@ -1034,7 +1035,7 @@ EYE.ebike = EYE.motorbike; // (the e-bike's rider's head, as the motorbike's, D-
 const armed = (q) => !!q && (q.mode === 0 || q.mode === 4);
 // lamps on vehicles: unlit glass, and lit while driven
 let lampsForce = false; // (for pictures, D-144: `__play.lampsOn`)
-const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) };
+const LAMP_OFF = { head: 0x1c1c18, tail: 0x2a0806 }, LAMP_ON = { head: new T.Color(1, 0.95, 0.8), tail: new T.Color(1, 0.1, 0.06) }, lampOff = new T.Color();
 // the spots, each a few cm ahead of a headlamp, in the frame the car is posed by (a beam car's
 // is its frame's, mid-floor: the v4's headlamps 2.14 m ahead of it, D-64); play's
 // `every_car_has_its_lamps_and_its_spots_at_them` holds each within 0.1 m of its lamp
@@ -1337,20 +1338,32 @@ function colourOf(c) {
 // (polished: mostly mirror, a little blur; its colour the paint's own hue made deeper and richer,
 // `metalTone`, as gold leaf is to cream paint)
 const METAL = { metalness: 0.92, roughness: 0.17, env: 1.35, every: 1000, sat: 1.7, light: 0.82 };
+// (the kinds a colour's `metal` names, D-164: `true` and `gold` polished gold as the cab's,
+// `silver` polished silver, `steel` the cyber truck's stainless, a touch blurrier)
+const METALS = {
+  gold: METAL,
+  // (mid-grey under their reflections, so the sky's band and the dark street show in them, as
+  // gold's deeper colour does)
+  silver: { metalness: 0.95, roughness: 0.2, env: 1.4, sat: 1.0, light: 0.6 },
+  steel: { metalness: 0.95, roughness: 0.22, env: 1.4, sat: 1.0, light: 0.62 },
+};
+const metalKind = (m) => METALS[m] || METAL;
 const metalParts = [];
 let metalOn = false, metalForce = null, metalEnv = null, metalPmrem = null, metalKey = '', metalAt = -1e9;
 const metalCanvas = document.createElement('canvas'); metalCanvas.width = 128; metalCanvas.height = 64;
 const metalTmp = [new T.Color(), new T.Color(), new T.Color(), new T.Vector3()];
 // (the two materials for a part, its colour: kept on the Lambert one, which is returned)
-function metalPair(albedo) {
-  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
-  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true, metalness: METAL.metalness, roughness: METAL.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: METAL.env });
+// (`kind` the colour's `metal`; a box's faces one side, a shell's flat faces both)
+function metalPair(albedo, kind, side) {
+  const k = metalKind(kind), flat = side !== T.FrontSide;
+  const lam = new T.MeshLambertMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat });
+  const met = new T.MeshStandardMaterial({ color: albedo.clone(), side: flat ? T.DoubleSide : T.FrontSide, flatShading: flat, metalness: k.metalness, roughness: k.roughness, envMap: metalEnv ? metalEnv.texture : null, envMapIntensity: k.env });
   lam.userData.metal = { lam, met };
   return lam;
 }
 function metalWanted() { return metalForce !== null ? metalForce : renderShare() >= 1; }
 // a paint's colour as polished metal: its hue kept, its saturation raised, a little darker
-function metalTone(c) { const hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * METAL.sat), hsl.l * METAL.light); }
+function metalTone(c, kind) { const k = metalKind(kind), hsl = {}; c.getHSL(hsl); return new T.Color().setHSL(hsl.h, Math.min(1, hsl.s * k.sat), Math.min(1, hsl.l * k.light)); }
 // the sky all round, drawn: up (y) is the canvas's top, round (x) as three's equirect maps it
 function metalPaint() {
   const W = metalCanvas.width, H = metalCanvas.height, c = metalCanvas.getContext('2d');
@@ -1407,7 +1420,7 @@ function metalFrame(now) {
   // (its colour the paint's made deeper and richer, metal or not: at less than full resolution the
   // same gold, without the reflections)
   for (const p of metalParts) {
-    const want = metalTone(colourOf(p.entry.c));
+    const want = metalTone(colourOf(p.entry.c), p.entry.c.metal);
     if (!p.entry.albedo.equals(want)) { p.entry.albedo.copy(want); p.entry.mat.color.copy(want); }
   }
   if (on && metalParts.length) metalSky(now);
@@ -1577,7 +1590,7 @@ function addObj(o) {
         : glass
         ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide })
         : p.c.metal
-        ? metalPair(albedo)
+        ? metalPair(albedo, p.c.metal)
         : new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide, flatShading: true });
       if (p.k === 'beam' || p.k === 'poly') {
         const geom = new T.BufferGeometry();
@@ -1732,6 +1745,9 @@ function addObj(o) {
       ? new T.MeshLambertMaterial({ color: 0x5f7a8c, transparent: true, opacity: 0.5, depthWrite: false })
       : p.c && p.c.glass
       ? new T.MeshLambertMaterial({ color: 0x9fd8e8, transparent: true, opacity: 0.16, depthWrite: false })
+      // (a panel in a metal paint from the factory, D-164: drawn as metal as the page allows)
+      : p.c && p.c.metal
+      ? metalPair(albedo, p.c.metal, T.FrontSide)
       : new T.MeshLambertMaterial({ color: albedo.clone() });
     // a vehicle's box is cut finer (a cell every 12 cm or so), so a crash can dent it
     const seg = (half) => (p.c && p.c.dent ? Math.max(1, Math.min(10, Math.round(half * 2 / 0.12))) : 1);
@@ -1744,6 +1760,13 @@ function addObj(o) {
     m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
     m.castShadow = true; m.receiveShadow = true;
     group.add(m);
+    if (mat.userData.metal) {
+      const entry = { mat: metalOn ? mat.userData.metal.met : mat, albedo, c: p.c };
+      m.material = entry.mat; m.userData.metal = mat.userData.metal;
+      metalParts.push({ m, entry, id: o.id });
+      mats.push(entry);
+      continue;
+    }
     mats.push({ mat, albedo, c: p.c });
   }
   group.visible = false;
@@ -1753,9 +1776,13 @@ function addObj(o) {
   // standing up out of its open end however the barrel lies
   let flame = null;
   if (fire) { flame = new T.Mesh(flameGeom(), emisMats[fire.ch]); flame.frustumCulled = false; flame.visible = false; scene.add(flame); }
-  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`)
-  const rests = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  // (a thing that moves and breaks with nothing lit on it may rest, D-102: see `render`; since
+  // D-166 anything may that is not drawn afresh each frame: a vehicle's parts, a hulk, a pallet; not
+  // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
+  // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
+  const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2123,6 +2150,8 @@ function onSnapshot(buf) {
       const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
       const r = { id, kind };
       if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      // (pulled out, D-154's addition: its body's place and turn)
+      else if (kind === 2) { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.q = [dv.getFloat32(o + 12, true), dv.getFloat32(o + 16, true), dv.getFloat32(o + 20, true), dv.getFloat32(o + 24, true)]; o += 28; }
       else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
       if (o + 10 > dv.byteLength) break;
       r.steer = dv.getInt8(o) / 127; r.yaw = dv.getInt8(o + 1) / 127 * 1.3; r.pitch = dv.getInt8(o + 2) / 127 * 0.5;
@@ -2141,6 +2170,7 @@ function onSnapshot(buf) {
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
+  if (mpTap) mpTap.snap(snaps[snaps.length - 1]); // (the multiplayer tests', D-161)
 }
 const pA = new T.Vector3(), pB = new T.Vector3(), qA = new T.Quaternion(), qB = new T.Quaternion();
 // A running engine rumbles (D-96; the owner: "the bigger clue should be the sound it makes, and a
@@ -2477,6 +2507,9 @@ const SOUNDS = {
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
+  // pulled out (a thump and a whine running down), fritzing (a crackle), D-154's addition
+  robot_pulled: (out, t) => { noise(out, t, 0.12, 'lowpass', 600, 1, 0.35); tone(out, t + 0.05, 0.5, 'sawtooth', 700, 120, 0.08); },
+  robot_fritz: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.03, 0.03, 'highpass', 3000 + Math.random() * 3000, 1, 0.25); tone(out, t, 0.08, 'square', 900 + Math.random() * 900, 300, 0.05); },
   robot_honk: (out, t) => { for (const dt of [0, 0.22]) { tone(out, t + dt, 0.16, 'sawtooth', 415, 405, 0.13); tone(out, t + dt, 0.16, 'sawtooth', 523, 515, 0.1); } },
   ricochet: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 1, 0.3); if (Math.random() < 0.5) tone(out, t, 0.35, 'sine', 2600 + Math.random() * 800, 800, 0.07); },
   dry: (out, t) => dryInto(out, t),
@@ -3862,6 +3895,7 @@ function updateTurning() {
 const fadingObjs = new Map();
 function fadeObj(id, secs, left) {
   if (!(secs > 0)) return;
+  wake(objs.get(id)); // (D-166)
   fadingObjs.set(id, { t0: performance.now() - Math.max(0, secs - left) * 1000, dur: secs * 1000, set: false });
 }
 function updateFading() {
@@ -4720,7 +4754,9 @@ function updateFanSound(t) {
   fanLoop.g.gain.setTargetAtTime(best ? 0.05 : 0, t, 0.3);
 }
 function onEvent(e) {
+  if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
   evCount[e.k] = (evCount[e.k] || 0) + 1;
+  wakeNamed(e); // (what it names, at rest, wakes, D-166)
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
   if (e.k === 'fans') { fansOf.set(e.veh, !!e.on); return; }
   if (e.k === 'thrust') { airOf.set(e.veh, e.air); fansOf.set(e.veh, !!e.fans); thrustNow.set(e.veh, { on: e.on, lift: e.lift || [0, 0, 0, 0], ms: performance.now() }); return; }
@@ -4773,7 +4809,7 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at, e.robot);
-  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed') robotEvent(e);
+  if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
   if (e.k === 'record' && e.text) sayNews(String(e.text));
@@ -5078,7 +5114,7 @@ const DASH = {
   dually: { eye: [0.45, 1.247, 0.831], at: [0.45, 1.044, 1.25], drop: 0.105, w: 0.26, wheel: [0.45, 1.055, 0.9], r: 0.2, tilt: 0.55, shelf: [[0, 0.83, 1.21], [1.88, 0.09, 0.17]] },
   // (the school bus, D-111: high up behind its big flat wheel, laid back; the cluster on a housing
   // in front of the windscreen's foot, above the wheel's rim from the eyes)
-  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.335, 2.4], drop: 0.235, w: 0.32, wheel: [0.62, 1.19, 2.17], r: 0.25, tilt: 1.25, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
+  bus: { eye: [0.62, 1.502, 1.931], at: [0.62, 1.3, 2.4], drop: 0.2, w: 0.32, wheel: [0.62, 1.05, 2.27], r: 0.25, tilt: 0.6, shelf: [[0, 1.02, 2.33], [2.3, 0.1, 0.26]] },
   cyber: { eye: [0.42, 1.618, 0.402], at: [0.42, 1.36, 1.15], w: 0.32, wheel: [0.42, 1.14, 0.88], r: 0.18, tilt: 0.45, shelf: [[0, 1.24, 1.27], [1.78, 0.08, 0.36]], ev: true },
   jeep3: { eye: [0.38, 1.05, 0.135], at: [0.38, 0.61, 0.86], drop: 0.01, w: 0.3, wheel: [0.38, 0.68, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.5, 0.88], [1.4, 0.07, 0.16]] },
   jeep4: { eye: [0.38, 1.13, 0.16], at: [0.38, 0.75, 0.82], drop: 0.08, w: 0.3, wheel: [0.38, 0.79, 0.5], r: 0.19, tilt: 0.5, shelf: [[0, 0.57, 0.86], [1.45, 0.07, 0.16]] },
@@ -5165,7 +5201,7 @@ const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT 
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
-DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
+DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
@@ -5174,9 +5210,10 @@ DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.tow = 22; // (the tow truck's, the dump truck's cab, D-147)
-DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
-DASH_FACES.roller = 22;
-DASH_FACES.cab = 21; // (the cybercab's, the last cell free, D-153)
+DASH_FACES.dozer = 30; // (the works yard's machines, D-142: diesel clusters red at their own revs, each a cell of its own, D-153)
+DASH_FACES.roller = 31;
+DASH_FACES.cab = 28; // (the cybercab's, D-153: its one dial; in the roadster's cell it had drawn over the roadster's dials)
+// (cells 24 to 27 are the glyphs'; with 28 to 31 taken the atlas is full: a new cluster needs a bigger atlas, sightlines_no_two_clusters_share_an_atlas_cell)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
@@ -5813,21 +5850,27 @@ const hueLitOf = (c) => {
   if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [h * 60, l, d];
 };
+// (D-164: `o.own` false leaves out the colour of your own and its strips, the presets alone; `o.metals`
+// adds metal paints as swatches, [value, its look, its name])
 function inlinePicker(host, o) {
   let val = o.value || null, hue = 210, lit = 0.62;
+  const ownOk = o.own !== false, metals = o.metals || [];
   // (a grey keeps the hue the strip had)
   const from = (c) => { if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return; const [h, l, d] = hueLitOf(c); if (d > 0) hue = h; lit = l; };
   from(val);
   const sw = (c) => `<i data-c="${c || ''}" class="${c ? '' : 'factory'}" title="${c || 'as it comes'}" style="${c ? `background:${c}` : ''}"></i>`;
-  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}<i class="own" data-own="1" title="a colour of your own: the strips below"></i></div>`
-    + `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div></div>`;
+  const msw = ([c, look, name]) => `<i data-c="${c}" data-n="${name}" class="metal" title="${name} (metal)" style="background:${look}"></i>`;
+  host.innerHTML = `<div class="pk"><div class="shop-paints">${o.factory ? sw(null) : ''}${o.swatches.map(sw).join('')}${metals.map(msw).join('')}${ownOk ? '<i class="own" data-own="1" title="a colour of your own: the strips below"></i>' : ''}</div>`
+    + (ownOk ? `<div class="pk-what">A COLOUR OF YOUR OWN: ITS HUE, THEN HOW LIGHT</div><div class="pk-strip pk-hue"><b></b></div><div class="pk-strip pk-lit"><b></b></div>` : '') + '</div>';
   const hueEl = host.querySelector('.pk-hue'), litEl = host.querySelector('.pk-lit'), own = host.querySelector('i.own');
   const draw = () => {
-    hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
-    litEl.firstChild.style.left = (lit * 100) + '%';
-    litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
-    own.style.setProperty('--own', hexOf(hue, lit));
-    const mine = val && !o.swatches.includes(val);
+    if (ownOk) {
+      hueEl.firstChild.style.left = (hue / 360 * 100) + '%';
+      litEl.firstChild.style.left = (lit * 100) + '%';
+      litEl.style.background = `linear-gradient(to right,#000,${hexOf(hue, 0.5)},#fff)`;
+      own.style.setProperty('--own', hexOf(hue, lit));
+    }
+    const mine = val && !o.swatches.includes(val) && !metals.some((m) => m[0] === val);
     for (const i of host.querySelectorAll('.shop-paints i')) i.classList.toggle('on', i.dataset.own ? !!mine : (i.dataset.c || null) === val);
   };
   const choose = (c) => { val = c; draw(); o.pick(c); };
@@ -5839,8 +5882,7 @@ function inlinePicker(host, o) {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     el.addEventListener('click', (e) => e.stopPropagation());
   };
-  drag(hueEl, (k) => { hue = k * 360; });
-  drag(litEl, (k) => { lit = k; });
+  if (ownOk) { drag(hueEl, (k) => { hue = k * 360; }); drag(litEl, (k) => { lit = k; }); }
   host.addEventListener('click', (e) => e.stopPropagation());
   draw();
   return { set: (c) => { val = c; from(c); draw(); } };
@@ -5851,13 +5893,30 @@ function inlinePicker(host, o) {
 const colourEl = $('colour'), colourPickEl = $('colour-pick');
 let colourPick = keptGet('gm-colour');
 if (colourPick) keptSet('gm-colour', colourPick);
-const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#1f5fbf', '#6a3fa0', '#ff5fb0', '#b3261e', '#e8731c', '#e8c21c', '#2f8f3a', '#1f9f9a', '#202020'];
+// A colour as the server keeps it (`colours::clamp`, D-78, D-90): bright enough to read at night
+// (its value at least 0.85), or black when nearly black and grey; so what you pick is what everyone
+// sees (D-161's addition). The swatches are already as kept (play's test holds them to it).
+const nightColour = (c) => {
+  if (!/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+  const n = parseInt(c.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  const h = d <= 1e-6 ? 0 : hi === r ? 60 * ((((g - b) / d) % 6 + 6) % 6) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  const s = hi > 0 ? d / hi : 0;
+  if (hi < 0.25 && hi * s < 0.06) return '#000000';
+  const v = Math.max(hi, 0.85), hh = ((h % 360) + 360) % 360 / 60, cc = v * s, x = cc * (1 - Math.abs(hh % 2 - 1)), m = v - cc;
+  const [R, G, B] = [[cc, x, 0], [x, cc, 0], [0, cc, x], [0, x, cc], [x, 0, cc], [cc, 0, x]][Math.min(5, Math.floor(hh))];
+  return '#' + [R, G, B].map((f) => Math.round(Math.min(1, Math.max(0, f + m)) * 255).toString(16).padStart(2, '0')).join('');
+};
+const PLAYER_COLOURS = ['#e8f6ff', '#4fd8ff', '#236cd9', '#9055d9', '#ff5fb0', '#d92e24', '#e8731c', '#e8c21c', '#47d958', '#2ad9d2', '#000000'];
+// (one kept from before as picked: as kept now)
+if (colourPick) { colourPick = nightColour(colourPick); keptSet('gm-colour', colourPick); }
 let colourShown = colourPick || '#4fd8ff';
 const showColour = (c) => { colourShown = c; colourEl.style.background = c; };
 showColour(colourShown);
 const colourPicker = inlinePicker(colourPickEl, { swatches: PLAYER_COLOURS, value: colourPick, pick: (c) => {
   if (!c) return;
-  colourPick = c; showColour(c);
+  c = nightColour(c);
+  colourPick = c; showColour(c); colourPicker.set(c);
   keptSet('gm-colour', colourPick);
   sendName();
 } });
@@ -6000,7 +6059,7 @@ function openShop(m) {
     for (const e of document.querySelectorAll('#shop-models .egg')) e.classList.toggle('on', egg);
   });
   // (the paints and a colour of your own, picked inline, D-156)
-  paintRow();
+  paintRow(false);
   // (the car the shop paints: [its model, the bay it stands in], the paint bay's first)
   const bay = !build && Array.isArray(m.bay) ? m.bay : null;
   $('shop-paint').disabled = !bay;
@@ -6040,7 +6099,7 @@ function openOrder(m, pad) {
   orderFull = !!m.full;
   group('shop-to', m.places || [], shopTo, (v) => { shopTo = v; });
   markTo();
-  paintRow();
+  paintRow(orderFull);
   $('shop-pad').innerHTML = pad.map(([id, name]) => `<button data-m="${id}">${name}</button>`).join('');
   for (const b of document.querySelectorAll('#shop-pad button')) b.addEventListener('click', () => { shopModel = b.dataset.m; order('build'); });
   $('shop-line').textContent = m.line || '';
@@ -6065,8 +6124,16 @@ function eggOn(el, lit) {
 }
 // (the paints and a colour of your own, picked inline, never the browser's own picker in a popup:
 // the page's one picker, D-156, as the shops' and your own colour are)
-function paintRow() {
-  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, value: shopPaint, pick: (c) => { shopPaint = c; } });
+// (D-164, the owner: "allow gold and silver paint when getting cars directly from factory / and
+// the full color picker only from factory too otherwise just the presets": the factory's own console
+// offers gold and silver metal and a colour of your own; every other terminal the presets alone)
+const METAL_PAINTS = [
+  ['metal:gold', 'linear-gradient(135deg,#f6e3a1,#c99a2e 45%,#7a5a14 60%,#e8c463)', 'Gold'],
+  ['metal:silver', 'linear-gradient(135deg,#ffffff,#b9bec6 45%,#5d636b 60%,#dfe3e8)', 'Silver'],
+];
+function paintRow(full) {
+  if (!full && shopPaint && !SHOP_PAINTS.includes(shopPaint)) shopPaint = null;
+  inlinePicker($('shop-paints'), { swatches: SHOP_PAINTS, factory: true, own: !!full, metals: full ? METAL_PAINTS : [], value: shopPaint, pick: (c) => { shopPaint = c; } });
 }
 function orderCar() {
   if (!ws || ws.readyState !== 1) return;
@@ -6343,7 +6410,7 @@ function updateBubbles() {
 // its head: a spin, a double spin, a bobble, a side to side, an owl's look back and forth).
 let robotRecs = [];
 const robotVis = new Map();
-const ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
+const ROBOT_HAYWIRE = 9, ROBOT_TALK_SECS = 2.6, ROBOT_UPPER = 0.29, ROBOT_FORE = 0.29, ROBOT_WINDOW_EYE = 1.72;
 const ROBOT_SHOULDER = [0.2, -0.25, -0.11], ROBOT_NECK = [0, -0.11, -0.09], ROBOT_HEAD_UP = 0.13;
 const robotMat = {};
 function rMat(name, hex, extra) { return robotMat[name] || (robotMat[name] = new T.MeshLambertMaterial(Object.assign({ color: hex, flatShading: true }, extra || {}))); }
@@ -6455,7 +6522,7 @@ function makeRobot(kind) {
   rPart(body, 'box', tie, [0, -0.225, -0.004], [0.05, 0.035, 0.016]);
   rPart(body, 'cyl', chrome, [0, -0.15, -0.1], [0.045, 0.08, 0.045]);
   rPart(body, 'cyl', chrome, [0, -0.195, -0.1], [0.075, 0.03, 0.065]);
-  if (kind === 0) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
+  if (kind === 0 || kind === 2) rPart(body, 'box', jacket, [0, -0.79, 0.04], [0.38, 0.13, 0.42]);
   else { rPart(body, 'cyl', chrome, [0, -0.68 - (ROBOT_WINDOW_EYE - 0.7) / 2, -0.12], [0.06, ROBOT_WINDOW_EYE - 0.7, 0.06]); rPart(body, 'cyl', chrome, [0, -ROBOT_WINDOW_EYE + 0.02, -0.12], [0.2, 0.04, 0.2]); }
   // the head: the moulded shell, the face on its front, chrome ears, the hair's swoop, the cap
   rPart(head, 'ball', skin, [0, 0, 0], [0.112, 0.138, 0.122]);
@@ -6520,7 +6587,8 @@ function updateRobots(dt) {
   for (const r of robotRecs) {
     seen.add(r.id);
     let R = robotVis.get(r.id);
-    if (!R) { R = makeRobot(r.kind); robotVis.set(r.id, R); }
+    // (one pulled out is there at once, out of the door, D-154's addition)
+    if (!R) { R = makeRobot(r.kind); if (r.kind === 2) R.show = 1; robotVis.set(r.id, R); }
     R.rec = r; R.here = true;
     if (r.talk === 255) R.talk0 = null;
     else if (R.talk0 === null || R.talkAnim !== r.anim) { R.talk0 = now - r.talk * 2 / 60; R.talkAnim = r.anim; }
@@ -6529,6 +6597,8 @@ function updateRobots(dt) {
     if (!seen.has(id)) R.here = false;
     // (blinking in and out: drawn thin and tall as it goes, and gone)
     R.show = Math.min(1, Math.max(0, R.show + (R.here ? dt : -dt) / 0.35));
+    // (blown up: gone at once, the blast in its place)
+    if (!R.here && R.kind === 2) R.show = 0;
     if (!R.here && R.show <= 0) {
       if (now - R.seenAt > 30) { scene.remove(R.root); robotVis.delete(id); continue; }
       R.root.visible = false; continue;
@@ -6542,6 +6612,9 @@ function updateRobots(dt) {
       model = v.model;
       R.root.position.fromArray(DASH[model].eye).applyQuaternion(robotQ).add(robotP);
       R.root.quaternion.copy(robotQ);
+    } else if (r.kind === 2) {
+      R.root.position.fromArray(r.at);
+      R.root.quaternion.set(r.q[0], r.q[1], r.q[2], r.q[3]);
     } else {
       R.root.position.fromArray(r.at);
       R.root.quaternion.setFromAxisAngle(rUp, r.facing);
@@ -6560,7 +6633,15 @@ function updateRobots(dt) {
     // the head: its look, a silly animation while it talks, knocked askew, a twitch when hurt
     let [ay, ap, ar, al] = [0, 0, 0, 0];
     const tt = R.talk0 === null ? null : now - R.talk0;
-    if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
+    // haywire, pulled out (D-154's addition): its head whirling and jerking, its jaw and brows
+    // going, its arms flailing in jerks, sparks and smoke off it
+    const hay = r.anim === ROBOT_HAYWIRE && r.talk !== 255, ht = hay ? r.talk * 2 / 60 : 0;
+    if (hay) {
+      ay = ht * 14 + (Math.random() - 0.5) * 0.6; ap = Math.sin(ht * 23) * 0.3; ar = Math.sin(ht * 17) * 0.4; al = 0.02 * Math.abs(Math.sin(ht * 31));
+      R.head.getWorldPosition(rB);
+      if (Math.random() < dt * 22) burst(sparks, [rB.x + (Math.random() - 0.5) * 0.3, rB.y - Math.random() * 0.6, rB.z + (Math.random() - 0.5) * 0.3], 8, 2.6, null, 1, Math.random() < 0.5 ? SPARK : [0.6, 0.85, 1], 0.3, 6, { size: 0.028 });
+      if (Math.random() < dt * 10) burst(gore, [rB.x, rB.y - 0.1, rB.z], 1, 0.6, [0, 1, 0], 0.5, [0.2, 0.2, 0.22], 1.4, -0.6, { size: 0.12, drag: 1.4 });
+    } else if (tt !== null && tt < ROBOT_TALK_SECS) [ay, ap, ar, al] = robotAnim(R.talkAnim | 0, tt);
     const twitch = r.hurt > 0.35 && Math.random() < dt * 6 * r.hurt ? (Math.random() - 0.5) * 0.5 * r.hurt : 0;
     robotE.set(-(R.pitch + ap) + r.tip, R.yaw + ay + twitch, r.roll + ar);
     R.pivot.quaternion.setFromEuler(robotE);
@@ -6568,7 +6649,7 @@ function updateRobots(dt) {
     R.body.position.z = r.kind === 1 ? 0.18 * r.arm : 0;
     // the jaw flapping and the brows going while it talks
     const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
-    const open = talking && Math.sin(tt * 44) > 0, brows = talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
+    const open = hay ? Math.random() < 0.5 : talking && Math.sin(tt * 44) > 0, brows = hay ? Math.random() < 0.5 : talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
     R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
     // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
     // turn); behind a counter, resting on it, the right one out with the burger as it serves
@@ -6584,6 +6665,10 @@ function updateRobots(dt) {
         // the arm raised `arm` of a right angle, 0.68 long, leaning in)
         const raise = r.arm * Math.PI / 2;
         hand = new T.Vector3(-0.34, 1.43 - 0.68 * Math.cos(raise) - ROBOT_WINDOW_EYE, 0.68 * Math.sin(raise) + 0.18 * r.arm);
+      } else if (hay) {
+        // (flailing: a new place for each hand every few frames)
+        if (!arm.flail || now - arm.flailAt > 0.08) { arm.flail = new T.Vector3(arm.sx * (0.15 + Math.random() * 0.35), -0.65 + Math.random() * 0.9, -0.1 + Math.random() * 0.5); arm.flailAt = now; }
+        hand = arm.flail.clone();
       } else hand = new T.Vector3(arm.sx * 0.22, -0.62, 0.22);
       // (leaning in to the window as it serves, as D-36's man did)
       if (r.kind === 1) sh.z += 0.18 * r.arm;
@@ -6612,6 +6697,12 @@ function robotEvent(e) {
   } else if (e.k === 'robot_blink') {
     burst(sparks, e.at, 70, 2.2, [0, 0.4, 0], 1, [0.75, 0.9, 1], 0.7, -0.5, { size: 0.035, drag: 1.2 });
     burst(sparks, [e.at[0], e.at[1] - 0.4, e.at[2]], 50, 1.6, [0, 1, 0], 0.5, [1, 0.9, 0.55], 0.9, -1.2, { size: 0.03, drag: 1.0 });
+  } else if (e.k === 'robot_pulled') {
+    burst(gore, e.at, 10, 1.2, [0, 0.3, 0], 1, DUST, 0.9, 2, { size: 0.08, drag: 2 });
+  } else if (e.k === 'robot_fritz') {
+    burst(sparks, e.at, 30, 3.5, null, 1, [0.6, 0.85, 1], 0.35, 5, { size: 0.03 });
+  } else if (e.k === 'robot_boom') {
+    burst(sparks, e.at, 60, 6, [0, 1, 0], 1, [0.6, 0.85, 1], 0.6, 6, { size: 0.035 });
   } else if (e.k === 'robot_healed') {
     burst(sparks, e.at, 24, 1.2, [0, 1, 0], 0.6, [0.5, 1, 0.6], 0.6, -0.8, { size: 0.025, drag: 1.2 });
     if (b.follow) { const p = newsAt(); b.sp.position.set(p[0], p[1] + 0.45, p[2]); }
@@ -7051,14 +7142,16 @@ function updateBatches() {
     // (a thing at rest: only the frame its light was freshened, for its glow)
     if (o.dormant && o.relit !== frameN) continue;
     const vis = o.group.visible;
-    let moved = false;
+    let moved = false, changed = false;
     if (vis && (!o.batP.equals(o.group.position) || !o.batQ.equals(o.group.quaternion))) {
       o.group.updateMatrix(); o.batP.copy(o.group.position); o.batQ.copy(o.group.quaternion); moved = true;
+      // (out of the scene, three makes none of its matrices: made here as it moves, for the rays, D-166)
+      if (o.group.parent !== scene) o.group.updateMatrixWorld(true);
     }
     for (const e of E) {
       const mat = e.m.material;
       if (!e.bent && e.m.geometry.attributes.position.version !== e.ver) e.bent = true;
-      if (!vis || mat.transparent !== e.glass || e.bent) { batchOut(e); fadeOut(e); continue; }
+      if (!vis || mat.transparent !== e.glass || e.bent) { if (e.slot >= 0 || e.fslot >= 0) changed = true; batchOut(e); fadeOut(e); continue; }
       // a zombie's or a dead player's part fading out moves to the see-through batch of its shape
       // (D-130's addition): one draw for every fading part of that shape
       const fading = e.zombie && o.fadeA !== undefined;
@@ -7070,7 +7163,7 @@ function updateBatches() {
       if (slot < 0) {
         slot = b.free.length ? b.free.pop() : b.n++;
         if (slot >= b.cap) batchGrow(b, b.cap * 2);
-        fresh = true; e.c[0] = e.e[0] = -1; e.fa = -1;
+        fresh = true; changed = true; e.c[0] = e.e[0] = -1; e.fa = -1;
         if (fading) e.fslot = slot; else e.slot = slot;
       }
       e.m.visible = false;
@@ -7083,6 +7176,8 @@ function updateBatches() {
       }
       if (fading && o.fadeA !== e.fa) { e.fa = o.fadeA; b.alpha.array[slot] = o.fadeA; batMark(b, 'a', slot); }
     }
+    // (a part into its batch or out of it: in the scene or out of it again, D-166)
+    if (changed && restMode) placeObj(o);
   }
   // (only the stretch of each that changed goes to the GPU)
   for (const b of batches.values()) {
@@ -9433,6 +9528,7 @@ let ghosts = new Set();
 function ghost(id, on) {
   const o = objs.get(id);
   if (!o) return;
+  wake(o); // (D-166)
   for (const p of o.mats) {
     if (!p.mat || (p.c && p.c.glass)) continue;
     p.mat.transparent = on; p.mat.opacity = on ? 0.38 : 1; p.mat.depthWrite = !on; p.mat.needsUpdate = true;
@@ -9445,23 +9541,70 @@ function ghost(id, on) {
 // scene (its batch still draws it where it lies), passed over each frame but for its light,
 // freshened every `REST_LIGHT` frames, until a snapshot moves it or it is aimed at or held.
 const REST_AFTER = 60, REST_LIGHT = 24;
+// Everything still rests (D-166; the owner: "either sleeping vehicles, or sleeping sections, or just
+// not rendering some when not in view, or some other performance ideas"). Measured: of 4,400 things
+// about 400 move at a time, and the other 4,000 (parked cars, the junk yard's hulks, pallets, props)
+// were posed, lit, batched and walked by three every frame: 17.7 to 18.5 ms of the page's frame
+// against 7.3 to 8.1 with them at rest. So anything not drawn afresh each frame rests once it has lain
+// still a second (`rests`, made in `addObj`), as the rubble did. It wakes when a snapshot moves it,
+// when it is aimed at, held or picked, when an event names it (a dent, a crack, a hit), when a lamp of
+// it turns on or off (it is driven), while its vehicle's engine runs (it shakes), while it fades or
+// turns, and for a ridden bike's bars. A part that draws itself (metal, a sign, cracks, a bent or held
+// part) keeps its thing in the scene, at rest or not; a thing all of whose parts are in the batches is
+// out of the scene whether it rests or not (three's walk over its matrices and its hidden meshes was
+// 3 ms a frame), its matrices made when it moves (`updateBatches`). `restMode` 0 is D-102 as it was
+// (for a comparison, `__play.restMode`).
+let restMode = 1;
+// does it draw anything itself, not through the batches (a mesh, line, points or sprite shown)
+function drawsAlone(o) {
+  let n = false;
+  o.group.traverseVisible((m) => { if (!n && m !== o.group && (m.isMesh || m.isLine || m.isPoints || m.isSprite)) n = true; });
+  return n;
+}
+// in the scene or out of it: in while it draws a part itself (or has no batched parts at all)
+function placeObj(o) {
+  const want = restMode ? !o.bat || drawsAlone(o) : !o.dormant;
+  if (want && o.group.parent !== scene) { scene.add(o.group); o.group.matrixWorldNeedsUpdate = true; }
+  else if (!want && o.group.parent === scene) { o.group.updateMatrixWorld(true); scene.remove(o.group); }
+}
+// ready to rest: its batch caught up with where it lies, nothing of it changing by itself
+function restReady(o, id) {
+  if (!restMode) return o.bat && o.bat.every((e) => e.slot >= 0);
+  if (fadingObjs.has(id) || bodyParts.has(id) || engineShakes(id)) return false;
+  if (turningParts.length && turningParts.some((P) => P.id === id)) return false;
+  return !o.bat || (o.batP.equals(o.group.position) && o.batQ.equals(o.group.quaternion) && o.bat.every((e) => e.slot >= 0 || e.fslot >= 0 || e.bent));
+}
+function restObj(o) {
+  o.group.updateMatrixWorld(true);
+  o.dormant = true;
+  o.group.matrixAutoUpdate = false; // (in the scene, its matrix stands)
+  placeObj(o);
+}
+// (its vehicle's engine running: shaken each frame as drawn, D-96)
+function engineShakes(id) { return rumbles.size > 0 && rumbles.has(objVeh.has(id) ? objVeh.get(id) : seatVeh.get(id)); }
+// (an event naming things wakes them: a dent, a crack, a hit, a fade)
+function wakeNamed(e) {
+  for (const k of ['id', 'obj', 'o']) { const v = e[k]; if (typeof v === 'number') { const o = objs.get(v); if (o) wake(o); } }
+  for (const k of ['ids', 'objs']) { const a = e[k]; if (Array.isArray(a)) for (const v of a) { const o = objs.get(v); if (o) wake(o); } }
+}
 function relight(o, id) {
   lightAt(o.group.position.x, o.group.position.y + 0.5, o.group.position.z, o.lit).multiplyScalar(0.3);
   o.lit.r = Math.min(o.lit.r, 0.8); o.lit.g = Math.min(o.lit.g, 0.8); o.lit.b = Math.min(o.lit.b, 0.8);
   for (const p of o.mats) { if ((p.c && p.c.glass) || p.glow) continue; if (!p.mesh) p.mat.color.copy(p.albedo); p.mat.emissive.copy(p.albedo).multiply(o.lit); if (o.aimed) p.mat.emissive.addScalar(0.08); if (selected.has(id)) p.mat.emissive.add(SEL_GLOW); }
 }
 function wake(o) {
-  if (!o.dormant) return;
+  if (!o || !o.dormant) return;
   o.dormant = false; o.still = 0;
-  scene.add(o.group);
+  o.group.matrixAutoUpdate = true;
+  placeObj(o);
 }
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)
   for (const [id, o] of objs) {
     if (o.dormant) {
-      if (o.aimed || selected.has(id) || ghosts.has(id)) wake(o);
-      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; } continue; }
+      if (o.aimed || selected.has(id) || ghosts.has(id) || (restMode && (engineShakes(id) || fadingObjs.has(id)))) wake(o);
+      else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; if (restMode) placeObj(o); } continue; }
     }
     if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
     if (o.sheet) {
@@ -9479,11 +9622,13 @@ function render(dt) {
     }
     o.group.visible = true;
     if ((frameN + id) % 3 === 0) relight(o, id);
-    if (o.rests) {
+    // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
+    if (restMode && (frameN + id) % 30 === 0) placeObj(o);
+    if (restMode ? o.rests : o.rests0) {
       if (o.restP.equals(o.group.position) && o.restQ.equals(o.group.quaternion)) o.still++;
       else { o.still = 0; o.restP.copy(o.group.position); o.restQ.copy(o.group.quaternion); }
       // (at rest once its batch and its matrices have caught up with where it lies)
-      if (o.still > REST_AFTER && o.bat && o.bat.every((e) => e.slot >= 0)) { o.group.updateMatrixWorld(true); o.dormant = true; scene.remove(o.group); }
+      if (o.still > REST_AFTER && restReady(o, id)) restObj(o);
     }
   }
   const ps = playersAt();
@@ -9498,7 +9643,9 @@ function render(dt) {
   headAt.clear();
   for (const o of objs.values()) for (const l of o.lamps) {
     const on = lampsForce || (l.veh != null ? driven.has(l.veh) : drivenObj.has(l.obj));
-    if (on) l.mat.color.copy(LAMP_ON[l.kind]); else l.mat.color.setHex(LAMP_OFF[l.kind]);
+    // (a lamp turned on or off wakes what wears it, D-166: its batch takes the colour)
+    const want = on ? LAMP_ON[l.kind] : lampOff.setHex(LAMP_OFF[l.kind]);
+    if (!l.mat.color.equals(want)) { l.mat.color.copy(want); if (o.dormant) wake(o); }
     if (!on || l.kind !== 'head') continue;
     const key = l.veh != null ? (vehicles[l.veh] || {}).chassis : l.obj;
     if (!headAt.has(key)) headAt.set(key, []);
@@ -9512,6 +9659,7 @@ function render(dt) {
     const v = vehicles[p.veh];
     const o = v && v.bars != null ? objs.get(v.bars) : null;
     if (!o || !o.group.visible) continue;
+    if (o.dormant) { wake(o); continue; } // (posed again from the next frame, D-166)
     o.group.quaternion.multiply(barQ.setFromAxisAngle(BAR_OBJ_AXIS, -(p.steer || 0) * Math.PI / 6));
   }
   updateDashes(ps, dt); // (every vehicle's instruments, D-81)
@@ -10082,6 +10230,9 @@ window.__play.sunPin = (k) => { sunPinned = k; };
 window.__play.heliView = (v) => { heliView = v; };
 // (metal forced on or off for a measure, `null` as the resolution has it; the resolution's share)
 window.__play.metal = (on) => { metalForce = on; return { on: metalOn, parts: metalParts.length, env: !!metalEnv }; };
+// (a terminal's screen opened and shut as the server would, for pictures, D-164)
+window.__play.openShop = (m) => openShop(m);
+window.__play.closeShop = () => closeShop();
 window.__play.metalState = () => ({ on: metalOn, force: metalForce, parts: metalParts.length, env: !!metalEnv, share: renderShare() });
 window.__play.scale = (v) => { gfx.scale = String(v); resize(); return renderShare(); };
 // (the reminder of what you drive's keys, D-162: brought up again, and what it shows)
@@ -10105,9 +10256,32 @@ window.__play.lampsOn = (on) => { lampsForce = !!on; };
 let robotsHidden = false;
 window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here, shown: R.root.visible, show: R.show, at: R.root.position.toArray(), head: R.head.getWorldPosition(new T.Vector3()).toArray(), rec: R.rec }));
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
+// (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
+// had it, mode 0, against everything still, mode 1, for a comparison)
+window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
+window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };
 // (and the helicopter's searchlight, D-138: its lamp, where it aims, how bright, its cone shown)
 window.__play.searchView = () => ({ lamp: searchSpot.position.toArray(), target: searchSpot.target.position.toArray(), i: searchSpot.intensity, beam: searchBeam.visible });
+// For the multiplayer tests (D-161, `train/runs/mp/mp.js`): each snapshot as it is heard and each
+// event (`tap`), what this page draws (`renderT`, a pose at it, a player's part, the names and their
+// tags), and a player's own doings as their keys and mouse do them (a name and a colour, a click).
+let mpTap = null;
+window.__play.tap = (snap, ev) => { mpTap = snap || ev ? { snap: snap || (() => {}), ev: ev || (() => {}) } : null; };
+window.__play.renderT = () => renderT;
+window.__play.drawnPose = (id) => { const p = new T.Vector3(), q = new T.Quaternion(); return poseRaw(id, p, q) ? [p.x, p.y, p.z, q.x, q.y, q.z, q.w] : null; };
+window.__play.part = (who, name) => { const id = puppetPart(who, name), o = id != null ? objs.get(id) : null; return o && o.group.visible ? o.group.position.toArray() : null; };
+window.__play.partId = (who, name) => puppetPart(who, name) ?? null;
+window.__play.hasObj = (id) => objs.has(id);
+window.__play.names = () => ({ names: Object.fromEntries(names), colours: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]) });
+window.__play.objColours = (id) => { const o = objs.get(id); return o ? o.mats.filter((m) => m.c).map((m) => '#' + colourOf(m.c).getHexString()) : null; };
+window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
+window.__play.setName = (n, c) => { nameEl.value = n; if (c) colourPick = c; sendName(); };
+window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
+window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
+window.__play.hold = (on) => { grabbing = !!on; };
+window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 })();
 </script>

@@ -867,11 +867,50 @@ fn the_welcome_s_town_and_meshes_are_a_gzipped_file() {
     let (at, lines, _) = server(Lines::new);
     let key = lines.world.set(json);
     let mut s = TcpStream::connect(at).unwrap();
-    write!(s, "GET /world/{key}.json HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    // (the head in one write, as a browser sends it; in pieces, `a_head_in_pieces_is_answered_whole`)
+    s.write_all(format!("GET /world/{key}.json HTTP/1.1\r\nHost: x\r\n\r\n").as_bytes())
+        .unwrap();
     let mut got = Vec::new();
     s.read_to_end(&mut got).unwrap();
     let head = String::from_utf8_lossy(&got[..got.len().min(400)]).to_string();
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     assert!(head.contains("Content-Encoding: gzip") && head.contains("immutable"));
     assert_eq!(got.len() - (head.find("\r\n\r\n").unwrap() + 4), gz.len());
+}
+
+/// D-161's addition: a request's head that comes in pieces is answered once it is whole. Three
+/// writes 50 ms apart (the server took the head it had at its first look, and answered "GET
+/// /world/" with a 404): the world's file, gzipped, as whole.
+#[test]
+fn a_head_in_pieces_is_answered_whole() {
+    let (at, lines, _) = server(Lines::new);
+    let json = format!(
+        "{{\"city\":{{\"seed\":1987}},\"meshes\":[{}]}}",
+        "0,".repeat(5000) + "0"
+    );
+    let key = lines.world.set(json);
+    let gz = lines.world.gz_of(&key).expect("the file");
+    let head = format!("GET /world/{key}.json HTTP/1.1\r\nHost: x\r\n\r\n");
+    let (a, b) = (11, head.len() - 10);
+    let mut s = TcpStream::connect(at).unwrap();
+    s.set_nodelay(true).unwrap();
+    let t0 = Instant::now();
+    for piece in [&head[..a], &head[a..b], &head[b..]] {
+        s.write_all(piece.as_bytes()).unwrap();
+        s.flush().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let mut got = Vec::new();
+    s.read_to_end(&mut got).unwrap();
+    let said = String::from_utf8_lossy(&got[..got.len().min(400)]).to_string();
+    println!(
+        "HEAD in three pieces 50 ms apart ({:?}, ...): answered in {:.3} s, {}",
+        &head[..a],
+        t0.elapsed().as_secs_f32(),
+        said.lines().next().unwrap_or("")
+    );
+    assert!(said.starts_with("HTTP/1.1 200"), "{said}");
+    assert!(said.contains("Content-Encoding: gzip") && said.contains("immutable"));
+    assert_eq!(got.len() - (said.find("\r\n\r\n").unwrap() + 4), gz.len());
 }
