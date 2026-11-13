@@ -14443,6 +14443,37 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *Pictures* (`train/runs/north3/`, gitignored): `under-bridge-sun`, `bridge-side-sun`,
     `bay-gap-sun`, `crash-yard-sun`, `start-park-sun`.
 
+- **A fifth addition, the owner on that build** (his words, 2026-11-12: "the track garage needs to
+  be inside the track gates, much closer to the pit, and nothing blocking access"). Built on dev
+  (D-122): `city/pits.rs`, `crates/play/src/shop.rs`, `crates/play/src/factory.rs`.
+  - *The pit garage inside the track's gates*: under the bridge's deck, north of the fence along its
+    edge, right behind the pit boxes (its open front 0.6 m behind their backs), x -24 to 24 between
+    the piers of the rows at x ±30.5, 12 m deep, its roof 5.5 m up under the deck's 6.2. Its three
+    bays open north straight onto the boxes and the pit lane; between each bay's front and the lane
+    nothing stands, no fence, barrier, stand, lamp post or parked car (the city's test looks, the
+    highway's lamps up on the deck over it aside). The six cars standing ready are in its west bay
+    as before (D-156), noses out; the terminal and the pad in its middle bay, the pad facing north
+    out of it over its box; its back wall whole (the doors through to the factory went with the
+    factory's side). The way behind it, between it and the fence, is where the clear switch and the
+    help points set people down first (`Pits::behind`).
+  - *The 18-wheeler*, longer than a bay, is built on its own pad painted in the pit lane before the
+    boxes, facing down it (west), its trailer behind it to the east (`Pits::rig_pad`).
+  - *The factory's deliveries*: to the pits as before (out of its door, along the band, through the
+    pit garage's gate under the deck, which it opens and shuts, into the lane and the east box); to
+    the garage now the same way on into its east bay behind the east box, nose first.
+  - *Measured* (play's tests, seed 1987): a sedan the factory built for the garage drove itself there
+    in 36.5 s off the line, parked in the east bay (its chassis at (13.5, 285.2)), the door opened and
+    shut behind it; the track car built on the pad faced north, the 18-wheeler on its pad faced west
+    with its trailer behind it to the east; a sedan from the pad drove out over its box and down the
+    lane into the grid's last inner box, and the 18-wheeler from its pad down the lane and out onto
+    the track coupled, nothing struck either way.
+  - *Tests.* Changed, with the reason: the pits' test finds the garage behind the boxes and nothing
+    before its bays; the garage's track car and rig, the rig out onto the track and the sedan to the
+    grid start from the garage's pad and the rig pad, no gate on their way; the factory's garage
+    delivery finds its car in the garage's east bay.
+  - *Pictures* (`train/runs/north4/`, gitignored): `garage-above-sun`, `garage-front-sun`,
+    `garage-door-sun` (from the garage's door over the boxes and the lane to the track).
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like

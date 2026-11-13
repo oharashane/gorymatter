@@ -612,3 +612,37 @@ fn the_factory_console_orders_a_motor_a_ride_and_tyres_and_the_printer_feeds_the
     assert!((f.wheels.grip / stock.wheels.grip - 1.12).abs() < 1e-4);
     assert!(d.arrived.is_some() && p.z > crate::factory::STATIONS[3] + 3.0 && p.z < 243.5);
 }
+
+/// Where a car the factory delivers to `FACTORY_TRACE_TO` (garage, pits, dealer) is every 5 s.
+/// `cargo test -p play --release factory_trace -- --ignored --nocapture`
+#[test]
+#[ignore = "a measure"]
+fn factory_trace() {
+    let mut g = town();
+    let to = std::env::var("FACTORY_TRACE_TO").unwrap_or_else(|_| "garage".into());
+    let place = crate::factory::Place::named(&to).unwrap_or(crate::factory::Place::Garage);
+    order(&mut g, "sedan", place, crate::factory::Spec::default());
+    for t in 0..(300.0 / DT) as usize {
+        g.step();
+        if t % 150 == 0
+            && let Some(r) = g.factory.runs.first()
+            && let Some((p, _)) = pose(&g.world, g.vehs[r.slot].built.chassis)
+        {
+            println!(
+                "TRACE {:.0} s: at ({:.1}, {:.1}) stuck {}",
+                t as f32 * DT,
+                p.x,
+                p.z,
+                r.driver.stuck
+            );
+        }
+        if !g.factory.done.is_empty() {
+            println!(
+                "TRACE done at {:.0} s: {:?}",
+                t as f32 * DT,
+                g.factory.done[0].arrived.is_some()
+            );
+            break;
+        }
+    }
+}

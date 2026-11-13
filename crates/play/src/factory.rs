@@ -25,8 +25,9 @@
 //!      drives off the end of the skid down the ramp by its own wheels.
 //! - **Delivery** (`Run`): the finished car drives itself, empty, on the road-following driver
 //!   (`autodrive`, D-143) to where it was ordered for: the factory's door (it stops inside it), the
-//!   garage by the factory (its third bay), a pit box (through the pit garage's gate under the
-//!   bridge, which it opens and shuts as it passes), or the dealership's showroom (its pad), by the
+//!   pit garage (its east bay, behind the east box; by the factory until D-140's fifth addition) or
+//!   a pit box (both through the pit garage's gate under the bridge, which it opens and shuts as it
+//!   passes), or the dealership's showroom (its pad), by the
 //!   roads the driver knows (`roads`): the town's streets and spurs out to these places. Arrived,
 //!   it is parked: its engine off, its hand brake on, the key in it.
 //! - **Orders** (`Job`) come from the order console by the line, the dealership's terminal and the
@@ -91,12 +92,11 @@ const KEEP: f32 = 1.5;
 /// A delivery given up: stuck this long (s), or under way this long (s).
 const STUCK_MOST: f32 = 40.0;
 const DELIVERY_MOST: f32 = 300.0;
-/// Where a car ordered for the factory's door stops, inside it (z), and the garage's third bay's
-/// middle where one ordered there stops (z), and where its rear axle stands when it goes on out
-/// of the bay's front (z: its nose 6 m short of the fence under the deck, what its driver stops
-/// short of).
+/// Where a car ordered for the factory's door stops, inside it (z), and where its rear axle stands
+/// when one for elsewhere has driven on north out of the door (z: its nose 6 m short of the fence
+/// under the deck, what its driver stops short of; through the garage's third bay until the
+/// garage moved inside the track's gates, D-140's fifth addition).
 const DOOR_STOP: f32 = 239.6;
-const BAY_STOP: f32 = 258.0;
 const BAY_FRONT: f32 = 262.0;
 /// The parts printer west of the line between the hoist and the body station: its middle (x, z)
 /// and half sizes; a part printed every `PRINT_EVERY` s down its chute onto the parts table, and
@@ -330,7 +330,8 @@ impl Spec {
 pub(crate) enum Place {
     /// It stops inside the factory's north-west door.
     Factory,
-    /// The garage by the factory, its third bay.
+    /// The pit garage's east bay, inside the track's gates (by the factory until D-140's fifth
+    /// addition).
     Garage,
     /// The east pit box in the pit lane under the bridge.
     Pits,
@@ -341,7 +342,7 @@ pub(crate) enum Place {
 /// The places as the console has them: an id, what it calls it.
 pub(crate) const PLACES: [(Place, &str, &str); 4] = [
     (Place::Factory, "factory", "the factory's door"),
-    (Place::Garage, "garage", "the garage by the factory"),
+    (Place::Garage, "garage", "the pit garage"),
     (Place::Pits, "pits", "a pit box"),
     (Place::Dealer, "dealer", "the dealership"),
 ];
@@ -511,8 +512,8 @@ pub(crate) fn delivers(file: &VehicleFile) -> bool {
 
 /// The roads a delivery knows: the town's streets; a spur from the junction of the north-east
 /// main street and the town's last street north up that street to the band before the bridge, east
-/// along it past the pit garage's pad to the garage's third bay's front, and from beside the pad
-/// north through the pit garage's gate to the pit lane and west along it to the east box; and a spur
+/// along it to the pit garage's gate and on toward the factory's door, and from the gate north to
+/// the pit lane and west along it to the east box (and the pit garage behind it); and a spur
 /// from the junction of the north-west main street and the town's last street north to the
 /// dealership's showroom's door.
 pub(crate) fn roads(c: &city::City) -> Roads {
@@ -547,6 +548,11 @@ const PIT_GATE_X: f32 = 79.0;
 const PIT_LANE_Z: f32 = 301.0;
 const PIT_LANE_WEST: f32 = 30.0;
 const PIT_BOX: [f32; 2] = [18.5, 292.5];
+/// Where in the pit garage's east bay a car ordered for the garage stops, its rear axle (x, z; it
+/// drives in nose first from the lane, its nose 5 m short of the bay's back wall): the garage
+/// behind the boxes inside the track's gates since D-140's fifth addition, come into from the pit
+/// lane past the east box (it stood by the factory, its third bay reached from the factory's door).
+const GARAGE_BAY: [f32; 2] = [15.8, 287.0];
 const DEALER_Z: f32 = 152.0;
 const DEALER_DOOR_X: f32 = -54.0;
 const DEALER_PAD: [f32; 2] = [-66.0, 152.0];
@@ -1830,14 +1836,7 @@ impl Game {
                 },
                 1.5,
             )),
-            Place::Garage => legs.push((
-                Goal::Follow {
-                    points: vec![out(STATIONS[3]), out(243.0), out(BAY_STOP)],
-                    reverse: false,
-                },
-                OUT_CRUISE,
-            )),
-            Place::Pits | Place::Dealer => {
+            Place::Garage | Place::Pits | Place::Dealer => {
                 legs.push((
                     Goal::Follow {
                         points: vec![out(STATIONS[3]), out(243.0), out(BAY_FRONT)],
@@ -1847,6 +1846,8 @@ impl Game {
                 ));
                 let end = if to == Place::Pits {
                     Vec3::from([PIT_BOX[0], 0.0, PIT_BOX[1]])
+                } else if to == Place::Garage {
+                    Vec3::from([GARAGE_BAY[0], 0.0, GARAGE_BAY[1]])
                 } else {
                     Vec3::new(DEALER_PAD[0], 0.0, DEALER_PAD[1])
                 };
@@ -2040,7 +2041,8 @@ impl Game {
     /// shut once it is past.
     fn delivery_gates(&mut self, i: usize) {
         let run = &self.factory.runs[i];
-        if run.job.to != Place::Pits {
+        // (to the pits, and to the pit garage behind them since D-140's fifth addition)
+        if !matches!(run.job.to, Place::Pits | Place::Garage) {
             return;
         }
         let opened = run.opened.clone();
