@@ -18240,3 +18240,36 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
 - **Pictures**: `train/runs/perf/pics166/before-after-166.png` (left before, right after: downtown and
   the junk yard, night and day), and the rest checks' pictures in `train/runs/perf/r166b/`.
 
+- **The server step's rise (unfinished).** Why the server's step rose about 30% on 2026-11-12. This
+  is a report; nothing was changed. CPU a tick is the whole process's (utime + stime over 1,800
+  ticks), with no players, servers side by side at the lowest priority. The local stable build read
+  10.78 ms against the live one's 10.7, so local and live agree; live dev (a0c0a0b) was 14.9.
+  - *One merge: 607e226 (cabs, D-148).* Live dev against stable was 1.176 at 54c189c and 1.280 at
+    607e226, with no lasting step after it (1.24 to 1.34). Locally, 54c189c against 607e226 in four
+    paired runs: 14.46 → 15.02, 14.15 → 14.72, 13.84 → 14.38, and in a longer run 13.74 → 14.68 ms
+    (+6.9%). The gap grows as the two worlds play out differently.
+  - *The two cabs at their ranks never sleep.* Bodies 8,160 → 8,234 and awake bodies 1,375.7 →
+    1,449.7: +74 each, two cabs of a chassis and 36 panels, awake every tick. A vehicle sleeps only
+    if its file says so (`chassis.sleeps`, off by default), and `vehicles/cab.toml` does not. At its
+    rank a cab stands still with the hand brake on, so Jolt would let it sleep. In the first minutes
+    607e226 with the cabs set to 0 cost 13.57 ms a tick against 54c189c's 13.51; with them, 13.87.
+    The cabs cost about 0.3 ms a tick, over two 30 s intervals only. Of that, `cabs_tick` itself is
+    0.007 ms; the rest is the physics of the awake bodies, on the main thread and Jolt's four job
+    threads.
+  - *The world plays out differently after it.* With the cabs it gains more bodies and awake
+    bodies as it runs: awake 1,449 → 1,592, against 1,356 → 1,413 at 54c189c. More zombies are
+    maimed (feet taken by vehicles, crawlers) and more dead lie about. The world is deterministic:
+    repeated runs gave the same counts. Suspected, not measured: the self-driving trucks no longer
+    treat live zombies as things in their way (0e5a455).
+  - *Master 284d06e* cost 14.48 ms a tick in the same first minutes (+0.97 over 54c189c). It had 77
+    vehicles, 8,343 bodies and 1,511 awake. The later merges (the robot, the mounted guns and the
+    rest) were not told apart.
+  - *The larger finding.* At rest 1,275 of about 1,450 awake bodies are vehicles'. 1,013 of them are
+    about 29 parked vehicles nobody drives that never sleep: the town's and street's cars (slots 0
+    to 25), the dually, the semi and its trailer. Only the lot's cars, the limo and the e-bike
+    sleep.
+  - *Fixes, not built:* a cab sleeps at its rank and wakes when picked, entered or given a job (most
+    of its 0.3 ms). The parked town vehicles sleep as the lot's do (D-41's addition), waking when
+    driven or touched: up to about 1,000 fewer awake bodies. That is the owner's call under rule 1.
+    Unfinished: master with the cabs at 0, the later merges apart, and why the wall time rose more
+    than the CPU time (+9% against +3 to 4%).
