@@ -17276,7 +17276,7 @@ with the review's probe; the live ports were never touched.
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
 
-## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, not built (2026-11-12)
+## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, which the owner turned down: keep L (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
 reminder, when you first get in a car (each time you get in that car) you get a reminder on the side
@@ -17342,3 +17342,5 @@ the vehicle files that have keys of their own, the page's reminder.
   the thrusters, the guns); Z and X held lower and raise, or reel in and out, the tool last picked; the
   lowrider's corners on the arrow keys. At the wheel the numbers are the car's; on foot and riding
   shotgun they stay your tools; the cab's stay its places. The table for him is in this work's report.
+- **His answer** (2026-11-12): "keep L, not the numbers". So no number row: L stays each vehicle's key
+  for its own tool, and every key stays as it is; the reminder is what makes them known.
