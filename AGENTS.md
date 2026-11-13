@@ -334,6 +334,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
   whose cluster draws the same: `sightlines_no_two_clusters_share_an_atlas_cell`; the atlas is full
   (cells 0 to 23 and 28 to 31), so a new cluster grows it.
+  The dash meshes hold the nearest vehicles' dashes within 80 m (`dashLayout`), never the world's
+  in order; `train/runs/sightlines/dashall.js` checks every drivable one put in last, as the
+  factory's are.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
