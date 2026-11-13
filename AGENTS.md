@@ -589,7 +589,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end.
+  scenes for pictures; the snapshot's robots section is its end but the flats' (D-165).
 - The whole town's roads and seated self-drive (D-148, `crates/play/src/autodrive.rs`): `Roads::whole`
   is the town's streets (`Roads::town`'s nodes first, numbered as there) and on from them the
   streets' runs to the highway, the highway's middle line all round at its heights (banked corners,
@@ -691,4 +691,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `PLAY_TOW_DEMO=x,z,heading[,model]` (several split by `;`) stage pictures; `train/runs/junk/chase.js`
   follows a vehicle (`__play.objAt`); `tests::junk::tow_turn_probe` and `tow_route_probe` trace a
   tow (`PROBE_AT`, `PROBE_FROM`, `PROBE_CAR`, `PROBE_SECS`, `PROBE_PATHS`).
+- Flat tyres (D-165, `crates/play/src/puncture.rs`): a wheel's tyre is `Built::tyres` (whole, flat,
+  on its rim), set in Jolt by `Built::set_tyre` (radius, friction curves, angular damping), never by
+  hand; a vehicle made again has whole tyres, so the repair bay's rebuild fixes them. Rounds meet a
+  tyre in `round_path` (`wounds::End::Tyre`), the sword in its sweeps, sharp debris in
+  `punctures_after` (the glass a broken car window leaves, `Punctures::glass`, and torn metal panels,
+  `sharp_panel`), each pass rolled by a hash of the tick, never the game's random numbers. E held is
+  `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
+  flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
+  its very end now, after the robots'. `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]` for pictures.
 - `cargo fmt` before committing.

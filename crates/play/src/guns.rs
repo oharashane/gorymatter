@@ -564,6 +564,7 @@ impl Game {
         let mut on_players = Vec::new();
         let mut holed = false;
         let mut on_robots = Vec::new();
+        let mut on_tyres = Vec::new();
         for _ in 0..spec.pellets {
             // (pellets spread evenly over the cone's disc)
             let dir = if spec.cone > 0.0 {
@@ -588,6 +589,12 @@ impl Game {
                 wounds::End::Robot(i, f, at, head) => {
                     ends.push(eye + dir * spec.reach * f);
                     on_robots.push((i, at, dir, head));
+                    continue;
+                }
+                // (a tyre: it goes flat, D-165)
+                wounds::End::Tyre(slot, i, f, at) => {
+                    ends.push(eye + dir * spec.reach * f);
+                    on_tyres.push((slot, i, at, dir));
                     continue;
                 }
             };
@@ -621,6 +628,12 @@ impl Game {
         self.round_hits(&hits, id, gun.kind);
         self.rounds_on_players(&on_players, id, spec.push);
         self.rounds_on_robots(&on_robots, id);
+        // (each tyre struck goes flat, its car pushed where it struck, D-165)
+        for (slot, i, at, dir) in on_tyres {
+            self.puncture(slot, i, "round", at, Some(id));
+            let chassis = self.vehs[slot].built.chassis;
+            self.knock(chassis, at, dir * spec.push);
+        }
         self.tally_end();
         // the kick: what the rounds carry away, the gun gives you (the shotgun far more); on
         // foot only, a seat holds you

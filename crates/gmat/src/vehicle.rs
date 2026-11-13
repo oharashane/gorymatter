@@ -2304,7 +2304,42 @@ pub struct Built {
     /// other vehicle), and its wheels' shortest and longest suspension with the rams in.
     pub rams: Vec<crate::powered::Ram>,
     pub ram_base: [f32; 2],
+    /// Each wheel's tyre, in wheel order (D-165): whole, flat or off its rim; and each one's tyre
+    /// as built, read from Jolt the first time it changes (`set_tyre`).
+    pub tyres: Vec<TyreState>,
+    tyres_built: Vec<Option<oxijolt::Tyre>>,
 }
+
+/// A tyre (D-165): whole, flat (punctured: it stands on its rim through the squashed carcass), or
+/// off its rim (the carcass come away at speed: the bare rim on the road).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TyreState {
+    #[default]
+    Whole,
+    Flat,
+    Rim,
+}
+
+/// A flat tyre's rolling radius as a share of its radius: the rim (a 16-inch rim in a car's
+/// 0.33 m tyre is 0.62 of it) with the carcass folded under it, two sidewalls' thickness (D-165).
+pub const FLAT_RADIUS: f32 = 0.7;
+/// A flat tyre's grip across and along as shares of its own: a carcass with no air in it folds
+/// over sideways under a turn's load and creeps round its rim under the engine's and the
+/// brakes' (D-165).
+pub const FLAT_GRIP: f32 = 0.4;
+pub const FLAT_ALONG: f32 = 0.6;
+/// A flat tyre's rolling resistance, as a share of the weight on it at `FLAT_AT` m/s, by the
+/// wheel's angular damping (Jolt's, proportional to its spin, so the drag goes with the speed): a
+/// good tyre's is about a hundredth, a flat's sidewalls folding under it many times that. At 0.1
+/// the sedan with its front left flat pulled right, not left: its lower corner alone turned it
+/// 0.92 degrees right over 4 s at 60 km/h and the drag alone 0.65 left (D-165).
+pub const FLAT_ROLLING: f32 = 0.25;
+pub const FLAT_AT: f32 = 10.0;
+/// A bare rim's rolling radius as a share of the tyre's, and its grip both ways: steel on the road
+/// on a contact a few centimetres wide (D-165).
+pub const RIM_RADIUS: f32 = 0.62;
+pub const RIM_GRIP: f32 = 0.25;
+pub const RIM_ROLLING: f32 = 0.06;
 
 /// Puts the vehicle on the ground at `at` (the point under the chassis's centre), facing
 /// `heading` degrees (0 is +Z, 90 is +X). `group` keeps the chassis and its panels from
@@ -3013,6 +3048,8 @@ pub fn spawn(
                 .collect()
         }),
         ram_base: file.wheels.suspension,
+        tyres: vec![TyreState::Whole; file.wheel_count()],
+        tyres_built: vec![None; file.wheel_count()],
     })
     .map(|mut b| {
         // (a helicopter's flight, D-134)
@@ -3036,6 +3073,76 @@ impl Built {
             }
         }
         self.tend_rams(world);
+    }
+
+    /// Wheel `i`'s tyre made `state` (D-165): its radius, its grip along and across and its
+    /// rolling resistance (Jolt's wheel settings, read every step) as built for `Whole`, else a
+    /// flat's (`FLAT_RADIUS`, `FLAT_GRIP`, `FLAT_ALONG`, `FLAT_ROLLING`) or a bare rim's
+    /// (`RIM_*`). A smaller radius lowers that corner by as much: the wheel's cast reaches its
+    /// longest suspension plus its radius. `file` is the vehicle's, for the weight on each wheel.
+    /// False for a tracked vehicle's (no tyres) or no such wheel.
+    pub fn set_tyre(
+        &mut self,
+        world: &mut PhysicsWorld,
+        file: &VehicleFile,
+        i: usize,
+        state: TyreState,
+    ) -> bool {
+        if i >= self.tyres.len() || matches!(self.vehicle, Ride::Tracked(_)) {
+            return false;
+        }
+        macro_rules! with {
+            (|$v:ident| $body:expr) => {
+                match self.vehicle {
+                    Ride::Car(id) => world.vehicle_mut(id).ok().map(|mut $v| $body),
+                    Ride::Bike(id) => world.vehicle_mut(id).ok().map(|mut $v| $body),
+                    Ride::Tracked(_) => None,
+                }
+            };
+        }
+        if self.tyres_built[i].is_none() {
+            self.tyres_built[i] = self.tyre_now(world, i);
+        }
+        let Some(built) = self.tyres_built[i].clone() else {
+            return false;
+        };
+        let tyre = match state {
+            TyreState::Whole => built,
+            TyreState::Flat | TyreState::Rim => {
+                let rim = state == TyreState::Rim;
+                let (radius, across, along, rolling) = if rim {
+                    (RIM_RADIUS, RIM_GRIP, RIM_GRIP, RIM_ROLLING)
+                } else {
+                    (FLAT_RADIUS, FLAT_GRIP, FLAT_ALONG, FLAT_ROLLING)
+                };
+                let r = built.radius * radius;
+                // (the drag Jolt's damping gives is the wheel's inertia times its spin times the
+                // damping over its radius: at `FLAT_AT` m/s, `rolling` of the weight on it)
+                let mass = file.chassis.mass + file.panels.iter().map(|p| p.mass).sum::<f32>();
+                let load = mass * 9.81 / self.tyres.len().max(1) as f32;
+                let damping = rolling * load * r * r / (file.wheels.inertia.max(0.05) * FLAT_AT);
+                oxijolt::Tyre {
+                    radius: r,
+                    along: built.along.iter().map(|&(x, f)| (x, f * along)).collect(),
+                    across: built.across.iter().map(|&(x, f)| (x, f * across)).collect(),
+                    angular_damping: built.angular_damping + damping,
+                }
+            }
+        };
+        let done = with!(|v| v.set_tyre(i as u32, &tyre).is_ok()).unwrap_or(false);
+        if done {
+            self.tyres[i] = state;
+        }
+        done
+    }
+
+    /// The tyre wheel `i` stands on now, as Jolt has it (D-165), for a test or a measure.
+    pub fn tyre_now(&self, world: &mut PhysicsWorld, i: usize) -> Option<oxijolt::Tyre> {
+        match self.vehicle {
+            Ride::Car(id) => world.vehicle_mut(id).ok()?.tyre(i as u32),
+            Ride::Bike(id) => world.vehicle_mut(id).ok()?.tyre(i as u32),
+            Ride::Tracked(_) => None,
+        }
     }
 
     /// Its rams (D-141), each tick before the step: each pumped, held or dumped by its valve

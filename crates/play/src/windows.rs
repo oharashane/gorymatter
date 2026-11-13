@@ -1323,6 +1323,9 @@ impl Game {
     /// in pieces, is gone; the page shatters it there (`tear`, with `more` in it). It used to
     /// fall whole, a slab at the feet of the zombie that broke it.
     pub(crate) fn shatter(&mut self, slot: usize, i: usize, at: Vec3, more: Value) {
+        // (its glass lies on the road under it, sharp, D-165)
+        let fell = pose(&self.world, self.vehs[slot].built.panels[i].body).map_or(at, |(p, _)| p);
+        self.glass_falls(fell);
         let p = &mut self.vehs[slot].built.panels[i];
         p.detach(&mut self.world);
         let (body, id) = (p.body, p.id.clone());

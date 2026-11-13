@@ -236,6 +236,8 @@ pub(crate) enum End {
     Nothing,
     /// A robot (D-154): which, the share of the reach, where, and whether at its head.
     Robot(usize, f32, Vec3, bool),
+    /// A tyre (D-165): the car, the wheel, the share of the reach, where.
+    Tyre(usize, usize, f32, Vec3),
 }
 
 impl Game {
@@ -441,6 +443,11 @@ impl Game {
     pub(crate) fn round_path(&mut self, k: usize, eye: Vec3, ray: Vec3) -> End {
         let mut skip = self.own_bodies(k);
         skip.extend(self.sitters());
+        // (not the tyres of the car you sit in, D-165)
+        let seated = match self.riding(k) {
+            Some(seats::Car::Jolt(slot)) => Some(slot),
+            _ => None,
+        };
         let mut from = 0.0f32;
         for _ in 0..4 {
             let start = eye + ray * from;
@@ -450,7 +457,21 @@ impl Game {
                 .cast_ray(&cast, &seats::tool_filter(&skip))
                 .ok()
                 .flatten();
-            let upto = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
+            let met = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
+            // (a tyre nearer than what the ray met, or that car's own body where its tyre is: a
+            // wheel is Jolt's cast, no body, D-165)
+            let tyre = self
+                .tyre_on_ray(start, ray * (1.0 - from), seated)
+                .map(|(s, i, t)| (s, i, from + (1.0 - from) * t))
+                .filter(|&(s, i, t)| {
+                    t <= met
+                        || hit.is_some_and(|h| {
+                            let v = &self.vehs[s];
+                            (h.body == v.built.chassis || v.by_body.contains_key(&h.body))
+                                && self.in_tyre(s, i, eye + ray * met, 0.05)
+                        })
+                });
+            let upto = tyre.map_or(met, |t| t.2.min(met));
             // (a robot nearer than a player and whatever the ray met, D-154)
             let robot = self.round_meets_robot(eye, ray, from, upto);
             if let Some((j, s, at, zone)) = self.round_meets_player(k, eye, ray, upto)
@@ -460,6 +481,9 @@ impl Game {
             }
             if let Some((i, s, at, head)) = robot {
                 return End::Robot(i, s, at, head);
+            }
+            if let Some((slot, i, _)) = tyre {
+                return End::Tyre(slot, i, upto, eye + ray * upto);
             }
             let Some(h) = hit else {
                 return End::Nothing;

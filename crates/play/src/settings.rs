@@ -163,8 +163,10 @@ pub(crate) enum K {
     AbandonedAfter,
     // (D-146's addition: the court house's kill switch)
     CourtClosed,
+    // (D-165: how likely sharp debris is to puncture a tyre)
+    TyreDebris,
 }
-pub(crate) const COUNT: usize = 87;
+pub(crate) const COUNT: usize = 88;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -465,6 +467,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::CourtClosed, "court_closed", "Court house", "the court house's kiosks only read", "", Bool, (0.0, 0.0, 1.0, 1.0),
         "On, nobody changes a setting at the court house's kiosks (they show them read-only); off, anyone in the game standing at one changes its settings that take hold without a restart, held to the kiosks' own ranges. GORYMATTER_COURT_CLOSED=1 in the server's environment holds them read-only whatever this says. What was changed there is listed below, and can be put back.",
         "D-146", Now),
+    // (D-165: the owner, "maaaybe some debris but certainly not all debris")
+    row(K::TyreDebris, "tyre_debris", "Vehicles", "sharp debris punctures a tyre", "x", Num, (1.0, 0.0, 5.0, 0.1),
+        "How likely a tyre rolling over sharp debris (the broken glass a car's window leaves on the road, a torn-off metal panel) is to go flat, as a multiple of the measured chances: 1 is one pass in ten over glass and one in five over torn metal; 0 never. Crates, barrels, the dead and soft things never puncture a tyre. Applies at once.",
+        "D-165", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

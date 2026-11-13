@@ -313,6 +313,24 @@ bodies, so a zombie or a thrown thing would pass through a tyre with nothing in 
 casts never meet its chassis. The monster truck carries a plate in each tyre's outer face where the
 tyre stands at rest.
 
+## Flat tyres
+
+A tyre goes flat (D-165, play's `puncture.rs`) to a round or a stroke of the sword through it, and
+now and then to sharp debris it rolls over; `gmat::vehicle::Built::set_tyre` makes it so in Jolt's
+own wheel settings, which Jolt reads every step (the vendored oxijolt's `VehicleMut::tyre` and
+`set_tyre`): its radius `FLAT_RADIUS` (0.7) of what it was, so its corner sits lower by as much (a
+wheel's cast reaches its longest suspension plus its radius); its grip across `FLAT_GRIP` (0.4) and
+along `FLAT_ALONG` (0.6) of its own curves; and a rolling resistance of `FLAT_ROLLING` (0.1) of the
+weight on it at `FLAT_AT` (10 m/s), as Jolt's wheel angular damping, which slows the wheel's spin
+in proportion to it, so the tyre drags the car back as it rolls. The pull to its side is what those
+do; nothing steers the car. A flat at speed carrying a sideways load past `RIM_SIDE` of the weight
+on it comes off its rim: the bare rim, `RIM_RADIUS` of the tyre, gripping `RIM_GRIP` both ways.
+Every Jolt wheel has a tyre to puncture but a tracked machine's and the helicopter's hidden wheels;
+the beam jeeps' tyres (`gmat::beam`) do not go flat. A round or a blade meets a wheel as its own
+cylinder where Jolt has it now (`Game::tyre_on_ray`), the radius and width the file gives, as it
+meets a robot: Jolt's wheels are casts, not bodies. The repair bay's rebuild makes it whole; so does
+a hand on it, E held 10 s.
+
 ## Tracks, wheels of two sizes, a governed diesel
 
 D-142's machines added these, each off by default, so every file before them builds and drives as it

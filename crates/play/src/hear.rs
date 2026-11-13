@@ -148,6 +148,8 @@ impl Game {
             // while they run)
             "pump" if more["n"].as_u64().unwrap_or(0) > 0 => (s(K::HearKnock), "knock"),
             "dump" => (s(K::HearKnock), "knock"),
+            // (a tyre bursting and a rim coming off, D-165: as loud as a knock)
+            "puncture" | "rim" => (s(K::HearKnock), "knock"),
             _ => return None,
         };
         (r.0 >= 1.0).then_some(r)

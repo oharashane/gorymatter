@@ -329,7 +329,7 @@ impl Game {
 
     /// Whether vehicle `slot` is worn: a piece off it, a latch or a pin holding a piece given, a
     /// crush mount, a frame's end or a hinged panel given past its mark (`wear`), a sheet of it
-    /// set in a new shape, burning, or shot.
+    /// set in a new shape, burning, shot, or a tyre flat (D-165).
     pub(crate) fn worn(&self, slot: usize) -> bool {
         let v = &self.vehs[slot];
         let given = v.built.panels.iter().any(|p| {
@@ -343,7 +343,14 @@ impl Game {
         let (crush, bend, fold) = self.wear(slot);
         // (an electric motor's battery not full: the bay fills it, D-74)
         let flat = v.file.engine.electric && v.battery.charge < 0.999;
+        // (a flat tyre, D-165)
+        let tyre = v
+            .built
+            .tyres
+            .iter()
+            .any(|t| *t != gmat::vehicle::TyreState::Whole);
         v.burning
+            || tyre
             || v.shots > 0
             || flat
             || given
