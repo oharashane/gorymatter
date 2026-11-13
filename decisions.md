@@ -18089,7 +18089,7 @@ too otherwise just the presets".
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
 
-## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk, and the batches send only what changed (2026-11-12)
+## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk (2026-11-12)
 
 The owner: "the biggest issue i think is the fps is now 40-50 fps, even on my fast machine, and
 resolution settings dont change that. i think we are rendering too much on screen at once, and it
@@ -18098,7 +18098,7 @@ but then we need to devote attention to that matter. either sleeping vehicles, o
 or just not rendering some when not in view, or some other performance ideas. but it might also have
 to do with server load?"
 
-First measured (below, to the options), then options 1 to 3 built on the coordinating session's word ("Go ahead and build A then B"), the rest left; the last part is what was built and what it measured.
+First measured (below, to the options), then options 1 to 3 built on the coordinating session's word ("Go ahead and build A then B"), 1 and 2 kept and 3 taken out again, the rest left; the last part is what was built and what it measured.
 
 - **How it was measured** (`train/runs/perf/m166.js`, `inject166.js`, `x166.js`, `k166.js`, `k2.js`;
   gitignored). Headless Chromium on the RTX 3090 through ANGLE on OpenGL, 1920×1080 at two pixels a
@@ -18191,9 +18191,11 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
     with a part that draws itself stays in the scene: metal, a sign, cracks, a bent or held part, a
     glow. Whether it does is looked at again whenever a part goes into or out of its batch, and
     every 30 frames.
-  - *Only what changed goes to the GPU.* three (r149) sent one stretch of each batch a frame, from
-    the first slot changed to the last. Once three has made a batch attribute's buffer, the changed
-    slots now go to it in runs of their own; three's own way stays until then.
+  - *Only what changed to the GPU: built, then taken out.* three (r149) sends one stretch of each
+    batch a frame, from the first slot changed to the last. Sending the changed slots in runs of
+    their own, straight to the buffer three made, cut that, but read back from the GPU the buffers
+    fell a little behind the page's arrays now and then (below), and never with three's own way. So
+    three's way stays.
   - `__play.restMode(0)` gives D-102's rest back, for comparison; `__play.restStats()` counts.
 - **Before and after** (same server, the page before and after, all eight views, sun and night,
   full resolution, two runs each alternating; load 43 to 48). Main thread CPU a frame, median of
@@ -18214,10 +18216,11 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
   Downtown by night: three's render 10.5 / 8.8 ms → 5.0 / 4.5; `updateBatches` 4.1 / 3.6 → 1.0 /
   1.0. The scene graph three walks: 4,296 objects → 537, 10,703 meshes → 445, 3,908 groups → 157.
   At rest: 3,705 of 4,324 things (437 before). Draws were the same in both modes, as were the GPU's
-  times. The batches' uploads: before, 259 kB a frame sent for 8.9 kB changed. After, the batches'
-  own buffers took about 2 kB a frame (all ARRAY_BUFFER uploads: 738 kB a frame → 486). The rest
-  is other systems sending whole buffers each frame: a 9,000-float array at 144 kB a frame, a
-  32,768-float one at 131, sixteen 1,920-float sends at 123. They are the next thing to look at.
+  times. These timings are without option 3. The uploads: the batches sent 259 kB a frame for
+  8.9 kB changed (232 kB for 4.9 changed with everything at rest). Of all ARRAY_BUFFER uploads, 486
+  kB a frame with option 3 in, the batches' own were about 2 kB. The rest is other systems sending
+  whole buffers each frame: a 9,000-float array at 144 kB a frame, a 32,768-float one at 131,
+  sixteen 1,920-float sends at 123. Those and the batches' stretch are the next thing to look at.
 - **Nothing drawn goes missing** (`train/runs/perf/r166.js`, `r166cmp.py`). At every view, sun and
   night: rest on, again in the same mode, rest as D-102 (mode 0), rest on again. Each picture's
   draws were the same within the noise of things moving (e.g. 292 / 292 / 292 / 293). Three checks
@@ -18229,10 +18232,11 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
   The pixel compare is 16 × 9 blocks, a block flagged where the rest-off picture differs from both
   rest-on pictures round it by more than they differ from each other, plus 3. It flagged one block
   in 16 pictures: the street by day, a wall lamp's band on its neon channel, darker in one picture.
-  Read back from the GPU, each check of the batches' buffers covered about 244,000 values. In the
-  picture runs 8 of 20 checks found 3 to 23 values unlike the page's arrays; those sampled differed
-  by at most 0.00016, a part a hair behind where it lies. In 210 checks made apart from the
-  picture runs none differed. It is not explained; at that size it is not to be seen.
+  With option 3 in, each read-back check of the batches' buffers covered about 242,000 values. In
+  the picture runs 23 of 52 checks found 2 to 96 values unlike the page's arrays; those sampled
+  differed by at most 0.00016, a part a hair behind where it lies. In 210 checks made apart from
+  the picture runs none differed. With option 3 off, at three views by night, 6 of 6 checks
+  matched. Not explained, so option 3 came out.
 - **Pictures**: `train/runs/perf/pics166/before-after-166.png` (left before, right after: downtown and
   the junk yard, night and day), and the rest checks' pictures in `train/runs/perf/r166b/`.
 
