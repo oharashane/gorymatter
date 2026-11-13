@@ -14475,7 +14475,12 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
     `garage-door-sun` (from the garage's door over the boxes and the lane to the track).
   - *Merged with master's perf (D-166)*: the garage, its ready cars, its terminal and the boxes draw as
     before on the merged build (`merged-garage-front-sun`); the page check on it gave 40 snaps and
-    no errors.
+    no errors. The short check (pits, ready, paint, track, factory, lap, print, city::, clear,
+    dually) was stopped part way for the machine's restart: on the merge, 50 passed and none failed
+    before it was stopped, the pits' city test among them; on the commit before the merge, 56 passed
+    and none failed before it was stopped. Before that, the garage's factory delivery, the pits'
+    city test and the town's print passed on their own on the branch. The full short check is yet to
+    run.
 
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
