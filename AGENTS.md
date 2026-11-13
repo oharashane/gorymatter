@@ -478,8 +478,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   bridge (D-140, `city/pits.rs`, `track::PITS_HALF`, `PITS_DEEP`; the mirror of the bay in the
   closing wall they stood in): their parts are the track's; `City::pits` gives their ground, the
   pit boxes along the lane (`repair_bay` repairs in them as in the auto shop's), the garage's
-  terminal and its pad (the garage by the factory since D-140's addition, its pad before it facing
-  north to the pit garage's gate)
+  terminal and its pad (the garage behind the boxes under the deck, inside the track's gates, since
+  D-140's fifth addition, the pad in its middle bay facing north; the 18-wheeler on `Pits::rig_pad`
+  in the lane)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
   people down, under the deck). Everything of theirs under the deck is lower than its underside
