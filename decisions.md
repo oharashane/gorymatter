@@ -16931,6 +16931,21 @@ binary from before the merge reading the merged files, without master's seats fo
 need to fix the flakiness soon") is added, and the v2's sheet bonnet fold says its bar when it fails
 (since master d114024, the one helper is the roadster's, D-145's addition, the same).
 
+
+**Addition, 2026-11-12: the bus's road as it was before D-153.** D-153's moves for the wheel's top
+quarter had raised the bus's cluster 6 cm and its wheel 14 cm, the cluster hiding the 80% of the
+road's width it hid before D-144 but higher, from 7.5 degrees down: the road seen from 20.9 m ahead
+where master's 41ea798 saw it from 12.5 m (an earlier note put this on master's later merges; it was
+these moves). The coordinating session asked for the road as it was, the cluster held near master's
+height. Now the cluster is back at master's height (1.3 m over the frame's middle, its housing's drop
+0.2), and the wheel at master's height 15 cm further on and standing up to 0.6 rad from 1.0 (laid back
+1.25 by D-153), found by `sightlines_place_dashes` (`SIGHT_PLACE_WIDE`, wider moves for the wheel,
+and `SIGHT_ROAD_MOST=12.5`, the road seen from no further). From the driver's seat: the road seen
+from 12.5 m ahead (10.1 m by the body alone), the cluster hiding at most 80% of the fan's width 11.5
+degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's height from its top on the
+screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
+from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like

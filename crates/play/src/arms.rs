@@ -650,8 +650,9 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         "roadster" | "roadcop" => (v(0.38, 0.27, 0.22), 0.17, 0.5),
         "jeep" | "jeep2" => (v(0.27, 0.94, 0.12), 0.19, 0.5),
         "dually" => (v(0.45, 1.055, 0.9), 0.2, 0.55),
-        // (the bus's big wheel, laid back: its top leans 1 rad away, D-111)
-        "bus" => (v(0.62, 1.19, 2.17), 0.25, 1.25),
+        // (the bus's big wheel, D-111; D-153's second round: 15 cm further on and standing up to 0.6
+        // rad, its cluster at master's height, the road seen from no further than before D-153)
+        "bus" => (v(0.62, 1.05, 2.27), 0.25, 0.6),
         "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
         "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.8),
