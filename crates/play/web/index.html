@@ -5161,7 +5161,7 @@ const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT 
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
-DASH_FACES.heli = 0; // (the helicopter's, the sedan's face: its airspeed and its engine's revs, D-134)
+DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
 DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
@@ -5170,9 +5170,10 @@ DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
 DASH_FACES.tow = 22; // (the tow truck's, the dump truck's cab, D-147)
-DASH_FACES.dozer = 22; // (the works yard's machines, the dump truck's diesel cluster, D-142)
-DASH_FACES.roller = 22;
-DASH_FACES.cab = 21; // (the cybercab's, the last cell free, D-153)
+DASH_FACES.dozer = 30; // (the works yard's machines, D-142: diesel clusters red at their own revs, each a cell of its own, D-153)
+DASH_FACES.roller = 31;
+DASH_FACES.cab = 28; // (the cybercab's, D-153: its one dial; in the roadster's cell it had drawn over the roadster's dials)
+// (cells 24 to 27 are the glyphs'; with 28 to 31 taken the atlas is full: a new cluster needs a bigger atlas, sightlines_no_two_clusters_share_an_atlas_cell)
 const dashAtlas = (() => {
   const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
