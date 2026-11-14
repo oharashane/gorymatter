@@ -16985,6 +16985,43 @@ degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's he
 screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
 from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
 
+
+**Addition, 2026-11-12: the wheel before the cluster; the bar at 15%; the bus near its old dash.** The
+owner, of the bus pictures: "for the bus view, it seems like gauges are being drawn as a layer over the
+steering wheel though, that isn't right / if you want to move the steering wheel visible minimum to 15%
+then fine / i also didn't think gauges were obstructing the view on the bus either".
+
+- **Why the gauges looked laid over the wheel**: not the drawing order. The dash's faces, boxes and rim
+  are depth-tested meshes in the scene like any other (no `depthTest` off, no `renderOrder`, no layer of
+  their own; the reversing camera's inset and the screen's words are untouched). The rim was behind the
+  cluster in the world: in the bus, the steamroller, the bulldozer and the 18-wheeler the top of the
+  rim's tube stood behind the cluster's face or visor, so the cluster was drawn over it, rightly, by
+  depth, but a real wheel stands before its dials. The test now holds it: no point of the rim, its
+  middle line and its tube's four edges all round, that is on the screen and that the body leaves in
+  sight may be behind the cluster's face, housing or visor. Those four failed it, every other vehicle
+  passed.
+- **The wheel's bar** is 15% of its height from its top on the screen, as the owner said.
+- **The bus**, from its layout before D-153 (master 41ea798) toward the bars, the least move: its
+  cluster at the same height and drop, 5 cm further on, its wheel 4 cm higher and 5 cm further on, laid
+  back as before (1 rad). From its seat: the road seen from 13.5 m ahead (12.5 before D-153), the
+  cluster hiding at most 73% of the fan's width (80 before), every dial in sight, the rim's top in sight
+  and before the cluster, 18% of the wheel's height on the screen.
+- **The cluster inside the glass.** A first try put the bus's cluster 10 cm further on and 2 cm lower
+  (the road from 12.2 m), and its picture showed the cluster's top through the windscreen: the glass's
+  tint over its upper third. The test now holds that too: no point of the dials or the gear may be seen
+  through the vehicle's glass. With it the jeeps' and the stretch limo's clusters failed as well, as
+  landed (their speedometers' tops 3 and 7 cm past the windscreen's inner face): the jeeps' cluster now
+  2 cm higher and 5 cm nearer (both jeeps share it), the limo's 5 cm lower and 5 cm nearer and its wheel
+  2 cm lower (the road seen from 8.0 m where it was 13.0, 35% of the wheel on the screen where it was 40).
+- **The other three**, the least move each: the bulldozer's cluster 6.5 cm higher and 5 cm further on;
+  the steamroller's cluster 5 cm further on and its wheel laid back 0.15 rad more (0.75); the
+  18-wheeler's cluster 2.5 cm lower and its wheel standing up 0.25 rad (0.55).
+- **Moved only for the 25% bar** (D-153's wheel round), with their layouts before it tried at 15%: the
+  monster truck's passes every bar as it was (the road seen from 25.6 m, where it is 31.0 now, the
+  wheel 31% on the screen) and could go back; the dually, the van, the dump truck, the trash truck,
+  the front loader, the tow truck, the jeeps and the beam jeeps show 4 to 8% of their wheels as they
+  were, under 15%, and would need part of their moves; none is moved yet.
+
 **Addition, 2026-11-12: a cluster a cell of its own.** The owner, on dev: "the roadster dash not lining
 up or even not appearing at all". The page draws every model's cluster into its cell of one 2048-pixel
 atlas in turn, so two models given one cell both show whichever was drawn last. D-153's cybercab had
