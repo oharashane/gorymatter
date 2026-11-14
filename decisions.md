@@ -15998,13 +15998,14 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   3 of 10 with one truck both times (127, 259, 472 s before; 127, 259, 471 s after) and 4 of 10 with two
   (141, 215, 277, 466 s; 141, 215, 276, 448 s): the run's cars are not where the patrol was held.
   Play's tow, junk, autodrive, cab, trash, robot and dually tests: 59 passed, 0 failed.
-- **Status at the pause** (2026-11-12, the machine restarted for two weeks): the fix above is
-  committed on `tow3` and checked by the tests named; not done: the page check on a server of `tow3`
-  (two tries timed out loading the page while the machine was loaded) and a clip of a tow truck
-  getting past a stopped police car (the chase script timed out the same way; on the traced server it
-  passed the police car standing in the junction at (-39, -42) at about 110 s and the corner at (41,
-  41) at about 95 s, game time). Next: the page check, the clip (`train/runs/junk/chase.js 8338
-  train/runs/junk/police tow 75 135` on a fresh server with `PLAY_TOW_TRACE=1`), then land `tow3`.
+- **Finished after the pause** (2026-11-13, merged with master 6b94629): the page check on a fresh
+  server of the merge, 40 snapshots and no errors; a clip of the truck on that server, game seconds 75
+  to 135 (`train/runs/junk/tow-past-police.mp4`, stills `police-sheet.png`): round the corner at (41,
+  41) where master's truck stood for good, west past the two police cars angled into the kerb lane at
+  100 s, past the limo at the court house's kerb and through a zombie, and past the police car
+  standing in the junction at (-39, -42) at about 120 s, held nowhere in the minute. (The first tries
+  timed out because a page needs a name to join since D-157's second addition; the filming script
+  sets one now.)
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
