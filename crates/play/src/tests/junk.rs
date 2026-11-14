@@ -27,7 +27,7 @@ pub(crate) fn yard_town(tow: f32, at: Vec3) -> Game {
 }
 
 /// A fresh `model` at `at` facing `heading` degrees, parked; its slot.
-fn car_at(g: &mut Game, model: &'static str, at: Vec3, heading: f32) -> usize {
+pub(crate) fn car_at(g: &mut Game, model: &'static str, at: Vec3, heading: f32) -> usize {
     let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
     tune(&mut file);
     let group = g.vehs.len() as u32 + 1;
@@ -37,7 +37,7 @@ fn car_at(g: &mut Game, model: &'static str, at: Vec3, heading: f32) -> usize {
 }
 
 /// Car `slot` wrecked as a crash wrecks one: its engine torn out (it lies under it).
-fn wreck(g: &mut Game, slot: usize) {
+pub(crate) fn wreck(g: &mut Game, slot: usize) {
     let v = &mut g.vehs[slot];
     if let Some(p) = v.built.panels.iter_mut().find(|p| p.id == "engine") {
         p.detach(&mut g.world);
@@ -45,7 +45,7 @@ fn wreck(g: &mut Game, slot: usize) {
 }
 
 /// Far from the yard (the player's place for these).
-const AWAY: Vec3 = Vec3::new(-15.0, 0.0, 10.0);
+pub(crate) const AWAY: Vec3 = Vec3::new(-15.0, 0.0, 10.0);
 
 /// Every probe while building: where things stand.
 #[test]
@@ -260,7 +260,15 @@ fn the_tow_truck_tows_three_wrecks_to_the_yard() {
             if g.tow_hooked(c) && !hooked.iter().any(|h| h.0 == c) {
                 hooked.push((c, secs));
             }
-            if g.junk.dropped.contains(&c) && !dropped.iter().any(|h| h.0 == c) {
+            // (brought in: at the drop, or the crane's already: the yard looks once a second, and
+            // one dropped on the tick of its look is the crane's job before this loop sees it at
+            // the drop, D-168)
+            let brought = g.junk.dropped.contains(&c)
+                || g.junk
+                    .crane
+                    .as_ref()
+                    .is_some_and(|k| k.job.is_some_and(|m| m.what == Wreck::Veh(c)));
+            if brought && !dropped.iter().any(|h| h.0 == c) {
                 dropped.push((c, secs));
             }
             let set = g

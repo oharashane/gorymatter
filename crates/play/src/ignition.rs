@@ -502,8 +502,27 @@ impl Game {
             {
                 let (mut shifted, mut grind) = (None, false);
                 // (a driver of its own, D-143: its inputs this tick)
-                let input = self.auto.remove(&slot).unwrap_or(blank);
-                self.drive_with(None, slot, input, &mut shifted, &mut grind);
+                let own = self.auto.remove(&slot);
+                // (at rest and let sleep, D-168: asleep in Jolt it is not driven, its brakes held
+                // as last set; awake, touched or with something near, it is driven as ever, and
+                // may sleep again)
+                let resting = own.is_none() && self.vehs[slot].file.chassis.sleeps;
+                #[cfg(test)]
+                let resting = resting && !self.sleep.off;
+                if resting
+                    && self
+                        .world
+                        .body(self.vehs[slot].built.chassis)
+                        .is_ok_and(|b| !b.is_active())
+                {
+                    continue;
+                }
+                if own.is_some() {
+                    self.vehs[slot].rest.driven = self.tick;
+                }
+                self.sleep.quiet = own.is_none();
+                self.drive_with(None, slot, own.unwrap_or(blank), &mut shifted, &mut grind);
+                self.sleep.quiet = false;
             }
         }
         for c in 0..self.beams.len() {

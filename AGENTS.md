@@ -800,4 +800,26 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
   for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
   street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
+- Parked vehicles sleep (D-168, `crates/play/src/sleep.rs`, `Game::sleep_tick` just before the
+  world's step). `spawn_vehicle` makes every vehicle let sleep (`file.chassis.sleeps`), so one a
+  test sets down is asleep about half a second after it settles; one that comes to rest later is
+  let sleep after `sleep::WAIT` (5 s) with nobody in it and nothing driving it; `rouse` keeps one
+  awake (`drive_with` calls it for a real driver, not for the blank inputs of `engines_before`,
+  which skips a vehicle asleep). The rule wakes a resting vehicle whole when a body of it is awake,
+  when something moving comes near, or when the ground under its wheels changes; and it puts to
+  sleep itself (`deactivate`) a vehicle at rest that only trembles or creeps, and the dead with a
+  part cut off (Jolt never sleeps a sensor). **Whatever acts on a vehicle without a force on a
+  body must wake it**: Jolt wakes a body to a force, an impulse, a velocity or a touch, not to a
+  joint taken away, a motor's new target, a tyre's new radius or a driver's input; `gmat`'s
+  `detach`, `unlatch`, `set_tyre`, `set_input` and `tend_motors` do now, and `wake_vehicle` is
+  there for anything new. A parked truck's gearbox must be out of gear in Jolt (`park_gearbox`):
+  Jolt's engine never stops, and in gear it pushes a vehicle nobody drives against its hand brake.
+  In a test: `g.sleep.off = true` before the first step is the game before D-168 (nothing let
+  sleep by the rule), `g.sleep.keep_awake = vec![slot]` keeps one awake, `g.asleep(slot)` says
+  whether every body of it sleeps; a test that needs a parked car to answer something that is not
+  a force should expect it asleep. The tow trucks and the rear-loading trash truck wait at home,
+  off and asleep, until `tow_seek` or `trash_work` finds them something (`Job::Wait`); the front
+  loader keeps its rounds (`trash::ROUNDS`, `Truck::rounds`: the owner wants "some activity in
+  the city"); `g.trash.roam` and `g.tow.roam` are the patrols they all had before. Play's `sleep` tests; `sleep_idle_town` is the
+  measure (`SLEEP_OFF`, `SLEEP_ROAM`, `SLEEP_DEAD_AWAKE`, `SLEEP_RIDE`, `SLEEP_NO`).
 - `cargo fmt` before committing.

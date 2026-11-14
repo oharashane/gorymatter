@@ -101,6 +101,23 @@ impl BodyRef<'_> {
         unsafe { JPH_BodyInterface_IsActive(self.interface(), self.id.raw) }
     }
 
+    /// The body's bounds in world space, low and high corners in metres (Jolt
+    /// `Body::GetWorldSpaceBounds`), as the last step or the last setter left them; `None` if the
+    /// body is gone. Added in gorymatter's vendored copy (D-168: what comes near a sleeping
+    /// vehicle wakes it before it touches).
+    pub fn world_bounds(&self) -> Option<(Vec3, Vec3)> {
+        with_read_locked_body(self.body_lock_interface, self.id, |body| {
+            let mut bounds = JPH_AABox {
+                min: Vec3::ZERO.to_jph(),
+                max: Vec3::ZERO.to_jph(),
+            };
+            // SAFETY: `body` is locked for reading for the duration of the closure; `bounds` is a
+            // live local.
+            unsafe { JPH_Body_GetWorldSpaceBounds(body.as_ptr(), &mut bounds) };
+            (Vec3::from_jph(bounds.min), Vec3::from_jph(bounds.max))
+        })
+    }
+
     /// Whether a body that can move has fallen asleep. Static bodies never sleep.
     pub fn is_sleeping(&self) -> bool {
         self.motion_type() != MotionType::Static && !self.is_active()

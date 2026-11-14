@@ -478,8 +478,10 @@ weak hub motor geared straight to its back wheel, nothing left in it past its to
 it slowly to about 40 km/h on the flat and gravity takes it faster downhill. Its rider is the
 motorbike's three welded panels, three quarters of what moves; Jolt springs each wheel for the
 light frame alone, so its `frequency` is high until the rider's weight leaves the springs in their
-travel. `[chassis] sleeps = true` lets its chassis and panels fall asleep in Jolt (every other
-file's stay awake): a sleeping vehicle wakes to a touch, not to its driver's input, so whatever
+travel. `[chassis] sleeps = true` lets its chassis and panels fall asleep in Jolt in a `gmat` scenario
+(every other file's stay awake there; in the game every vehicle set down standing is let sleep
+whatever its file says, and one that comes to rest later after 5 s, D-168, `play::sleep`): a
+sleeping vehicle wakes to a touch, not to its driver's input, so whatever
 drives it must wake it (play's `drive_ebike` does while it is ridden). Play drives it its own way
 (`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
 the battery, and a rider who asks for no more lean than its bars can hold at its speed.
