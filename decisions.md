@@ -18528,3 +18528,88 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
     driven or touched: up to about 1,000 fewer awake bodies. That is the owner's call under rule 1.
     Unfinished: master with the cabs at 0, the later merges apart, and why the wall time rose more
     than the CPU time (+9% against +3 to 4%).
+
+- **Second round (2026-11-14).** The owner, after the first round: the frame rate "much better now".
+  The coordinating session's brief: the whole-buffer re-sends to stop, the cybercabs to sleep
+  while they rest, and a check standing in for the children's iMacs.
+  - *Buffers.* Each frame three buffers were sent whole whether anything in them had changed: the
+    sparks' and the blood drops' (2 × 9,000 floats and 2 × 3,000), the props' halos (8 channels
+    × 1,920 + 640), and the dashes' matrices (2,048 × 16 for their boxes, 512 × 16 for their
+    faces). Now the drops send only their live ones, and nothing when there are none; the halos
+    and the dashes send only the stretch that differs from what they last sent (`sendChanged`).
+    Downtown by night, kB a frame:
+
+    | buffer | before | after |
+    |---|---|---|
+    | the drops | 168 | 8.7 |
+    | the halos | 143 | under 0.7 each |
+    | the dashes' boxes | 131 | 1.8 |
+
+    That left the batches (D-67), the biggest by far: three (r149) sends one stretch of a buffer
+    a frame, from the first slot changed to the last. The few hundred things that move were spread
+    through batches of thousands, so every frame sent nearly all of each: 468 kB a frame of the
+    plain boxes' matrices, 95 of their glows, 82 of the cylinders' matrices. So the plain boxes
+    and cylinders each have a second batch, of the things that have lain still a second. The
+    moving batch's free slots are taken lowest first and its top parts moved down a few a frame
+    (`slotPack`), so what moves is a short stretch at its bottom. The still batches' glows (the
+    town's light on them, changing with its flicker) go a stretch of 512 slots a frame in turn,
+    up to a quarter of a second late. Splitting every batch so, the zombies' many small ones too,
+    cost 35 to 40 draws more and the frame measured worse (median 9.0 → 9.6 ms over 32 cells), so
+    only the plain boxes and cylinders are split.
+  - *Uploads a frame*, all ARRAY_BUFFER uploads, 1280 × 720, 4 s each:
+
+    | view | before (kB) | after (kB) |
+    |---|---|---|
+    | where you appear | 843 | 231 |
+    | downtown | 1,110 | 106 |
+    | the street | 786 | 232 |
+    | the highway | 1,029 | 180 |
+    | the track's pits | 938 | 55 |
+    | the factory | 928 | 66 |
+    | the junk yard | 1,056 | 102 |
+    | above | 891 | 66 |
+
+  - *The page's CPU a frame did not change.* Main thread, Chrome's trace, the eight views in sun
+    and night at full resolution, one run each: median 9.51 ms before, 9.44 after; by view from
+    1.0 ms less to 1.8 more, the machine's noise. At four views by night, before and after
+    alternated twice: downtown 9.11 / 9.43 → 9.71 / 9.42, the street 9.20 / 9.77 → 9.43 / 9.39,
+    the junk yard 7.72 / 8.45 → 7.91 / 7.96, above 9.15 / 9.87 → 9.35 / 9.29. Draws were the same
+    (e.g. 296 / 286 → 290 / 316). On this machine the sending was the GPU process's work, not the
+    page's; what it is worth on another machine was not measured.
+  - *Found on the way, fixed:* the rest check found resting things 1 to 2 mm short of where they
+    lie (1 or 2 in a picture, on the page as it was too). A thing came to rest from what was drawn,
+    a tenth of a second behind the newest snapshot, so a last small move already in that snapshot
+    woke nothing. Now a thing does not rest while the newest snapshot has it elsewhere. Then the
+    rest check at all eight views by night found every check 0 in all 16 rounds: things that draw
+    a part themselves in the scene; resting batch slots holding their matrices; resting poses where
+    the snapshots have them. The GPU's copy of every batch, read back, matched the page's arrays
+    in all 16 (about 245,000 values each). Pixel blocks were flagged only where things moved
+    between pictures: a zombie crawling by the camera where you appear, the hurt red at the
+    screen's edges downtown.
+  - *Cabs.* At its rank or pulled over at a kerb, not hired, nobody in it, held and under 0.05 m/s,
+    a cab's bodies may sleep in Jolt as the lot's parked cars' do (`park_asleep`). It is not driven
+    meanwhile (`ign.parked`), since driving wakes a vehicle; its brakes hold as last set. Off to
+    cruise, hailed, someone getting in, picked or backing off, it is woken (`rouse`) and driven
+    again. A touch, a shot or a shove wakes it in Jolt.
+    - The test (`a_resting_cab_sleeps_and_wakes_to_a_hail_and_to_drive_off`): 37 bodies a cab,
+      both asleep 1.1 s after being held at their ranks, 0 awake 3 s later, crept 0.0000 m. Hailed
+      at 1.0 s, 37 awake 0.5 s on, beside you 8.3 s on, 39.9 m from its rank. The other, its wait
+      over, 50.8 m off in 8 s, 37 awake.
+    - The step (`cab_step_time`, CPU of the process a step over 20 s, the cabs held at their
+      ranks): 10.74 ms with them kept awake as before, 1,183 bodies awake; 9.74 ms let sleep, 1,109
+      awake; 9.71 ms with no cabs, 1,109 awake. Resting cabs now cost the step nothing measurable.
+    - Two servers side by side, before and after, with no players: 14.26, 14.58, 14.96, 14.88 ms
+      against 14.08, 14.26, 14.49, 14.76 in the first four 30 s lines. Then the two worlds went
+      apart (after's bodies 8,343 → 8,707, awake 1,475 → 1,891 by 11 minutes), so later lines
+      compare nothing.
+    - The 30 s line now says the world's bodies and how many are awake.
+  - *The parked town vehicles: not changed, the owner's call.* What it would save (`parked_step_time`,
+    two games of one seed over the same 20 s): 10.71 ms of CPU a step as it is, 1,112 bodies awake
+    on average. With the 28 vehicles the world parked and nobody has driven let sleep as the lot's
+    cars do, 8.18 ms and 158 awake: 2.5 ms a step less, 954 fewer awake.
+  - *A stand-in for the children's iMacs:* Chrome's CPU throttling at 4 times, 3840 × 2160 at full,
+    four views by night, two runs each, the frame rate unlimited. 14 to 22 fps before and after,
+    at full, 75% and 50% alike: downtown before 17.7 / 21.7, 19.9 / 18.2, 20.3 / 19.8; after 18.2 /
+    18.4, 19.2 / 18.1, 21.3 / 19.4. The page's own frame time was 40 to 61 ms. On a CPU that slow
+    the resolution cannot help: what is left of the frame is three's render (about 4 ms here
+    unthrottled), the batches (about 1.5) and the page's own loops.

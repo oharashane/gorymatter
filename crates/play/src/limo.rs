@@ -389,7 +389,7 @@ impl Game {
 
     /// A parked vehicle let fall asleep in Jolt until someone drives it, as the lot's cars are
     /// (D-41's addition, `lot_vehicle`; `rouse` wakes it).
-    fn park_asleep(&mut self, slot: usize) {
+    pub(crate) fn park_asleep(&mut self, slot: usize) {
         let v = &mut self.vehs[slot];
         v.file.chassis.sleeps = true;
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
