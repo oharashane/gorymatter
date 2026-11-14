@@ -28,7 +28,13 @@ use super::*;
 /// not all at once at its foot). Its road's width (9 m, half again its first 6: the owner,
 /// 2026-11-12, "please make the roller coaster loop a little wider"), its panels' thickness (m) and
 /// how long each is at most (m).
-pub(crate) const TOP_RADIUS: f32 = 12.0;
+///
+/// 18 m round its top, 12 m before (the owner, 2026-11-14: "you could also enlarge the loop some of
+/// that helps it"): the roadster in at a speed held round it with its fans on came round with its
+/// driver in it from 55 to 65 km/h at 12 m; at 18 m at 60, 65 and 70 every time, at 75 and 80 one
+/// time in two (D-145's loop fix). Faster, its springs on their stops, its body meets the road
+/// where the easement ends and drags it to a stop on the wall; slower, it cannot climb to the top.
+pub(crate) const TOP_RADIUS: f32 = 18.0;
 pub(crate) const EASE: f32 = std::f32::consts::FRAC_PI_3;
 pub(crate) const WIDTH: f32 = 9.0;
 const THICK: f32 = 0.4;
@@ -44,10 +50,12 @@ pub(crate) const SHIFT: f32 = 10.5;
 /// (degrees, 0 along +z); the straight run-up to it (m) and the lane out past it (m). In the open
 /// ground west of the town, south of its last street's run out to the highway (z 123) and inside
 /// the highway's south-west corner: the run-up leaves that street heading south, and the lane out
-/// ends short of the corner.
-pub(crate) const AT: ([f32; 2], f32) = ([-195.0, 200.0], 0.0);
+/// ends short of the corner. (With the loop at 18 m round its top its foot moved 6 m north, its
+/// run-up now starting at that street's edge, and its lane out 24 m, not 30: its end stays 7.3 m
+/// inside the highway's inner edge, as before, D-145's loop fix.)
+pub(crate) const AT: ([f32; 2], f32) = ([-195.0, 194.0], 0.0);
 pub(crate) const RUN_UP: f32 = 60.0;
-pub(crate) const RUN_OUT: f32 = 30.0;
+pub(crate) const RUN_OUT: f32 = 24.0;
 /// The gantry's columns: how far outside each lane's edge (m) and how thick (m).
 const COLUMN_OUT: f32 = 1.5;
 const COLUMN: f32 = 0.6;

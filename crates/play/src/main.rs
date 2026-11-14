@@ -6402,8 +6402,10 @@ impl Game {
                 let dv = change.length();
                 self.vehs[slot].last_vel = v;
                 // rammed at near its top speed: it loses most of a speed over `RAM_FROM` in a
-                // quarter second (braking takes seconds), and blows up (D-30)
-                let flat = v.with_y(0.0).length();
+                // quarter second (braking takes seconds), and blows up (D-30); its speed over
+                // the ground or along its floor, the more (`crash_speed`: up the loop's wall its
+                // speed over the ground fell away and it blew up at the foot, D-145's addition)
+                let flat = ignition::crash_speed(v, rot);
                 let ram_from = self.settings.get(settings::K::RamFrom) / 3.6;
                 let sp = &mut self.vehs[slot].speeds;
                 sp.push_back(flat);

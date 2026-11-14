@@ -859,8 +859,9 @@ impl Game {
     /// `jump` at the ramps behind the dealership, on the thrusters to 100 km/h and over them at
     /// 110 with F held; `jump0` the same without F; `show` set down there, its motor on, still;
     /// `loop` on the loop's run-up (`coaster.rs`) with its fans on, up to `PLAY_ROADSTER_DEMO_KMH`
-    /// (50 by default) and held at it round the loop as a cruise control would, braking on the lane
-    /// out; `loop0` the same with its fans off. `PLAY_ROADSTER_DEMO_SEAT=1` sits the first player
+    /// (70 by default, inside the 18 m loop's window) and held at it round the loop as a cruise
+    /// control would, braking on the lane out; `loop0` the same with its fans off. The roadster is
+    /// made with its standing spec, as the one at its home is. `PLAY_ROADSTER_DEMO_SEAT=1` sits the first player
     /// at its wheel as it is set down, driving itself (the picture from the driver's seat): its
     /// inputs go to it as its own driver's would.
     pub(crate) fn roadster_demo(&mut self) {
@@ -919,6 +920,11 @@ impl Game {
                 return;
             };
             tune(&mut file);
+            // (as the one standing at its home is made, D-156's second addition)
+            let spec = crate::ready::standing_spec(model);
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
             let group = self.vehs[slot].group;
             self.despawn_vehicle(slot);
             let at = place.with_y(self.floor_at(place.x, place.z, 3.0));
@@ -929,6 +935,7 @@ impl Game {
                 return;
             }
             self.rouse(slot);
+            self.vehs[slot].spec = spec;
             self.vehs[slot].ign.run = ignition::Run::On;
             self.vehs[slot].gear = 1;
             self.vehs[slot].want = 1;
@@ -979,7 +986,7 @@ impl Game {
             let kmh: f32 = std::env::var("PLAY_ROADSTER_DEMO_KMH")
                 .ok()
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(50.0);
+                .unwrap_or(70.0);
             // (on the lane out, past the loop and down on the ground: the brakes)
             let at = self.body_at(self.vehs[slot].built.chassis);
             let (base, turn) = crate::coaster::frame(0.0);

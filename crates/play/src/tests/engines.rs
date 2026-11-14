@@ -837,6 +837,40 @@ fn a_hard_crash_stalls_it() {
     }
 }
 
+/// D-96's addition (the loop's fix): on its side or on its roof it cuts out once it has lain so
+/// `TIP_FOR`, not at once (a car round the loop skips off the road for a moment and runs on). Rolled
+/// 90° and 180°, running: when it cut out, and how it lay.
+#[test]
+fn on_its_side_or_roof_it_cuts_out_after_lying_so() {
+    for model in ["sedan", "jeep4", "cyber"] {
+        for deg in [90.0f32, 180.0] {
+            let (mut g, car) = alone(model);
+            match car {
+                Car::Jolt(s) => g.enter_running(0, s).unwrap(),
+                Car::Beam(c) => g.enter_beam_running(0, c),
+            }
+            for _ in 0..30 {
+                g.step();
+            }
+            roll_by(&mut g, car, deg, 1.2);
+            let mut cut = None;
+            for t in 1..240 {
+                g.step();
+                if cut.is_none() && g.ign(car).run == Run::Stalled {
+                    cut = Some((t as f32 * DT, g.tilt(car), last_engine(&g)));
+                }
+            }
+            println!("TIP {model} rolled {deg}°: cut out after {cut:?}");
+            assert!(
+                cut.as_ref().is_some_and(|c| c.1 > CUT_TILT
+                    && c.0 >= crate::ignition::TIP_FOR
+                    && c.0 < crate::ignition::TIP_FOR + 1.0),
+                "{model} rolled {deg}°: {cut:?}"
+            );
+        }
+    }
+}
+
 /// On its side the engine cuts out; it turns over and does not catch until it is back on its
 /// wheels. And a dead engine does not start: blown (D-49), or a flat battery (D-74).
 #[test]

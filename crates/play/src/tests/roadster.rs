@@ -727,15 +727,16 @@ pub(super) fn loop_run(fans: bool, kmh: f32) -> LoopRun {
     run
 }
 
-/// The owner: "then we need a vertical roller coaster-like loop to try it out on". In at 55 km/h
-/// and held at it (kept to the road's middle, off the gas but never braking on the loop), the
-/// roadster with its fans on comes over the top on its wheels and round onto the lane out; with
-/// them off, at the same speed, the road lets it go at the top and it falls.
+/// The owner: "then we need a vertical roller coaster-like loop to try it out on". In at 70 km/h
+/// (55 on the 12 m loop; the 18 m loop's window is 60 to 80, D-145's loop fix) and held at it (kept
+/// to the road's middle, off the gas but never braking on the loop), the roadster with its fans on
+/// comes over the top on its wheels and round onto the lane out; with them off, at the same speed,
+/// the road lets it go at the top and it falls.
 #[test]
 fn the_fans_take_it_round_the_loop_and_without_them_it_falls() {
-    let on = loop_run(true, 55.0);
-    let off = loop_run(false, 55.0);
-    println!("ROADSTER loop at 55 km/h: fans on {on:?}; fans off {off:?}");
+    let on = loop_run(true, 70.0);
+    let off = loop_run(false, 70.0);
+    println!("ROADSTER loop at 70 km/h: fans on {on:?}; fans off {off:?}");
     let high = crate::coaster::size().0;
     assert!(on.round, "fans on, round: {on:?}");
     assert!(
@@ -744,8 +745,8 @@ fn the_fans_take_it_round_the_loop_and_without_them_it_falls() {
     );
     assert!(!off.round, "fans off, not round: {off:?}");
     assert!(
-        off.entry > 50.0 && on.entry > 50.0,
-        "both came in at 55 km/h"
+        off.entry > 65.0 && on.entry > 65.0,
+        "both came in at 70 km/h"
     );
     assert!(
         off.highest < high - 1.0 || off.top_kmh.is_nan() || off.over_top < 1.0,
@@ -1095,5 +1096,515 @@ fn the_order_consoles_take_the_roadster_and_its_hidden_twin() {
             j.model
         );
         assert_eq!(j.model, model);
+    }
+}
+
+/// A run at the loop as the owner drives it (D-145's loop fix): the roadster as it stands at its
+/// home (`standing`: its standing spec, stiff springs and sticky tyres, `ready::standing_spec`) or
+/// as it comes, at the wheel `aim` m left of the run-up's middle 50 m short of the foot, its fans on
+/// or off, sent along at `kmh` as if driven up to it from far off, then held at it round the loop
+/// as a cruise control would (kept `aim` m left of the road's middle, off the gas but never braking
+/// on the loop), 30 s.
+#[derive(Debug, Default)]
+pub(super) struct LoopTry {
+    /// Its speed as it met the foot (km/h), the highest it got (m over the foot).
+    pub entry: f32,
+    pub highest: f32,
+    /// Over the top upside down on three wheels or more, and onto the lane out on its wheels.
+    pub round: bool,
+    /// Its driver still at the wheel at the end, and its motor running as it reached the lane out.
+    pub aboard: bool,
+    pub running_out: bool,
+    /// The longest it was tipped past `CUT_TILT` with fewer than three wheels on the road, s.
+    pub tipped_most: f32,
+    /// Where it blew up, its driver died, was thrown or its motor stopped: (m along the way in
+    /// from the foot, m up, km/h).
+    pub blew: Option<(f32, f32, f32)>,
+    pub died: Option<(f32, f32, f32)>,
+    pub thrown: Option<(f32, f32, f32)>,
+    pub stalled: Option<(f32, f32, f32)>,
+    /// Its driver died at the wheel (by the crash rule, not thrown first) on its way up.
+    pub died_climbing: bool,
+    /// The hardest its speed changed in a tick within 4 m of the foot (m/s) and the most its
+    /// springs carried there (N, all four).
+    pub foot_dv: f32,
+    pub foot_load: f32,
+    /// What tore off it, where (m along, m up).
+    pub tears: Vec<(String, f32, f32)>,
+    /// The first blow (its speed changing by more than 2 m/s in a tick): (m along, m left, m up,
+    /// the change, m/s); and the most of a speed over 100 km/h it lost in a quarter second, judged
+    /// over the ground and by `crash_speed`, with where (m along, m up).
+    pub first_blow: Option<(f32, f32, f32, f32)>,
+    pub lost_flat: (f32, f32, f32),
+    pub lost_floor: (f32, f32, f32),
+}
+
+pub(super) fn loop_try(fans: bool, kmh: f32, standing: bool, aim: f32) -> LoopTry {
+    loop_try_at(fans, kmh, standing, aim, 0.0, 0.0)
+}
+
+/// `loop_try` coming in `angle` degrees off the run-up's line (to the right, from its left; the
+/// wheel held straight), its path crossing `aim` m left of the road's middle `cross` m along the way
+/// in from the foot.
+pub(super) fn loop_try_at(
+    fans: bool,
+    kmh: f32,
+    standing: bool,
+    aim: f32,
+    angle: f32,
+    cross: f32,
+) -> LoopTry {
+    use crate::coaster::{RUN_UP, SHIFT, frame, size};
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.step();
+    let slot = g.roadster_slot().expect("made");
+    let group = g.vehs[slot].group;
+    g.despawn_vehicle(slot);
+    let (_, h) = g.loop_start(RUN_UP - 10.0);
+    let (foot, turn0) = frame(0.0);
+    let way = turn0 * Vec3::new(-angle.to_radians().sin(), 0.0, angle.to_radians().cos());
+    let p = foot + turn0 * Vec3::new(aim, 0.0, cross) - way * (RUN_UP - 10.0 + cross);
+    let h = h - angle;
+    let at = p.with_y(g.floor_at(p.x, p.z, 3.0));
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(MODEL))).unwrap();
+    tune(&mut file);
+    let spec = if standing {
+        crate::ready::standing_spec(MODEL)
+    } else {
+        None
+    };
+    if let Some(s) = spec {
+        s.apply(&mut file);
+    }
+    let slot = g
+        .spawn_vehicle(MODEL, file, group, at, h, false, None)
+        .unwrap();
+    g.vehs[slot].spec = spec;
+    for _ in 0..60 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in it");
+    g.vehs[slot].air.fans = fans;
+    for _ in 0..40 {
+        g.step();
+    }
+    let (base, turn) = frame(g.floor_at(p.x, p.z, 3.0));
+    let top_y = size().0;
+    {
+        let veh = &g.vehs[slot];
+        let v = way * kmh / 3.6;
+        let bodies: Vec<BodyId> = std::iter::once(veh.built.chassis)
+            .chain(veh.built.panels.iter().map(|p| p.body))
+            .chain(veh.seat.as_ref().map(|s| s.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity(v.into());
+            }
+        }
+    }
+    let mut run = LoopTry {
+        entry: f32::NAN,
+        ..Default::default()
+    };
+    let chassis = g.vehs[slot].built.chassis;
+    let mut last_v = Vec3::from(g.world.body(chassis).unwrap().linear_velocity());
+    let mut welded: Vec<bool> = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .map(|p| p.weld.is_some())
+        .collect();
+    let (mut over_top, mut climbing, mut tipped) = (false, true, 0.0f32);
+    let (mut flats, mut floors) = (VecDeque::new(), VecDeque::new());
+    for _ in 0..(30.0 / DT) as usize {
+        let (at, r) = pose(&g.world, chassis).unwrap();
+        let vel = Vec3::from(g.world.body(chassis).unwrap().linear_velocity());
+        let speed = vel.dot(r * Vec3::Z);
+        let local = turn.inverse() * (at - base);
+        let here = (local.z, local.y, speed * 3.6);
+        let dv = (vel - last_v).length();
+        last_v = vel;
+        if run.first_blow.is_none() && dv > 2.0 {
+            run.first_blow = Some((local.z, local.x, local.y, dv));
+        }
+        for (q, now, worst) in [
+            (&mut flats, vel.with_y(0.0).length(), &mut run.lost_flat),
+            (
+                &mut floors,
+                crate::ignition::crash_speed(vel, r),
+                &mut run.lost_floor,
+            ),
+        ] {
+            q.push_back(now);
+            if q.len() > 15 {
+                q.pop_front();
+            }
+            let was = q.iter().copied().fold(0.0f32, f32::max);
+            if was > 100.0 / 3.6 && 1.0 - now / was > worst.0 {
+                *worst = (1.0 - now / was, local.z, local.y);
+            }
+        }
+        let (wheels, carried) = match g.vehs[slot].built.vehicle {
+            Ride::Car(id) => {
+                let c = g.world.vehicle(id).unwrap();
+                (
+                    (0..4)
+                        .filter(|&i| c.wheel(i).is_some_and(|w| w.contact.is_some()))
+                        .count(),
+                    (0..4)
+                        .map(|i| c.wheel(i).map_or(0.0, |w| w.suspension_lambda / DT))
+                        .sum::<f32>(),
+                )
+            }
+            _ => (0, 0.0),
+        };
+        if local.z.abs() < 4.0 && local.y < 1.0 {
+            run.foot_dv = run.foot_dv.max(dv);
+            run.foot_load = run.foot_load.max(carried);
+        }
+        if run.entry.is_nan() && local.z > 0.0 {
+            run.entry = speed * 3.6;
+        }
+        // (on its way up until it first stops rising)
+        if local.y + 0.5 < run.highest {
+            climbing = false;
+        }
+        run.highest = run.highest.max(local.y);
+        for (j, p) in g.vehs[slot].built.panels.iter().enumerate() {
+            if welded.get(j).copied().unwrap_or(false) && p.weld.is_none() {
+                welded[j] = false;
+                run.tears.push((
+                    p.id.clone(),
+                    (local.z * 10.0).round() / 10.0,
+                    (local.y * 10.0).round() / 10.0,
+                ));
+            }
+        }
+        if run.blew.is_none() && g.vehs[slot].burning {
+            run.blew = Some(here);
+        }
+        if run.thrown.is_none() && matches!(g.players[0].mode, Mode::Thrown { .. }) {
+            run.thrown = Some(here);
+        }
+        if run.died.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            run.died = Some(here);
+            run.died_climbing = climbing && run.thrown.is_none();
+        }
+        if run.stalled.is_none() && !g.vehs[slot].ign.running() {
+            run.stalled = Some(here);
+        }
+        let tilt = (r * Vec3::Y).y.clamp(-1.0, 1.0).acos().to_degrees();
+        tipped = if tilt > crate::ignition::CUT_TILT && wheels < 3 {
+            tipped + DT
+        } else {
+            0.0
+        };
+        run.tipped_most = run.tipped_most.max(tipped);
+        if (r * Vec3::Y).y < -0.8 && local.y > top_y - 3.0 && wheels >= 3 {
+            over_top = true;
+        }
+        if over_top
+            && local.z > 12.0
+            && local.x < -SHIFT / 2.0
+            && local.y < 1.5
+            && (r * Vec3::Y).y > 0.9
+        {
+            run.round = true;
+            run.running_out = g.vehs[slot].ign.running();
+            break;
+        }
+        let on_loop = local.z > 0.0 && local.y > 0.6;
+        let (_, _, steer) = crate::coaster::keep_to_middle(local, turn.inverse() * (r * Vec3::Z));
+        g.players[0].input.s = if angle == 0.0 {
+            (steer - 0.35 * aim).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        g.players[0].input.f =
+            ((kmh / 3.6 - speed) * 0.5).clamp(if on_loop { 0.0 } else { -1.0 }, 1.0);
+        g.step();
+    }
+    run.aboard = matches!(g.players[0].mode, Mode::Drive { .. });
+    run
+}
+
+/// The owner, 2026-11-14: "aw i couldnt get the roadster to do the loop (thats what ive been
+/// waiting to try). maybe the roadster got lowered? it hits the ramp and immediately explodes lol".
+/// The roadster as it stands at its home (its standing spec), its fans on, in at 60, 65 and 70 km/h,
+/// inside the 18 m loop's window: over the top on its wheels and round onto the lane out, its
+/// driver at the wheel all the way, nothing blown up, and its motor still running on the lane out
+/// (a moment's skip off the road is not lying on its side, D-96's addition).
+#[test]
+fn the_standing_roadster_comes_round_the_loop_on_its_fans() {
+    for kmh in [60.0f32, 65.0, 70.0] {
+        let run = loop_try(true, kmh, true, 0.0);
+        println!("ROADSTER standing spec, fans on, {kmh} km/h: {run:?}");
+        assert!(run.entry > kmh - 5.0, "in at {kmh}: {run:?}");
+        assert!(run.round && run.aboard, "round with its driver: {run:?}");
+        assert!(
+            run.running_out,
+            "its motor running on the lane out: {run:?}"
+        );
+        assert!(
+            run.blew.is_none() && run.died.is_none() && run.thrown.is_none(),
+            "{run:?}"
+        );
+    }
+}
+
+/// Into the loop at 130 km/h, twice its window: the loop's wall is no ram and no crash (D-30's ram
+/// and D-77's crash judged on `ignition::crash_speed`). Before, the speed over the ground fell away
+/// as it turned upward and it blew up on the wall; now whatever happens to it there is physics (its
+/// springs on their stops, its body dragging on the road, its driver thrown by a blow), and it never
+/// blows up, nor does its driver die at the wheel on the way up.
+#[test]
+fn into_the_loop_at_130_it_does_not_blow_up() {
+    for fans in [true, false] {
+        let run = loop_try(fans, 130.0, true, 0.0);
+        println!("ROADSTER standing spec, fans {fans}, 130 km/h: {run:?}");
+        assert!(run.entry > 120.0, "in at 130: {run:?}");
+        assert!(run.blew.is_none(), "blew up: {run:?}");
+        assert!(
+            !run.died_climbing,
+            "died at the wheel on the way up: {run:?}"
+        );
+    }
+}
+
+/// The owner, of the 12 m loop: "i barely got in the loop at all when it exploded, i was like 5-10
+/// degrees off flat, barely anything". There, 10 to 12 m along, the loop's own lane out runs 1.5 m to
+/// the right of the way up with its edge at a car's height (on the 18 m loop, 18 to 20 m along): a
+/// car coming in 30° off the run-up's line drives into it. That is a real crash, not the loop's
+/// wall read as one: it loses most of its speed along its floor in a quarter second and blows up as
+/// any car rammed so does (D-30). Straight in it does not (`into_the_loop_at_130_it_does_not_blow_up`).
+#[test]
+fn into_the_loops_lane_out_from_the_side_is_a_real_crash() {
+    let run = loop_try_at(true, 130.0, true, 0.0, 30.0, 0.0);
+    println!("ROADSTER 30° off the run-up at 130 km/h, fans on: {run:?}");
+    let blow = run.first_blow.expect("it struck something");
+    assert!(
+        blow.1 < -crate::coaster::WIDTH / 2.0 - 1.0,
+        "it struck the lane out, beside the way up: {run:?}"
+    );
+    assert!(
+        run.blew.is_some() && run.lost_floor.0 > 0.5,
+        "a real crash blows it up: {run:?}"
+    );
+}
+
+/// `cargo test -p play --release loop_window -- --ignored --nocapture`: `loop_try` over speeds
+/// (`LOOP_KMH`, km/h, commas), fans (`LOOP_FANS`, 1 and 0), aims (`LOOP_AIM`, m) and the standing
+/// spec or none (`LOOP_STAND`, 1 and 0); `LOOP_R` makes the loop that size round its top.
+#[test]
+#[ignore = "a measure"]
+fn loop_window() {
+    let list = |k: &str, or: &str| -> Vec<String> {
+        std::env::var(k)
+            .unwrap_or(or.into())
+            .split(',')
+            .map(String::from)
+            .collect()
+    };
+    for stand in list("LOOP_STAND", "1") {
+        for aim in list("LOOP_AIM", "0") {
+            for fans in list("LOOP_FANS", "1,0") {
+                for kmh in list("LOOP_KMH", "40,55,70,90,110,130") {
+                    let (fans, kmh, aim) =
+                        (fans == "1", kmh.parse().unwrap(), aim.parse().unwrap());
+                    let num = |k: &str| std::env::var(k).ok().and_then(|s| s.parse().ok());
+                    let (angle, cross) = (
+                        num("LOOP_ANGLE").unwrap_or(0.0),
+                        num("LOOP_CROSS").unwrap_or(0.0),
+                    );
+                    let r = loop_try_at(fans, kmh, stand == "1", aim, angle, cross);
+                    println!("LOOP standing {stand} aim {aim} fans {fans} kmh {kmh}: {r:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The loop's site (D-145's loop fix, run with `PLAY_NO_LOOP=1`): rays down over its footprint, its
+/// run-up and its lane out and the gantry's columns, nothing met above the ground; and how far its
+/// corners are inside the highway's inner edge.
+#[test]
+#[ignore = "a measure: PLAY_NO_LOOP=1 cargo test -p play --release loop_site -- --ignored --nocapture"]
+fn loop_site() {
+    use crate::coaster::{RUN_OUT, RUN_UP, SHIFT, WIDTH, size};
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.step();
+    let (base, turn) = crate::coaster::frame(0.0);
+    let h0 = g.city.half + city::HW_VERGE;
+    let (_, _, top_z) = size();
+    let end = 2.0 * top_z + RUN_OUT;
+    let (mut met, mut highest) = (Vec::new(), 0.0f32);
+    for iz in (-RUN_UP as i32 - 2)..=(end as i32 + 1) {
+        for ix in -18..=8 {
+            let q = base + turn * Vec3::new(ix as f32, 0.0, iz as f32);
+            let ray = oxijolt::RayCast::new(
+                RVec3::new(q.x, 45.0, q.z),
+                oxijolt::Vec3::new(0.0, -50.0, 0.0),
+            );
+            let Some(hit) = g.world.cast_ray(&ray, &QueryFilter::new()).ok().flatten() else {
+                continue;
+            };
+            let y = 45.0 - 50.0 * hit.fraction;
+            highest = highest.max(y);
+            if y > 0.08 {
+                met.push(format!("({ix},{iz}) {y:.2}"));
+            }
+        }
+    }
+    let corners = [
+        (WIDTH / 2.0, -RUN_UP),
+        (-SHIFT - WIDTH / 2.0, end),
+        (-SHIFT - WIDTH / 2.0 - 2.1, top_z),
+    ];
+    let inside: Vec<String> = corners
+        .iter()
+        .map(|&(x, z)| {
+            let q = base + turn * Vec3::new(x, 0.0, z);
+            format!("({x:.1},{z:.1}) {:.1}", -city::out_of(q, h0))
+        })
+        .collect();
+    println!(
+        "LOOP SITE foot {base}, lane out ends {end:.1} m on; the ground at most {highest:.3} m; inside the highway's inner edge by {inside:?}; met above the ground: {} {:?}",
+        met.len(),
+        met
+    );
+    assert!(met.is_empty());
+}
+
+/// A sedan driven at `kmh` into a wall, nose first (`heading` 0) or sliding sideways into it (90):
+/// whether it blew up and whether its driver died (D-30, D-77; `CRASH_FLAT=1` judges them on the
+/// speed over the ground alone, as before D-145's loop fix).
+fn wall_crash(kmh: f32, heading: f32) -> (bool, bool) {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    let slot = g
+        .vehs
+        .iter()
+        .position(|v| v.model == "sedan")
+        .expect("a sedan");
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(1000.0, -1.0, 0.0))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(6.0, 1.5, 0.5)).unwrap(),
+            &BodySettings::new_static().position(RVec3::new(1000.0, 1.5, -300.0)),
+        )
+        .unwrap();
+    let (model, group) = (g.vehs[slot].model, g.vehs[slot].group);
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    tune(&mut file);
+    g.despawn_vehicle(slot);
+    g.spawn_vehicle(
+        model,
+        file,
+        group,
+        Vec3::new(1000.0, 0.0, -310.0),
+        heading,
+        false,
+        None,
+    )
+    .unwrap();
+    g.enter_running(0, slot).expect("in");
+    for _ in 0..20 {
+        g.step();
+    }
+    let v = &g.vehs[slot];
+    let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+        .chain(v.built.panels.iter().map(|p| p.body))
+        .chain(v.seat.as_ref().map(|s| s.body))
+        .collect();
+    for b in bodies {
+        if let Ok(mut b) = g.world.body_mut(b) {
+            b.activate();
+            let _ = b.set_linear_velocity((Vec3::Z * kmh / 3.6).into());
+        }
+    }
+    for _ in 0..120 {
+        g.step();
+    }
+    (
+        g.vehs[slot].burning,
+        matches!(g.players[0].mode, Mode::Dead { .. }),
+    )
+}
+
+#[test]
+#[ignore = "a measure: cargo test -p play --release wall_crashes -- --ignored --nocapture"]
+fn wall_crashes() {
+    for heading in [0.0f32, 90.0] {
+        for kmh in [40.0f32, 60.0, 80.0, 100.0, 130.0] {
+            let (blew, dead) = wall_crash(kmh, heading);
+            println!("WALL heading {heading} at {kmh} km/h: blew up {blew}, driver dead {dead}");
+        }
+    }
+}
+
+/// The owner: "maybe the roadster got lowered?". The roadster at rest on the loop's run-up, as it
+/// comes and with its standing spec, its fans off and on: its floor pan's underside over the road
+/// (m) and its springs' least length (m).
+#[test]
+#[ignore = "a measure: cargo test -p play --release roadster_ride_height -- --ignored --nocapture"]
+fn roadster_ride_height() {
+    for standing in [false, true] {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        g.step();
+        let slot = g.roadster_slot().expect("made");
+        let group = g.vehs[slot].group;
+        g.despawn_vehicle(slot);
+        let (p, h) = g.loop_start(crate::coaster::RUN_UP - 10.0);
+        let floor = g.floor_at(p.x, p.z, 3.0);
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(MODEL))).unwrap();
+        tune(&mut file);
+        let spec = standing
+            .then(|| crate::ready::standing_spec(MODEL))
+            .flatten();
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
+        let half = file.chassis.size[1] / 2.0;
+        let slot = g
+            .spawn_vehicle(MODEL, file, group, p.with_y(floor), h, false, None)
+            .unwrap();
+        g.enter_running(0, slot).expect("in it");
+        for fans in [false, true] {
+            g.vehs[slot].air.fans = fans;
+            for _ in 0..180 {
+                g.step();
+            }
+            let (at, _) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let least = match g.vehs[slot].built.vehicle {
+                Ride::Car(id) => {
+                    let c = g.world.vehicle(id).unwrap();
+                    (0..4)
+                        .map(|i| c.wheel(i).map_or(1.0, |w| w.suspension_length))
+                        .fold(1.0f32, f32::min)
+                }
+                _ => 0.0,
+            };
+            println!(
+                "RIDE standing spec {standing}, fans {fans}: floor pan's underside {:.3} m over the road, springs at least {least:.3} m",
+                at.y - half - floor
+            );
+        }
     }
 }
