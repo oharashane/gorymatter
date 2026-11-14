@@ -108,6 +108,9 @@ pub(crate) struct Comeback {
     /// ready cars; none, each in its own paint).
     pub(crate) paints: Vec<String>,
     pub(crate) turn: usize,
+    /// The factory's numbers a fresh one is made with (D-156's addition: the pit garage's track
+    /// cars, as the owner ordered his); none, as its file has it.
+    pub(crate) spec: Option<crate::factory::Spec>,
 }
 
 impl Game {
@@ -168,6 +171,7 @@ impl Game {
             bay,
             paints: Vec::new(),
             turn: 0,
+            spec: None,
         });
     }
 
@@ -392,9 +396,11 @@ impl Game {
                     c.turn += 1;
                     c.paints[c.turn % c.paints.len()].clone()
                 });
-                let made = match paint {
-                    Some(p) => self.lot_vehicle_painted(&bay, slot, Some(p)),
-                    None => self.lot_vehicle(&bay, slot),
+                // (and its numbers, D-156's addition)
+                let spec = self.comebacks[i].spec;
+                let made = match (paint, spec) {
+                    (None, None) => self.lot_vehicle(&bay, slot),
+                    (paint, spec) => self.lot_vehicle_spec(&bay, slot, paint, spec),
                 };
                 match made {
                     Ok(s) => {

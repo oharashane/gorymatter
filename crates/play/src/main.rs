@@ -2277,8 +2277,15 @@ impl Game {
             let mut file =
                 vehicle::load(&root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
             tune(&mut file);
+            // (a motorbike's sticky tyres, as every bike standing at its place has, D-156's second
+            // addition)
+            let spec = ready::standing_spec(model);
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
+            let slot = game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
+            game.vehs[slot].spec = spec;
         }
         // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan, a
         // wagon or a hatch each (D-109, `town_cars`), in the car's own paint, facing the way it
@@ -6108,6 +6115,8 @@ impl Game {
         self.rig_demo();
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
         self.ready_demo();
+        // (for pictures, the red ready track car driven round the track, D-156's addition)
+        self.trackspec_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -10513,6 +10522,7 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
+    mod trackspec;
     pub(crate) mod trash;
     mod trucks2;
     mod workcars;

@@ -52,6 +52,8 @@ pub(crate) struct Gone {
     pub(crate) paint: Option<String>,
     pub(crate) home: (Vec3, f32),
     pub(crate) due: u64,
+    /// The factory's numbers it had (D-149; D-156's addition: they come back with it).
+    pub(crate) spec: Option<crate::factory::Spec>,
 }
 
 /// What an eraser takes: a zombie, remains, a dead player's body, a vehicle, the spider, a
@@ -500,6 +502,7 @@ impl Game {
         );
         let home = self.homes.get(slot).copied().flatten().unwrap_or(here);
         let (model, paint) = (self.vehs[slot].model, self.vehs[slot].paint.clone());
+        let spec = self.vehs[slot].spec;
         let objs = self.vehs[slot].objs.clone();
         self.event(
             "erased",
@@ -517,6 +520,7 @@ impl Game {
             paint,
             home,
             due: self.tick + (CARS_BACK / DT).round() as u64,
+            spec,
         });
     }
 
@@ -600,6 +604,10 @@ impl Game {
                 continue;
             };
             tune(&mut file);
+            // (the factory's numbers it had, D-156's addition)
+            if let Some(s) = g.spec {
+                s.apply(&mut file);
+            }
             let group = self.vehs[g.slot].group;
             let (at, heading) = g.home;
             // (not into anything: while a vehicle, a crate, a creature or a player stands where it
@@ -626,6 +634,7 @@ impl Game {
                     if g.model == "police" {
                         self.vehs[slot].siren = false;
                     }
+                    self.vehs[slot].spec = g.spec;
                     println!("play: an erased {} is back (slot {slot})", g.model);
                     self.event("car_back", at, json!({"model": g.model, "slot": slot}));
                 }

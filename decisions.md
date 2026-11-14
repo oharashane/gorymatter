@@ -17536,6 +17536,60 @@ kept a standard color, not new ones / also i don't like the custom color picker 
   trailers often are); whether greys and muted colours want a third strip (the strips make full colours
   from black to white; the swatches have the greys).
 
+**Addition, 2026-11-13: the ready track cars as the owner ordered his own; sticky tyres on the rest
+of the cars standing by the track, the bikes, the sports saloon and the roadster, stiff springs on
+the roadster too.** The owner, having built a track car at the factory and driven it: "it was
+absolutely amazing ... i think we need the cars prebuilt by the track to have some of these specs,
+at least the track car". Then: "i think the rally cars and bikes (maybe all of them) and the beamer
+should get the sticky tires, maybe not the stiff ride / oh and the roadster should get sticky tires
+and stiff ride". Built on dev (D-122): `crates/play/src/ready.rs`.
+
+- **The track cars** (`ready::track_spec`): his own order, as the server logged it, "a track car
+  with a race engine, stiff springs, lowered 5 cm, soft tyres, its electric motor fitted" (his car
+  gold; these keep their spots' paints), on the pit garage's two ready track cars through the
+  factory's own numbers (`factory::Spec::apply`), and on each fresh one that comes to their spots.
+  The track car in its lock-up garage in the town is as it was.
+- **Sticky tyres** (`ready::standing_spec`, the one place these are chosen): the factory's soft tyres
+  (an eighth more grip across) on every rally car, motorbike and e-bike (the e-bike's tyres are the
+  motorbike's kind, Jolt's two-wheeler on the same curve) and the sports saloon (his "beamer", D-117,
+  D-131: not the beam jeeps) standing at its place: the pit garage's spots, the lot's bays and the
+  homes (`lot_vehicle`), the town's parked motorbikes, the e-bike racks; the roadster stiff springs
+  (a quarter stiffer) with them. The dealership's builds and the factory's orders are as they were.
+- **Kept**: a car's numbers go through a rebuild as a factory car's do (`kits::refit`, a fallen
+  bike stood up), and since this addition come back with it from the eraser (`eraser::Gone`, a
+  factory car's too, which came back without them before).
+- **Measured** (play's `trackspec_table`, each model as its file has it, then with its numbers, the
+  same scripts both times: 0 to 100 km/h and its top on the fishtail pad, W held, up a gear at 90% of
+  the red line; the 30 m skid pad, the wheel held to the circle and the speed raised a km/h a second,
+  the most lateral g held a second; and three flying laps of the race track from a standstill 150 m
+  before the line, the wheel at the middle line ahead, the gas full but for the corner speed that
+  0.9 of the car's own skid pad g allows round the bend ahead, met braking at 7 m/s²):
+
+  | | 0-100 s | top km/h | 30 m pad | laps s, best of 3 |
+  |---|---|---|---|---|
+  | track car | 3.23 / 3.08 | 258.7 / 263.9 | 1.358 / 1.435 g | 48.18 / 44.28 |
+  | rally car | 3.90 / 3.93 | 188.2 / 188.2 | 1.115 / 1.174 g | 53.87 / 52.77 |
+  | roadster | 3.90 / 3.88 | 315.9 / 316.1 | 1.427 / 1.561 g | 46.23 / 44.53 |
+  | sports saloon | 6.33 / 6.37 | 190.5 / 190.4 | 1.099 / 1.159 g | |
+  | motorbike | 5.92 / 5.92 | 194.2 / 194.2 | 0.222 / 0.222 g | |
+  | e-bike | never / never | 41.4 / 41.4 | 0.174 / 0.174 g | |
+
+  Every lap upright, the three of each within 0.2 s of each other. The bikes measured the same both
+  ways: the skid pad's script, a car's, does not hold either bike to the circle past 30 km/h (0.222 g
+  at 30.3 km/h and 0.174 g at 26.8 km/h), so their tyres' limit was never reached; what the sticky
+  tyres do for a bike is untested here. The factory's soft tyres multiply the front's grip across and
+  `rear_grip`, which the rear's grip is a multiple of, so a car's rear tyres grip 1.12² (1.25) times
+  across, its fronts 1.12 times; nothing along.
+- **Pictures** (`train/runs/trackspec/`, `shots.js`): `garage-sun.png`, `garage-night.png` (the six
+  in their bay), `lap-trackcar-sun.mp4` (30 s of the red ready track car driven round the track by
+  the laps' script, `PLAY_TRACKSPEC_DEMO=secs`, a chase camera).
+- *Checks* on bb01738: play's `ready pits paint factory laps fastcars dually comeback sheet_bonnet
+  jeep trackspec` 95 passed, 0 failed, 29 ignored (dually 10, comeback 8, sheet_bonnet 3 and jeep 24
+  of them, all passed); the page check 40 snaps, no errors.
+- **For the owner to feel**: the track cars, rally cars and roadster on the track; whether the
+  motorbikes want stiffer springs or anything else; the dealership's and the factory's own cars stay
+  as ordered.
+
 ## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 
 The owner (2026-11-11): "track records need to be saved as basically who was able to get the fastest
