@@ -388,7 +388,7 @@ fn the_repair_bay_fixes_a_flat() {
 /// patches across its way, so each tyre crosses one) or a door torn off another sedan and laid flat
 /// under its left tyres' way (`metal`). How many tyres went flat, the speed it crossed each at
 /// (km/h), and how far each piece was shoved by the car (m).
-fn debris_run(model: &'static str, kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
+fn debris_run(model: &'static str, kind: &str) -> (u32, Vec<f32>, Vec<f32>, u32) {
     let mut r = Rig::new(model);
     r.by_revs = true;
     let slot = r.slot;
@@ -412,13 +412,27 @@ fn debris_run(model: &'static str, kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
         let mark = p0 + ahead * 35.0;
         let floor = r.g.floor_at(mark.x, mark.z, mark.y + 1.0);
         let mark = mark.with_y(floor);
-        let piece = if kind == "glass" {
+        let piece = if kind == "glass" || kind == "four" {
             let tw = r.g.vehs[slot].file.wheels.track / 2.0;
-            for k in [-1.0, 0.0, 1.0] {
+            // (three patches across its way, so each tyre crosses one; or four windows broken in
+            // one spot, their patches overlapping within 0.4 m of it each way: each tyre crosses
+            // two that overlap, glassy ground all the way)
+            let at: Vec<Vec3> = if kind == "four" {
+                [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)]
+                    .iter()
+                    .map(|&(a, b)| mark + left * (0.4 * a) + ahead * (0.4 * b))
+                    .collect()
+            } else {
+                [-1.0, 0.0, 1.0]
+                    .iter()
+                    .map(|&k| mark + left * (tw * k))
+                    .collect()
+            };
+            for at in at {
                 let id = 9000 + r.g.punctures.glass.len() as u32;
                 r.g.punctures.glass.push(Glass {
                     id,
-                    at: mark + left * (tw * k),
+                    at,
                     r: 0.6,
                     made: r.g.tick,
                 });
@@ -467,16 +481,17 @@ fn debris_run(model: &'static str, kind: &str) -> (u32, Vec<f32>, Vec<f32>) {
             }
         }
     }
-    (flats, speeds, shoved)
+    (flats, speeds, shoved, r.g.punctures.rolls)
 }
 
 /// D-165: the debris rule, measured: ten glass fields at 40 km/h; ten torn doors, which puncture
 /// nothing by default (`METAL_CHANCE` 0); and nothing soft counted sharp.
 #[test]
 fn sharp_debris_now_and_then() {
-    let (glass, gs, _) = debris_run("sedan", "glass");
-    let (metal, ms, shoved) = debris_run("sedan", "metal");
-    let (monster, _, _) = debris_run("monster", "glass");
+    let (glass, gs, _, glass_rolls) = debris_run("sedan", "glass");
+    let (four, _, _, four_rolls) = debris_run("sedan", "four");
+    let (metal, ms, shoved, _) = debris_run("sedan", "metal");
+    let (monster, _, _, _) = debris_run("monster", "glass");
     // (the trucks the owner named: debris-proof in their files)
     let proof: Vec<(&str, bool)> = ["trash", "loader", "tow", "monster", "sedan"]
         .iter()
@@ -498,10 +513,15 @@ fn sharp_debris_now_and_then() {
     .filter(|id| crate::puncture::sharp_panel(id))
     .count();
     println!(
-        "TYRES debris: {glass} flats over 10 glass fields (each tyre over glass), crossed at {gs:.0?} km/h; {metal} over 10 torn doors laid flat in the left tyres' way, crossed at {ms:.0?} km/h, each shoved {shoved:.2?} m by the car; soft panels counted sharp: {soft}; the monster truck over 10 glass fields: {monster} flats; debris-proof: {proof:?}"
+        "TYRES debris: {glass} flats over 10 glass fields (each tyre over glass), crossed at {gs:.0?} km/h; {metal} over 10 torn doors laid flat in the left tyres' way, crossed at {ms:.0?} km/h, each shoved {shoved:.2?} m by the car; soft panels counted sharp: {soft}; glass rolls {glass_rolls}; through a spot where 4 windows broke, 10 passes: {four} flats of {four_rolls} rolls; the monster truck over 10 glass fields: {monster} flats; debris-proof: {proof:?}"
     );
     assert!(glass > 0 && glass < 40, "glass now and then");
     assert_eq!(metal, 0, "torn metal never, by default");
+    // (four overlapping patches are one glassy area: one roll a tyre a pass, as one patch is)
+    assert!(
+        four_rolls <= 40,
+        "one roll a tyre a pass over overlapping glass: {four_rolls}"
+    );
     assert_eq!(monster, 0, "a monster truck's tyres never to glass");
     assert_eq!(
         proof,

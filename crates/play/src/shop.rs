@@ -749,7 +749,17 @@ impl Game {
                     return self.build_beam(id, model, name, &dealer, paint);
                 }
                 if model == "semi" {
-                    return self.build_rig(id, &dealer, paint);
+                    // (the pit garage's on its rig pad in the pit lane, facing down it: a rig is
+                    // longer than its bay, D-140's fifth addition)
+                    let pad = match &self.city.pits {
+                        Some(p) if dealer.place == "the pit garage" => Pad {
+                            at: p.rig_pad,
+                            heading: 270.0,
+                            ..dealer.clone()
+                        },
+                        _ => dealer.clone(),
+                    };
+                    return self.build_rig(id, &pad, paint);
                 }
                 if model == crate::limo::FRONT {
                     return self.build_limo(id, &dealer, paint);

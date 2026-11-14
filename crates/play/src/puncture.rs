@@ -92,6 +92,8 @@ pub(crate) struct Punctures {
     /// Punctures so far by cause (rounds, the blade, glass, metal), and fixes by hand, by a
     /// robot: for the measures.
     pub(crate) counts: [u32; 6],
+    /// The passes rolled so far, for the measures.
+    pub(crate) rolls: u32,
 }
 
 /// Where a ray from `o` along `d` (not unit; its length the reach) first meets a cylinder (middle
@@ -535,6 +537,7 @@ impl Game {
                 } else {
                     METAL_CHANCE
                 } * share;
+                self.punctures.rolls += 1;
                 if roll(tick, slot, i, key) < chance {
                     flats.push((slot, i, kind, c));
                 }

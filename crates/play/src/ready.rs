@@ -4,8 +4,8 @@
 //! blue, alternating").
 //!
 //! Six vehicles stand in a row in the pit garage's west bay (`city::Pits::garage`'s first, beside
-//! the middle bay's terminal and its pad), noses out to the bridge and the pit lane beyond its
-//! gate: from the west wall the two motorbikes, the two rally cars, the two track cars, each pair
+//! the middle bay's terminal and its pad), noses out to the pit boxes and the pit lane before
+//! them (the garage inside the track's gates since D-140's fifth addition): from the west wall the two motorbikes, the two rally cars, the two track cars, each pair
 //! red then blue, in the shop's red and blue. Each spot is a home (`comeback::Kind::Ready`): the one
 //! standing there driven or pushed more than `comeback::AWAY` m off it, or burning, for `AFTER` s,
 //! a fresh one comes there, parked, in its spot's next paint: the red spot's orange, then red

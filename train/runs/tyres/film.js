@@ -110,6 +110,40 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.keyboard.up('KeyW');
     await page.keyboard.down('KeyS'); await sleep(1500); await page.keyboard.up('KeyS');
     console.log(JSON.stringify({ flats: await page.evaluate(() => window.__play.flats()) }));
+  } else if (scene === 'shootfix') {
+    // a parked car shot flat and fixed by hand (D-165 with D-166's resting things): the page
+    // stands by its tyre (PLAY_START); stills from outside (CAM) before, flat and fixed, and the
+    // page's own frames of the shot and of E held 11 s; WAIT s first, so the parked car rests
+    const c = (process.env.CAM || '0,3,0,0,0,10').split(',').map(Number);
+    const still = async (name) => { await page.evaluate((c) => window.__play.cam(c), c); await sleep(1200); await page.screenshot({ path: path.join(out, name) }); await page.evaluate(() => window.__play.cam(null)); await sleep(300); };
+    await sleep(Number(process.env.WAIT || 6) * 1000);
+    const rest = await page.evaluate(() => window.__play.restMode ? window.__play.restMode() : null);
+    await still('outside-1-before.png');
+    const t = await target();
+    const wheelId = await page.evaluate(([cx, cz, w]) => { const vs = window.__play.vehicles(); let best = null; vs.forEach((v) => { if (!v || v.chassis == null || !v.wheels) return; const p = window.__play.objAt(v.chassis); if (!p) return; const d = Math.hypot(p[0] - cx, p[2] - cz); if (!best || d < best.d) best = { d, id: v.wheels[w] }; }); return best ? best.id : null; }, [car[0], car[1], WHEEL]);
+    const restingBefore = await page.evaluate((id) => window.__play.resting(id), wheelId);
+    await lookAt([t.at[0], t.at[1] - Number(process.env.LOW || 0.1), t.at[2]]);
+    await page.evaluate(() => window.__play.aim(true));
+    await sleep(600);
+    for (let i = 0; i < 4; i++) await shot();
+    await page.evaluate(() => window.__play.slash());
+    let end = Date.now() + 2000;
+    while (Date.now() < end) await shot();
+    await page.evaluate(() => window.__play.aim(false));
+    const flatNow = await page.evaluate(() => window.__play.flats());
+    await sleep(1500);
+    await still('outside-2-flat.png');
+    await lookAt((await target()).at);
+    await sleep(500);
+    await page.keyboard.down('KeyE');
+    end = Date.now() + 11500;
+    while (Date.now() < end) await shot();
+    await page.keyboard.up('KeyE');
+    for (let i = 0; i < 6; i++) await shot();
+    const fixedNow = await page.evaluate(() => window.__play.flats());
+    await sleep(2500);
+    await still('outside-3-fixed.png');
+    console.log(JSON.stringify({ rest, restingBefore, flatNow, fixedNow }));
   } else if (scene === 'cost') {
     // a view of the flats (CAM), then FRAMES frames' time with them drawn and left out in turn
     const c = (process.env.CAM || '0,3,0,0,0,10').split(',').map(Number);
@@ -129,7 +163,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
       window.__play.flatCost();
       for (let i = 0; i < FR; i++) await frame();
-      return { on: mean(times.on), off: mean(times.off), flats: window.__play.flats(), update: window.__play.flatCost(), matrixUs: window.__play.flatBench(100000) };
+      return { on: mean(times.on), off: mean(times.off), flats: window.__play.flats(), update: window.__play.flatCost(), meshes: window.__play.flatMeshes() };
     }, FR);
     console.log(JSON.stringify(res));
   }

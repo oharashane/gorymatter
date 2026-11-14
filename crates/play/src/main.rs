@@ -9680,6 +9680,25 @@ fn serve(listener: TcpListener, lines: net::Lines, page: PathBuf) {
 /// How long a connection may take to send its request (D-159: a peek with no limit held a
 /// thread for good).
 const REQUEST_WAIT: Duration = Duration::from_secs(10);
+/// The most of a request's head looked at (bytes): the settings' own reader's limit.
+const HEAD_MOST: usize = 16 * 1024;
+
+/// A request's head as it has come, peeked (left in the socket for whoever reads it next: the
+/// socket's handshake, the settings' reader), until the blank line that ends it, `HEAD_MOST`
+/// bytes, or `REQUEST_WAIT` since the connection came; its length (D-161's addition: one peek took
+/// what had come, so a head sent in pieces was answered from its first piece, "GET /world/" a 404).
+fn peek_head(stream: &TcpStream, buf: &mut [u8]) -> usize {
+    let until = Instant::now() + REQUEST_WAIT;
+    loop {
+        // (nothing yet: the peek waits, as long as the read timeout; something: it returns at once)
+        let n = stream.peek(buf).unwrap_or(0);
+        let whole = buf[..n].windows(4).any(|w| w == b"\r\n\r\n");
+        if n == 0 || whole || n >= buf.len() || Instant::now() >= until {
+            return n;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// One request a connection, answered and closed (every reply says `Connection: close`): keep it
 /// so. The router stamps a tailnet peer only onto a connection's first request head and strips a
@@ -9690,8 +9709,8 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(REQUEST_WAIT));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-    let mut buf = [0u8; 4096];
-    let n = stream.peek(&mut buf).unwrap_or(0);
+    let mut buf = vec![0u8; HEAD_MOST];
+    let n = peek_head(&stream, &mut buf);
     let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
     if head.contains("upgrade: websocket") {
         // (whether it came over the tailnet, the router's stamp: a report says so, D-76)
@@ -10030,40 +10049,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        // the commands waiting, for `net::DRAIN_MS` at most (D-159: a flood drained whole
-        // before the step stopped the step); the rest wait for the next tick
-        let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
-        while Instant::now() < until {
-            match cmd_rx.try_recv() {
-                Ok(Cmd::Join { tx, name, reply }) => {
-                    let id = game.join_named(tx, &name);
-                    // (its socket gave up waiting: out again at once, D-159)
-                    if reply.send(id).is_err() {
-                        game.leave(id);
-                    }
-                }
-                Ok(Cmd::Name { id, name, colour }) => game.set_name(id, &name, colour.as_deref()),
-                Ok(Cmd::Order { id, order }) => game.order(id, order),
-                Ok(Cmd::Court { id, ask, from }) => game.court_ask(id, ask, from),
-                Ok(Cmd::Pick { id, pick }) => {
-                    if let Some(k) = game.players.iter().position(|p| p.id == id) {
-                        game.cab_pick(k, &pick.cab);
-                    }
-                }
-                Ok(Cmd::FactoryOrder { id, order }) => game.order_factory(id, order),
-                Ok(Cmd::Leave { id }) => game.leave(id),
-                Ok(Cmd::Settings(ask)) => {
-                    let _ = ask.reply.send(game.lab_cmd(ask.req));
-                }
-                Err(_) => break,
-            }
-        }
-        // each page's latest input (D-159: kept by its socket, not a command each)
-        for p in game.players.iter_mut() {
-            if let Some(i) = p.tx.take_input() {
-                p.input = i;
-            }
-        }
+        // the commands waiting and each page's latest input (D-159)
+        game.take_commands(&cmd_rx);
         let t0 = Instant::now();
         game.step();
         stepping += t0.elapsed();
@@ -10087,22 +10074,77 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             stepping = Duration::ZERO;
             game.bytes = 0;
         }
-        if game.tick % SNAPSHOT_EVERY == 0 && !game.players.is_empty() {
-            let changes = game.changes();
+        // what moved, to everyone (D-25)
+        game.send_out();
+        next += dt;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else if now - next > Duration::from_millis(250) {
+            next = now;
+        }
+    }
+}
+
+impl Game {
+    /// The commands waiting, for `net::DRAIN_MS` at most (D-159: a flood drained whole before the
+    /// step stopped the step; the rest wait for the next tick), then each page's latest input (kept
+    /// by its socket, not a command each). The server's loop and the multiplayer test's (D-161).
+    fn take_commands(&mut self, cmds: &Receiver<Cmd>) {
+        let until = Instant::now() + Duration::from_millis(net::DRAIN_MS);
+        while Instant::now() < until {
+            match cmds.try_recv() {
+                Ok(Cmd::Join { tx, name, reply }) => {
+                    let id = self.join_named(tx, &name);
+                    // (its socket gave up waiting: out again at once, D-159)
+                    if reply.send(id).is_err() {
+                        self.leave(id);
+                    }
+                }
+                Ok(Cmd::Name { id, name, colour }) => self.set_name(id, &name, colour.as_deref()),
+                Ok(Cmd::Order { id, order }) => self.order(id, order),
+                Ok(Cmd::Court { id, ask, from }) => self.court_ask(id, ask, from),
+                Ok(Cmd::Pick { id, pick }) => {
+                    if let Some(k) = self.players.iter().position(|p| p.id == id) {
+                        self.cab_pick(k, &pick.cab);
+                    }
+                }
+                Ok(Cmd::FactoryOrder { id, order }) => self.order_factory(id, order),
+                Ok(Cmd::Leave { id }) => self.leave(id),
+                Ok(Cmd::Settings(ask)) => {
+                    let _ = ask.reply.send(self.lab_cmd(ask.req));
+                }
+                Err(_) => break,
+            }
+        }
+        // each page's latest input (D-159: kept by its socket, not a command each)
+        for p in self.players.iter_mut() {
+            if let Some(i) = p.tx.take_input() {
+                p.input = i;
+            }
+        }
+    }
+
+    /// After a step, every `SNAPSHOT_EVERY` ticks: the objects come and gone and the events, and
+    /// the snapshot (in full to one who has had nothing yet), to every player; the server's loop
+    /// and the multiplayer test's (D-161).
+    fn send_out(&mut self) {
+        if self.tick % SNAPSHOT_EVERY == 0 && !self.players.is_empty() {
+            let changes = self.changes();
             // someone just joined has had nothing yet: everything, once
-            let full = game
+            let full = self
                 .players
                 .iter()
                 .any(|p| !p.posed)
-                .then(|| game.snapshot(true));
-            let snap = game.snapshot(false);
-            game.bytes += snap.len() as u64;
+                .then(|| self.snapshot(true));
+            let snap = self.snapshot(false);
+            self.bytes += snap.len() as u64;
             // (the last half minute kept for "something weird just happened", D-76)
-            game.keep(changes.as_deref(), &snap);
+            self.keep(changes.as_deref(), &snap);
             // (and what E would use for each, as it changes: the page glows on it, D-115)
-            game.tell_uses();
+            self.tell_uses();
             // A player whose connection has gone is taken out by its Leave.
-            for p in game.players.iter_mut() {
+            for p in self.players.iter_mut() {
                 if let Some(c) = &changes {
                     let _ = p.tx.send(Out::Text(c.clone()));
                 }
@@ -10117,17 +10159,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
-        } else if game.players.is_empty() {
-            game.added.clear();
-            game.removed.clear();
-            game.events.clear();
-        }
-        next += dt;
-        let now = Instant::now();
-        if next > now {
-            std::thread::sleep(next - now);
-        } else if now - next > Duration::from_millis(250) {
-            next = now;
+        } else if self.players.is_empty() {
+            self.added.clear();
+            self.removed.clear();
+            self.events.clear();
         }
     }
 }
@@ -10481,6 +10516,7 @@ mod tests {
     mod mix;
     mod monster;
     mod mounted;
+    mod mp;
     mod north;
     mod paint;
     mod pits;
