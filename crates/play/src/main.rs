@@ -10653,7 +10653,10 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
+        // (the sword's power out with the number key left at 1, as it always was here: a test that
+        // hands them a gun fires it at once)
         g.give_wand(0, crate::Tool::Sword);
+        g.players[0].slot = 1;
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
