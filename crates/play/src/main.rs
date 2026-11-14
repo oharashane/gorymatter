@@ -5363,6 +5363,14 @@ impl Game {
                 if v.auto_seat == autodrive::AutoSeat::On {
                     e["auto"] = json!(true);
                 }
+                // (a factory-built car's dash as its spec has it, D-153's addition: an electric
+                // motor put in, its red line's and its top speed's shares of the model's)
+                if let Some((ev, red, top)) = v.spec.and_then(|s| {
+                    s.dash(v.file.engine.electric && s.power != factory::electric_power())
+                }) {
+                    let r = |x: f32| (x as f64 * 1000.0).round() / 1000.0;
+                    e["dash"] = json!({"ev": ev, "red": r(red), "top": r(top)});
+                }
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
                 }

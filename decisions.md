@@ -17060,6 +17060,38 @@ battery. The page is told only the model, and the atlas is full, so honest faces
 server to send the spec and a bigger atlas. Pictures: `train/runs/sightlines/mini/`
 (`mini-`, `sedan-` and `roadster-before-after.png`, before above).
 
+**Addition, 2026-11-13: a factory-built car's own dash.** The owner, of a gold electric track car he
+built at the factory: "the track car dash [was] stick shift ice, not battery electric. so looks like
+the factory should also reprogram the dash's boards for custom cars". The server now sends, with each
+vehicle the factory's numbers touch, what its dash must show against the model's own
+(`Spec::dash`): an electric motor put in, the red line as a share of the engine's (a turbo diesel's
+0.65), and the speed at the red line in its top gear as a share of the stock car's (the gearing's
+1/1.2 short and 1/0.85 tall, and the diesel's 0.65; an electric motor is geared to the old top
+gear's speed, so only the gearing moves it). The engine's torque, the springs, the ride and the
+tyres leave the dash alone, and a model with an electric motor of its own stays as it is. The page
+draws such a car a cluster of its own: an electric motor's as the cyber truck's (the battery, filled
+from the motor's own battery, a speedometer and the D, N or R window; no rev counter, no numbered
+gears), a diesel's rev counter red from its own red line, and the speedometer to its speed at the
+red line rounded up to 20 mph. The atlas grew 1,024 pixels down: cells 32 to 47 are kept for these
+clusters, each drawn the first time a car with those numbers comes near and drawn over by another
+once no car near has it. From the seat (`PLAY_SEAT_DEMO` now takes a model with the factory's power
+unit and gearing after colons, as the line builds it): the electric track car shows the battery, a
+speedometer to 180 and D where it showed a rev counter and 1; the electric sedan the same to 120; the
+diesel pickup's rev counter is red from 2,900 where the engine's was 4,400, its speedometer to 80
+where it was 100. Tests: `sightlines_a_factory_built_cars_dash_follows_its_spec` (every power unit
+and gearing, on a model with an engine and on one with a motor), and
+`sightlines_a_factory_electric_cars_battery_is_in_sight` (all 16 models the line builds that have an
+engine, given a motor: the battery, the speedometer and the window in plain sight from the seat, in
+the view's height, none through the glass); the atlas test keeps the 16 cells clear of the models'
+cells and the glyphs. The track cars built ready with an electric motor (`trackspec`) are the first
+of these. Pictures: `train/runs/sightlines/spec2/` (`trackcar-`, `sedan-` and
+`pickup-before-after.png`, master's page above). A first set showed a second, dark speedometer low
+behind the track car's wheel: the lowrider's own dash, unlit, 0.89 m from the eyes. The pictures'
+place (-9, -34.4) is the lowrider's home at the kerb, and the car put in there stood inside it (so
+did the mini in the pictures for "a dash for the newest car"); no vehicle draws a second dash. The
+pictures are taken with `PLAY_NO_LOWRIDER=1` again, as the earlier D-153 ones were, and
+`dashall.js` now fails on any other vehicle's dash within 1.5 m of the eyes.
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like

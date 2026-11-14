@@ -311,6 +311,8 @@ impl Page {
             "EB_BATT",
             "SPEED_DIAL",
             "DASH_PX",
+            "DASH_H",
+            "VARIANT_CELLS",
             "GLYPH",
             "GLYPH_Y",
         ] {
@@ -1748,6 +1750,11 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
         page.c("CELL_H")[0],
     );
     let (glyph, glyph_y) = (page.c("GLYPH")[0], page.c("GLYPH_Y")[0]);
+    // (the atlas as tall as `DASH_H`; cells `VARIANT_CELLS` kept for factory-built cars' own
+    // clusters, drawn as they come, D-153's addition)
+    let high = page.c("DASH_H")[0];
+    let variants = page.c("VARIANT_CELLS");
+    let (v0, v1) = (variants[0] as usize, variants[1] as usize);
     let per_row = (px / cw) as usize;
     let glyph_rows = page.glyphs.div_ceil((px / glyph) as usize) as f32;
     let (glyph_top, glyph_end) = (glyph_y, glyph_y + glyph_rows * glyph);
@@ -1760,10 +1767,12 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
             Some(p) => {
                 let p = p as usize;
                 let top = (p / per_row) as f32 * ch;
-                if top + ch > px {
+                if top + ch > high {
                     problems.push(format!("{model}: cell {p} past the atlas"));
                 } else if top < glyph_end && top + ch > glyph_top {
                     problems.push(format!("{model}: cell {p} over the glyphs"));
+                } else if (v0..v1).contains(&p) {
+                    problems.push(format!("{model}: cell {p}, a factory-built car's"));
                 }
                 cells
                     .entry(p)
@@ -1780,21 +1789,146 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
             }
         }
     }
-    let free: Vec<usize> = (0..per_row * (px / ch) as usize)
-        .filter(|p| {
-            let top = (p / per_row) as f32 * ch;
-            !cells.contains_key(p) && !(top < glyph_end && top + ch > glyph_top)
-        })
+    let over_glyphs = |p: usize| {
+        let top = (p / per_row) as f32 * ch;
+        top < glyph_end && top + ch > glyph_top
+    };
+    if v1 <= v0 || (v1 - 1) / per_row * ch as usize + ch as usize > high as usize {
+        problems.push(format!(
+            "the factory-built cars' cells {v0} to {v1} past the atlas"
+        ));
+    }
+    if let Some(p) = (v0..v1).find(|&p| over_glyphs(p)) {
+        problems.push(format!("the factory-built cars' cell {p} over the glyphs"));
+    }
+    let free: Vec<usize> = (0..per_row * (high / ch) as usize)
+        .filter(|&p| !cells.contains_key(&p) && !over_glyphs(p) && !(v0..v1).contains(&p))
         .collect();
     eprintln!(
-        "sightlines: {} clusters in {} atlas cells; cells free: {free:?}",
+        "sightlines: {} clusters in {} atlas cells, {} kept for factory-built cars; cells free: {free:?}",
         cells.values().map(Vec::len).sum::<usize>(),
-        cells.len()
+        cells.len(),
+        v1.saturating_sub(v0)
     );
     assert!(
         problems.is_empty(),
         "the dash atlas:\n{}",
         problems.join("\n")
+    );
+}
+
+/// The owner, of a gold electric track car from the factory (2026-11-13): "the track car dash [was]
+/// stick shift ice, not battery electric. so looks like the factory should also reprogram the
+/// dash's boards for custom cars". What the server tells the page of a factory-built car's dash
+/// (`Spec::dash`): an electric motor put in (the battery and the speedometer, no rev counter), a
+/// diesel's red line (a share of the engine's), the speed at the red line in its top gear (a share
+/// of the stock car's: the gearing's and the diesel's); nothing for a car as it comes or for
+/// numbers that leave the dash alone (the engine's torque, the springs, the ride, the tyres).
+#[test]
+fn sightlines_a_factory_built_cars_dash_follows_its_spec() {
+    use crate::factory::{GEARING, POWER, Spec};
+    let named = |power: &str, gearing: &str| {
+        Spec::named(None, Some(gearing), None).with(None, None, Some(power))
+    };
+    assert_eq!(Spec::plain().dash(false), None, "a car as it comes");
+    let tuned =
+        Spec::named(Some("race"), None, Some("stiff")).with(Some("low"), Some("soft"), None);
+    assert_eq!(
+        tuned.dash(false),
+        None,
+        "an engine, springs, ride and tyres alone"
+    );
+    let mut problems = Vec::new();
+    for (power, _) in POWER {
+        for (gearing, _, ratio) in GEARING {
+            for electric in [false, true] {
+                let got = named(power, gearing).dash(electric);
+                // (a model with an electric motor of its own is built electric whatever is asked)
+                let ev = power == "electric" && !electric;
+                let red = if power == "diesel" && !electric {
+                    0.65
+                } else {
+                    1.0
+                };
+                let top = red / ratio;
+                let want = (ev || red != 1.0 || top != 1.0).then_some((ev, red, top));
+                let close = match (got, want) {
+                    (Some(a), Some(b)) => {
+                        a.0 == b.0 && (a.1 - b.1).abs() < 1e-4 && (a.2 - b.2).abs() < 1e-4
+                    }
+                    (a, b) => a == b,
+                };
+                if !close {
+                    problems.push(format!(
+                        "{power}, {gearing} gearing, electric {electric}: {got:?}, want {want:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "the factory's dash:\n{}",
+        problems.join("\n")
+    );
+}
+
+/// Every model the factory's line builds, given an electric motor (its cluster a battery and a
+/// speedometer, as the cyber truck's, D-153's addition): the battery, the speedometer and the gear
+/// window in plain sight from its seat, in the view's height, none through its glass.
+#[test]
+fn sightlines_a_factory_electric_cars_battery_is_in_sight() {
+    let page = Page::read();
+    let line: Vec<String> = crate::factory::line_models()
+        .iter()
+        .map(|(m, _)| m.to_string())
+        .filter(|m| {
+            page.dash(m).is_some_and(|d| {
+                !["ev", "ebike", "speed"]
+                    .iter()
+                    .any(|k| d.get(k).is_some_and(Lit::truthy))
+            })
+        })
+        .collect();
+    let mut failed = Vec::new();
+    for sc in scenes(&page, &line) {
+        let d = with(page.dash(&sc.model).expect("a dash"), "ev", Lit::Bool(true));
+        let v = sc.view(&page, Some(&d), true);
+        let half = FOV / 2.0;
+        let mut fails: Vec<String> = v
+            .dials_hidden
+            .iter()
+            .map(|(what, by)| format!("{what} hidden by {by}"))
+            .collect();
+        if v.dials_in_view.0 < -half || v.dials_in_view.1 > half {
+            fails.push(format!(
+                "the dials out of the view ({:.1}° to {:.1}°)",
+                v.dials_in_view.0, v.dials_in_view.1
+            ));
+        }
+        if let Some((what, by)) = v.dials_past_glass.first() {
+            fails.push(format!("{what} seen through {by}"));
+        }
+        eprintln!(
+            "SIGHT electric {:<9} dials {} of {} hidden, {:.1}° to {:.1}° in the view",
+            sc.model,
+            v.dials_hidden.len(),
+            v.dials_n,
+            v.dials_in_view.0,
+            v.dials_in_view.1
+        );
+        if !fails.is_empty() {
+            failed.push(format!("{}: {}", sc.model, fails.join("; ")));
+        }
+    }
+    eprintln!(
+        "sightlines: {} models the line builds, electric",
+        line.len()
+    );
+    assert!(
+        failed.is_empty(),
+        "electric clusters:\n{}",
+        failed.join("\n")
     );
 }
 

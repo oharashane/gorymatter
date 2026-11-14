@@ -338,6 +338,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   The dash meshes hold the nearest vehicles' dashes within 80 m (`dashLayout`), never the world's
   in order; `train/runs/sightlines/dashall.js` checks every drivable one put in last, as the
   factory's are.
+  A factory-built car's dash follows its spec (`Spec::dash`, sent as the vehicle's `dash`): the
+  page draws it a cluster of its own into one of the atlas's 16 kept cells (`VARIANT_CELLS`); a new
+  factory number that changes what the dash should show goes into `Spec::dash` and its test.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
