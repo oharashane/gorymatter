@@ -116,8 +116,7 @@ fn the_blade_puts_a_tyre_flat() {
     let slot = first(&g, "sedan");
     let (stand, at) = beside(&g, slot, 0, 0.9);
     crate::guns::tests::put(&mut g, stand.with_y(0.0));
-    g.players[0].slot = 2;
-    g.players[0].wand = Some(Tool::Sword);
+    g.give_wand(0, crate::Tool::Sword);
     g.players[0].input.grab = true;
     let [yaw, pitch] = crate::guns::tests::look_at(&g, at);
     g.players[0].input.yaw = yaw;

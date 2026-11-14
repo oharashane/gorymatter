@@ -540,7 +540,7 @@ impl Game {
     }
 
     /// The same but the connector's ties (D-159: a contraption's own ties are part of it).
-    fn bodies_in_hand(&self) -> Vec<BodyId> {
+    pub(crate) fn bodies_in_hand(&self) -> Vec<BodyId> {
         let mut used: Vec<BodyId> = Vec::new();
         for p in &self.players {
             used.extend(p.held);

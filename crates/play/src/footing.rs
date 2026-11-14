@@ -985,8 +985,7 @@ mod tests {
         let mut tops = Vec::new();
         for jump in [false, true] {
             let (mut g, floor) = wall_world();
-            g.players[0].wand = Some(crate::Tool::Beam);
-            g.players[0].slot = 3;
+            g.give_wand(0, crate::Tool::Beam);
             let anchor = floor + Vec3::new(-8.0, 12.0, 2.3);
             let eye = feet(&g) + Vec3::Y * (crate::HEIGHT - 0.18);
             let d = anchor - eye;

@@ -1,6 +1,7 @@
 // Arms that hold what you carry (D-104), from the real page: two headless Chromium pages on the
 // GPU join a play server started for them (127.0.0.1, `PLAY_START="a;b"` face to face,
-// `PLAY_GUNS=pistol,rifle,shotgun`), each in its own browser (a second tab is held back).
+// `PLAY_GUNS=pistol,rifle,shotgun`, and since D-169 `PLAY_WAND=1`: a joiner holds no wand), each in
+// its own browser (a second tab is held back).
 //
 //     node arms.js cost <port> <out dir> <label>
 //         alpha looks at bravo 3.5 m off while both hold each item in turn (the guns, the sword,
