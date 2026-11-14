@@ -334,6 +334,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
   whose cluster draws the same: `sightlines_no_two_clusters_share_an_atlas_cell`; the atlas is full
   (cells 0 to 23 and 28 to 31), so a new cluster grows it.
+  The dash meshes hold the nearest vehicles' dashes within 80 m (`dashLayout`), never the world's
+  in order; `train/runs/sightlines/dashall.js` checks every drivable one put in last, as the
+  factory's are.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -478,8 +481,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   bridge (D-140, `city/pits.rs`, `track::PITS_HALF`, `PITS_DEEP`; the mirror of the bay in the
   closing wall they stood in): their parts are the track's; `City::pits` gives their ground, the
   pit boxes along the lane (`repair_bay` repairs in them as in the auto shop's), the garage's
-  terminal and its pad (the garage by the factory since D-140's addition, its pad before it facing
-  north to the pit garage's gate)
+  terminal and its pad (the garage behind the boxes under the deck, inside the track's gates, since
+  D-140's fifth addition, the pad in its middle bay facing north; the 18-wheeler on `Pits::rig_pad`
+  in the lane)
   (`Use::Pits`, `shop::PIT_MODELS`, `shop::Pad`: the terminal walked up to picks the pad and the
   list; `build_rig` builds the 18-wheeler), race control and `behind` (where the clear switch sets
   people down, under the deck). Everything of theirs under the deck is lower than its underside
