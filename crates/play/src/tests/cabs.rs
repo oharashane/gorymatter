@@ -366,6 +366,80 @@ fn a_cab_takes_its_rider_to_the_dealership_and_drives_off_for_hire() {
     let _ = rank;
 }
 
+/// Whether cab `n`'s bodies are all asleep in Jolt (its chassis and every panel), and how many of
+/// them are awake.
+fn cab_awake(g: &Game, n: usize) -> usize {
+    let slot = g.cabs.cabs[n].slot.expect("a cab");
+    let v = &g.vehs[slot];
+    std::iter::once(v.built.chassis)
+        .chain(v.built.panels.iter().map(|p| p.body))
+        .filter(|&b| g.world.body(b).is_ok_and(|b| b.is_active()))
+        .count()
+}
+
+/// D-166's second round (the owner: "either sleeping vehicles, or sleeping sections"): a cab
+/// resting at its rank, held and empty, falls asleep in Jolt, chassis and panels, as the lot's parked
+/// cars do (its 37 bodies were awake every tick); hailed from the sidewalk it wakes, comes to the kerb
+/// beside you and waits; its rank's wait over, another wakes and drives off for hire.
+#[test]
+fn a_resting_cab_sleeps_and_wakes_to_a_hail_and_to_drive_off() {
+    let mut g = town(2.0);
+    let bodies = {
+        let slot = g.cabs.cabs[0].slot.expect("a cab");
+        1 + g.vehs[slot].built.panels.len()
+    };
+    // (held at their ranks a while)
+    for c in g.cabs.cabs.iter_mut() {
+        c.job = crate::cab::Job::Rank(u64::MAX);
+    }
+    let asleep = until(&mut g, 6.0, |g| {
+        cab_awake(g, 0) == 0 && cab_awake(g, 1) == 0
+    });
+    let (_, p0, _) = cab_at(&g, 0);
+    steps(&mut g, 3.0);
+    let (_, p1, v1) = cab_at(&g, 0);
+    let crept = (p1 - p0).length();
+    let still_asleep = cab_awake(&g, 0) + cab_awake(&g, 1);
+    // hailed from 40 m down the street (as `looking_at_a_cab_...`): it wakes and comes
+    let stand = Vec3::new(-31.0, 0.0, 147.0);
+    crate::tests::smart::put(&mut g, stand);
+    steps(&mut g, 0.3);
+    look_at_cab(&mut g, 0);
+    let hailed = until(&mut g, 3.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Fetch(..))
+    });
+    g.players[0].input.yaw = 0.0;
+    steps(&mut g, 0.5);
+    let woke = cab_awake(&g, 0);
+    let there = until(&mut g, 60.0, |g| {
+        matches!(g.cabs.cabs[0].job, crate::cab::Job::Greet(..))
+    });
+    let (_, at, _) = cab_at(&g, 0);
+    let came = (at - p1).with_y(0.0).length();
+    // the other's wait over: off for hire
+    let tick = g.tick;
+    g.cabs.cabs[1].job = crate::cab::Job::Rank(tick);
+    let (_, q0, _) = cab_at(&g, 1);
+    steps(&mut g, 8.0);
+    let (_, q1, _) = cab_at(&g, 1);
+    let off = (q1 - q0).with_y(0.0).length();
+    let woke1 = cab_awake(&g, 1);
+    println!(
+        "CAB SLEEP: {bodies} bodies a cab; both asleep {asleep:.1} s on, then {still_asleep} awake 3 s later, crept {crept:.4} m at {v1:.3} m/s; hailed {hailed:.1} s, {woke} awake 0.5 s on, beside you {there:.1} s on, {came:.1} m from its rank; the other off for hire, {off:.1} m in 8 s, {woke1} awake",
+    );
+    assert!(asleep < 6.0, "not asleep in 6 s");
+    assert_eq!(still_asleep, 0, "woke at rest");
+    assert!(crept < 0.005, "crept {crept:.4} m asleep");
+    assert!(hailed < 1.5, "not hailed in {hailed:.1} s");
+    assert!(woke > 0, "still asleep when hailed");
+    assert!(
+        there < 40.0 && came > 10.0,
+        "came {came:.1} m in {there:.1} s"
+    );
+    assert!(off > 20.0, "only {off:.1} m off its rank in 8 s");
+    assert!(woke1 > 0, "asleep while driving off");
+}
+
 /// Player 0 at `stand` on foot looking at cab `n`'s middle: the yaw and pitch set.
 fn look_at_cab(g: &mut Game, n: usize) {
     let slot = g.cabs.cabs[n].slot.expect("a cab");
@@ -899,22 +973,31 @@ fn cab_step_time() {
         let c1 = cpu();
         let (user, sys) = ((c1.0 - c0.0) / 1200.0, (c1.1 - c0.1) / 1200.0);
         eprintln!(
-            "CAB STEP {what}: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} bodies",
-            g.world.body_count()
+            "CAB STEP {what}: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} bodies, {} awake",
+            g.world.body_count(),
+            g.world.active_body_poses().len()
         );
     };
-    for cabs in [n, 0.0] {
+    // (held at their ranks for the measure; with resting cabs kept awake as before D-166's second
+    // round, and asleep)
+    for (cabs, awake) in [(n, true), (n, false), (0.0, false)] {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         g.cabs.on = true;
+        g.cabs.no_sleep = awake;
         g.settings.set_for_test(settings::K::Cabs, cabs);
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
-        for _ in 0..120 {
+        g.step();
+        for c in g.cabs.cabs.iter_mut() {
+            c.job = crate::cab::Job::Rank(u64::MAX);
+        }
+        for _ in 0..119 {
             g.step();
         }
-        measure(&mut g, &format!("{cabs} cabs at their ranks"));
-        if cabs > 1.0 {
+        let how = if awake { "kept awake" } else { "let sleep" };
+        measure(&mut g, &format!("{cabs} cabs at their ranks, {how}"));
+        if cabs > 1.0 && !awake {
             for (k, i) in [(0usize, 9usize), (1, 5)] {
                 let p = &crate::cab::PLACES[i];
                 g.cabs.cabs[k].job = crate::cab::Job::Told;
@@ -922,6 +1005,68 @@ fn cab_step_time() {
             }
             measure(&mut g, &format!("{cabs} cabs, two on rides"));
         }
+    }
+}
+
+/// D-166's second round, a measure only (the owner's call, not made): what the step would save if the
+/// town's parked vehicles nobody has driven slept in Jolt as the lot's cars do (`park_asleep`). Two
+/// games of the same seed stepped alike, in one every vehicle the world parked and nobody drives let
+/// sleep from the first tick; the CPU a step and the bodies awake in each over the same 20 s.
+#[test]
+#[ignore = "a measure: cargo test -p play --release parked_step_time -- --ignored --nocapture --test-threads=1"]
+fn parked_step_time() {
+    let cpu = || {
+        std::fs::read_to_string("/proc/self/stat").map_or(0.0, |s| {
+            let f: Vec<&str> = s
+                .rsplit(')')
+                .next()
+                .unwrap_or("")
+                .split_whitespace()
+                .collect();
+            let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            (tick(11) + tick(12)) * 10.0
+        })
+    };
+    for sleep in [false, true] {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        g.step();
+        let mut parked = 0;
+        if sleep {
+            for slot in 0..g.vehs.len() {
+                if g.vehs[slot].ign.parked
+                    && g.vehs[slot].driver.is_none()
+                    && !g.vehs[slot].file.chassis.sleeps
+                {
+                    g.park_asleep(slot);
+                    parked += 1;
+                }
+            }
+        }
+        for _ in 0..119 {
+            g.step();
+        }
+        let c0 = cpu();
+        let mut awake = 0;
+        for k in 0..1200 {
+            g.step();
+            if k % 60 == 0 {
+                awake += g.world.active_body_poses().len();
+            }
+        }
+        eprintln!(
+            "PARKED STEP {}: {:.2} ms of CPU a step, {} bodies, {} awake on average ({parked} vehicles let sleep)",
+            if sleep {
+                "parked vehicles asleep"
+            } else {
+                "as it is"
+            },
+            (cpu() - c0) / 1200.0,
+            g.world.body_count(),
+            awake / 20
+        );
     }
 }
 

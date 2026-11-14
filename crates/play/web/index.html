@@ -5563,7 +5563,7 @@ function dashLayout() {
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
   for (const car of dashCars) car.kit.forEach((p, k) => { if (p.uv) uv.array.set(p.uv, car.slots[k] * 4); });
-  uv.needsUpdate = true;
+  sendChanged(uv, dashF.count);
 }
 const dashMeshOf = { f: dashF, b: dashB, r: dashR };
 // each frame: every vehicle with a dash posed, its needles, gear and wheel from whoever is in it
@@ -5639,10 +5639,10 @@ function updateDashes(ps, dt) {
       }
     }
     car.gear = gear; car.lit = lit;
-    if (relit) for (const m of [dashF, dashB, dashR]) m.instanceColor.needsUpdate = true;
   }
-  for (const m of [dashF, dashB, dashR]) m.instanceMatrix.needsUpdate = true;
-  if (uvDirty) uv.needsUpdate = true;
+  // (only what changed since the last frame: a parked car's dash stands still, D-166's second round)
+  for (const m of [dashF, dashB, dashR]) { sendChanged(m.instanceMatrix, m.count); sendChanged(m.instanceColor, m.count); }
+  if (uvDirty) sendChanged(uv, dashF.count);
 }
 const barQ = new T.Quaternion(), BAR_OBJ_AXIS = new T.Vector3(0, Math.cos(0.44), -Math.sin(0.44));
 // The connector wand's ropes and welds (D-22): drawn between their ends each frame, a rope
@@ -5754,7 +5754,8 @@ function updateParticles(dt) {
       n++;
     }
     set.g.setDrawRange(0, n);
-    set.g.attributes.position.needsUpdate = true; set.g.attributes.pcol.needsUpdate = true; set.g.attributes.psize.needsUpdate = true;
+    // (only the live ones' stretch, and nothing when none are: D-166's second round)
+    if (n > 0) { const A = set.g.attributes; sendRange(A.position, 0, n * 3); sendRange(A.pcol, 0, n * 3); sendRange(A.psize, 0, n); }
   }
 }
 // the sword's trail: where the blade's outer half was over the last tenth of a second, a
@@ -7349,7 +7350,7 @@ function batchGrow(b, cap) {
 }
 function batchFor(key, base, kind, like) {
   let b = batches.get(key);
-  if (!b) { b = { base, mat: batchMaterial(kind, like), basic: kind === 'unlit', fade: kind === 'zfade', mesh: null, emis: null, alpha: null, cap: 0, n: 0, free: [], m: [Infinity, -1], c: [Infinity, -1], e: [Infinity, -1], a: [Infinity, -1] }; batchGrow(b, kind === 'zfade' ? 32 : 128); batches.set(key, b); }
+  if (!b) { b = { base, mat: batchMaterial(kind, like), basic: kind === 'unlit', fade: kind === 'zfade', still: key.endsWith(' still'), dirtyE: new Set(), sweep: 0, mesh: null, emis: null, alpha: null, cap: 0, n: 0, live: 0, free: [], owner: [], isFree: [], m: [Infinity, -1], c: [Infinity, -1], e: [Infinity, -1], a: [Infinity, -1] }; batchGrow(b, kind === 'zfade' ? 32 : 128); batches.set(key, b); }
   return b;
 }
 // an object's plain parts, each into the batch of its shape (called once it is built)
@@ -7372,11 +7373,11 @@ function batchObj(o) {
     else if (g.type === 'CapsuleGeometry') { key = 'cap ' + JSON.stringify(p); base = g; }
     else continue;
     const kind = zombie ? 'zombie' : glass ? 'glass' : mat.isMeshBasicMaterial ? 'unlit' : 'lit';
-    const b = batchFor(`${kind}${glass ? ' ' + mat.opacity : ''} ${key}`, base, kind, mat);
+    const bkey = `${kind}${glass ? ' ' + mat.opacity : ''} ${key}`, b = batchFor(bkey, base, kind, mat);
     // (a part never moves on its body: its matrix made once)
     m.updateMatrix(); m.matrixAutoUpdate = false;
     const local = new T.Matrix4().multiplyMatrices(m.matrix, new T.Matrix4().makeScale(sx, sy, sz));
-    (o.bat || (o.bat = [])).push({ m, b, slot: -1, local, glass, ver: g.attributes.position.version, bent: false, c: [-1, -1, -1], e: [-1, -1, -1], zombie, key, base, fb: null, fslot: -1, fa: -1 });
+    (o.bat || (o.bat = [])).push({ m, b, ab: b, sb: null, bkey, kind, tier: !zombie && (key === 'box' || key === 'cyl'), slot: -1, local, glass, ver: g.attributes.position.version, bent: false, c: [-1, -1, -1], e: [-1, -1, -1], zombie, key, base, fb: null, fslot: -1, fa: -1 });
   }
   if (o.bat) {
     o.batP = new T.Vector3(NaN, NaN, NaN); o.batQ = new T.Quaternion();
@@ -7400,7 +7401,7 @@ function batchOut(e) {
   if (e.slot < 0) return;
   const b = e.b;
   b.mesh.instanceMatrix.array.set(batZero, e.slot * 16); batMark(b, 'm', e.slot);
-  b.free.push(e.slot); e.slot = -1;
+  slotFree(b, e.slot); e.slot = -1;
   e.m.visible = true;
 }
 // (out of the batch of the fading, D-130's addition)
@@ -7408,8 +7409,79 @@ function fadeOut(e) {
   if (e.fslot < 0) return;
   const b = e.fb;
   b.mesh.instanceMatrix.array.set(batZero, e.fslot * 16); batMark(b, 'm', e.fslot);
-  b.free.push(e.fslot); e.fslot = -1;
+  slotFree(b, e.fslot); e.fslot = -1;
   e.m.visible = true;
+}
+// A batch's slots (D-166's second round): the free ones in a heap, the lowest taken first, and the
+// top ones given back as they come free, so a batch's parts stay packed at its bottom. Three (r149)
+// sends one stretch of a buffer a frame, from the first slot changed to the last: the few hundred
+// things that move were spread through batches of thousands, and every frame sent nearly all of
+// each (470 kB a frame of the plain boxes' matrices alone). Now each shape has two batches: the
+// things that have lain still a second (`still`), and the rest, packed (`slotPack`), so what moves
+// is a short stretch at the bottom of a small batch. Only the plain boxes' and cylinders' batches
+// are split so (`tier`): a still batch is a draw more, and the zombies' many small batches split
+// cost the frame more than their sending saved.
+function slotTake(b) {
+  const h = b.free;
+  while (h.length) {
+    const s = heapPop(h);
+    if (b.isFree[s] && s < b.n) { b.isFree[s] = 0; b.live++; return s; }
+  }
+  b.live++;
+  return b.n++;
+}
+function slotFree(b, s) {
+  b.owner[s] = null; b.isFree[s] = 1; b.live--;
+  if (s === b.n - 1) { while (b.n > 0 && b.isFree[b.n - 1]) { b.isFree[b.n - 1] = 0; b.n--; } } else heapPush(b.free, s);
+}
+// (the moving batches packed a few parts a frame: the top one moved down into the lowest free slot)
+function slotPack(b, most) {
+  for (let k = 0; k < most && b.n > 0; k++) {
+    const h = b.free;
+    while (h.length && !(b.isFree[h[0]] && h[0] < b.n)) heapPop(h);
+    if (!h.length) return;
+    const lo = h[0], hi = b.n - 1, e = b.owner[hi];
+    if (lo >= hi || !e) return;
+    heapPop(h); b.isFree[lo] = 0;
+    const M = b.mesh.instanceMatrix.array, C = b.mesh.instanceColor.array, E = b.emis.array;
+    M.copyWithin(lo * 16, hi * 16, hi * 16 + 16); C.copyWithin(lo * 3, hi * 3, hi * 3 + 3); E.copyWithin(lo * 3, hi * 3, hi * 3 + 3);
+    M.set(batZero, hi * 16);
+    batMark(b, 'm', lo); batMark(b, 'c', lo); batMark(b, 'e', lo); batMark(b, 'm', hi);
+    b.owner[lo] = e; e.slot = lo;
+    b.owner[hi] = null; b.isFree[hi] = 1;
+    while (b.n > 0 && b.isFree[b.n - 1]) { b.isFree[b.n - 1] = 0; b.n--; }
+  }
+}
+// (the still batches' glows, the city's light on things lying still, changing with its flicker: sent
+// a stretch of `GLOW_SWEEP` slots a frame in turn, not from the first changed to the last of all of
+// them; a still thing's glow is then up to a quarter of a second late)
+const GLOW_SWEEP = 512;
+function sweepGlow(b) {
+  if (!b.dirtyE.size) return;
+  let p = b.sweep;
+  if (p >= b.n) p = 0;
+  const end = p + GLOW_SWEEP;
+  let lo = Infinity, hi = -1;
+  for (const s of b.dirtyE) {
+    if (s >= b.n) { b.dirtyE.delete(s); continue; }
+    if (s >= p && s < end) { if (s < lo) lo = s; if (s > hi) hi = s; b.dirtyE.delete(s); }
+  }
+  if (hi >= 0) sendRange(b.emis, lo * 3, (hi + 1) * 3);
+  b.sweep = end >= b.n ? 0 : end;
+}
+function heapPush(h, v) {
+  let i = h.length; h.push(v);
+  while (i > 0) { const p = (i - 1) >> 1; if (h[p] <= v) break; h[i] = h[p]; i = p; }
+  h[i] = v;
+}
+function heapPop(h) {
+  const top = h[0], last = h.pop();
+  if (h.length) {
+    let i = 0;
+    for (;;) { const l = 2 * i + 1, r = l + 1; let m = i, mv = last; if (l < h.length && h[l] < mv) { m = l; mv = h[l]; } if (r < h.length && h[r] < mv) { m = r; } if (m === i) break; h[i] = h[m]; i = m; }
+    h[i] = last;
+  }
+  return top;
 }
 function unbatchObj(o) {
   if (!o || !o.bat) return;
@@ -7422,7 +7494,9 @@ function updateBatches() {
     const E = o.bat;
     if (!E) continue;
     // (a thing at rest: only the frame its light was freshened, for its glow)
-    if (o.dormant && o.relit !== frameN) continue;
+    // (and once as it comes to rest, into the still batches, D-166's second round)
+    if (o.dormant && o.relit !== frameN && !o.rebatch) continue;
+    o.rebatch = false;
     const vis = o.group.visible;
     let moved = false, changed = false;
     if (vis && (!o.batP.equals(o.group.position) || !o.batQ.equals(o.group.quaternion))) {
@@ -7430,6 +7504,9 @@ function updateBatches() {
       // (out of the scene, three makes none of its matrices: made here as it moves, for the rays, D-166)
       if (o.group.parent !== scene) o.group.updateMatrixWorld(true);
     }
+    // (lain still a second, or at rest: its parts in the still batches; moving, in the packed ones)
+    o.batStill = moved ? 0 : (o.batStill || 0) + 1;
+    const still = restMode && (o.dormant || o.batStill > REST_AFTER);
     for (const e of E) {
       const mat = e.m.material;
       if (!e.bent && e.m.geometry.attributes.position.version !== e.ver) e.bent = true;
@@ -7441,14 +7518,18 @@ function updateBatches() {
       const fading = e.zombie && o.fadeA !== undefined;
       if (fading && e.slot >= 0) batchOut(e);
       if (!fading && e.fslot >= 0) fadeOut(e);
+      // (only the plain boxes and cylinders, the batches of thousands: a still batch is a draw more)
+      const home = still && e.tier ? (e.sb || (e.sb = batchFor(e.bkey + ' still', e.base, e.kind, mat))) : e.ab;
+      if (e.b !== home) { if (e.slot >= 0) { batchOut(e); changed = true; } e.b = home; }
       const b = fading ? (e.fb || (e.fb = batchFor('zfade ' + e.key, e.base, 'zfade', mat))) : e.b;
       let slot = fading ? e.fslot : e.slot;
       let fresh = false;
       if (slot < 0) {
-        slot = b.free.length ? b.free.pop() : b.n++;
+        slot = slotTake(b);
         if (slot >= b.cap) batchGrow(b, b.cap * 2);
         fresh = true; changed = true; e.c[0] = e.e[0] = -1; e.fa = -1;
         if (fading) e.fslot = slot; else e.slot = slot;
+        b.owner[slot] = e;
       }
       e.m.visible = false;
       if (moved || fresh) { batM.multiplyMatrices(o.group.matrix, e.local).toArray(b.mesh.instanceMatrix.array, slot * 16); batMark(b, 'm', slot); }
@@ -7456,7 +7537,7 @@ function updateBatches() {
       if (c.r !== e.c[0] || c.g !== e.c[1] || c.b !== e.c[2]) { e.c[0] = c.r; e.c[1] = c.g; e.c[2] = c.b; b.mesh.instanceColor.array.set(e.c, slot * 3); batMark(b, 'c', slot); }
       if (!b.basic) {
         const k = mat.emissive;
-        if (k.r !== e.e[0] || k.g !== e.e[1] || k.b !== e.e[2]) { e.e[0] = k.r; e.e[1] = k.g; e.e[2] = k.b; b.emis.array.set(e.e, slot * 3); batMark(b, 'e', slot); }
+        if (k.r !== e.e[0] || k.g !== e.e[1] || k.b !== e.e[2]) { e.e[0] = k.r; e.e[1] = k.g; e.e[2] = k.b; b.emis.array.set(e.e, slot * 3); if (b.still && !fresh) b.dirtyE.add(slot); else batMark(b, 'e', slot); }
       }
       if (fading && o.fadeA !== e.fa) { e.fa = o.fadeA; b.alpha.array[slot] = o.fadeA; batMark(b, 'a', slot); }
     }
@@ -7465,19 +7546,48 @@ function updateBatches() {
   }
   // (only the stretch of each that changed goes to the GPU)
   for (const b of batches.values()) {
+    if (restMode && !b.still && !b.fade) slotPack(b, 64);
     b.mesh.count = b.n;
     // (a batch with none of its parts in it now draws nothing at all: the fading's, between fades)
-    b.mesh.visible = b.n > b.free.length;
+    b.mesh.visible = b.live > 0;
     batSend(b.mesh.instanceMatrix, b.m, 16); batSend(b.mesh.instanceColor, b.c, 3); batSend(b.emis, b.e, 3);
+    if (b.still) sweepGlow(b);
     if (b.alpha) batSend(b.alpha, b.a, 1);
   }
 }
 function batMark(b, k, slot) { const r = b[k]; if (slot < r[0]) r[0] = slot; if (slot > r[1]) r[1] = slot; }
 function batSend(attr, r, size) {
   if (r[1] < r[0]) return;
-  attr.updateRange.offset = r[0] * size; attr.updateRange.count = (r[1] - r[0] + 1) * size;
-  attr.needsUpdate = true;
+  sendRange(attr, r[0] * size, (r[1] + 1) * size);
   r[0] = Infinity; r[1] = -1;
+}
+// A stretch of a buffer to the GPU, `from` to `to` (array places): three (r149) sends one stretch of
+// an attribute when next it draws its object, and forgets it once sent (`updateRange.count` back to
+// -1); one not yet sent (its object not drawn since) is sent with this one, not lost (D-166's second
+// round).
+function sendRange(attr, from, to) {
+  if (!(to > from)) return;
+  const r = attr.updateRange;
+  if (r.count > 0) { const end = Math.max(to, r.offset + r.count); from = Math.min(from, r.offset); to = end; }
+  r.offset = from; r.count = to - from;
+  attr.needsUpdate = true;
+}
+// Only what changed of a buffer, of its first `used` items, to the GPU (D-166's second round; the
+// owner: "the biggest issue i think is the fps"): each frame the dashes, the props' halos and the
+// sparks sent their whole buffers, 480 kB a frame, most of it the same as the frame before. A copy of
+// what was last handed to three, and the stretch from the first item that differs to the last.
+const sentCopy = new WeakMap();
+function sendChanged(attr, used) {
+  const a = attr.array, k = attr.itemSize, n = Math.min(a.length, used * k);
+  let c = sentCopy.get(attr);
+  if (!c || c.length !== a.length) { c = new Float32Array(a.length).fill(NaN); sentCopy.set(attr, c); }
+  let lo = -1, hi = -1;
+  for (let i = 0; i < n; i++) if (a[i] !== c[i]) { if (lo < 0) lo = i; hi = i; }
+  if (lo < 0) return false;
+  lo -= lo % k; hi += k - 1 - (hi % k);
+  c.set(a.subarray(lo, hi + 1), lo);
+  sendRange(attr, lo, hi + 1);
+  return true;
 }
 // (3) the picture's resolution: a share of the device's pixels (at most two a point, as before)
 const GFX_KEY = 'gm-gfx', AUTO_STEPS = [1, 0.85, 0.7, 0.6, 0.5];
@@ -7905,7 +8015,8 @@ function updateProps(dt) {
     }
   }
   updateChargers();
-  for (const h of propHalos) { h.g.setDrawRange(0, h.n); h.g.attributes.position.needsUpdate = true; h.g.attributes.hcol.needsUpdate = true; h.g.attributes.size.needsUpdate = true; }
+  // (only what changed since the last frame: the lamps stand still, D-166's second round)
+  for (const h of propHalos) { h.g.setDrawRange(0, h.n); const A = h.g.attributes; sendChanged(A.position, h.n); sendChanged(A.hcol, h.n); sendChanged(A.size, h.n); }
   fires.sort((a, b) => a.d - b.d);
   firePool.forEach((l, i) => {
     const f = fires[i];
@@ -9860,11 +9971,17 @@ function restReady(o, id) {
   if (!restMode) return o.bat && o.bat.every((e) => e.slot >= 0);
   if (fadingObjs.has(id) || bodyParts.has(id) || engineShakes(id)) return false;
   if (turningParts.length && turningParts.some((P) => P.id === id)) return false;
+  // (the newest snapshot, a tenth of a second ahead of what is drawn, has it somewhere else: it moved
+  // again, and a snapshot that came before it rested wakes nothing; D-166's second round, found by
+  // the rest check: parked cars left 1 to 2 mm short)
+  const last = snaps.length ? snaps[snaps.length - 1].poses.get(id) : null, p = o.group.position, q = o.group.quaternion;
+  if (last && Math.abs(last[0] - p.x) + Math.abs(last[1] - p.y) + Math.abs(last[2] - p.z) + Math.abs(last[3] - q.x) + Math.abs(last[4] - q.y) + Math.abs(last[5] - q.z) + Math.abs(last[6] - q.w) > 1e-4) return false;
   return !o.bat || (o.batP.equals(o.group.position) && o.batQ.equals(o.group.quaternion) && o.bat.every((e) => e.slot >= 0 || e.fslot >= 0 || e.bent));
 }
 function restObj(o) {
   o.group.updateMatrixWorld(true);
   o.dormant = true;
+  o.rebatch = true; // (its parts into the still batches once, `updateBatches`)
   o.group.matrixAutoUpdate = false; // (in the scene, its matrix stands)
   placeObj(o);
 }
@@ -10498,7 +10615,7 @@ window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) =
 window.__play.quit = () => { quits++; };
 window.__play.lookIn = (y, p) => { lookYaw = y; lookPitch = p || 0; };
 // (the fading and their batches, D-130's addition: what is fading, and each see-through batch's parts and their shares)
-window.__play.fading = () => ({ objs: fadingObjs.size, batches: [...batches.entries()].filter(([k]) => k.startsWith('zfade') || k.startsWith('zombie')).map(([k, b]) => ({ fade: k.startsWith('zfade'), n: b.n, live: b.n - b.free.length, shown: b.mesh.visible, alpha: b.alpha ? Array.from(b.alpha.array.slice(0, b.n)) : [] })) });
+window.__play.fading = () => ({ objs: fadingObjs.size, batches: [...batches.entries()].filter(([k]) => k.startsWith('zfade') || k.startsWith('zombie')).map(([k, b]) => ({ fade: k.startsWith('zfade'), n: b.n, live: b.live, shown: b.mesh.visible, alpha: b.alpha ? Array.from(b.alpha.array.slice(0, b.n)) : [] })) });
 // (the turn's share of the way, the screenshots saved, and blood laid by hand for a measure: `n` drops and
 // smears and `np` pools with no body round (x, z) within `r` m, D-139 and D-130's second addition)
 window.__play.turnK = () => (turnFx ? Math.min(1, (performance.now() - turnFx.t0) / turnFx.dur) : -1);

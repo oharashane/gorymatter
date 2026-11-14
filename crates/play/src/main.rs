@@ -10093,11 +10093,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::sync::atomic::Ordering::Relaxed,
         );
         if game.tick % 1800 == 0 {
+            // (and the world's bodies, how many awake now, D-166's second round: what a step costs
+            // follows the awake ones)
             println!(
-                "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each",
+                "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each, {} bodies, {} awake",
                 stepping.as_secs_f64() * 1000.0 / 1800.0,
                 game.players.len(),
-                game.bytes as f64 / 30.0 / 1000.0
+                game.bytes as f64 / 30.0 / 1000.0,
+                game.world.body_count(),
+                game.world.active_body_poses().len()
             );
             stepping = Duration::ZERO;
             game.bytes = 0;
