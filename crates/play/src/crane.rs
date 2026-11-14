@@ -14,10 +14,13 @@
 //! - **The controls**: E at the pendant (`PENDANT`) takes them, E again lets go (or walk off). While
 //!   you hold them you stand, and the keys you walk with move the crane the way you look (the bridge
 //!   along the bay, the trolley across it); Z pays the hook out, X winds it in (as the works yard's
-//!   levers, D-142); L turns the magnet on or off. The magnet holds what its face touches (a body
-//!   that moves: a car, a crate, a panel torn off, a thing; not flesh, which Jolt's joints refuse) by
-//!   a point joint, so a load hangs and swings from where it was picked up; a car by the point on its
-//!   body it touched, the pull taken to its chassis (its panels' welds are rated for crashes).
+//!   levers, D-142); L switches the magnet on or off. On, it glows and holds what its face touches
+//!   or comes to touch (a body that moves: a car, a crate, a panel torn off, a thing; not flesh,
+//!   which Jolt's joints refuse) by a point joint, so a load hangs and swings from where it was
+//!   picked up; a car by the point on its body it touched, the pull taken to its chassis (its
+//!   panels' welds are rated for crashes). Off, it lets go. A load-positioning laser on the hook
+//!   block puts a red spot where it would come down. `PLAY_CRANE_TRACE=1` prints where it is and
+//!   the keys it gets once a second.
 //!
 //! The contraption wand (wand 4, D-23) is what builds: the crane lifts and holds things while it
 //! picks them out and freezes them together. Made with the factory's line (`make_crane`), last.
@@ -56,6 +59,8 @@ const EASE: f32 = 0.6;
 /// The pendant: its screen's middle; how far from it whoever holds the controls may stand.
 pub(crate) const PENDANT: [f32; 3] = [104.6, 1.1, 210.0];
 const PENDANT_REACH: f32 = 3.0;
+/// The laser's spot's radius (m).
+const SPOT_R: f32 = 0.2;
 /// The rope drawn as this many short pieces of `ROPE_MAX` / `ROPE_PIECES` each, packed when it is
 /// short.
 const ROPE_PIECES: usize = 12;
@@ -81,6 +86,11 @@ pub(crate) struct Crane {
     glow: usize,
     /// The rope's pull last step (N), for the stall and the tests.
     pub(crate) pull: f32,
+    /// The magnet switched on (L): it takes hold of what its face comes to touch, and holds it till
+    /// it is switched off.
+    pub(crate) on: bool,
+    /// The load-positioning laser's spot: where a beam straight down from the hook block falls.
+    spot: usize,
 }
 
 /// What a player may ask of the crane in a test: the keys as `Input` has them.
@@ -300,6 +310,20 @@ impl Game {
             }],
         );
         self.objs[glow].fixed = Some((Vec3::splat(f32::NAN), Quat::IDENTITY));
+        // the laser's spot: a red disc where its beam falls (on a car's roof, the floor), so whoever
+        // works the crane from the pendant sees what the hook is over
+        let spot = self.add_obj(
+            None,
+            None,
+            vec![Vis {
+                kind: "cyl",
+                dims: [SPOT_R, 0.004, 0.0],
+                at: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+                colour: json!({"glow": "#ff2020"}),
+            }],
+        );
+        self.objs[spot].fixed = Some((Vec3::splat(f32::NAN), Quat::IDENTITY));
         // the pendant: a post and its control box, its face to the west
         let p = Vec3::from(PENDANT);
         let foot = Vec3::new(p.x, 0.0, p.z);
@@ -359,6 +383,8 @@ impl Game {
             pieces,
             glow,
             pull: 0.0,
+            on: false,
+            spot,
         });
         self.draw_rope();
         println!("play: the factory's crane over the build bay made");
@@ -451,12 +477,37 @@ impl Game {
                 toggle = true;
             }
         }
+        // (for finding what a player's keys do, `PLAY_CRANE_TRACE=1`: once a second where it is)
+        if self.tick % 60 == 0
+            && std::env::var_os("PLAY_CRANE_TRACE").is_some()
+            && let Some(c) = self.crane.as_ref()
+            && let (Some((b, _)), Some((t, _)), Some((h, _))) = (
+                pose(&self.world, c.bridge),
+                pose(&self.world, c.trolley),
+                pose(&self.world, c.hook),
+            )
+        {
+            let (bx, tz) = (b.x, t.z);
+            println!(
+                "play: the crane: bridge x {bx:.2}, trolley z {tz:.2}, hook ({:.2}, {:.2}, {:.2}), rope {:.2} m pulling {:.0} N, held {}, by {:?}, keys {:?}",
+                h.x,
+                h.y,
+                h.z,
+                c.length,
+                c.pull,
+                c.held.is_some(),
+                c.by,
+                input.map(|i| (i.f, i.s, i.work, i.siren))
+            );
+        }
         if std::env::var_os("PLAY_CRANE_DEMO").is_some() {
             self.crane_demo();
         } else {
             self.crane_drive(want, wind);
             if toggle {
                 self.crane_magnet();
+            } else if self.tick % 6 == 0 {
+                self.crane_grip();
             }
         }
         self.draw_rope();
@@ -494,14 +545,31 @@ impl Game {
         }
     }
 
-    /// The magnet turned off (what it held let go), or on: what its face touches held.
+    /// L: the magnet switched off (what it held let go) or on (what its face touches now, or comes
+    /// to touch, held: `crane_grip` each tick). It was a single try at the press: pressed before
+    /// the hook came down onto a car, as a player would, it took nothing and said nothing (fcrane).
     pub(crate) fn crane_magnet(&mut self) {
         let Some(c) = self.crane.as_mut() else {
             return;
         };
-        if let Some((_, joint)) = c.held.take() {
-            let _ = self.world.remove_constraint(joint);
-            println!("play: the crane's magnet let go");
+        if c.on {
+            c.on = false;
+            if let Some((_, joint)) = c.held.take() {
+                let _ = self.world.remove_constraint(joint);
+                println!("play: the crane's magnet let go");
+            }
+            return;
+        }
+        c.on = true;
+        self.crane_grip();
+    }
+
+    /// The magnet, on and holding nothing, takes hold of what its face touches.
+    pub(crate) fn crane_grip(&mut self) {
+        let Some(c) = self.crane.as_mut() else {
+            return;
+        };
+        if !c.on || c.held.is_some() {
             return;
         }
         let hook = c.hook;
@@ -607,7 +675,9 @@ impl Game {
         let n = c.pieces.len();
         let pieces = c.pieces.clone();
         let glow = c.glow;
-        let on = c.held.is_some();
+        let on = c.on;
+        let spot = c.spot;
+        let mine = [c.hook, c.trolley, c.bridge];
         for (i, o) in pieces.into_iter().enumerate() {
             let at = top + d * ((i as f32 + 0.5) / n as f32);
             if let Some(ob) = self.objs.get_mut(o) {
@@ -619,6 +689,24 @@ impl Game {
                 (h + hr * Vec3::new(0.0, -HOOK[1] - 0.02, 0.0), hr)
             } else {
                 (Vec3::splat(f32::NAN), Quat::IDENTITY)
+            });
+        }
+        // (the laser's beam from the hook block's middle straight down: its spot where it falls,
+        // on what the magnet would come down on)
+        let from = h - Vec3::Y * (HOOK[1] + 0.01);
+        let hit = self
+            .world
+            .cast_ray(
+                &oxijolt::RayCast::new(v3(from), oxijolt::Vec3::new(0.0, -12.0, 0.0)),
+                &QueryFilter::new().exclude_bodies(&mine),
+            )
+            .ok()
+            .flatten()
+            .map(|r| from - Vec3::Y * (12.0 * r.fraction - 0.01));
+        if let Some(ob) = self.objs.get_mut(spot) {
+            ob.fixed = Some(match hit {
+                Some(p) => (p, Quat::IDENTITY),
+                None => (Vec3::splat(f32::NAN), Quat::IDENTITY),
             });
         }
     }
@@ -686,9 +774,22 @@ impl Game {
             ([0.0, 0.0], 0.0, false)
         };
         self.crane_drive(want, wind);
-        if toggle {
+        // (switched on resting on the roof, off over the floor; on and holding nothing, it takes
+        // hold when it touches)
+        let on = self.crane.as_ref().is_some_and(|c| c.on);
+        if toggle && on != (s < 14.0) {
             self.crane_magnet();
+        } else if on {
+            self.crane_grip();
         }
+    }
+
+    /// Where the laser's spot lies, for the tests (none when its beam meets nothing).
+    #[cfg(test)]
+    pub(crate) fn crane_spot(&self) -> Option<Vec3> {
+        let c = self.crane.as_ref()?;
+        let (p, _) = self.objs.get(c.spot)?.fixed?;
+        p.is_finite().then_some(p)
     }
 
     /// The crane's places, for the tests: the bridge's along the bay (x), the trolley's across it

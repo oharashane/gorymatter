@@ -16594,7 +16594,31 @@ on them?" (a robot driver is another piece of work; the delivery's driver is a s
 - **Pictures** (`train/runs/factory/`): `factory-console-feed-night.png` (the factory's console, its feed
   and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
   the robots using them).
-
+- **Addition, 2026-11-14: the crane that would not lift.** The owner: "i also couldnt get the crane
+  working inside the factory". Worked as a player works it, in headless Chromium on a server of master 2190c58 (`train/runs/fcrane/crane.js`: the player started at the
+  pendant, its keys pressed in the page; `PLAY_CRANE_TRACE=1` printing the crane once a second): E took
+  the controls (the key panel showed the crane's keys), W and S ran the bridge along the bay and the page
+  drew it where the server had it, Z paid the hook out and X wound it in. The magnet was the trouble. L was
+  one try, at the press, at what the magnet's face touched then: pressed before the hook came down, as a
+  player would, it took nothing, stayed off and showed nothing, and the hook then came to rest on the car
+  and lifted nothing. The crane stands some 27 m down the bay from the pendant, so what the hook is over is
+  hard to see.
+- **L switches the magnet on** (its glow lit) and it takes hold of what its face touches or comes to
+  touch (looked for every tenth of a second, `crane_grip`); L again switches it off and lets go. Play's
+  `the_crane_magnet_switched_on_first_takes_the_car_it_comes_down_on`: switched on 4 m over a parked
+  sedan's roof, it took hold 3.8 s after Z, lifted the car 2.14 m, and let go it stood 0.00 m over where
+  it stood. The crate's and the car's tests as they were (2.30 m; 1.86 m, every panel on).
+- **A load-positioning laser** on the hook block, as real overhead cranes carry: a red spot 0.2 m
+  across where a beam straight down falls (`spot`; on the sedan's roof at 1.27 m in that test, under the
+  hook within 0.01 m).
+- **The player's run after** (headless, the keys pressed in the page): E; W and A ran it off; back over
+  the car; L; Z, and it took hold of the car (760 kg, a wreck's chassis) when it came down on its roof;
+  X lifted it 2.1 m; W carried it 5 m down the bay; Z set it down; L let go. Pictures
+  (`train/runs/fcrane/`): `crane-lifts-car-close.mp4` and `crane-sheet-close.png` (a camera 12 m from the
+  car, the keys the player's), `crane-lifts-car.mp4` and `crane-sheet.png` (the player's own view from
+  the pendant).
+- **For the owner**: whether the pendant should hang from the crane and travel with it, as a real
+  overhead crane's does, rather than stand at the bay's west end.
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
 
 The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
