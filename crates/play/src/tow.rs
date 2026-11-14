@@ -756,6 +756,12 @@ impl Game {
     /// Whether vehicle `s` is for a tow truck now: broken or abandoned (see the module's note),
     /// on a street, still, not in the yard, nobody's, and not given up on.
     pub(crate) fn wants_tow(&self, s: usize) -> bool {
+        self.wants_tow_after(s, WRECK_WAIT)
+    }
+
+    /// `wants_tow`, a wreck counted once it has lain `wait` s (not the usual `WRECK_WAIT`: one
+    /// standing in the truck's own way is taken now).
+    fn wants_tow_after(&self, s: usize, wait: f32) -> bool {
         if s >= self.vehs.len() || !self.standing(s) || !self.towable(s) || self.occupied(s) {
             return false;
         }
@@ -785,7 +791,7 @@ impl Game {
             let clear = (0..self.players.len())
                 .filter_map(|k| self.player_where(k))
                 .all(|q| q.distance(p) > WRECK_CLEAR);
-            return clear && secs(self.tow.broke.get(s).copied().flatten()) >= WRECK_WAIT;
+            return clear && secs(self.tow.broke.get(s).copied().flatten()) >= wait;
         }
         let moved = self
             .tow
@@ -966,7 +972,9 @@ impl Game {
                 }
             }
             Job::Go(car) => {
-                if !self.wants_tow(car) {
+                // (gone for, how long a wreck has lain no longer matters: that is for choosing one;
+                // a wreck in its way taken before its `WRECK_WAIT`, it gave it up again each tick)
+                if !self.wants_tow_after(car, 0.0) {
                     self.tow_patrol(n);
                     return self.tow_drive(n, slot);
                 }
@@ -1106,12 +1114,56 @@ impl Game {
                         || (self.tow.trucks[n].driver.arrived && along > HOOK_ALONG)
                     {
                         // (past it, or stopped short and off: once more from the line)
+                        let lift = self.vehs[slot]
+                            .built
+                            .powered(LIFT)
+                            .and_then(|l| l.angle(&self.world))
+                            .map_or(f32::NAN, |x| x.to_degrees());
                         println!(
-                            "play: a tow truck backing under a car is off: {along:.2} m along, {across:.2} m across, heading {:.3}, arrived {}, left {:.2}",
+                            "play: a tow truck backing under a car is off: {along:.2} m along, {across:.2} m across, heading {:.3}, arrived {}, left {:.2}; its crossbar {:.2} m behind its middle and {:.2} m up, its lift at {lift:.1} degrees, the hook's place ({:.2}, {:.2}), the car's middle {:.2} m from it",
                             f.dot(a.w),
                             self.tow.trucks[n].driver.arrived,
-                            self.tow.trucks[n].driver.left
+                            self.tow.trucks[n].driver.left,
+                            (pos - bar).with_y(0.0).dot(f),
+                            bar.y,
+                            hook.x,
+                            hook.z,
+                            (cp - hook).with_y(0.0).length()
                         );
+                        let w = &self.vehs[slot].file.wheels;
+                        let rear = pos + f * (-w.wheelbase / 2.0 + w.offset);
+                        println!(
+                            "play: (its line {:?}, its rear axle ({:.2}, {:.2}), the line's end ({:.2}, {:.2}), the car's tyres {:?}, its own {:?})",
+                            self.tow.trucks[n]
+                                .driver
+                                .path()
+                                .iter()
+                                .map(|q| [q.x.round(), q.z.round()])
+                                .collect::<Vec<_>>(),
+                            rear.x,
+                            rear.z,
+                            (a.end - a.w * 0.6).x,
+                            (a.end - a.w * 0.6).z,
+                            self.vehs[a.car].built.tyres,
+                            self.vehs[slot].built.tyres
+                        );
+                        for q in self.vehs[a.car]
+                            .built
+                            .panels
+                            .iter()
+                            .filter(|q| q.weld.is_none())
+                        {
+                            if let Some((qp, _)) = pose(&self.world, q.body) {
+                                println!(
+                                    "play: (the car's loose {} at ({:.2}, {:.2}, {:.2}), {:.2} m from the crossbar)",
+                                    q.id,
+                                    qp.x,
+                                    qp.y,
+                                    qp.z,
+                                    (qp - bar).length()
+                                );
+                            }
+                        }
                         let tries = self
                             .tow
                             .given_up
@@ -1388,7 +1440,11 @@ impl Game {
             if let Some(c) = (0..self.vehs.len()).find(|&c| {
                 c != slot
                     && !taken.contains(&c)
-                    && self.wants_tow(c)
+                    // (a wreck in its way taken however long it has lain: passed by because it had
+                    // lain only 29 s, the wagon's torn-out engine, clipped as it went by, lay under
+                    // its nose when the truck came back for it, and the crossbar pushed the car
+                    // away three times; nobody within `WRECK_CLEAR` m still)
+                    && self.wants_tow_after(c, 0.0)
                     && pose(&self.world, self.vehs[c].built.chassis)
                         .is_some_and(|(q, _)| q.with_y(0.0).distance(o.at.with_y(0.0)) < 3.5)
             }) {

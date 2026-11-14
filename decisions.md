@@ -16095,6 +16095,15 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   standing in the junction at (-39, -42) at about 120 s, held nowhere in the minute. (The first tries
   timed out because a page needs a name to join since D-157's second addition; the filming script
   sets one now.)
+- **The wreck in its way, with the roadster and the tyres** (2026-11-14, master 57e4b36):
+  `the_tow_truck_tows_three_wrecks_to_the_yard` failed every time (the wagon never hooked). Traced: the
+  truck, on its way out, met the wrecked wagon in its lane when it had lain 29 s, a second short of
+  `WRECK_WAIT`, so it passed it and went for the sedan; passing, it clipped the wagon's torn-out engine
+  lying under its nose, and when it came back the crossbar met the engine and pushed the car away 3.35 m,
+  three times, and gave it up. (After the merge every test car's slot is one higher; before it, the
+  truck met the wagon once it had lain 30 s and took it first.) Now a wreck standing in the truck's own way is taken however long it has lain
+  (nobody within `WRECK_CLEAR` m still), and once gone for, its time no longer matters. The test, alone:
+  hooked 52.7, 234.8 and 416.5 s, dropped 155.7, 317.2 and 477.1 s, placed 227.1, 393.4 and 557.1 s.
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
