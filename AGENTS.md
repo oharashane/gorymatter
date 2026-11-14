@@ -804,7 +804,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - Parked vehicles sleep (D-168, `crates/play/src/sleep.rs`, `Game::sleep_tick` just before the
   world's step). `spawn_vehicle` makes every vehicle let sleep (`file.chassis.sleeps`), so one a
   test sets down is asleep about half a second after it settles; one that comes to rest later is
-  let sleep after `sleep::WAIT` (5 s) with nobody in it and nothing driving it; `rouse` keeps one
+  let sleep after `sleep::WAIT` (5 s) with nobody in it and nothing driving it; anyone in or on one (driving, seated, standing aboard, or in the other half of a joined limo: `Game::manned`) wakes it and keeps it awake; `rouse` keeps one
   awake (`drive_with` calls it for a real driver, not for the blank inputs of `engines_before`,
   which skips a vehicle asleep). The rule wakes a resting vehicle whole when a body of it is awake,
   when something moving comes near, or when the ground under its wheels changes; and it puts to
@@ -816,7 +816,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   there for anything new. A parked truck's gearbox must be out of gear in Jolt (`park_gearbox`):
   Jolt's engine never stops, and in gear it pushes a vehicle nobody drives against its hand brake.
   In a test: `g.sleep.off = true` before the first step is the game before D-168 (nothing let
-  sleep by the rule), `g.sleep.keep_awake = vec![slot]` keeps one awake, `g.asleep(slot)` says
+  sleep by the rule; `PLAY_SLEEP_OFF=1` in a test run makes it so in every game, for a bisect), `g.sleep.keep_awake = vec![slot]` keeps one awake, `g.asleep(slot)` says
   whether every body of it sleeps; a test that needs a parked car to answer something that is not
   a force should expect it asleep. The tow trucks and the rear-loading trash truck wait at home,
   off and asleep, until `tow_seek` or `trash_work` finds them something (`Job::Wait`); the front
