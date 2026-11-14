@@ -18238,6 +18238,31 @@ covered inside the game by the tests above).
   world's file, 200 and gzipped, whole (answered 0.152 s after the first piece); against a server of
   the build, "GET /world/" then the rest 50 ms on is answered 200.
 
+- **The check against master 57e4b36** (after D-165 and D-166; the perf agent's runs failed two of
+  its checks and were flaky on a third). Each was the check's own, not the game's, measured on a quiet
+  machine with the server at 100% of real time:
+  - *The car's turn off by half a degree*: the truth between two snapshots was a straight blend of
+    their quaternions, not made unit, held against the page's slerp; with B's car turning up to 88
+    degrees a second (D-165's flats pull) that read 0.57 degrees (p95) off on every page. Made unit,
+    the same frames are 0.0065 degrees (p95, at most 0.027) off.
+  - *No second strike with the sword*: Ann's walk to Bo stopped on what her page drew (0.1 s behind,
+    and her key let go a tick or two later) and ran on a metre, through him: players pass through
+    each other, their characters made without colliding with characters. She stood 0.10 m from him
+    and her blade swished 31 times through the air beside his body until the leg wound killed him.
+    She now closes in by short steps judged by the server's latest records, to 0.8 to 1.1 m, and the
+    blade struck his chest from 0.85 to 0.88 m in each run since.
+  - *E offered nothing at the passenger door*: Bo's walk out and back (11.4 to 11.8 m out, 4.5 m/s
+    and more) left him 0.04 to 0.79 m from where he began, which can be out of the door's reach; he
+    now steps back to beside the door first, 0.03 to 0.20 m from it.
+  - *The walk's distance behind*: at real time (the first runs where the timing checks held) the
+    distance B is drawn behind his latest record is his speed times the page's own 0.1 s of delay,
+    0.49 m (p95) at his walk, and 0.63 m in one run with a hiccup (time behind 163 ms, p95). The 0.6 m
+    bar set before any run at real time is gone; the walk is held to the time behind, as the cars
+    always were (median under 200 ms, p95 under 350), and the distance is reported.
+  - Three runs after: 38 passed, 0 failed, 0 waived each, in 56.0 to 56.6 s.
+  - For the owner: players walk through each other (no character collides with another). Whether
+    they should is his to say.
+
 ## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, which the owner turned down: keep L (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
