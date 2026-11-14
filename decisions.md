@@ -19036,3 +19036,18 @@ pick it up; dying, your wand drops with your body and you get a new one at the m
   the doors, in front of the lobby's window); a tray and a second E rather than straight into the
   hand; 5 minutes for a wand lying; 12 lying at most; whether a wand you carry should show on you
   (a holster) while a gun is out.
+
+**Addition (mpfix2): the multiplayer check's fight back on clear ground.** On master 8df6d56 `mp.js`
+failed both its fight checks in 2 of 4 runs (the round heard nowhere, no second strike from the
+sword). The game was right: Ann went to the machine just before the fight and ran back at Bo from
+the hospital's side, and Bo, stepping out from the car, stops against the west rim of the plaza's
+fountain (its stone basin 7 m across and 0.55 m high, a solid body, with the pedestal and bowl over
+it), so she ended across the basin from him: the aim's picture the last run on master left shows her
+pistol on his knee over the basin's rim. Logged over six runs of the check as it stood (all six
+passed): Bo stood at x −13.8 against the basin's west edge each time, and Ann 4.0 to 4.6 m off on
+its south, east or north side. Now Ann fetches the wand right after the names, round the plaza's
+bench and fountain and the canopy's posts, and walks back to her spot beside the sedan (0.04 to
+0.36 m from it over six runs), so the rest of the check, the fight included, is where it was before
+the machine: the round from the west with the fountain behind Bo. No check is changed. Six runs in a
+row on this branch: 41 passed, 0 failed, 0 waived each; the shot from 4.08 to 4.43 m struck Bo's
+leg, the sword from 0.86 to 1.06 m his chest.

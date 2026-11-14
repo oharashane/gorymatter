@@ -9,13 +9,14 @@
 // joining under its own name: Ann (A) and Bo (B) beside the parked sedan nearest the start, Cy (C) at
 // the dealership's terminal; then D ("Dee"), a raw socket client (proto.js) that draws nothing and is
 // the reference for what the server sent and when. From each one's own point of view it checks that
-// they see each other join with their names and colours; that Bo's walk is got and drawn as the
-// server had it (the error and the lag measured); Cy buying a car in a paint and the others drawing
-// that paint; Ann at the wheel with Bo riding, every page drawing the same car pose; Bo then at the
-// wheel backing it out while the others watch; Ann, who like everyone joined with no wand (D-169),
-// running to the wand machine by the hospital's doors, E on its button, the wand falling into its tray
-// and E on it there, the others seeing it fall and then in her hand; Ann shooting Bo (a leg: injured)
-// and cutting him with the sword, Bo dead and starting again; and Bo leaving, the others seeing him go. Every wait is in
+// they see each other join with their names and colours; Ann, who like everyone joined with no wand
+// (D-169), going to the wand machine by the hospital's doors, E on its button, the wand falling into
+// its tray and E on it there, the others seeing it fall and then in her hand, and Ann walking back to
+// her spot; that Bo's walk is got and drawn as the server had it (the error and the lag measured); Cy
+// buying a car in a paint and the others drawing that paint; Ann at the wheel with Bo riding, every
+// page drawing the same car pose; Bo then at the wheel backing it out while the others watch; Ann
+// shooting Bo (a leg: injured) and cutting him with the sword, Bo dead and starting again; and Bo
+// leaving, the others seeing him go. Every wait is in
 // the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
 // lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
 // measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
@@ -614,6 +615,62 @@ async function phase(pages, track, who) {
       check('names: D (a raw socket) is told everyone\'s', !!dn && want(dn), dn ? everyone.map((o) => `${dn.names[o.id]} ${dn.colours[o.id]}`).join(', ') : 'no names message');
       void settled;
     }
+    // ---- A, who joined with no wand (D-169), fetches one from the machine by the hospital: E on its
+    // button, the wand falls into its tray, E on it there; B and C see it fall and then in her hand
+    {
+      const handOf = (p, id) => p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? q.tool : null; }, id);
+      await A.ev(() => window.__play.slot(2));
+      await waitServer(0.4);
+      const before = { a: await A.ev(() => window.__play.holdsWand()), b: await handOf(B, A.id), c: await handOf(C, A.id) };
+      check('wand: A joined with none (2 picked, nothing in her hand for B and C)', before.a === false && before.b === 0 && before.c === 0, `A's page holds a wand: ${before.a}; B draws code ${before.b} in her hand, C ${before.c}`);
+      const m = await machineAt(A, 1.0);
+      // (round the plaza's bench and fountain and the canopy's posts)
+      if (m) for (const at of [[-10.0, 0, 156.5], [-1.5, 0, 162.0]]) await walkToPoint(A, at, 0.8);
+      const walked = m ? await walkToPoint(A, m.stand, 0.5) : Infinity;
+      let glow = null, vended = null, seen = {}, taken = null, inHand = {};
+      if (m) {
+        const t0 = Date.now();
+        await A.ev((b) => window.__play.lookAt(b), m.button);
+        glow = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'switch' ? u : null; });
+        await A.ev(() => window.__play.press('KeyE'));
+        // (each page draws a new wand lying in the tray)
+        await until(3, async () => {
+          for (const p of [A, B, C]) {
+            if (seen[p.label]) continue;
+            const lw = await p.ev(() => window.__play.looseWands());
+            const near = lw.find((w) => Math.hypot(w.at[0] - m.tray[0], w.at[1] - m.tray[1], w.at[2] - m.tray[2]) < 0.35);
+            if (near) seen[p.label] = { ms: Date.now() - t0, at: near.at };
+          }
+          return seen.A && seen.B && seen.C;
+        });
+        vended = seen.A || null;
+        await waitServer(0.8);
+        await A.ev((t) => window.__play.lookAt(t), m.tray);
+        const g2 = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'thing' ? u : null; });
+        if (g2) {
+          const t1 = Date.now();
+          await A.ev(() => window.__play.press('KeyE'));
+          taken = await until(2, async () => (await A.ev(() => window.__play.holdsWand())) ? Date.now() - t1 : null);
+        }
+        await A.ev(() => window.__play.slot(3));
+        await until(3, async () => {
+          for (const p of [B, C]) if (inHand[p.label] === undefined && (await handOf(p, A.id)) === 1 && (await p.ev(() => window.__play.looseWands())).length === 0) inHand[p.label] = Date.now() - t0;
+          return inHand.B !== undefined && inHand.C !== undefined;
+        });
+      }
+      check('wand: E on the machine\'s button drops a wand into its tray, everyone sees it', !!glow && !!seen.A && !!seen.B && !!seen.C,
+        m ? `A ${f2(walked)} m from her spot before it; the glow on its button ${glow ? 'shown' : 'never shown'}; a wand drawn lying in the tray by A ${seen.A ? ms(seen.A.ms) : 'never'}, B ${seen.B ? ms(seen.B.ms) : 'never'}, C ${seen.C ? ms(seen.C.ms) : 'never'} after the E` : 'no machine drawn by the hospital');
+      check('wand: A takes it from the tray; B and C see it in her hand, no longer lying', taken !== null && inHand.B !== undefined && inHand.C !== undefined,
+        `A's page told it holds the wand ${taken !== null ? ms(taken) : 'never'} after the E on the tray; B drew her with the gravity wand on 3 and none lying ${inHand.B !== undefined ? ms(inHand.B) : 'never'} after the button's E, C ${inHand.C !== undefined ? ms(inHand.C) : 'never'}`);
+      void vended;
+      // (and back to her spot beside the sedan, round the plaza's fountain and bench and the canopy's
+      // posts: the fight later is where it was before the machine, the fountain never between her and
+      // B, D-169's mpfix2)
+      const [ax, az] = where.start.split(';')[0].split(',').map(Number);
+      for (const at of [[-1.5, 0, 162.0], [-10.0, 0, 156.5]]) await walkToPoint(A, at, 0.8);
+      const home = await walkToPoint(A, [ax, 0, az], 0.4);
+      note(`A back ${f2(home)} m from her spot at (${f2(ax)}, ${f2(az)})`);
+    }
     // ---- B walks out from the car and back; A and C watch
     {
       await A.ev((id) => { const P = window.__play, o = P.part(id, 'chest'); if (o) P.lookAt(o); }, B.id);
@@ -751,53 +808,6 @@ async function phase(pages, track, who) {
       check('drive: A has B at the wheel as D does', sa.common > 20 && sa.diff === 0 && atWheel > 0.9 * a.frames.length, `${sa.common} snapshots matched D's record of B (mode 1, the car's slot) at the tick; A drew B at its wheel in ${atWheel} of ${a.frames.length} frames`);
       await B.ev(() => window.__play.quit());
       await waitServer(0.8);
-    }
-    // ---- A, who joined with no wand (D-169), fetches one from the machine by the hospital: E on its
-    // button, the wand falls into its tray, E on it there; B and C see it fall and then in her hand
-    {
-      const handOf = (p, id) => p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? q.tool : null; }, id);
-      await A.ev(() => window.__play.slot(2));
-      await waitServer(0.4);
-      const before = { a: await A.ev(() => window.__play.holdsWand()), b: await handOf(B, A.id), c: await handOf(C, A.id) };
-      check('wand: A joined with none (2 picked, nothing in her hand for B and C)', before.a === false && before.b === 0 && before.c === 0, `A's page holds a wand: ${before.a}; B draws code ${before.b} in her hand, C ${before.c}`);
-      const m = await machineAt(A, 1.0);
-      const walked = m ? await walkToPoint(A, m.stand, 0.5) : Infinity;
-      let glow = null, vended = null, seen = {}, taken = null, inHand = {};
-      if (m) {
-        const t0 = Date.now();
-        await A.ev((b) => window.__play.lookAt(b), m.button);
-        glow = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'switch' ? u : null; });
-        await A.ev(() => window.__play.press('KeyE'));
-        // (each page draws a new wand lying in the tray)
-        await until(3, async () => {
-          for (const p of [A, B, C]) {
-            if (seen[p.label]) continue;
-            const lw = await p.ev(() => window.__play.looseWands());
-            const near = lw.find((w) => Math.hypot(w.at[0] - m.tray[0], w.at[1] - m.tray[1], w.at[2] - m.tray[2]) < 0.35);
-            if (near) seen[p.label] = { ms: Date.now() - t0, at: near.at };
-          }
-          return seen.A && seen.B && seen.C;
-        });
-        vended = seen.A || null;
-        await waitServer(0.8);
-        await A.ev((t) => window.__play.lookAt(t), m.tray);
-        const g2 = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'thing' ? u : null; });
-        if (g2) {
-          const t1 = Date.now();
-          await A.ev(() => window.__play.press('KeyE'));
-          taken = await until(2, async () => (await A.ev(() => window.__play.holdsWand())) ? Date.now() - t1 : null);
-        }
-        await A.ev(() => window.__play.slot(3));
-        await until(3, async () => {
-          for (const p of [B, C]) if (inHand[p.label] === undefined && (await handOf(p, A.id)) === 1 && (await p.ev(() => window.__play.looseWands())).length === 0) inHand[p.label] = Date.now() - t0;
-          return inHand.B !== undefined && inHand.C !== undefined;
-        });
-      }
-      check('wand: E on the machine\'s button drops a wand into its tray, everyone sees it', !!glow && !!seen.A && !!seen.B && !!seen.C,
-        m ? `A ${f2(walked)} m from her spot before it; the glow on its button ${glow ? 'shown' : 'never shown'}; a wand drawn lying in the tray by A ${seen.A ? ms(seen.A.ms) : 'never'}, B ${seen.B ? ms(seen.B.ms) : 'never'}, C ${seen.C ? ms(seen.C.ms) : 'never'} after the E` : 'no machine drawn by the hospital');
-      check('wand: A takes it from the tray; B and C see it in her hand, no longer lying', taken !== null && inHand.B !== undefined && inHand.C !== undefined,
-        `A's page told it holds the wand ${taken !== null ? ms(taken) : 'never'} after the E on the tray; B drew her with the gravity wand on 3 and none lying ${inHand.B !== undefined ? ms(inHand.B) : 'never'} after the button's E, C ${inHand.C !== undefined ? ms(inHand.C) : 'never'}`);
-      void vended;
     }
     // ---- A shoots B in the leg, then cuts him with the sword; B dies and starts again
     {
