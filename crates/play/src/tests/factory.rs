@@ -502,6 +502,77 @@ fn the_crane_lifts_a_car_by_its_roof() {
     assert!(down.abs() < 0.15);
 }
 
+/// fcrane (the owner: "i also couldnt get the crane working inside the factory"): a player switches
+/// the magnet on (L) before the hook comes down, as one would; lowered onto a parked sedan's roof it
+/// takes hold when it touches, the hoist lifts the car, and L again lets it go. Before, L was one
+/// try at the press and took nothing while the hook was still in the air. The laser's spot lies on
+/// the roof under the hook.
+#[test]
+fn the_crane_magnet_switched_on_first_takes_the_car_it_comes_down_on() {
+    let mut g = town();
+    let p = Vec3::from(crate::crane::PENDANT);
+    crate::tests::smart::put(&mut g, Vec3::new(p.x + 1.0, 0.1, p.z));
+    steps(&mut g, 0.5);
+    g.crane_use(0);
+    let (_, _, hook) = g.crane_at().unwrap();
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).unwrap();
+    tune(&mut file);
+    let slot = g.vehs.len();
+    g.spawn_vehicle(
+        "sedan",
+        file,
+        slot as u32 + 1,
+        Vec3::new(hook.x, 0.02, hook.z),
+        90.0,
+        false,
+        None,
+    )
+    .unwrap();
+    steps(&mut g, 2.0);
+    let floor_y = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.y;
+    // the laser's spot on the roof, under the hook
+    let spot = g.crane_spot().unwrap();
+    let roof = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .filter_map(|q| pose(&g.world, q.body).map(|(p, _)| p.y))
+        .fold(f32::MIN, f32::max);
+    println!(
+        "FACTORY crane: the laser's spot at ({:.2}, {:.2}, {:.2}), the hook at ({:.2}, {:.2}), the car's highest panel's middle {roof:.2} m",
+        spot.x, spot.y, spot.z, hook.x, hook.z
+    );
+    assert!((spot - hook).with_y(0.0).length() < 0.1 && spot.y > 1.0);
+    // L first, in the air: nothing yet
+    g.players[0].input.siren += 1;
+    steps(&mut g, 0.3);
+    assert!(g.crane.as_ref().unwrap().on && g.crane.as_ref().unwrap().held.is_none());
+    // Z: down until it has taken hold
+    let mut took = None;
+    for k in 0..(15.0 / DT) as usize {
+        crane_keys(&mut g, 0.0, 0.0, 1, DT);
+        if g.crane.as_ref().unwrap().held.is_some() {
+            took = Some(k as f32 * DT);
+            break;
+        }
+    }
+    let held = g.crane.as_ref().unwrap().held.map(|h| h.0);
+    println!("FACTORY crane: switched on first, it took hold {took:?} s after Z");
+    assert_eq!(held, Some(g.vehs[slot].built.chassis), "it took the car");
+    crane_keys(&mut g, 0.0, 0.0, 2, 4.0);
+    steps(&mut g, 2.0);
+    let up = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.y - floor_y;
+    println!("FACTORY crane: lifted {up:.2} m");
+    assert!(up > 1.0);
+    g.players[0].input.siren += 1;
+    steps(&mut g, 3.0);
+    let c = g.crane.as_ref().unwrap();
+    assert!(!c.on && c.held.is_none());
+    let down = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0.y - floor_y;
+    println!("FACTORY crane: let go, it stands {down:.2} m over where it stood");
+    assert!(down.abs() < 0.15);
+}
+
 /// D-149's addition: at the factory's console a sedan ordered with an electric motor, lowered, on
 /// soft tyres, picked up at the factory's door. The parts printer prints its biggest panels' plates
 /// down its chute onto the parts table while its chassis comes onto the line, each lying on the
