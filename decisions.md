@@ -7095,6 +7095,25 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
   looking left 1.00 m to its left; looking ahead E kept the rider on. Play's engine, bike,
   motorbike, driving, seat and arms tests pass.
 
+**Addition, 2026-11-14: on its side or roof, not a moment's skip (the loop's fix, D-145).** The
+owner's words that began the stalls: "so that means we can stall and kill the engine requiring
+starting it again / ... / what else should stall or kill the engine?"; of the answers offered he
+kept "on its side or roof". Round the loop the roadster skips off the road on fewer than three
+wheels for a moment, and the rule as it stood cut its motor at once: it came down the far side and
+rolled onto the lane out stopped, or stalled at the top and slid back. Now a running engine tipped
+past `CUT_TILT` and off its wheels cuts out only once it has lain like that for `TIP_FOR`, 1 s
+(`Ignition::tipped`). The starter still does not catch on its side or roof. Why 1 s, measured
+(`loop_try`, the roadster with its standing spec, fans on, the 18 m loop, the cut-out switched off
+to time them): the longest skip in a run that came round was 0.42 s (in at 70 km/h); 0.32 s at
+80; 0.18 s 2 m left of the middle at 70; none at 60 or 65. In the run that did not come round (75)
+it lay 3.6 s. Rolled onto its side (`on_its_side_it_cuts_out_and_a_dead_one_will_not_start`, its
+bar as it was), the sedan, the v4 jeep, the motorbike and the cyber truck cut out 1.02 s after,
+lying at 87°, 136°, 75° and 90°; E on its side still did not start the three with their driver
+in them, and the sedan righted started. Rolled onto its roof (`on_its_side_or_roof_it_cuts_out_after_lying_so`,
+new): the sedan, the v4 jeep and the cyber truck cut out 1.02 s after, lying at 163°, 154° and 171°
+(on its side the same, 1.02 s). Round the loop at 60, 65 and 70 km/h the roadster's motor now runs
+on onto the lane out (D-145's addition).
+
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
 The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical
@@ -15674,6 +15693,72 @@ is as it was).
   fans off there); gmat 53 passed, 0 failed, 11 ignored; the wiki's 7 passed and its check 0 problems
   over 275 pages; the page check against a server of it, 40 snaps, no errors. (Before the owner's trip
   it had been started twice and stopped unfinished, at 446 and 87 passed, none failed.)
+
+**Addition, 2026-11-14: the loop fixed, and made bigger.** The owner, playing dev at b7d3573: "aw i
+couldnt get the roadster to do the loop (thats what ive been waiting to try). maybe the roadster
+got lowered? it hits the ramp and immediately explodes lol", and then: "you could also enlarge the
+loop some of that helps it".
+
+- **What blew it up.** D-30's ram (a car "that loses more than half a speed over 100 km/h within a
+  quarter second ... blows up") was judged on the car's speed over the ground. Up the loop's wall
+  that speed falls away as the car turns upward, so a car going in fast blew up on the wall. D-77's
+  crash death (40 km/h lost in a quarter second) had the same fault, and killed the driver there
+  going in at 90 to 110 km/h. The addition to D-96 above had fixed only the ignition's crash.
+  Measured on master's rules (play's `loop_try`: the roadster made as it stands at its home, its
+  standing spec, at the wheel 50 m short of the foot, sent along at the speed and held there, kept
+  to the road's middle; the 12 m loop): fans on, in at 130 km/h, it blew up 21.6 m along the way in
+  and 7.4 m up the wall, 110 km/h along its floor; fans off, 22.5 m along and 8.8 m up; the roadster
+  as it comes, fans on, 21.5 m along and 7.2 m up. Fans on, in at 110, its driver died 18.8 m up;
+  in at 90, 13.5 m up.
+- **Not lowered, and no lip.** Its standing spec's stiff springs stand it higher, not lower
+  (`roadster_ride_height`, at rest): its floor pan's underside 0.276 m over the road with the
+  spec, 0.237 m without; with its fans on 0.195 m either way, its springs on their stops. Rays down
+  either side of the loop's foot met the road at the same height within 4.8 mm.
+- **The fix** (`ignition::crash_speed`): the ram and the crash death judge a Jolt vehicle's speed
+  over the ground or along its own floor, whichever is more. Up a loop's wall its speed along its
+  floor holds; tumbling sideways its speed over the ground does; a crash takes both. A beam car and
+  a thrown body are judged as before. The ordinary crashes came out the same, line for line,
+  judged both ways (`CRASH_FLAT=1`, a test's knob, judges them the old way): D-30's (a sedan into a
+  wall at 60 km/h not blown up, its driver dead; at 130 blown up, dead); D-77's (the sedan and the
+  v4 jeep: a wall at 30 km/h lived, at 70 died, braking from 100 and a kerb at 50 lived); the cyber
+  truck into the crash yard's wall at 50 km/h (28 g, its driver thrown and dead, not blown up), the
+  sedan at 50 the same, the cyber truck at 130 blown up; a passenger at 50 (both thrown and dead);
+  `crashes_measured`'s six models at every speed; and a sedan nose first and sliding sideways into
+  a wall at 40, 60, 80, 100 and 130 km/h (`wall_crashes`: blown up only at 130 either way; its
+  driver dead from 60 nose first and from 80 sideways).
+- **What is left is physics.** With the fix nothing blew up going in at 40 to 130 km/h. Faster
+  than its window its springs are on their stops (its fans alone put them there), its body meets
+  the road where the easement ends and drags it to a stop on the wall, its motor stalls (D-96's
+  crash), its driver is thrown by a blow, and it falls back; slower, it cannot climb to the top.
+- **Bigger** (`coaster.rs`, the owner's "enlarge"): 18 m round its top, where it was 12; 39.2 m
+  high at its face, 604 panels. Measured at each size (one run a speed, fans on, its standing spec,
+  in the road's middle): at 12 m round with its driver at 55, 60 and 65 km/h (not 45, 70, 80, 90);
+  at 14 m at 55 to 70, 90 and 95 (not 45, 50, 75 to 85, 105); at 16 m at 60 to 75 (not 45 to 55, 80
+  to 105); at 18 m at 60 to 80 (not 45 to 55, 85 to 105). On its new site at 18 m: 60, 65 and 70 round
+  with its driver and its motor running on the lane out (the addition to D-96 above), 80 round, 55,
+  75 and 85 not; 2 m left of the middle, 60 and 70 round, 80 not; the roadster as it comes, 60, 70 and
+  80 round. The speed to go in at: 65 to 70 km/h, fans on.
+- **Its site.** Its foot moved 6 m north to (-195, 194), so its 60 m run-up starts at the edge of
+  the z 123 street, and its lane out is 24 m, not 30: the lane out's end stays 7.3 m inside the
+  highway's inner edge. Rays down over its whole footprint (the run-up, both lanes, the gantry's
+  columns), made without the loop, met nothing above the ground, and the ground there is flat
+  (`loop_site`).
+- **The pictures** (`train/runs/loopfix/`, `loopfilm.sh`; the demo's roadster is made with its
+  standing spec now, and goes in at 70 km/h unless `PLAY_ROADSTER_DEMO_KMH` says otherwise):
+  `loop18-side-fans-70kmh.mp4` (from the side), `loop18-follow-fans-70kmh.mp4` (following it).
+- **Tests**: `the_standing_roadster_comes_round_the_loop_on_its_fans` (60, 65 and 70 km/h: round,
+  its driver at the wheel, its motor running on the lane out, nothing blown up);
+  `into_the_loop_at_130_it_does_not_blow_up` (fans on and off: not blown up, and its driver not
+  killed at the wheel on the way up; fans on, its driver was thrown 6.5 m up the wall by a blow at
+  99 km/h); `the_fans_take_it_round_the_loop_and_without_them_it_falls` now at 70 km/h, where it
+  was 55 (fans on round, its springs carrying 23,321 N over the top at least; fans off it fell).
+  Measures: `loop_window`, `loop_site`, `wall_crashes`, `roadster_ride_height`. (Fans off, in at
+  130, it came round too, its driver in it.)
+- **Checks.** Play's roadster, coaster, tyres, engines, ignition, cab, ready, dually, comeback,
+  sheet_bonnet, jeep and pvp filters: 100 passed, 0 failed, 34 ignored (one KNOWN FLAKY line,
+  D-60's sheet bonnet, which then passed); the props' prints as they were (7 seeds); the page check
+  against a server of it, 40 snaps, no errors; `mp.js`, 38 passed, 0 failed, 0 waived; the wiki's 7
+  passed and its check 0 problems over 276 pages.
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 

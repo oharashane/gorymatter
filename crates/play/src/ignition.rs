@@ -24,9 +24,10 @@
 //!   second pulling away, unless the engine is strong (`SECOND_FROM` N·m and more) or the car
 //!   already rolls downhill. In first and reverse, and in second off the gas, the clutch dips
 //!   and it idles at a stop. A crash that takes `STALL_CRASH` off its speed within a quarter
-//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`, not on its wheels) it
-//!   cuts out. (Its speed for a crash is along its own floor, and a car on its wheels is not on its
-//!   side, however it is tipped: one driven round a loop runs on, D-145's second step.)
+//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`, not on its wheels, for
+//!   `TIP_FOR` running) it cuts out. (Its speed for a crash is along its own floor, and a car on its
+//!   wheels is not on its side, however it is tipped: one driven round a loop runs on, D-145's
+//!   second step; nor is one skipping off a loop's road for a moment, D-96's addition.)
 //! - **Nobody in it**, a running engine is driven as a driver pressing nothing drives it: engine
 //!   braking, the clutch dipping in first and second, idling along in a higher gear, and
 //!   stalling if something slows it.
@@ -68,6 +69,33 @@ pub(crate) const SECOND_FROM: f32 = 500.0;
 /// engine cuts out, degrees: unless three of its wheels or more are on something (`on_wheels`),
 /// pressed onto a wall or a loop's road as onto the ground.
 pub(crate) const CUT_TILT: f32 = 70.0;
+/// ... and only once it has lain so this long, s (D-96's addition, the loop's fix: on its side or
+/// roof, not a moment's skip off the road round a loop).
+pub(crate) const TIP_FOR: f32 = 1.0;
+
+/// `TIP_FOR`, or in a test's measure `TIP_FOR` s if it is set.
+fn tip_for() -> f32 {
+    #[cfg(test)]
+    if let Some(s) = std::env::var("TIP_FOR").ok().and_then(|s| s.parse().ok()) {
+        return s;
+    }
+    TIP_FOR
+}
+
+/// A Jolt vehicle's speed as a ram (D-30) or a crash that kills its driver (D-77) is judged on it,
+/// from its velocity and its turn: its speed over the ground or along its own floor, the more of
+/// the two (the loop's fix, D-145's addition). Up a loop's wall its speed over the ground falls
+/// away as it turns upward while its speed along its floor holds; tumbling sideways it is the
+/// other way round; a crash takes both.
+pub(crate) fn crash_speed(v: Vec3, rot: Quat) -> f32 {
+    let up = rot * Vec3::Y;
+    #[cfg(test)]
+    if std::env::var_os("CRASH_FLAT").is_some() {
+        return v.with_y(0.0).length();
+    }
+    let s = v.with_y(0.0).length().max((v - up * v.dot(up)).length());
+    if s.is_finite() { s } else { 0.0 }
+}
 /// Rolling downhill: forward faster than `DOWNHILL_SPEED` m/s with its nose this many degrees or
 /// more below level.
 pub(crate) const DOWNHILL: f32 = 2.0;
@@ -105,6 +133,8 @@ pub(crate) struct Ignition {
     pub lug: f32,
     /// Its flat speed the last `RAM_TICKS` (m/s), for a crash.
     speeds: VecDeque<f32>,
+    /// Seconds it has lain tipped past `CUT_TILT` off its wheels, running.
+    pub tipped: f32,
     /// Parked by the world, its hand brake on (D-53), and nobody has driven it since.
     pub parked: bool,
 }
@@ -116,6 +146,7 @@ impl Ignition {
             run: Run::Off,
             lug: 0.0,
             speeds: VecDeque::new(),
+            tipped: 0.0,
             parked: true,
         }
     }
@@ -586,7 +617,15 @@ impl Game {
                         self.ign_mut(car).speeds.clear();
                         self.stall(car, "crash");
                     } else if tilt > CUT_TILT && !self.on_wheels(car) {
-                        self.stall(car, "tip");
+                        // (lying so `TIP_FOR` running, not skipping off a loop's road a moment)
+                        let i = self.ign_mut(car);
+                        i.tipped += DT;
+                        if i.tipped >= tip_for() {
+                            i.tipped = 0.0;
+                            self.stall(car, "tip");
+                        }
+                    } else {
+                        self.ign_mut(car).tipped = 0.0;
                     }
                 }
                 Run::Off | Run::Stalled => {}

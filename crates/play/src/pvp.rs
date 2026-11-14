@@ -171,32 +171,43 @@ impl Game {
         // (injuries healed at the hospital, or run out, D-84)
         self.tend_wounds();
         let mut crashed = Vec::new();
+        // (a Jolt vehicle's speed as `ignition::crash_speed` judges it: over the ground or along
+        // its floor, the more, so the loop's wall is no crash, D-145's addition; a beam car's
+        // and a thrown body's over the ground, as before)
+        let jolt = |g: &Game, slot: usize| {
+            g.world.body(g.vehs[slot].built.chassis).ok().map(|b| {
+                ignition::crash_speed(Vec3::from(b.linear_velocity()), Quat::from(b.rotation()))
+            })
+        };
         for k in 0..self.players.len() {
+            let flat = |v: Vec3| v.with_y(0.0).length();
             let speed = match self.players[k].mode {
-                Mode::Drive { veh } => self
-                    .world
-                    .body(self.vehs[veh].built.chassis)
-                    .ok()
-                    .map(|b| Vec3::from(b.linear_velocity())),
-                Mode::Beam { car } => Some(self.beams[car].body.velocity()),
+                Mode::Drive { veh } => jolt(self, veh),
+                Mode::Beam { car } => Some(flat(self.beams[car].body.velocity())),
                 // (a passenger's crash is the car's, as its driver's, D-82)
                 Mode::Ride { car } => match car {
-                    crate::seats::Car::Jolt(slot) => self
-                        .world
-                        .body(self.vehs[slot].built.chassis)
-                        .ok()
-                        .map(|b| Vec3::from(b.linear_velocity())),
-                    crate::seats::Car::Beam(c) => Some(self.beams[c].body.velocity()),
+                    crate::seats::Car::Jolt(slot) => jolt(self, slot),
+                    crate::seats::Car::Beam(c) => Some(flat(self.beams[c].body.velocity())),
                 },
                 Mode::Thrown { body, .. } => self
                     .world
                     .body(body)
                     .ok()
-                    .map(|b| Vec3::from(b.linear_velocity())),
+                    .map(|b| flat(Vec3::from(b.linear_velocity()))),
                 _ => None,
             };
             let mode = self.players[k].mode;
             let id = self.players[k].id;
+            // (the car that threw them, while it still counts)
+            let thrown_car = match mode {
+                Mode::Thrown { .. } => self
+                    .pvp
+                    .get(&id)
+                    .and_then(|h| h.car)
+                    .filter(|c| c.0 < self.vehs.len())
+                    .and_then(|c| jolt(self, c.0)),
+                _ => None,
+            };
             let h = self.pvp.entry(id).or_default();
             if let Some((at, was)) = h.doomed {
                 if tick >= at {
@@ -226,18 +237,14 @@ impl Game {
                 continue;
             };
             // what they ride (or their body, thrown), and the car that threw them
-            let mut worst = loss(&mut h.speeds, v.with_y(0.0).length());
+            let mut worst = loss(&mut h.speeds, v);
             let car = match (mode, h.car) {
                 (Mode::Drive { .. } | Mode::Ride { .. }, _) => Some(v),
-                (Mode::Thrown { .. }, Some((slot, _))) => self
-                    .vehs
-                    .get(slot)
-                    .and_then(|veh| self.world.body(veh.built.chassis).ok())
-                    .map(|b| Vec3::from(b.linear_velocity())),
+                (Mode::Thrown { .. }, Some(_)) => thrown_car,
                 _ => None,
             };
             if let Some(c) = car.filter(|c| c.is_finite()) {
-                let l = loss(&mut h.car_speeds, c.with_y(0.0).length());
+                let l = loss(&mut h.car_speeds, c);
                 if l.1 > worst.1 {
                     worst = l;
                 }
