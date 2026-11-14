@@ -9,7 +9,8 @@
 //     node tools.js grab <port> <out dir>      held on the top of a truck's side, looking up
 //     node tools.js erase <port> <out dir>     the eraser charged 5 s, let go; then held 10 s
 //
-// The servers it was run with are in each mode's note (`PLAY_ZOMBIE_AT`, `PLAY_TIPPED`).
+// The servers it was run with are in each mode's note (`PLAY_ZOMBIE_AT`, `PLAY_TIPPED`); since D-169
+// a joiner holds no wand, so start them with `PLAY_WAND=1`.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');

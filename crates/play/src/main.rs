@@ -95,6 +95,7 @@ mod trash;
 mod usable;
 mod van;
 mod wand;
+mod wands;
 mod windows;
 mod works;
 mod wounds;
@@ -994,8 +995,12 @@ struct Player {
     /// and when.
     grip: Option<(usize, gmat::beamtools::Grip)>,
     let_go: Option<(usize, u64)>,
-    /// The wand, once found, and which of its powers is out.
+    /// Which of the wand's powers is out (its number key's), and whether they hold the wand at all
+    /// (D-169: without it no power; joiners and the dead starting again hold none), and when the
+    /// machine by the hospital last dropped one for them.
     wand: Option<Tool>,
+    has_wand: bool,
+    vended_at: Option<u64>,
     /// The number key in hand, the pistol if you carry it, and its timing: when it may fire
     /// next, when a reload ends (0: none), the reloads seen.
     slot: u8,
@@ -1385,6 +1390,9 @@ struct Game {
     /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
     /// and where each vehicle first stood, by slot (D-95).
     thrown: Vec<throw::Thrown>,
+    /// Wands lying in the world, and the machine by the hospital that gives them (D-169).
+    loose: Vec<wands::Loose>,
+    machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
     pulses: Vec<pulse::Pulse>,
@@ -2119,6 +2127,8 @@ impl Game {
             heli_hurt: false,
             riders: Vec::new(),
             thrown: Vec::new(),
+            loose: Vec::new(),
+            machine: None,
             no_arms: false,
             pulses: Vec::new(),
             balls: Vec::new(),
@@ -4790,6 +4800,8 @@ impl Game {
             self.lies_dead(pelvis);
         }
         self.drop_guns(k, feet);
+        // (and the wand beside the body, D-169)
+        self.drop_wand(k, feet);
         self.clean(k);
         // (the gravity wand's grab, its current and its eraser let go, D-95)
         if let Some(s) = self.players[k].hand.shock.take() {
@@ -5805,6 +5817,8 @@ impl Game {
             grip: None,
             let_go: None,
             wand: None,
+            has_wand: false,
+            vended_at: None,
             slot: 1,
             gun: None,
             arms: guns::Arms::default(),
@@ -5874,6 +5888,7 @@ impl Game {
         }
         self.make_puppet(k);
         self.test_guns(k);
+        self.test_wand(k);
         self.lanes_news();
         self.send_names();
         self.stats.dirty = true;
@@ -6110,6 +6125,10 @@ impl Game {
             if let Err(e) = self.make_loop() {
                 eprintln!("play: the loop: {e}");
             }
+            // (and the wand's vending machine by the hospital's doors, after them all, D-169)
+            if let Err(e) = self.make_vending() {
+                eprintln!("play: the wand machine: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -6305,6 +6324,8 @@ impl Game {
         // the wand's currents, swords thrown, pulses and erasers in flight (D-95)
         self.shocks();
         self.swords_flying();
+        // (the wands lying about, D-169)
+        self.tend_wands();
         self.pulses();
         self.balls();
         self.step_beams();
@@ -7112,35 +7133,16 @@ impl Game {
         let swung = Vec3::new(-sy.sin() * sp.cos(), sp.sin(), -sy.cos() * sp.cos());
         // Q switches the wand's power; the sword has its own code (`sword`).
         // the number keys (D-22): the wand's power follows the slot
+        // (only in a hand that holds the wand, D-169)
         if input.slot != 0 && input.slot != self.players[k].slot {
             let p = &mut self.players[k];
             p.slot = input.slot;
-            p.wand = match p.slot {
-                2 => Some(Tool::Sword),
-                3 => Some(Tool::Beam),
-                4 => Some(Tool::Contraption),
-                5 => Some(Tool::Connect),
-                _ => None,
+            p.wand = if p.has_wand {
+                wands::tool_of(p.slot)
+            } else {
+                None
             };
-            p.first_end = None;
-            p.carry = None;
-            p.held = None;
-            p.released = None;
-            p.grip = None;
-            p.let_go = None;
-            p.line = None;
-            p.rigid = false;
-            p.reload_at = 0;
-            p.arms.pump_at = 0;
-            p.arms.loading = false;
-            p.ext = 0.0;
-            p.blade = None;
-            // (the wand's grab and its eraser let go, D-95)
-            p.hand.down = None;
-            p.hand.erase_from = None;
-            if let Some(s) = p.hand.shock.take() {
-                self.shock_off(k, s);
-            }
+            self.wand_let_go(k);
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -7173,6 +7175,22 @@ impl Game {
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
             let eye = eye + right * (lean * LEAN_REACH) - Vec3::Y * (lean.abs() * LEAN_DROP);
             self.gun_in_hand(k, eye, swung);
+            return;
+        }
+        // No wand in hand, 2 to 5 do nothing (D-169); nor, while the sword is thrown and not back,
+        // any of its powers: it is the one wand. What their buttons did meanwhile is seen and
+        // forgotten, so nothing waits to go off when the wand is back.
+        let p = &self.players[k];
+        if matches!(p.slot, 2..=5) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
+            let p = &mut self.players[k];
+            p.thrown = input.throws;
+            p.clicks = input.clicks;
+            p.hand.clicks = input.clicks;
+            p.reloads = input.reloads;
+            p.stows = input.stows;
+            p.tap = 0;
+            p.ext = 0.0;
+            p.blade = None;
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
@@ -9496,7 +9514,7 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
-            out.push(arms::held_code(p.slot, p.gun, p.wand));
+            out.push(arms::held_code(p.slot, p.gun, p.wand_in_hand()));
             // (a beam car held: its mesh)
             let held = p
                 .held
@@ -10635,7 +10653,7 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
-        g.players[0].wand = Some(Tool::Sword);
+        g.give_wand(0, crate::Tool::Sword);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
@@ -15372,8 +15390,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
         let floor = g.floor_at(spot.x, spot.z, 2.0);
         let car = if model == "jeep3" {
@@ -15574,8 +15591,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Sword);
-        g.players[0].slot = 2;
+        g.give_wand(0, crate::Tool::Sword);
         let lot = g.city.lot.clone().expect("the car lot");
         let b = &lot.bays[bay];
         let turn = Quat::from_rotation_y(b.heading.to_radians());
@@ -16259,8 +16275,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         g.world
             .create_body(
                 &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
@@ -17692,8 +17707,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let slot = g
             .vehs
             .iter()
@@ -17944,8 +17958,7 @@ mod tests {
     /// speed just after (m/s).
     fn fling(charge: f32) -> f32 {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let i = g
             .objs
             .iter()
@@ -18024,8 +18037,7 @@ mod tests {
     #[test]
     fn the_gravity_wand_stows_a_crate_and_takes_it_out() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let i = g
             .objs
             .iter()
@@ -18082,8 +18094,7 @@ mod tests {
     #[test]
     fn the_connector_ropes_welds_and_cuts() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Connect);
-        g.players[0].slot = 5;
+        g.give_wand(0, crate::Tool::Connect);
         let crates: Vec<Vec3> = g
             .objs
             .iter()
@@ -18145,8 +18156,7 @@ mod tests {
     #[test]
     fn the_contraption_wand_takes_a_stack_carries_it_and_keeps_it() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Contraption);
-        g.players[0].slot = 4;
+        g.give_wand(0, crate::Tool::Contraption);
         for _ in 0..60 {
             g.step();
         }
@@ -18839,8 +18849,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         g.players[0].input.slot = 3;
         let body = g.objs[g.guns[0].0].body.unwrap();
         let half = Vec3::new(0.02, 0.07, 0.11);
@@ -18950,8 +18959,7 @@ mod tests {
             let (tx, _rx) = mpsc::channel();
             std::mem::forget(_rx);
             g.join(tx);
-            g.players[0].wand = Some(Tool::Beam);
-            g.players[0].slot = 3;
+            g.give_wand(0, crate::Tool::Beam);
             g.players[0].input.slot = 3;
             let i = g
                 .objs

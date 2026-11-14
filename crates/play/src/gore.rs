@@ -831,7 +831,7 @@ pub(crate) mod tests {
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Sword);
+        g.give_wand(0, crate::Tool::Sword);
         let feet = gt::feet(&g);
         g.spawn_zombie(feet - Vec3::Z * ahead, 0.0)
             .expect("a zombie");
