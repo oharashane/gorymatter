@@ -2584,20 +2584,20 @@ const SOUNDS = {
       return;
     }
     if (e.why === 'start') {
-      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) return;
+      if (engineOf(vehicles[e.veh]).ev) return;
       for (let i = 0; i < 6; i++) { noise(out, t + i * 0.035, 0.06, 'lowpass', 700 + i * 120, 1, 0.45 - i * 0.04); tone(out, t + i * 0.035, 0.05, 'sawtooth', 90 + i * 25, 70, 0.14); }
       tone(out, t + 0.05, 0.4, 'sawtooth', 70, 150, 0.1);
       return;
     }
     if (e.why === 'stall') {
-      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
+      if (engineOf(vehicles[e.veh]).ev) { tone(out, t, 0.25, 'sine', 700, 350, 0.1); return; }
       for (let i = 0; i < 4; i++) { const at = t + i * (0.07 + i * 0.03); noise(out, at, 0.1, 'lowpass', 380, 1, 0.5 - i * 0.1); tone(out, at, 0.12, 'sine', 70 - i * 8, 40, 0.35 - i * 0.07); }
       clank(out, t + 0.3, 0.25, 110);
       return;
     }
     if (e.why === 'off') {
       tone(out, t, 0.025, 'square', 2600, 0, 0.06);
-      if ((ENGINES[(vehicles[e.veh] || {}).model] || {}).ev) { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
+      if (engineOf(vehicles[e.veh]).ev) { tone(out, t + 0.03, 0.3, 'sine', 880, 520, 0.08); return; }
       noise(out, t + 0.02, 0.35, 'lowpass', 500, 0.8, 0.25, 120);
     }
   },
@@ -3069,6 +3069,21 @@ ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cu
 // (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
 ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
 ENGINES.roadcop = ENGINES.roadster; // (the police roadster's, D-145's addition)
+// A vehicle's engine as heard (D-153's addition): the model's, or, for a car the factory built with
+// another power unit (the server's `dash`), an electric motor's whine (the cyber truck's, whose
+// motor tops out where a fitted one does, 10,000 rpm) or a turbo diesel's note (the dually's diesel,
+// firing as the model's engine does, to its own red line, with a turbo's whistle)
+const engineSounds = new Map();
+function engineOf(v) {
+  const model = (v && v.model) || 'sedan', E = ENGINES[model] || ENGINES.sedan, sp = v && v.dash;
+  if (!sp || E.ev) return E;
+  if (sp.ev) return ENGINES.cyber;
+  if (!(sp.red < 0.999)) return E;
+  const key = `${model}|${sp.red}`;
+  let D = engineSounds.get(key);
+  if (!D) { D = { ...ENGINES.dually, div: E.div, red: Math.round(E.red * sp.red), turbo: E.turbo || 0.5 }; engineSounds.set(key, D); }
+  return D;
+}
 const feetOf = new Map();
 let wasHolding = false, turboWas = false;
 // the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
@@ -3088,7 +3103,7 @@ function updateOtherEngine(me, t) {
   otherHeard = best ? { veh: best.i, rpm: best.rpm, d: bd } : null;
   const o = loops.other;
   if (!best) { o.g.gain.setTargetAtTime(0, t, 0.1); o.clatG.gain.setTargetAtTime(0, t, 0.1); o.clatD.gain.setTargetAtTime(0, t, 0.1); return; }
-  const E = ENGINES[best.model] || ENGINES.sedan;
+  const E = engineOf(vehicles[best.i]);
   o.p.positionX.setTargetAtTime(best.at.x, t, 0.05); o.p.positionY.setTargetAtTime(best.at.y + 0.6, t, 0.05); o.p.positionZ.setTargetAtTime(best.at.z, t, 0.05);
   if (o.o1.type !== E.t1) { o.o1.type = E.t1; o.o2.type = E.t2; }
   if (E.ev) {
@@ -3432,7 +3447,8 @@ function updateSound(me, dt) {
   // (only while it runs, D-96: off, stalled or on its starter, silent; the starter is its own)
   const driving = me && (me.mode === 1 || me.mode === 4) && runOf(me.veh) === 1;
   const model = driving ? (vehicles[me.veh] || {}).model || 'jeep' : 'sedan';
-  const E = ENGINES[model] || ENGINES.sedan;
+  // (as its power unit is: a factory-built car's own, D-153's addition)
+  const E = driving && vehicles[me.veh] ? engineOf(vehicles[me.veh]) : ENGINES[model] || ENGINES.sedan;
   const rpm = driving ? Math.max(me.rpm, 700) : 700;
   const base = rpm / E.div;
   if (loops.eng1.type !== E.t1) { loops.eng1.type = E.t1; loops.eng2.type = E.t2; }
@@ -10232,6 +10248,17 @@ window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
 // (for checks, D-81: each vehicle's dash as drawn: lit, what its needles read and where they point,
 // its gear, its battery; and where its cluster is in the world)
+// (the tests' and the films': a vehicle's engine as heard, and `secs` of everything the page plays
+// as a webm's data URL; nothing is made until called, D-153's addition)
+window.__play.engine = (veh) => { const E = engineOf(vehicles[veh]); return { ev: !!E.ev, red: E.red, div: E.div, diesel: (E.clatter || 0) > 0 }; };
+window.__play.listen = (secs) => new Promise((done) => {
+  if (!ac) { done(null); return; }
+  const d = ac.createMediaStreamDestination(); master.connect(d);
+  const r = new MediaRecorder(d.stream), parts = [];
+  r.ondataavailable = (e) => parts.push(e.data);
+  r.onstop = () => { master.disconnect(d); const fr = new FileReader(); fr.onload = () => done(fr.result); fr.readAsDataURL(new Blob(parts, { type: r.mimeType })); };
+  r.start(); setTimeout(() => r.stop(), secs * 1000);
+});
 window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, face: c.face.key, ev: c.face.ev, red: c.face.red, top: c.face.top, cell: c.face.cell != null ? c.face.cell : DASH_FACES[c.v.model], lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, run: c.run, at: at.toArray() }; });
 // (for a test page, D-96: Q, where you look in the car, the dials of cars nobody is in, and the
 // engine heard of another vehicle)
