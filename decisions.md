@@ -14443,6 +14443,45 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *Pictures* (`train/runs/north3/`, gitignored): `under-bridge-sun`, `bridge-side-sun`,
     `bay-gap-sun`, `crash-yard-sun`, `start-park-sun`.
 
+- **A fifth addition, the owner on that build** (his words, 2026-11-12: "the track garage needs to
+  be inside the track gates, much closer to the pit, and nothing blocking access"). Built on dev
+  (D-122): `city/pits.rs`, `crates/play/src/shop.rs`, `crates/play/src/factory.rs`.
+  - *The pit garage inside the track's gates*: under the bridge's deck, north of the fence along its
+    edge, right behind the pit boxes (its open front 0.6 m behind their backs), x -24 to 24 between
+    the piers of the rows at x ±30.5, 12 m deep, its roof 5.5 m up under the deck's 6.2. Its three
+    bays open north straight onto the boxes and the pit lane; between each bay's front and the lane
+    nothing stands, no fence, barrier, stand, lamp post or parked car (the city's test looks, the
+    highway's lamps up on the deck over it aside). The six cars standing ready are in its west bay
+    as before (D-156), noses out; the terminal and the pad in its middle bay, the pad facing north
+    out of it over its box; its back wall whole (the doors through to the factory went with the
+    factory's side). The way behind it, between it and the fence, is where the clear switch and the
+    help points set people down first (`Pits::behind`).
+  - *The 18-wheeler*, longer than a bay, is built on its own pad painted in the pit lane before the
+    boxes, facing down it (west), its trailer behind it to the east (`Pits::rig_pad`).
+  - *The factory's deliveries*: to the pits as before (out of its door, along the band, through the
+    pit garage's gate under the deck, which it opens and shuts, into the lane and the east box); to
+    the garage now the same way on into its east bay behind the east box, nose first.
+  - *Measured* (play's tests, seed 1987): a sedan the factory built for the garage drove itself there
+    in 36.5 s off the line, parked in the east bay (its chassis at (13.5, 285.2)), the door opened and
+    shut behind it; the track car built on the pad faced north, the 18-wheeler on its pad faced west
+    with its trailer behind it to the east; a sedan from the pad drove out over its box and down the
+    lane into the grid's last inner box, and the 18-wheeler from its pad down the lane and out onto
+    the track coupled, nothing struck either way.
+  - *Tests.* Changed, with the reason: the pits' test finds the garage behind the boxes and nothing
+    before its bays; the garage's track car and rig, the rig out onto the track and the sedan to the
+    grid start from the garage's pad and the rig pad, no gate on their way; the factory's garage
+    delivery finds its car in the garage's east bay.
+  - *Pictures* (`train/runs/north4/`, gitignored): `garage-above-sun`, `garage-front-sun`,
+    `garage-door-sun` (from the garage's door over the boxes and the lane to the track).
+  - *Merged with master's perf (D-166)*: the garage, its ready cars, its terminal and the boxes draw as
+    before on the merged build (`merged-garage-front-sun`); the page check on it gave 40 snaps and
+    no errors. The short check (pits, ready, paint, track, factory, lap, print, city::, clear,
+    dually) was stopped part way for the machine's restart: on the merge, 50 passed and none failed
+    before it was stopped, the pits' city test among them; on the commit before the merge, 56 passed
+    and none failed before it was stopped. Before that, the garage's factory delivery, the pits'
+    city test and the town's print passed on their own on the branch. The full short check is yet to
+    run.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -17003,6 +17042,24 @@ those three clashes; with the fix it passes. The FANS lamp under AIR is on the r
 (D-145's second step, not on master yet); it draws into the roadster's cell, so the fix holds for it.
 Pictures: `train/runs/sightlines/cells2/` (each model's `-sun-before.png` and `-sun-after.png`).
 
+**Addition, 2026-11-12: a dash for the newest car.** The owner: "mini dash gauges missing/messed up,
+so might need to check on them all again, at least the one made at the factory". The page's dashes
+share three instanced meshes with room for 512 faces, 2,048 boxes and 64 rims, and it laid them out in
+the world's order of vehicles, dropping any that no longer fitted. The town now starts with 79
+vehicles, 66 of them with a steering wheel's rim, so the last in the list had none, and a car the
+factory builds (or the dealership, or anything spawned) comes last. Put in each drivable vehicle at
+the end of the list, as the factory's are, 30 of 34 had no dash (the motorbike, the tuk tuk, the
+e-bike and the cybercab, with no rim, kept theirs). The page now lays out only the vehicles within
+80 m of the camera (beyond that a dash was never drawn), the nearest first, as many as the meshes
+hold, and lays them out again when that set changes; all 34 then have their dash from the seat, lit,
+its face 0.47 to 0.96 m from the eyes (11 to 14 dashes laid out at the test's place). The check is
+`train/runs/sightlines/dashall.js` against `PLAY_SEAT_DEMO`. Not changed: a factory power unit is
+not shown on the dash. A turbo diesel's red line is 0.65 of the engine's, so its needle never reaches
+the face's red, and an electric motor revs to 10,000 against a face drawn for the engine, with no
+battery. The page is told only the model, and the atlas is full, so honest faces for those need the
+server to send the spec and a bigger atlas. Pictures: `train/runs/sightlines/mini/`
+(`mini-`, `sedan-` and `roadster-before-after.png`, before above).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
@@ -18277,3 +18334,36 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
 - **Pictures**: `train/runs/perf/pics166/before-after-166.png` (left before, right after: downtown and
   the junk yard, night and day), and the rest checks' pictures in `train/runs/perf/r166b/`.
 
+- **The server step's rise (unfinished).** Why the server's step rose about 30% on 2026-11-12. This
+  is a report; nothing was changed. CPU a tick is the whole process's (utime + stime over 1,800
+  ticks), with no players, servers side by side at the lowest priority. The local stable build read
+  10.78 ms against the live one's 10.7, so local and live agree; live dev (a0c0a0b) was 14.9.
+  - *One merge: 607e226 (cabs, D-148).* Live dev against stable was 1.176 at 54c189c and 1.280 at
+    607e226, with no lasting step after it (1.24 to 1.34). Locally, 54c189c against 607e226 in four
+    paired runs: 14.46 → 15.02, 14.15 → 14.72, 13.84 → 14.38, and in a longer run 13.74 → 14.68 ms
+    (+6.9%). The gap grows as the two worlds play out differently.
+  - *The two cabs at their ranks never sleep.* Bodies 8,160 → 8,234 and awake bodies 1,375.7 →
+    1,449.7: +74 each, two cabs of a chassis and 36 panels, awake every tick. A vehicle sleeps only
+    if its file says so (`chassis.sleeps`, off by default), and `vehicles/cab.toml` does not. At its
+    rank a cab stands still with the hand brake on, so Jolt would let it sleep. In the first minutes
+    607e226 with the cabs set to 0 cost 13.57 ms a tick against 54c189c's 13.51; with them, 13.87.
+    The cabs cost about 0.3 ms a tick, over two 30 s intervals only. Of that, `cabs_tick` itself is
+    0.007 ms; the rest is the physics of the awake bodies, on the main thread and Jolt's four job
+    threads.
+  - *The world plays out differently after it.* With the cabs it gains more bodies and awake
+    bodies as it runs: awake 1,449 → 1,592, against 1,356 → 1,413 at 54c189c. More zombies are
+    maimed (feet taken by vehicles, crawlers) and more dead lie about. The world is deterministic:
+    repeated runs gave the same counts. Suspected, not measured: the self-driving trucks no longer
+    treat live zombies as things in their way (0e5a455).
+  - *Master 284d06e* cost 14.48 ms a tick in the same first minutes (+0.97 over 54c189c). It had 77
+    vehicles, 8,343 bodies and 1,511 awake. The later merges (the robot, the mounted guns and the
+    rest) were not told apart.
+  - *The larger finding.* At rest 1,275 of about 1,450 awake bodies are vehicles'. 1,013 of them are
+    about 29 parked vehicles nobody drives that never sleep: the town's and street's cars (slots 0
+    to 25), the dually, the semi and its trailer. Only the lot's cars, the limo and the e-bike
+    sleep.
+  - *Fixes, not built:* a cab sleeps at its rank and wakes when picked, entered or given a job (most
+    of its 0.3 ms). The parked town vehicles sleep as the lot's do (D-41's addition), waking when
+    driven or touched: up to about 1,000 fewer awake bodies. That is the owner's call under rule 1.
+    Unfinished: master with the cabs at 0, the later merges apart, and why the wall time rose more
+    than the CPU time (+9% against +3 to 4%).
