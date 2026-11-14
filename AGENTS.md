@@ -620,7 +620,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end. Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  scenes for pictures; the snapshot's robots section is its end but the flats' (D-165). Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
   (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
   goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
   so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
@@ -718,6 +718,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
   `is_police` (its bar, its siren on L, its white doors and roof); no home and on no list: how it is
   reached is `roadster.rs`'s module note, and nowhere for players.
+  Its fans (D-145's second step, `suck`): B (`roadster::FANS_KEY`, the one place its key is named,
+  with the help's row) switches them; the force through its floor is worked out from the gaps under
+  its skirts by rays along its own down at static bodies only, its 80 kW drawn from its battery;
+  `Thrusters::fans` set directly for a test. Its own driver (`roadsters_drive`, before
+  `engines_before`): `Thrusters::own`, a `Driver` on `Game::roadster_roads` (`Roads::whole`, made the
+  first time), on D-148's seated hook; a picture's drive (`Thrusters::forced` set) skips it. The loop
+  (`coaster.rs`, `make_loop`, after the roadster, the very last body;
+  `PLAY_NO_LOOP=1` leaves it out) is one static compound; `coaster::line` is its line,
+  `keep_to_middle` a driver's wheel on it (the test's and the picture's), `loop` and `loop0` its
+  pictures (`PLAY_ROADSTER_DEMO_KMH`, `PLAY_ROADSTER_DEMO_SEAT=1`). Since then a car tipped past
+  `ignition::CUT_TILT` cuts out only off its wheels (`on_wheels`), and a crash is read from its speed
+  along its own floor.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
@@ -776,4 +788,16 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   you drive (`helpCar`). A new key for a vehicle: a row in its file, or in its kit's. The factory's
   crane's are `keys::CRANE`, sent with its `crane` message. `PLAY_SEAT=model[,secs]` (or `kits`) puts the
   first player at a wheel, for pictures (`train/runs/keys/scenes.sh`).
+- Flat tyres (D-165, `crates/play/src/puncture.rs`): a wheel's tyre is `Built::tyres` (whole, flat,
+  on its rim), set in Jolt by `Built::set_tyre` (radius, friction curves, angular damping), never by
+  hand; a vehicle made again has whole tyres, so the repair bay's rebuild fixes them. Rounds meet a
+  tyre in `round_path` (`wounds::End::Tyre`), the sword in its sweeps, sharp debris in
+  `punctures_after` (the glass a broken car window leaves, `Punctures::glass`; torn metal panels,
+  `sharp_panel`, only if `METAL_CHANCE` is raised from its 0; never a file's `[wheels] debris_proof`:
+  the trash trucks', the tow truck's, the monster truck's), each pass rolled by a hash of the tick, never the game's random numbers. E held is
+  `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
+  flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
+  its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
+  for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
+  street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
 - `cargo fmt` before committing.

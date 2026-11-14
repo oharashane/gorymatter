@@ -124,6 +124,11 @@ pub(crate) enum Use {
     Leave,
     /// A motorbike down with its rider on it stood up again.
     StandBike,
+    /// A flat tyre on foot (D-165): held, E fixes it (`puncture`); a press alone does nothing.
+    Tyre {
+        slot: usize,
+        wheel: usize,
+    },
 }
 
 /// The form a look is tested against: a ball (middle, radius) or a box (middle, turn, half sizes).
@@ -341,6 +346,8 @@ impl Game {
             Use::Out | Use::Leave if self.cab_let_out(k) => {}
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
+            // (held, it fixes the tyre, `puncture::hands_on_flats`)
+            Use::Tyre { .. } => {}
             Use::StandBike => {
                 // Down with you still on it: stand it up again, you on it.
                 if let Mode::Drive { veh } = self.players[k].mode {
@@ -355,6 +362,10 @@ impl Game {
 
     /// On foot: the first usable thing along the look within reach, or the one passed nearest.
     fn usable_on_foot(&self, k: usize) -> Option<Use> {
+        // (a flat tyre looked at first, before its car's door, D-165)
+        if let Some((slot, wheel, _)) = self.flat_looked_at(k) {
+            return Some(Use::Tyre { slot, wheel });
+        }
         let (eye, dir) = self.look_of(k)?;
         let far = USE_REACH + USE_SLACK + HIDES;
         let first = self
@@ -1227,6 +1238,14 @@ impl Game {
                 })
             }
             Use::Key | Use::StandBike => Value::Null,
+            // (the tyre's middle, and how far along a hand on it is, in twentieths, D-165)
+            Use::Tyre { slot, wheel } => {
+                let at = self.wheel_now(slot, wheel).map_or(Vec3::ZERO, |w| w.0);
+                let p = self
+                    .fix_progress(k)
+                    .map_or(0.0, |p| (p * 20.0).floor() / 20.0);
+                json!({"k": "tyre", "veh": slot, "wheel": wheel, "at": [at.x, at.y, at.z], "p": p})
+            }
             Use::Out => match self.players[k].mode {
                 Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {
                     let side = if self.players[k].input.look[0] < -ignition::DOOR_FROM {

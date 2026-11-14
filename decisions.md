@@ -15317,7 +15317,7 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
-## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11); its suction fans on B, a vertical loop west of the town to drive round on them, and its self-driving with override (2026-11-12)
 
 The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
 boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
@@ -15585,6 +15585,95 @@ overlook when selecting a police car maybe? or roadster?".
   HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
   gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
   check against a server of it, 40 snaps, no errors.
+
+**Second step, 2026-11-12: the fans, the loop, the self-drive.** The owner, after the roadster
+landed: "i'd be interested in a button to try the suction fans for the roadster", "then we need a
+vertical roller coaster-like loop to try it out on", and "current charging is good" (so the charging
+is as it was).
+
+- **The fans, a force from physics (D-03)** (`roadster.rs`, `suck`, before the step). B, pressed
+  once, switches them on, and pressed again off (`roadster::FANS_KEY`, the hydraulics' B bit of the
+  keys the page sends; one constant, so a scheme for every car's keys may move it, with the help's
+  one row). They spin up and down over 0.6 s while its motor is on and its battery has charge,
+  drawing 80 kW from it (`FAN_KW`: four fans of about 20 kW; the Chaparral 2J's two had an engine of
+  34 kW). Sliding skirts close the floor's 1.6 m by 2.8 m: under each skirt's ends and middle the
+  gap to the solid ground or city below, looked for along the car's own down (so on a loop's wall or
+  upside down at its top it is that road), less the skirts' reach (0.29 m below the floor pan, whose
+  underside stands 0.237 m off the road), never less than a touching skirt's leak (15 mm). The fans
+  move out the air coming in under those gaps: the pressure under it as much as their power moves
+  that air against (half their power into the air; P = Δp·Q, Q = 0.6·gap·√(2Δp/ρ)), no more than
+  they move at all (12 m³/s) and no more than they pull stalled (6 kPa). That pressure over the area
+  is a force on the chassis down through its floor.
+- **Measured** (`the_fans_suck_it_down_and_let_go_off_the_road`, `the_fans_take_it_round_a_corner_faster`):
+  standing, 23,964 N down (5,349 Pa under it, 1.45 times its weight), squatting 4.2 cm, its springs
+  on their stops; 0.0594 kWh drawn in 3 s, all of it from its battery; B again, nothing 2 s later;
+  with the road 0.1 m below the skirts all round, 1,050 N, and 0.3 m, 140 N. Round a 30 m circle on
+  the pad: fans off 85.8 km/h (1.88 g toward the middle), fans on 118.6 km/h (3.63 g, 23,518 N
+  down).
+- **On the dash and in the ear**: a FANS window under the air's gauge, lit cyan while they run; the
+  `thrust` event carries whether they are on and a `fans` event says when they are switched; the
+  nearest running fans' rushing whine (the page's `updateFanSound`).
+- **The loop** (`coaster.rs`, `make_loop`, made at the first step after the roadster, the last body
+  of all; `PLAY_NO_LOOP=1` leaves it out). Real road: a static compound of road panels 0.25 m long
+  (drawn as panels of 1 m), 9 m wide (it was 6; the owner, seeing it: "please make the roller
+  coaster loop a little wider", the road half again as wide), each laid along the loop's line, the road's face toward its
+  middle. The line is a roller coaster's loop: a circle of 12 m round its top (`TOP_RADIUS`), eased
+  into and out of over its first and last 60 degrees (a clothoid, its bend growing steadily from
+  none at its foot, so its pull comes on gradually), 26.1 m high at its face; it moves 10.5 m across
+  to the right as it goes round (a smooth step of the seventh order: none at its foot and its end),
+  so the road comes down beside where it went up, onto a lane of its own; the road's face is square
+  to the line's own bend, so the line is the way a car goes straight on. A red gantry stands over
+  its top from outside both lanes. Its foot is in the open ground west of the town at (-195, 200),
+  the run-up (60 m) leaving the last street's run out to the highway (z 123) heading south, the lane
+  out (30 m) ending short of the highway's south-west corner: clear of every road the drivers know
+  (the first place tried, (-200, 60), stood across the z 41 street's run to the highway, and was
+  moved).
+- **Its size, by measure** (`loop_run`: at the wheel on the run-up, up to a speed and held there,
+  kept to the road's middle, off the gas but never braking on the loop): at a top radius of 8 m the
+  roadster's low nose and tail struck the road and it failed at 70 km/h with its fans and without;
+  at 12 m, in at 55 km/h, with its fans it came over the top on its wheels (its springs carrying
+  20,527 N there at least) and round onto the lane out, and without them it reached the top at
+  17.9 km/h with nothing on its wheels and fell; at 12 m and 70 km/h it came round without fans; at
+  16 m and 55 km/h with its fans, round too (22,076 N), 35 m high. The smaller of the two that work:
+  12 m. (Those on the road 6 m wide; widened to 9 m, at 12 m and 55 km/h: with its fans over the top
+  on its wheels, 17,617 N there at least, and round; without them at the top at 19.7 km/h with
+  nothing on its wheels, and it fell.) Its bumpers, its wings' undersides and the drive unit's panel rub the road all the way
+  round (the low supercar's real limit; the motor makes up the speed it costs), and coming down the
+  rear sometimes lifts.
+- **Addition to D-96, for the loop**: a car tipped past `CUT_TILT` cuts out only if fewer than three
+  of its wheels are on something (`ignition::on_wheels`; bikes, tracked vehicles and beam cars as
+  before), and a crash is a drop in its speed along its own floor, not over the ground. Before
+  this every car's engine cut out on the loop's wall and its horizontal speed falling to nothing as
+  it turned upward read as a crash.
+- **Self-drive with override** (the owner's first words: "that can self drive, but you can
+  override"; `roadster.rs`, `roadsters_drive`, on D-148's seated hook): every roadster has a driver
+  of its own, off until whoever sits at its wheel presses T; it then drives round the whole town's
+  roads at random (`Goal::Patrol`, the cab driver's speeds on the cabs' roads), and touching W, S, A,
+  D or Space takes it back; T hands it over again. Nobody in it, it is off again. No new key: T is
+  the hook's. Measured (`the_roadster_drives_itself_until_you_take_it_over`): T handed it over and it
+  went 251 m along its way in 25 s (at most 39 km/h); the brake took it over and it moved 0.00 m in
+  3 s held; T again and it went 101 m in 10 s.
+- **Pictures** (`train/runs/roadster/`, `loopfilm.sh`; `PLAY_ROADSTER_DEMO=loop@s` with its fans on,
+  `loop0` off, `PLAY_ROADSTER_DEMO_KMH` the speed, 55 by default, `PLAY_ROADSTER_DEMO_SEAT=1` the
+  first player at its wheel): `loop-side-fans-top.png`, `loop-side-fans-top-square.png`,
+  `loop-driver-eye-top.png`, `loop-side-nofans-falling.png`, `loop-side34-fans.mp4`,
+  `loop-side34-nofans.mp4`, `loop-seat-fans.mp4`.
+- **Checks.** Focused on the 6 m road before the widening (play: the roadster, the loop, engines,
+  driving, cabs, pits, beamfix, smallcars, dump, lamps): 65 passed, 1 failed, 36 ignored. The one was
+  the loop line's own test (its tolerance at the top), corrected after and passed on the 9 m road
+  (`the_loop_line_goes_round_and_comes_down_beside_itself`, 26.11 m high, 403 panels). D-96's
+  addition held D-96's own tests: on its side it cuts out, a hard crash stalls it, the tuk tuk tips.
+  On the 9 m road, `the_fans_take_it_round_the_loop_and_without_them_it_falls` passed. The page check
+  against the merge of master 08ec442 (perf, D-166): 40 snaps, no errors; filmed after it, the
+  roadster still moves round the loop, its FANS lamp lights and its puffs blow (they are drawn from
+  the snapshots' poses and the dash, not from a resting thing's parts). The driver's-eye still and the
+  clips are of the 6 m road; the side stills are of the 9 m road.
+- **The suite** on the merge of master 6b94629 (40a7a4e), the machine quiet: play 641 passed, 0
+  failed, 283 ignored (8,805 s), no KNOWN FLAKY line (the dually's plow street passed outright);
+  `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel` passed (the roadster stands with its
+  fans off there); gmat 53 passed, 0 failed, 11 ignored; the wiki's 7 passed and its check 0 problems
+  over 275 pages; the page check against a server of it, 40 snaps, no errors. (Before the owner's trip
+  it had been started twice and stopped unfinished, at 446 and 87 passed, none failed.)
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
@@ -18343,6 +18432,33 @@ too otherwise just the presets".
   bridge's deck at the pit boxes where no camera framed it, so a silver sedan made again in the lot
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
+
+## D-165 — Flat tyres: a round or a stroke of the sword through a tyre puts it flat, and sharp debris now and then; a flat sits lower, grips less and drags; the repair bay or a hand on it, E held 10 s, fixes it (2026-11-12)
+
+The owner: "i'm thinking a fun addition might be flat tires - caused by bullets or melee to tires - maaaybe some debris but certainly not all debris / auto shops can fix flat tires, but also getting out of your car and holding E on the tire for 10s should fix it too". Built in `crates/play/src/puncture.rs`, the tyre in `gmat::vehicle::Built::set_tyre` and the vendored oxijolt's `VehicleMut::tyre` and `set_tyre`.
+
+- **What a flat is.** Jolt's own wheel made smaller, slipperier and draggier, in the wheel settings Jolt reads every step: its radius 0.7 of what it was (the rim with the carcass folded under it), its grip across 0.4 and along 0.6 of its own curves, and a rolling resistance of a quarter of the weight on it at 10 m/s as the wheel's angular damping (Jolt's, which slows its spin in proportion to it, so the drag grows with the speed). A smaller radius lowers its corner by as much: the wheel's cast reaches its longest suspension plus its radius. Nothing steers the car or holds it: the pull is what those do. A flat at 60 km/h or more whose sideways load passes 0.3 of the weight on it for a quarter of a second comes off its rim: the bare rim, 0.62 of the tyre, gripping 0.25 both ways, and it sparks as it rolls.
+- **What punctures one.** A round meets a tyre as the wheel's own cylinder, where Jolt has it now (`Game::tyre_on_ray`, in `round_path` as a robot is met; Jolt's wheels are casts, not bodies), when it is nearer than whatever else the ray meets, or the ray meets that car's own body inside the tyre (the monster truck's plates); the sword's blade meets it in each point's sweep since the last tick. Both put a whole tyre flat at once; on a flat they do no more. Of the debris, only the glass a broken car window leaves on the road does: a car's window that breaks, by a round, a zombie's blows or a crash, leaves its glass in a patch 0.6 m across under where it was (`Punctures::glass`, ten minutes, 64 at most, drawn as small glinting shards). A tyre rolling onto a patch at 2 m/s or more is a pass, and a pass punctures it at one in ten, once however long it stays on it, the world's `tyre_debris` setting times that (0 for never). Torn metal punctured too at first, one pass in five over a torn panel that is not a seat, a lamp, glass, a bumper or a rider's (`sharp_panel`); it cut the plow's tyres on the street it clears (below), so it punctures nothing now: `METAL_CHANCE` is 0, there for the owner to ask for it back. The roll is a hash of the tick, the car, the wheel and the piece, never the game's random numbers, so a pass changes nobody else's dice. Torn metal, crates, barrels, the dead, zombie parts and soft things never puncture anything. Nails and caltrops are not made.
+- **Debris-proof trucks.** The owner: "trash trucks, tow trucks and monster trucks should be immune to broken glass and debris". `debris_proof = true` in a file's `[wheels]` keeps its tyres from every debris rule, glass and any to come: the trash trucks' (the rear loader's and the front loader's), the tow truck's and the monster truck's file, both monster trucks. A round or the blade still punctures them.
+- **Which tyres.** Every Jolt car's, truck's, trailer's and bike's; not a tracked machine's, nor the helicopter's hidden wheels, nor the beam jeeps' (their own tyres, `gmat::beam`, left as they are). Not the tyres of the car you sit in.
+- **Fixing.** The repair bay (D-36, D-44) counts a flat as wear, and its rebuild makes every tyre whole, the pit boxes' too. On foot, looking at a flat within E's reach (D-115's look; a flat is looked at before its car's door) and holding E (`Input::eh`), 10 s fixes it, any car's; letting go, looking away or moving 0.5 m from where you began starts it again. The page shows "hold E to fix the tyre" with a ring filling while you look at a flat (`TYRE_HINT`, the page's one place for the words; the help's "E held" row says it too).
+- **Self-driving cars.** A car a robot drives (D-154: the trash trucks, the tow trucks, the factory's deliveries) with a flat pulls over to the right as it slows, stands with its hand brake on, and its robot fixes every flat on it 10 s after it stood still; then it drives on as asked (`limp`, in `auto_command`). A cybercab has no robot (the owner: "teslas self driving don't need a robot driver") and limps on.
+- **What players see.** The snapshot's flats section, now its very end after the robots': each vehicle with a tyre not whole, its flats and bare rims as bits. The page drew a flat wheel squashed toward the road about a point below its middle, so its top stayed where it was and its bottom met the road at the flat's radius, bulged 1.18 along its axle (drawn differently since, the addition below). A `puncture` event puffs rubber and air from it, a bang and the air's rush for a round or the blade and a hiss for debris, heard by the zombies as a knock; `rim` sparks, `tyre_fixed` a clank.
+- **Measured** (play's `tyres` tests, one run each):
+  - *A round*: one each put the front tyre flat on the sedan (pistol), the police car (rifle), the jeep (shotgun), the monster truck, the dually, the bus, the motorbike and the pickup (pistol), their wheels' middles then 0.092, 0.090, 0.105, 0.249, 0.108, 0.156, 0.211 and 0.107 m lower, and in the snapshot. *The blade*: lit pointing at the tyre, the blade growing out through it put it flat; flat after 1 stroke.
+  - *The sedan on the fishtail pad, whole and with its front left flat, a fresh one for each*: standing, its corner 0.092 m lower; over 4 s at 60 km/h with the wheel straight, its heading turned 0.000 and 0.934 degrees right and it went 0.006 and 0.457 m right; a full turn held at 30 km/h pulled it across at 8.396 and 7.396 m/s² turning left, 8.332 and 8.183 turning right; from 50 km/h it stopped in 10.213 and 11.247 m; its top over 30 s of full throttle was 147.1 and 127.9 km/h.
+  - *Why the sedan pulls away from its flat* (physical, and kept): it rides on its bump stops (D-110's addition), so its flat corner lowered stands it on the other diagonal: the four wheels' loads with its front left made only smaller and draggier 2.7, 116.8, 96.3 and 0.0 N·s a step (front left, front right, rear left, rear right), and the flat's drag goes nowhere. Its front left made only smaller turned it 0.92 degrees right and 0.46 m; only slipperier, 0.01 right and 0.02 m left; only draggier, 1.10 degrees left and 0.62 m left; all three, 0.93 right and 0.46 m right. The cars sprung in the middle of their travel pull to the flat: with the front left flat, the wagon 0.91 degrees and 0.55 m left, the mini 3.77 and 2.16, the sports saloon 0.85 and 0.50, the pickup 1.06 and 0.63, the jeep 0.53 and 0.34 (whole, each under 0.05 degrees and 0.03 m). At the first rolling resistance tried, a tenth of the weight at 10 m/s, the sedan's drag alone turned it 0.65 degrees left and 0.35 m, too little against the rest; it is a quarter now.
+  - *Off its rim*: the sedan at 90 km/h, its front left flat, the wheel turned half way right: off its rim 0.35 s on.
+  - *Debris at 40 km/h* (on master merged at b1e819a; the sedan crossing at 39), glass alone puncturing: over ten glass fields, three patches across its way so each tyre crosses one, 4 tyres went flat; over ten doors torn off another sedan and laid flat in its left tyres' way, none (the car shoved five of them 0.01 to 0.64 m as it passed); the monster truck over ten glass fields, none (debris-proof). Before the merge the same glass gave 2. Nothing soft is counted sharp.
+  - *By hand*: half way at 5 s; let go, it starts again; a metre off at 5 s, back to nothing; held, whole after 10.02 s, and E then gets you in. *The repair bay*: a sedan with a flat set down in it is worn, made new once in 10 s, its tyres whole.
+  - *Self-driving*: the trash truck at 14 km/h given a flat stood still 1.33 s later, 3.1 m on; its robot fixed it at 11.35 s and it was moving again at 12.20 s. A cybercab sent from its rank to place 2: whole, there in 19.25 s, 39.4 km/h at the most; with its front left flat, there in 18.05 s, 39.3 km/h, 0.03 m from its stop, still flat.
+  - *The page* (headless Chromium, a server of this branch on 127.0.0.1:8470, a sedan with its four tyres flat in view, 600 frames): drawing the flats 0.010 ms a frame; one flat wheel's matrix 0.19 µs; a frame 20.8 ms with them drawn against 21.1 left out. The page check: 40 snapshots, no errors.
+- **Pictures** (`train/runs/tyres/`, gitignored; `film.js` tracked): `shoot.mp4` and `shoot-puff.png` (one pistol round at a parked sedan's front tyre), `sag-before-after-sun.png` and `sag-before-after-night.png` (its front right flat, before and after), `flat-close-sun.png`, `drive-1.mp4` (driven with W and the wheel straight on a front left flat, from behind), `fix.mp4` and `fix-hint.png` (E held at a flat: the hint, the ring, whole), `bay-1.mp4` (two flats made new in the repair bay). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]` makes flats for pictures.
+- **The dually's plow street, and torn metal** (play's `the_dually_plows_a_street`, D-137's bar of 30 cleared of 33): the plow tears panels off the street's cars and its tyres roll over them. With torn metal puncturing at one pass in five, it cleared 10, 9 and 10 in the three towns, 29 of 33, its own tyres punctured 40 times in the 33 runs, and failed; with no debris puncturing (`PLAY_NO_PUNCTURES=1`, a switch for the comparison) it cleared 11, 11 and 10, 32 of 33. Far too often for "maaaybe some debris", so torn metal punctures nothing by default (main's call, 2026-11-12); the bar is as it was. With glass alone puncturing, the street cleared 11, 11 and 10, 32 of 33, and passed. On master merged it cleared 9, 10 and 9, 28 of 33, with no tyre of the dually's punctured in any run (so as it would without D-165: nothing of it acts until a tyre goes flat), and master's test now says it is known to flip (D-60, the owner's yes of 2026-11-12) and passes.
+- **For the owner to feel**: whether one round should be enough on the big tyres (the bus, the monster truck); a flat's grip and drag; the sedan family pulling away from its flat because it rides on its stops (its springs are another decision's); how often glass punctures (`tyre_debris`), and whether torn metal should (`METAL_CHANCE`); the 10 s by hand.
+- **Tests**: play's `tyres` tests: `a_round_puts_a_tyre_flat`, `the_blade_puts_a_tyre_flat`, `a_flat_sags_and_pulls`, `a_flat_grips_less`, `a_flat_is_slower_and_stops_longer`, `holding_e_fixes_a_flat`, `the_repair_bay_fixes_a_flat`, `sharp_debris_now_and_then`, `a_robot_fixes_its_own_flat_and_a_cab_limps_on`, `a_flat_off_its_rim_at_speed`; the probes `pull_parts`, `flat_pull_by_model` and `tyre_places`.
+- **Addition: glassy ground is one area** (the owner, on the rate: "1 in 10 for glass is probably right, unless its easy to have ten shards of glass in one area that the tire can reasonably hit? then maybe it should be more like 1 in 50?"): a tyre now rolls once as it comes onto glassy ground, however many patches overlap there (several windows broken in one spot are one area), one in ten as before, and rolls again only after it has left all glass. Measured on master merged at 6b94629 (play's `sharp_debris_now_and_then`, the sedan at 40 km/h crossing at 39): over ten glass fields, three patches across its way, 2 flats of 40 rolls; through a spot where four windows broke, four patches overlapping within 0.4 m of it each way, ten passes, 3 flats of 40 rolls (one a tyre a pass: before this it was one a patch, two a tyre a pass there); over ten torn doors, none; the monster truck over ten glass fields, none.
+- **Addition: a flat drawn as one** (the owner, seeing the first pictures: "tire didn't look flat enough in the pic, i need a flatter bottom when still, or some other indicator"). The page took the flat's whole wheel squashed into an oval; now the round tyre is taken out of its batch and a tyre of its own shape is drawn in its place, its section turned about the axle (the faces to the rim, the sidewall, the tread), with its tread under the flat's radius pressed flat onto the road along a chord, a long contact patch, its sidewall bulging out to 1.45 of its width at the bottom and not at the rim, near black and matte; a wheel cover stays round over it, just over the road. It is placed where the wheel is each frame with its axle the wheel's and its flat side toward the road, so the flattened bottom stays under the axle as it rolls. A bare rim is a grey disc at the rim's size. Since D-166 still things rest on the page: a wheel that goes flat, comes off its rim or is fixed is woken (`wake`), and a `puncture`, `rim` or `tyre_fixed` event wakes its whole vehicle; in every picture the wheel shot was resting before the round. Physics as it was: at 0.7 of the tyre's radius the sedan's corner stands 0.092 m lower (measured, `a_round_puts_a_tyre_flat`), its rim's lowest edge 0.08 of the radius over the road; lower, the rim would be in it. Its cost (headless Chromium, a sedan with its four tyres flat in view, 600 frames, twice): a frame 16.7 and 16.8 ms with them drawn against 16.7 and 16.7 left out; placing them 0.013 to 0.015 ms a frame, one draw each. Pictures (`train/runs/tyres/`): `side-closeup-sun.png` (side on at the wheel's height, whole above, flat below), `flat-sun-crop.png` and `flat-night-crop.png` (before, flat after one pistol round, fixed by hand), `shootfix3-1.mp4` and `shootfix3-0.mp4` (the shot and E held, from the player's eyes). The page check: 40 snapshots, no errors.
 
 ## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk (2026-11-12)
 

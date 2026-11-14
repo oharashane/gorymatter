@@ -34,7 +34,7 @@ use crate::math::is_unit;
 use crate::owned::{JoltObject, Owned};
 use crate::{AllowedDofs, BodyError, BodyId, MotionType, PhysicsWorld, Vec3, VehicleError};
 
-pub use control::{sliding_limits, DriverInput, VehicleMut, SLIDE_FROM, SLIDE_FULL};
+pub use control::{sliding_limits, DriverInput, Tyre, VehicleMut, SLIDE_FROM, SLIDE_FULL};
 pub use id::{
     AnyVehicleId, Motorcycle, TrackedVehicle, VehicleId, VehicleKind, VehicleType, WheeledVehicle,
 };

@@ -59,7 +59,7 @@ brake = 2400
 hand_brake = 3000
 anti_roll = 150                  # (light: Jolt hands a bar's push to the springs as a speed, D-111's addition)
 # (semi-slick tyres, near the track car's (2.2 along, 1.8 across): the real car's fans that suck it
-# to the road are not built, and on road tyres its rear pair spun up under its motors (D-145's
+# to the road are play's, switched on B, D-145's second step; on road tyres its rear pair spun up under its motors (D-145's
 # options: at 1.35 along a rim 60 m/s ahead of the road, 0 to 100 km/h in 4.85 s; at 2.0, 10 m/s
 # and 3.90 s))
 grip = 1.6
