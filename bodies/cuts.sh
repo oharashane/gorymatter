@@ -5,7 +5,7 @@
 # exported to .glb by `blender -b FILE --python train/blend2glb.py -- FILE.glb`.
 set -e
 cd "$(dirname "$0")/.."
-MODELS=${MODELS:-$HOME/Desktop/gorymatter-models}
+MODELS=${MODELS:-$HOME/gorymatter-data/models}
 CUT="train/.venv/bin/python -I train/body.py"
 LQ=$MODELS/librequake          # lq-NAME.glb beside the LibreQuake textures/NAME.mdl.0.png
 GB=$MODELS/gamebanana          # the GameBanana archives, unpacked
@@ -20,7 +20,7 @@ $CUT "$LQ/lq-zombie.glb" --out bodies/lq-zombie.gmbd --name lq-zombie --forward=
 
 # GameBanana, each author's own terms (README.md); GoldSrc .mdl read directly, facing from the feet
 
-# id Software's Quake shareware (the owner unpacked quake106.zip into ~/Desktop/gorymatter-models/quake/);
+# id Software's Quake shareware (the owner unpacked quake106.zip into ~/gorymatter-data/models/quake/);
 # the zombie and the palette read out of id1/pak0.pak with a pak reader; lab and demo only, never shipped
 # (QUAKE holds progs/zombie.mdl and gfx/palette.lmp extracted from the pak)
 $CUT "$QUAKE/progs/zombie.mdl" --out bodies/quake-zombie.gmbd --name quake-zombie --palette "$QUAKE/gfx/palette.lmp" --rest-frame 0

@@ -14443,6 +14443,45 @@ make way for the self driving cars". Built on dev (D-122): `crates/play/src/city
   - *Pictures* (`train/runs/north3/`, gitignored): `under-bridge-sun`, `bridge-side-sun`,
     `bay-gap-sun`, `crash-yard-sun`, `start-park-sun`.
 
+- **A fifth addition, the owner on that build** (his words, 2026-11-12: "the track garage needs to
+  be inside the track gates, much closer to the pit, and nothing blocking access"). Built on dev
+  (D-122): `city/pits.rs`, `crates/play/src/shop.rs`, `crates/play/src/factory.rs`.
+  - *The pit garage inside the track's gates*: under the bridge's deck, north of the fence along its
+    edge, right behind the pit boxes (its open front 0.6 m behind their backs), x -24 to 24 between
+    the piers of the rows at x ±30.5, 12 m deep, its roof 5.5 m up under the deck's 6.2. Its three
+    bays open north straight onto the boxes and the pit lane; between each bay's front and the lane
+    nothing stands, no fence, barrier, stand, lamp post or parked car (the city's test looks, the
+    highway's lamps up on the deck over it aside). The six cars standing ready are in its west bay
+    as before (D-156), noses out; the terminal and the pad in its middle bay, the pad facing north
+    out of it over its box; its back wall whole (the doors through to the factory went with the
+    factory's side). The way behind it, between it and the fence, is where the clear switch and the
+    help points set people down first (`Pits::behind`).
+  - *The 18-wheeler*, longer than a bay, is built on its own pad painted in the pit lane before the
+    boxes, facing down it (west), its trailer behind it to the east (`Pits::rig_pad`).
+  - *The factory's deliveries*: to the pits as before (out of its door, along the band, through the
+    pit garage's gate under the deck, which it opens and shuts, into the lane and the east box); to
+    the garage now the same way on into its east bay behind the east box, nose first.
+  - *Measured* (play's tests, seed 1987): a sedan the factory built for the garage drove itself there
+    in 36.5 s off the line, parked in the east bay (its chassis at (13.5, 285.2)), the door opened and
+    shut behind it; the track car built on the pad faced north, the 18-wheeler on its pad faced west
+    with its trailer behind it to the east; a sedan from the pad drove out over its box and down the
+    lane into the grid's last inner box, and the 18-wheeler from its pad down the lane and out onto
+    the track coupled, nothing struck either way.
+  - *Tests.* Changed, with the reason: the pits' test finds the garage behind the boxes and nothing
+    before its bays; the garage's track car and rig, the rig out onto the track and the sedan to the
+    grid start from the garage's pad and the rig pad, no gate on their way; the factory's garage
+    delivery finds its car in the garage's east bay.
+  - *Pictures* (`train/runs/north4/`, gitignored): `garage-above-sun`, `garage-front-sun`,
+    `garage-door-sun` (from the garage's door over the boxes and the lane to the track).
+  - *Merged with master's perf (D-166)*: the garage, its ready cars, its terminal and the boxes draw as
+    before on the merged build (`merged-garage-front-sun`); the page check on it gave 40 snaps and
+    no errors. The short check (pits, ready, paint, track, factory, lap, print, city::, clear,
+    dually) was stopped part way for the machine's restart: on the merge, 50 passed and none failed
+    before it was stopped, the pits' city test among them; on the commit before the merge, 56 passed
+    and none failed before it was stopped. Before that, the garage's factory delivery, the pits'
+    city test and the town's print passed on their own on the branch. The full short check is yet to
+    run.
+
 ## D-141 — A lowrider: a late-60s two-door luxury hardtop on hydraulics, a ram under each spring; L, F, B, Z and X its switches; it hops its nose off its front wheels and stands on three; it waits at the corner building's kerb (2026-11-10)
 
 The owner: "i want to make a low rider cadillac with pneumatics that can bounce up and down like
@@ -16966,6 +17005,24 @@ those three clashes; with the fix it passes. The FANS lamp under AIR is on the r
 (D-145's second step, not on master yet); it draws into the roadster's cell, so the fix holds for it.
 Pictures: `train/runs/sightlines/cells2/` (each model's `-sun-before.png` and `-sun-after.png`).
 
+**Addition, 2026-11-12: a dash for the newest car.** The owner: "mini dash gauges missing/messed up,
+so might need to check on them all again, at least the one made at the factory". The page's dashes
+share three instanced meshes with room for 512 faces, 2,048 boxes and 64 rims, and it laid them out in
+the world's order of vehicles, dropping any that no longer fitted. The town now starts with 79
+vehicles, 66 of them with a steering wheel's rim, so the last in the list had none, and a car the
+factory builds (or the dealership, or anything spawned) comes last. Put in each drivable vehicle at
+the end of the list, as the factory's are, 30 of 34 had no dash (the motorbike, the tuk tuk, the
+e-bike and the cybercab, with no rim, kept theirs). The page now lays out only the vehicles within
+80 m of the camera (beyond that a dash was never drawn), the nearest first, as many as the meshes
+hold, and lays them out again when that set changes; all 34 then have their dash from the seat, lit,
+its face 0.47 to 0.96 m from the eyes (11 to 14 dashes laid out at the test's place). The check is
+`train/runs/sightlines/dashall.js` against `PLAY_SEAT_DEMO`. Not changed: a factory power unit is
+not shown on the dash. A turbo diesel's red line is 0.65 of the engine's, so its needle never reaches
+the face's red, and an electric motor revs to 10,000 against a face drawn for the engine, with no
+battery. The page is told only the model, and the atlas is full, so honest faces for those need the
+server to send the spec and a bigger atlas. Pictures: `train/runs/sightlines/mini/`
+(`mini-`, `sedan-` and `roadster-before-after.png`, before above).
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
@@ -18254,3 +18311,188 @@ too otherwise just the presets".
   bridge's deck at the pit boxes where no camera framed it, so a silver sedan made again in the lot
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
+
+## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk (2026-11-12)
+
+The owner: "the biggest issue i think is the fps is now 40-50 fps, even on my fast machine, and
+resolution settings dont change that. i think we are rendering too much on screen at once, and it
+might be the self driving cars and robo johnnies as well. we can finish what we are in the middle of,
+but then we need to devote attention to that matter. either sleeping vehicles, or sleeping sections,
+or just not rendering some when not in view, or some other performance ideas. but it might also have
+to do with server load?"
+
+First measured (below, to the options), then options 1 to 3 built on the coordinating session's word ("Go ahead and build A then B"), 1 and 2 kept and 3 taken out again, the rest left; the last part is what was built and what it measured.
+
+- **How it was measured** (`train/runs/perf/m166.js`, `inject166.js`, `x166.js`, `k166.js`, `k2.js`;
+  gitignored). Headless Chromium on the RTX 3090 through ANGLE on OpenGL, 1920×1080 at two pixels a
+  point (3840×2160 drawn), frame rate unlimited. Servers of master b1e819a (port 8480) and of the
+  stable build f00fb16 (its release, 8481), each with its own scratch state. Per frame: the page's
+  own timers round the frame's sections (its `render`, three's `render`, `updateBatches` and the
+  other updates), the main thread's CPU time in each animation frame from Chrome's trace, and the
+  GPU time of the main draw by timer query. Also renderer.info, a census of the scene, and each
+  snapshot's size, poses and handling. Eight views: where you appear, downtown (D-67's start), down
+  the street, from the east highway, over the track's pits, the factory's line, the junk yard and
+  the town from above. Each in sun and by night, at full, 75% and 50%: 48 cells a build, 4 s each.
+  The machine's load average was 44 to 79 throughout, so CPU times (the trace's) are compared, not
+  wall times or the frame rate.
+- **It is the CPU, not the pixels.** On master the main thread's CPU a frame was 15.5 to 18.0 ms
+  (median) in every cell. Resolution moved it by 0.5 ms at most; the GPU's time was 3.0 to 4.6 ms
+  and moved by 1 ms at most. Draws were 150 to 375 a frame (D-67's instancing holds), so draw calls
+  are not the cost either. Hence "resolution settings dont change that".
+- **What grew since stable.** Median over the 48 cells: CPU a frame 12.1 ms (f00fb16) → 17.3
+  (b1e819a), +43%; the frame rate here 43 → 35; draws 253 → 306; triangles 527k → 682k; GPU 3.1 →
+  4.0 ms. By section (means, downtown by night, full): three's render 9.8 → 11.3 ms,
+  `updateBatches` 3.35 → 5.3, the page's own per-thing loops in `render` 8.0 → 9.5 (posing each
+  thing, its light, the lamps, the aim). Everything added to the frame since stable together cost
+  under 0.5 ms: the robot drivers, the cabs' screens, the plumes, metal, the reversing camera, the
+  factory's feed, the keys' reminder. What grew is the number of things:
+  - objects 3,400 → 4,394;
+  - meshes in the scene graph 4,532 → 10,773;
+  - instances in the batches 6,043 → 12,286;
+  - vehicles 62 → 79, two of them driving themselves.
+
+  The junk yard alone is 193 objects and 3,416 meshes, none moving. Over 1.3 s of snapshots only
+  about 410 of the 4,394 truly moved (348 of 3,400 on stable). Only 437 rested (D-102 rests only
+  `thing`s: the rubble, trees, roofs, counters). The other 3,950 or so were posed, relit,
+  compared for their batches and walked by three's world matrices every frame.
+- **With and without** (downtown by night, full; each change and its baseline alternated, two runs):
+
+  | changed | CPU a frame (ms), baseline → with it |
+  |---|---|
+  | every still thing at rest (vehicles, hulks, posts, pallets: 3,650 to 3,900 of 4,400 at rest) | 17.7 → 7.3; 18.5 → 8.1 |
+  | three's walk of the world matrices off | 18.1 → 15.0; 18.9 → 15.4 |
+  | every object's group hidden (the batches still drawn) | 17.9 → 15.6; 18.6 → 16.1 |
+  | the robots hidden | 17.7 → 17.8; 18.4 → 17.4 |
+  | metal off | 17.9 → 18.4; 18.1 → 18.0 |
+  | the moving lights off | 19.1 → 18.4; 19.7 → 18.5 |
+
+  With everything at rest the frame rate here went from 28–30 to 64–67, three's render from 10.4 to
+  4.8 ms and `updateBatches` from 4 to 0.8. A caveat: in that experiment about 69 draws of parts
+  drawn on their own (metal shells, signboards, sheets) vanished with their resting groups. Done for
+  real they must stay drawn, so expect about 9 ms rather than 10.
+- **The server.** The live dev build (b1e819a) steps in 12–13 ms (the 30 s lines), the stable build
+  in 9.2 at the same moments. Dev against stable at the same times was 1.11–1.16 until 07:40 this
+  morning and 1.26–1.33 since. No 30 s line was over 16.7 ms in 36 hours of logs, so 60 Hz holds,
+  with less to spare. The page is not paced by the snapshots: it draws on its own animation frames
+  and its render clock runs at wall speed. The local servers here, at the lowest priority on the
+  loaded machine, fell to 6–37 ticks a second, and the page kept its own frame rate. A server that
+  falls behind shows as things stopping and jumping, not as a lower number in the corner.
+  Snapshots: 10.2 kB and 324 poses each on master (stable 5.7 kB, 185). The page handles one in
+  0.4 ms (median; 0.6 mean), about 18 ms a second at 30 a second: small.
+- **The options, ranked by what they save** (estimates from the measures above):
+  1. *Things that lie still rest on the page*: every thing that has not moved for a second leaves the
+     per-frame work, its batch still drawing it, until a snapshot moves it, it is driven (lamps on),
+     aimed at or held; parts drawn on their own stay drawn. About −9 ms a frame (−50%), the
+     owner's "sleeping vehicles" on the page.
+  2. *Three's walk only over what moved*: the scene's world matrices made only for things that
+     moved, and the batched parts' hidden meshes taken out of the scene graph (10,773 meshes, most
+     hidden). −3 ms alone, largely the same saving as 1.
+  3. *The batches' upload in pieces*: only the slots that changed, not the stretch between the first
+     and the last; small once 1 is in.
+  4. *Not drawing what is out of view or far* (per section, LOD for far vehicles): every instance is
+     drawn wherever you look (682k triangles), but the GPU is 3–4.6 ms here. A GPU saving for weaker
+     Macs, not measured on one.
+  5. *The robots, metal, the moving lights, the screen's text*: under 1 ms each, within the noise.
+  6. *Snapshots coalesced*: each copies the whole pose map forward (4,400 entries); under 1 ms a
+     frame.
+  7. *The server*: nothing for the frame rate; why its step rose about 30% today (awake bodies, the
+     junk yard, the factory) is worth knowing before the margin is gone.
+- **Pictures of the views** (`train/runs/perf/v166-master-*-{sun,night}.png`). Results in
+  `m166-{master,stable}-1.json`, `x166-master-town.json` and the CPU profiles
+  `m166-*-town-night.cpuprofile`.
+- **What was built** (the page only; "the frame rate (D-67)" section and D-102's rest, `render`,
+  `updateBatches`, `batSend`, `wake`, `addObj`):
+  - *Everything still rests.* Anything not drawn afresh each frame rests once it has lain still a
+    second (60 frames), as D-102's rubble did. Excluded: lamp posts, burning barrels, police light
+    bars, signs, things with halos, beam cars' sheets, players' bodies, thrown blades and balls,
+    helicopters' rotors, a corpse with a player's body. A resting thing is passed over each frame,
+    its light freshened every 24 frames. It wakes when a snapshot moves it; when it is aimed at,
+    held or picked; when an event names it (a dent, a crack, a hit, a fade); when a lamp on it turns
+    on or off; while its vehicle's engine runs; and for a ridden bike's bars.
+  - *Out of three's walk.* A thing all of whose parts draw in the batches is out of the scene graph,
+    resting or not; its matrices are made when it moves, for the hands' and the wand's rays. A thing
+    with a part that draws itself stays in the scene: metal, a sign, cracks, a bent or held part, a
+    glow. Whether it does is looked at again whenever a part goes into or out of its batch, and
+    every 30 frames.
+  - *Only what changed to the GPU: built, then taken out.* three (r149) sends one stretch of each
+    batch a frame, from the first slot changed to the last. Sending the changed slots in runs of
+    their own, straight to the buffer three made, cut that, but read back from the GPU the buffers
+    fell a little behind the page's arrays now and then (below), and never with three's own way. So
+    three's way stays.
+  - `__play.restMode(0)` gives D-102's rest back, for comparison; `__play.restStats()` counts.
+- **Before and after** (same server, the page before and after, all eight views, sun and night,
+  full resolution, two runs each alternating; load 43 to 48). Main thread CPU a frame, median of
+  the 32 cells: 16.5 ms → 8.2 (range 14.4–18.1 → 6.4–8.9). The frame rate in this headless
+  browser on the loaded machine: median 41 → 66. By view (night, two runs):
+
+  | view | CPU before (ms) | after (ms) |
+  |---|---|---|
+  | where you appear | 17.9 / 16.5 | 8.3 / 8.4 |
+  | downtown | 17.8 / 16.4 | 8.0 / 7.8 |
+  | the street | 18.1 / 16.9 | 8.7 / 8.8 |
+  | the highway | 17.2 / 16.9 | 8.9 / 8.6 |
+  | the track's pits | 15.3 / 15.3 | 6.4 / 7.1 |
+  | the factory | 15.2 / 14.4 | 6.7 / 6.6 |
+  | the junk yard | 15.3 / 15.2 | 6.7 / 6.9 |
+  | above | 16.4 / 16.7 | 8.1 / 8.5 |
+
+  Downtown by night: three's render 10.5 / 8.8 ms → 5.0 / 4.5; `updateBatches` 4.1 / 3.6 → 1.0 /
+  1.0. The scene graph three walks: 4,296 objects → 537, 10,703 meshes → 445, 3,908 groups → 157.
+  At rest: 3,705 of 4,324 things (437 before). Draws were the same in both modes, as were the GPU's
+  times. These timings are without option 3. The uploads: the batches sent 259 kB a frame for
+  8.9 kB changed (232 kB for 4.9 changed with everything at rest). Of all ARRAY_BUFFER uploads, 486
+  kB a frame with option 3 in, the batches' own were about 2 kB. The rest is other systems sending
+  whole buffers each frame: a 9,000-float array at 144 kB a frame, a 32,768-float one at 131,
+  sixteen 1,920-float sends at 123. Those and the batches' stretch are the next thing to look at.
+- **Nothing drawn goes missing** (`train/runs/perf/r166.js`, `r166cmp.py`). At every view, sun and
+  night: rest on, again in the same mode, rest as D-102 (mode 0), rest on again. Each picture's
+  draws were the same within the noise of things moving (e.g. 292 / 292 / 292 / 293). Three checks
+  in the page were 0 every time:
+  - every object shown that draws a part itself is in the scene;
+  - every resting thing's batch slots hold the matrix of where it lies;
+  - every resting thing's pose is where the snapshots have it.
+
+  The pixel compare is 16 × 9 blocks, a block flagged where the rest-off picture differs from both
+  rest-on pictures round it by more than they differ from each other, plus 3. It flagged one block
+  in 16 pictures: the street by day, a wall lamp's band on its neon channel, darker in one picture.
+  With option 3 in, each read-back check of the batches' buffers covered about 242,000 values. In
+  the picture runs 23 of 52 checks found 2 to 96 values unlike the page's arrays; those sampled
+  differed by at most 0.00016, a part a hair behind where it lies. In 210 checks made apart from
+  the picture runs none differed. With option 3 off, at three views by night, 6 of 6 checks
+  matched. Not explained, so option 3 came out.
+- **Pictures**: `train/runs/perf/pics166/before-after-166.png` (left before, right after: downtown and
+  the junk yard, night and day), and the rest checks' pictures in `train/runs/perf/r166b/`.
+
+- **The server step's rise (unfinished).** Why the server's step rose about 30% on 2026-11-12. This
+  is a report; nothing was changed. CPU a tick is the whole process's (utime + stime over 1,800
+  ticks), with no players, servers side by side at the lowest priority. The local stable build read
+  10.78 ms against the live one's 10.7, so local and live agree; live dev (a0c0a0b) was 14.9.
+  - *One merge: 607e226 (cabs, D-148).* Live dev against stable was 1.176 at 54c189c and 1.280 at
+    607e226, with no lasting step after it (1.24 to 1.34). Locally, 54c189c against 607e226 in four
+    paired runs: 14.46 → 15.02, 14.15 → 14.72, 13.84 → 14.38, and in a longer run 13.74 → 14.68 ms
+    (+6.9%). The gap grows as the two worlds play out differently.
+  - *The two cabs at their ranks never sleep.* Bodies 8,160 → 8,234 and awake bodies 1,375.7 →
+    1,449.7: +74 each, two cabs of a chassis and 36 panels, awake every tick. A vehicle sleeps only
+    if its file says so (`chassis.sleeps`, off by default), and `vehicles/cab.toml` does not. At its
+    rank a cab stands still with the hand brake on, so Jolt would let it sleep. In the first minutes
+    607e226 with the cabs set to 0 cost 13.57 ms a tick against 54c189c's 13.51; with them, 13.87.
+    The cabs cost about 0.3 ms a tick, over two 30 s intervals only. Of that, `cabs_tick` itself is
+    0.007 ms; the rest is the physics of the awake bodies, on the main thread and Jolt's four job
+    threads.
+  - *The world plays out differently after it.* With the cabs it gains more bodies and awake
+    bodies as it runs: awake 1,449 → 1,592, against 1,356 → 1,413 at 54c189c. More zombies are
+    maimed (feet taken by vehicles, crawlers) and more dead lie about. The world is deterministic:
+    repeated runs gave the same counts. Suspected, not measured: the self-driving trucks no longer
+    treat live zombies as things in their way (0e5a455).
+  - *Master 284d06e* cost 14.48 ms a tick in the same first minutes (+0.97 over 54c189c). It had 77
+    vehicles, 8,343 bodies and 1,511 awake. The later merges (the robot, the mounted guns and the
+    rest) were not told apart.
+  - *The larger finding.* At rest 1,275 of about 1,450 awake bodies are vehicles'. 1,013 of them are
+    about 29 parked vehicles nobody drives that never sleep: the town's and street's cars (slots 0
+    to 25), the dually, the semi and its trailer. Only the lot's cars, the limo and the e-bike
+    sleep.
+  - *Fixes, not built:* a cab sleeps at its rank and wakes when picked, entered or given a job (most
+    of its 0.3 ms). The parked town vehicles sleep as the lot's do (D-41's addition), waking when
+    driven or touched: up to about 1,000 fewer awake bodies. That is the owner's call under rule 1.
+    Unfinished: master with the cabs at 0, the later merges apart, and why the wall time rose more
+    than the CPU time (+9% against +3 to 4%).
