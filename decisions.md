@@ -7114,6 +7114,21 @@ new): the sedan, the v4 jeep and the cyber truck cut out 1.02 s after, lying at 
 (on its side the same, 1.02 s). Round the loop at 60, 65 and 70 km/h the roadster's motor now runs
 on onto the lane out (D-145's addition).
 
+**Its second part, 2026-11-14: lying still, at once.** The final suite on master 8df6d56 failed
+`a_spinning_engine_slows_off_the_gas`, there for the owner's "when i damage the jeep4 sometimes the
+rpm gets pegged to max": set on its roof, the v4 jeep's engine ran on for the wait, 4,317 and 4,643
+rpm at 0.5 and 1.0 s, where the test wants the needle at nothing. A skip off a loop's road happens
+at speed and a car on its roof lies still, so the wait now holds only while the car moves at
+`TIP_STILL`, 3 m/s, or faster; slower, tipped past `CUT_TILT` off its wheels, it cuts out at once,
+as before the loop. Why 3 m/s, measured: the slowest a roadster moved while skipping in a loop run
+that came round was 16.0 m/s (`loop_try`'s `tipped_slowest`: in at 75, 80 and 130 km/h, the skips
+0.23, 0.43 and 0.32 s); set down on its side or roof the sedan, the v4 jeep and the cyber truck
+moved 0.26 m/s at most when they cut out, and one dropped 1.2 m reaches 3 m/s only after 0.31 s of
+falling. Now (`on_its_side_or_roof_it_cuts_out_after_lying_so`, rewritten): set down on its side or
+roof, each cut out at the first tick (0.017 s); sent sliding along on it at 20 m/s, each after
+1.02 s, still moving 12.0 to 17.5 m/s. The jeep4 on its roof: its needle at nothing from 0.5 s to 8 s.
+Round the loop at 60, 65 and 70 km/h (and 75 and 80 measured) its motor ran on onto the lane out.
+
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
 The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical

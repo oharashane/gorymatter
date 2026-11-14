@@ -26,8 +26,8 @@
 //!   second pulling away, unless the engine is strong (`SECOND_FROM` N·m and more) or the car
 //!   already rolls downhill. In first and reverse, and in second off the gas, the clutch dips
 //!   and it idles at a stop. A crash that takes `STALL_CRASH` off its speed within a quarter
-//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`, not on its wheels, for
-//!   `TIP_FOR` running) it cuts out. (Its speed for a crash is along its own floor, and a car on its
+//!   second stalls it, and on its side or roof (tipped past `CUT_TILT`, not on its wheels: at once
+//!   if slower than `TIP_STILL`, moving faster after `TIP_FOR`) it cuts out. (Its speed for a crash is along its own floor, and a car on its
 //!   wheels is not on its side, however it is tipped: one driven round a loop runs on, D-145's
 //!   second step; nor is one skipping off a loop's road for a moment, D-96's addition.)
 //! - **Nobody in it**, a running engine is driven as a driver pressing nothing drives it: engine
@@ -71,9 +71,12 @@ pub(crate) const SECOND_FROM: f32 = 500.0;
 /// engine cuts out, degrees: unless three of its wheels or more are on something (`on_wheels`),
 /// pressed onto a wall or a loop's road as onto the ground.
 pub(crate) const CUT_TILT: f32 = 70.0;
-/// ... and only once it has lain so this long, s (D-96's addition, the loop's fix: on its side or
-/// roof, not a moment's skip off the road round a loop).
+/// ... at once if it moves slower than `TIP_STILL` m/s; moving faster, only once it has gone on so
+/// this long, s (D-96's addition, the loop's fix: on its side or roof, not a moment's skip off the
+/// road round a loop, which is at speed; a car lying on its roof is still and cuts out at once, as
+/// the jeep4's needle wants, D-96).
 pub(crate) const TIP_FOR: f32 = 1.0;
+pub(crate) const TIP_STILL: f32 = 3.0;
 
 /// `TIP_FOR`, or in a test's measure `TIP_FOR` s if it is set.
 fn tip_for() -> f32 {
@@ -598,6 +601,15 @@ impl Game {
             let flat = if flat.is_finite() { flat } else { 0.0 };
             let electric = matches!(car, Car::Jolt(slot) if self.vehs[slot].file.engine.electric);
             let tilt = self.tilt(car);
+            // (how fast it moves at all: tipped and still it cuts out at once, tipped at speed only
+            // after `TIP_FOR`)
+            let moving = match car {
+                Car::Jolt(slot) => self
+                    .world
+                    .body(self.vehs[slot].built.chassis)
+                    .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length()),
+                Car::Beam(c) => self.beams[c].body.velocity().length(),
+            };
             let works = self.engine_works(car);
             let (was, run) = {
                 let i = self.ign_mut(car);
@@ -638,10 +650,11 @@ impl Game {
                         self.ign_mut(car).speeds.clear();
                         self.stall(car, "crash");
                     } else if tilt > CUT_TILT && !self.on_wheels(car) {
-                        // (lying so `TIP_FOR` running, not skipping off a loop's road a moment)
+                        // (lying still, at once; at speed, once it has gone on so `TIP_FOR`, not
+                        // skipping off a loop's road a moment)
                         let i = self.ign_mut(car);
                         i.tipped += DT;
-                        if i.tipped >= tip_for() {
+                        if !(moving >= TIP_STILL) || i.tipped >= tip_for() {
                             i.tipped = 0.0;
                             self.stall(car, "tip");
                         }
