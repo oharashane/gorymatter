@@ -17127,6 +17127,22 @@ did the mini in the pictures for "a dash for the newest car"); no vehicle draws 
 pictures are taken with `PLAY_NO_LOWRIDER=1` again, as the earlier D-153 ones were, and
 `dashall.js` now fails on any other vehicle's dash within 1.5 m of the eyes.
 
+**Addition, 2026-11-13: a factory-built car's own sound.** The coordinating session, with the
+owner's yes: an electric conversion plays an electric motor's sound and a diesel a diesel's note. The
+page hears a vehicle as its power unit is (`engineOf`, from the same `dash` the server sends): an
+electric motor put in plays the cyber truck's motor (its hum and whine climbing with the motor's
+revs, from silence at a standstill; its motor tops out at 9,800 rpm and a fitted one at 10,000), and
+its starter, stall and key-off sounds are the electric motor's; a turbo diesel plays the dually's
+diesel V8 (its sawtooth and square, the dark low pass, the lope and the injectors' clatter), firing
+at the model's own rate (its cylinders), its gearbox whine set by its own red line, with a turbo's
+whistle. Each diesel kind is made once and kept; nothing else changes a frame. From the seat of an
+electric track car, the throttle held 4 s from a standstill: up to 46.7 mph, the revs to 7,197
+(the motor at 6,700 to 7,200 rpm from 25 mph on: its wheels spin under the motor's pull), then 2,608
+coasting, then the brake; the clip's sound -28.4 dB on average, -13.0 dB at its loudest. `dashall.js` checks a factory-built car's engine as
+heard (an electric motor's for an electric one, a diesel's for a diesel), and `hear.js` films 10 s from
+the seat with the page's own sound (recorded off its master gain, `__play.listen`). Clip:
+`train/runs/sightlines/sound/trackcar-electric.mp4`.
+
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
 The owner: "search up the robot taxi driver from the old total recall movie, i want something like
