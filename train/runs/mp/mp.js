@@ -1,0 +1,760 @@
+// D-161: multiplayer end to end. The owner, 2026-11-12: "do we have tests around multiplayer?
+// interacting, seeing updates, seeing players move correctly, seeing other players drive, being in
+// a car driven by others, etc?"
+//
+//   node train/runs/mp/mp.js [PORT]        (PORT 8450 unless given; the server is started here)
+//
+// Starts a server of this build (target/release/play, no state folder), then three players, each the
+// real page in its own headless Chromium context (three devices: no cookie or storage shared), each
+// joining under its own name: Ann (A) and Bo (B) beside the parked sedan nearest the start, Cy (C) at
+// the dealership's terminal; then D ("Dee"), a raw socket client (proto.js) that draws nothing and is
+// the reference for what the server sent and when. From each one's own point of view it checks that
+// they see each other join with their names and colours; that Bo's walk is got and drawn as the
+// server had it (the error and the lag measured); Cy buying a car in a paint and the others drawing
+// that paint; Ann at the wheel with Bo riding, every page drawing the same car pose; Bo then at the
+// wheel backing it out while the others watch; Ann shooting Bo (a leg: injured) and cutting him with
+// the sword, Bo dead and starting again; and Bo leaving, the others seeing him go. Every wait is in
+// the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
+// lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
+// measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
+// (PNG) and each phase's samples (phase-N.json) into train/runs/mp/out/ (MP_OUT). MP_BIN names
+// another server binary, PLAYWRIGHT another playwright.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { Client } = require('./proto.js');
+
+const ROOT = path.resolve(__dirname, '../../..');
+const PORT = Number(process.argv[2] || 8450);
+const BIN = process.env.MP_BIN || path.join(ROOT, 'target/release/play');
+const OUT = process.env.MP_OUT || path.join(__dirname, 'out');
+const PLAYWRIGHT = process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright';
+const { chromium } = require(PLAYWRIGHT);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const T0 = Date.now();
+const secs = () => ((Date.now() - T0) / 1000).toFixed(1);
+
+// ---------------------------------------------------------------- results
+const results = [];
+// `pass` true, false or 'waived'
+function check(name, pass, detail) {
+  const word = pass === 'waived' ? 'WAIVED' : pass ? 'PASS' : 'FAIL';
+  results.push({ name, word, detail });
+  console.log(`${word} ${name}: ${detail}`);
+}
+function note(s) { console.log(`  [${secs()} s] ${s}`); }
+// A check of timing (the lag, how far behind): held only while the server kept real time. On a
+// loaded machine (the server below `REAL` of real time, its snapshots as slow) a miss is waived,
+// said so, and counted apart; the checks of what is seen hold whatever the speed.
+const REAL = 0.9;
+function timed(name, speed, pass, detail) {
+  const slow = speed < REAL ? ` (the server at ${Math.round(speed * 100)}% of real time)` : '';
+  check(name, pass ? true : slow ? 'waived' : false, detail + slow);
+}
+
+// ---------------------------------------------------------------- numbers
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+function stats(xs) {
+  const s = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return { n: 0, med: NaN, p95: NaN, max: NaN };
+  const q = (k) => s[Math.min(s.length - 1, Math.floor(k * (s.length - 1)))];
+  return { n: s.length, med: q(0.5), p95: q(0.95), max: s[s.length - 1] };
+}
+const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
+const f3 = (x) => (Number.isFinite(x) ? x.toFixed(3) : String(x));
+const ms = (x) => (Number.isFinite(x) ? `${Math.round(x)} ms` : String(x));
+// a series of [t, value...] sorted by t: the value at t, linearly between its neighbours
+function at(series, t) {
+  if (!series.length || t < series[0][0] || t > series[series.length - 1][0]) return null;
+  let lo = 0, hi = series.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (series[m][0] <= t) lo = m; else hi = m; }
+  const a = series[lo], b = series[hi];
+  const k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
+  return a.slice(1).map((v, i) => v + (b[i + 1] - v) * k);
+}
+// a quaternion's angle from another, degrees
+function qdeg(a, b) {
+  const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+  return (2 * Math.acos(Math.min(1, d)) * 180) / Math.PI;
+}
+
+// ---------------------------------------------------------------- the server
+let server = null;
+function startServer(env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('nice', ['-n', '19', 'taskset', '-c', '0-7', BIN, '--bind', `127.0.0.1:${PORT}`], {
+      cwd: ROOT,
+      // (no state folder: deaths, laps and settings in memory only)
+      env: Object.assign({}, process.env, { GORYMATTER_STATE: '', GORYMATTER_STATS: '', GORYMATTER_LAPS: '', GORYMATTER_SETTINGS: '' }, env),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    server = child;
+    let log = '';
+    const timer = setTimeout(() => reject(new Error('the server did not listen in 120 s')), 120000);
+    const on = (d) => {
+      log += d;
+      if (log.includes('play: listening')) { clearTimeout(timer); resolve(child); }
+    };
+    child.stdout.on('data', on);
+    child.stderr.on('data', (d) => { log += d; });
+    child.on('exit', (c) => { if (server === child) server = null; clearTimeout(timer); if (!log.includes('play: listening')) reject(new Error(`the server stopped (${c}): ${log.slice(-400)}`)); });
+    child.log = () => log;
+  });
+}
+function stopServer() {
+  if (!server) return Promise.resolve();
+  const s = server;
+  return new Promise((resolve) => { s.once('exit', resolve); s.kill('SIGTERM'); setTimeout(() => { try { s.kill('SIGKILL'); } catch (_) { /* gone */ } }, 3000); });
+}
+
+// ---------------------------------------------------------------- where the players start
+// The parked sedan nearest the start (the town's own: no knob makes it), and three spots: two beside
+// its passenger side (its driver's side is against the next car), one at the dealership's terminal.
+function rot(q, v) {
+  const [x, y, z, w] = q, [vx, vy, vz] = v;
+  const ix = w * vx + y * vz - z * vy, iy = w * vy + z * vx - x * vz, iz = w * vz + x * vy - y * vx, iw = -x * vx - y * vy - z * vz;
+  return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
+}
+async function placeEveryone() {
+  await startServer({});
+  const c = await new Client(PORT, 'probe').open();
+  const t1 = Date.now();
+  while (!c.snaps.length && Date.now() - t1 < 10000) await sleep(50);
+  const city = c.welcome.city, s = c.snaps[0];
+  let best = null;
+  c.welcome.vehicles.forEach((v, slot) => {
+    if (v.model !== 'sedan') return;
+    const p = s.poses.get(v.chassis);
+    if (!p) return;
+    const d = flat(p, city.start);
+    if (!best || d < best.d) best = { slot, d, p };
+  });
+  c.close();
+  await stopServer();
+  if (!best) throw new Error('no sedan in the town');
+  const q = best.p.slice(3);
+  const spot = (l) => { const o = rot(q, l); return [best.p[0] + o[0], best.p[2] + o[2]]; };
+  // (its right, the passenger's side, is -x in its own frame; it faces +z in its own frame)
+  const a = spot([-2.1, 0, 0.5]), b = spot([-1.9, 0, -0.9]), d = spot([-4.5, 0, -7]);
+  const k = city.dealer.kiosk, pad = city.dealer.pad;
+  const toPad = [pad[0] - k[0], pad[2] - k[2]], n = Math.hypot(toPad[0], toPad[1]);
+  const cSpot = [k[0] + (toPad[0] / n) * 1.2, k[2] + (toPad[1] / n) * 1.2];
+  note(`the sedan in slot ${best.slot} at (${f2(best.p[0])}, ${f2(best.p[2])}), ${f2(best.d)} m from the start; the dealership's terminal at (${f2(k[0])}, ${f2(k[2])})`);
+  return { slot: best.slot, start: [a, b, cSpot, d].map((p) => `${f2(p[0])},${f2(p[1])}`).join(';'), dealer: city.dealer };
+}
+
+// ---------------------------------------------------------------- in each page
+// Installed in every page once it plays: each snapshot as it arrives (its server time, every
+// player's record and the poses of the objects followed), each frame as drawn (the render time,
+// every player as drawn, the followed objects' poses as drawn, the followed players' pelvises and
+// feet), and each event.
+function sampler() {
+  if (window.__mp) return;
+  const P = window.__play;
+  const mp = (window.__mp = { on: false, frames: [], recv: [], ev: [], track: [], who: [] });
+  const rec = (ps) => ps.map((p) => [p.id, p.mode, p.veh, p.feet[0], p.feet[1], p.feet[2], p.kmh]);
+  P.tap((s) => {
+    if (!mp.on) return;
+    mp.recv.push({ w: Date.now(), t: s.t, ps: rec(s.players), cars: mp.track.map((id) => { const a = s.poses.get(id); return a ? Array.from(a) : null; }) });
+  }, (e) => {
+    try { mp.ev.push({ w: Date.now(), k: e.k, player: e.player, zone: e.zone }); } catch (_) { /* none */ }
+  });
+  const frame = () => {
+    requestAnimationFrame(frame);
+    const rt = P.renderT();
+    if (!mp.on || rt === null) return;
+    mp.frames.push({
+      w: Date.now(), rt, nt: P.serverT(),
+      ps: P.players().map((p) => [p.id, p.mode, p.veh, p.feet[0], p.feet[1], p.feet[2]]),
+      cars: mp.track.map((id) => P.drawnPose(id)),
+      body: mp.who.map((w) => [P.part(w, 'pelvis'), P.part(w, 'foot_l'), P.part(w, 'foot_r')]),
+      eye: (() => { const me = P.me(); return me && me.eye != null && me.eye !== 65535 ? P.drawnPose(me.eye) : null; })(),
+      cam: P.camPos(),
+    });
+  };
+  requestAnimationFrame(frame);
+}
+
+class Player {
+  constructor(label, name, colour) { this.label = label; this.name = name; this.colour = colour; }
+
+  async open(browser) {
+    this.context = await browser.newContext({ viewport: { width: 640, height: 360 } });
+    this.page = await this.context.newPage();
+    this.errors = [];
+    this.page.on('pageerror', (e) => this.errors.push(e.message));
+    this.page.on('websocket', () => { if (!this.socketAt) this.socketAt = Date.now(); });
+    // (the name and colour kept as the page keeps them: it joins under the name at once, D-157's second addition)
+    await this.page.addInitScript(([n, c]) => { for (const [k, v] of [['gm-name', n], ['gm-colour', c]]) { try { localStorage.setItem(k, v); } catch (e) { /* none kept */ } document.cookie = `${k}=${encodeURIComponent(v)}; path=/; max-age=86400; SameSite=Lax`; } }, [this.name, this.colour]);
+    await this.page.goto(`http://127.0.0.1:${PORT}/`);
+    await this.page.waitForFunction(() => window.__play && window.__play.you && window.__play.you() > 0, null, { timeout: 120000 });
+    this.welcomed = Date.now();
+    this.id = await this.ev(() => window.__play.you());
+    return this;
+  }
+
+  async ready() {
+    await this.page.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 180000 });
+    await this.page.evaluate(sampler);
+    await this.start();
+    await this.ev(([n, c]) => { document.getElementById('lock').hidden = true; window.__play.setName(n, c); }, [this.name, this.colour]);
+  }
+
+  ev(f, arg) { return this.page.evaluate(f, arg); }
+  // start sampling: the objects and players followed
+  async start(track = [], who = []) { await this.ev(([t, w]) => { const m = window.__mp; m.frames = []; m.recv = []; m.ev = []; m.track = t; m.who = w; m.on = true; }, [track, who]); }
+  async stop() { const d = await this.ev(() => { const m = window.__mp; m.on = false; const d = { frames: m.frames, recv: m.recv, ev: m.ev }; m.frames = []; m.recv = []; return d; }); return d; }
+  me() { return this.ev(() => { const q = window.__play.me(); return q ? { id: q.id, mode: q.mode, veh: q.veh, feet: q.feet, rpm: q.rpm, kmh: q.kmh } : null; }); }
+  mode() { return this.ev(() => window.__play.mode()); }
+  keys(add, del = []) { return this.ev(([a, d]) => { const k = window.__play.keys; for (const x of d) k.delete(x); for (const x of a) k.add(x); }, [add, del]); }
+  async shot(file, cam) {
+    fs.mkdirSync(OUT, { recursive: true });
+    if (cam) await this.ev((c) => window.__play.cam(c), cam);
+    await sleep(cam ? 300 : 50);
+    await this.page.screenshot({ path: path.join(OUT, file) });
+    if (cam) await this.ev(() => window.__play.cam(null));
+    return path.join(OUT, file);
+  }
+  close() { return this.context.close(); }
+}
+
+// ---------------------------------------------------------------- what is checked from the samples
+// The reference is D, a raw socket client (`proto.js`) that draws nothing: what it heard and when is
+// what the server sent and when. Each page's arrivals must agree with it to the bit at every tick
+// (the same bytes go to everyone); each frame a page drew is held against D's record at that
+// frame's render time (what it should show), against D's latest record at that moment (how far
+// behind the truth the drawing is), and its render time against when D heard of it (the lag).
+// D's snapshots between two wall times, as a page's arrivals are kept (poses carried forward: a
+// snapshot has only what moved, D-25).
+function refFrom(client, w0, w1, track) {
+  const last = new Map(), out = [];
+  for (const s of client.snaps) {
+    for (const id of track) { const a = s.poses.get(id); if (a) last.set(id, a); }
+    if (s.at < w0 || s.at > w1) continue;
+    out.push({ w: s.at, t: s.t, ps: s.players.map((p) => [p.id, p.mode, p.veh, p.feet[0], p.feet[1], p.feet[2], p.kmh]), cars: track.map((id) => last.get(id) || null), sent: track.map((id) => s.poses.has(id)) });
+  }
+  return out;
+}
+function seriesOf(recv, id) {
+  const s = [];
+  for (const r of recv) { const p = r.ps.find((x) => x[0] === id); if (p) s.push([r.t, p[3], p[4], p[5], p[1], p[2]]); }
+  return s;
+}
+function arrivals(recv) { return recv.map((r) => [r.t, r.w]); }
+// the server's speed over D's arrivals: server seconds a wall second
+function speedOf(ref) {
+  if (ref.length < 2) return 0;
+  return (ref[ref.length - 1].t - ref[0].t) / ((ref[ref.length - 1].w - ref[0].w) / 1000);
+}
+// the records of player `id` a page heard against D's at the same ticks
+function sameTicks(recv, ref, id) {
+  const byT = new Map(ref.map((r) => [r.t, r]));
+  let diff = 0, common = 0;
+  const skew = [];
+  for (const r of recv) {
+    const q = byT.get(r.t);
+    if (!q) continue;
+    const a = r.ps.find((x) => x[0] === id), b = q.ps.find((x) => x[0] === id);
+    if (!a || !b) continue;
+    common++;
+    // (feet NaN in both: driving, the body in the seat)
+    const d = a.slice(3, 6).every(Number.isNaN) && b.slice(3, 6).every(Number.isNaN) ? 0 : dist(a.slice(3, 6), b.slice(3, 6));
+    diff = Math.max(diff, Number.isNaN(d) ? Infinity : d, a[1] === b[1] && a[2] === b[2] ? 0 : Infinity);
+    skew.push(r.w - q.w);
+  }
+  return { common, diff, skew: stats(skew), of: recv.length };
+}
+// how a page drew player `id` (in `mode`) against D
+function tracking(watch, ref, id, mode = 0) {
+  const truth = seriesOf(ref, id), arr = arrivals(ref);
+  const errRt = [], lag = [], errNow = [], pelvis = [], stride = [];
+  let i = 0;
+  for (const f of watch.frames) {
+    const p = f.ps.find((x) => x[0] === id);
+    if (!p || p[1] !== mode) continue;
+    const drawn = [p[3], p[4], p[5]];
+    // (a page draws at its render time, or at the newest snapshot it has when its clock has run
+    // past that: a server slower than real time)
+    const rt = Math.min(f.rt, f.nt);
+    const tr = at(truth, rt);
+    if (tr) errRt.push(dist(drawn, tr));
+    const heard = at(arr, rt);
+    if (heard) lag.push(f.w - heard[0]);
+    while (i + 1 < ref.length && ref[i + 1].w <= f.w) i++;
+    const last = ref[i] && ref[i].w <= f.w ? ref[i].ps.find((x) => x[0] === id) : null;
+    if (last) errNow.push(dist(drawn, last.slice(3, 6)));
+    if (f.body && f.body[0] && f.body[0][0]) {
+      pelvis.push(flat(f.body[0][0], drawn));
+      if (f.body[0][1] && f.body[0][2]) stride.push(flat(f.body[0][1], f.body[0][2]));
+    }
+  }
+  let moved = 0;
+  for (let j = 1; j < truth.length; j++) moved += flat([truth[j][1], 0, truth[j][3]], [truth[j - 1][1], 0, truth[j - 1][3]]);
+  const st = stats(stride);
+  return { errRt: stats(errRt), lag: stats(lag), errNow: stats(errNow), pelvis: stats(pelvis), strideMin: st.n ? Math.min(...stride) : NaN, strideMax: st.max, moved, frames: errRt.length };
+}
+// how pages drew followed object `k` (a car's chassis) against D, and against each other
+function carTracking(pages, ref, k) {
+  const truth = [];
+  for (const r of ref) if (r.cars[k]) truth.push([r.t, ...r.cars[k]]);
+  const arr = arrivals(ref);
+  // (at the ticks whose snapshot carried it: one a page missed leaves it where it was sent last)
+  const byT = new Map(ref.filter((r) => r.sent[k] && r.cars[k]).map((r) => [r.t, [r.t, ...r.cars[k]]]));
+  let tickDiff = 0, common = 0;
+  for (const p of pages) for (const r of p.recv) { const q = byT.get(r.t); if (q && r.cars[k]) { common++; for (let j = 0; j < 7; j++) tickDiff = Math.max(tickDiff, Math.abs(r.cars[k][j] - q[j + 1])); } }
+  const out = pages.map((p) => {
+    const errRt = [], lag = [], degRt = [], errNow = [];
+    let i = 0;
+    for (const f of p.frames) {
+      const c = f.cars[k];
+      if (!c) continue;
+      const rt = Math.min(f.rt, f.nt);
+      const tr = at(truth, rt);
+      if (tr) { errRt.push(dist(c, tr)); degRt.push(qdeg(c.slice(3), tr.slice(3))); }
+      const h = at(arr, rt);
+      if (h) lag.push(f.w - h[0]);
+      while (i + 1 < ref.length && ref[i + 1].w <= f.w) i++;
+      if (ref[i] && ref[i].w <= f.w && ref[i].cars[k]) errNow.push(dist(c, ref[i].cars[k]));
+    }
+    return { errRt: stats(errRt), degRt: stats(degRt), lag: stats(lag), errNow: stats(errNow) };
+  });
+  // the same moment on two pages: the first page's drawn pose against each other's at that wall time
+  const between = pages.slice(1).map((p) => {
+    const s = p.frames.filter((f) => f.cars[k]).map((f) => [f.w, ...f.cars[k].slice(0, 3)]);
+    const d = [];
+    for (const f of pages[0].frames) { if (!f.cars[k]) continue; const o = at(s, f.w); if (o) d.push(dist(f.cars[k], o)); }
+    return stats(d);
+  });
+  let moved = 0;
+  for (let j = 1; j < truth.length; j++) moved += flat(truth[j].slice(1, 4), truth[j - 1].slice(1, 4));
+  return { tickDiff, common, out, between, moved };
+}
+
+// ---------------------------------------------------------------- actions
+// Into `slot` by its door on `side` (1 the driver's, -1 a passenger's), looked at as a player does:
+// the page's own aim at the door until the server's E glow names that door, then E.
+async function getIn(p, slot, side, want) {
+  const t0 = serverNow(), w0 = Date.now();
+  const offsets = [0.2, -0.3, 0.6, -0.7, 0.0, 0.9];
+  let tries = 0;
+  p.useSeen = [];
+  while (serverNow() - t0 < 6 && Date.now() - w0 < 90000) {
+    const z = offsets[tries++ % offsets.length];
+    await p.ev(([slot, side, z]) => {
+      const P = window.__play, v = P.vehicles()[slot], c = v && P.drawnPose(v.chassis);
+      if (!c) return;
+      // (the door, a little over the seat, in the car's frame turned into the world's)
+      const [x, y, zq, w] = c.slice(3), l = [side * 0.95, 0.35, z];
+      const ix = w * l[0] + y * l[2] - zq * l[1], iy = w * l[1] + zq * l[0] - x * l[2], iz = w * l[2] + x * l[1] - y * l[0], iw = -x * l[0] - y * l[1] - zq * l[2];
+      const o = [ix * w + iw * -x + iy * -zq - iz * -y, iy * w + iw * -y + iz * -x - ix * -zq, iz * w + iw * -zq + ix * -y - iy * -x];
+      P.lookAt([c[0] + o[0], c[1] + o[1], c[2] + o[2]]);
+    }, [slot, side, z]);
+    await waitServer(0.15);
+    const u = await p.ev(() => window.__play.eUse());
+    p.useSeen.push(JSON.stringify(u));
+    if (u && u.k === 'handle' && u.veh === slot && u.side === side) {
+      await p.ev(() => window.__play.press('KeyE'));
+      if (await until(1.5, async () => (await p.mode()) === want)) return Date.now() - w0;
+    }
+  }
+  return null;
+}
+// what E was offered while trying (for a failure's line)
+const offered = (p) => [...new Set(p.useSeen || [])].slice(0, 4).join(' ');
+async function startEngine(p) {
+  // (E inside turns it on or off, D-96: pressed only when it is not running)
+  await waitServer(0.3);
+  const was = await p.me();
+  if (was && was.rpm > 300) return was.rpm;
+  await p.ev(() => { window.__play.lookIn(0, 0); window.__play.press('KeyE'); });
+  const m = await until(4, async () => { const m = await p.me(); return m && m.rpm > 300 ? m : null; });
+  return m ? m.rpm : 0;
+}
+async function drive(p, secs, steer = 0) {
+  await p.ev((s) => window.__play.steer(s), steer);
+  await p.keys(['KeyW']);
+  await waitServer(secs);
+  await p.keys(['KeyS'], ['KeyW']);
+  await waitServer(0.9);
+  await p.keys(['Space'], ['KeyS']);
+  await waitServer(0.9);
+  await p.keys([], ['Space']);
+  await p.ev(() => window.__play.steer(0));
+}
+// a passenger out by their door (the look toward it, as `leave_by_door`)
+async function outByDoor(p, slot) {
+  await p.ev((slot) => {
+    const P = window.__play, v = P.vehicles()[slot], c = v && P.drawnPose(v.chassis);
+    if (!c) return;
+    const [x, y, z, w] = c.slice(3);
+    const f = [2 * (x * z + w * y), 0, 1 - 2 * (x * x + y * y)];
+    P.setView(Math.atan2(-f[0], -f[2]) - 1.2, 0);
+    P.press('KeyE');
+  }, slot);
+  return !!(await until(2, async () => (await p.mode()) === 0));
+}
+// run toward player `id` as drawn until within `near` m, `most` s of the server's at most
+async function walkTo(p, id, near, most = 15) {
+  const t0 = serverNow(), w0 = Date.now();
+  const dist = () => p.ev((id) => {
+    const P = window.__play, me = P.me(), o = P.players().find((q) => q.id === id);
+    if (!me || !o) return Infinity;
+    const dx = o.feet[0] - me.feet[0], dz = o.feet[2] - me.feet[2];
+    P.setYaw(Math.atan2(-dx, -dz));
+    return Math.hypot(dx, dz);
+  }, id);
+  let d = await dist();
+  // (running while far, walking the last 3 m, so as not to run into them)
+  await p.keys(d > near + 3 ? ['KeyW', 'ShiftLeft'] : ['KeyW']);
+  while (serverNow() - t0 < most && Date.now() - w0 < most * 20000) {
+    d = await dist();
+    if (d < near) break;
+    if (d < near + 3) await p.keys([], ['ShiftLeft']);
+    await sleep(30);
+  }
+  await p.keys([], ['KeyW', 'ShiftLeft']);
+  // (too close, past where a blade or a sight would meet them: a step back)
+  if (d < near * 0.7) {
+    await p.keys(['KeyS']);
+    const t1 = serverNow();
+    while (serverNow() - t1 < 2 && (d = await dist()) < near * 0.8) await sleep(30);
+    await p.keys([], ['KeyS']);
+  }
+  return d;
+}
+// the look from this page's eye at player `id`'s part as drawn
+function lookAtPart(p, id, part) {
+  return p.ev(([id, part]) => { const P = window.__play, at = P.part(id, part); return at ? P.lookAt(at) : null; }, [id, part]);
+}
+// player `id` as this page draws them: [mode, veh, feet]
+function drawnPlayer(p, id) {
+  return p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? [q.mode, q.veh, q.feet] : null; }, id);
+}
+
+// ---------------------------------------------------------------- the run
+let D = null; // the raw socket client
+const serverNow = () => (D && D.last() ? D.last().t : 0);
+// until the server has stepped `secs` more (its own time: on a loaded machine it runs slow)
+async function waitServer(secs, wallMost = 120000) {
+  const t0 = serverNow(), w0 = Date.now();
+  while (serverNow() - t0 < secs && Date.now() - w0 < wallMost) await sleep(20);
+}
+// until `f` holds, checked every 100 ms, for `secs` of the server's time at most
+async function until(secs, f) {
+  const t0 = serverNow(), w0 = Date.now();
+  while (serverNow() - t0 < secs && Date.now() - w0 < secs * 1000 * 20 + 10000) { const v = await f(); if (v) return v; await sleep(100); }
+  return null;
+}
+// a phase: every page and D sampled from now until `stop`
+let phases = 0;
+async function phase(pages, track, who) {
+  for (const p of pages) await p.start(track, who);
+  const w0 = Date.now();
+  return {
+    async stop() {
+      const w1 = Date.now();
+      const out = [];
+      for (const p of pages) out.push(await p.stop());
+      const ref = refFrom(D, w0, w1, track);
+      // (each phase's samples kept beside the pictures, to look into a failure)
+      try { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, `phase-${++phases}.json`), JSON.stringify({ labels: pages.map((p) => p.label), track, who, pages: out, ref })); } catch (_) { /* only for looking into */ }
+      return { pages: out, ref, speed: speedOf(ref) };
+    },
+  };
+}
+
+(async () => {
+  let browser = null;
+  const players = [];
+  try {
+    if (!fs.existsSync(BIN)) throw new Error(`no server binary at ${BIN}: cargo build --release -p play`);
+    const where = await placeEveryone();
+    await startServer({ PLAY_START: where.start, PLAY_GUNS: 'pistol' });
+    note(`server on ${PORT}, players start at ${where.start}`);
+    browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+    const A = new Player('A', 'Ann', '#ff5fb0'), B = new Player('B', 'Bo', '#e8731c'), C = new Player('C', 'Cy', '#e8c21c');
+    const everyone = [A, B, C];
+    // ---- joining: one at a time (the start spots go by order of joining); D, the raw client, last
+    for (const p of everyone) { await p.open(browser); players.push(p); await p.ready(); }
+    D = await new Client(PORT, 'Dee').open();
+    D.id = D.you;
+    note(`three pages playing and D on its socket (ids ${A.id}, ${B.id}, ${C.id}, ${D.id})`);
+    {
+      // each page saw the later ones arrive: the first snapshot with them in it, against when their
+      // socket opened (the page's own `websocket` event)
+      const firstSeen = (p, id) => p.ev((id) => { const r = window.__mp.recv.find((x) => x.ps.some((q) => q[0] === id)); return r ? r.w : null; }, id);
+      const rows = [];
+      let ok = true;
+      for (const [i, p] of everyone.entries()) for (const o of everyone.slice(i + 1)) {
+        const w = await firstSeen(p, o.id);
+        ok = ok && w !== null;
+        rows.push(`${p.label} saw ${o.label} ${w !== null ? ms(w - o.socketAt) : 'never'}`);
+      }
+      const dSeen = await until(5, async () => { const r = []; for (const p of everyone) r.push(await firstSeen(p, D.id)); return r.every((x) => x !== null) ? r : null; });
+      check('join: everyone sees each one who joins after them', ok && !!dSeen, `${rows.join(', ')} after their socket opened; D (a raw socket) seen by ${dSeen ? dSeen.map((w, i) => `${everyone[i].label} ${ms(w - D.welcome.at)}`).join(', ') : 'not all'} after its welcome`);
+      for (const p of everyone) await p.stop();
+    }
+    // ---- names and colours: each page's (and D's) view of everyone's
+    {
+      // (a name waits out NAME_GAP, 5 s of the server's, after the made-up one each page sent back)
+      const want = (n) => everyone.every((o) => n.names[o.id] === o.name && n.colours[o.id] === o.colour);
+      const settled = await until(12, async () => { for (const p of everyone) if (!want(await p.ev(() => window.__play.names()))) return false; const d = D.names(); return d && want(d); });
+      await sleep(300);
+      for (const p of everyone) {
+        const seen = await p.ev(() => { const P = window.__play, ps = P.players(); return Object.assign(P.names(), { drawn: ps.map((q) => q.id), bodies: ps.map((q) => [q.id, P.partId(q.id, 'pelvis') != null]) }); });
+        const others = everyone.filter((o) => o !== p);
+        const bad = [];
+        for (const o of everyone) {
+          if (seen.names[o.id] !== o.name) bad.push(`${o.label}'s name ${JSON.stringify(seen.names[o.id])}`);
+          if (seen.colours[o.id] !== o.colour) bad.push(`${o.label}'s colour ${seen.colours[o.id]}`);
+        }
+        for (const o of others) {
+          const tag = seen.tags.find((t) => t[0] === o.id);
+          if (!tag || tag[1] !== o.name + o.colour) bad.push(`${o.label}'s tag ${tag ? tag[1] : 'none'}`);
+          if (!seen.drawn.includes(o.id)) bad.push(`${o.label} not drawn`);
+          const body = seen.bodies.find((x) => x[0] === o.id);
+          if (!body || !body[1]) bad.push(`${o.label}'s body missing`);
+        }
+        check(`names: ${p.label} sees everyone's name and colour`, !bad.length, bad.length ? bad.join('; ') : `${others.map((o) => `${o.name} ${o.colour}`).join(', ')}, each tag in that colour over a drawn body`);
+      }
+      const dn = D.names();
+      check('names: D (a raw socket) is told everyone\'s', !!dn && want(dn), dn ? everyone.map((o) => `${dn.names[o.id]} ${dn.colours[o.id]}`).join(', ') : 'no names message');
+      void settled;
+    }
+    // ---- B walks out from the car and back; A and C watch
+    {
+      await A.ev((id) => { const P = window.__play, o = P.part(id, 'chest'); if (o) P.lookAt(o); }, B.id);
+      await B.ev((slot) => { const P = window.__play, c = P.drawnPose(P.vehicles()[slot].chassis); const [x, y, z, w] = c.slice(3); const r = [-(1 - 2 * (y * y + z * z)), -2 * (x * z - w * y)]; P.setView(Math.atan2(-r[0], -r[1]), 0); }, where.slot);
+      await waitServer(0.3);
+      const ph = await phase(everyone, [], [B.id]);
+      await B.keys(['KeyW']);
+      await waitServer(1.2);
+      await A.ev((id) => { const P = window.__play, o = P.part(id, 'chest'); if (o) P.lookAt(o); }, B.id);
+      await A.shot('walk-a-sees-b.png', null);
+      await waitServer(1.3);
+      await B.keys(['KeyS'], ['KeyW']);
+      await waitServer(2.5);
+      await B.keys([], ['KeyS']);
+      await waitServer(0.5);
+      const { pages: [a, b, c], ref, speed } = await ph.stop();
+      note(`the walk: the server at ${Math.round(speed * 100)}% of real time, D heard ${ref.length} snapshots`);
+      for (const [label, w] of [['A', a], ['B', b], ['C', c]]) {
+        const st = sameTicks(w.recv, ref, B.id);
+        check(`walk: ${label} gets B's record as D does`, st.common > 0.8 * st.of && st.common > 20 && st.diff === 0, `${st.common} of ${st.of} snapshots matched D's at the tick, largest difference ${st.diff} m; heard ${ms(st.skew.med)} (median, most ${ms(st.skew.max)}) after D`);
+      }
+      for (const [label, w] of [['A', a], ['C', c]]) {
+        const r = tracking(w, ref, B.id, 0);
+        check(`walk: ${label} draws B where the server had B`, r.moved > 1 && r.frames > 30 && r.errRt.p95 < 0.02, `B walked ${f2(r.moved)} m; over ${r.frames} frames drawn ${f3(r.errRt.p95)} m (p95, most ${f3(r.errRt.max)}) from B's record at the time shown`);
+        timed(`walk: ${label} draws B soon after`, speed, r.lag.med < 200 && r.lag.p95 < 350 && r.errNow.p95 < 0.6, `drawn ${ms(r.lag.med)} (median, p95 ${ms(r.lag.p95)}) after D heard it; ${f2(r.errNow.med)} m (median, p95 ${f2(r.errNow.p95)}, most ${f2(r.errNow.max)}) behind B's latest record`);
+        check(`walk: ${label} draws B's body on B, its legs walking`, r.pelvis.n > 30 && r.pelvis.p95 < 0.45 && r.strideMax - r.strideMin > 0.15, `B's pelvis ${f2(r.pelvis.med)} m (median, p95 ${f2(r.pelvis.p95)}) across from B's feet; B's feet apart ${f2(r.strideMin)} to ${f2(r.strideMax)} m`);
+      }
+    }
+    // ---- C buys a sedan in a paint at the dealership; A, B and D see the paint
+    {
+      const paint = '#1f9f9a';
+      await C.ev((p) => window.__play.send({ order: 'build', model: 'sedan', paint: p }), paint);
+      const w0 = Date.now();
+      const seen = {};
+      await until(8, async () => {
+        for (const p of everyone) {
+          if (seen[p.label]) continue;
+          const r = await p.ev(([pad, paint]) => {
+            const P = window.__play, vehicles = P.vehicles();
+            for (let i = 0; i < vehicles.length; i++) {
+              const v = vehicles[i], c = P.drawnPose(v.chassis);
+              if (v.model !== 'sedan' || !c || Math.hypot(c[0] - pad[0], c[2] - pad[2]) > 4) continue;
+              const hex = new Set();
+              for (const id of v.body || []) for (const h of P.objColours(id) || []) hex.add(h);
+              return { slot: i, has: hex.has(paint), n: (v.body || []).length };
+            }
+            return null;
+          }, [where.dealer.pad, paint]);
+          if (r && r.has) seen[p.label] = { ...r, ms: Date.now() - w0 };
+        }
+        return seen.A && seen.B && seen.C;
+      });
+      for (const p of [A, B]) check(`paint: ${p.label} sees C's new car in C's paint`, !!seen[p.label], seen[p.label] ? `the sedan in slot ${seen[p.label].slot} on the pad drawn in ${paint} (among its ${seen[p.label].n} body objects' colours), ${ms(seen[p.label].ms)} after the order` : 'not seen');
+      // (D: the objects as sent, the paint in their parts' colours)
+      const dAdds = D.messages.filter((m) => m.t === 'objs' && m.at >= w0).flatMap((m) => m.add || []);
+      const dPaint = dAdds.filter((o) => JSON.stringify(o.parts).toLowerCase().includes(paint)).length;
+      check('paint: D (a raw socket) is sent the painted objects', dPaint > 0, `${dPaint} of the ${dAdds.length} objects sent since the order carry ${paint}`);
+      if (seen.B) await B.shot('paint-b-sees-c-car.png', [where.dealer.pad[0] + 5, 3, where.dealer.pad[2] - 6, where.dealer.pad[0], 0.8, where.dealer.pad[2]]);
+    }
+    // ---- A takes the wheel of the parked sedan, B rides beside A; everyone draws the same car
+    const slot = where.slot;
+    const chassis = await A.ev((s) => window.__play.vehicles()[s].chassis, slot);
+    {
+      const inA = await getIn(A, slot, -1, 1);
+      check('ride: A gets in at the wheel (by the passenger door, nobody driving)', inA !== null, inA !== null ? `in ${ms(inA)}` : `not in after 6 s of the server's; E offered ${offered(A)}`);
+      const rpm = inA !== null ? await startEngine(A) : 0;
+      const inB = inA !== null ? await getIn(B, slot, -1, 4) : null;
+      check('ride: B gets in beside A', inB !== null, inB !== null ? `in ${ms(inB)}, the engine at ${Math.round(rpm)} rpm` : `not in after 6 s of the server's; E offered ${offered(B)}`);
+      const modes = [];
+      for (const p of everyone) modes.push(await p.ev(([a, b]) => { const ps = window.__play.players(); const f = (id) => { const q = ps.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; }; return [f(a), f(b)]; }, [A.id, B.id]));
+      const dl = D.last().players, dm = (id) => { const q = dl.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; };
+      modes.push([dm(A.id), dm(B.id)]);
+      const okModes = modes.every(([a, b]) => a && b && a[0] === 1 && a[1] === slot && b[0] === 4 && b[1] === slot);
+      check('ride: every page and D have A driving and B riding in that car', okModes, modes.map((m, i) => `${['A', 'B', 'C', 'D'][i]}: A ${JSON.stringify(m[0])} B ${JSON.stringify(m[1])}`).join('; '));
+      const ph = await phase(everyone, [chassis], [A.id, B.id]);
+      // (2.5 s of the gas: 4 s took it 30 m, into the dealership's wall, and the crash moved its seats)
+      const going = drive(A, 2.5, 0);
+      await waitServer(2.5);
+      const carAt = await C.ev((id) => { const c = window.__play.drawnPose(id); return c ? c.slice(0, 3) : null; }, chassis);
+      if (carAt) await C.shot('ride-c-sees-a-drive-b-ride.png', [carAt[0] + 4, carAt[1] + 2.5, carAt[2] - 7, carAt[0], carAt[1] + 0.5, carAt[2]]);
+      await B.shot('ride-b-in-a-car.png', null);
+      await going;
+      await waitServer(0.5);
+      const { pages: [a, b, c], ref, speed } = await ph.stop();
+      note(`the ride: the server at ${Math.round(speed * 100)}% of real time`);
+      const r = carTracking([a, b, c], ref, 0);
+      check('ride: every page gets the car\'s pose as D does at each tick', r.common > 20 && r.tickDiff === 0, `${r.common} snapshots matched, largest difference ${r.tickDiff}`);
+      check('ride: each page draws the car where the server had it', r.moved > 3 && r.out.every((o) => o.errRt.n > 30 && o.errRt.p95 < 0.02 && o.degRt.p95 < 0.5),
+        `the car went ${f2(r.moved)} m; ${['A', 'B', 'C'].map((l, i) => `${l} ${f3(r.out[i].errRt.p95)} m and ${f2(r.out[i].degRt.p95)} deg (p95) from its pose at the time shown`).join(', ')}`);
+      timed('ride: each page draws the car soon after', speed, r.out.every((o) => o.lag.med < 200 && o.lag.p95 < 350),
+        `${['A', 'B', 'C'].map((l, i) => `${l} ${ms(r.out[i].lag.med)} (p95 ${ms(r.out[i].lag.p95)}) after D heard it, ${f2(r.out[i].errNow.med)} m behind (p95 ${f2(r.out[i].errNow.p95)})`).join('; ')}`);
+      timed('ride: driver, rider and onlooker draw the car alike at the same moment', speed, r.between.every((x) => x.p95 < 0.5), `A against B ${f3(r.between[0].med)} m (median, p95 ${f3(r.between[0].p95)}), A against C ${f3(r.between[1].med)} m (p95 ${f3(r.between[1].p95)})`);
+      const camIn = stats(b.frames.filter((f) => f.cars[0] && f.eye).map((f) => dist(f.cam, f.cars[0])));
+      const seated = stats(c.frames.filter((f) => f.cars[0] && f.body[0][0] && f.body[1][0]).map((f) => Math.max(dist(f.body[0][0], f.cars[0]), dist(f.body[1][0], f.cars[0]))));
+      check('ride: B looks out from the seat, C sees both seated', camIn.n > 30 && camIn.p95 < 2.0 && seated.n > 30 && seated.p95 < 2.0, `B's camera ${f2(camIn.med)} m (median, p95 ${f2(camIn.p95)}, most ${f2(camIn.max)}) from the chassis; C draws A's and B's pelvises ${f2(seated.med)} m (median, p95 ${f2(seated.p95)}, most ${f2(seated.max)}) from it`);
+    }
+    // ---- A gets out; B gets out and takes the wheel by the same door; B drives, A and C watch
+    {
+      await A.ev(() => window.__play.quit());
+      await waitServer(0.6);
+      const aOut = (await A.mode()) === 0;
+      const bOut = await outByDoor(B, slot);
+      await waitServer(0.5);
+      const inB = bOut ? await getIn(B, slot, -1, 1) : null;
+      check('drive: A gets out, B gets out and takes the wheel', aOut && bOut && inB !== null, `A out ${aOut}, B out ${bOut}, B at the wheel ${inB !== null ? `in ${ms(inB)}` : `no (E offered ${offered(B)})`}`);
+      const rpm = inB !== null ? await startEngine(B) : 0;
+      // (A's drive ends with the car's nose by the dealership's wall: B backs it out the way it came,
+      // C twice from first through neutral into reverse, as the paddles go, D-22)
+      for (let i = 0; i < 2; i++) { await B.page.keyboard.press('KeyC'); await waitServer(0.3); }
+      const gear = await until(2, async () => { const m = await B.me(); return m && m.gear < 0 ? m.gear : null; });
+      await A.ev((id) => { const P = window.__play, c = P.drawnPose(id); if (c) P.lookAt(c); }, chassis);
+      const ph = await phase(everyone, [chassis], [B.id]);
+      note(`engine ${Math.round(rpm)} rpm, gear ${gear}; B drives`);
+      const going = drive(B, 4, 0);
+      await waitServer(1.5);
+      const dials = await B.ev(() => { const m = window.__play.me(); return m ? { rpm: Math.round(m.rpm), gear: m.gear, kmh: +m.kmh.toFixed(1) } : null; });
+      note(`B's dials 1.5 s in: ${JSON.stringify(dials)}`);
+      await A.shot('drive-a-sees-b-drive.png', null);
+      await going;
+      await waitServer(0.5);
+      const { pages: [a, b, c], ref, speed } = await ph.stop();
+      const r = carTracking([b, a, c], ref, 0);
+      check('drive: A and C get B\'s car as D does at each tick', r.common > 20 && r.tickDiff === 0, `${r.common} snapshots matched, largest difference ${r.tickDiff}`);
+      check('drive: A and C draw B\'s car where the server had it', r.moved > 3 && r.out.every((o) => o.errRt.n > 30 && o.errRt.p95 < 0.02 && o.degRt.p95 < 0.5),
+        `the car went ${f2(r.moved)} m; ${['B', 'A', 'C'].map((l, i) => `${l} ${f3(r.out[i].errRt.p95)} m and ${f2(r.out[i].degRt.p95)} deg (p95)`).join(', ')}`);
+      timed('drive: A and C draw B\'s car soon after', speed, r.out.every((o) => o.lag.med < 200 && o.lag.p95 < 350), `${['B', 'A', 'C'].map((l, i) => `${l} ${ms(r.out[i].lag.med)} (p95 ${ms(r.out[i].lag.p95)}), ${f2(r.out[i].errNow.med)} m behind (p95 ${f2(r.out[i].errNow.p95)})`).join('; ')}`);
+      const sa = sameTicks(a.recv, ref, B.id);
+      const atWheel = a.frames.filter((f) => f.ps.some((q) => q[0] === B.id && q[1] === 1 && q[2] === slot)).length;
+      check('drive: A has B at the wheel as D does', sa.common > 20 && sa.diff === 0 && atWheel > 0.9 * a.frames.length, `${sa.common} snapshots matched D's record of B (mode 1, the car's slot) at the tick; A drew B at its wheel in ${atWheel} of ${a.frames.length} frames`);
+      await B.ev(() => window.__play.quit());
+      await waitServer(0.8);
+    }
+    // ---- A shoots B in the leg, then cuts him with the sword; B dies and starts again
+    {
+      const ph = await phase(everyone, [], [B.id]);
+      const pw0 = Date.now();
+      const dRec = () => D.last().players.find((q) => q.id === B.id) || {};
+      const deadYet = () => D.snaps.some((x) => x.at >= pw0 && x.players.some((q) => q.id === B.id && q.mode === 3));
+      const outB = (await B.mode()) === 0;
+      // (B steps away from the car, out in the open, so nothing of it is between them)
+      await B.ev((id) => { const P = window.__play, c = P.drawnPose(id), me = P.me(); if (c && me) P.setView(Math.atan2(-(me.feet[0] - c[0]), -(me.feet[2] - c[2])), 0); }, chassis);
+      await B.keys(['KeyW']);
+      await waitServer(1.5);
+      await B.keys([], ['KeyW']);
+      await walkTo(A, B.id, 5);
+      await A.ev(() => window.__play.slot(1));
+      await lookAtPart(A, B.id, 'shin_l');
+      await waitServer(1.2); // (the gun's swing settles after the look)
+      const aim = await lookAtPart(A, B.id, 'shin_l');
+      await waitServer(0.2);
+      await A.shot('pvp-a-aims.png', null);
+      await A.ev(() => window.__play.click());
+      await waitServer(0.8);
+      const hurtB = !!(await until(2, async () => (await B.ev(() => window.__play.hurt())) || dRec().mode === 3)) && (await B.ev(() => window.__play.hurt()));
+      const strikes = async () => (await A.ev(() => window.__mp.ev.slice())).filter((e) => e.k === 'strike' && e.player === B.id);
+      const shot = (await strikes())[0];
+      check('pvp: A shoots B and B takes it', !!shot && (hurtB || dRec().mode === 3), `from ${aim ? f2(aim[2]) : '?'} m at B's knee: A's page heard the strike ${shot ? `in B's ${shot.zone}` : 'not at all'}; B's page ${hurtB ? 'hurt' : dRec().mode === 3 ? 'dead' : 'not hurt'}${outB ? '' : ' (B was not on foot)'}`);
+      // the sword: up close, lit looking away, swept across B's chest
+      let near = null, cut = null;
+      if (!deadYet()) {
+        near = await walkTo(A, B.id, 1.2, 4);
+        await A.ev(() => window.__play.slot(2));
+        await waitServer(0.3);
+        // (a swing across, and back if it missed: each a second of the server's, 160 degrees)
+        let lit = 0;
+        for (let sweep = 0; sweep < 3 && !cut && !deadYet(); sweep++) {
+          if (sweep) near = await walkTo(A, B.id, 1.2, 3);
+          const toward = await lookAtPart(A, B.id, 'chest');
+          if (!toward) break;
+          const from = sweep ? -1.4 : 1.4;
+          await A.ev((y) => { window.__play.setYaw(y); window.__play.hold(true); }, toward[0] + from);
+          await waitServer(0.6);
+          lit = Math.max(lit, await A.ev(() => window.__play.blade()));
+          for (let k = 0; k <= 30; k++) { await A.ev(([y, p]) => window.__play.setView(y, p), [toward[0] + from - (2 * from * k) / 30, toward[1]]); await waitServer(1 / 30); }
+          await A.ev(() => window.__play.hold(false));
+          await waitServer(0.5);
+          cut = (await strikes())[1] || null;
+        }
+        check('pvp: A cuts B with the sword', !!cut, cut ? `from ${f2(near)} m, struck in B's ${cut.zone}` : `from ${f2(near)} m, no second strike on B (the blade drawn out to ${f2(lit)})`);
+      }
+      // dead (the leg's wound kills in 10 s if the sword did not), then starting again
+      const died = deadYet() || (await until(12, async () => deadYet()));
+      if (died) { await waitServer(0.3); await A.shot('pvp-a-sees-b-dead.png', null); }
+      const back = died ? await until(8, async () => dRec().mode === 0) : null;
+      await waitServer(0.6);
+      const { pages: [a, b, c], ref } = await ph.stop();
+      // when each heard B dead, and drew him so; where he started again
+      const firstDead = (recv) => { const r = recv.find((x) => x.ps.some((q) => q[0] === B.id && q[1] === 3)); return r || null; };
+      const dDead = firstDead(ref);
+      const heard = [a, b, c].map((p) => firstDead(p.recv));
+      const drew = [a, c].map((p) => p.frames.find((f) => f.ps.some((q) => q[0] === B.id && q[1] === 3)) || null);
+      check('death: A, B, C and D see B dead', !!dDead && heard.every((h) => h && h.t === dDead.t) && drew.every(Boolean),
+        dDead ? `the server's snapshot of tick ${dDead.tick || Math.round(dDead.t * 60)} first had B dead; A, B and C heard it in that same snapshot ${heard.map((h, i) => `${['A', 'B', 'C'][i]} ${h ? ms(h.w - dDead.w) : 'never'}`).join(', ')} after D; A drew him dead ${drew[0] ? ms(drew[0].w - dDead.w) : 'never'} after, C ${drew[1] ? ms(drew[1].w - dDead.w) : 'never'}` : 'B never died');
+      const reborn = dDead ? ref.find((r) => r.t > dDead.t && r.ps.some((q) => q[0] === B.id && q[1] === 0)) : null;
+      const rb = reborn ? reborn.ps.find((q) => q[0] === B.id).slice(3, 6) : null;
+      const drawnBack = rb ? [a, c].map((p) => p.frames.find((f) => f.w >= reborn.w && f.ps.some((q) => q[0] === B.id && q[1] === 0 && flat(q.slice(3, 6), rb) < 0.5)) || null) : [null, null];
+      const lay = dDead ? dDead.ps.find((q) => q[0] === B.id) : null;
+      check('death: B starts again, A and C see him there', !!back && !!rb && drawnBack.every(Boolean),
+        rb ? `B on foot again ${f2(reborn.t - dDead.t)} s of the server's after he died, at (${f2(rb[0])}, ${f2(rb[2])}); A drew him there ${drawnBack[0] ? ms(drawnBack[0].w - reborn.w) : 'never'} after D heard it, C ${drawnBack[1] ? ms(drawnBack[1].w - reborn.w) : 'never'}${lay ? '' : ''}` : (died ? 'not back' : 'B never died'));
+    }
+    // ---- B leaves: A, C and D see him go
+    {
+      const ids = await A.ev((id) => ['pelvis', 'head', 'chest'].map((n) => window.__play.partId(id, n)), B.id);
+      const left = Date.now();
+      await B.close();
+      B.closed = true;
+      const gone = {};
+      await until(6, async () => {
+        for (const p of [A, C]) {
+          if (gone[p.label]) continue;
+          const g = await p.ev(([id, parts]) => { const P = window.__play, n = P.names(); return { named: id in n.names, drawn: P.players().some((q) => q.id === id), tag: n.tags.some((t) => t[0] === id), body: parts.filter((x) => x != null && P.hasObj(x)).length }; }, [B.id, ids]);
+          if (!g.named && !g.drawn && !g.tag && g.body === 0) gone[p.label] = Date.now() - left;
+        }
+        const dn = D.names();
+        if (gone.D === undefined && dn && !(B.id in dn.names) && !D.last().players.some((q) => q.id === B.id)) gone.D = Date.now() - left;
+        return gone.A !== undefined && gone.C !== undefined && gone.D !== undefined;
+      });
+      for (const l of ['A', 'C']) check(`leave: ${l} sees B go`, gone[l] !== undefined, gone[l] !== undefined ? `B's name, tag, record and body gone ${ms(gone[l])} after B's page closed` : 'still there');
+      const removed = D.messages.filter((m) => m.t === 'objs' && m.at >= left).flatMap((m) => m.remove || []);
+      check('leave: D (a raw socket) is told B left', gone.D !== undefined && ids.every((x) => x === null || removed.includes(x)), `B out of the names and the snapshot ${gone.D !== undefined ? ms(gone.D) : 'never'} after; ${ids.filter((x) => x !== null && removed.includes(x)).length} of B's ${ids.filter((x) => x !== null).length} body parts looked at removed`);
+    }
+    const errs = everyone.flatMap((p) => p.errors.map((e) => `${p.label}: ${e}`));
+    check('pages: no page errors', !errs.length, errs.length ? errs.slice(0, 5).join(' | ') : 'none on any page');
+  } catch (e) {
+    check('run', false, e.stack || String(e));
+  } finally {
+    if (D) D.close();
+    if (browser) await browser.close().catch(() => null);
+    await stopServer();
+  }
+  const n = (w) => results.filter((r) => r.word === w).length;
+  const bad = n('FAIL');
+  console.log(`mp: ${n('PASS')} passed, ${bad} failed, ${n('WAIVED')} waived in ${secs()} s`);
+  process.exit(bad ? 1 : 0);
+})();

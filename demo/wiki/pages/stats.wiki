@@ -18,4 +18,13 @@ The owner: "i'm very interested in the lab ui showing stats in the game, what ev
 
 The board is the one Tab shows in the game [D-72], and the one on the billboard downtown ([[world]]): the owner, "let's move the death score and some stats to a billboard downtown" [D-126]. "The lab's stats page keeps it" [D-126].
 
-{{decisions D-72 D-76 D-126 D-135 D-159}}
+## Playing together, checked
+
+The owner asked: "do we have tests around multiplayer? interacting, seeing updates, seeing players move correctly, seeing other players drive, being in a car driven by others, etc?" [D-161] Until then "Nothing ran two real clients against a real game, and nothing ran the page with another player in it." [D-161]
+
+- **The end-to-end check** starts a server of the build and plays it with three players, "each the real page in a headless Chromium context of its own" [D-161], and a raw socket client that "draws nothing, so what it heard and when is what the server sent and when" [D-161]. From each one's own point of view: "everyone sees each one who joins after them, with the name and colour they joined under" [D-161], a walk, a painted car bought, a drive with a rider beside the driver, the rider then at the wheel, a shot and a cut, a death and a start again, and a leave.
+- **What it found**: "at every tick each page and the raw client had the same records and poses, and each page drew them at its render time to the millimetre" [D-161]. Its timing checks "are held only while the server keeps 90% of real time" [D-161]: a loaded machine slows the server, and then "what moves is drawn standing at the newest snapshot" [D-161] until it catches up.
+- **In play's own tests** two clients on real sockets do the same against the game loop's own code: "Ann drives a sedan with Bo beside her" [D-161], and when one leaves the other "is told he left, his body taken away" [D-161].
+- **Not there**: "Players cannot talk to each other" [D-161].
+
+{{decisions D-72 D-76 D-126 D-135 D-159 D-161}}

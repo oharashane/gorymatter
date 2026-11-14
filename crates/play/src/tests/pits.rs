@@ -50,16 +50,17 @@ pub(super) fn open_gate(g: &mut Game, name: &str) {
     );
 }
 
-/// From the garage's pad by the factory north through the pit garage's gate under the deck and
-/// into the pit lane, turning west down it (D-140's addition): the marks to drive.
+/// From the pit garage's pad north out of its bay over its box into the pit lane, turning west down
+/// it (D-140's fifth addition): the marks to drive.
 fn pad_to_lane(g: &Game, p: &city::Pits) -> Vec<Vec3> {
     let h0 = g.city.half + city::HW_VERGE;
     let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
+    // (straight out of the middle bay north over its box, then west down the lane: the garage
+    // inside the track's gates behind the boxes since D-140's fifth addition)
     vec![
         Vec3::new(p.pad[0], 0.0, p.pad[2]),
-        Vec3::new(p.pad[0], 0.0, lane - 14.0),
-        Vec3::new(p.pad[0] - 14.0, 0.0, lane),
-        Vec3::new(city::PIT_WALL_RUN, 0.0, lane),
+        Vec3::new(p.pad[0], 0.0, lane - 5.0),
+        Vec3::new(p.pad[0] - 10.0, 0.0, lane),
     ]
 }
 
@@ -155,7 +156,7 @@ fn the_pit_garage_builds_a_track_car_and_never_a_helicopter() {
     assert!(way.z > 0.99, "facing north to the pits");
 }
 
-/// The 18-wheeler from the garage's terminal: its tractor on the pad facing north toward the pits,
+/// The 18-wheeler from the garage's terminal: its tractor on its pad in the pit lane facing down it,
 /// its trailer coupled behind; asked again, the same two made again, still one rig.
 #[test]
 fn the_pit_garage_builds_an_18_wheeler() {
@@ -184,9 +185,10 @@ fn the_pit_garage_builds_an_18_wheeler() {
         "PIT RIG: the tractor at ({:.1}, {:.1}), the trailer's middle at ({:.1}, {:.1})",
         tp.x, tp.z, rp.x, rp.z
     );
-    assert!((tp - Vec3::from(p.pad)).with_y(0.0).length() < 2.0);
-    // (behind it to the south, in the garage's bay: the pad faces north since D-140's addition)
-    assert!(rp.z < tp.z - 5.0, "the trailer behind it");
+    // (on its own pad in the pit lane facing down it, west, its trailer behind it to the east: a
+    // rig is longer than the garage's bay, D-140's fifth addition)
+    assert!((tp - Vec3::from(p.rig_pad)).with_y(0.0).length() < 2.0);
+    assert!(rp.x > tp.x + 5.0, "the trailer behind it");
     g.order(id, order);
     assert_eq!(semis(&g), before + 1, "a second rig");
     assert_eq!(g.pit_rig, Some((t, r)));
@@ -574,9 +576,9 @@ fn pit_lane_speeds() {
     }
 }
 
-/// The 18-wheeler the garage's terminal builds drives off its pad, north through the pit garage's
-/// gate under the deck (opened first, D-140's addition), down the pit lane and out past the pit
-/// wall's west end onto the track, its trailer coupled all the way, nothing struck.
+/// The 18-wheeler the garage's terminal builds drives off its pad in the pit lane (D-140's fifth
+/// addition), down the lane and out past the pit wall's west end onto the track, its trailer coupled
+/// all the way, nothing struck.
 #[test]
 fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     let (mut g, id) = game();
@@ -593,12 +595,15 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
     );
     let (t, r) = g.pit_rig.expect("the rig");
     g.enter_running(k, t).expect("in the tractor");
-    open_gate(&mut g, "pit garage");
+    for _ in 0..60 {
+        g.step();
+    }
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
     let run = city::PIT_WALL_RUN;
     let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
-    let mut marks = pad_to_lane(&g, &p);
+    // (from its pad in the lane, already facing down it)
+    let mut marks = vec![Vec3::from(p.rig_pad).with_y(0.0)];
     marks.extend([
         Vec3::new(-run, 0.0, lane),
         Vec3::new(-city::PITS_HALF + 2.0, 0.0, mid),
@@ -625,8 +630,8 @@ fn the_18_wheeler_drives_out_of_the_pits_onto_the_track() {
 
 /// The start behind the footbridge (D-136's second addition; the owner: "let's move the starting
 /// line to be after the walk over, so that coming out of the pit takes you to the line up for
-/// starting"): a sedan built on the pit garage's pad, driven north through its gate under the deck
-/// (opened first, D-140's addition), down the lane and out past the pit
+/// starting"): a sedan built on the pit garage's pad, driven north out of its bay over its box (the
+/// garage behind the boxes since D-140's fifth addition), down the lane and out past the pit
 /// wall's west end, rolls straight into the grid's row on the side nearer the pits (the inner row
 /// since they moved inside the track, D-140) and stops in its last box, in it as the race counts
 /// one, nothing struck on the way.
@@ -638,7 +643,9 @@ fn out_of_the_pits_onto_the_grid() {
     let k = g.players.iter().position(|q| q.id == id).unwrap();
     let slot = sedan_at(&mut g, p.pad[0], p.pad[2], p.heading);
     g.enter_running(k, slot).expect("at its wheel");
-    open_gate(&mut g, "pit garage");
+    for _ in 0..60 {
+        g.step();
+    }
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
     let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
