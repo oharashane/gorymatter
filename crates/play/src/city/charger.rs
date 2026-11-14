@@ -8,6 +8,15 @@
 //! everything else but the shooting range (`charger_posts`), and the game makes their solid
 //! parts last of all (`Game::make_chargers`), so the town's parts and bodies are made as they
 //! were before them. Nothing here draws from the town's random numbers.
+//!
+//! Two more stand in the race track's pit stop since D-167 (the owner, 2026-11-14: "there should
+//! be a charging station in the pit stop", then "there should be two pitt chargers, and they
+//! should be along the pit path (so you can go into pit, charge, and go quickly), so probably
+//! along the barrier"): the same post, against the pit wall on the lane's side, at the middle of
+//! each of two bays painted along it (`Pits::charge`), facing the lane. They are the last two of
+//! `chargers`; their parts are the town's very last (`pit_chargers`, `City::pit_charger_parts`,
+//! the end of the race track's), and the game makes their solids at the very end of its first
+//! step (`Game::make_pit_charger`), so every body made before them keeps its number.
 
 use super::*;
 
@@ -53,6 +62,22 @@ impl Gen {
             self.post(x, z, y, nx, nz);
         }
         self.c.charger_parts = self.c.parts.len() - before;
+    }
+
+    /// The pit stop's charging bays and their posts (D-167, see the module's note): each bay's
+    /// outline painted as the pit boxes' are, its post between its wall-side line and the pit
+    /// wall at its middle, facing south across it to the lane. Called after the race track, their
+    /// parts the last of all.
+    pub(super) fn pit_chargers(&mut self) {
+        let Some(bays) = self.c.pits.as_ref().map(|p| p.charge.clone()) else {
+            return;
+        };
+        for [x0, z0, x1, z1] in bays {
+            self.outline([x0, z0, x1, z1], 0.15, 0.025, "stripe");
+            let (x, z) = ((x0 + x1) / 2.0, z1 + pits::CHARGE_WALL - pits::CHARGE_POST);
+            self.charger(x, z, 0.0, 0.0, -1.0);
+            self.post(x, z, 0.0, 0.0, -1.0);
+        }
     }
 
     /// One post's parts.

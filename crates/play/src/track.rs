@@ -114,10 +114,12 @@ impl Game {
         }
         // the track's parts: what stands (the closing wall, its blocks, the masts) as compounds
         // of up to 64 shapes; its surfaces each a mesh, gripping as the ground it is
+        // (but the pit stop's charging posts, its last: made after everything, D-167,
+        // `make_pit_charger`)
         let len = self.city.parts.len();
         let mut shapes = Vec::new();
         let mut meshes = 0;
-        for p in &self.city.parts[len - self.city.track_parts..] {
+        for p in &self.city.parts[len - self.city.track_parts..len - self.city.pit_charger_parts] {
             match p {
                 city::Part::Surface { v, t, s, .. } => {
                     // (the track as the town's ground, the kerbs as its kerbs, the grass and the

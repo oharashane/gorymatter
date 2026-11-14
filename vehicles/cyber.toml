@@ -16,7 +16,7 @@ name = "cyber"
 weld_window = 0.1
 about = "A wedge of a pickup in stainless steel: one rigid body, 3,100 kg, nothing crumples or comes off; an electric motor to all four wheels, 2,000 N·m and 800 kW through one fixed reduction, no gears; a battery it drains."
 # its own keys while you drive it, listed as you get in (D-162)
-keys = [["R, C", "up, down: reverse, neutral, drive (no gears)"]]
+keys = [["R, C", "drive, reverse (no gears, no neutral)"]]
 
 [chassis]
 size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres

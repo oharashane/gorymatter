@@ -24,7 +24,9 @@
 //!   onto its line beyond it and backs up straight until its wheel-lift's crossbar is under the
 //!   car's nose, just short of its wheels; there the crossbar takes hold of the car (a ball
 //!   joint at the crossbar, the wheel grids' grip, rated `HOOK_HOLDS`) and its motor lifts that end
-//!   off the road. The car rolls behind on its other wheels, its hand brake off, out of gear.
+//!   off the road. The car rolls behind on its other wheels, its hand brake off, out of gear
+//!   (an electric, which has no neutral, D-167, with its motor let go of its wheels for as long
+//!   as it hangs on the lift: `Game::tow_hooked`, read by `drive_electric`).
 //! - **Towing** to the junk yard (`junk.rs`): by road to the street before its east gate (a kerb
 //!   stop coming east or west, whichever is shorter, its corners laid out for a long rig,
 //!   `autodrive::widen`), through the gate (the gates open for it), west along the lane to the
@@ -454,7 +456,9 @@ impl Game {
                 && self.vehs[car].driver.is_none()
             {
                 self.vehs[car].ign.parked = false;
-                if self.vehs[car].gear != 0 {
+                // (an electric has no neutral, D-167: on the lift its motor lets go of its
+                // wheels instead, `drive_electric`'s `free`)
+                if self.vehs[car].gear != 0 && !self.vehs[car].file.engine.electric {
                     self.set_gear(car, 0);
                 }
                 self.auto.insert(car, Input::default());
@@ -649,9 +653,12 @@ impl Game {
         }
         self.wake_vehicle(slot);
         self.wake_vehicle(car);
-        // (the car rolls free behind: its hand brake off, out of gear)
+        // (the car rolls free behind: its hand brake off, out of gear; an electric, which has
+        // no neutral, its motor let go of its wheels while it hangs here, D-167)
         self.vehs[car].ign.parked = false;
-        self.set_gear(car, 0);
+        if !self.vehs[car].file.engine.electric {
+            self.set_gear(car, 0);
+        }
         self.rouse(car);
         self.event("knock", at, json!({"m": "metal"}));
         println!(

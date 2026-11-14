@@ -926,6 +926,9 @@ struct Veh {
     air: roadster::Thrusters,
     /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
     auto_seat: autodrive::AutoSeat,
+    /// An electric left by its driver with its motor running (D-167, `electric.rs`): rolling on,
+    /// its motor neither pushing nor braking it, until it has stopped; then held by its motor.
+    left: electric::Left,
     /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
     kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
@@ -5299,6 +5302,7 @@ impl Game {
             hyd: lowrider::Switches::default(),
             air: roadster::Thrusters::default(),
             auto_seat: autodrive::AutoSeat::None,
+            left: electric::Left::No,
             kits: Vec::new(),
             spec: None,
             rest: sleep::Rest {
@@ -6125,6 +6129,11 @@ impl Game {
             if let Err(e) = self.make_loop() {
                 eprintln!("play: the loop: {e}");
             }
+            // (and the pit stop's two charging posts, after everything, the last bodies of all,
+            // D-167)
+            if let Err(e) = self.make_pit_charger() {
+                eprintln!("play: the pit stop's charging posts: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -6140,6 +6149,8 @@ impl Game {
         self.valet_demo();
         // (flat tyres for pictures, D-165)
         self.flat_demo();
+        // (for pictures, electrics at the pit stop's charging posts, D-167)
+        self.pit_charge_demo();
         self.robot_shoot_demo();
         // (for pictures, the junk yard's press and a tow, D-147)
         self.junk_demo();
@@ -8522,6 +8533,12 @@ impl Game {
     /// Puts vehicle `slot` in `gear`.
     fn set_gear(&mut self, slot: usize, gear: i32) {
         let v = &mut self.vehs[slot];
+        // (an electric has no neutral, D-167: asked for it, it keeps the way it has)
+        let gear = if v.file.engine.electric && gear == 0 {
+            electric::way(v.gear)
+        } else {
+            gear
+        };
         v.gear = gear;
         v.want = gear;
         v.missed = None;
@@ -9232,6 +9249,9 @@ impl Game {
         let v = &mut self.vehs[slot];
         v.ign.parked = false;
         v.driver = None;
+        // (an electric left rolling with its motor running rolls on in the way it was left in,
+        // D-167)
+        self.left_rolling(slot);
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
@@ -9326,6 +9346,8 @@ impl Game {
                     t: 0.0,
                 };
                 self.vehs[slot].driver = None;
+                // (thrown from an electric: it rolls on as one left by Q does, D-167)
+                self.left_rolling(slot);
                 let v = &mut self.vehs[slot];
                 v.built.set_input(&mut self.world, DriverInput::default());
             }
@@ -10556,6 +10578,7 @@ mod tests {
     mod dump;
     pub(crate) mod ebike;
     mod engines;
+    mod ev;
     mod factory;
     mod fastcars;
     mod fishtail;

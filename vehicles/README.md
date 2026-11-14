@@ -261,8 +261,8 @@ from a standstill up to where torque times speed reaches its `power` (kW), that 
 above, fading to nothing from `ELECTRIC_FADE` (0.96) of its top rpm (`rpm = [0, top]`: it does
 not idle) to the top; no `over_rev`, and geared straight to its wheels (Jolt's clutch made stiff,
 `ELECTRIC_CLUTCH`). Play drives it without a gearbox (`crates/play/src/electric.rs`): W gas, S
-brake, the paddles drive or reverse, regeneration off the gas; nothing strains or blows from
-its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
+brake, the paddles drive or reverse and nothing between (no neutral, D-167), regeneration off
+the gas; nothing strains or blows from its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
 ## Tyres that share their grip, and sticky ones

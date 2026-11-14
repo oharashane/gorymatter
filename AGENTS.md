@@ -305,7 +305,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   lists every problem.
 - A new solid in the town moves every body made after it along, and some of play's tests are
   chaos at one speed (the dually's plow street, D-60): a solid added to a finished place is
-  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are.
+  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are; the pit
+  stop's two posts (D-167) are made after everything, at the end of the first step.
 - World job threads are `lab::jobs::Pool` (D-68), not Jolt's `JobSystemThreadPool`: Jolt
   5.6.0's barrier counts a job after it can finish, so with a soft body awake a step could
   return early and a later one never; the pool holds back what a job queues until it returns.
@@ -822,4 +823,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   loader keeps its rounds (`trash::ROUNDS`, `Truck::rounds`: the owner wants "some activity in
   the city"); `g.trash.roam` and `g.tow.roam` are the patrols they all had before. Play's `sleep` tests; `sleep_idle_town` is the
   measure (`SLEEP_OFF`, `SLEEP_ROAM`, `SLEEP_DEAD_AWAKE`, `SLEEP_RIDE`, `SLEEP_NO`).
+- Electric vehicles (D-167, `crates/play/src/electric.rs`): everything whose file's engine is electric
+  but the e-bike (the cyber truck, the roadsters, the cabs, a factory car with the electric power unit,
+  the ready track cars) is only ever in drive or reverse: `Veh::gear` is 1 or -1, never 0, and
+  `Game::set_gear` asked for 0 leaves one in the way it has (`electric::way`). A test that wants one
+  rolling free cannot put it in neutral. What rolls: one on a tow truck's lift (`tow_hooked`, its motor
+  let go of its wheels), and one left by its driver with its motor running while it rolls (`Veh::left`,
+  `Left::Rolling`, set in `exit_vehicle`: no gas, no regeneration, until under `COAST_UNTIL`, then
+  `Left::Held`, held as one switched off is); never one driving itself. Its driver in it, off the gas, it
+  regenerates as before. The page's gear window for an electric shows D or R.
+  The pit stop's two charging posts (`city/charger.rs`'s `pit_chargers`, `Pits::charge` their bays along
+  the pit wall) are the last two of `City::chargers`; their parts are the town's very last
+  (`City::pit_charger_parts`, the end of the track's, which `make_track` skips) and their solids are made
+  at the very end of the first step, after the loop (`make_pit_charger`; `PLAY_NO_PIT_CHARGER=1` leaves
+  them out): the last bodies of all now. `PLAY_PIT_CHARGE_DEMO=model[+model][,share[,secs]]` stands a
+  car in each bay for pictures (`train/runs/ev/scenes.sh`).
 - `cargo fmt` before committing.
