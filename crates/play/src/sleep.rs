@@ -29,7 +29,7 @@
 //!   sleeping car's door would move the door before the car. So here, before every step:
 //!   a resting vehicle any of whose bodies is awake is woken whole; whatever moves near a resting
 //!   vehicle (any body moving within `NEAR` m of its box and `LOOK` s of its own speed, a vehicle
-//!   under way within `CAR_NEAR` m of where it will be in `CAR_LOOK` s, a player on foot within
+//!   under way within `CAR_NEAR` m of where it will be in `CAR_LOOK` s, a player walking within
 //!   `ON_FOOT` m) wakes it before it touches, every body and weld of it awake when the contact
 //!   comes; and a sleeping vehicle whose wheels find the ground gone or moved under them
 //!   (`GROUND_MOVED`) is woken, for Jolt's wheels are casts, not contacts, and a body taken from
@@ -69,7 +69,9 @@ const GATE: f32 = 3.5;
 /// ahead (s).
 const CAR_NEAR: f32 = 0.5;
 const CAR_LOOK: f32 = 0.5;
-/// A player on foot wakes a resting vehicle from this near its box (m).
+/// A player on foot moving (past `REST_UNDER`) wakes a resting vehicle from this near its box
+/// (m); one standing still wakes nothing, as nothing else lying still does (standing on it or in
+/// it is `manned`).
 const ON_FOOT: f32 = 1.5;
 /// A sleeping vehicle's wheel whose suspension reads this much longer or shorter than as it fell
 /// asleep (m), or that has lost or found the ground: the ground under it went or moved. Looked at
@@ -622,12 +624,9 @@ impl Game {
                 .players
                 .iter()
                 .filter_map(|p| p.character)
-                .filter_map(|c| {
-                    self.world
-                        .character(c)
-                        .ok()
-                        .map(|c| Vec3::from(c.position()))
-                })
+                .filter_map(|c| self.world.character(c).ok())
+                .filter(|c| Vec3::from(c.linear_velocity()).length() > REST_UNDER)
+                .map(|c| Vec3::from(c.position()))
                 .collect();
             for s in 0..n {
                 let Some(a) = self.vehs[s].rest.at_rest.as_ref() else {

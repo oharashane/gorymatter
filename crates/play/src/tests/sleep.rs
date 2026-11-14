@@ -1258,11 +1258,29 @@ fn a_sleeping_car_wakes_to_what_would_move_an_awake_one() {
     let before = rest(&mut g, s);
     let (p0, r0) = at_of(&g, s);
     g.give_wand(0, Tool::Sword);
-    crate::guns::tests::put(&mut g, (p0 + r0 * Vec3::new(0.0, 0.0, 3.3)).with_y(0.0));
+    // (walked up to it from 6 m in front, as a player comes to one: one standing still wakes
+    // nothing, one walking wakes it from `ON_FOOT` m)
+    crate::guns::tests::put(&mut g, (p0 + r0 * Vec3::new(0.0, 0.0, 6.0)).with_y(0.0));
     for _ in 0..20 {
         g.step();
     }
-    let near = whole(&g, s);
+    let still_asleep = g.asleep(s);
+    super::aim_at(&mut g, p0 + r0 * Vec3::new(0.0, 0.5, 1.6));
+    let mut near = false;
+    for _ in 0..120 {
+        g.players[0].input.f = 1.0;
+        g.step();
+        let at = g.players[0]
+            .character
+            .and_then(|c| g.world.character(c).ok())
+            .map_or(Vec3::NAN, |c| Vec3::from(c.position()));
+        if (at - p0).with_y(0.0).length() <= 3.3 {
+            near = whole(&g, s);
+            break;
+        }
+    }
+    g.players[0].input.f = 0.0;
+    let near = near && still_asleep;
     super::aim_at(&mut g, p0 + r0 * Vec3::new(0.0, 0.5, 1.6));
     g.events.clear();
     super::wave(&mut g, 0.8, 20);
@@ -1277,7 +1295,7 @@ fn a_sleeping_car_wakes_to_what_would_move_an_awake_one() {
         s,
         before && near && !kinds.is_empty(),
         format!(
-            "asleep before {before}; every body awake with you 1.4 m from its nose {near}; the strokes' events {kinds:?}"
+            "asleep before {before}; asleep with you standing 6 m in front of it, and every body awake with you walked up to 1.4 m from it {near}; the strokes' events {kinds:?}"
         ),
     );
     g.players[0].wand = None;
