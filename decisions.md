@@ -15710,6 +15710,27 @@ loop some of that helps it".
   and 7.4 m up the wall, 110 km/h along its floor; fans off, 22.5 m along and 8.8 m up; the roadster
   as it comes, fans on, 21.5 m along and 7.2 m up. Fans on, in at 110, its driver died 18.8 m up;
   in at 90, 13.5 m up.
+- **"5-10 degrees off flat".** The owner then: "i barely got in the loop at all when it exploded, i
+  was like 5-10 degrees off flat, barely anything". On the 12 m loop that is 10 to 12 m along the
+  way up (the road pitched 7° to 10°), and there the loop's own lane out, coming down, runs 1.5 m to
+  the right of the way up with its edge at a car's height (its face 1.66 to 1.00 m up, its underside
+  1.26 to 0.60 m; on the 18 m loop the same 18 to 20 m along, the way up pitched 15° to 17°). Measured
+  on the 12 m loop with master's rules (`LOOP_R=12 CRASH_FLAT=1 TIP_FOR=0`, a test's knobs; at 110,
+  130 and 150 km/h, fans on and off): coming in 30° off the run-up's line, the roadster drove into
+  that edge every time and blew up 9.4 to 10.0 m along, 0.27 to 0.35 m up, its first blow 3.0 to
+  13.1 m/s in a tick and 93 to 99.7% of its speed gone in a quarter second: a real crash, D-30's
+  ram as it should be. Coming in from the road's left side 20° off its line, across its edge 8 m
+  along (a step 0.28 m high there), its first blow was 17.6 to 26.4 m/s in a tick with its fans on
+  (7.7 to 11.9 with them off), and it blew up at 110 and 150 with its fans on (47 to 50% of its speed
+  gone), not with them off. 15° off, it ran off the
+  road's right edge and did not blow up on the loop. Straight in, it blew up on the wall at 130 and
+  150, the speed over the ground falling away (above). On the 18 m loop with the fix: straight in at
+  150 nothing blew up; 30° off it drove into the lane out's edge 18.4 to 19.0 m along and blew up,
+  79 to 89% of its speed along its floor gone in a quarter second (`into_the_loops_lane_out_from_the_side_is_a_real_crash`);
+  from the left side 20° off, across the edge 12 m along (0.42 m high), its first blow 19 to 26 m/s
+  in a tick with its fans on (10 to 14 off), it blew up at 110, 130 and 150 with its fans on (45 to 51% gone along its floor), not
+  with them off. So driven in along the painted run-up it does not blow up; driven into the loop's
+  sides it crashes as into any wall.
 - **Not lowered, and no lip.** Its standing spec's stiff springs stand it higher, not lower
   (`roadster_ride_height`, at rest): its floor pan's underside 0.276 m over the road with the
   spec, 0.237 m without; with its fans on 0.195 m either way, its springs on their stops. Rays down
