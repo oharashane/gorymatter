@@ -744,8 +744,7 @@ mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        g.players[0].slot = 2;
-        g.players[0].wand = Some(Tool::Sword);
+        g.give_wand(0, crate::Tool::Sword);
         crate::guns::tests::put(&mut g, Vec3::new(0.0, 0.0, 200.0));
         g.players[0].input.grab = true;
         for _ in 0..30 {

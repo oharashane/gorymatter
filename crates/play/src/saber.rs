@@ -191,8 +191,7 @@ mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        g.players[0].slot = 2;
-        g.players[0].wand = Some(Tool::Sword);
+        g.give_wand(0, crate::Tool::Sword);
         put(&mut g, Vec3::new(x, 0.0, z));
         g.players[0].input.yaw = yaw;
         for _ in 0..30 {

@@ -977,8 +977,7 @@ fn the_pickup_takes_a_wall() {
 fn workcars_wand_and_sword() {
     for m in models("sedan,pickup,van") {
         let (mut g, slot) = alone(&m, 1);
-        g.players[0].wand = Some(crate::Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let side = g.vehs[slot].bounds.1.x;
         let at = in_frame(&g, slot, Vec3::new(side + 6.0, 0.0, 0.0));
         on_ground(&mut g, 0, at);
@@ -1046,8 +1045,7 @@ fn workcars_wand_and_sword() {
 /// second from 40 degrees to one side to 40 to the other, the look changing every other tick as the
 /// page's input comes (saber's measure's way): whether the blade struck player 1.
 fn sword_swing(g: &mut Game, at: Vec3) -> bool {
-    g.players[0].slot = 2;
-    g.players[0].wand = Some(crate::Tool::Sword);
+    g.give_wand(0, crate::Tool::Sword);
     g.look_at(0, at);
     let (yaw0, pitch) = (g.players[0].input.yaw, g.players[0].input.pitch);
     g.players[0].input.yaw = yaw0 + 1.5;

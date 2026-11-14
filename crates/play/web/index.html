@@ -202,9 +202,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Space held", "hop as you land"],
    ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
    ["mouse", "look"],
-   ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, the terminal, a bay's square, a door"],
+   ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, a wand, the terminal, a bay's square, a door"],
    ["E held", "at a flat tyre, 10 s: fixed (anyone's car); let go or step away and it stops"],
-   ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or your sword. Looking at nothing, E does nothing."],
+   ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or a wand. Looking at nothing, E does nothing."],
+   ["", "The wand: you start without one. A free one comes from the vending machine by the hospital doors: E on its lit button, then E on the wand in its tray. It is one wand for 2 to 5: lose it (a throw that does not come back, or dying) and they do nothing until you pick it up again (anyone without a wand may) or fetch another."],
    ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules, and anyone standing there changes the ones that take hold without a restart. The sun switch is in its hall, under the sunroof."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
@@ -230,7 +231,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "2 · The sword", "rows": [
    ["left", "light it and swing: the blade follows the mouse, and circles twirl it"],
    ["right", "throw it: face it as it comes back to catch it"],
-   ["E", "looking at it where it fell: pick it up"]]},
+   ["E", "looking at it where it fell: pick it up (until then 2 to 5 do nothing)"]]},
   {"title": "Riding shotgun", "rows": [
    ["1 2 3, Q", "your tools, as on foot"],
    ["left, right, R", "as on foot"],
@@ -275,10 +276,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
    ["", "Getting in, the keys that vehicle has beyond these, its kits' too, are listed low at the left for a few seconds; this help shows them at its top while you drive."],
    ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."]]},
-  {"title": "The cyber truck", "rows": [
-   ["R, left click", "up: reverse, neutral, drive"],
-   ["C, right click", "down (into reverse only stopped)"],
-   ["", "Off the gas it slows itself; its battery is on the dash."]]},
+  {"title": "Electric cars", "rows": [
+   ["R, left click", "drive"],
+   ["C, right click", "reverse, taken once it is nearly stopped"],
+   ["", "The cyber truck, the roadster and any car built with an electric motor: no gears and no neutral, D or R on the dash. Off the gas it slows itself and holds where it stops. Left by Q while it rolls, it rolls on in D until it stops. Its battery is on the dash; a charging post fills it, and the pit lane has two along its wall."]]},
   {"title": "The e-bike", "rows": [
    ["E", "on, looking at it; off, looking left or right"],
    ["Q", "off"],
@@ -1460,7 +1461,7 @@ function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
-  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null;
+  let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
   let rotorDisc = null, tailSpin = null;
   const glows = [], boards = [], halosOf = [];
   for (const p of o.parts) {
@@ -1656,10 +1657,11 @@ function addObj(o) {
       continue;
     }
     if (p.c && p.c.wand) {
-      // the wand lying in the world: the model in the hand, half again as big (the size of
-      // its body), its crystal toward +z
-      const w = wandModel();
-      w.g.scale.setScalar(1.51); w.g.rotation.y = Math.PI; w.g.position.set(p.at[0], p.at[1], p.at[2] - 0.197);
+      // the wand lying in the world (D-169: lost, dropped dying, or in the machine's tray): the model
+      // in the hand at the size of its body (`scale`), its crystal toward +z, in no one's colour
+      const w = wandModel(), ws = p.c.scale || 1.51;
+      looseWand = true;
+      w.g.scale.setScalar(ws); w.g.rotation.y = Math.PI; w.g.position.set(p.at[0], p.at[1], p.at[2] - 0.1305 * ws);
       group.add(w.g);
       continue;
     }
@@ -1783,7 +1785,7 @@ function addObj(o) {
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
   const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2394,6 +2396,16 @@ function tone(out, t0, dur, type, f0, f1, gain) {
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 const SOUNDS = {
+  // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
+  // a short low buzz when it gives nothing; a bright two-note chime as a wand is taken
+  vend: (out, t) => {
+    noise(out, t, 0.04, 'bandpass', 2200, 1.5, 0.12);
+    tone(out, t + 0.03, 0.45, 'sawtooth', 110, 150, 0.05);
+    noise(out, t + 0.03, 0.45, 'bandpass', 900, 2, 0.06);
+    clank(out, t + 0.5, 0.35, 900); tink(out, t + 0.56, 0.6); tink(out, t + 0.63, 0.35);
+  },
+  vend_buzz: (out, t) => { tone(out, t, 0.28, 'square', 92, 88, 0.05); tone(out, t, 0.28, 'square', 138, 132, 0.025); },
+  wand_take: (out, t) => { tone(out, t, 0.18, 'sine', 880, 0, 0.09); tone(out, t + 0.09, 0.3, 'sine', 1320, 0, 0.08); noise(out, t, 0.1, 'highpass', 6000, 1, 0.03); },
   // a tyre punctured (D-165): a round's or a blade's bursts it, a bang and the air's rush; glass or
   // metal under it lets the air out in a hiss
   puncture: (out, t, e) => {
@@ -5278,11 +5290,15 @@ const dashAtlas = (() => {
     g.fillStyle = '#050506'; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
     g.strokeStyle = AMBER; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r - 2, 0, Math.PI * 2); g.stroke();
     if (d.red != null) { g.strokeStyle = RED; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, r - 12, dialAngle(d.red, d.top) - Math.PI / 2, dialAngle(d.top, d.top) - Math.PI / 2); g.stroke(); }
+    // (a number at every major tick where three-digit numbers have the room, 40 px along their
+    // arc; at every other one where they ran into each other: the track car's 180 and the
+    // roadster's 220 mph in twenties read "80100 120" across the top, D-167)
+    const every = d.top / d.scale >= 100 && 2 * DIAL_A * (r - 40) / Math.round(d.top / d.step) < 40 ? 2 : 1;
     for (let v = 0; v <= d.top + 1e-6; v += d.minor) {
       const major = Math.abs(v / d.step - Math.round(v / d.step)) < 1e-6, [ax, ay] = at(v, r - 6), [bx, by] = at(v, r - (major ? 22 : 14));
       g.strokeStyle = d.red != null && v >= d.red - 1e-6 ? RED : AMBER; g.lineWidth = major ? 4 : 2;
       g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
-      if (major) { const [tx, ty] = at(v, r - 40); g.fillStyle = '#f4ead8'; g.font = `bold 25px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v / d.scale)), tx, ty); }
+      if (major && Math.round(v / d.step) % every === 0) { const [tx, ty] = at(v, r - 40); g.fillStyle = '#f4ead8'; g.font = `bold 25px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v / d.scale)), tx, ty); }
     }
     g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * 0.5);
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
@@ -5590,8 +5606,9 @@ function updateDashes(ps, dt) {
     car.spd += (dialAngle(mph, face.top) - car.spd) * ease;
     car.rpm += (dialAngle(revs, face.red * 14 / 12) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
-    // (the cyber truck's neutral, D-96)
-    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : face.ev ? 'D' : String(Math.min(q.gear, 18));
+    // (an electric motor's window shows D or R and nothing else, D-167: it has no neutral; D-96
+    // had given the cyber truck one)
+    const gear = !q ? '' : q.gear < 0 ? 'R' : face.ev ? 'D' : q.gear === 0 ? 'N' : String(Math.min(q.gear, 18));
     const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
@@ -5844,6 +5861,10 @@ function connect() {
     } else if (m.t === 'use') {
       // what E would use now, for its glow (D-115)
       eUse = m.u || null;
+    } else if (m.t === 'wand') {
+      // whether you hold the wand (D-169): without it 2 to 5 do nothing, and the reminder says where
+      // one is
+      iHoldWand = !!m.has; if (iHoldWand) swordAway = false;
     } else if (m.t === 'shop') {
       openShop(m);
     } else if (m.t === 'kits') {
@@ -7109,6 +7130,8 @@ let carKeysKey = '', carKeysUntil = 0;
 // what you are at the controls of and its keys: { key, parts: [{ title, rows, kit }] }, or null
 function carKeysNow(me) {
   if (!me) return null;
+  // (on foot with 2 to 5 picked and no wand, D-169: where to get one)
+  if (me.mode === 0 && meMode === 0 && slot >= 2 && slot <= 5 && !iHoldWand) return { key: 'nowand:' + slot, parts: [{ title: 'no wand', rows: [['where', 'the vending machine by the hospital doors'], ['E', 'its lit button, then the wand in its tray']] }] };
   if (craneOn && craneKeys) return { key: 'crane', parts: [{ title: 'the crane', rows: craneKeys }] };
   const v = me.mode === 1 || me.mode === 4 ? vehicles[me.veh] : null;
   // (in a turret's seat, D-163: the turret's own keys, the gunner's)
@@ -8709,6 +8732,8 @@ function trigger() {
 // electrocutes), its tip swelling as the eraser charges; the connector amber, the contraption
 // green.
 let swordAway = false;
+// whether you hold the wand at all (D-169: joiners and the dead starting again hold none)
+let iHoldWand = false;
 function jagged(a, b, n, wander) {
   const pts = [], d = new T.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
   for (let i = 0; i <= n; i++) {
@@ -8866,7 +8891,12 @@ function flare(at, col) { flareAt = at; flareT = performance.now(); flareCol = c
 function wandEvent(e) {
   const mine = e.by === you, now = performance.now();
   if (e.k === 'sword_throw' && mine) { swordAway = true; throwAt = performance.now(); }
-  if ((e.k === 'sword_catch' || e.k === 'sword_take') && mine) swordAway = false;
+  if ((e.k === 'sword_catch' || e.k === 'sword_take' || e.k === 'wand_take') && mine) swordAway = false;
+  // (the one wand, D-169: the machine drops one into its tray with a puff of its neon; one taken
+  // sparkles in its new holder's colour; one gone after lying long fades in a few sparks)
+  if (e.k === 'vend' && e.tray) burst(sparks, e.tray, 14, 1.2, [0, 0.6, 0], 0.6, [1, 0.35, 0.85], 0.35, 2, { size: 0.02 });
+  if (e.k === 'wand_take') { const C = wandCol(e.by), c = C.glow.clone().lerp(WHITE, 0.4); burst(sparks, e.at, 16, 1.4, [0, 0.8, 0], 0.7, [c.r, c.g, c.b], 0.35, 1, { size: 0.02 }); }
+  if (e.k === 'wand_gone') burst(sparks, e.at, 10, 0.8, [0, 0.5, 0], 0.5, [0.62, 0.91, 1], 0.4, 1, { size: 0.02 });
   if (e.k === 'sword_douse' || e.k === 'sword_drop') { const o = objs.get(e.obj); if (o && o.fxBlade) for (const m of o.fxBlade) m.visible = false; if (e.k === 'sword_drop') burst(sparks, e.at, 20, 3, null, 1, SPARK, 0.4, 6, { size: 0.03 }); }
   const C = wandCol(e.by), cl = C.glow.clone().lerp(WHITE, 0.4), ca = [cl.r, cl.g, cl.b], ch = C.glow.getHex(), lh = C.light.getHex();
   const tipOf = (fallback) => (mine && wand.visible ? tipW.toArray() : (heldTipAt(e.by, new T.Vector3()) || { toArray: () => fallback }).toArray());
@@ -10356,7 +10386,7 @@ function render(dt) {
   if (me) {
     if (me.mode !== meMode) {
       steerX = 0; stickX = 0; stickY = 0; heliYaw = null;
-      if (me.mode === 0 && meMode === 3) swordAway = false; // (started again with your sword, D-95)
+      if (me.mode === 0 && meMode === 3) swordAway = false; // (started again: nothing of yours in flight, D-95, and no wand, D-169)
       if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
       if (me.mode === 4) rideYaw = null;
@@ -10644,6 +10674,11 @@ window.__play.eUse = () => eUse;
 // shadows on for a measure)
 window.__play.sun = () => [sunLeft, sunK];
 window.__play.sunPin = (k) => { sunPinned = k; };
+// (the wands lying loose as drawn, D-169: id and place)
+window.__play.looseWands = () => [...objs.entries()].filter(([, o]) => o.looseWand && o.group.visible).map(([id, o]) => ({ id, at: o.group.position.toArray() }));
+window.__play.holdsWand = () => iHoldWand;
+// (the wand machine as drawn: its place and turn, found by its sign)
+window.__play.wandMachine = () => { for (const o of objs.values()) if (o.boards.some((b) => b.sign && b.sign.text === 'WANDS')) { const p = o.group.position, q = o.group.quaternion; return [p.x, p.y, p.z, q.x, q.y, q.z, q.w]; } return null; };
 // (for pictures from the pilot's seat, D-153: the helicopter's view as the wheel would set it, 0 in the seat)
 window.__play.heliView = (v) => { heliView = v; };
 // (metal forced on or off for a measure, `null` as the resolution has it; the resolution's share)

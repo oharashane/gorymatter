@@ -18848,3 +18848,124 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
     18.4, 19.2 / 18.1, 21.3 / 19.4. The page's own frame time was 40 to 61 ms. On a CPU that slow
     the resolution cannot help: what is left of the frame is three's render (about 4 ms here
     unthrottled), the batches (about 1.5) and the page's own loops.
+
+## D-167 — Electric cars have only drive and reverse, no neutral; one left by Q rolling rolls on in drive; two charging posts in the pit stop, along the pit wall (2026-11-14)
+
+The owner: "i don't think electric cars should have neutral, just drive and reverse", and "there should be a charging station in the pit stop". Asked what one left by Q should do with no neutral to be left in: "i think ditching a car with q should leave it in drive, and so should keep driving (although no further gas push)". And of the first charging bay, built beside the pit garage: "there should be two pitt chargers, and they should be along the pit path (so you can go into pit, charge, and go quickly), so probably along the barrier". Built in `crates/play/src/electric.rs`, `tow.rs`, `battery.rs`, `city/charger.rs` and `city/pits.rs`; the page's dash and help; measured in play's `tests/ev.rs` and `tests/engines.rs`.
+
+- **Drive and reverse.** An electric's paddles pick drive or reverse and nothing between: up is drive, at once; down is reverse, taken below 2 m/s, and asked for faster it stays in drive until it is that slow. D-96's neutral for the cyber truck is gone; D-52 had it this way. Whatever else in the game asks neutral of one (`Game::set_gear`) leaves it in the way it has.
+- **Which vehicles.** Every vehicle `drive_electric` drives: the cyber truck, the roadster and the police roadster (D-145), the cybercabs (D-148), anything built at the factory with the electric power unit (D-149) and the pit garage's ready track cars, which carry the owner's electric spec (D-156). Left as they were: the e-bike, which has no key and no gears at all and never had a neutral (`ebike.rs`, D-119), and every engine car, whose neutral is as it was. There is no cart in the game.
+- **Off, running, and left (D-96's rules for an electric).** Switched off, its motor holds it where it stands, in drive or in reverse; it has no gear to roll in. Running with its driver in it, off the gas it slows itself by its regeneration and holds, as D-52 has it. Left by Q while it rolls, its motor running, it stays in drive and rolls on with no gas and no motor braking until friction and the slope have it under 0.3 m/s; from then on its motor holds it where it stopped, as it holds one switched off. Left standing, it is held at once; left rolling down a slope, it rolls on down; a driver thrown from one leaves it the same way. One that drives itself is not left: it drives on. An engine car left by Q stays in the gear it was in, as D-96 built it: nothing changed there, and a test now says so.
+- **What leaned on its neutral.** *Self-driving*: the shared driver (`autodrive.rs`) asks for first or reverse at a standstill and never asked for neutral; the cabs', the roadster's and the factory's deliveries' driving is as it was. *The factory's line* put every car out of gear to start it at the check: an electric stays in drive there, its motor holding it on the skid. *The tow truck* put a car out of gear to roll it behind: on a tow truck's lift an electric's motor lets go of its wheels, so it rolls behind the truck as an engine car out of gear does; set down, its motor holds it again. *The reversing camera* (D-150) is up in reverse as before; one paddle down from drive at a standstill is reverse now, where it took two.
+- **The dash.** An electric's gear window shows D or R and nothing else, on its own cluster and on a factory-built car's (the page's variant cells 32 to 47). The cyber truck's key reminder (D-162) reads "drive, reverse (no gears, no neutral)", and the help's section for it is "Electric cars": R is drive, C is reverse, "no gears and no neutral, D or R on the dash".
+- **A speedometer's numbers.** Found in the pictures: a dial numbered in twenties past 140 mph drew its three-digit numbers into each other (the track car's 180, the roadster's 220, the muscle car's and the saloon's 160; older than this decision). A speedometer whose three-digit numbers would sit under 40 px apart on the atlas is now numbered at every other major tick; its ticks all stay. The 120 and 140 mph dials and every rev counter are as they were.
+- **Two charging posts in the pit stop.** The same post as the car lot's and the auto shop's (D-74), and they charge as those do. Two bays are painted along the pit wall on the lane's side, each 9 m long and 2.6 m wide, their middles 24 m either side of the pits' middle, a post against the wall at the middle of each, facing the lane. A car pulls in off the lane beside a post, stops, and pulls out again forward; 9.2 m of lane is left between a bay and the pit boxes. Both stand past the garage's ends, so neither is before a bay of the garage, 8.5 m clear of the 18-wheeler's pad, and across the lane from the factory's way in, which keeps to the lane's middle and turns off to the east box before the first bay. The first bay built stood beside the pit garage's west wall under the deck; it went when the owner asked for two along the barrier.
+- **Made last.** Their parts are the town's very last (`City::pit_charger_parts`, the end of the race track's), and their two solids are made at the very end of the first step (`Game::make_pit_charger`), after the loop, so every body made before them keeps its number; `PLAY_NO_PIT_CHARGER=1` leaves the solids out for a dice comparison. The town's prints were made again: 18 parts, 2 signs and 2 lit strips more in each, no body's or thing's line changed.
+- **Measured** (play's tests, one run each on this branch, seed 1987):
+  - *Drive and reverse* (`an_electric_has_only_drive_and_reverse`): the cyber truck, the roadster, a cybercab, a sedan built with the factory's electric motor and the pit garage's ready track car each: fresh in drive; standing, one paddle down reverse and one up drive, three at once the same; the paddles mashed 4 s with W held; a paddle down at 40.0 to 40.5 km/h left it in drive, and S then had it in reverse 0.65 to 0.98 s later at 6.1 to 6.5 km/h; 2 s of W in reverse -24.9 to -38.5 km/h; neutral asked by the game's `set_gear` and set outright, in drive or reverse, left it in the way it had. The gears each was ever in, and its dash was ever sent: -1 and 1. The sedan beside them: from first, one paddle down neutral, a second reverse, as before.
+  - *Self-driving*: a cab told to the hospital from its rank got there in 23.9 s, 72 m, only ever in drive.
+  - *Left by Q at about 30 km/h on the flat* (`q_out_of_an_electric_leaves_it_rolling_in_drive`): the cyber truck from 30.1 km/h, 28.6 km/h 2 s on, 68.3 m in 10 s, under 1 km/h after 61.9 s and 156.5 m; the roadster from 30.3, 27.4, 65.3 m, 61.4 s and 149.9 m; the electric sedan from 30.0, 28.3, 67.6 m, 62.2 s and 155.9 m; the ready track car from 30.5, 33.2, 78.1 m, 59.7 s and 169.5 m (it gained speed in the first second: see the addition below). Each in drive all the way, its motor running, and stopped it went 0.003 to 0.146 m in 10 s more. A driver staying in each off the gas from the same speed stopped in 23.7, 21.7, 26.4 and 40.4 m. The sedan left by Q in third at 51.9 km/h and in first at 16.1 stayed in third and in first. From 40.4 km/h (`q_out_in_neutral_rolls_on`) the cyber truck rolled 88.6 m in 10 s, 169.5 m in 30 s, and was under 1 km/h after 66.6 s and 204.6 m, in drive; D-96's measure of it in neutral was 88.5, 169.3, 68.0 s and 204.8 m.
+  - *On a 10° slope, nose down* (`a_running_electric_left_on_a_slope`, `off_in_gear_it_holds_on_a_slope`): running and left standing, 0.030 m in 5 s; left rolling down at 15.0 km/h in drive, 37.4 m in 5 s and 37.6 km/h then; left backing up it in reverse at 8.1 km/h, it stopped 1.5 s on, 2.33 m up, and 10 s after it was left was 0.050 m from there, held in reverse. Off, 5 s: in drive 0.019 m, in reverse 0.019 m, parked 0.047 m.
+  - *The key and a crash* (D-96's tests): the cyber truck in by E in drive and off, running 0.3 s after E, 63.0 km/h after 2 s of W; into a wall in drive, its driver's foot just on the gas, at 10 and 20 km/h it ran on, at 30 and 40 it stalled on the crash.
+  - *Towed* (`a_towed_electric_rolls_behind_the_tow_truck`, on the far floor): the cyber truck off in drive, shoved at 1.5 m/s, went 0.21 m in 3 s; on the lift, towed 59.9 m in 12 s (the sedan out of gear beside it 60.9 m), its rear rims at the ground's speed (0.0% off on average), the hook 14.2 kN on average and 19.0 at most, in drive throughout; set down and shoved again, 0.21 m (the sedan, set down in neutral, 3.80 m).
+  - *The pit stop's posts* (`the_pit_stops_two_chargers_fill_electrics_and_the_lane_stays_clear`): the posts at (24.0, 307.4) and (-24.0, 307.4), each solid 0.44 m before the pit wall's face; the cyber truck in the first bay and the ready track car in the second, each from 25%: 49% after 5 s and full in 15.3 s, each at its own post (posts 2 and 3), the page told so 36 times each. With a car at each post, a sedan drove from the garage's pad over its box, down the lane past both bays and out onto the track at 20 km/h (strayed 2.35 m, no crash), and the pit lane in and out at 60 km/h (D-136's test: strayed 1.57 m each way, no crash); the cars at the posts moved 0.006 and 0.001 m. The roadster in each bay, from 25%: 49% after 5 s.
+  - *In, charge and out* (`into_the_pit_charge_and_out_again_without_reversing`): the cyber truck at 10% driven down the lane at 25 km/h pulled into the first bay and stopped 0.85 s after the brake beside its post, charged 9% to 39% in 6 s, pulled out forward down the lane, into the second bay, 38% to 68%, and out past the pit wall's end onto the track: only ever in drive, nothing struck.
+  - *The posts' solids and the dice*: the dually's plow street, the comebacks, the jeep's tests and the sheet bonnet's passed on this branch; the jeep v2's sheet bonnet fold said its known bar (D-145's addition) at 50 km/h, left -0.041 m up, the same with the posts' solids left out (`PLAY_NO_PIT_CHARGER=1`).
+  - *The page*: with the cyber truck and the ready track car driven from the page, the gear window showed only D and R through 24 paddle presses, the server sent only 1 and -1; the page check gave 40 snapshots and no errors; the multiplayer check 38 passed, 0 failed, 0 waived.
+- **Tests.** New: play's `ev` tests (`an_electric_has_only_drive_and_reverse`, `a_cab_driving_itself_is_only_ever_in_drive_or_reverse`, `q_out_of_an_electric_leaves_it_rolling_in_drive`, `a_towed_electric_rolls_behind_the_tow_truck`, `the_pit_stops_two_chargers_fill_electrics_and_the_lane_stays_clear`, `into_the_pit_charge_and_out_again_without_reversing`) and `engines`' `a_running_electric_left_on_a_slope`. Changed by the owner's rule, no bar loosened: `the_cyber_truck_never_blows_from_revs` (reverse is one paddle down; the gears seen are 1 and -1 only, where -1 to 1 was allowed), `the_cyber_truck_regenerates_and_reverses` (a paddle down at speed stays in drive, where it was neutral; one paddle up is drive), `q_out_in_neutral_rolls_on` (the cyber truck is left in drive, not shifted to neutral: it must roll on as far, stay in drive and be held once stopped), `off_in_gear_it_holds_on_a_slope` (the cyber truck in drive and in reverse, both held to the bar first had, where neutral had to roll), `a_hard_crash_stalls_it` (the cyber truck in drive with its foot just on the gas, so its regeneration does not slow it on the way to the wall; its bars as they were), `the_battery_charges_at_the_posts` (four posts, where two), and the pits' city test (the two bays and their posts: in the wall's run, clear of the rig's pad and the boxes, nothing before a bay, in no gate's way).
+- **Pictures** (`train/runs/ev/pics/`, gitignored; `train/runs/ev/scenes.sh` and `film.js` tracked): `dash-cyber-D`, `dash-cyber-R`, `dash-trackcar-D`, `dash-trackcar-R`, `dash-roadster-D`, `dash-roadster-R` (each from the driver's seat, in drive and in reverse); `charger-east-sun`, `charger-east-night`, `charger-west-sun` (each post with a car at it), `charger-lane-sun`, `charger-lane-night`, `charger-back-sun` (down the pit lane both ways: both bays along the wall and the lane open).
+- **For the owner to feel**: the two posts' places (24 m either side of the pits' middle) and the bays' size; whether a left electric should roll on down a hill unbraked as it does; whether reverse should go in at once at any speed (it waits under 2 m/s, as every car's does).
+- **Addition: why a left electric can gain speed for a moment.** Flat out, an electric's driven wheels spin far ahead of the road, and left by Q they are let go: the tyres pull them down to the road's speed within a third of a second and their spin goes into the car. Nothing is asked of it then (play's `q_coast_probe`, the ready track car traced every 0.1 s: forward, brake and hand brake 0.00 from the tick it was left, left rolling in drive, on the tests' flat floor). At Q from 30 km/h after full throttle its rear rims ran at 68.4 and 74.7 m/s with the car at 8.5 m/s (its motor at 9,549 of its 10,000 rpm); 0.3 s later all four rims ran with the road and it was at 36.7 km/h from 30.9, and from then on it only slowed, about 0.2 km/h each tenth of a second. Each electric, flat out to 30 km/h and left by Q (`q_out_of_an_electric_leaves_it_rolling_in_drive`, which now asserts that from 1 s on it never goes faster): the track car's rims 66.2 m/s ahead of the road, at most 36.8 km/h in the first second; the electric sedan's 31.7 ahead, 31.4 from 30.0; the cyber truck's 18.1 ahead, 31.8 from 30.1; the roadster's 5.5 ahead, 30.5 from 30.3. Driven off the gas, its regeneration brakes those wheels and it never shows. Left as it is: taking it away would brake the wheels as it is left. Its size is the track car's wheelspin flat out with the factory's electric unit (D-149, D-156), which this decision did not change.
+
+## D-169 — One wand: you start without it, a vending machine by the hospital gives one free, and a thrown sword that does not come back is the wand lying where it stopped (2026-11-14)
+
+The owner: "it's just one wand for all spells, if you lose your wand (sword boomerang throw) you lose
+it for all the other spell stuff / you should spawn with no wand / but there should be a vending
+machine by the hospital where you get a free wand", and "i'd like to see the one wand and vending
+machine tonight". To the proposals put to him the same day he said yes: one wand a player (a second
+cannot be picked up while you hold one); a lost wand lies where it fell and anyone without one can
+pick it up; dying, your wand drops with your body and you get a new one at the machine. Built in
+`crates/play/src/wands.rs`.
+
+- **Held or not** (`Player::has_wand`). D-22's "the wand's power follows the slot" still picks the
+  power, but only in a hand that holds the wand: without it 2 to 5 do nothing (the keys still
+  select; nothing is drawn in the hand, and what their buttons did meanwhile is forgotten, so
+  nothing goes off when the wand comes back). 1 (hands and guns) is as it was. Joiners and the dead
+  starting again hold none. While the sword is thrown and not back, none of the other powers work
+  either: it is the one wand. Riding in a car keeps it. The gravity grab on a player still takes
+  their guns and never their wand (D-95).
+- **What the others see**: what is in your hand, as before (the snapshot's code), now nothing on 2
+  to 5 without the wand, and nothing on 3 to 5 while the sword is away. A wand you carry with a gun
+  out is not drawn on you.
+- **The machine** (`wands::Machine`), a static body made at the end of the first step, after every
+  other body: against the hospital's front wall with its back a centimetre off it, its middle 3.1 m
+  south of the doors' middle, under the canopy and its south light, in the forecourt (D-86's refuge),
+  where the dead come out; the respawned walk out with it on their left. 1.0 m wide, 0.8 deep, 1.95
+  high under a crown, its solids seven boxes round an open tray (0.6 m wide, 0.28 high, 0.3 deep,
+  its floor 0.22 m up, a lip at its front). Drawn in D-144's retro-future look: an indigo cabinet,
+  chrome trim, cyan neon up both front edges and pink along its foot, a smoked window onto three
+  chrome shelves of wands with neon crystals, a small green screen, FREE in green neon over a big
+  lit pink button in a chrome bezel, WANDS in pink neon on its crown, and a soft pink glow before it
+  at night. Its signs are lit while the canopy's light nearest them is.
+- **Getting one.** Look at its button and press E (the glow on the button, D-115; no words): if you
+  hold none it drops a wand into its tray, a real body (0.8 kg, 0.4 m long) that falls onto the
+  tray's floor with a clack, a whirr and a clatter; E looking anywhere into the tray takes it. A real
+  body rather than straight into the hand, for "physicality is paramount" (the owner, 2026-11-14);
+  the whole tray's mouth is what E looks at, so it is not fiddly. Holding one, the machine only
+  buzzes. A short reminder (D-162's box) says where one is when you pick 2 to 5 without one.
+- **Losing it.** A thrown sword that goes out and falls (a wall or a car in its blade's way, spent
+  past you, flown 6 s, its thrower dead, gone or in a car) is now the wand lying where it stopped
+  (`Game::sword_lost`): its thrower holds none until E picks it up, and anyone holding none may.
+  Dying, the wand falls beside the body. A wand lying is drawn as the wand in the hand, 1.25 times
+  its size, in no one's colour; in a hand it is drawn in its holder's colour as every wand is.
+- **Caps** (D-159: anything a player can make is capped): from the machine, one at a time a player
+  (E again while theirs still lies in the tray buzzes) and one every 2 s at most (`VEND_GAP`); 12
+  wands lying at once (`LOOSE_MOST`), the oldest nobody has in hand going first, and the machine
+  buzzes when it cannot make room; a wand left untouched 5 minutes (`LOOSE_LIES`) goes, as does one
+  fallen out of the world. The eraser and the race's clearing leave wands lying, as they leave guns.
+- **Tests** (play's `wands` tests): `a_joiner_has_no_wand_until_the_machine_gives_one`,
+  `a_lost_wand_leaves_no_powers_and_anyone_without_one_may_take_it`,
+  `dying_drops_the_wand_where_the_body_falls`, `the_machine_and_the_loose_wands_are_capped`,
+  `riding_keeps_the_wand`. The tests that handed a player the wand by setting it now give it as the
+  game does (`Game::give_wand`, test only); the riders' tests in `seats` give the rider one. The
+  thrown sword's tests read the wand lying where it fell.
+- **The multiplayer check** (`train/runs/mp/mp.js`, D-161): before the fight, Ann, who joined with
+  none, runs from the sedan to the machine, presses E at its button, sees the wand fall into the
+  tray, and takes it with E there; Bo and Cy see it fall and then in her hand.
+- **For pictures**, `PLAY_WAND=1` hands every joiner a wand, as `PLAY_GUNS` hands guns.
+- **Measured** (play's `wands` and `throw` tests, one run each, on this branch from master b7d3573):
+  a joiner on 3 grabbed nothing (a crate 5 m ahead did not move) and the others saw code 0 in their
+  hand; E on the button dropped a wand that came to lie in the tray, its middle 0.398 m up (the
+  tray's floor at 0.37, the wand 0.06 thick); E again
+  while it lay there: still 1 lying and a buzz; E looking into the tray took it (E offered
+  `Wand(0)` there), none lying; E on the button holding it: a buzz, nothing dropped; then the grab
+  held the crate and the others saw code 1. Thrown at the factory's wall 7 m ahead, the sword went
+  out at the wall 0.35 s after the click and lay at its foot as a wand, 0.02 m over the ground; the
+  left lit nothing; on 3 the grab took nothing and the others saw code 0; E on it: the gravity wand
+  back, the grab took the crate. Thrown there again: another player holding a wand was offered
+  nothing by it and E left it lying; one holding none took it, and the others saw the sword (code 2)
+  in their hand; the lying wand's drawn part carries no colour. Dying, the wand lay 0.41 m from the
+  feet; started again 4 s later holding none, the wand still lying. In and out of a sedan by its
+  door: still holding the gravity wand. The caps: E twice, 1 lying and 1 buzz; dropped and E at once,
+  1 lying and a buzz; after 2 s, a second; 18 laid, 12 lying and the oldest gone; moved past their
+  5 minutes, all 12 gone, none 4 s before. The thrown sword's tests as D-95's: in your
+  hand at 2.42 s from 14.6 m out; turned away, it cut you and fell spent at 2.85 s; it struck a
+  player 6 m out (dead).
+- **The multiplayer check** on this branch (port 8492): 41 passed, 0 failed, 0 waived; among them
+  A joined with none (B and C drew code 0 in her hand with 2 picked), the glow on the button showed,
+  the wand was drawn lying in the tray by A 277 ms, B 279 ms and C 281 ms after her E, her page was
+  told it held it 123 ms after her E on the tray, and B and C drew her with the gravity wand and
+  none lying 1,714 and 1,731 ms after the button's E (the walk-over and the look down between).
+- **Pictures** (headless Chromium, `train/runs/wand/scenes.sh`, gitignored; `film.js` and
+  `scenes.sh` tracked): `wand-machine.mp4` (the walk up with 3 picked and no wand, the button, the
+  drop, the tray, the gravity wand in hand and the sword lit); in `stills/`, the machine by the
+  hospital in the sun and at night (`machine-sun.png`, `machine-close-sun.png`, `machine-night.png`,
+  `machine-close-night.png`), first person on 3 without the wand and the reminder
+  (`fp-no-wand-3.png`), the glow on the button (`glow-button.png`), the wand falling into the tray
+  (`vend-drop.png`), the glow on it there (`glow-tray.png`, `tray-close.png`), the gravity wand in
+  hand (`fp-wand-3.png`), and the sword thrown at the wall north of the doors lying there lost
+  (`lost-fp.png`, `lost-wand.png`). The page check: 40 snapshots, no errors.
+- **For the owner to feel or decide**: where the machine stands (against the front wall, south of
+  the doors, in front of the lobby's window); a tray and a second E rather than straight into the
+  hand; 5 minutes for a wand lying; 12 lying at most; whether a wand you carry should show on you
+  (a holster) while a gun is out.

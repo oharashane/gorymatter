@@ -449,8 +449,7 @@ pub(crate) mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
         let floor = spot.with_y(g.floor_at(spot.x, spot.z, 2.0));
         put(&mut g, 0, floor);
@@ -917,8 +916,7 @@ pub(crate) mod tests {
         put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
         g.players[1].gun = Some(Gun::full(Kind::Pistol));
         g.players[1].arms.slung.push(Gun::full(Kind::Shotgun));
-        g.players[1].wand = Some(Tool::Sword);
-        g.players[1].slot = 2;
+        g.give_wand(1, crate::Tool::Sword);
         // (you carry a pistol of your own, slung)
         g.players[0].arms.slung.push(Gun::full(Kind::Pistol));
         let rounds = |g: &Game, k: usize| -> u32 {

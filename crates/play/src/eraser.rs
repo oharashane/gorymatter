@@ -308,8 +308,8 @@ impl Game {
         out
     }
 
-    /// What the eraser never takes though it moves: the barrels, the lamps' posts, guns lying,
-    /// the range's steel, swords and pulses in flight, the balls themselves.
+    /// What the eraser never takes though it moves: the barrels, the lamps' posts, guns and wands
+    /// lying, the range's steel, swords and pulses in flight, the balls themselves.
     fn erase_skip(&self) -> Vec<BodyId> {
         let obj_body = |o: usize| self.objs.get(o).and_then(|o| o.body);
         self.barrels
@@ -319,6 +319,8 @@ impl Game {
             .chain(self.guns.iter().filter_map(|g| obj_body(g.0)))
             .chain(self.range.plates.iter().map(|p| p.body))
             .chain(self.thrown.iter().map(|t| t.body))
+            // (and the wands lying loose, D-169)
+            .chain(self.loose_bodies())
             .chain(self.pulses.iter().map(|p| p.body))
             .chain(self.balls.iter().map(|b| b.body))
             // (a body fading out is already going, D-130's addition)

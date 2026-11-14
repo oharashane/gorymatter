@@ -728,7 +728,7 @@ impl Game {
     /// What player `k`'s hands are doing now (`Sent`) and the code of what is in them.
     pub(crate) fn hands_now(&self, k: usize) -> (u8, Sent) {
         let p = &self.players[k];
-        let code = held_code(p.slot, p.gun, p.wand);
+        let code = held_code(p.slot, p.gun, p.wand_in_hand());
         let mut act = REST;
         let mut q = 0.0f32;
         let tick = self.tick;
@@ -1088,6 +1088,7 @@ pub(crate) mod tests {
                     Tool::Connect => 5,
                 };
                 p.wand = Some(t);
+                p.has_wand = true;
                 p.input.aim = false;
             }
             Item::Hands => {

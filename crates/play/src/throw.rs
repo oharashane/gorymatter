@@ -14,9 +14,12 @@
 //!   its blade goes out and it comes into your hand (within `CATCH` m).
 //! - **Your back to it**: it stays lit and goes through where you stand, and cuts you as anyone.
 //!   Then it is spent: `SPENT_FOR` s on it goes out and falls.
-//! - **Something solid** (the world, a vehicle) in its blade's way: it goes out and falls there;
-//!   E picks it up (`take_sword`). So does flying `FLY_MOST` s, or its thrower dying.
-//! - Until it is back your sword hand is empty. Starting again, you have it.
+//! - **Something solid** (the world, a vehicle) in its blade's way: it goes out and falls there.
+//!   So does flying `FLY_MOST` s, or its thrower dying. Fallen, it is the wand lying where it
+//!   stopped (D-169, `wands`): its thrower holds none until they pick it up with E (anyone holding
+//!   none may) or fetch another from the machine by the hospital.
+//! - Until it is back your sword hand is empty, and the wand's other powers with it (D-169: it is
+//!   the one wand).
 
 use super::*;
 
@@ -56,7 +59,7 @@ pub(crate) enum Flight {
     Caught,
     /// Went past its thrower lit (the tick): out soon.
     Spent(u64),
-    /// Unlit, lying or falling: E picks it up.
+    /// Unlit, falling: it is the wand lying loose from here (`Game::sword_lost`, D-169).
     Down,
 }
 
@@ -199,6 +202,10 @@ impl Game {
             if self.sword_tick(i) {
                 let t = self.thrown.remove(i);
                 self.remove_obj(t.obj);
+            } else if self.thrown[i].flight == Flight::Down {
+                // (fallen: the wand lying where it stopped, D-169)
+                let t = self.thrown.remove(i);
+                self.sword_lost(t);
             } else {
                 i += 1;
             }
@@ -456,67 +463,21 @@ impl Game {
         t.ended = Some(self.tick);
         t.why = why;
         let (by, obj, body) = (t.by, t.obj, t.body);
-        // (drawn as the hilt alone from now, for whoever joins)
-        if let Some(o) = self.objs.get_mut(obj) {
-            o.parts.truncate(1);
-        }
-        // a solid body from now, as it was moving, to fall and lie
-        if let (Some((at, rot)), Ok(b)) = (pose(&self.world, body), self.world.body(body))
-            && let Ok(shape) = Shape::new_capsule(HILT, HILT_R)
-        {
-            let (v, w) = (
-                Vec3::from(b.linear_velocity()),
-                Vec3::from(b.angular_velocity()),
-            );
-            if let Ok(solid) = self.world.create_body(
-                &shape,
-                &BodySettings::new_dynamic()
-                    .position(v3(at))
-                    .rotation(rot.into())
-                    .linear_velocity(v.into())
-                    .angular_velocity((w * 0.3).into())
-                    .mass(HILT_MASS)
-                    .friction(0.6)
-                    .motion_quality(MotionQuality::LinearCast),
-            ) {
-                let _ = self.world.remove_body(body);
-                self.thrown[i].body = solid;
-                if let Some(o) = self.objs.get_mut(obj) {
-                    o.body = Some(solid);
-                }
-            }
-        }
-        let body = self.thrown[i].body;
         let at = self.body_at(body);
         self.event("sword_drop", at, json!({"by": by, "obj": obj, "why": why}));
         println!("play: player {by}'s thrown sword fell ({why})");
     }
 
-    /// E looking at your own sword where it fell (`thrown[i]`, `usable`, D-115): it is in your
-    /// hand again.
-    pub(crate) fn take_sword(&mut self, k: usize, i: usize) {
-        let id = self.players[k].id;
-        if self
-            .thrown
-            .get(i)
-            .is_none_or(|t| t.by != id || t.flight != Flight::Down)
-        {
-            return;
-        }
-        let at = self.hand_eye(k).unwrap_or(Vec3::ZERO) - Vec3::Y * 0.72;
-        let t = self.thrown.remove(i);
-        self.remove_obj(t.obj);
-        self.players[k].sword_away = false;
-        self.event("sword_take", at, json!({"by": id}));
-        println!("play: player {id} picked their sword up");
-    }
-
-    /// Player `k` starts again: a sword of theirs still out is gone, and they have it.
+    /// Player `k` starts again (they hold no wand, D-169): a sword of theirs still in flight
+    /// falls where it is, the wand lying there.
     pub(crate) fn sword_again(&mut self, k: usize) {
         let id = self.players[k].id;
         while let Some(i) = self.thrown.iter().position(|t| t.by == id) {
-            let t = self.thrown.remove(i);
-            self.remove_obj(t.obj);
+            let mut t = self.thrown.remove(i);
+            if t.why.is_empty() {
+                t.why = "lost";
+            }
+            self.sword_lost(t);
         }
         self.players[k].sword_away = false;
     }
@@ -545,8 +506,7 @@ mod tests {
             std::mem::forget(rx);
             g.join(tx);
         }
-        g.players[0].slot = 2;
-        g.players[0].wand = Some(Tool::Sword);
+        g.give_wand(0, crate::Tool::Sword);
         put(&mut g, Vec3::new(x, 0.0, z));
         g.players[0].input.yaw = yaw;
         g.players[0].input.pitch = 0.0;
@@ -587,7 +547,12 @@ mod tests {
             g.events.clear();
             let Some(s) = g.thrown.iter().find(|s| s.by == id) else {
                 out.secs = (t + 2) as f32 * DT;
-                out.why = "caught";
+                // (fallen, it is the wand lying loose, theirs last, D-169)
+                out.why = g
+                    .loose
+                    .iter()
+                    .find(|w| w.by == Some(id))
+                    .map_or("caught", |w| w.why);
                 break;
             };
             out.far = s.far;
@@ -600,7 +565,7 @@ mod tests {
             }
         }
         out.limbs = limbs;
-        out.back_in_hand = !g.players[0].sword_away;
+        out.back_in_hand = g.players[0].has_wand && !g.players[0].sword_away;
         out.thrower = if matches!(g.players[0].mode, Mode::Dead { .. }) {
             "dead"
         } else if g.injured(0) {
@@ -688,7 +653,8 @@ mod tests {
         assert!(f.thrower != "whole" && f.why != "caught", "{f:?}");
     }
 
-    /// D-95: thrown at a wall, it goes out and falls by it; E there picks it up.
+    /// D-95: thrown at a wall, it goes out and falls by it; E there picks it up (D-169: it is the
+    /// wand lying loose, and until then they hold none).
     #[test]
     fn a_wall_puts_it_out_and_e_picks_it_up() {
         // the factory's north wall between its doors (the warehouse's, moved north and grown,
@@ -701,18 +667,18 @@ mod tests {
         let f = throw(&mut g, 0.0);
         let id = g.players[0].id;
         let lies = g
-            .thrown
+            .loose
             .iter()
-            .find(|s| s.by == id)
-            .map(|s| g.body_at(s.body));
+            .find(|w| w.by == Some(id))
+            .map(|w| g.body_at(w.body));
         for _ in 0..90 {
             g.step();
         }
         let lies_then = g
-            .thrown
+            .loose
             .iter()
-            .find(|s| s.by == id)
-            .map(|s| g.body_at(s.body));
+            .find(|w| w.by == Some(id))
+            .map(|w| g.body_at(w.body));
         // its sword hand is empty: the left lights nothing
         g.players[0].input.grab = true;
         for _ in 0..10 {
@@ -730,7 +696,7 @@ mod tests {
         g.look_at(0, at);
         g.players[0].input.act += 1;
         g.step();
-        let taken = !g.players[0].sword_away;
+        let taken = g.players[0].has_wand && !g.players[0].sword_away;
         g.players[0].input.grab = true;
         for _ in 0..20 {
             g.step();
