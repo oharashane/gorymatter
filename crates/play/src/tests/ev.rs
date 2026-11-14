@@ -229,6 +229,23 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
         let slot = r.slot;
         up_to_30(&mut r);
         let kmh = r.forward() * 3.6;
+        // (how far its driven wheels' rims run ahead of the road as it is left, m/s: flat out a
+        // wheel spinning ahead of the road gives its spin back to the car once nothing turns it,
+        // D-167's addition)
+        let radius = r.g.vehs[slot].file.wheels.radius;
+        let ahead = match r.g.vehs[slot].built.vehicle {
+            Ride::Car(id) => {
+                let c = r.g.world.vehicle(id).unwrap();
+                r.g.vehs[slot]
+                    .file
+                    .driven_wheels()
+                    .iter()
+                    .map(|&w| c.wheel(w).map_or(0.0, |w| w.angular_velocity) * radius)
+                    .fold(f32::MIN, f32::max)
+                    - r.forward()
+            }
+            _ => 0.0,
+        };
         r.g.players[0].input.quits += 1;
         r.g.step();
         let out = r.g.players[0].mode == Mode::Walk;
@@ -236,12 +253,22 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
         let (p0, _, _) = r.pose();
         let mut gears = BTreeSet::new();
         let (mut after2, mut at5, mut at10, mut slow) = (f32::NAN, f32::NAN, f32::NAN, None);
+        // (the most it went in the first second, and whether it ever went faster after it: from
+        // then on its wheels roll with the road and nothing pushes it)
+        let (mut first_most, mut at1, mut later_most) = (kmh, f32::NAN, 0.0f32);
         for t in 1..=(180.0 / DT) as usize {
             r.g.step();
             gears.insert(r.g.vehs[slot].gear);
             let d = (r.pose().0 - p0).with_y(0.0).length();
+            let v = r.forward() * 3.6;
+            if t <= 60 {
+                first_most = first_most.max(v);
+            } else {
+                later_most = later_most.max(v);
+            }
             match t {
-                120 => after2 = r.forward() * 3.6,
+                60 => at1 = v,
+                120 => after2 = v,
                 300 => at5 = d,
                 600 => at10 = d,
                 _ => {}
@@ -258,8 +285,13 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
         }
         let crept = (r.pose().0 - rest).with_y(0.0).length();
         println!(
-            "EV Q {what}: out at {kmh:.1} km/h (on foot {out}, its motor running {running}): {after2:.1} km/h 2 s on, {at5:.1} m in 5 s, {at10:.1} m in 10 s, under 1 km/h {slow:?} (s, m); 10 s more, {crept:.3} m; gears {gears:?}, its motor {:?}; a driver staying in it off the gas: under 1 km/h in {seated:.1} m",
+            "EV Q {what}: out at {kmh:.1} km/h, its driven wheels' rims {ahead:.1} m/s ahead of the road (on foot {out}, its motor running {running}): at most {first_most:.1} km/h in the first second, {at1:.1} at 1 s, at most {later_most:.1} after; {after2:.1} km/h 2 s on, {at5:.1} m in 5 s, {at10:.1} m in 10 s, under 1 km/h {slow:?} (s, m); 10 s more, {crept:.3} m; gears {gears:?}, its motor {:?}; a driver staying in it off the gas: under 1 km/h in {seated:.1} m",
             r.g.vehs[slot].ign.run
+        );
+        // (no gas push: once its wheels roll with the road it only ever slows)
+        assert!(
+            later_most <= at1 + 0.05,
+            "{what}: {at1} km/h at 1 s, then {later_most}: something pushed it"
         );
         assert!(out && running, "{what}: Q did not leave it running");
         assert_eq!(
@@ -890,5 +922,71 @@ fn into_the_pit_charge_and_out_again_without_reversing() {
     for (bay, r) in rows.iter().enumerate() {
         assert!(r.0.reached && r.1.reached, "bay {bay}: {:?} {:?}", r.0, r.1);
         assert_eq!(r.6, 0, "bay {bay}: something struck");
+    }
+}
+
+/// A probe (D-167): the ready track car up to 30 km/h at full throttle and left by Q, traced
+/// each tenth of a second for 3 s: its speed, its rear wheels' rims against the ground, the
+/// motor's revs, what it is asked (gas, brake) and whether it is left rolling. `EV_PROBE_F`
+/// sets the throttle up to 30 km/h (1 by default).
+#[test]
+#[ignore = "a probe: cargo test -p play --release q_coast_probe -- --ignored --nocapture"]
+fn q_coast_probe() {
+    let f: f32 = std::env::var("EV_PROBE_F")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let model = std::env::var("EV_PROBE_MODEL").unwrap_or("trackcar".into());
+    let model: &'static str = Box::leak(model.into_boxed_str());
+    let spec = crate::ready::spec_of(model);
+    let mut r = rig(model, spec);
+    let slot = r.slot;
+    let radius = r.g.vehs[slot].file.wheels.radius;
+    let trace = |r: &Rig, label: &str| {
+        let v = r.forward();
+        let rims: Vec<f32> = match r.g.vehs[slot].built.vehicle {
+            Ride::Car(id) => {
+                let c = r.g.world.vehicle(id).unwrap();
+                (0..4)
+                    .map(|w| c.wheel(w).map_or(0.0, |w| w.angular_velocity) * radius)
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let inp = r.g.vehs[slot].built.input;
+        println!(
+            "PROBE {label}: {:.2} km/h; rims (fl, fr, rl, rr) {:.2?} m/s against {:.2}; motor {:.0} rpm (revs {:.0}); asked forward {:.2} brake {:.2} hand {:.2}; left {:?}, gear {}",
+            v * 3.6,
+            rims,
+            v,
+            match r.g.vehs[slot].built.vehicle {
+                Ride::Car(id) => r.g.world.vehicle(id).map_or(0.0, |c| c.engine_rpm()),
+                _ => 0.0,
+            },
+            r.g.vehs[slot].revs,
+            inp.forward,
+            inp.brake,
+            inp.hand_brake,
+            r.g.vehs[slot].left,
+            r.g.vehs[slot].gear
+        );
+    };
+    r.g.players[0].input.f = f;
+    for _ in 0..(20.0 / DT) as usize {
+        if r.forward() * 3.6 >= 30.0 {
+            break;
+        }
+        r.g.step();
+    }
+    trace(&r, "at 30");
+    r.g.players[0].input.f = 0.0;
+    r.g.players[0].input.quits += 1;
+    r.g.step();
+    trace(&r, "Q");
+    for t in 1..=180 {
+        r.g.step();
+        if t % 6 == 0 {
+            trace(&r, &format!("{:.1} s", t as f32 * DT));
+        }
     }
 }
