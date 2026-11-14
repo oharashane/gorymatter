@@ -1,12 +1,19 @@
 // D-153's addition: every drivable vehicle's dash drawn from its seat, each put in at the end of
 // the world's vehicles as one just built at the factory is.
 //   node train/runs/sightlines/dashall.js PORT MODELS
-// The server runs with PLAY_SEAT_DEMO=x,z,heading,secs,models ('+' between them). For each model
+// The server runs with PLAY_SEAT_DEMO=x,z,heading,secs,models ('+' between them), and with
+// PLAY_NO_LOWRIDER=1 at the usual spot (-9, -34.4): the lowrider's home is there, and a car put in
+// there stands inside it, the lowrider's dark dash at your knees. Any other dash within 1.5 m of
+// your eyes fails the check. For each model
 // as it comes: the page's dash list (`__play.dash()`) has the vehicle you sit in, its cluster's
-// face within 2 m of your eyes (the helicopter's from its seat, not its chase view) and lit.
+// face within 2 m of your eyes (the helicopter's from its seat, not its chase view) and lit. A model
+// may carry the factory's numbers as the seat demo takes them (`trackcar:electric`,
+// `pickup:diesel:tall`): then its cluster is its own (an electric motor's battery, no rev counter;
+// a diesel's red line under the model's), D-153's addition.
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, models] = process.argv;
-const want = models.split(',');
+const entries = models.split(','), want = entries.map((e) => e.split(':')[0]);
+const specOf = Object.fromEntries(entries.map((e) => [e.split(':')[0], e.split(':').slice(1)]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
@@ -23,7 +30,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const v = P.vehicles()[me.veh];
     if (!v) return null;
     const cam = P.camPos(), d = P.dash().find((q) => q.veh === me.veh);
-    return { model: v.model, n: P.vehicles().length, dash: d ? { lit: d.lit, far: Math.hypot(d.at[0] - cam[0], d.at[1] - cam[1], d.at[2] - cam[2]) } : null, drawn: P.dash().length };
+    const far = (q) => Math.hypot(q.at[0] - cam[0], q.at[1] - cam[1], q.at[2] - cam[2]);
+    // (any other vehicle's dash at your eyes: a second face in your view)
+    const others = P.dash().filter((q) => q.veh !== me.veh && far(q) < 1.5).map((q) => `${q.model} ${far(q).toFixed(2)} m`);
+    return { model: v.model, n: P.vehicles().length, sent: v.dash || null, others, dash: d ? { lit: d.lit, far: Math.hypot(d.at[0] - cam[0], d.at[1] - cam[1], d.at[2] - cam[2]), face: d.face, ev: d.ev, red: d.red, top: d.top, cell: d.cell } : null, drawn: P.dash().length };
   });
   const seen = {};
   const t0 = Date.now();
@@ -37,7 +47,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     seen[b.model] = b;
     console.error(b.model, JSON.stringify(b));
   }
-  const bad = want.filter((m) => !seen[m] || !seen[m].dash || seen[m].dash.far > 2 || !seen[m].dash.lit);
+  const spec = (m) => {
+    const [power] = specOf[m] || [], d = seen[m].dash;
+    if (power === 'electric') return d.ev && d.cell >= 32;
+    if (power === 'diesel') return !d.ev && d.cell >= 32;
+    return true;
+  };
+  const bad = want.filter((m) => !seen[m] || !seen[m].dash || seen[m].dash.far > 2 || !seen[m].dash.lit || !spec(m) || seen[m].others.length);
   console.log(JSON.stringify({ checked: Object.keys(seen).length, bad, missing: want.filter((m) => !seen[m]), errs }));
   await browser.close();
 })().catch((e) => { console.error('FAILED', e.message); process.exit(1); });

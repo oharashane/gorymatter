@@ -153,6 +153,10 @@ pub(crate) const POWER: [(&str, &str); 3] = [
     ("diesel", "turbo diesel"),
     ("electric", "electric motor"),
 ];
+/// `POWER`'s electric motor's index.
+pub(crate) fn electric_power() -> usize {
+    POWER.iter().position(|p| p.0 == "electric").unwrap_or(2)
+}
 const DIESEL_TORQUE: f32 = 1.4;
 const DIESEL_REVS: f32 = 0.65;
 const DIESEL_INERTIA: f32 = 1.5;
@@ -292,6 +296,25 @@ impl Spec {
         if let Some(f) = file.wheels.front_frequency.as_mut() {
             *f *= s;
         }
+    }
+
+    /// What its dash must show against the model's own (D-153's addition, the owner, of a gold
+    /// electric track car from the factory: "the track car dash [was] stick shift ice, not battery
+    /// electric. so looks like the factory should also reprogram the dash's boards for custom
+    /// cars"): an electric motor put in (a battery and a speedometer, no rev counter), the red line
+    /// as a share of the engine's (a diesel's), and the speed at that red line in its top gear as
+    /// a share of the stock car's (the gearing's and a diesel's); None when its dash is the
+    /// model's. `electric`: the model's own file drives an electric motor.
+    pub(crate) fn dash(&self, electric: bool) -> Option<(bool, f32, f32)> {
+        let power = POWER[self.power.min(POWER.len() - 1)].0;
+        let ev = power == "electric" && !electric;
+        let red = if power == "diesel" && !electric {
+            DIESEL_REVS
+        } else {
+            1.0
+        };
+        let top = red / GEARING[self.gearing.min(GEARING.len() - 1)].2;
+        (ev || (red - 1.0).abs() > 1e-3 || (top - 1.0).abs() > 1e-3).then_some((ev, red, top))
     }
 
     /// Whether every one is stock.

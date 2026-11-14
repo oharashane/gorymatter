@@ -5153,6 +5153,10 @@ const dialAngle = (v, top) => -DIAL_A + 2 * DIAL_A * clamp(v, 0, top) / top;
 // the atlas: each model's cluster (512 by 256 pixels; the cluster as wide as it is twice high),
 // then the glyphs (128 by 128): the gears, and the bolt of a battery on charge
 const DASH_PX = 2048, CELL_W = 512, CELL_H = 256, GLYPH = 128, GLYPH_Y = 1536;
+// (the atlas grown 1024 pixels down for factory-built cars' own clusters, D-153's addition: cells
+// 32 to 47, each drawn when a car built with other numbers first comes near, and drawn over by
+// another once no car near has it)
+const DASH_H = 3072, VARIANT_CELLS = [32, 48];
 const GLYPHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'N', 'R', 'D', 'bolt', '10', '11', '12', '13', '14', '15', '16', '17', '18', '0'];
 // in a cluster's pixels: the two dials' middles and radius, the gear's window, the battery
 const DIAL_L = [128, 116], DIAL_R = [384, 116], DIAL_PX = 104, GEAR_WIN = [256, 206, 60, 72], BATT_BOX = [136, 60];
@@ -5184,8 +5188,11 @@ DASH_FACES.dozer = 30; // (the works yard's machines, D-142: diesel clusters red
 DASH_FACES.roller = 31;
 DASH_FACES.cab = 28; // (the cybercab's, D-153: its one dial; in the roadster's cell it had drawn over the roadster's dials)
 // (cells 24 to 27 are the glyphs'; with 28 to 31 taken the atlas is full: a new cluster needs a bigger atlas, sightlines_no_two_clusters_share_an_atlas_cell)
+// (`drawDashFace(cell, model, over)`: a cluster drawn again later, a factory-built car's, with its
+// own `over` = { ev, red, top })
+let drawDashFace = null;
 const dashAtlas = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = DASH_PX;
+  const c = document.createElement('canvas'); c.width = DASH_PX; c.height = DASH_H;
   const g = c.getContext('2d'), AMBER = '#ffb040', RED = '#ff2a18', face = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
   const dial = (x0, y0, [cx, cy], d) => {
     cx += x0; cy += y0;
@@ -5202,14 +5209,14 @@ const dashAtlas = (() => {
     g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * 0.5);
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
   };
-  const cluster = (p, model) => {
-    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
+  const cluster = (p, model, over) => {
+    const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = over ? over.ev : !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
     if (model === 'ebike') { ebikeFace(x0, y0); return; }
     g.fillStyle = '#0d0e11'; g.fillRect(x0, y0, CELL_W, CELL_H);
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
-    const red = RED_RPM[model] || 6000, top = rpmTop(model);
+    const red = over ? over.red : RED_RPM[model] || 6000, top = over ? over.red * 14 / 12 : rpmTop(model);
     const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
-    const mph = bike ? { top: 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    const mph = bike ? { top: over ? over.top : 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: over ? over.top : MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
     const only = !!(DASH[model] && DASH[model].speed);
@@ -5267,11 +5274,12 @@ const dashAtlas = (() => {
     g.fillText(s, x + GLYPH / 2, y + GLYPH / 2 + 4);
   });
   const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  drawDashFace = (p, model, over) => { cluster(p, model, over); t.needsUpdate = true; };
   return t;
 })();
-const cellUv = (x, y, w, h) => [x / DASH_PX, 1 - (y + h) / DASH_PX, w / DASH_PX, h / DASH_PX];
+const cellUv = (x, y, w, h) => [x / DASH_PX, 1 - (y + h) / DASH_H, w / DASH_PX, h / DASH_H];
 const glyphUv = (s) => { const i = GLYPHS.indexOf(s); return cellUv((i % 16) * GLYPH, GLYPH_Y + Math.floor(i / 16) * GLYPH, GLYPH, GLYPH); };
-const faceUv = (model) => { const p = DASH_FACES[model]; return cellUv((p % 4) * CELL_W, Math.floor(p / 4) * CELL_H, CELL_W, CELL_H); };
+const faceUv = (model, cell) => { const p = cell != null ? cell : DASH_FACES[model]; return cellUv((p % 4) * CELL_W, Math.floor(p / 4) * CELL_H, CELL_W, CELL_H); };
 // the three meshes
 const DASH_CAP = { f: 512, b: 2048, r: 64 };
 const dashFaceMat = new T.MeshBasicMaterial({ map: dashAtlas, alphaTest: 0.5 });
@@ -5298,10 +5306,11 @@ const DASH_DARK = [0.14, 0.13, 0.118], DASH_RUBBER = [0.094, 0.09, 0.1], DASH_AM
 // charge, 'bolt' shown while it fills); the gear's glyph is the face marked 'gear'.
 const m4 = () => new T.Matrix4(), TV = (x, y, z) => m4().makeTranslation(x, y, z), SV = (x, y, z) => m4().makeScale(x, y, z);
 const mul = (...ms) => ms.reduce((a, b) => a.multiply(b), m4());
-function dashKit(model) {
+function dashKit(model, over) {
   if (DASH[model].ebike) return ebikeKit(model);
   // (`onBars`: the kit rides on handlebars, the bike's and the tuk tuk's, D-109)
-  const d = DASH[model], bike = model === 'motorbike', onBars = !!d.bars, ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
+  // (`over`: a factory-built car's, D-153's addition: an electric motor's battery, its own cell)
+  const d = over ? { ...DASH[model], ev: !!DASH[model].ev || !!over.ev } : DASH[model], bike = model === 'motorbike', onBars = !!d.bars, ev = !!d.ev, W = d.w, s = W / CELL_W, pieces = [];
   const E = new T.Vector3().fromArray(d.eye), C = new T.Vector3().fromArray(d.at);
   // (the cluster faces your eyes: its +z toward them, its +x your right)
   const face = m4().lookAt(E, C, new T.Vector3(0, 1, 0)).setPosition(C);
@@ -5317,7 +5326,7 @@ function dashKit(model) {
     pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(TV(0, 0.08, -0.01), SV(0.04, 0.12, 0.03))] });
   }
   const px = (x, y) => [(x - CELL_W / 2) * s, (CELL_H / 2 - y) * s];
-  pieces.push({ mesh: 'f', uv: faceUv(model), chain: [...pre, mul(base, SV(W, W / 2, 1))] });
+  pieces.push({ mesh: 'f', uv: faceUv(model, over && over.cell), chain: [...pre, mul(base, SV(W, W / 2, 1))] });
   // its housing, behind and over it
   const drop = d.drop || 0;
   pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(0, 0.004 - drop / 2, -0.026), SV(W + 0.03, W / 2 + 0.03 + drop, 0.05))] });
@@ -5340,14 +5349,14 @@ function dashKit(model) {
     // the battery's fill, from its left, and the bolt over it while a post fills it (D-74)
     const up = d.air ? BATT_UP : 0;
     const [bw, bh] = BATT_BOX, [lx, ly] = px(DIAL_L[0] - bw / 2 + 8, DIAL_L[1] - up), fw = (bw - 16) * s, fh = (bh - 16) * s;
-    pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
+    pieces.push({ mesh: 'b', c: [0.95, 0.94, 0.91], fill: true, chain: [...pre, mul(base, TV(lx, ly, 0.003)), 'fill', mul(TV(fw / 2, 0, 0), SV(fw, fh, 0.002))] });
     if (d.air) {
       // the air's fill (D-145), pale blue, from its left
       const [aw, ah] = AIR_BOX, [ax, ay] = px(DIAL_L[0] - aw / 2 + 7, DIAL_L[1] + AIR_DOWN), afw = (aw - 14) * s, afh = (ah - 12) * s;
       pieces.push({ mesh: 'b', c: [0.62, 0.9, 1.0], lit: true, chain: [mul(base, TV(ax, ay, 0.003)), 'air', mul(TV(afw / 2, 0, 0), SV(afw, afh, 0.002))] });
     }
     const [bx, by] = px(DIAL_L[0], DIAL_L[1] - up);
-    pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
+    pieces.push({ mesh: 'f', uv: glyphUv('bolt'), chain: [...pre, mul(base, TV(bx, by, 0.005)), 'bolt', SV(bh * 1.25 * s, bh * 1.25 * s, 1)] });
   }
   if (!onBars) {
     // the shelf under the windscreen
@@ -5399,6 +5408,35 @@ function ebikeKit(model) {
 }
 const DASH_KITS = {};
 for (const model of Object.keys(DASH)) DASH_KITS[model] = dashKit(model);
+// A vehicle's cluster (D-153's addition): the model's, or, for a car the factory built with other
+// numbers (the server's `dash`: an electric motor put in, its red line's and its speed's shares of
+// the model's), its own: a battery and a speedometer for an electric motor (as the cyber truck's),
+// a diesel's red line, the speedometer to its top speed, drawn into a cell of its own.
+const dashVariants = new Map(), dashVariantFree = [];
+for (let p = VARIANT_CELLS[1] - 1; p >= VARIANT_CELLS[0]; p--) dashVariantFree.push(p);
+function dashFaceOf(v) {
+  const model = v.model, d = DASH[model];
+  const stock = { ev: !!d.ev, red: RED_RPM[model] || 6000, top: model === 'motorbike' ? 180 : MPH_TOP[model] || 120, kit: DASH_KITS[model], key: model };
+  const sp = v.dash;
+  if (!sp || d.ebike || d.speed) return stock;
+  const ev = stock.ev || !!sp.ev, red = Math.round(stock.red * (sp.red || 1) / 100) * 100;
+  const top = Math.max(40, Math.ceil(stock.top * (sp.top || 1) / 20 - 1e-6) * 20);
+  if (ev === stock.ev && red === stock.red && top === stock.top) return stock;
+  const key = `${model}|${ev ? 1 : 0}|${red}|${top}`;
+  let f = dashVariants.get(key);
+  if (f) { f.seen = dashTick; return f; }
+  let cell = dashVariantFree.pop();
+  if (cell == null) {
+    // (every cell taken: one no dash near shows now or was chosen this frame)
+    const near = new Set(dashCars.map((c) => c.face.key));
+    for (const [k, g] of dashVariants) if (!near.has(k) && g.seen !== dashTick) { cell = g.cell; dashVariants.delete(k); break; }
+  }
+  if (cell == null) return stock;
+  drawDashFace(cell, model, { ev, red, top });
+  f = { ev, red, top, cell, key, kit: dashKit(model, { ev, cell }), seen: dashTick };
+  dashVariants.set(key, f);
+  return f;
+}
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
@@ -5408,7 +5446,9 @@ const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion
 // world has more vehicles with a dash than the meshes hold, and taken in the world's order the
 // last ones, a car just built at the factory among them, had none, D-153's addition)
 const DASH_NEAR = 80, dashNear = [];
+let dashTick = 0;
 function dashLayout() {
+  dashTick++;
   dashNear.length = 0;
   vehicles.forEach((v, i) => {
     if (!DASH_KITS[v.model] || v.chassis == null || !poseAt(v.chassis, dashP, dashQ)) return;
@@ -5417,22 +5457,23 @@ function dashLayout() {
   });
   dashNear.sort((a, b) => a[0] - b[0]);
   const n = { f: 0, b: 0, r: 0 }, take = [];
+  const faces = new Map();
   for (const [, i] of dashNear) {
-    const kit = DASH_KITS[vehicles[i].model];
+    const face = dashFaceOf(vehicles[i]), kit = face.kit;
     for (const p of kit) n[p.mesh]++;
     if (n.f > DASH_CAP.f || n.b > DASH_CAP.b || n.r > DASH_CAP.r) { for (const p of kit) n[p.mesh]--; continue; }
-    take.push(i);
+    take.push(i); faces.set(i, face);
   }
   take.sort((a, b) => a - b);
-  const key = take.map((i) => `${i}:${vehicles[i].model}:${vehicles[i].chassis}`).join(',');
+  const key = take.map((i) => `${i}:${faces.get(i).key}:${vehicles[i].chassis}`).join(',');
   if (key === dashKey) return;
   const was = new Map(dashCars.map((c) => [c.v, c]));
   dashKey = key; dashCars = [];
   n.f = n.b = n.r = 0;
   for (const i of take) {
-    const v = vehicles[i], kit = DASH_KITS[v.model], slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
+    const v = vehicles[i], face = faces.get(i), kit = face.kit, slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
     // (a dash kept through a new layout keeps its needles where they were)
-    dashCars.push({ i, v, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
+    dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
   }
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
@@ -5459,13 +5500,13 @@ function updateDashes(ps, dt) {
     // (lit while anyone is in it, D-81, or while its key is on, D-96: its dials then from the
     // snapshot's own list when nobody aboard carries them)
     const run = runOf(car.i), q = rec.get(car.i) || engineDials.get(car.i), lit = !!q || run !== 0, model = v.model;
-    const mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && !DASH[model].ev ? q.rpm || 0 : 0;
+    const face = car.face, mph = q ? (q.kmh || 0) / 1.609 : 0, revs = q && !face.ev ? q.rpm || 0 : 0;
     car.mph = mph; car.revs = revs;
-    car.spd += (dialAngle(mph, MPH_TOP[model] || 120) - car.spd) * ease;
-    car.rpm += (dialAngle(revs, rpmTop(model)) - car.rpm) * ease;
+    car.spd += (dialAngle(mph, face.top) - car.spd) * ease;
+    car.rpm += (dialAngle(revs, face.red * 14 / 12) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
     // (the cyber truck's neutral, D-96)
-    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : DASH[model].ev ? 'D' : String(Math.min(q.gear, 18));
+    const gear = !q ? '' : q.gear < 0 ? 'R' : q.gear === 0 ? 'N' : face.ev ? 'D' : String(Math.min(q.gear, 18));
     const batt = q && q.batt ? q.batt : null;
     car.batt = batt;
     const turns = dashTurns;
@@ -10191,7 +10232,7 @@ window.__play.lot = () => lotAt;
 window.__play.battery = () => ({ limp: battLimp, posts: chargePosts.map((c) => ({ at: c.p.at, plug: c.p.plug, lit: c.strip.visible, cable: c.cable.visible })) });
 // (for checks, D-81: each vehicle's dash as drawn: lit, what its needles read and where they point,
 // its gear, its battery; and where its cluster is in the world)
-window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, run: c.run, at: at.toArray() }; });
+window.__play.dash = () => dashCars.map((c) => { const k = c.kit.findIndex((p) => p.mesh === 'f'), m = new T.Matrix4().fromArray(dashF.instanceMatrix.array, c.slots[k] * 16); const at = new T.Vector3().setFromMatrixPosition(m); return { veh: c.i, model: c.v.model, face: c.face.key, ev: c.face.ev, red: c.face.red, top: c.face.top, cell: c.face.cell != null ? c.face.cell : DASH_FACES[c.v.model], lit: c.lit, mph: c.mph, rpm: c.revs, spd: c.spd, rpmAngle: c.rpm, gear: c.gear, batt: c.batt, low: c.low, steer: c.steer, run: c.run, at: at.toArray() }; });
 // (for a test page, D-96: Q, where you look in the car, the dials of cars nobody is in, and the
 // engine heard of another vehicle)
 window.__play.quit = () => { quits++; };

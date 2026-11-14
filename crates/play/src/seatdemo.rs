@@ -3,7 +3,10 @@
 //! x, z facing `heading` (degrees, 0 north along +z, 90 east), `secs` (12) each, round and round;
 //! `models` is a list joined by `+` (every drivable one if left out: each file with an engine or
 //! a rotor, then the beam cars). The one before is taken away (a beam car is set down 30 m off to the
-//! side, out of the view).
+//! side, out of the view). A model may carry the factory's numbers after a colon, its power unit and
+//! its gearing (`trackcar:electric`, `dually:diesel:tall`; D-153's addition), as the line builds it.
+//! Mind what stands at x, z: the pictures' usual place (-9, -34.4) is the lowrider's home, so they
+//! are taken with `PLAY_NO_LOWRIDER=1`, or the car put in stands inside the lowrider.
 
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -56,7 +59,12 @@ impl Game {
             Some(m) if !m.is_empty() => m.split('+').map(String::from).collect(),
             _ => drivable(&self.root),
         };
-        let model = models[((self.tick - t0) / every) as usize % models.len()].clone();
+        let entry = models[((self.tick - t0) / every) as usize % models.len()].clone();
+        let mut named = entry.split(':');
+        let model = named.next().unwrap_or_default().to_string();
+        let (power, gearing) = (named.next(), named.next());
+        let spec = (power.is_some() || gearing.is_some())
+            .then(|| factory::Spec::named(None, gearing, None).with(None, None, power));
         // out of what the first player drives, and the one before away
         self.exit_vehicle(0);
         self.exit_beam(0);
@@ -90,6 +98,9 @@ impl Game {
             return;
         };
         tune(&mut file);
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
         let group = if was != usize::MAX && was < self.vehs.len() {
             self.vehs[was].group
         } else {
@@ -98,13 +109,14 @@ impl Game {
         match self.spawn_vehicle(m, file, group, at, heading, false, None) {
             Ok(slot) => {
                 SLOT.store(slot, Ordering::Relaxed);
+                self.vehs[slot].spec = spec;
                 match self.enter_vehicle(0, slot) {
                     Ok(()) => {
                         // (its engine running, as a driver's E would have it; the e-bike has no key)
                         if m != "ebike" {
                             self.vehs[slot].ign.run = ignition::Run::On;
                         }
-                        println!("play: the seat demo: in the {m} at {x}, {z}");
+                        println!("play: the seat demo: in the {entry} at {x}, {z}");
                     }
                     Err(e) => eprintln!("play: the seat demo: {e}"),
                 }
