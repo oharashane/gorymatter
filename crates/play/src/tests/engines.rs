@@ -837,36 +837,78 @@ fn a_hard_crash_stalls_it() {
     }
 }
 
-/// D-96's addition (the loop's fix): on its side or on its roof it cuts out once it has lain so
-/// `TIP_FOR`, not at once (a car round the loop skips off the road for a moment and runs on). Rolled
-/// 90° and 180°, running: when it cut out, and how it lay.
+/// D-96's addition (the loop's fix): on its side or on its roof, lying still, it cuts out at once,
+/// as it always did; sliding along so at speed (as a car round the loop skips off the road for a
+/// moment and runs on), only once it has gone on so `TIP_FOR` or slowed under `TIP_STILL`. Rolled
+/// 90° and 180°, running, set down still and sent sliding at 20 m/s: when it cut out, how it lay.
 #[test]
 fn on_its_side_or_roof_it_cuts_out_after_lying_so() {
+    use crate::ignition::{TIP_FOR, TIP_STILL};
     for model in ["sedan", "jeep4", "cyber"] {
         for deg in [90.0f32, 180.0] {
-            let (mut g, car) = alone(model);
-            match car {
-                Car::Jolt(s) => g.enter_running(0, s).unwrap(),
-                Car::Beam(c) => g.enter_beam_running(0, c),
-            }
-            for _ in 0..30 {
-                g.step();
-            }
-            roll_by(&mut g, car, deg, 1.2);
-            let mut cut = None;
-            for t in 1..240 {
-                g.step();
-                if cut.is_none() && g.ign(car).run == Run::Stalled {
-                    cut = Some((t as f32 * DT, g.tilt(car), last_engine(&g)));
+            for sliding in [false, true] {
+                let (mut g, car) = alone(model);
+                match car {
+                    Car::Jolt(s) => g.enter_running(0, s).unwrap(),
+                    Car::Beam(c) => g.enter_beam_running(0, c),
                 }
+                for _ in 0..30 {
+                    g.step();
+                }
+                roll_by(&mut g, car, deg, if sliding { 0.3 } else { 1.2 });
+                if sliding {
+                    let v = Vec3::Z * 20.0;
+                    match car {
+                        Car::Jolt(slot) => {
+                            let ids: Vec<BodyId> = std::iter::once(g.vehs[slot].built.chassis)
+                                .chain(g.vehs[slot].built.panels.iter().map(|p| p.body))
+                                .chain(g.vehs[slot].seat.as_ref().map(|s| s.body))
+                                .collect();
+                            for b in ids {
+                                if let Ok(mut b) = g.world.body_mut(b) {
+                                    let _ = b.set_linear_velocity(v.into());
+                                }
+                            }
+                        }
+                        Car::Beam(c) => {
+                            for n in &mut g.beams[c].body.nodes {
+                                n.v = v;
+                            }
+                        }
+                    }
+                }
+                let mut cut = None;
+                for t in 1..240 {
+                    g.step();
+                    if cut.is_none() && g.ign(car).run == Run::Stalled {
+                        let speed = match car {
+                            Car::Jolt(slot) => g
+                                .world
+                                .body(g.vehs[slot].built.chassis)
+                                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length()),
+                            Car::Beam(c) => g.beams[c].body.velocity().length(),
+                        };
+                        cut = Some((t as f32 * DT, g.tilt(car), speed, last_engine(&g)));
+                    }
+                }
+                println!(
+                    "TIP {model} rolled {deg}°, {}: cut out after (s, tilt, m/s) {cut:?}",
+                    if sliding {
+                        "sliding at 20 m/s"
+                    } else {
+                        "set down still"
+                    }
+                );
+                let ok = cut.as_ref().is_some_and(|c| {
+                    c.1 > CUT_TILT
+                        && if sliding {
+                            c.0 > 0.3 && (c.0 <= TIP_FOR + 0.05 || c.2 < TIP_STILL)
+                        } else {
+                            c.0 <= 0.1
+                        }
+                });
+                assert!(ok, "{model} rolled {deg}°, sliding {sliding}: {cut:?}");
             }
-            println!("TIP {model} rolled {deg}°: cut out after {cut:?}");
-            assert!(
-                cut.as_ref().is_some_and(|c| c.1 > CUT_TILT
-                    && c.0 >= crate::ignition::TIP_FOR
-                    && c.0 < crate::ignition::TIP_FOR + 1.0),
-                "{model} rolled {deg}°: {cut:?}"
-            );
         }
     }
 }

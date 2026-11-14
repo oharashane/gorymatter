@@ -1115,8 +1115,10 @@ pub(super) struct LoopTry {
     /// Its driver still at the wheel at the end, and its motor running as it reached the lane out.
     pub aboard: bool,
     pub running_out: bool,
-    /// The longest it was tipped past `CUT_TILT` with fewer than three wheels on the road, s.
+    /// The longest it was tipped past `CUT_TILT` with fewer than three wheels on the road, s, and
+    /// the slowest it moved so tipped (m/s).
     pub tipped_most: f32,
+    pub tipped_slowest: f32,
     /// Where it blew up, its driver died, was thrown or its motor stopped: (m along the way in
     /// from the foot, m up, km/h).
     pub blew: Option<(f32, f32, f32)>,
@@ -1305,6 +1307,9 @@ pub(super) fn loop_try_at(
             0.0
         };
         run.tipped_most = run.tipped_most.max(tipped);
+        if tipped > 0.0 && (run.tipped_slowest == 0.0 || vel.length() < run.tipped_slowest) {
+            run.tipped_slowest = vel.length();
+        }
         if (r * Vec3::Y).y < -0.8 && local.y > top_y - 3.0 && wheels >= 3 {
             over_top = true;
         }
