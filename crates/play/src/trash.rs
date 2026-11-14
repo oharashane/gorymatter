@@ -1402,6 +1402,8 @@ impl Game {
     /// A driver's command handed to vehicle `slot`: its gear and its key now, its pedals and its
     /// wheel to `engines_before`, which drives it with them as it would a player's keys.
     pub(crate) fn auto_command(&mut self, slot: usize, c: Command) {
+        // (a flat: a robot's car pulls over and its robot fixes it, D-165)
+        let c = self.limp(slot, c);
         // (the wheel for a robot at it to turn, D-154)
         self.robot_steer(slot, c.s);
         if let Some(g) = c.gear {

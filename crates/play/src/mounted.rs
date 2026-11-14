@@ -309,6 +309,13 @@ impl Game {
                 );
                 at
             }
+            // (a tyre: it goes flat, D-165)
+            wounds::End::Tyre(slot, w, f, at) => {
+                self.puncture(slot, w, "round", at, by);
+                let chassis = self.vehs[slot].built.chassis;
+                self.knock(chassis, at, dir * push);
+                muzzle + dir * reach * f
+            }
             wounds::End::Nothing => muzzle + dir * reach,
         };
         self.rounds_past_spiders(muzzle, &[to]);

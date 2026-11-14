@@ -281,6 +281,82 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Wheel `index`'s tyre (Jolt's `WheelSettings` radius and `WheelSettingsWV` friction curves
+    /// and angular damping): its radius, m, its grip along (slip ratio, friction) and across (slip
+    /// angle in degrees, friction), and its angular damping, 1/s. `None` for no such wheel or a
+    /// tracked vehicle's (whose wheels are not `WheelSettingsWV`). Added in gorymatter's vendored
+    /// copy, for flat tyres (D-165).
+    pub fn tyre(&self, index: u32) -> Option<Tyre> {
+        if index as usize >= self.entry.wheels.len() || self.entry.kind == VehicleType::Tracked {
+            return None;
+        }
+        let read = |curve: *const JPH_LinearCurve| -> Vec<(f32, f32)> {
+            // SAFETY: the curve is a member of the wheel's live settings, only read.
+            let n = unsafe { JPH_LinearCurve_GetPointCount(curve) };
+            (0..n)
+                .map(|i| {
+                    let mut p = JPH_Point { x: 0.0, y: 0.0 };
+                    // SAFETY: `i` is below the curve's point count.
+                    unsafe { JPH_LinearCurve_GetPoint(curve, i, &mut p) };
+                    (p.x, p.y)
+                })
+                .collect()
+        };
+        // SAFETY: as in `wheel_geometry`: the settings are only read. A wheeled vehicle's and a
+        // motorcycle's wheels are `WheelWV`, whose settings are `WheelSettingsWV`, deriving from
+        // `WheelSettings` with single inheritance; joltc's getters return the curves' members.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel);
+            let wv: *const JPH_WheelSettingsWV = settings.cast();
+            Some(Tyre {
+                radius: JPH_WheelSettings_GetRadius(settings),
+                along: read(JPH_WheelSettingsWV_GetLongitudinalFriction(wv)),
+                across: read(JPH_WheelSettingsWV_GetLateralFriction(wv)),
+                angular_damping: JPH_WheelSettingsWV_GetAngularDamping(wv),
+            })
+        }
+    }
+
+    /// Sets wheel `index`'s tyre (see [`Self::tyre`]): a radius above 0, friction curves of at
+    /// least one finite point with x rising, an angular damping of 0 or more. Jolt reads all of
+    /// them every step (the wheel's cast reaches its longest suspension plus the radius, so a
+    /// smaller radius lowers that corner). Added in gorymatter's vendored copy, for flat tyres
+    /// (D-165).
+    pub fn set_tyre(&mut self, index: u32, tyre: &Tyre) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        if self.entry.kind == VehicleType::Tracked {
+            return Err(VehicleError::InvalidValue("a tracked vehicle's wheels have no tyre"));
+        }
+        if !(tyre.radius.is_finite()
+            && tyre.radius > 0.0
+            && tyre.angular_damping.is_finite()
+            && tyre.angular_damping >= 0.0
+            && super::settings::is_curve(&tyre.along)
+            && super::settings::is_curve(&tyre.across))
+        {
+            return Err(VehicleError::InvalidValue(
+                "a tyre's radius above 0, its damping 0 or more, its curves finite with x rising",
+            ));
+        }
+        let along = super::settings::create_curve(&tyre.along);
+        let across = super::settings::create_curve(&tyre.across);
+        // SAFETY: as in `set_wheel_geometry`; the settings are the wheel's own (one per wheel),
+        // written while no step runs; joltc copies each curve into them.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel).cast_mut();
+            let wv: *mut JPH_WheelSettingsWV = settings.cast();
+            JPH_WheelSettings_SetRadius(settings, tyre.radius);
+            JPH_WheelSettingsWV_SetLongitudinalFriction(wv, along.as_ptr());
+            JPH_WheelSettingsWV_SetLateralFriction(wv, across.as_ptr());
+            JPH_WheelSettingsWV_SetAngularDamping(wv, tyre.angular_damping);
+        }
+        Ok(())
+    }
+
     /// Adds `delta` rad/s to wheel `index`'s angular velocity (Jolt's `Wheel::SetAngularVelocity`):
     /// a torque `T` on the wheel alone for `dt` is `T * dt / inertia`, which the tyre then hands to
     /// the road in the next step. Added in gorymatter's vendored copy, for a car with a motor at each
@@ -412,6 +488,21 @@ impl VehicleMut<'_, WheeledVehicle> {
         }
         self.entry.grip = Some(slips);
     }
+}
+
+/// A wheel's tyre as Jolt has it (`VehicleMut::tyre`, `set_tyre`): its radius (m), its friction
+/// along (slip ratio, friction) and across (slip angle in degrees, friction), and its angular
+/// damping (1/s). Added in gorymatter's vendored copy (D-165).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tyre {
+    /// Its radius, m.
+    pub radius: f32,
+    /// Its friction along against the slip ratio.
+    pub along: Vec<(f32, f32)>,
+    /// Its friction across against the slip angle, degrees.
+    pub across: Vec<(f32, f32)>,
+    /// How fast its spin dies by itself, 1/s.
+    pub angular_damping: f32,
 }
 
 /// A tyre's grip shared between along and across (`VehicleMut::share_tire_grip`). Each slip is

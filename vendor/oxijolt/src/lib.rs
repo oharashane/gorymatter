@@ -246,7 +246,7 @@ pub use vehicle::{
     VehicleAntiRollBar, VehicleCollisionTester, VehicleDifferentialSettings, VehicleEngineSettings,
     VehicleId, VehicleKind, VehicleMut, VehicleRef, VehicleTrackSettings,
     VehicleTransmissionSettings, VehicleType, WheelContact, WheelSettings, WheelState,
-    WheeledVehicle, WheeledVehicleSettings, sliding_limits, SLIDE_FROM, SLIDE_FULL,
+    Tyre, WheeledVehicle, WheeledVehicleSettings, sliding_limits, SLIDE_FROM, SLIDE_FULL,
 };
 pub use world::{PhysicsWorld, StepReport, WorldSettings};
 

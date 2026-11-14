@@ -57,6 +57,7 @@ mod pickup;
 mod plow;
 mod prowl;
 mod pulse;
+mod puncture;
 mod pvp;
 mod race;
 mod raised;
@@ -591,6 +592,9 @@ struct Input {
     /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
     #[serde(default)]
     kit: u8,
+    /// E held (D-165): on foot, looking at a flat tyre, it fixes it in `puncture::FIX_SECS`.
+    #[serde(default)]
+    eh: bool,
     /// A mounted gun's trigger held (D-163, `mounted::FIRE`: the left button, driving a car with a
     /// chain gun or in a turret's seat).
     #[serde(default)]
@@ -1444,6 +1448,8 @@ struct Game {
     auto: std::collections::BTreeMap<usize, Input>,
     /// The robot drivers, the drive-through's robot and what has broken off them (D-154).
     robots: robot::Robots,
+    /// Flat tyres' glass, passes, hands and robots between ticks (D-165, `puncture`).
+    punctures: puncture::Punctures,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
@@ -2158,6 +2164,7 @@ impl Game {
             },
             auto: std::collections::BTreeMap::new(),
             robots: robot::Robots::default(),
+            punctures: puncture::Punctures::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
@@ -5516,7 +5523,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5541,7 +5548,9 @@ impl Game {
             // (the screens' rows as they stand, D-126)
             self.screens_json(),
             // (the cybercabs' screens, D-148)
-            self.cabs_json()
+            self.cabs_json(),
+            // (the broken glass lying about, D-165)
+            self.glass_json()
         )
     }
 
@@ -6114,6 +6123,8 @@ impl Game {
         self.trash_demo();
         // (for pictures, a delivery driven in by its robot, and a robot shot at, D-154)
         self.valet_demo();
+        // (flat tyres for pictures, D-165)
+        self.flat_demo();
         self.robot_shoot_demo();
         // (for pictures, the junk yard's press and a tow, D-147)
         self.junk_demo();
@@ -6404,6 +6415,8 @@ impl Game {
         self.limos_after();
         self.tend_riders();
         self.run_over();
+        // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
+        self.punctures_after();
         self.spider_hits();
         self.burn_fuses();
         self.stuck();
@@ -8196,6 +8209,24 @@ impl Game {
             self.players[k].struck.push((body, tick));
             self.strike(body, along, by);
         }
+        // (a tyre the blade sweeps through goes flat, D-165; not the car you sit in)
+        if !sweeps.is_empty() {
+            let seated = match self.riding(k) {
+                Some(seats::Car::Jolt(slot)) => Some(slot),
+                _ => None,
+            };
+            let mut cut: Vec<(usize, usize, Vec3)> = Vec::new();
+            for &(a, b) in &sweeps {
+                if let Some((slot, i, t)) = self.tyre_on_ray(a, b - a, seated)
+                    && !cut.iter().any(|c| c.0 == slot && c.1 == i)
+                {
+                    cut.push((slot, i, a + (b - a) * t));
+                }
+            }
+            for (slot, i, at) in cut {
+                self.puncture(slot, i, "blade", at, Some(by));
+            }
+        }
         if !sheet.is_empty() {
             self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
@@ -9594,8 +9625,10 @@ impl Game {
         out.extend(self.engines_sent());
         // each rifle's laser: where it lands (D-91 addition), its length last
         out.extend(self.lasers_sent());
-        // each robot shown (D-154), its length last; the very end
+        // each robot shown (D-154), its length last
         out.extend(self.robots_sent());
+        // each vehicle with a flat tyre (D-165), its length last; the very end
+        out.extend(self.flats_sent());
         out
     }
 
@@ -10536,6 +10569,7 @@ mod tests {
     mod trackspec;
     pub(crate) mod trash;
     mod trucks2;
+    mod tyres;
     mod workcars;
     mod works;
 
