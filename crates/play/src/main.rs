@@ -78,6 +78,7 @@ mod semi;
 mod settings;
 mod shock;
 mod shop;
+mod sleep;
 mod smart;
 mod spatter;
 mod spider;
@@ -933,6 +934,9 @@ struct Veh {
     kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
     spec: Option<factory::Spec>,
+    /// Its rest: how long it has stood still with nobody in it, and where it sleeps (D-168,
+    /// `sleep`).
+    rest: sleep::Rest,
 }
 
 /// The jeep driver's body and its weld.
@@ -1465,6 +1469,8 @@ struct Game {
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
     crane: Option<crane::Crane>,
+    /// Parked vehicles asleep, and what wakes them (D-168).
+    sleep: sleep::Sleep,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2183,6 +2189,7 @@ impl Game {
                 ..factory::Factory::default()
             },
             crane: None,
+            sleep: sleep::Sleep::made(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -4953,6 +4960,10 @@ impl Game {
         // (the everyday cars in their retro-futuristic paints unless painted, D-144)
         let paint = paint.or_else(|| retro::paint(model));
         let paint = paint.or_else(|| (model == cab::MODEL).then(|| cab::PAINT.to_string()));
+        // (made standing, off, its hand brake on: let sleep in Jolt from the start, as the lot's cars
+        // have been since D-41, until someone drives it or it is moved, D-168)
+        let by_rule = !file.chassis.sleeps;
+        file.chassis.sleeps = true;
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -5306,6 +5317,10 @@ impl Game {
             left: electric::Left::No,
             kits: Vec::new(),
             spec: None,
+            rest: sleep::Rest {
+                by_rule,
+                ..sleep::Rest::default()
+            },
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -6339,7 +6354,16 @@ impl Game {
         self.tend_wands();
         self.pulses();
         self.balls();
+        #[cfg(test)]
+        let beams_from = Instant::now();
         self.step_beams();
+        #[cfg(test)]
+        {
+            self.sleep.beams_spent += beams_from.elapsed();
+        }
+        // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
+        // after everything that pushes or drives one this tick)
+        self.sleep_tick();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
@@ -8569,12 +8593,14 @@ impl Game {
             return self.drive_ebike(k, slot, input);
         }
         // (the helicopter: its rotor's lift, the tail rotor's push, D-134)
-        if self.vehs[slot].model == heli::MODEL {
+        // (one let sleep while it stood, awake from now on, D-41's addition; not one at rest
+        // driven as nobody pressing anything drives it, D-168)
+        if !self.sleep.quiet {
             self.rouse(slot);
+        }
+        if self.vehs[slot].model == heli::MODEL {
             return self.fly_heli(k, slot, input);
         }
-        // (one of the lot's, asleep while it stood parked, awake from now on, D-41's addition)
-        self.rouse(slot);
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
@@ -10580,7 +10606,7 @@ mod tests {
     mod harden;
     mod heli;
     mod hospital;
-    mod junk;
+    pub(crate) mod junk;
     mod keys;
     mod kits;
     mod lamps;
@@ -10605,6 +10631,7 @@ mod tests {
     mod robot;
     mod semi;
     mod sightlines;
+    mod sleep;
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;

@@ -451,7 +451,10 @@ fn riders_stand_and_sit_in_the_back_and_stay_with_their_half() {
     // a truck into the limo's side at its middle breaks it in half, and both are with the back half
     let (mut g, f, r) = at_the_wheel(3);
     let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
-    stand(&mut g, 1, rp + rq * Vec3::new(0.4, 0.05, -0.9));
+    // (clear of the left bench: stood at 0.4 across the rider began 10 cm into it, wedged against
+    // the seat before them, and whether they were carried or fell out of the back turned on a
+    // millimetre of where they were stood, D-168; 0.21 is where they came to rest from there)
+    stand(&mut g, 1, rp + rq * Vec3::new(0.21, 0.05, -0.9));
     // (E at the middle seat of the bench, from the room before it)
     stand(&mut g, 2, rp + rq * Vec3::new(-0.2, 0.05, -0.6));
     for _ in 0..30 {

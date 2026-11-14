@@ -224,6 +224,12 @@ impl Game {
             return;
         }
         v.file.chassis.sleeps = false;
+        // (and at rest again only once it has stood the whole wait, D-168)
+        v.rest.still = 0;
+        if v.rest.at_rest.take().is_some() {
+            self.sleep.stale();
+        }
+        let v = &self.vehs[slot];
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
             .chain(v.built.panels.iter().map(|p| p.body))
             .collect();

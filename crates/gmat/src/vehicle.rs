@@ -2081,6 +2081,13 @@ impl PanelBody {
         if let Some(p) = self.pin.take() {
             let _ = world.remove_constraint(p.joint);
         }
+        // (and awake, with what it hung on: taking a weld away wakes nothing in Jolt, and a
+        // panel let go of a sleeping car would hang where it was, D-168)
+        for b in [self.body, self.base] {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+            }
+        }
     }
 
     /// Its latch let go (a hinged panel latched shut, D-111: the bus's emergency door opened by
@@ -2115,6 +2122,12 @@ impl PanelBody {
         }
         self.latch = None;
         self.recent.clear();
+        // (and awake, with what it hangs on, D-168: a door let go of a sleeping car springs open)
+        for b in [self.body, base] {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+            }
+        }
         true
     }
 
@@ -3076,11 +3089,25 @@ impl Built {
     /// its angle still to go calls for (`powered::PoweredHinge::tend`); one torn off, nothing.
     pub fn tend_motors(&mut self, world: &mut PhysicsWorld) {
         for p in self.panels.iter_mut() {
+            let mut asked = false;
             if let (Some(m), Some(Mount::Hinge(_))) = (p.powered.as_mut(), p.weld) {
-                m.tend(world);
+                asked |= m.tend(world);
             }
             if let (Some(m), Some(Mount::Slide(_))) = (p.slide.as_mut(), p.weld) {
-                m.tend(world);
+                asked |= m.tend(world);
+            }
+            // (a motor asked for something new wakes what it turns, D-168: Jolt does not wake a
+            // body to its joint's motor)
+            if asked {
+                for b in [p.body, p.base] {
+                    // (only one asleep: waking an awake one starts its wait for sleep again, and
+                    // a door's motor holding it shut asks a little differently every few ticks)
+                    if world.body(b).is_ok_and(|b| b.is_sleeping())
+                        && let Ok(mut b) = world.body_mut(b)
+                    {
+                        b.activate();
+                    }
+                }
             }
         }
         self.tend_rams(world);
@@ -3143,6 +3170,10 @@ impl Built {
         let done = with!(|v| v.set_tyre(i as u32, &tyre).is_ok()).unwrap_or(false);
         if done {
             self.tyres[i] = state;
+            // (a sleeping car's corner sinks onto its flat, or rises on a mended tyre, D-168)
+            if let Ok(mut b) = world.body_mut(self.chassis) {
+                b.activate();
+            }
         }
         done
     }
@@ -3532,6 +3563,13 @@ impl Built {
     /// The driver's controls from now on. A rider takes the steering as the lean it is asked
     /// for, and steers itself.
     pub fn set_input(&mut self, world: &mut PhysicsWorld, input: DriverInput) {
+        // (other controls than it had wake it, D-168: a sleeping car whose hand brake is let off
+        // on a slope rolls; Jolt does not wake a vehicle to its driver's input)
+        if input != self.input && world.body(self.chassis).is_ok_and(|b| b.is_sleeping()) {
+            if let Ok(mut b) = world.body_mut(self.chassis) {
+                b.activate();
+            }
+        }
         self.input = input;
         let mut sent = input;
         if let Some(r) = &mut self.rider {
