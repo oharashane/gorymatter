@@ -15668,14 +15668,12 @@ is as it was).
   roadster still moves round the loop, its FANS lamp lights and its puffs blow (they are drawn from
   the snapshots' poses and the dash, not from a resting thing's parts). The driver's-eye still and the
   clips are of the 6 m road; the side stills are of the 9 m road.
-- **Status at the pause** (2026-11-12, the machine restarting for the owner's trip): HEAD is the
-  merge of master 08ec442 (c9527d0) and this note after it, all committed on the `roadster` branch,
-  nothing running. The full suite the coordinator asked for (for D-96's addition, a rule for every
-  vehicle) was started twice and stopped by PID unfinished: on the merge of e114689 at 446 passed
-  and none failed, then on the merge of 08ec442 at 87 passed and none failed, with no KNOWN FLAKY
-  lines in either. Next: the full suite on HEAD (play, gmat, the wiki's tests and `--check`, the page
-  check; `train/runs/roadster/suite.sh` runs the first four), `sightlines` among them (the roadster
-  passes it on master; it stands with its fans off, so their squat does not reach it), then land.
+- **The suite** on the merge of master 6b94629 (40a7a4e), the machine quiet: play 641 passed, 0
+  failed, 283 ignored (8,805 s), no KNOWN FLAKY line (the dually's plow street passed outright);
+  `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel` passed (the roadster stands with its
+  fans off there); gmat 53 passed, 0 failed, 11 ignored; the wiki's 7 passed and its check 0 problems
+  over 275 pages; the page check against a server of it, 40 snaps, no errors. (Before the owner's trip
+  it had been started twice and stopped unfinished, at 446 and 87 passed, none failed.)
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
