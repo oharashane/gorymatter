@@ -819,3 +819,73 @@ fn tow_route_probe() {
         }
     }
 }
+
+/// A probe: the police cars standing in the town's streets (where, which way, how far into the
+/// road), then a tow truck set down at `PROBE_FROM` (x,z,heading) sent to a kerb stop at
+/// `PROBE_TO` (x,z,way-x,way-z) past them, traced every half second.
+#[test]
+#[ignore = "a probe"]
+fn tow_police_probe() {
+    let mut g = yard_town(1.0, AWAY);
+    for (s, v) in g.vehs.iter().enumerate() {
+        let on_road = pose(&g.world, v.built.chassis)
+            .and_then(|(p, _)| g.tow.roads.on_road(p))
+            .is_some();
+        if v.model == "police" || v.model == "roadcop" || on_road {
+            let (p, r) = pose(&g.world, v.built.chassis).unwrap();
+            let f = r * Vec3::Z;
+            let on = g.tow.roads.on_road(p);
+            println!(
+                "PROBE {} slot {s} at ({:.1}, {:.1}) facing ({:.2}, {:.2}) on the roads {:?}",
+                v.model,
+                p.x,
+                p.z,
+                f.x,
+                f.z,
+                on.map(|(e, t, a)| (e, (t * 10.0).round() / 10.0, (a * 10.0).round() / 10.0))
+            );
+        }
+    }
+    let nums = |k: &str, d: &str| -> Vec<f32> {
+        std::env::var(k)
+            .unwrap_or(d.into())
+            .split(',')
+            .map(|x| x.parse().unwrap())
+            .collect()
+    };
+    let f = nums("PROBE_FROM", "126,90,180");
+    let to = nums("PROBE_TO", "126,-30,0,-1");
+    g.tow.trucks[0].job = crate::tow::Job::Told;
+    let slot = g.place_tow(0, Vec3::new(f[0], 0.0, f[1]), f[2]).unwrap();
+    g.tow.trucks[0].job = crate::tow::Job::Told;
+    g.tow.trucks[0].driver.set(crate::autodrive::Goal::Stop {
+        at: Vec3::new(to[0], 0.0, to[1]),
+        way: Vec3::new(to[2], 0.0, to[3]),
+    });
+    let secs: f32 = std::env::var("PROBE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60.0);
+    for k in 0..(secs / DT) as usize {
+        g.step();
+        if k % 30 == 0 {
+            let (p, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let fw = r * Vec3::Z;
+            let d = &g.tow.trucks[0].driver;
+            println!(
+                "PROBE {:.1} s ({:.1}, {:.1}) facing ({:.2}, {:.2}) arrived {} left {:.1} blocked {:.1} passing {:?} ahead {:?}",
+                k as f32 * DT,
+                p.x,
+                p.z,
+                fw.x,
+                fw.z,
+                d.arrived,
+                d.left,
+                d.blocked(),
+                d.passing(),
+                d.ahead
+                    .map(|a| (a.what, (a.dist * 10.0).round() / 10.0, a.at))
+            );
+        }
+    }
+}

@@ -70,8 +70,10 @@ const KEEP_RIGHT: f32 = 3.0;
 /// Its right turns swung over the new street's middle going to a car and towing (`autodrive::
 /// widen`: this far left of the lane, this far into the new street, m).
 const WIDE: (f32, f32) = (2.0, 9.0);
-/// Going to a car, it stops in its lane this far short of the car's middle (m), then passes it.
+/// Going to a car, it stops in its lane this far short of the car's middle (m), then passes it;
+/// less than this into the car's street, the stop is on the street before, straight on.
 const ENTRY: f32 = 18.0;
+const START_ROOM: f32 = 10.0;
 /// Stopped right against what stays this long (s), within this (m), it backs off this far (m)
 /// first, as the cabs do (D-148): not with a car on its lift.
 const BACK_OFF: f32 = 4.0;
@@ -80,6 +82,13 @@ const BACK_BY: f32 = 6.0;
 /// Wanting to go and not going this long (s) with nothing seen in its way (its nose against a
 /// corner's post it turned too tight for), it backs off as far (m; with a car on its lift, this).
 const UNSTICK: f32 = 3.0;
+/// Looking round the streets, held this long (s) behind what stays with no way past, it leaves that
+/// street alone this long (s) and goes round another way.
+const PATROL_HELD: f32 = 15.0;
+const PATROL_AVOID: f32 = 120.0;
+/// Backing off this many times within this long (s), it goes round another way.
+const BACKED_MOST: usize = 4;
+const BACKED_FOR: f32 = 60.0;
 const UNSTICK_TOWING: f32 = 3.0;
 /// How often it looks (s); how long a wreck lies before it takes it, with nobody within how far
 /// (m); the abandoned's nobody within how far (m), and moved how far from where it first stood
@@ -181,6 +190,8 @@ pub(crate) struct Truck {
     pub(crate) drop: Option<usize>,
     /// Where its kerb stop short of a car was set (planned once, not again as the car is nudged).
     pub(crate) heading_to: Option<Vec3>,
+    /// When it last backed off (ticks): backing off again and again in one place, it goes round.
+    pub(crate) backed: Vec<u64>,
     /// Cars brought in, and fresh trucks made at home.
     pub(crate) towed: u32,
     pub(crate) fresh: u32,
@@ -237,6 +248,10 @@ impl Game {
             driver.stop_short = stop_short;
             driver.gap = Some(GAP);
             driver.pass_far = Some(PASS_FAR);
+            // (over the dead lying in the road, as the cabs drive (D-148's addition): it has no
+            // business with them, and stopped for one by the court house it turned round into the
+            // limo at the kerb)
+            driver.through_dead = true;
             self.tow.trucks.push(Truck {
                 home: i,
                 slot: None,
@@ -250,6 +265,7 @@ impl Game {
                 pulls: VecDeque::new(),
                 drop: None,
                 heading_to: None,
+                backed: Vec::new(),
                 towed: 0,
                 fresh: 0,
             });
@@ -382,6 +398,7 @@ impl Game {
         if self.tick % 60 == 0 {
             self.tow_count();
         }
+        self.tow_trace();
         if (self.tick - self.tow.last_look) as f32 * DT >= LOOK_EVERY {
             self.tow.last_look = self.tick;
             self.tow_clocks();
@@ -437,6 +454,46 @@ impl Game {
             } else {
                 self.tow.trucks[n].bad = None;
             }
+        }
+    }
+
+    /// For finding where the trucks are held (`PLAY_TOW_TRACE=1`): every 10 s each truck's place,
+    /// job, how long it has been held, and what holds it (a vehicle's model and slot).
+    fn tow_trace(&self) {
+        if self.tick % 600 != 0 || std::env::var_os("PLAY_TOW_TRACE").is_none() {
+            return;
+        }
+        for (n, t) in self.tow.trucks.iter().enumerate() {
+            let Some(slot) = t.slot else { continue };
+            let p = self.body_at(self.vehs[slot].built.chassis);
+            let what = t.driver.ahead.map(|a| {
+                let veh = (0..self.vehs.len()).find(|&s| {
+                    s != slot
+                        && pose(&self.world, self.vehs[s].built.chassis)
+                            .is_some_and(|(q, _)| q.with_y(0.0).distance(a.at.with_y(0.0)) < 3.0)
+                });
+                format!(
+                    "{:?} {:.1} m at ({:.0}, {:.0}){}",
+                    a.what,
+                    a.dist,
+                    a.at.x,
+                    a.at.z,
+                    veh.map_or(String::new(), |s| format!(
+                        " the {} (slot {s})",
+                        self.vehs[s].model
+                    ))
+                )
+            });
+            let job = format!("{:?}", t.job);
+            println!(
+                "play: tow truck {n} at ({:.0}, {:.0}) {} held {:.0} s, stuck {:.0} s{}",
+                p.x,
+                p.z,
+                &job[..job.len().min(12)],
+                t.driver.blocked(),
+                t.driver.stuck,
+                what.map_or(String::new(), |w| format!(", ahead: {w}"))
+            );
         }
     }
 
@@ -879,6 +936,11 @@ impl Game {
         match job {
             Job::Told => {}
             Job::Patrol => {
+                // (round another way after a street it found blocked: there, on round the streets)
+                let d = &self.tow.trucks[n].driver;
+                if matches!(d.goal, Goal::Stop { .. }) && (d.arrived || d.stuck > STUCK * 0.5) {
+                    self.tow.trucks[n].driver.set(Goal::Patrol);
+                }
                 if tick % 60 == (n as u64 * 30) % 60
                     && let Some(car) = self.tow_seek(n, slot)
                 {
@@ -948,10 +1010,18 @@ impl Game {
                     let from = if fw.dot(d) > 0.0 { na } else { nb };
                     if self.tow.trucks[n].heading_to.is_none() {
                         let along = (cp - from).with_y(0.0).dot(fw);
-                        let at = (from
-                            + fw * (along - ENTRY).max(2.0)
-                            + autodrive::right_of(fw) * KEEP_RIGHT)
-                            .with_y(0.0);
+                        // (a car near its street's start: the stop on the street before it, the
+                        // way straight on across the junction; at the junction itself the line
+                        // turned back on itself and the truck ended facing up the cross street)
+                        let side = autodrive::right_of(fw) * KEEP_RIGHT;
+                        let before = (from + fw * (along - ENTRY) + side).with_y(0.0);
+                        let at = if along - ENTRY >= START_ROOM
+                            || self.tow.roads.beside(before, fw).is_some()
+                        {
+                            before
+                        } else {
+                            (from + fw * START_ROOM + side).with_y(0.0)
+                        };
                         let t = &mut self.tow.trucks[n];
                         t.heading_to = Some(at);
                         t.driver.set(Goal::Stop { at, way: fw });
@@ -1272,6 +1342,34 @@ impl Game {
         self.tow_pace(n, true);
     }
 
+    /// Truck `n` round another way: the street it is on left alone a while, to a far street by
+    /// road (turning round if it must), then on looking (`Job::Patrol` sees it there).
+    fn tow_round(&mut self, n: usize, slot: usize) {
+        let tick = self.tick;
+        let Some((p, _)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return;
+        };
+        let roads = &self.tow.roads;
+        let far: Vec<usize> = (0..roads.patrolled)
+            .filter(|&k| roads.nodes[k].with_y(0.0).distance(p.with_y(0.0)) > 120.0)
+            .collect();
+        let (Some((e, _, _)), false) = (roads.on_road(p), far.is_empty()) else {
+            return;
+        };
+        let at = roads.nodes[far[(tick as usize / 60 + n) % far.len()]];
+        println!(
+            "play: a tow truck held at ({:.0}, {:.0}) goes round another way",
+            p.x, p.z
+        );
+        let t = &mut self.tow.trucks[n];
+        t.driver.stop_backing();
+        t.driver.avoid.push((e, tick + (PATROL_AVOID / DT) as u64));
+        t.driver.set(Goal::Stop {
+            at: at.with_y(0.0),
+            way: Vec3::ZERO,
+        });
+    }
+
     /// Truck `n`'s driver's inputs this tick: the whole-town driver's on the whole town's roads,
     /// which passes what stays in its lane and goes round a blocked street another way (D-148).
     fn tow_drive(&mut self, n: usize, slot: usize) {
@@ -1318,9 +1416,39 @@ impl Game {
             let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
             let w = &self.vehs[slot].file.wheels;
             let rear = p + f * (-w.wheelbase / 2.0 + w.offset);
-            self.tow.trucks[n]
-                .driver
-                .back_off(vec![rear, rear - f * BACK_BY]);
+            let t = &mut self.tow.trucks[n];
+            t.backed.push(tick);
+            t.driver.back_off(vec![rear, rear - f * BACK_BY]);
+        }
+        // looking round the streets and held a long while behind what stays with no way past (a
+        // car abandoned in its lane by a corner, the police beyond it): round another way
+        let t = &self.tow.trucks[n];
+        if matches!(job, Job::Patrol)
+            && t.driver.goal == Goal::Patrol
+            && t.driver.blocked() > PATROL_HELD
+        {
+            self.tow_round(n, slot);
+        }
+        // backing off again and again in one place (it drives back into what it backed off from):
+        // looking, round another way; going for a car, that car left to the tidying and round
+        let tick = self.tick;
+        let t = &mut self.tow.trucks[n];
+        t.backed.retain(|&b| tick - b < (BACKED_FOR / DT) as u64);
+        if t.backed.len() >= BACKED_MOST && !t.driver.backing() {
+            t.backed.clear();
+            match job {
+                Job::Patrol => self.tow_round(n, slot),
+                Job::Go(car) => {
+                    println!(
+                        "play: a tow truck keeps backing off on its way to a {} (slot {car}): left to the tidying",
+                        self.vehs[car].model
+                    );
+                    self.tow.given_up.push(car);
+                    self.tow_patrol(n);
+                    self.tow_round(n, slot);
+                }
+                _ => {}
+            }
         }
         // stuck with nothing seen in its way: backed off, then on its way again
         let t = &mut self.tow.trucks[n];
@@ -1342,6 +1470,7 @@ impl Game {
             );
             let t = &mut self.tow.trucks[n];
             t.driver.stuck = 0.0;
+            t.backed.push(tick);
             t.driver.back_off(vec![rear, rear - f * by]);
         }
         let t = &mut self.tow.trucks[n];
