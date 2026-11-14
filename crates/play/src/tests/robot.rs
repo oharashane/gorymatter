@@ -558,8 +558,7 @@ fn the_sword_strikes_the_robot_as_a_round_does() {
     let head = eye + rot * crate::robot::HEAD_AT;
     let (p, _) = frame(&g, slot);
     put(&mut g, (head + rot * Vec3::X * 1.3).with_y(p.y));
-    g.players[0].slot = 2;
-    g.players[0].wand = Some(Tool::Sword);
+    g.give_wand(0, crate::Tool::Sword);
     g.players[0].input.grab = true;
     let look = |g: &Game| {
         let e = g.hand_eye(0).unwrap();

@@ -675,6 +675,7 @@ impl Game {
         v.extend(self.posts.iter().map(|p| p.body));
         v.extend(self.guns.iter().filter_map(|g| obj_body(g.0)));
         v.extend(self.thrown.iter().map(|t| t.body));
+        v.extend(self.loose_bodies());
         v.extend(self.pulses.iter().map(|p| p.body));
         v.extend(self.balls.iter().map(|b| b.body));
         v.extend(self.fading_parts());

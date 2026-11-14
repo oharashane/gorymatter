@@ -494,8 +494,7 @@ fn wand_on_block(share: f32) -> (f32, f32, f32, f32, f32, bool) {
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
     g.join(tx);
-    g.players[0].wand = Some(crate::Tool::Beam);
-    g.players[0].slot = 3;
+    g.give_wand(0, crate::Tool::Beam);
     g.world
         .create_body(
             &Shape::new_box(oxijolt::Vec3::new(40.0, 0.5, 40.0)).unwrap(),

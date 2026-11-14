@@ -1223,8 +1223,7 @@ fn a_sleeping_car_wakes_to_what_would_move_an_awake_one() {
     let stand = beside(&g, s, 6.0).with_y(0.0);
     crate::guns::tests::put(&mut g, stand);
     g.players[0].gun = None;
-    g.players[0].wand = Some(Tool::Beam);
-    g.players[0].slot = 3;
+    g.give_wand(0, Tool::Beam);
     for _ in 0..30 {
         g.step();
     }
@@ -1258,8 +1257,7 @@ fn a_sleeping_car_wakes_to_what_would_move_an_awake_one() {
     let s = cars.pop().unwrap();
     let before = rest(&mut g, s);
     let (p0, r0) = at_of(&g, s);
-    g.players[0].wand = Some(Tool::Sword);
-    g.players[0].slot = 2;
+    g.give_wand(0, Tool::Sword);
     crate::guns::tests::put(&mut g, (p0 + r0 * Vec3::new(0.0, 0.0, 3.3)).with_y(0.0));
     for _ in 0..20 {
         g.step();

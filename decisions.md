@@ -18815,3 +18815,96 @@ The owner, 2026-11-14: "yes parked cars should sleep after a while"; "tire truck
 - **The page** (a server of this branch with master's D-167 merged in, headless Chromium): the page check, 40 snapshots and no errors. A sedan asleep on the server 7.1 m from where you stand: all 40 of its parts resting on the page, drawn 0.000 m from where the newest snapshot has them; lifted by the gravity wand, every part went up between 1.75 and 3.29 m, drawn within 0.002 m of the snapshot (23 of the 40 resting on the page as it hung still in the wand's hold); let go and at rest again, all 40 resting, within 0.00006 m of the snapshot and between 0.0008 m lower and 0.0014 m higher than where it first stood (`train/runs/sleep/page.js`). The multiplayer check (`train/runs/mp/mp.js`: three players' pages and a raw socket; two get into the parked sedan nearest the start, asleep as every parked one is, and drive it): 38 passed, 0 failed.
 - **Tests**: play's `sleep` tests: `the_towns_parked_vehicles_fall_asleep`, `a_car_left_sleeps_after_the_wait_and_wakes_to_its_driver`, `asleep_in_gear_it_holds_and_in_neutral_it_rolls_off`, `the_same_crash_into_a_car_asleep_or_kept_awake`, `a_sleeping_car_wakes_to_what_would_move_an_awake_one`, `one_trash_truck_keeps_its_rounds_and_the_other_waits_asleep_until_there_is_a_mess`, `the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home`; the measures and probes `settle_measure`, `left_measure`, `sleep_idle_town`, `jitter_probe`, `rest_probe`, `tremble_probe`, `pieces_probe`, `depot_ground_probe`. ⟨CHANGED⟩
 - **The owner's answers, and what is next** (2026-11-14; none of it built here). Of the empty cabs cruising: "maybe the cabs should sleep to the side until it senses players in the city needing a ride". Of the zombies nobody is near: "occasional zombie should wander (like the closest zombie to a player), but if no one is town, no activity, they should sleep". Of the beam jeeps: "a sleep of their own for the beam jeeps, im not ready to get rid of them completely yet." And of the streets: "eventually i want other cars moving around too".
+
+## D-169 — One wand: you start without it, a vending machine by the hospital gives one free, and a thrown sword that does not come back is the wand lying where it stopped (2026-11-14)
+
+The owner: "it's just one wand for all spells, if you lose your wand (sword boomerang throw) you lose
+it for all the other spell stuff / you should spawn with no wand / but there should be a vending
+machine by the hospital where you get a free wand", and "i'd like to see the one wand and vending
+machine tonight". To the proposals put to him the same day he said yes: one wand a player (a second
+cannot be picked up while you hold one); a lost wand lies where it fell and anyone without one can
+pick it up; dying, your wand drops with your body and you get a new one at the machine. Built in
+`crates/play/src/wands.rs`.
+
+- **Held or not** (`Player::has_wand`). D-22's "the wand's power follows the slot" still picks the
+  power, but only in a hand that holds the wand: without it 2 to 5 do nothing (the keys still
+  select; nothing is drawn in the hand, and what their buttons did meanwhile is forgotten, so
+  nothing goes off when the wand comes back). 1 (hands and guns) is as it was. Joiners and the dead
+  starting again hold none. While the sword is thrown and not back, none of the other powers work
+  either: it is the one wand. Riding in a car keeps it. The gravity grab on a player still takes
+  their guns and never their wand (D-95).
+- **What the others see**: what is in your hand, as before (the snapshot's code), now nothing on 2
+  to 5 without the wand, and nothing on 3 to 5 while the sword is away. A wand you carry with a gun
+  out is not drawn on you.
+- **The machine** (`wands::Machine`), a static body made at the end of the first step, after every
+  other body: against the hospital's front wall with its back a centimetre off it, its middle 3.1 m
+  south of the doors' middle, under the canopy and its south light, in the forecourt (D-86's refuge),
+  where the dead come out; the respawned walk out with it on their left. 1.0 m wide, 0.8 deep, 1.95
+  high under a crown, its solids seven boxes round an open tray (0.6 m wide, 0.28 high, 0.3 deep,
+  its floor 0.22 m up, a lip at its front). Drawn in D-144's retro-future look: an indigo cabinet,
+  chrome trim, cyan neon up both front edges and pink along its foot, a smoked window onto three
+  chrome shelves of wands with neon crystals, a small green screen, FREE in green neon over a big
+  lit pink button in a chrome bezel, WANDS in pink neon on its crown, and a soft pink glow before it
+  at night. Its signs are lit while the canopy's light nearest them is.
+- **Getting one.** Look at its button and press E (the glow on the button, D-115; no words): if you
+  hold none it drops a wand into its tray, a real body (0.8 kg, 0.4 m long) that falls onto the
+  tray's floor with a clack, a whirr and a clatter; E looking anywhere into the tray takes it. A real
+  body rather than straight into the hand, for "physicality is paramount" (the owner, 2026-11-14);
+  the whole tray's mouth is what E looks at, so it is not fiddly. Holding one, the machine only
+  buzzes. A short reminder (D-162's box) says where one is when you pick 2 to 5 without one.
+- **Losing it.** A thrown sword that goes out and falls (a wall or a car in its blade's way, spent
+  past you, flown 6 s, its thrower dead, gone or in a car) is now the wand lying where it stopped
+  (`Game::sword_lost`): its thrower holds none until E picks it up, and anyone holding none may.
+  Dying, the wand falls beside the body. A wand lying is drawn as the wand in the hand, 1.25 times
+  its size, in no one's colour; in a hand it is drawn in its holder's colour as every wand is.
+- **Caps** (D-159: anything a player can make is capped): from the machine, one at a time a player
+  (E again while theirs still lies in the tray buzzes) and one every 2 s at most (`VEND_GAP`); 12
+  wands lying at once (`LOOSE_MOST`), the oldest nobody has in hand going first, and the machine
+  buzzes when it cannot make room; a wand left untouched 5 minutes (`LOOSE_LIES`) goes, as does one
+  fallen out of the world. The eraser and the race's clearing leave wands lying, as they leave guns.
+- **Tests** (play's `wands` tests): `a_joiner_has_no_wand_until_the_machine_gives_one`,
+  `a_lost_wand_leaves_no_powers_and_anyone_without_one_may_take_it`,
+  `dying_drops_the_wand_where_the_body_falls`, `the_machine_and_the_loose_wands_are_capped`,
+  `riding_keeps_the_wand`. The tests that handed a player the wand by setting it now give it as the
+  game does (`Game::give_wand`, test only); the riders' tests in `seats` give the rider one. The
+  thrown sword's tests read the wand lying where it fell.
+- **The multiplayer check** (`train/runs/mp/mp.js`, D-161): before the fight, Ann, who joined with
+  none, runs from the sedan to the machine, presses E at its button, sees the wand fall into the
+  tray, and takes it with E there; Bo and Cy see it fall and then in her hand.
+- **For pictures**, `PLAY_WAND=1` hands every joiner a wand, as `PLAY_GUNS` hands guns.
+- **Measured** (play's `wands` and `throw` tests, one run each, on this branch from master b7d3573):
+  a joiner on 3 grabbed nothing (a crate 5 m ahead did not move) and the others saw code 0 in their
+  hand; E on the button dropped a wand that came to lie in the tray, its middle 0.398 m up (the
+  tray's floor at 0.37, the wand 0.06 thick); E again
+  while it lay there: still 1 lying and a buzz; E looking into the tray took it (E offered
+  `Wand(0)` there), none lying; E on the button holding it: a buzz, nothing dropped; then the grab
+  held the crate and the others saw code 1. Thrown at the factory's wall 7 m ahead, the sword went
+  out at the wall 0.35 s after the click and lay at its foot as a wand, 0.02 m over the ground; the
+  left lit nothing; on 3 the grab took nothing and the others saw code 0; E on it: the gravity wand
+  back, the grab took the crate. Thrown there again: another player holding a wand was offered
+  nothing by it and E left it lying; one holding none took it, and the others saw the sword (code 2)
+  in their hand; the lying wand's drawn part carries no colour. Dying, the wand lay 0.41 m from the
+  feet; started again 4 s later holding none, the wand still lying. In and out of a sedan by its
+  door: still holding the gravity wand. The caps: E twice, 1 lying and 1 buzz; dropped and E at once,
+  1 lying and a buzz; after 2 s, a second; 18 laid, 12 lying and the oldest gone; moved past their
+  5 minutes, all 12 gone, none 4 s before. The thrown sword's tests as D-95's: in your
+  hand at 2.42 s from 14.6 m out; turned away, it cut you and fell spent at 2.85 s; it struck a
+  player 6 m out (dead).
+- **The multiplayer check** on this branch (port 8492): 41 passed, 0 failed, 0 waived; among them
+  A joined with none (B and C drew code 0 in her hand with 2 picked), the glow on the button showed,
+  the wand was drawn lying in the tray by A 277 ms, B 279 ms and C 281 ms after her E, her page was
+  told it held it 123 ms after her E on the tray, and B and C drew her with the gravity wand and
+  none lying 1,714 and 1,731 ms after the button's E (the walk-over and the look down between).
+- **Pictures** (headless Chromium, `train/runs/wand/scenes.sh`, gitignored; `film.js` and
+  `scenes.sh` tracked): `wand-machine.mp4` (the walk up with 3 picked and no wand, the button, the
+  drop, the tray, the gravity wand in hand and the sword lit); in `stills/`, the machine by the
+  hospital in the sun and at night (`machine-sun.png`, `machine-close-sun.png`, `machine-night.png`,
+  `machine-close-night.png`), first person on 3 without the wand and the reminder
+  (`fp-no-wand-3.png`), the glow on the button (`glow-button.png`), the wand falling into the tray
+  (`vend-drop.png`), the glow on it there (`glow-tray.png`, `tray-close.png`), the gravity wand in
+  hand (`fp-wand-3.png`), and the sword thrown at the wall north of the doors lying there lost
+  (`lost-fp.png`, `lost-wand.png`). The page check: 40 snapshots, no errors.
+- **For the owner to feel or decide**: where the machine stands (against the front wall, south of
+  the doors, in front of the lobby's window); a tray and a second E rather than straight into the
+  hand; 5 minutes for a wand lying; 12 lying at most; whether a wand you carry should show on you
+  (a holster) while a gun is out.

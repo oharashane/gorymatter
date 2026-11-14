@@ -1042,6 +1042,8 @@ pub(crate) mod tests {
                 colour: json!({"p": 1}),
             }],
         );
+        // (riding, the wand works as on foot: they hold one, D-169)
+        g.give_wand(1, crate::Tool::Beam);
         g.players[1].input.slot = 3;
         for _ in 0..30 {
             g.step();
@@ -1073,6 +1075,8 @@ pub(crate) mod tests {
         let (mut g, car) = two_aboard("sedan");
         let Car::Jolt(slot) = car else { unreachable!() };
         press_e(&mut g, 1);
+        // (riding, the wand works as on foot: they hold one, D-169)
+        g.give_wand(1, crate::Tool::Sword);
         g.players[1].input.slot = 2;
         for _ in 0..20 {
             g.step();
@@ -1184,6 +1188,8 @@ pub(crate) mod tests {
         let (mut g, car) = two_aboard("sedan");
         press_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
+        // (riding, the wand works as on foot: they hold one, D-169)
+        g.give_wand(1, crate::Tool::Sword);
         g.players[1].input.slot = 2;
         for _ in 0..20 {
             g.step();

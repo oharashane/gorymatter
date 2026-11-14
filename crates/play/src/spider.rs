@@ -1923,8 +1923,7 @@ pub(crate) mod tests {
         half: f32,
         most: u32,
     ) -> (Option<u32>, Vec<(usize, usize)>, usize) {
-        g.players[0].wand = Some(Tool::Sword);
-        g.players[0].slot = 2;
+        g.give_wand(0, crate::Tool::Sword);
         let s = &g.spiders[0].spider;
         let (c, r, _, _) = s.torso_state(&g.world);
         let hip = c + r * s.build.hip(leg);
