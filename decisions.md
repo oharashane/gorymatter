@@ -17989,12 +17989,25 @@ soon."
   at all 11 (0.19 to 0.25 m up). A stable question needs the owner to say whether a sheet lost
   and reset in a 50 km/h crash is acceptable, or the sheet's limit looked at.
 - **Status at the pause** (2026-11-12, the machine restarted for the owner's two-week trip): branch
-  `flaky`, everything committed, nothing running. Next: build (`CARGO_TARGET_DIR=target-src`, Jolt
-  from source once); take the two jeeps' gmat records again; run the plow street with the truck
-  started 0, +1 and -1 mm aside (`PROBE_NUDGE`) to see that its new question holds; the wagon's bar
-  and the jeep v2's fold at 50 km/h to the owner; merge master (keeping the `tyres` branch's
-  `VehicleMut::tyre`/`set_tyre` in vendor/oxijolt beside this branch's default features and the
-  oxijolt-sys patch); then the full suite, gmat, the wiki and the page check on that merge.
+  `flaky`, everything committed, nothing running; the next steps were the build, the jeeps' gmat
+  records, the plow street nudged, master merged, the suite.
+- **After the pause** (2026-11-13 and 14; master 6b94629 merged first, so that the records and the
+  nudged street were measured on the commit the suite ran):
+  - the two jeeps' gmat records taken again on this build (after D-153's targa roofs);
+  - *the plow street's new question, with the truck started as laid, 1 mm left and 1 mm right*:
+    every car off to a side in 33 of 33 each time, a wheel on a car 6 ticks or more in 0 (at all
+    in 0), stopped in 0; the driver killed by a barrel in 4, 2 and 3 runs. The old question
+    (cleared as the run's single word) would have read 29, 31 and 30 of 33 against its bar of
+    30: as laid it would have failed. The owner is still to say whether the new question, which
+    lets a barrel's kill and a wheel's one-tick graze pass, is right;
+  - **the suite on 4839fc0**: play 636 passed, 1 failed, 285 ignored (8,228 s on the shared
+    machine); gmat 53 passed, 11 ignored; the wiki's 7 passed and 276 pages, 0 problems; the page
+    check 40 snapshots, no errors. The police car's numbers, the six bonnet tests, the plow
+    street, trackbend's fresh car and the welcome's gzipped file (a broken pipe under load in the
+    suite before) passed. The one failure: `the_wagon_drives_as_a_heavier_sedan`, 0 to 100 km/h
+    in 8.97 s against its bar of more than 9 (left as it is: through the police car's new driver it
+    reads 8.00 s and the sedan 8.63, so the bar, set by the sedan's 10 s, is the owner's to set
+    again). The jeep v2's fold at 50 km/h stays known flaky (above).
 
 ## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
 
