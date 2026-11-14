@@ -15317,7 +15317,7 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
-## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11); its suction fans on B, a vertical loop west of the town to drive round on them, and its self-driving with override (2026-11-12)
 
 The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
 boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
@@ -15585,6 +15585,95 @@ overlook when selecting a police car maybe? or roadster?".
   HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
   gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
   check against a server of it, 40 snaps, no errors.
+
+**Second step, 2026-11-12: the fans, the loop, the self-drive.** The owner, after the roadster
+landed: "i'd be interested in a button to try the suction fans for the roadster", "then we need a
+vertical roller coaster-like loop to try it out on", and "current charging is good" (so the charging
+is as it was).
+
+- **The fans, a force from physics (D-03)** (`roadster.rs`, `suck`, before the step). B, pressed
+  once, switches them on, and pressed again off (`roadster::FANS_KEY`, the hydraulics' B bit of the
+  keys the page sends; one constant, so a scheme for every car's keys may move it, with the help's
+  one row). They spin up and down over 0.6 s while its motor is on and its battery has charge,
+  drawing 80 kW from it (`FAN_KW`: four fans of about 20 kW; the Chaparral 2J's two had an engine of
+  34 kW). Sliding skirts close the floor's 1.6 m by 2.8 m: under each skirt's ends and middle the
+  gap to the solid ground or city below, looked for along the car's own down (so on a loop's wall or
+  upside down at its top it is that road), less the skirts' reach (0.29 m below the floor pan, whose
+  underside stands 0.237 m off the road), never less than a touching skirt's leak (15 mm). The fans
+  move out the air coming in under those gaps: the pressure under it as much as their power moves
+  that air against (half their power into the air; P = Δp·Q, Q = 0.6·gap·√(2Δp/ρ)), no more than
+  they move at all (12 m³/s) and no more than they pull stalled (6 kPa). That pressure over the area
+  is a force on the chassis down through its floor.
+- **Measured** (`the_fans_suck_it_down_and_let_go_off_the_road`, `the_fans_take_it_round_a_corner_faster`):
+  standing, 23,964 N down (5,349 Pa under it, 1.45 times its weight), squatting 4.2 cm, its springs
+  on their stops; 0.0594 kWh drawn in 3 s, all of it from its battery; B again, nothing 2 s later;
+  with the road 0.1 m below the skirts all round, 1,050 N, and 0.3 m, 140 N. Round a 30 m circle on
+  the pad: fans off 85.8 km/h (1.88 g toward the middle), fans on 118.6 km/h (3.63 g, 23,518 N
+  down).
+- **On the dash and in the ear**: a FANS window under the air's gauge, lit cyan while they run; the
+  `thrust` event carries whether they are on and a `fans` event says when they are switched; the
+  nearest running fans' rushing whine (the page's `updateFanSound`).
+- **The loop** (`coaster.rs`, `make_loop`, made at the first step after the roadster, the last body
+  of all; `PLAY_NO_LOOP=1` leaves it out). Real road: a static compound of road panels 0.25 m long
+  (drawn as panels of 1 m), 9 m wide (it was 6; the owner, seeing it: "please make the roller
+  coaster loop a little wider", the road half again as wide), each laid along the loop's line, the road's face toward its
+  middle. The line is a roller coaster's loop: a circle of 12 m round its top (`TOP_RADIUS`), eased
+  into and out of over its first and last 60 degrees (a clothoid, its bend growing steadily from
+  none at its foot, so its pull comes on gradually), 26.1 m high at its face; it moves 10.5 m across
+  to the right as it goes round (a smooth step of the seventh order: none at its foot and its end),
+  so the road comes down beside where it went up, onto a lane of its own; the road's face is square
+  to the line's own bend, so the line is the way a car goes straight on. A red gantry stands over
+  its top from outside both lanes. Its foot is in the open ground west of the town at (-195, 200),
+  the run-up (60 m) leaving the last street's run out to the highway (z 123) heading south, the lane
+  out (30 m) ending short of the highway's south-west corner: clear of every road the drivers know
+  (the first place tried, (-200, 60), stood across the z 41 street's run to the highway, and was
+  moved).
+- **Its size, by measure** (`loop_run`: at the wheel on the run-up, up to a speed and held there,
+  kept to the road's middle, off the gas but never braking on the loop): at a top radius of 8 m the
+  roadster's low nose and tail struck the road and it failed at 70 km/h with its fans and without;
+  at 12 m, in at 55 km/h, with its fans it came over the top on its wheels (its springs carrying
+  20,527 N there at least) and round onto the lane out, and without them it reached the top at
+  17.9 km/h with nothing on its wheels and fell; at 12 m and 70 km/h it came round without fans; at
+  16 m and 55 km/h with its fans, round too (22,076 N), 35 m high. The smaller of the two that work:
+  12 m. (Those on the road 6 m wide; widened to 9 m, at 12 m and 55 km/h: with its fans over the top
+  on its wheels, 17,617 N there at least, and round; without them at the top at 19.7 km/h with
+  nothing on its wheels, and it fell.) Its bumpers, its wings' undersides and the drive unit's panel rub the road all the way
+  round (the low supercar's real limit; the motor makes up the speed it costs), and coming down the
+  rear sometimes lifts.
+- **Addition to D-96, for the loop**: a car tipped past `CUT_TILT` cuts out only if fewer than three
+  of its wheels are on something (`ignition::on_wheels`; bikes, tracked vehicles and beam cars as
+  before), and a crash is a drop in its speed along its own floor, not over the ground. Before
+  this every car's engine cut out on the loop's wall and its horizontal speed falling to nothing as
+  it turned upward read as a crash.
+- **Self-drive with override** (the owner's first words: "that can self drive, but you can
+  override"; `roadster.rs`, `roadsters_drive`, on D-148's seated hook): every roadster has a driver
+  of its own, off until whoever sits at its wheel presses T; it then drives round the whole town's
+  roads at random (`Goal::Patrol`, the cab driver's speeds on the cabs' roads), and touching W, S, A,
+  D or Space takes it back; T hands it over again. Nobody in it, it is off again. No new key: T is
+  the hook's. Measured (`the_roadster_drives_itself_until_you_take_it_over`): T handed it over and it
+  went 251 m along its way in 25 s (at most 39 km/h); the brake took it over and it moved 0.00 m in
+  3 s held; T again and it went 101 m in 10 s.
+- **Pictures** (`train/runs/roadster/`, `loopfilm.sh`; `PLAY_ROADSTER_DEMO=loop@s` with its fans on,
+  `loop0` off, `PLAY_ROADSTER_DEMO_KMH` the speed, 55 by default, `PLAY_ROADSTER_DEMO_SEAT=1` the
+  first player at its wheel): `loop-side-fans-top.png`, `loop-side-fans-top-square.png`,
+  `loop-driver-eye-top.png`, `loop-side-nofans-falling.png`, `loop-side34-fans.mp4`,
+  `loop-side34-nofans.mp4`, `loop-seat-fans.mp4`.
+- **Checks.** Focused on the 6 m road before the widening (play: the roadster, the loop, engines,
+  driving, cabs, pits, beamfix, smallcars, dump, lamps): 65 passed, 1 failed, 36 ignored. The one was
+  the loop line's own test (its tolerance at the top), corrected after and passed on the 9 m road
+  (`the_loop_line_goes_round_and_comes_down_beside_itself`, 26.11 m high, 403 panels). D-96's
+  addition held D-96's own tests: on its side it cuts out, a hard crash stalls it, the tuk tuk tips.
+  On the 9 m road, `the_fans_take_it_round_the_loop_and_without_them_it_falls` passed. The page check
+  against the merge of master 08ec442 (perf, D-166): 40 snaps, no errors; filmed after it, the
+  roadster still moves round the loop, its FANS lamp lights and its puffs blow (they are drawn from
+  the snapshots' poses and the dash, not from a resting thing's parts). The driver's-eye still and the
+  clips are of the 6 m road; the side stills are of the 9 m road.
+- **The suite** on the merge of master 6b94629 (40a7a4e), the machine quiet: play 641 passed, 0
+  failed, 283 ignored (8,805 s), no KNOWN FLAKY line (the dually's plow street passed outright);
+  `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel` passed (the roadster stands with its
+  fans off there); gmat 53 passed, 0 failed, 11 ignored; the wiki's 7 passed and its check 0 problems
+  over 275 pages; the page check against a server of it, 40 snaps, no errors. (Before the owner's trip
+  it had been started twice and stopped unfinished, at 446 and 87 passed, none failed.)
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 

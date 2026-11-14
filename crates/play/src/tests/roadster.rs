@@ -421,6 +421,338 @@ fn the_roadster_battery_lasts_a_minute_and_a_half_flat_out() {
 /// The measures for its spec page (D-145), printed: its mass and balance standing (the springs'
 /// loads), 0 to 60 and to 100 km/h with and without its thrusters, its top, its stops, its turning
 /// circle, its vessel, the torque vectoring's turn, the jumps, its battery flat out.
+/// Round a circle of `radius` m on the pad, its fans on or off, the speed asked of it rising 1 km/h
+/// a second from 30: the fastest it held the circle (within 1.5 m of it, averaged over a second),
+/// km/h, and what that is toward the middle, g; with the downforce its fans made then, N.
+pub(super) fn skidpad(fans: bool, radius: f32) -> (f32, f32, f32) {
+    let mut r = rig();
+    let slot = r.slot;
+    r.g.vehs[slot].air.fans = fans;
+    r.up_to(30.0, 10.0);
+    let (at, h, _) = r.pose();
+    // (the circle's middle on its left: turning left)
+    let centre = at + Vec3::new(h.cos(), 0.0, -h.sin()) * radius;
+    let mut best = (0.0f32, 0.0f32, 0.0f32);
+    let mut window: Vec<(f32, f32, bool)> = Vec::new();
+    let per = (1.0 / DT) as usize;
+    let mut asked = 30.0f32;
+    let mut off = 0.0f32;
+    for _ in 0..(120.0 / DT) as usize {
+        let (at, h, vel) = r.pose();
+        let rel = (at - centre).with_y(0.0);
+        // (a point on the circle 8 m ahead, anticlockwise seen from above: turning left)
+        let ang = rel.x.atan2(rel.z) + 8.0 / radius;
+        let target = centre + Vec3::new(ang.sin(), 0.0, ang.cos()) * radius;
+        let to = (target - at).with_y(0.0);
+        let mut alpha = to.x.atan2(to.z) - h;
+        while alpha > std::f32::consts::PI {
+            alpha -= std::f32::consts::TAU;
+        }
+        while alpha < -std::f32::consts::PI {
+            alpha += std::f32::consts::TAU;
+        }
+        let kmh = vel.with_y(0.0).length() * 3.6;
+        let f = ((asked - kmh) * 0.3).clamp(-1.0, 1.0);
+        r.step(f, (-alpha * 2.5).clamp(-1.0, 1.0));
+        asked += DT;
+        let err = rel.length() - radius;
+        off = off.max(err.abs());
+        let v = vel.with_y(0.0).length();
+        window.push((v, v * v / rel.length().max(1.0), err.abs() < 1.5));
+        if window.len() > per {
+            window.remove(0);
+        }
+        if window.len() == per && window.iter().all(|w| w.2) {
+            let g = window.iter().map(|w| w.1).sum::<f32>() / per as f32 / 9.81;
+            if g > best.1 {
+                let kmh = window.iter().map(|w| w.0).sum::<f32>() / per as f32 * 3.6;
+                best = (kmh, g, r.g.vehs[slot].air.downforce);
+            }
+        }
+        if err.abs() > 6.0 {
+            break;
+        }
+    }
+    best
+}
+
+/// Its fans standing (the force they make through its floor and the battery they draw), and lifted
+/// clear of the road: next to nothing.
+#[test]
+fn the_fans_suck_it_down_and_let_go_off_the_road() {
+    let mut r = rig();
+    let slot = r.slot;
+    for _ in 0..60 {
+        r.step(0.0, 0.0);
+    }
+    let y0 = r.pose().0.y;
+    let charge0 = r.g.vehs[slot].battery.charge;
+    // B pressed (the switch), let go, and pressed again 3 s later: on, then off
+    r.g.players[0].input.hyd = crate::roadster::FANS_KEY;
+    r.step(0.0, 0.0);
+    r.g.players[0].input.hyd = 0;
+    assert!(r.g.vehs[slot].air.fans, "B switched them on");
+    for _ in 0..(3.0 / DT) as usize {
+        r.step(0.0, 0.0);
+    }
+    let a = &r.g.vehs[slot].air;
+    let (pull, dp, spin, gap) = (a.downforce, a.suction, a.fan_spin, a.skirt_gap);
+    let squat = y0 - r.pose().0.y;
+    let kwh = a.fan_kwh;
+    let used =
+        (charge0 - r.g.vehs[slot].battery.charge) * crate::battery::capacity(&r.g.settings, MODEL);
+    r.g.players[0].input.hyd = crate::roadster::FANS_KEY;
+    r.step(0.0, 0.0);
+    r.g.players[0].input.hyd = 0;
+    let off = !r.g.vehs[slot].air.fans;
+    for _ in 0..(2.0 / DT) as usize {
+        r.step(0.0, 0.0);
+    }
+    let after = r.g.vehs[slot].air.downforce;
+    // with the road a hand's width below the skirts all round (lifted 0.1 m), and 0.3 m: what
+    // they pull at full (as `suck` works it out from the gaps)
+    let area = 4.0 * crate::roadster::SKIRT_HALF[0] * crate::roadster::SKIRT_HALF[1];
+    let at = |gap: f32| {
+        crate::roadster::fan_pressure(crate::roadster::skirt_leak(gap + 0.015), 1.0) * area
+    };
+    let (hand, lifted) = (at(0.1), at(0.3));
+    println!(
+        "ROADSTER fans standing: {pull:.0} N down ({dp:.0} Pa under it, spun to {spin:.2}, the skirts' gap {:.1} mm), squatting {:.1} cm, {kwh:.4} kWh drawn in 3 s ({used:.4} kWh from its battery); switched off {off}, {after:.0} N 2 s later; lifted 0.1 m, {hand:.0} N, 0.3 m, {lifted:.0} N",
+        gap * 1000.0,
+        squat * 100.0
+    );
+    let weight = 1690.0 * 9.81;
+    assert!(
+        pull > weight,
+        "standing, they pull more than its weight: {pull:.0} N"
+    );
+    assert!(squat > 0.01, "it squats on its springs: {squat}");
+    assert!(
+        (kwh - crate::roadster::FAN_KW * 2.4 / 3600.0).abs() < 0.03,
+        "about 80 kW once spun up: {kwh}"
+    );
+    assert!(
+        used >= kwh * 0.99,
+        "drawn from its battery: {used} against {kwh}"
+    );
+    assert!(off && after == 0.0, "B again switched them off");
+    assert!(
+        lifted < weight * 0.1,
+        "lifted clear, next to nothing: {lifted:.0} N"
+    );
+}
+
+/// Round a 30 m circle on the pad with its fans on, faster than with them off: pressed onto its
+/// tyres harder, they grip harder.
+#[test]
+fn the_fans_take_it_round_a_corner_faster() {
+    let (a_kmh, a_g, _) = skidpad(false, 30.0);
+    let (b_kmh, b_g, b_down) = skidpad(true, 30.0);
+    println!(
+        "ROADSTER skidpad 30 m: fans off {a_kmh:.1} km/h, {a_g:.2} g; fans on {b_kmh:.1} km/h, {b_g:.2} g ({b_down:.0} N down)"
+    );
+    assert!(a_g > 0.8, "off, it holds the circle at all: {a_g}");
+    assert!(
+        b_g > a_g * 1.3,
+        "on, faster round: {b_g:.2} g against {a_g:.2}"
+    );
+}
+
+/// The owner: "that can self drive, but you can override". At its wheel on a street, T hands it
+/// to its own driver and it drives itself round the town; the brake takes it over (it stops and
+/// stays stopped as you hold it), and T hands it back and it drives on.
+#[test]
+fn the_roadster_drives_itself_until_you_take_it_over() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.step();
+    let slot = g.roadster_slot().expect("made");
+    let group = g.vehs[slot].group;
+    g.despawn_vehicle(slot);
+    let st = g.city.streets.clone();
+    let at = Vec3::new(st[0], 0.0, (st[0] + st[1]) / 2.0);
+    let at = at.with_y(g.floor_at(at.x, at.z, 3.0));
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(MODEL))).unwrap();
+    tune(&mut file);
+    let slot = g
+        .spawn_vehicle(MODEL, file, group, at, 0.0, false, None)
+        .unwrap();
+    for _ in 0..120 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in it");
+    let steps = |g: &mut Game, secs: f32| {
+        for _ in 0..(secs / DT) as usize {
+            g.step();
+        }
+    };
+    steps(&mut g, 0.5);
+    let before = g.self_driving(slot);
+    let p0 = g.body_at(g.vehs[slot].built.chassis);
+    // T: its own driver
+    g.players[0].input.autos += 1;
+    steps(&mut g, 0.2);
+    let handed = g.self_driving(slot);
+    // (its path, as far as it went along it in 25 s, and its most speed)
+    let (mut went, mut last, mut most) = (0.0f32, p0, 0.0f32);
+    for _ in 0..(25.0 / DT) as usize {
+        g.step();
+        let p = g.body_at(g.vehs[slot].built.chassis);
+        went += (p - last).with_y(0.0).length();
+        most = most.max((p - last).length() / DT);
+        last = p;
+    }
+    let still = g.self_driving(slot);
+    // S held, the hand brake: taken over, stopped
+    g.players[0].input.f = -1.0;
+    g.players[0].input.hb = true;
+    steps(&mut g, 0.2);
+    let taken = !g.self_driving(slot);
+    steps(&mut g, 4.0);
+    let b = g.body_at(g.vehs[slot].built.chassis);
+    steps(&mut g, 3.0);
+    let held = (g.body_at(g.vehs[slot].built.chassis) - b)
+        .with_y(0.0)
+        .length();
+    g.players[0].input.f = 0.0;
+    g.players[0].input.hb = false;
+    // T again: handed back
+    g.players[0].input.autos += 1;
+    steps(&mut g, 0.2);
+    let back = g.self_driving(slot);
+    let c = g.body_at(g.vehs[slot].built.chassis);
+    steps(&mut g, 10.0);
+    let on = (g.body_at(g.vehs[slot].built.chassis) - c)
+        .with_y(0.0)
+        .length();
+    println!(
+        "ROADSTER self-drive: before T {before}; handed over {handed}, {went:.0} m along its way in 25 s (at most {:.0} km/h), still itself {still}; taken over {taken}, held {held:.2} m in 3 s; handed back {back}, on {on:.0} m in 10 s",
+        most * 3.6
+    );
+    assert!(!before, "it waits for T");
+    assert!(handed && still, "T handed it over and it kept it");
+    assert!(went > 100.0, "it drove itself {went:.0} m");
+    assert!(taken && held < 0.3, "the brake took it over: {held:.2} m");
+    assert!(back && on > 20.0, "T handed it back: {on:.0} m");
+}
+
+/// A run at the loop (`coaster.rs`): what it came in at (km/h at its foot), the highest it got
+/// (m over its foot), its speed at the top if it got there (km/h), whether it came round onto the
+/// lane out on its wheels, and the least its springs carried going over the top (N, all four).
+#[derive(Debug)]
+pub(super) struct LoopRun {
+    pub entry: f32,
+    pub highest: f32,
+    pub top_kmh: f32,
+    pub round: bool,
+    pub over_top: f32,
+}
+
+/// At the wheel of a roadster on the loop's run-up 50 m short of its foot, its fans on or off,
+/// driven up to `kmh` and held at it all the way round as a cruise control holds a speed, 30 s.
+pub(super) fn loop_run(fans: bool, kmh: f32) -> LoopRun {
+    use crate::coaster::{RUN_UP, SHIFT, frame, size};
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.step();
+    let slot = g.roadster_slot().expect("made");
+    let group = g.vehs[slot].group;
+    g.despawn_vehicle(slot);
+    let (p, h) = g.loop_start(RUN_UP - 10.0);
+    let at = p.with_y(g.floor_at(p.x, p.z, 3.0));
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(MODEL))).unwrap();
+    tune(&mut file);
+    let slot = g
+        .spawn_vehicle(MODEL, file, group, at, h, false, None)
+        .unwrap();
+    for _ in 0..60 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in it");
+    g.vehs[slot].air.fans = fans;
+    let floor = g.floor_at(p.x, p.z, 3.0);
+    let (base, turn) = frame(floor);
+    let top_y = size().0;
+    let mut run = LoopRun {
+        entry: f32::NAN,
+        highest: 0.0,
+        top_kmh: f32::NAN,
+        round: false,
+        over_top: f32::INFINITY,
+    };
+    for _ in 0..(30.0 / DT) as usize {
+        let chassis = g.vehs[slot].built.chassis;
+        let (at, r) = pose(&g.world, chassis).unwrap();
+        let vel = Vec3::from(g.world.body(chassis).unwrap().linear_velocity());
+        let speed = vel.dot(r * Vec3::Z);
+        let local = turn.inverse() * (at - base);
+        if run.entry.is_nan() && local.z > 0.0 {
+            run.entry = speed * 3.6;
+        }
+        run.highest = run.highest.max(local.y);
+        let upside_down = (r * Vec3::Y).y < -0.8;
+        if local.y > top_y - 3.0 && upside_down {
+            run.top_kmh = speed * 3.6;
+            if let Ride::Car(id) = g.vehs[slot].built.vehicle {
+                let c = g.world.vehicle(id).unwrap();
+                let carried: f32 = (0..4)
+                    .map(|i| c.wheel(i).map_or(0.0, |w| w.suspension_lambda / DT))
+                    .sum();
+                run.over_top = run.over_top.min(carried);
+            }
+        }
+        if run.over_top > 0.0
+            && run.over_top.is_finite()
+            && local.z > 12.0
+            && local.x < -SHIFT / 2.0
+            && local.y < 1.5
+            && (r * Vec3::Y).y > 0.9
+        {
+            run.round = true;
+            break;
+        }
+        // (on the loop, the wheel kept to the road's middle and no brake: off the gas when it
+        // runs faster than asked)
+        let on_loop = local.z > 0.0 && local.y > 0.6;
+        let (_, _, steer) = crate::coaster::keep_to_middle(local, turn.inverse() * (r * Vec3::Z));
+        g.players[0].input.s = if local.z > -2.0 { steer } else { 0.0 };
+        g.players[0].input.f =
+            ((kmh / 3.6 - speed) * 0.5).clamp(if on_loop { 0.0 } else { -1.0 }, 1.0);
+        g.step();
+    }
+    run
+}
+
+/// The owner: "then we need a vertical roller coaster-like loop to try it out on". In at 55 km/h
+/// and held at it (kept to the road's middle, off the gas but never braking on the loop), the
+/// roadster with its fans on comes over the top on its wheels and round onto the lane out; with
+/// them off, at the same speed, the road lets it go at the top and it falls.
+#[test]
+fn the_fans_take_it_round_the_loop_and_without_them_it_falls() {
+    let on = loop_run(true, 55.0);
+    let off = loop_run(false, 55.0);
+    println!("ROADSTER loop at 55 km/h: fans on {on:?}; fans off {off:?}");
+    let high = crate::coaster::size().0;
+    assert!(on.round, "fans on, round: {on:?}");
+    assert!(
+        on.over_top > 1690.0 * 9.81 * 0.3,
+        "pressed onto the road at the top: {on:?}"
+    );
+    assert!(!off.round, "fans off, not round: {off:?}");
+    assert!(
+        off.entry > 50.0 && on.entry > 50.0,
+        "both came in at 55 km/h"
+    );
+    assert!(
+        off.highest < high - 1.0 || off.top_kmh.is_nan() || off.over_top < 1.0,
+        "it fell: {off:?}"
+    );
+}
+
 #[test]
 #[ignore = "a measure: cargo test -p play --release roadster_specs -- --ignored --nocapture"]
 fn roadster_specs() {
@@ -529,6 +861,46 @@ fn roadster_specs() {
             let j = jump(70.0, steady, true);
             println!("SPECS jump off a twisted kicker at 70 km/h, F {steady}: {j:?}");
         }
+    }
+    if on("fans") {
+        for radius in [20.0f32, 30.0, 50.0] {
+            for fans in [false, true] {
+                let (kmh, g, down) = skidpad(fans, radius);
+                println!(
+                    "SPECS skidpad {radius} m, fans {fans}: {kmh:.1} km/h, {g:.2} g toward the middle, {down:.0} N down"
+                );
+            }
+        }
+        for fans in [false, true] {
+            let mut r = rig();
+            r.g.vehs[r.slot].air.fans = fans;
+            for _ in 0..60 {
+                r.step(0.0, 0.0);
+            }
+            let (mut to100, mut t) = (f32::NAN, 0.0);
+            for _ in 0..(8.0 / DT) as usize {
+                t += DT;
+                if r.step(1.0, 0.0).kmh >= 100.0 && to100.is_nan() {
+                    to100 = t;
+                }
+            }
+            println!("SPECS launch, fans {fans}: 0 to 100 km/h {to100:.2} s");
+        }
+    }
+    if on("loop") {
+        // (`ROADSTER_LOOP_RS`: the loop built round other top radii, m, for the measure)
+        let speeds = std::env::var("ROADSTER_LOOP_KMH").unwrap_or("40,55,70".into());
+        let radii = std::env::var("ROADSTER_LOOP_RS").unwrap_or("12".into());
+        for r in radii.split(',') {
+            unsafe { std::env::set_var("LOOP_R", r) };
+            for kmh in speeds.split(',').filter_map(|s| s.parse::<f32>().ok()) {
+                for fans in [true, false] {
+                    let run = loop_run(fans, kmh);
+                    println!("SPECS loop round {r} m at {kmh} km/h, fans {fans}: {run:?}");
+                }
+            }
+        }
+        unsafe { std::env::remove_var("LOOP_R") };
     }
     if on("battery") {
         let models = std::env::var("ROADSTER_BATTERIES").unwrap_or("roadster,cyber".into());

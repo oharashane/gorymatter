@@ -398,7 +398,9 @@ differential (`[gearbox] limited_slip = 0`); play's `roadster.rs` moves torque b
 wheels as a motor at each would (the vendored oxijolt's `add_wheel_spin`: equal and opposite on the
 two wheels, so the differential's engine side is as it was). Its cold-gas thrusters are play's, not
 the file's: forces on the chassis at their nozzles each tick, from the air in its `tank` panel, so a
-vessel torn off feeds nothing. Nothing else changes for a file without them.
+vessel torn off feeds nothing. Its suction fans (D-145's second step) are play's too: a force down
+through its floor from the pressure under its skirts, worked out from the gaps under them, its
+floor's height and suspension the file's. Nothing else changes for a file without them.
 
 ## A helicopter
 

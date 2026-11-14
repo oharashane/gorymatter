@@ -17,6 +17,7 @@ mod bus;
 mod cab;
 mod cabshell;
 mod city;
+mod coaster;
 mod colours;
 mod comeback;
 mod court;
@@ -1431,6 +1432,9 @@ struct Game {
     trash: trash::Trash,
     /// The cybercabs (D-148).
     cabs: cab::Cabs,
+    /// The whole town's roads as the roadsters' own drivers know them, made the first time one
+    /// drives itself (D-145's second step).
+    roadster_roads: Option<autodrive::Roads>,
     /// The junk yard: its crane, its press, its wrecks (D-147).
     junk: junk::Junk,
     /// The tow trucks: their jobs, their drivers (D-147).
@@ -2146,6 +2150,7 @@ impl Game {
                 on: !cfg!(test),
                 ..cab::Cabs::default()
             },
+            roadster_roads: None,
             junk: junk::Junk::default(),
             tow: tow::Tow {
                 on: !cfg!(test),
@@ -6092,6 +6097,10 @@ impl Game {
             if let Err(e) = self.make_roadster() {
                 eprintln!("play: the roadster: {e}");
             }
+            // (and the loop to drive it round, after it, D-145's second step)
+            if let Err(e) = self.make_loop() {
+                eprintln!("play: the loop: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
         }
@@ -6179,6 +6188,8 @@ impl Game {
         self.junk_tick();
         // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
         self.robots_tick();
+        // (the roadsters driving themselves with someone in them, D-145's second step)
+        self.roadsters_drive();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();

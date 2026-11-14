@@ -718,6 +718,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
   `is_police` (its bar, its siren on L, its white doors and roof); no home and on no list: how it is
   reached is `roadster.rs`'s module note, and nowhere for players.
+  Its fans (D-145's second step, `suck`): B (`roadster::FANS_KEY`, the one place its key is named,
+  with the help's row) switches them; the force through its floor is worked out from the gaps under
+  its skirts by rays along its own down at static bodies only, its 80 kW drawn from its battery;
+  `Thrusters::fans` set directly for a test. Its own driver (`roadsters_drive`, before
+  `engines_before`): `Thrusters::own`, a `Driver` on `Game::roadster_roads` (`Roads::whole`, made the
+  first time), on D-148's seated hook; a picture's drive (`Thrusters::forced` set) skips it. The loop
+  (`coaster.rs`, `make_loop`, after the roadster, the very last body;
+  `PLAY_NO_LOOP=1` leaves it out) is one static compound; `coaster::line` is its line,
+  `keep_to_middle` a driver's wheel on it (the test's and the picture's), `loop` and `loop0` its
+  pictures (`PLAY_ROADSTER_DEMO_KMH`, `PLAY_ROADSTER_DEMO_SEAT=1`). Since then a car tipped past
+  `ignition::CUT_TILT` cuts out only off its wheels (`on_wheels`), and a crash is read from its speed
+  along its own floor.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
