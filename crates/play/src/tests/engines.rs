@@ -1,7 +1,10 @@
 //! Engines on and off (D-96), measured on a Jolt car (the sedan), a beam car (the v4 jeep), the
 //! motorbike and the cyber truck, each alone on a floor of its own: getting in with E at the
 //! door, the key, out by the door and by Q; the roll after Q in neutral; the dead engine's hold
-//! in gear on a slope; and each thing that stalls it.
+//! in gear on a slope; and each thing that stalls it. The cyber truck has no neutral since D-167
+//! (the owner, 2026-11-14: "i don't think electric cars should have neutral, just drive and
+//! reverse"): left by Q rolling it rolls on in drive until it stops, then its motor holds it;
+//! off on a slope it holds in drive and in reverse.
 
 use super::*;
 use crate::ignition::{CUT_TILT, Run};
@@ -372,7 +375,11 @@ fn the_key_starts_and_stops_and_the_door_lets_you_out() {
 
 /// Q out at speed in neutral: the vehicle rolls on with its engine running (the motorbike,
 /// riderless, falls). The distance and time it rolls on from 40 km/h; and, for the sedan, what
-/// nobody pressing anything does in gear (third from 50 km/h, first from 15).
+/// nobody pressing anything does in gear (third from 50 km/h, first from 15). The cyber truck
+/// has no neutral (D-167): left by Q in drive, its motor running, it rolls on as the others do
+/// out of gear (the owner: "ditching a car with q should leave it in drive, and so should keep
+/// driving (although no further gas push)"), in drive all the way, and once it has stopped its
+/// motor holds it.
 #[test]
 fn q_out_in_neutral_rolls_on() {
     for model in FOUR {
@@ -382,15 +389,19 @@ fn q_out_in_neutral_rolls_on() {
             Car::Beam(c) => g.enter_beam_running(0, c),
         }
         up_to(&mut g, car, 40.0, 3);
-        shift_to(&mut g, car, 0);
+        if model != "cyber" {
+            shift_to(&mut g, car, 0);
+        }
         let kmh = forward(&g, car) * 3.6;
         g.players[0].input.quits += 1;
         g.step();
         let out = g.players[0].mode == Mode::Walk && g.ign(car).running();
         let from = at(&g, car);
         let (mut at10, mut at30, mut slow) = (0.0, 0.0, None);
+        let mut gears = std::collections::BTreeSet::new();
         for t in 1..=(120.0 / DT) as usize {
             g.step();
+            gears.insert(gear_of(&g, car));
             let v = forward(&g, car).abs() * 3.6;
             if t == 600 {
                 at10 = (at(&g, car) - from).with_y(0.0).length();
@@ -405,12 +416,30 @@ fn q_out_in_neutral_rolls_on() {
         }
         let rolled = (at(&g, car) - from).with_y(0.0).length();
         println!(
-            "Q {model}: out at {kmh:.1} km/h in neutral, its engine running {out}; rolled {at10:.1} m in 10 s, {at30:.1} m in 30 s; under 1 km/h {slow:?} (s, m); {rolled:.1} m at the end, {:.1} km/h, its engine {:?}",
+            "Q {model}: out at {kmh:.1} km/h in {}, its engine running {out}; rolled {at10:.1} m in 10 s, {at30:.1} m in 30 s; under 1 km/h {slow:?} (s, m); {rolled:.1} m at the end, {:.1} km/h, its engine {:?}, gears {gears:?}",
+            if model == "cyber" { "drive" } else { "neutral" },
             forward(&g, car) * 3.6,
             g.ign(car).run
         );
         assert!(out, "{model}: Q did not leave it running");
         assert!(rolled > 10.0, "{model}: it did not roll on");
+        if model == "cyber" {
+            // (in drive all the way; stopped, its motor holds it there)
+            assert!(gears.iter().all(|&n| n == 1), "{model}: in {gears:?}");
+            assert!(slow.is_some(), "{model}: it never stopped");
+            let rest = at(&g, car);
+            for _ in 0..(10.0 / DT) as usize {
+                g.step();
+            }
+            let crept = (at(&g, car) - rest).with_y(0.0).length();
+            println!(
+                "Q {model}: stopped, 10 s more: {crept:.3} m, gear {}, its motor {:?}",
+                gear_of(&g, car),
+                g.ign(car).run
+            );
+            assert!(crept < 0.3, "{model}: stopped, it went {crept} m more");
+            assert!(g.ign(car).running() && gear_of(&g, car) == 1);
+        }
     }
     // nobody pressing anything in gear (the sedan)
     for (gear, kmh) in [(3, 50.0), (1, 15.0)] {
@@ -441,13 +470,14 @@ fn q_out_in_neutral_rolls_on() {
 /// Off in gear it holds on a slope, as a stalled manual does; off in neutral it rolls. On a
 /// 10° slope, nose downhill, for 5 s after getting in: how far it went in first, in third and
 /// in neutral; and, beside them, parked as the town leaves it (its hand brake on, a beam car's
-/// brakes too), nobody in it.
+/// brakes too), nobody in it. The cyber truck has no neutral (D-167): in drive and in reverse,
+/// and both hold.
 #[test]
 fn off_in_gear_it_holds_on_a_slope() {
     for model in FOUR {
         let mut row = Vec::new();
         let gears: &[i32] = if model == "cyber" {
-            &[1, 0]
+            &[1, -1]
         } else {
             &[1, 3, 0]
         };
@@ -467,21 +497,118 @@ fn off_in_gear_it_holds_on_a_slope() {
             }
             let went = at(&g, car).distance(from);
             assert_eq!(g.ign(car).run, Run::Off);
+            // (the gear it is in, where one was asked for)
+            let gear = if gear == 9 { 9 } else { gear_of(&g, car) };
             row.push((gear, (went * 1000.0).round() / 1000.0));
         }
         println!("HOLD {model} on 10°, off, 5 s (gear, m; 9 parked): {row:?}");
         let first = row[0].1;
-        let neutral = row[row.len() - 2].1;
         let parked = row[row.len() - 1].1;
         assert!(
             first < 0.3_f32.max(1.5 * parked),
             "{model}: off in first it did not hold ({first} m; parked {parked} m)"
         );
+        if model == "cyber" {
+            // (no neutral to roll in, D-167: reverse holds as drive does)
+            assert_eq!((row[0].0, row[1].0), (1, -1), "{model}: its gears {row:?}");
+            let reverse = row[1].1;
+            assert!(
+                reverse < 0.3_f32.max(1.5 * parked),
+                "{model}: off in reverse it did not hold ({reverse} m; parked {parked} m)"
+            );
+            continue;
+        }
+        let neutral = row[row.len() - 2].1;
         assert!(
             neutral > 3.0,
             "{model}: off in neutral it did not roll ({neutral} m)"
         );
     }
+}
+
+/// A running electric left by Q on a 10° slope (D-167), nose downhill: standing, it stays (its
+/// motor holds it); rolling downhill at about 15 km/h in drive, it rolls on down, faster; backing
+/// uphill in reverse at about 8 km/h, it rolls on up until the slope stops it, and its motor
+/// holds it there: it does not roll back down.
+#[test]
+fn a_running_electric_left_on_a_slope() {
+    // standing
+    let (mut g, car) = alone_on("cyber", 10.0, 0.0);
+    let Car::Jolt(slot) = car else { unreachable!() };
+    g.enter_running(0, slot).unwrap();
+    for _ in 0..60 {
+        g.step();
+    }
+    g.players[0].input.quits += 1;
+    g.step();
+    let from = at(&g, car);
+    for _ in 0..300 {
+        g.step();
+    }
+    let stood = at(&g, car).distance(from);
+    let stood_running = g.ign(car).running();
+    drop(g);
+    // rolling downhill in drive
+    let (mut g, car) = alone_on("cyber", 10.0, -100.0);
+    let Car::Jolt(slot) = car else { unreachable!() };
+    g.enter_running(0, slot).unwrap();
+    g.players[0].input.f = 0.3;
+    for _ in 0..600 {
+        if forward(&g, car) * 3.6 >= 15.0 {
+            break;
+        }
+        g.step();
+    }
+    g.players[0].input.f = 0.0;
+    let down_at = forward(&g, car) * 3.6;
+    g.players[0].input.quits += 1;
+    g.step();
+    let from = at(&g, car);
+    for _ in 0..300 {
+        g.step();
+    }
+    let (down, down_after) = (at(&g, car).distance(from), forward(&g, car) * 3.6);
+    let down_gear = gear_of(&g, car);
+    drop(g);
+    // backing uphill in reverse
+    let (mut g, car) = alone_on("cyber", 10.0, 100.0);
+    let Car::Jolt(slot) = car else { unreachable!() };
+    g.enter_running(0, slot).unwrap();
+    shift_to(&mut g, car, -1);
+    g.players[0].input.f = 1.0;
+    for _ in 0..600 {
+        if forward(&g, car) * 3.6 <= -8.0 {
+            break;
+        }
+        g.step();
+    }
+    g.players[0].input.f = 0.0;
+    let up_at = forward(&g, car) * 3.6;
+    g.players[0].input.quits += 1;
+    g.step();
+    let from = at(&g, car);
+    let mut stopped = None;
+    for t in 1..=600 {
+        g.step();
+        if stopped.is_none() && forward(&g, car).abs() < 0.3 {
+            stopped = Some((t as f32 * DT, at(&g, car).distance(from)));
+        }
+    }
+    let up = at(&g, car).distance(from);
+    let back = stopped.map_or(f32::NAN, |(_, d)| (up - d).abs());
+    println!(
+        "SLOPE cyber on 10°, running, left by Q: standing, {stood:.3} m in 5 s (running {stood_running}); rolling down in drive at {down_at:.1} km/h, {down:.1} m in 5 s and then {down_after:.1} km/h, gear {down_gear}; backing up in reverse at {up_at:.1} km/h, stopped {stopped:?} (s, m up), 10 s after it was left {up:.2} m up ({back:.3} m from where it stopped), gear {}, running {}",
+        gear_of(&g, car),
+        g.ign(car).running()
+    );
+    assert!(stood < 0.3 && stood_running, "standing it went {stood} m");
+    assert!(
+        down_gear == 1 && down_after > down_at && down > down_at / 3.6 * 5.0,
+        "it did not roll on down: {down} m, {down_after} km/h"
+    );
+    assert!(stopped.is_some(), "backing up, it never stopped");
+    assert!(back < 0.3, "it rolled {back} m back down");
+    assert!(g.ign(car).running() && gear_of(&g, car) == -1);
 }
 
 /// In third, braked to a stop without going to neutral, the engine lugs and stalls: the speed
@@ -624,7 +751,9 @@ fn pulling_away_in_a_high_gear_stalls() {
 }
 
 /// A hard crash stalls it: each into a wall in neutral at 10 to 40 km/h, the most speed it lost
-/// within a quarter second and whether the engine ran on.
+/// within a quarter second and whether the engine ran on. (The cyber truck has no neutral,
+/// D-167: in drive, its driver's foot just on the gas, so its regeneration does not slow it on
+/// the way to the wall.)
 #[test]
 fn a_hard_crash_stalls_it() {
     for model in FOUR {
@@ -635,7 +764,11 @@ fn a_hard_crash_stalls_it() {
                 Car::Jolt(s) => g.enter_running(0, s).unwrap(),
                 Car::Beam(c) => g.enter_beam_running(0, c),
             }
-            shift_to(&mut g, car, 0);
+            if model == "cyber" {
+                g.players[0].input.f = 0.02;
+            } else {
+                shift_to(&mut g, car, 0);
+            }
             let (p, r) = g.car_pose(car).unwrap();
             let wall = p + r * Vec3::new(0.0, 0.0, 8.0);
             g.world

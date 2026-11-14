@@ -10,7 +10,8 @@
 //! until a charger has it back over `LIMP_UNTIL`; at nothing it still limps, so it can
 //! always creep to a charger. Parked (slower than `CHARGE_STILL`) with its body within
 //! `CHARGE_REACH` of a charging post (`city::Charger`: one at the car lot by its bay, one at the
-//! auto shop), it fills in `CHARGE_SECS` from empty (the setting `charge_secs`); the repair bay
+//! auto shop, and since D-167 two in the race track's pit stop, along the pit wall), it fills
+//! in `CHARGE_SECS` from empty (the setting `charge_secs`); the repair bay
 //! fills it too (`worn`), and a
 //! truck built new starts full.
 //!
@@ -200,6 +201,85 @@ impl Game {
             }
         }
         Ok(())
+    }
+
+    /// The pit stop's two charging posts (D-167, `city::City::pit_charger_parts`: the town's
+    /// last parts, the end of the race track's), static compounds as the city's solids are, made
+    /// at the very end of the first step so every body made before them keeps its number. None
+    /// where the track is left out (`PLAY_NO_TRACK`), nor with `PLAY_NO_PIT_CHARGER=1` (for a
+    /// scene whose dice they turn; a car still charges where they would stand).
+    pub(crate) fn make_pit_charger(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if std::env::var_os("PLAY_NO_TRACK").is_some()
+            || std::env::var_os("PLAY_NO_PIT_CHARGER").is_some()
+            || self.city.pit_charger_parts == 0
+        {
+            return Ok(());
+        }
+        let len = self.city.parts.len();
+        let mut shapes = Vec::new();
+        for p in &self.city.parts[len - self.city.pit_charger_parts..] {
+            if let Some(s) = breakables::static_shape(p)? {
+                shapes.push(s);
+            }
+        }
+        let n = shapes.len();
+        self.compounds(shapes)?;
+        println!("play: the pit stop's charging posts: {n} solid parts");
+        Ok(())
+    }
+
+    /// Where a vehicle of `file` stands in pit charging bay `bay` (0 the first after the way in,
+    /// 1 the second): its middle on the ground, in the bay's middle, and its heading (degrees:
+    /// west, the pit lane's way).
+    pub(crate) fn pit_bay_place(&self, bay: usize) -> Option<(Vec3, f32)> {
+        let [x0, z0, x1, z1] = *self.city.pits.as_ref()?.charge.get(bay)?;
+        let at = Vec3::new((x0 + x1) / 2.0, 0.0, (z0 + z1) / 2.0);
+        Some((at.with_y(self.floor_at(at.x, at.z, 2.0)), -90.0))
+    }
+
+    /// For pictures, `PLAY_PIT_CHARGE_DEMO=model[+model][,share[,secs]]`: `secs` s in (3 by
+    /// default) a fresh `model` stands in the pit stop's first charging bay (and the second
+    /// model in the second), facing down the lane, its battery at `share` of full (0.2 by
+    /// default; `trackcar`: the ready track car, electric).
+    pub(crate) fn pit_charge_demo(&mut self) {
+        let Ok(v) = std::env::var("PLAY_PIT_CHARGE_DEMO") else {
+            return;
+        };
+        let f: Vec<&str> = v.split(',').collect();
+        let secs = f.get(2).and_then(|s| s.parse::<f32>().ok()).unwrap_or(3.0);
+        if self.tick != (secs / DT) as u64 {
+            return;
+        }
+        let share = f.get(1).and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.2);
+        for (bay, model) in f[0].split('+').enumerate() {
+            let Some((at, heading)) = self.pit_bay_place(bay) else {
+                return;
+            };
+            let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+            let mut file = match vehicle::load(&self.root.join(vehicle::model_path(model))) {
+                Ok(file) => file,
+                Err(e) => return eprintln!("play: PLAY_PIT_CHARGE_DEMO: {}", e.join("; ")),
+            };
+            tune(&mut file);
+            let spec = crate::ready::spec_of(model);
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
+            let group = self.vehs.len() as u32 + 1;
+            match self.spawn_vehicle(model, file, group, at, heading, false, None) {
+                Ok(slot) => {
+                    let v = &mut self.vehs[slot];
+                    v.spec = spec;
+                    v.battery.charge = share.clamp(0.0, 1.0);
+                    v.battery.limp = v.battery.charge < LIMP;
+                    println!(
+                        "play: the pit charge demo: a {model} in the pit stop's charging bay {bay}, its battery at {:.0}%",
+                        share * 100.0
+                    );
+                }
+                Err(e) => eprintln!("play: PLAY_PIT_CHARGE_DEMO: {e}"),
+            }
+        }
     }
 
     /// The charging posts at work (every `CHARGE_EVERY` ticks, from `places`): each electric
@@ -623,7 +703,8 @@ pub(crate) mod tests {
     }
 
     /// The charging posts (D-74): one at the car lot by the cyber truck's bay, one on the auto
-    /// shop's forecourt. The lot's truck, empty in its bay: full in `CHARGE_SECS` and a little,
+    /// shop's forecourt (and the pit stop's two, D-167, measured in `tests/ev.rs`). The lot's
+    /// truck, empty in its bay: full in `CHARGE_SECS` and a little,
     /// saying so for the page; at the shop's post the same; 4 m off one, nothing; in the repair
     /// bay, filled. A new one is full.
     #[test]
@@ -753,7 +834,8 @@ pub(crate) mod tests {
             "CHARGE: in the repair bay at 0.3: made new at {:.2} s, its charge {after}",
             fixed.unwrap_or(f32::NAN)
         );
-        assert_eq!(posts.len(), 2);
+        // (the lot's and the shop's, and the pit stop's two since D-167: the town's last two)
+        assert_eq!(posts.len(), 4);
         assert_eq!(new, 1.0);
         let t = in_bay.0.expect("the lot's truck fills");
         assert!((t - CHARGE_SECS).abs() < 1.0, "{t} s");

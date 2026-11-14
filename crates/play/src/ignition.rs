@@ -18,7 +18,9 @@
 //! - **Off in gear it holds** the car, as a stalled manual does: its compression through the
 //!   gear (`ENGINE_HOLD` of its most torque, or its drag at the revs the wheels turn it, the
 //!   larger) brakes all four wheels evenly, as every car's engine braking does (D-26). In neutral
-//!   it rolls free.
+//!   it rolls free. An electric has no neutral (D-167): off, its motor always holds it; left by
+//!   its driver while it rolls, its motor running, it rolls on in drive until it stops, and its
+//!   motor holds it there (`electric.rs`).
 //! - **It stalls** when the wheels drag it below `STALL_REVS` of its idle for `STALL_AFTER`: in
 //!   third or higher whatever the gas does (braking to a stop without going to neutral); in
 //!   second pulling away, unless the engine is strong (`SECOND_FROM` N·m and more) or the car
