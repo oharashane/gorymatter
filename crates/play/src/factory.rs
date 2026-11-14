@@ -1817,6 +1817,8 @@ impl Game {
             self.factory.line.as_mut().unwrap().swapped = true;
             let v = &mut self.vehs[slot];
             v.ign.parked = false;
+            // (out of gear for its start; an electric, with no neutral, stays in drive and its
+            // motor holds it on the skid, D-167)
             self.set_gear(slot, 0);
             self.crank(seats::Car::Jolt(slot), None);
             // (the door ahead opened for it now: a car that stops inside it stops with its nose
