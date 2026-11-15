@@ -28,6 +28,13 @@
 //!   runs wide.
 //!   An electric's battery is watched: short of what it needs for the laps left, it pulls into the
 //!   pit lane at the line before, charges at a free post (D-167) and goes on.
+//! - **Its pace** (1 its best: its share of the car's grip, its braking and its gas in proportion)
+//!   is set by the car's lap record (D-157) where there is one: hard about the record or a little
+//!   faster, medium 7% slower, easy 19% slower (`Level::of_record`); else, or where its best is
+//!   slower than hard's target, by its own best in the car (`Level::of_best`: hard its best,
+//!   medium 8% slower, easy 20%); never faster than its best. After each lap it moves its pace toward its lap's target by `TIME_PER_PACE`, the
+//!   measured share a lap grows by for each unit of pace lost (`rival_paced`), and what each lap
+//!   says its best would be is kept for its next race in the car.
 //! - **The race** is the track's race (D-136): its count, lights, laps, timing tower, photo finish
 //!   and `race_line`; the robot is an entrant by `ROBOT_ID` with a lap run of its own
 //!   (`laps::Run`), named `ROBOT_NAME`, and its laps go on no records board (`lap_done` credits
@@ -105,8 +112,10 @@ const BEST: [f32; 3] = [0.75, 6.0, 1.0];
 /// 18.4 and 16.7%), and the slowest pace it drives at.
 pub(crate) const TIME_PER_PACE: f32 = 0.55;
 const SLOWEST: f32 = 0.2;
-/// A lap from a standstill is this much longer than a flying one, as the pace's feedback has it.
+/// A lap from a standstill is this much longer than a flying one, as the pace's feedback has it;
+/// and the share of what a lap says its pace should be that it moves its pace by, lap to lap.
 const STANDING: f32 = 1.05;
+const PACE_STEP: f32 = 0.7;
 
 pub(crate) fn style(pace: f32) -> Style {
     Style {
@@ -531,8 +540,10 @@ pub(crate) struct Rival {
     pub(crate) foot_slot: Option<usize>,
     /// The lines measured, by their margins (cm).
     lines: Vec<((i32, i32), Arc<Line>)>,
-    /// Its best flying lap at its best pace in each model since the server started (s).
+    /// Its best flying lap at its best pace in each model since the server started (s), and
+    /// what its laps at other paces say it would be (s).
     pub(crate) best: std::collections::BTreeMap<&'static str, f32>,
+    pub(crate) guess: std::collections::BTreeMap<&'static str, f32>,
     /// The last race's result for the board.
     pub(crate) last: Option<Outcome>,
     /// How many robot races have been set, and the last one's laps.
@@ -650,7 +661,12 @@ impl Game {
         // its pace: what its lap's target asks of its best in the car, if both are known; else the
         // level's own (its laps then set it, `rival_paced`)
         let target = self.rival_target(model, level);
-        let best = self.rival.best.get(model).copied();
+        let best = self
+            .rival
+            .best
+            .get(model)
+            .or(self.rival.guess.get(model))
+            .copied();
         let pace = match (target, best) {
             (Some(t), Some(b)) => (1.0 - (t / b - 1.0) / TIME_PER_PACE).clamp(SLOWEST, 1.0),
             _ => level.pace(),
@@ -2206,12 +2222,26 @@ impl Game {
             let b = self.rival.best.entry(r.model).or_insert(secs);
             *b = b.min(secs);
         }
-        let Some(target) = r.target else {
+        // (and what its best would be from this lap at its pace, by `TIME_PER_PACE`, kept for
+        // the next race in the car while it has never lapped it at its best: so that race starts
+        // at about the pace its target asks)
+        let flying = if first { secs / STANDING } else { secs };
+        let guess = flying / (1.0 + TIME_PER_PACE * (1.0 - r.pace));
+        let g = self.rival.guess.entry(r.model).or_insert(guess);
+        *g = (*g + guess) / 2.0;
+        // (its target again with what it now knows of its best)
+        let (model, level) = (r.model, r.level);
+        let target = self.rival_target(model, level);
+        let Some(r) = self.rival.racer.as_mut() else {
+            return;
+        };
+        r.target = target;
+        let Some(target) = target else {
             return;
         };
         let aim = if first { target * STANDING } else { target };
         let was = r.pace;
-        r.pace = (r.pace + (secs - aim) / (TIME_PER_PACE * secs)).clamp(SLOWEST, 1.0);
+        r.pace = (r.pace + PACE_STEP * (secs - aim) / (TIME_PER_PACE * secs)).clamp(SLOWEST, 1.0);
         if (r.pace - was).abs() > 1e-3 {
             let st = style(r.pace);
             r.grip = car_grip * st.grip;
@@ -2227,10 +2257,21 @@ impl Game {
     /// it has one (`Level::of_record`), else against its own best in it (`Level::of_best`); none
     /// with neither.
     pub(crate) fn rival_target(&self, model: &str, level: Level) -> Option<f32> {
+        let best = self
+            .rival
+            .best
+            .get(model)
+            .or(self.rival.guess.get(model))
+            .copied();
         if let Some(rec) = self.records.record(model) {
-            return Some(rec.ticks as f32 * DT * level.of_record());
+            let rec = rec.ticks as f32 * DT;
+            // (its best slower than hard's target: all three against its best, so they stay
+            // apart)
+            if best.is_none_or(|b| b <= rec * Level::Hard.of_record()) {
+                return Some(rec * level.of_record());
+            }
         }
-        self.rival.best.get(model).map(|b| b * level.of_best())
+        best.map(|b| b * level.of_best())
     }
 
     /// The robot's laps for the race (the lap buttons', else `ROBOT_LAPS`).

@@ -1,7 +1,7 @@
 title: Records
 nav: Records
 order: 83
-summary: Lap times on the race track: what counts as a lap, how it is timed, the classes, each car's record kept across restarts, and the boards by the start line.
+summary: Lap times on the race track: what counts as a lap, how it is timed, the classes, each car's record kept across restarts, the boards by the start line, races, and racing the robot.
 
 Asked what the sandbox should reward, the owner answered "records, leader board" [D-124]. The plan he approved put them in the world, not on the screen: "No HUD... Records: best times, deliveries and lives saved, with names, on boards in the world" [D-135]. The first records are lap times on the race track ([[world]]). The current ones are listed on [[stats]], live from the server.
 
@@ -31,8 +31,12 @@ A record set is said to everyone: "The page shows it as the game's speech" [D-15
 
 The owner asked for a race start and a photo finish: "another switch, reachable from beside the car in the first starting position, to start a countdown of lights to start a race, after a 5 second delay" [D-136]. "E waits 5 s; then the gantry's five reds light one a second, and all going out is the go." [D-136] Whoever is on the grid then is entered, "their lap begun at the go" [D-136]; "One who crossed the line forward before the go is entered with a jump start, shown on the timing tower and the photo board." [D-136] The photo finish is "drawn from the server's own data" [D-136]: "where every entrant was at the moment the winner's middle crossed" [D-136], from above and from the side. How many laps a race runs is a world setting, "one unless changed, and two buttons beside the start switch (the switch's build, E on them), one lap less and one more, that set the next race's laps" [D-136]; "the gantry's board says how many, and the timing tower the next race's when none is on" [D-136]. A switch on race control clears the track. The owner: "clearing the track of cars with people in them, or people on the track, should move the people to the audience/garage area" [D-136]. So it "now takes every vehicle on the track off the grid, someone in it or not, wrecked or whole" [D-136], and "Everyone on the track off the grid, on foot or in a vehicle there, is moved to the pits first" [D-136], each "set down on a free spot of their own in the garage's bays or behind the stand" [D-136]. "Players in a car in a grid box, and walkers in one, stay." [D-136]
 
+## Racing the robot
+
+The owner asked for "a Trump-robot opponent to race on the track (same car as you by default or chosen; easy/medium/hard)" [D-173]. A lit board stands by the pit lane; "The first E picks easy, each E after it the next level round (easy, medium, hard, easy)" [D-173], and soon after the last E "the robot's car is made standing in the grid's second box, beside the pole box" [D-173], in your car's model, in gold. On foot, "a sedan is made for you in the pole box and you are put at its wheel" [D-173]. Stopped in a grid box, the start is the track's own: "the count begins as the start switch's does" [D-173], and anyone else on the grid at the go races too. "Three laps" [D-173] unless the lap buttons say otherwise. "The robot drives through its car's own controls" [D-173], on a line "measured from the track: down each straight at its outer edge, round each corner on the widest arc that touches the inner edge at the corner's middle" [D-173]. It passes cars and people on its line or follows them; "It may bump." [D-173] Easy now and then "runs wide onto the gravel and comes back" [D-173]. In an electric it watches its battery and charges at a free post in the pit lane when it must. Its laps go on no record: "its laps are kept nowhere: no records board, no file." [D-173] "A crash ends its race" [D-173], and "Leaving the track ends a player's" [D-173]. How fast it laps at each level, in the sedan, the roadster and the cyber truck, is in [D-173].
+
 ## Where to see them
 
 The current laps are on [[stats]], which asks the server. "The wiki's builder does not read the state file" [D-135], so this page has no table of them.
 
-{{decisions D-124 D-129 D-135 D-136 D-140 D-157}}
+{{decisions D-124 D-129 D-135 D-136 D-140 D-157 D-173}}

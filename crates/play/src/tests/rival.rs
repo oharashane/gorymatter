@@ -100,12 +100,12 @@ fn robot_laps(
     laps: usize,
     fill: bool,
 ) -> (Vec<u64>, u32, u32, u32, u32, bool) {
-    robot_laps_with(model, level, laps, fill, None, None).0
+    robot_laps_with(model, level, laps, fill, None, None, None).0
 }
 
-/// `robot_laps` with the car's lap record set (s, as the records file would hold it) and the
-/// robot's own best in it known (s): the laps, and the robot's target, its pace at the end and
-/// its best afterwards.
+/// `robot_laps` with the car's lap record set (s, as the records file would hold it), the
+/// robot's own best in it known (s) and what its laps said its best would be (s): the laps, and
+/// the robot's target, its pace at the end and its best and guess afterwards.
 #[allow(clippy::type_complexity)]
 fn robot_laps_with(
     model: &'static str,
@@ -114,11 +114,12 @@ fn robot_laps_with(
     fill: bool,
     record: Option<f32>,
     best: Option<f32>,
+    guess: Option<f32>,
 ) -> (
     (Vec<u64>, u32, u32, u32, u32, bool),
     Option<f32>,
     f32,
-    Option<f32>,
+    (Option<f32>, Option<f32>),
 ) {
     let (mut g, _) = game();
     if let Some(r) = record {
@@ -136,6 +137,9 @@ fn robot_laps_with(
     }
     if let Some(b) = best {
         g.rival.best.insert(model, b);
+    }
+    if let Some(b) = guess {
+        g.rival.guess.insert(model, b);
     }
     let slot = robot_on_grid(&mut g, model, level);
     for _ in 0..60 {
@@ -188,7 +192,10 @@ fn robot_laps_with(
         ),
         r.target,
         r.pace,
-        g.rival.best.get(model).copied(),
+        (
+            g.rival.best.get(model).copied(),
+            g.rival.guess.get(model).copied(),
+        ),
     )
 }
 
@@ -1053,12 +1060,16 @@ fn rival_calibrated() {
         let model: &'static str = Box::leak(m.to_string().into_boxed_str());
         let record = records.iter().find(|(k, _)| k == m).map(|r| r.1);
         let mut best: Option<f32> = None;
+        // (what the robot's laps in the car said its best would be, carried from race to race as
+        // a server carries it)
+        let mut guess: Option<f32> = None;
         for level in [Level::Hard, Level::Medium, Level::Easy] {
             let ((ticks, mistakes, corners, off, _, upright), target, pace, learnt) =
-                robot_laps_with(model, level, laps, true, record, best);
+                robot_laps_with(model, level, laps, true, record, best, guess);
             if best.is_none() {
-                best = learnt;
+                best = learnt.0;
             }
+            guess = learnt.1;
             let secs: Vec<f32> = ticks.iter().map(|t| *t as f32 * DT).collect();
             let tail: Vec<f32> = secs.iter().rev().take(2).copied().collect();
             let mean = tail.iter().sum::<f32>() / tail.len().max(1) as f32;
