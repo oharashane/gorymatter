@@ -1,0 +1,1255 @@
+//! Spells on key 6 (D-177). The owner, 2026-11-14: spells yes, "spawning, despawning, dark-magic
+//! editing (LLM/MCP changing attributes), fire. Hold on water.", and of the wand: "it's just one wand
+//! for all spells, if you lose your wand ... you lose it for all the other spell stuff". No money,
+//! mining or crafting.
+//!
+//! - **The list** (`SPELLS`): 6 with the wand in hand is the spell wand (its code 6 in the snapshot);
+//!   the page shows the list, 6 again goes to the next spell that is ready (as 1 goes between the gun
+//!   and the hands), the wheel picks what to spawn, and the left button casts where you look (from
+//!   the wand's tip). The page sends the pick with its input (`Input::spell`, `Input::what`): a cast
+//!   is player input, applied at the tick it comes (D-14). Dark magic and fire are listed, not ready.
+//!   Without the wand (never had one, lost it, or the sword thrown and not back) 6 does nothing, as
+//!   2 to 5 (D-169).
+//! - **Spawn** (`cast_spawn`): what is picked from the list built from the data files at start
+//!   (`Spells::made`): `things/*.toml` that stand free (no weld to the world, no lamp, screen or fire
+//!   of the town's) and `vehicles/*.toml` but those in `NOT_SPAWNED`. Made where you look within
+//!   `REACH`, on a surface facing up (a vehicle on the ground), clear of players, bodies and walls,
+//!   with a puff. Each caster has at most `SPAWN_MOST` in the world: the next takes the oldest nobody
+//!   holds or is in away with a puff (all in use, none is made). What is made is an ordinary thing or
+//!   vehicle anyone may use (a vehicle parked, off).
+//! - **Despawn** (`cast_despawn`): what you look at within `REACH` vanishes with a puff, if it is a
+//!   loose thing or an empty vehicle; never a player, an occupied vehicle, anything held to the world
+//!   (buildings, a thing on its weld) or the boards. Anyone's spawned thing goes for good and counts
+//!   for nobody; a world thing is kept in the caster's list (`Caster::taken`, at most
+//!   `DESPAWN_MOST`: the next brings the earliest back where it stood) and comes back by its home's
+//!   rules (`comeback.rs`: a fresh one at home a minute on) or at the next daily change
+//!   (`Game::spells_daily`, the hook for D-176's daily step).
+//! - **Casters** are kept by name (a page's player is named, D-157), so a page that comes back keeps
+//!   its own and its caps; casts come at most every `CAST_GAP` (D-159).
+
+use super::*;
+use std::collections::VecDeque;
+
+/// The spells on key 6 in the list's order, and whether each is ready (the rest show "later").
+pub(crate) const SPELLS: [(&str, bool); 4] = [
+    ("spawn", true),
+    ("despawn", true),
+    ("dark magic", false),
+    ("fire", false),
+];
+/// The spells' numbers as the page sends them (`Input::spell`, 1 the first of `SPELLS`).
+pub(crate) const SPAWN: u8 = 1;
+pub(crate) const DESPAWN: u8 = 2;
+/// The most things one caster has spawned in the world at once, and the most world things one has
+/// despawned at once (the brief's 10 each).
+pub(crate) const SPAWN_MOST: usize = 10;
+pub(crate) const DESPAWN_MOST: usize = 10;
+/// How far a spell reaches from the eye (m).
+pub(crate) const REACH: f32 = 30.0;
+/// A cast at most every this many ticks (0.5 s; D-159).
+pub(crate) const CAST_GAP: u64 = 30;
+/// A surface faces up enough to set something on when its normal's up is at least this (45°).
+const SURFACE_UP: f32 = 0.7;
+/// A thing is made this far over the surface it is cast at, and falls onto it (m).
+const ABOVE: f32 = 0.03;
+/// What a thing may sink into the static world where it is made and still be made (m): a kerb's
+/// slope under one corner.
+const SINK_MOST: f32 = 0.02;
+/// Looked at every so many ticks: spawned things gone by other means, a home's fresh one back, a
+/// thing waiting for its place to clear.
+const EVERY: u64 = 30;
+/// The vehicle files not in the spawn list, and why.
+pub(crate) const NOT_SPAWNED: [(&str, &str); 5] = [
+    (
+        "cab",
+        "the cybercab drives itself and has no wheel or pedals (D-148)",
+    ),
+    ("roadcop", "the police roadster is on no list (D-145)"),
+    (
+        "limo_rear",
+        "the limo's back half: the limo is made whole, both halves welded",
+    ),
+    (
+        "trailer",
+        "no engine: the 18-wheeler is made with its own trailer",
+    ),
+    ("utility", "no engine: the hitch kit's trailer (D-158)"),
+];
+
+/// What a spawnable is made from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Kind {
+    Thing,
+    Vehicle,
+}
+
+/// One row of the spawn list: its file's name, what the file calls it, and its kind.
+#[derive(Clone, Debug)]
+pub(crate) struct Spawnable {
+    pub(crate) file: &'static str,
+    pub(crate) name: String,
+    pub(crate) kind: Kind,
+}
+
+/// What a spell made and is still in the world: a thing (its object) or a vehicle's slots (the
+/// limo's two halves, the 18-wheeler's tractor and trailer).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Made {
+    Thing(usize),
+    Vehicles(Vec<usize>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Spawned {
+    pub(crate) made: Made,
+    pub(crate) what: &'static str,
+}
+
+/// A world thing a spell took away: what makes it again, and where it stood.
+#[derive(Clone)]
+pub(crate) struct Taken {
+    pub(crate) took: Took,
+    pub(crate) at: Vec3,
+}
+
+#[derive(Clone)]
+pub(crate) enum Took {
+    /// A loose thing: its drawn parts (its shapes are those with a colour slot), its sound, whether
+    /// the page lets it rest, its mass and friction, its turn, the inset its shapes were drawn in
+    /// by, and the town's thing (`things`) it was, if one.
+    Thing {
+        parts: Vec<Vis>,
+        mat: &'static str,
+        rests: bool,
+        mass: f32,
+        friction: f32,
+        rot: Quat,
+        inset: f32,
+        fixture: Option<usize>,
+    },
+    /// A vehicle (or the limo's halves, or the rig's tractor and trailer): its slots, its model,
+    /// paint and factory numbers, the way it faced (degrees).
+    Vehicles {
+        slots: Vec<usize>,
+        model: &'static str,
+        paint: Option<String>,
+        spec: Option<factory::Spec>,
+        heading: f32,
+    },
+}
+
+/// One caster's spells: by name, what they have spawned (oldest first), the world things they have
+/// despawned (earliest first), and when they last cast.
+#[derive(Default)]
+pub(crate) struct Caster {
+    pub(crate) name: String,
+    pub(crate) spawned: VecDeque<Spawned>,
+    pub(crate) taken: VecDeque<Taken>,
+    pub(crate) cast_at: Option<u64>,
+}
+
+/// The world's spells: the spawn list, the casters, what waits to come back, the vehicle slots
+/// spells emptied (for the next spawned vehicle).
+#[derive(Default)]
+pub(crate) struct Spells {
+    pub(crate) list: Vec<Spawnable>,
+    pub(crate) casters: Vec<Caster>,
+    pub(crate) back: Vec<Taken>,
+    pub(crate) free: Vec<usize>,
+}
+
+/// Why a cast did nothing (the page shows the words in its list, the caster alone).
+type Refused = &'static str;
+
+impl Spells {
+    /// The spawn list from the data files under `root`: the free things (`things/*.toml` with no
+    /// weld to the world and none of the town's lamp, screen or fire), then the vehicles
+    /// (`vehicles/*.toml` but `NOT_SPAWNED`), each in its file's name's order.
+    pub(crate) fn made(root: &Path) -> Spells {
+        let names = |dir: &str| -> Vec<String> {
+            let mut v: Vec<String> = std::fs::read_dir(root.join(dir))
+                .map(|d| {
+                    d.flatten()
+                        .filter_map(|e| {
+                            let n = e.file_name().to_string_lossy().into_owned();
+                            n.strip_suffix(".toml").map(str::to_string)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            v.sort();
+            v
+        };
+        let mut list = Vec::new();
+        for n in names("things") {
+            let Ok(f) = thing::load(&root.join(thing::model_path(&n))) else {
+                continue;
+            };
+            if f.hold().is_some()
+                || f.lamp().is_some()
+                || f.screen().is_some()
+                || f.burns().is_some()
+            {
+                continue;
+            }
+            list.push(Spawnable {
+                file: Box::leak(n.into_boxed_str()),
+                name: f.name.clone(),
+                kind: Kind::Thing,
+            });
+        }
+        for n in names("vehicles") {
+            if NOT_SPAWNED.iter().any(|(m, _)| *m == n) {
+                continue;
+            }
+            let Ok(f) = vehicle::load(&root.join(vehicle::model_path(&n))) else {
+                continue;
+            };
+            // (the 18-wheeler is the tractor's file: it comes with its trailer)
+            let name = if n == "semi" {
+                "18-wheeler".to_string()
+            } else {
+                f.name.clone()
+            };
+            list.push(Spawnable {
+                file: Box::leak(n.into_boxed_str()),
+                name,
+                kind: Kind::Vehicle,
+            });
+        }
+        Spells {
+            list,
+            ..Spells::default()
+        }
+    }
+
+    /// The list as the page takes it (`{"t": "spells"}`).
+    pub(crate) fn json(&self) -> String {
+        json!({
+            "t": "spells",
+            "spells": SPELLS.iter().map(|(n, ready)| json!({"name": n, "ready": ready})).collect::<Vec<_>>(),
+            "spawn": self.list.iter().map(|s| json!({
+                "file": s.file,
+                "name": s.name,
+                "kind": if s.kind == Kind::Thing { "thing" } else { "vehicle" },
+            })).collect::<Vec<_>>(),
+            "spawn_most": SPAWN_MOST,
+            "despawn_most": DESPAWN_MOST,
+        })
+        .to_string()
+    }
+
+    /// Whoever spawned `m`, and which of theirs it is.
+    fn spawned_by(&self, m: &Made) -> Option<(usize, usize)> {
+        self.casters.iter().enumerate().find_map(|(c, k)| {
+            k.spawned
+                .iter()
+                .position(|s| match (&s.made, m) {
+                    (Made::Thing(a), Made::Thing(b)) => a == b,
+                    (Made::Vehicles(a), Made::Vehicles(b)) => a.iter().any(|s| b.contains(s)),
+                    _ => false,
+                })
+                .map(|i| (c, i))
+        })
+    }
+}
+
+/// What a ray met (`spell_target`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Target {
+    Vehicle(usize),
+    Thing(usize),
+}
+
+impl Game {
+    /// The caster player `k` is (by their name), made if new.
+    fn caster_of(&mut self, k: usize) -> usize {
+        let name = self.players[k].name.clone();
+        match self.spells.casters.iter().position(|c| c.name == name) {
+            Some(c) => c,
+            None => {
+                self.spells.casters.push(Caster {
+                    name,
+                    ..Caster::default()
+                });
+                self.spells.casters.len() - 1
+            }
+        }
+    }
+
+    /// Player `k`'s page told how many they have out and gone, and why a cast did nothing, if it did.
+    fn tell_spells(&mut self, k: usize, why: Option<&str>) {
+        let c = self.caster_of(k);
+        let (out, gone) = (
+            self.spells.casters[c].spawned.len(),
+            self.spells.casters[c].taken.len(),
+        );
+        let mut m = json!({"t": "spells_mine", "spawned": out, "taken": gone});
+        if let Some(w) = why {
+            m["why"] = json!(w);
+        }
+        let _ = self.players[k].tx.send(Out::Text(m.to_string()));
+    }
+
+    /// Player `k` holding the spell wand (6, D-177), each tick: a click casts the spell picked.
+    pub(crate) fn spell_wand(&mut self, k: usize, eye: Vec3, look: Vec3) {
+        let input = self.players[k].input;
+        let p = &mut self.players[k];
+        // (its other buttons do nothing yet: seen and forgotten)
+        p.thrown = input.throws;
+        p.reloads = input.reloads;
+        p.stows = input.stows;
+        p.ext = 0.0;
+        p.blade = None;
+        let click = input.clicks != p.clicks;
+        p.clicks = input.clicks;
+        if !click {
+            return;
+        }
+        let tick = self.tick;
+        let c = self.caster_of(k);
+        if self.spells.casters[c]
+            .cast_at
+            .is_some_and(|t| tick < t + CAST_GAP)
+        {
+            return;
+        }
+        self.spells.casters[c].cast_at = Some(tick);
+        let done = match input.spell {
+            SPAWN => self.cast_spawn(k, eye, look, input.what as usize),
+            DESPAWN => self.cast_despawn(k, eye, look),
+            n if (n as usize) <= SPELLS.len() && n > 0 => Err("not yet: later"),
+            _ => Err("pick a spell"),
+        };
+        if let Err(why) = done {
+            let id = self.players[k].id;
+            let at = self.wand_tip(k).unwrap_or(eye + look * 0.6);
+            self.event("spell_fizzle", at, json!({"by": id, "why": why}));
+        }
+        self.tell_spells(k, done.err());
+    }
+
+    /// What a spell cast by player `k` along `look` meets within `REACH`: the body, the point, the
+    /// surface's normal and how far; none when nothing (the car they ride in left out).
+    fn spell_ray(&self, k: usize, eye: Vec3, look: Vec3) -> Option<(BodyId, Vec3, Vec3, f32)> {
+        let own = self.own_bodies(k);
+        let filter = seats::tool_filter(&own);
+        let ray = oxijolt::RayCast::new(v3(eye), (look * REACH).into());
+        let hit = self.world.cast_ray(&ray, &filter).ok().flatten()?;
+        let point = eye + look * REACH * hit.fraction;
+        Some((
+            hit.body,
+            point,
+            Vec3::from(hit.normal),
+            REACH * hit.fraction,
+        ))
+    }
+
+    /// Whether another player stands along `look` from `eye` nearer than `far`: their body as an
+    /// upright capsule from their feet to their head.
+    fn player_in_the_way(&self, k: usize, eye: Vec3, look: Vec3, far: f32) -> bool {
+        (0..self.players.len()).any(|j| {
+            if j == k || self.players[j].mode != Mode::Walk {
+                return false;
+            }
+            let Some(feet) = self.players[j]
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+            else {
+                return false;
+            };
+            // the nearest points of the look's segment and the body's axis, sampled finely
+            let steps = (far / 0.1).ceil().max(1.0) as usize;
+            (0..=steps).any(|i| {
+                let p = eye + look * (far * i as f32 / steps as f32);
+                let up = (p.y - feet.y).clamp(0.0, HEIGHT);
+                p.distance(feet + Vec3::Y * up) < RADIUS + 0.05
+            })
+        })
+    }
+
+    /// Where a spell's trail leaves: the wand's tip (D-106), or just before the eye.
+    fn spell_from(&self, k: usize, eye: Vec3, look: Vec3) -> Vec3 {
+        self.wand_tip(k).unwrap_or(eye + look * 0.6)
+    }
+
+    /// Spawn (D-177): row `what` of the list made where player `k` looks.
+    fn cast_spawn(&mut self, k: usize, eye: Vec3, look: Vec3, what: usize) -> Result<(), Refused> {
+        let Some(s) = self.spells.list.get(what).cloned() else {
+            return Err("pick what to spawn");
+        };
+        let Some((body, point, normal, far)) = self.spell_ray(k, eye, look) else {
+            return Err("nothing there within reach");
+        };
+        if self.player_in_the_way(k, eye, look, far) {
+            return Err("someone is in the way");
+        }
+        if normal.y < SURFACE_UP {
+            return Err("aim at the ground or a surface");
+        }
+        if !self.room_to_spawn(k) {
+            return Err("all yours are in use");
+        }
+        let yaw = self.players[k].input.yaw;
+        let from = self.spell_from(k, eye, look);
+        let id = self.players[k].id;
+        let made = match s.kind {
+            Kind::Thing => {
+                let file = things().get(s.file).map_err(|_| "its file did not load")?;
+                let built = file.build(&[]).map_err(|_| "its file did not load")?;
+                // (its foot on the surface, a little over it, turned to face you)
+                let low = built
+                    .iter()
+                    .map(|b| {
+                        let m = glam::Mat3::from_quat(b.rot);
+                        b.centre.y
+                            - (m.x_axis.y.abs() * b.half.x
+                                + m.y_axis.y.abs() * b.half.y
+                                + m.z_axis.y.abs() * b.half.z)
+                    })
+                    .fold(f32::MAX, f32::min);
+                let rot = Quat::from_rotation_y(yaw);
+                let at = point + Vec3::Y * (ABOVE - low);
+                if !self.thing_room(&built, at, rot) {
+                    return Err("no room there");
+                }
+                self.make_room_for(k);
+                let o = self
+                    .spawn_loose(s.file, at, rot, &[], true)
+                    .map_err(|_| "it could not be made")?;
+                Made::Thing(o)
+            }
+            Kind::Vehicle => {
+                let fixed = self
+                    .world
+                    .body(body)
+                    .is_ok_and(|b| b.motion_type() == MotionType::Static);
+                if !fixed {
+                    return Err("a vehicle goes on the ground");
+                }
+                // (its nose the way you look, its middle where you look)
+                let heading = (yaw + std::f32::consts::PI).to_degrees();
+                let parts = self.group_places(s.file, point, heading);
+                if parts.is_empty() {
+                    return Err("its file did not load");
+                }
+                if !parts
+                    .iter()
+                    .all(|(f, at)| self.vehicle_room(f, *at, heading))
+                {
+                    return Err("no room there");
+                }
+                self.make_room_for(k);
+                let slots = self
+                    .spawn_group(s.file, parts[0].1, heading)
+                    .map_err(|_| "it could not be made")?;
+                Made::Vehicles(slots)
+            }
+        };
+        let at = self.made_at(&made);
+        let c = self.caster_of(k);
+        self.spells.casters[c].spawned.push_back(Spawned {
+            made: made.clone(),
+            what: s.file,
+        });
+        self.event(
+            "spell",
+            from,
+            json!({"by": id, "spell": "spawn", "to": [at.x, at.y, at.z]}),
+        );
+        self.event(
+            "spawned",
+            at,
+            json!({"by": id, "what": s.file, "kind": if s.kind == Kind::Thing { "thing" } else { "vehicle" }}),
+        );
+        println!(
+            "play: player {id} spawned a {} at ({:.1}, {:.1}, {:.1})",
+            s.file, at.x, at.y, at.z
+        );
+        Ok(())
+    }
+
+    /// Whether player `k` may spawn one more: under `SPAWN_MOST`, or one of theirs nobody is in or on
+    /// (or holds) to take away.
+    fn room_to_spawn(&mut self, k: usize) -> bool {
+        let c = self.caster_of(k);
+        self.spells.casters[c].spawned.len() < SPAWN_MOST
+            || self.spells.casters[c]
+                .spawned
+                .iter()
+                .any(|s| !self.made_in_use(&s.made))
+    }
+
+    /// Whether anyone is in or on what a spell made (a vehicle), or holds it (a thing).
+    fn made_in_use(&self, m: &Made) -> bool {
+        match m {
+            Made::Thing(o) => self.objs[*o]
+                .body
+                .is_some_and(|b| self.players.iter().any(|p| p.held == Some(b))),
+            Made::Vehicles(slots) => slots
+                .iter()
+                .any(|&s| self.standing(s) && !self.vehicle_empty(s)),
+        }
+    }
+
+    /// Before player `k`'s next spawn: at `SPAWN_MOST`, their oldest that nobody is in or holds taken
+    /// away with a puff.
+    fn make_room_for(&mut self, k: usize) {
+        let c = self.caster_of(k);
+        while self.spells.casters[c].spawned.len() >= SPAWN_MOST {
+            let Some(i) = (0..self.spells.casters[c].spawned.len())
+                .find(|&i| !self.made_in_use(&self.spells.casters[c].spawned[i].made))
+            else {
+                break;
+            };
+            let old = self.spells.casters[c]
+                .spawned
+                .remove(i)
+                .expect("a spawned thing");
+            let by = self.players[k].id;
+            self.vanish(&old.made, "oldest", by);
+        }
+    }
+
+    /// Where something a spell made stands now (its middle; a vehicle's first chassis).
+    fn made_at(&self, m: &Made) -> Vec3 {
+        match m {
+            Made::Thing(o) => self.objs[*o].body.map_or(Vec3::ZERO, |b| self.body_at(b)),
+            Made::Vehicles(s) => s
+                .first()
+                .map_or(Vec3::ZERO, |&s| self.body_at(self.vehs[s].built.chassis)),
+        }
+    }
+
+    /// Whether `built` (a thing's parts about its origin) made at `at` turned `rot` stands in
+    /// nothing: no body that moves, the static world no more than `SINK_MOST`, no player.
+    fn thing_room(&self, built: &[thing::Built], at: Vec3, rot: Quat) -> bool {
+        let Ok(shape) = thing::compound(built, 0.0) else {
+            return false;
+        };
+        let probe = oxijolt::CollideShape::new(&shape, v3(at), rot.into());
+        let hits = self
+            .world
+            .collide_shape(&probe, &QueryFilter::new())
+            .unwrap_or_default();
+        for h in &hits {
+            let fixed = self
+                .world
+                .body(h.body)
+                .is_ok_and(|b| b.motion_type() == MotionType::Static);
+            if !fixed || h.penetration_depth > SINK_MOST {
+                return false;
+            }
+        }
+        // (players on foot are not bodies: their feet within its outline, a body's width over)
+        let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for b in built {
+            for sx in [-1.0, 1.0] {
+                for sy in [-1.0, 1.0] {
+                    for sz in [-1.0, 1.0] {
+                        let p = at + rot * (b.centre + b.rot * (b.half * Vec3::new(sx, sy, sz)));
+                        lo = lo.min(p);
+                        hi = hi.max(p);
+                    }
+                }
+            }
+        }
+        !self.players.iter().any(|p| {
+            p.character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+                .is_some_and(|f| {
+                    f.x > lo.x - RADIUS
+                        && f.x < hi.x + RADIUS
+                        && f.z > lo.z - RADIUS
+                        && f.z < hi.z + RADIUS
+                        && f.y < hi.y
+                        && f.y + HEIGHT > lo.y
+                })
+        })
+    }
+
+    /// Whether a vehicle of `file` made at `at` (on the ground) facing `heading` stands in nothing:
+    /// `place_clear`'s outline clear of what moves and of players, and its body clear of walls (the
+    /// static world from half a metre over the ground to its top).
+    fn vehicle_room(&self, file: &VehicleFile, at: Vec3, heading: f32) -> bool {
+        if !self.place_clear(at, heading, file) {
+            return false;
+        }
+        let q = Quat::from_rotation_y(heading.to_radians());
+        let (mut hx, mut hz) = (file.chassis.size[0] / 2.0, file.chassis.size[2] / 2.0);
+        let mut top = file.chassis.size[1] / 2.0;
+        for p in &file.panels {
+            hx = hx.max(p.at[0].abs() + p.size[0] / 2.0);
+            hz = hz.max(p.at[2].abs() + p.size[2] / 2.0);
+            top = top.max(p.at[1] + p.size[1] / 2.0);
+        }
+        let w = &file.wheels;
+        let rise = w.radius + w.suspension[1] - w.attach + 0.02;
+        let floor = self.floor_at(at.x, at.z, at.y + 2.0);
+        let (low, high) = (floor + 0.5, floor + rise + top);
+        if high <= low {
+            return true;
+        }
+        let half = Vec3::new(hx, (high - low) / 2.0, hz);
+        let Ok(shape) = Shape::new_box(half.into()) else {
+            return false;
+        };
+        let centre = at.with_y(low + half.y);
+        let probe = oxijolt::CollideShape::new(&shape, v3(centre), q.into());
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        self.world
+            .collide_shape(&probe, &QueryFilter::new().object_layers(&layers))
+            .unwrap_or_default()
+            .is_empty()
+    }
+
+    /// The files of model `model` as a spell makes it and where each stands, its middle at `point`
+    /// facing `heading`: the limo's two halves, the 18-wheeler's tractor and trailer, else one.
+    fn group_places(&self, model: &str, point: Vec3, heading: f32) -> Vec<(VehicleFile, Vec3)> {
+        let load = |m: &str| -> Option<VehicleFile> {
+            let mut f = vehicle::load(&self.root.join(vehicle::model_path(m))).ok()?;
+            tune(&mut f);
+            Some(f)
+        };
+        let q = Quat::from_rotation_y(heading.to_radians());
+        let behind = |off: Vec3| q * off.with_y(0.0);
+        let two = |a: &str, b: &str, back: Vec3| -> Vec<(VehicleFile, Vec3)> {
+            let (Some(fa), Some(fb)) = (load(a), load(b)) else {
+                return Vec::new();
+            };
+            let front = point - behind(back) / 2.0;
+            vec![(fa, front), (fb, front + behind(back))]
+        };
+        match model {
+            m if m == limo::FRONT => two(
+                limo::FRONT,
+                limo::REAR,
+                limo::JOINT_FRONT - limo::JOINT_REAR,
+            ),
+            "semi" => two("semi", "trailer", semi::FIFTH_WHEEL - semi::KINGPIN),
+            m => load(m).map(|f| vec![(f, point)]).unwrap_or_default(),
+        }
+    }
+
+    /// A free vehicle slot of the spells' (none standing in it), taken off the list.
+    fn free_slot(&mut self) -> Option<usize> {
+        let i = (0..self.spells.free.len()).find(|&i| !self.standing(self.spells.free[i]))?;
+        Some(self.spells.free.remove(i))
+    }
+
+    /// Model `model` made at `at` facing `heading`, parked and off: its slots (the limo's halves,
+    /// the rig's tractor and trailer).
+    fn spawn_group(
+        &mut self,
+        model: &'static str,
+        at: Vec3,
+        heading: f32,
+    ) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+        let floor = self.floor_at(at.x, at.z, at.y + 1.5);
+        let at = at.with_y(floor);
+        if model == limo::FRONT {
+            // (its back half in the slot after its front half's: two free ones together, else new)
+            let pair = self.spells.free.iter().copied().find(|&f| {
+                self.spells.free.contains(&(f + 1)) && !self.standing(f) && !self.standing(f + 1)
+            });
+            let (f, r) = match pair {
+                Some(f) => {
+                    self.spells.free.retain(|&s| s != f && s != f + 1);
+                    (f, f + 1)
+                }
+                None => (self.vehs.len(), self.vehs.len() + 1),
+            };
+            let (f, r) = self.limo_into(f, r, at, heading)?;
+            return Ok(vec![f, r]);
+        }
+        if model == "semi" {
+            let (a, b) = (self.free_slot(), self.free_slot());
+            let (t, r) = match (a, b) {
+                (Some(t), Some(r)) => self.respawn_rig_at(t, r, at, heading),
+                (a, b) => {
+                    self.spells.free.extend(a.into_iter().chain(b));
+                    self.spawn_rig(at, heading)?
+                }
+            };
+            return Ok(vec![t, r]);
+        }
+        let slot = self.free_slot().unwrap_or(self.vehs.len());
+        let bay = city::Bay {
+            model,
+            name: model,
+            at: [at.x, at.y, at.z],
+            heading,
+            spot: [at.x, at.y, at.z],
+            lines: None,
+        };
+        let s = self.lot_vehicle(&bay, slot)?;
+        if model == "police" {
+            self.vehs[s].siren = false;
+        }
+        Ok(vec![s])
+    }
+
+    /// Something a spell made taken out of the world with a puff (`why`: "oldest", "despawned"),
+    /// for good; a vehicle's slots kept for the next spawned one.
+    fn vanish(&mut self, m: &Made, why: &str, by: u32) {
+        let at = self.made_at(m);
+        match m {
+            Made::Thing(o) => {
+                if !self.objs[*o].alive {
+                    return;
+                }
+                self.let_go_of_obj(*o);
+                self.remove_obj(*o);
+            }
+            Made::Vehicles(slots) => {
+                let standing: Vec<usize> = slots
+                    .iter()
+                    .copied()
+                    .filter(|&s| self.standing(s))
+                    .collect();
+                if standing.is_empty() {
+                    return;
+                }
+                for &s in &standing {
+                    self.let_go_of_vehicle(s);
+                    self.despawn_vehicle(s);
+                    self.vehs[s].ign = crate::ignition::Ignition::parked();
+                }
+                self.spells.free.extend(standing);
+            }
+        }
+        self.event(
+            "vanished",
+            at,
+            json!({"by": by, "why": why, "kind": made_kind(m)}),
+        );
+    }
+
+    /// Whatever anyone holds of object `o` let go (the hands, the wand's grab, a selection).
+    fn let_go_of_obj(&mut self, o: usize) {
+        let Some(b) = self.objs[o].body else {
+            return;
+        };
+        for p in self.players.iter_mut() {
+            if p.held == Some(b) {
+                p.held = None;
+                p.rigid = false;
+            }
+            p.selected.retain(|s| *s != b);
+        }
+    }
+
+    /// Whatever anyone holds of vehicle `s` let go.
+    fn let_go_of_vehicle(&mut self, s: usize) {
+        let mut bodies = vec![self.vehs[s].built.chassis];
+        bodies.extend(self.vehs[s].built.panels.iter().map(|p| p.body));
+        for p in self.players.iter_mut() {
+            if p.held.is_some_and(|b| bodies.contains(&b)) {
+                p.held = None;
+                p.rigid = false;
+            }
+            p.selected.retain(|b| !bodies.contains(b));
+            if p.grip.is_some() {
+                p.grip = None;
+            }
+        }
+    }
+
+    /// What a ray meets that a despawn may take, or why not.
+    pub(crate) fn spell_target(&self, k: usize, eye: Vec3, look: Vec3) -> Result<Target, Refused> {
+        let Some((body, _, _, far)) = self.spell_ray(k, eye, look) else {
+            return Err("nothing there within reach");
+        };
+        if self.player_in_the_way(k, eye, look, far) {
+            return Err("never a player");
+        }
+        let Ok(b) = self.world.body(body) else {
+            return Err("nothing there");
+        };
+        if b.motion_type() != MotionType::Dynamic {
+            return Err("it is held fast");
+        }
+        if let Some(s) = self.vehs.iter().position(|v| {
+            v.built.chassis == body
+                || v.built
+                    .panels
+                    .iter()
+                    .any(|p| p.body == body && p.weld.is_some())
+                || v.seat.as_ref().is_some_and(|s| s.body == body)
+        }) {
+            return Ok(Target::Vehicle(s));
+        }
+        if self.zombies.iter().any(|z| z.body.parts.contains(&body))
+            || self.spiders.iter().any(|h| {
+                let sp = &h.spider;
+                [sp.torso, sp.abdomen].contains(&body) || sp.segments.contains(&body)
+            })
+        {
+            return Err("not a creature");
+        }
+        if self.corpses.iter().any(|c| c.parts.contains(&body))
+            || self.pieces.iter().any(|c| c.parts.contains(&body))
+            || self.crash.seated.iter().any(|s| s.body == body)
+        {
+            return Err("not the dead");
+        }
+        let skip = self.spell_skip();
+        if skip.contains(&body) {
+            return Err("not that");
+        }
+        let Some(o) = self
+            .objs
+            .iter()
+            .position(|o| o.alive && o.body == Some(body))
+        else {
+            return Err("not that");
+        };
+        let ob = &self.objs[o];
+        if ob.puppet.is_some()
+            || ob.fixed.is_some()
+            || ob.sheet.is_some()
+            || ob.mesh.is_some()
+            || ob.wheel.is_some()
+            || self
+                .vehs
+                .iter()
+                .any(|v| v.objs.contains(&o) || v.built.panels.iter().any(|p| p.body == body))
+        {
+            return Err("not that");
+        }
+        if let Some(f) = self.things.iter().find(|f| f.obj == o) {
+            if f.weld.is_some() {
+                return Err("it is held fast");
+            }
+            if f.kind == city::Thing::Billboard || breakables::MENDS.contains(&f.kind) {
+                return Err("never the boards");
+            }
+        }
+        Ok(Target::Thing(o))
+    }
+
+    /// What a despawn never takes though it moves: the eraser's (barrels, the lamps' posts, guns and
+    /// wands lying, the range's steel, what flies) and the robots' pieces.
+    fn spell_skip(&self) -> Vec<BodyId> {
+        let obj_body = |o: usize| self.objs.get(o).and_then(|o| o.body);
+        self.barrels
+            .iter()
+            .map(|b| b.body)
+            .chain(self.posts.iter().map(|p| p.body))
+            .chain(self.guns.iter().filter_map(|g| obj_body(g.0)))
+            .chain(self.range.plates.iter().map(|p| p.body))
+            .chain(self.thrown.iter().map(|t| t.body))
+            .chain(self.loose_bodies())
+            .chain(self.pulses.iter().map(|p| p.body))
+            .chain(self.balls.iter().map(|b| b.body))
+            .chain(self.fading_parts())
+            .collect()
+    }
+
+    /// Whether vehicle `s` is empty: nobody driving, riding or standing on it (nor on the other half
+    /// of a limo joined to it), no body left in a seat, no robot at its wheel, nothing driving it.
+    pub(crate) fn vehicle_empty(&self, s: usize) -> bool {
+        let v = &self.vehs[s];
+        !self.manned(s)
+            && !self.crash.seated.iter().any(|x| {
+                x.slot == s && x.chassis == v.built.chassis && !x.pulled && x.fading.is_none()
+            })
+            && !self.robot_in(s)
+            && !self.auto.contains_key(&s)
+            && v.auto_seat != autodrive::AutoSeat::On
+            && v.model != cab::MODEL
+    }
+
+    /// Vehicle `s` with what is joined to it: the limo's other half, the rig's tractor or trailer.
+    fn group_of(&self, s: usize) -> Vec<usize> {
+        if let Some(l) = self.limo_of(s) {
+            return vec![l.front, l.rear];
+        }
+        if let Some((t, r)) = self.coupled(s) {
+            return vec![t, r];
+        }
+        vec![s]
+    }
+
+    /// Despawn (D-177): what player `k` looks at vanishes, if a spell may take it.
+    fn cast_despawn(&mut self, k: usize, eye: Vec3, look: Vec3) -> Result<(), Refused> {
+        let target = self.spell_target(k, eye, look)?;
+        let id = self.players[k].id;
+        let from = self.spell_from(k, eye, look);
+        let made = match target {
+            Target::Thing(o) => Made::Thing(o),
+            Target::Vehicle(s) => {
+                let group = self.group_of(s);
+                if !group.iter().all(|&s| self.vehicle_empty(s)) {
+                    return Err("never an occupied vehicle");
+                }
+                Made::Vehicles(group)
+            }
+        };
+        let at = self.made_at(&made);
+        self.event(
+            "spell",
+            from,
+            json!({"by": id, "spell": "despawn", "to": [at.x, at.y, at.z]}),
+        );
+        // anyone's spawned thing: gone for good, counted for nobody
+        if let Some((c, i)) = self.spells.spawned_by(&made) {
+            let s = self.spells.casters[c]
+                .spawned
+                .remove(i)
+                .expect("a spawned thing");
+            self.vanish(&s.made, "despawned", id);
+            println!("play: player {id} despawned a spawned {}", s.what);
+            return Ok(());
+        }
+        // a world thing: kept in the caster's list, the earliest back past `DESPAWN_MOST`
+        let made_was = made.clone();
+        let taken = match made {
+            Made::Thing(o) => self.take_thing(o),
+            Made::Vehicles(slots) => self.take_vehicles(&slots),
+        };
+        let Some(taken) = taken else {
+            return Err("it could not be taken");
+        };
+        self.event(
+            "vanished",
+            at,
+            json!({"by": id, "why": "despawned", "kind": made_kind(&made_was)}),
+        );
+        println!(
+            "play: player {id} despawned a {} at ({:.1}, {:.1}, {:.1})",
+            taken.name(),
+            at.x,
+            at.y,
+            at.z
+        );
+        let c = self.caster_of(k);
+        self.spells.casters[c].taken.push_back(taken);
+        while self.spells.casters[c].taken.len() > DESPAWN_MOST {
+            let Some(first) = self.spells.casters[c].taken.pop_front() else {
+                break;
+            };
+            if !self.bring_back(&first) {
+                self.spells.back.push(first);
+            }
+        }
+        Ok(())
+    }
+
+    /// World object `o` taken out of the world, kept to be made again where it lies.
+    fn take_thing(&mut self, o: usize) -> Option<Taken> {
+        let body = self.objs[o].body?;
+        let (at, rot, mass, friction) = {
+            let b = self.world.body(body).ok()?;
+            (
+                Vec3::from(b.position()),
+                Quat::from(b.rotation()),
+                b.mass().unwrap_or(1.0),
+                b.friction(),
+            )
+        };
+        let fixture = self.things.iter().position(|f| f.obj == o);
+        let ob = &self.objs[o];
+        let took = Took::Thing {
+            parts: ob.parts.clone(),
+            mat: ob.mat,
+            rests: ob.thing,
+            mass,
+            friction,
+            rot,
+            inset: if fixture.is_some() {
+                breakables::INSET
+            } else {
+                0.0
+            },
+            fixture,
+        };
+        self.let_go_of_obj(o);
+        self.remove_obj(o);
+        Some(Taken { took, at })
+    }
+
+    /// World vehicles `slots` (one, or a limo's halves, or a rig) taken out of the world, kept to be
+    /// made again where the first stands now.
+    fn take_vehicles(&mut self, slots: &[usize]) -> Option<Taken> {
+        let first = *slots.first()?;
+        let (p, r) = pose(&self.world, self.vehs[first].built.chassis)?;
+        let fwd = r * Vec3::Z;
+        let heading = fwd.x.atan2(fwd.z).to_degrees();
+        let at = p.with_y(self.floor_at(p.x, p.z, p.y + 1.0));
+        let v = &self.vehs[first];
+        let took = Took::Vehicles {
+            slots: slots.to_vec(),
+            model: v.model,
+            paint: v.paint.clone(),
+            spec: v.spec,
+            heading,
+        };
+        for &s in slots {
+            if self.standing(s) {
+                self.let_go_of_vehicle(s);
+                self.despawn_vehicle(s);
+                // (back, it is made new, parked and off, D-96)
+                self.vehs[s].ign = crate::ignition::Ignition::parked();
+            }
+        }
+        Some(Taken { took, at })
+    }
+
+    /// A taken world thing made again where it stood, with a puff: true once it is back (or came
+    /// back by its home's rules meanwhile), false while its place is not clear.
+    fn bring_back(&mut self, t: &Taken) -> bool {
+        match &t.took {
+            Took::Thing {
+                parts,
+                mat,
+                rests,
+                mass,
+                friction,
+                rot,
+                inset,
+                fixture,
+            } => {
+                let Ok(shape) = shape_of_parts(parts, *inset) else {
+                    return true;
+                };
+                // (not into anything that moves, nor a player)
+                let probe = oxijolt::CollideShape::new(&shape, v3(t.at), (*rot).into());
+                let blocked = self
+                    .world
+                    .collide_shape(&probe, &QueryFilter::new())
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|h| {
+                        self.world
+                            .body(h.body)
+                            .is_ok_and(|b| b.motion_type() != MotionType::Static)
+                    })
+                    || self.players.iter().any(|p| {
+                        p.character
+                            .and_then(|c| self.world.character(c).ok())
+                            .is_some_and(|c| {
+                                (Vec3::from(c.position()) + Vec3::Y * 0.9).distance(t.at) < 1.0
+                            })
+                    });
+                if blocked {
+                    return false;
+                }
+                let Ok(body) = self.world.create_body(
+                    &shape,
+                    &BodySettings::new_dynamic()
+                        .position(v3(t.at))
+                        .rotation((*rot).into())
+                        .mass(*mass)
+                        .friction(*friction)
+                        .motion_quality(MotionQuality::LinearCast),
+                ) else {
+                    return true;
+                };
+                let o = self.add_obj(Some(body), None, parts.clone());
+                self.objs[o].mat = mat;
+                self.objs[o].thing = *rests;
+                if let Some(i) = *fixture
+                    && i < self.things.len()
+                {
+                    self.things[i].body = body;
+                    self.things[i].obj = o;
+                }
+                self.event("came_back", t.at, json!({"what": "thing", "kind": "thing"}));
+                true
+            }
+            Took::Vehicles {
+                slots,
+                model,
+                paint,
+                spec,
+                heading,
+            } => {
+                // (back by its home's rules, or its slots used since: nothing to do)
+                if slots.iter().any(|&s| self.standing(s)) {
+                    return true;
+                }
+                let places = self.group_places(model, t.at, *heading);
+                if places.is_empty() {
+                    return true;
+                }
+                // (the places as they stood: the first where it was, the rest behind it)
+                let shift = t.at - places[0].1;
+                if !places
+                    .iter()
+                    .all(|(f, at)| self.place_clear(*at + shift, *heading, f))
+                {
+                    return false;
+                }
+                let made = match (slots.as_slice(), *model) {
+                    ([f, r], m) if m == limo::FRONT => self
+                        .limo_painted(*f, *r, t.at, *heading, paint.clone())
+                        .is_ok(),
+                    ([a, b], "semi") => {
+                        self.respawn_rig_at_painted(*a, *b, t.at, *heading, paint.clone());
+                        true
+                    }
+                    ([s, ..], m) => {
+                        let bay = city::Bay {
+                            model: m,
+                            name: m,
+                            at: [t.at.x, t.at.y, t.at.z],
+                            heading: *heading,
+                            spot: [t.at.x, t.at.y, t.at.z],
+                            lines: None,
+                        };
+                        match self.lot_vehicle_spec(&bay, *s, paint.clone(), *spec) {
+                            Ok(s) => {
+                                if m == "police" {
+                                    self.vehs[s].siren = false;
+                                }
+                                true
+                            }
+                            Err(e) => {
+                                eprintln!("play: a despawned {m} back: {e}");
+                                true
+                            }
+                        }
+                    }
+                    _ => true,
+                };
+                if made {
+                    self.event(
+                        "came_back",
+                        t.at,
+                        json!({"what": model, "slot": slots[0], "kind": "vehicle"}),
+                    );
+                    println!("play: a despawned {model} is back (slots {slots:?})");
+                }
+                true
+            }
+        }
+    }
+
+    /// Every `EVERY` ticks: spawned things gone by other means let go of, world vehicles back by
+    /// their homes' rules let go of, and what waits for its place tried again.
+    pub(crate) fn spells_tick(&mut self) {
+        if self.tick % EVERY != 0 {
+            return;
+        }
+        for c in 0..self.spells.casters.len() {
+            let spawned = std::mem::take(&mut self.spells.casters[c].spawned);
+            let kept: VecDeque<Spawned> = spawned
+                .into_iter()
+                .filter(|s| match &s.made {
+                    Made::Thing(o) => self.objs.get(*o).is_some_and(|o| o.alive),
+                    Made::Vehicles(slots) => slots.iter().any(|&s| self.standing(s)),
+                })
+                .collect();
+            self.spells.casters[c].spawned = kept;
+            let taken = std::mem::take(&mut self.spells.casters[c].taken);
+            let kept: VecDeque<Taken> = taken
+                .into_iter()
+                .filter(|t| match &t.took {
+                    Took::Vehicles { slots, .. } => !slots.iter().any(|&s| self.standing(s)),
+                    Took::Thing { .. } => true,
+                })
+                .collect();
+            self.spells.casters[c].taken = kept;
+        }
+        let back = std::mem::take(&mut self.spells.back);
+        let mut wait = Vec::new();
+        for t in back {
+            if !self.bring_back(&t) {
+                wait.push(t);
+            }
+        }
+        self.spells.back = wait;
+    }
+
+    /// The daily change's hook (D-176, D-177: a despawned world thing "comes back ... at the next
+    /// daily change"): what was taken from a place the change made again (`remade` of where it stood)
+    /// is forgotten, everything else every caster has taken comes back (or waits for its place).
+    /// Called by D-176's daily step, built beside this on its own branch: one line at its change.
+    #[allow(dead_code)]
+    pub(crate) fn spells_daily(&mut self, remade: &dyn Fn(Vec3) -> bool) {
+        let mut all: Vec<Taken> = Vec::new();
+        for c in self.spells.casters.iter_mut() {
+            all.extend(c.taken.drain(..));
+        }
+        all.append(&mut self.spells.back);
+        for t in all {
+            if remade(t.at) {
+                continue;
+            }
+            if !self.bring_back(&t) {
+                self.spells.back.push(t);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl Game {
+    /// Tests: world object `o` taken as a despawn takes it.
+    pub(crate) fn take_thing_for_test(&mut self, o: usize) -> Taken {
+        self.take_thing(o).expect("taken")
+    }
+}
+
+impl Taken {
+    /// What it was, for the log.
+    fn name(&self) -> &'static str {
+        match &self.took {
+            Took::Thing { .. } => "thing",
+            Took::Vehicles { model, .. } => model,
+        }
+    }
+}
+
+/// What the page's puff is sized for: a thing or a vehicle.
+fn made_kind(m: &Made) -> &'static str {
+    match m {
+        Made::Thing(_) => "thing",
+        Made::Vehicles(_) => "vehicle",
+    }
+}
+
+/// A thing's shape from its drawn parts (those with a colour slot `s`: a box by its half sizes, a
+/// cylinder by its half height and radius), each drawn in by `inset` (never under 2 cm), about its
+/// body's origin.
+fn shape_of_parts(parts: &[Vis], inset: f32) -> Result<Shape, Box<dyn std::error::Error>> {
+    let mut shapes = Vec::new();
+    let mut places = Vec::new();
+    for v in parts {
+        if v.colour.get("s").is_none() {
+            continue;
+        }
+        let s = match v.kind {
+            "box" => {
+                let h = (Vec3::from(v.dims) - Vec3::splat(inset)).max(Vec3::splat(0.02));
+                Shape::new_box(h.into())?
+            }
+            "cyl" => {
+                Shape::new_cylinder((v.dims[0] - inset).max(0.02), (v.dims[1] - inset).max(0.02))?
+            }
+            _ => continue,
+        };
+        shapes.push(s);
+        places.push((v.at, v.rot));
+    }
+    if shapes.is_empty() {
+        return Err("no shapes".into());
+    }
+    if shapes.len() == 1 && places[0].0.length() < 1e-6 && places[0].1 == Quat::IDENTITY {
+        return Ok(shapes.remove(0));
+    }
+    let children: Vec<oxijolt::CompoundChild> = shapes
+        .iter()
+        .zip(&places)
+        .map(|(shape, (at, rot))| oxijolt::CompoundChild {
+            shape,
+            position: (*at).into(),
+            rotation: (*rot).into(),
+            user_data: 0,
+        })
+        .collect();
+    Ok(Shape::new_compound(&children)?)
+}

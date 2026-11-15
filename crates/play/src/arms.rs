@@ -124,6 +124,7 @@ pub(crate) fn held_code(slot: u8, gun: Option<Gun>, wand: Option<Tool>) -> u8 {
         (_, Some(Tool::Sword)) => 2,
         (_, Some(Tool::Connect)) => 4,
         (_, Some(Tool::Contraption)) => 5,
+        (_, Some(Tool::Spell)) => 6,
     }
 }
 
@@ -142,7 +143,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 /// and the shotgun rolled about it so their rounds face you; the pistol's hands up its grip
 /// (D-106's addition, the owner: "hands on the pistol need to be a little higher onthe
 /// handle").
-pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
+pub(crate) const HOLDS: [(u8, [Vec3; 6]); 8] = [
     // the pistol
     (
         3,
@@ -222,6 +223,18 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
             v(0.55, 0.15, 0.0),
             v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
+            v(0.0, 0.0, -WAND_GRIP),
+            v(0.0, 0.0, 0.0),
+        ],
+    ),
+    // the spell wand (D-177): as the gravity wand, higher and straight out, to point a spell
+    (
+        6,
+        [
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
@@ -844,7 +857,8 @@ impl Game {
     /// leave from there); none without it in hand.
     pub(crate) fn wand_tip(&self, k: usize) -> Option<Vec3> {
         let (code, sent) = self.hands_now(k);
-        if code != 1 {
+        // (the spell wand's too, held as the gravity wand is, D-177)
+        if code != 1 && code != 6 {
             return None;
         }
         let (eye, look) = self.view_of(k, sent)?;
@@ -1161,6 +1175,7 @@ pub(crate) mod tests {
                     Tool::Beam => 3,
                     Tool::Contraption => 4,
                     Tool::Connect => 5,
+                    Tool::Spell => 6,
                 };
                 p.wand = Some(t);
                 p.has_wand = true;
