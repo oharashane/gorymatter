@@ -94,6 +94,8 @@ pub(crate) enum Use {
     /// The race's lap buttons (D-136's addition): one lap less, one more.
     RaceLess,
     RaceMore,
+    /// The robot race's board by the pit lane (D-173): the level picked, the race set.
+    Rival,
     /// A help point on the race track's side of the sound wall (D-136's addition): to the pits.
     Help(usize),
     /// The hospital's lift (D-136's addition): its corridor's door (0) up to the roof, its roof
@@ -332,6 +334,7 @@ impl Game {
             Use::RaceStart => self.race_start(k),
             Use::RaceLess => self.race_laps_button(k, false),
             Use::RaceMore => self.race_laps_button(k, true),
+            Use::Rival => self.rival_use(k),
             Use::Help(_) | Use::HospitalPits => {
                 self.send_to_pits(k);
             }
@@ -985,6 +988,12 @@ impl Game {
                 self.see(s, sw.form(), Owner::Body(body), what, pick);
             }
         }
+        // (the robot race's board by the pit lane, D-173)
+        if let Some((form, body, face)) = self.rival_form()
+            && face.distance(s.eye) <= USE_REACH + 3.0
+        {
+            self.see(s, form, Owner::Body(body), Use::Rival, pick);
+        }
         // (the help points by the race track's wall by their boxes, the hospital's lift doors and
         // its button to the pits, D-136's addition)
         if self.city.track.is_some() {
@@ -1078,6 +1087,8 @@ impl Game {
             Mode::Drive { .. } | Mode::Beam { .. } if self.pole_seat_sees_start(k) => {
                 Some(Use::RaceStart)
             }
+            // (beside the robot race's board looking at it, D-173)
+            Mode::Drive { .. } | Mode::Beam { .. } if self.rival_seat_sees(k) => Some(Use::Rival),
             Mode::Drive { veh } => {
                 let v = &self.vehs[veh];
                 if v.file.kind == "bike" && v.built.lean(&self.world).0.abs() > FALLEN_LEAN {
@@ -1260,6 +1271,11 @@ impl Game {
                     json!({"k": "switch", "at": [p.x, p.y, p.z]})
                 })
             }
+            // (the glow on the robot race's board, D-173)
+            Use::Rival => self.rival.board.as_ref().map_or(Value::Null, |b| {
+                let p = b.face;
+                json!({"k": "switch", "at": [p.x, p.y, p.z]})
+            }),
             Use::Key | Use::StandBike => Value::Null,
             // (the tyre's middle, and how far along a hand on it is, in twentieths, D-165)
             Use::Tyre { slot, wheel } => {
@@ -2059,6 +2075,7 @@ mod tests {
             Use::RaceStart,
             Use::RaceLess,
             Use::RaceMore,
+            Use::Rival,
             Use::Help(0),
             Use::Lift(0),
             Use::Lift(1),

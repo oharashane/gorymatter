@@ -156,6 +156,13 @@ const OPERATOR: [&str; 3] = [
     "I lift cars. Tremendous cars.",
     "Another one for the press!",
 ];
+/// The robot racing (D-173): what it chats to a player near it on the grid.
+const RACER: [&str; 4] = [
+    "I am a very good driver. Everybody says so.",
+    "Nice car. Mine is faster.",
+    "Buckle up! Safety first.",
+    "I never brake. Almost never.",
+];
 const WINDOW: [&str; 3] = [
     "Welcome! Thank you for choosing the drive-through.",
     "Drive up to the window, please!",
@@ -195,6 +202,9 @@ pub(crate) enum Role {
     /// Pulled out of its seat (since the tick, by whom): it fritzes and goes haywire, then blows
     /// itself up (`HAYWIRE_SECS`).
     Haywire { since: u64, by: Option<u32> },
+    /// Racing a player round the race track (D-173, `rival.rs`): it drives whenever nobody is at
+    /// its wheel; pulled out, the car is the player's and it does not come back.
+    Racer,
 }
 
 /// One robot.
@@ -444,11 +454,13 @@ impl Game {
             return;
         }
         let tick = self.tick;
-        let valet = matches!(self.robots.list[i].role, Role::Valet { .. });
+        let valet = matches!(self.robots.list[i].role, Role::Valet { .. } | Role::Racer);
         let frame = self.robot_frame(i);
         let (hurt, askew) = (self.robots.list[i].hurt, self.robots.list[i].askew);
         if valet {
-            println!("play: a delivery's robot pulled out, the car taken (slot {slot})");
+            println!(
+                "play: a delivery's or a racer's robot pulled out, the car taken (slot {slot})"
+            );
             self.robots.list.remove(i);
         } else {
             let r = &mut self.robots.list[i];
@@ -650,6 +662,12 @@ impl Game {
             e + r * HEAD_AT + Vec3::Y * 0.25,
             json!({"text": line, "robot": id}),
         );
+    }
+
+    /// Robot `i` says `line` (the robot racing's own lines, D-173).
+    pub(crate) fn robot_says_line(&mut self, i: usize, line: &str) {
+        self.robot_says(i, line);
+        self.robots.list[i].chat_at = Some(self.tick);
     }
 
     /// Robot `i` says a line from `lines`, the next one round.
@@ -1088,6 +1106,7 @@ impl Game {
             Role::Window => &WINDOW,
             Role::Operator => &OPERATOR,
             Role::Driver | Role::Haywire { .. } => &CHAT,
+            Role::Racer => &RACER,
         };
         self.robots.list[i].chat_at = Some(tick);
         self.robot_says_from(i, lines);

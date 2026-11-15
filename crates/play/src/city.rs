@@ -58,7 +58,7 @@ pub use north::{
     BAY_W, COURT_HOUSE, CROSS as NORTH_CROSS, FOUNTAIN, JUNK_YARD, PARK as HOSPITAL_PARK,
     START_BIKE, START_JEEP,
 };
-pub use pits::{PIT_WALL_RUN, Pits};
+pub use pits::{CHARGE_WALL, PIT_WALL_RUN, Pits};
 pub use places::{AutoShop, Diner};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use raised::{RaisedKind, RaisedMark};

@@ -24,7 +24,7 @@ fn edit(model: &str, on: bool) -> impl FnOnce(&mut VehicleFile) {
 
 /// W held from a standstill, shifting up at 90% of the red line (or none, electric), until it goes
 /// no faster over 3 s, or 70 s: 0 to 100 km/h (s, NaN if never) and the most it reached (km/h).
-fn straight(model: &'static str, on: bool) -> (f32, f32) {
+pub(super) fn straight(model: &'static str, on: bool) -> (f32, f32) {
     let mut rig = Rig::with_file(model, edit(model, on));
     let top_gear = rig.g.vehs[rig.slot].file.gearbox.ratios.len() as i32;
     let electric = rig.g.vehs[rig.slot].file.engine.electric;
@@ -49,7 +49,7 @@ fn straight(model: &'static str, on: bool) -> (f32, f32) {
 /// The skid pad `r` m to its middle, driven round to the right with the speed raised a km/h a
 /// second, the wheel held to the circle (fastcars' skid pad, its radius given): the most lateral g
 /// held a second on the circle (within 1.5 m, its slip under 20 degrees), and the speed then.
-fn skid_pad(model: &'static str, on: bool, r: f32) -> (f32, f32) {
+pub(super) fn skid_pad(model: &'static str, on: bool, r: f32) -> (f32, f32) {
     let mut rig = Rig::with_file(model, edit(model, on));
     let (start, _, _) = rig.pose();
     let file = &rig.g.vehs[rig.slot].file;

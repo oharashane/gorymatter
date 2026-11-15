@@ -68,6 +68,7 @@ mod refuge;
 mod report;
 mod retro;
 mod riding;
+mod rival;
 mod roadkill;
 mod roadster;
 mod robot;
@@ -1389,6 +1390,8 @@ struct Game {
     lap_runs: std::collections::BTreeMap<u32, laps::Run>,
     /// The race track's races and their switches (D-136).
     race: race::Race,
+    /// The robot race: its board, the challenge and the robot at its wheel (D-173).
+    rival: rival::Rival,
     /// The colour each name last had (D-78), given back when the name comes again.
     colour_by_name: HashMap<String, String>,
     /// The world's settings and the night's clock (D-75).
@@ -2159,6 +2162,7 @@ impl Game {
             records: laps::Records::default(),
             lap_runs: Default::default(),
             race: Default::default(),
+            rival: Default::default(),
             colour_by_name: HashMap::new(),
             settings: settings::Live::open(settings::path_from_env()),
             lab: report::Lab::open(report::dir_from_env()),
@@ -6294,9 +6298,13 @@ impl Game {
             if let Err(e) = self.make_vending() {
                 eprintln!("play: the wand machine: {e}");
             }
-            // (and the loop's sign by its run-up, the last body of all, D-145's addition)
+            // (and the loop's sign by its run-up, D-145's addition)
             if let Err(e) = self.make_loop_sign() {
                 eprintln!("play: the loop's sign: {e}");
+            }
+            // (and the robot race's board by the pit lane, the last body of all, D-173)
+            if let Err(e) = self.make_rival_board() {
+                eprintln!("play: the robot race's board: {e}");
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
@@ -6405,6 +6413,8 @@ impl Game {
         self.robots_tick();
         // (the roadsters driving themselves with someone in them, D-145's second step)
         self.roadsters_drive();
+        // (the robot race: its challenge and the robot at its wheel, D-173)
+        self.rival_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -10818,6 +10828,7 @@ mod tests {
     mod race;
     mod rearview;
     mod risers;
+    mod rival;
     mod roadkill;
     mod roadster;
     mod robot;
