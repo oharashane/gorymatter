@@ -53,7 +53,7 @@ const RATE: u64 = 60;
 /// under way is called off, as the counters leave such a move out of the distances (D-77).
 const JUMP: f32 = 5.0;
 /// What laps nothing (D-136: "no racing helicopters").
-const NO_LAPS: [&str; 1] = [crate::heli::MODEL];
+pub(crate) const NO_LAPS: [&str; 1] = [crate::heli::MODEL];
 /// How often a server looks whether the other release wrote the file (5 s), as the stats do.
 const SYNC_EVERY: u64 = 300;
 /// The timing tower's laps under way.
@@ -749,6 +749,14 @@ impl Game {
                 }
             }
         }
+        // (the robot racing, D-173: its lap run by its own id, its laps on no record)
+        let robot = self.rival.racer.is_some();
+        if robot {
+            here.push(crate::rival::ROBOT_ID);
+            if let Some(d) = self.robot_lap() {
+                done.push(d);
+            }
+        }
         self.lap_runs.retain(|id, _| here.contains(id));
         for &(id, model, ticks) in &done {
             self.lap_done(id, model, ticks);
@@ -976,6 +984,10 @@ impl Game {
             .iter()
             .filter(|(_, r)| r.start.is_some())
             .filter_map(|(id, r)| {
+                // (the robot racing too, D-173)
+                if *id == crate::rival::ROBOT_ID {
+                    return Some((r, crate::rival::ROBOT_NAME.to_string()));
+                }
                 let p = self.players.iter().find(|p| p.id == *id)?;
                 Some((r, p.name.clone()))
             })
@@ -1828,7 +1840,9 @@ pub(crate) mod tests {
                 screen::Feed::PhotoTop,
                 screen::Feed::PhotoSide,
                 // (the record board behind the start switch, D-157)
-                screen::Feed::Records
+                screen::Feed::Records,
+                // (the robot race's board by the pit lane, D-173)
+                screen::Feed::Rival
             ]
         );
         // twelve bests, two of them Ann's in two models

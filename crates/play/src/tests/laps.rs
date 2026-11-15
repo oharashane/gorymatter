@@ -172,13 +172,23 @@ fn a_knocked_down_board_stands_again_a_minute_later() {
     // (Ann out of the town's way meanwhile, on the track 30 m before the board)
     let k = g.players.iter().position(|p| p.id == ann).unwrap();
     g.set_down(k, home + Vec3::new(0.0, 1.0, 30.0));
-    // the record board's screen is the last, on the laps feed
+    // the record board's screen, found by its glass on the board's body: the last screen hung on
+    // a thing (D-157; a board made after the things, the robot race's by the pit lane, D-173, is
+    // not one), on the records feed
     let screen = g
         .screens
         .iter()
         .position(|s| s.glass.is_some_and(|q| q.0 == body))
         .expect("its screen");
-    assert_eq!(screen, g.screens.len() - 1);
+    let on_things = g
+        .screens
+        .iter()
+        .rposition(|s| {
+            s.glass
+                .is_some_and(|q| g.things.iter().any(|t| t.body == q.0))
+        })
+        .expect("screens on things");
+    assert_eq!(screen, on_things);
     assert_eq!(g.screens[screen].feed, screen::Feed::Records);
     // shot out: the leaderboard's glass
     let lbody = g.things[lb].body;

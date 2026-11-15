@@ -88,6 +88,9 @@ pub(crate) struct Entrant {
     pub laps: u32,
     pub finish: Option<f64>,
     pub jump: bool,
+    /// Out of it before the finish (D-173: the robot crashed, a player off the track in a race
+    /// with the robot).
+    pub out: bool,
 }
 
 /// An entrant where they were the moment the winner's middle crossed the line: along the track
@@ -125,6 +128,8 @@ pub(crate) struct Race {
     pub laps: u32,
     /// For pictures (`PLAY_RACE_DEMO`): the tick a player was first seen, and whether it has run.
     pub demo: (Option<u64>, bool),
+    /// The race begun at the robot's board, with the robot in it (D-173).
+    pub robot: bool,
 }
 
 impl Race {
@@ -764,11 +769,8 @@ impl Game {
                 r.next = 0;
                 r.grid = !jumped;
             }
-            let name = self
-                .players
-                .iter()
-                .find(|p| p.id == id)
-                .map_or(String::new(), |p| p.name.clone());
+            // (a player's name, or the robot's, D-173)
+            let name = self.entrant_name(id);
             entrants.push(Entrant {
                 id,
                 name,
@@ -776,11 +778,13 @@ impl Game {
                 laps: 0,
                 finish: None,
                 jump: jumped,
+                out: false,
             });
         }
         let at = track.line[0];
         if entrants.is_empty() {
             self.race.phase = Some(Phase::Idle);
+            self.race.robot = false;
             println!("play: the lights went out on nobody: no race");
             self.event("race", at, json!({"phase": "nobody"}));
             return;
@@ -803,7 +807,12 @@ impl Game {
         );
         self.race.entrants = entrants;
         self.race.photo.clear();
-        self.race.laps = self.next_laps();
+        // (a race with the robot: its own laps, D-173)
+        self.race.laps = if self.race.robot {
+            self.rival_laps()
+        } else {
+            self.next_laps()
+        };
         self.race.phase = Some(Phase::Racing(tick));
         self.event(
             "race",
@@ -825,7 +834,7 @@ impl Game {
             else {
                 continue;
             };
-            if self.race.entrants[i].finish.is_some() {
+            if self.race.entrants[i].finish.is_some() || self.race.entrants[i].out {
                 continue;
             }
             self.race.entrants[i].laps += 1;
@@ -861,6 +870,7 @@ impl Game {
                 .fold(f64::MAX, f64::min);
             let still = self.race.entrants.iter().any(|e| {
                 e.finish.is_none()
+                    && !e.out
                     && self
                         .lap_runs
                         .get(&e.id)
@@ -899,6 +909,10 @@ impl Game {
 
     /// The length and width of what player `id` is in (on foot, a body's).
     fn size_of(&self, id: u32) -> (f32, f32) {
+        // (the robot's car, D-173)
+        if id == crate::rival::ROBOT_ID {
+            return self.robot_size().unwrap_or((4.6, 1.9));
+        }
         let Some(p) = self.players.iter().find(|p| p.id == id) else {
             return (0.5, 0.5);
         };
@@ -1204,6 +1218,7 @@ impl Game {
                         laps: 3,
                         finish: Some(*at),
                         jump: i == 2,
+                        out: false,
                     })
                     .collect();
                 self.race.laps = 3;

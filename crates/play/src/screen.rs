@@ -72,6 +72,8 @@ pub(crate) enum Feed {
     /// The photo finish from above and from the side (D-136, the board before race control).
     PhotoTop,
     PhotoSide,
+    /// The robot race's board by the pit lane (D-173).
+    Rival,
 }
 
 /// A row: its colour (`ink`) and its text, at most `cols` characters.
@@ -261,6 +263,7 @@ impl Game {
             Feed::Lights => self.lights_pages(),
             Feed::PhotoTop => self.photo_pages(false),
             Feed::PhotoSide => self.photo_pages(true),
+            Feed::Rival => self.rival_pages(),
         }
     }
 
