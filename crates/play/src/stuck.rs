@@ -151,7 +151,11 @@ impl Game {
             // (a smart one standing a moment to look is hunting still, D-89)
             let after = match br.want {
                 brain::Mode::Walk | brain::Mode::Run => true,
-                brain::Mode::Crawl => gap < if z.hunts { HUNT } else { aggro },
+                // (a crawler after whoever it sees or feels, or a sound, D-179)
+                brain::Mode::Crawl if self.smart_tune.telepathy => {
+                    gap < if z.hunts { HUNT } else { aggro }
+                }
+                brain::Mode::Crawl => z.eyes.on.is_some() || z.wits.heard.is_some(),
                 brain::Mode::Idle => z.wits.hunting_still(),
             };
             let trying = z.settle == 0 && after && gap > NEAR;
@@ -373,6 +377,9 @@ pub(crate) mod tests {
     ) -> Fate {
         let mut g = far_game();
         put(&mut g, you);
+        // (the zombie after the player as D-61 had it, seen or not: since D-179 one behind a wall
+        // does not know they are there; the rule is what these scenes measure)
+        g.smart_tune.telepathy = true;
         // (on the walk these zombies walked when D-61 measured them: the town's deal before it,
         // which D-87 changed, gave them `walk-104_02-r100-kerb`; walled off on its 16_15 walk one
         // wandered 3 m or more along the wall every 30 s of 70)

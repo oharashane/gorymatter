@@ -617,6 +617,9 @@ pub(crate) fn run(
 pub(crate) fn walled(walk: &str, aside: f32, smart: bool, secs: f32) -> Went {
     let mut g = quiet();
     put(&mut g, AT);
+    // (after the player as D-61 and D-89 had it, through the wall: since D-179 it would not know
+    // they are there; the way round is what this scene measures)
+    g.smart_tune.telepathy = true;
     block(
         &mut g,
         AT + Vec3::new(0.0, 1.5, 4.0),

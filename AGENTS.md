@@ -404,9 +404,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `climb_measured` takes `CLIMBERS`, `CLIMB_SMART=1`, `CLIMB_KIND` and `drop:H`; `mix_measured`
   takes `CLIMBERS`; `train/runs/climb2/town.sh` runs them as D-108's addition did.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
-  `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
-  is a new kind of sound). A shot in a test's scene draws every zombie with nobody within its aggro,
-  a risen one too (D-107), from up to a rifle's reach; `smart_tune.hear` off for a scene that should not. Smart zombies'
+  `Game::sound`; since D-179 an event is heard as loud as the page's `SOUNDS` entry of its kind plays
+  (`loud.rs`, made by `node train/runs/ears/loud.js`: run it again when a page sound changes, and
+  play's `every_page_sound_has_a_loudness` fails for one with no row), never less far than D-105's
+  table (`hear::floor_105`); a sound whose loudness hangs on its event's fields needs its variants
+  in `loud.js` and `reach_of`. A shot in a test's scene draws every zombie that sees nobody, from up
+  to a rifle's reach; `smart_tune.hear` off for a scene that should not.
+- Zombies see (D-179, `play::eyes`): a zombie goes after only whoever it sees (a ray from its head to
+  their chest, 30 m in moonlight, the aggro in lamp light or under the sun, half to its sides, none
+  behind) or touches (1.5 m), else to what it heard or where it last saw them. A test's zombie on the
+  far floor (dark) more than 30 m off, behind a wall or facing away does not come for a silent player:
+  `g.smart_tune.telepathy = true` is the game before (the nearest within its reach) for a scene that
+  measures something else (D-61's stuck rule and D-89's walled scene use it); `g.flip_sun(0)` lights
+  everything. `Game::event_unheard` is an event no zombie hears (an idle zombie's groan). Smart zombies'
   intercepting and surrounding are `Tune::meet` and `Tune::surround` (play's `tests/smarter.rs`'s
   `tune_of("before")` is D-89's smart zombie).
 - The spiders' wits (D-100, `play::prowl`) plan on the smart zombies' walk grid through a fit of

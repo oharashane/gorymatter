@@ -263,6 +263,12 @@ pub(crate) struct Tune {
     /// Reaches from a step's foot for whoever stands on its top within reach of it, rather than
     /// stepping up (D-116's addition, `stepup::reach_from_foot`); off, it steps up as D-108 had.
     pub(crate) reach: bool,
+    /// The game before D-179: each zombie after the nearest player within its reach, seen or not
+    /// (`eyes::Game::look`); off, only whoever it sees or feels.
+    pub(crate) telepathy: bool,
+    /// A zombie after something groans and snarls for the others to hear (D-179); off, no zombie's
+    /// voice draws another.
+    pub(crate) groans: bool,
 }
 
 impl Default for Tune {
@@ -282,6 +288,8 @@ impl Default for Tune {
             relay: true,
             risers: true,
             reach: true,
+            telepathy: false,
+            groans: true,
         }
     }
 }
@@ -1538,17 +1546,13 @@ impl Game {
             let Some((at, _)) = pose(&self.world, z.body.parts[h::PELVIS]) else {
                 continue;
             };
-            let found = targets
-                .iter()
-                .enumerate()
-                .filter(|(_, t)| (**t - at).with_y(0.0).length() < reach)
-                .min_by(|a, b| {
-                    (*a.1 - at)
-                        .with_y(0.0)
-                        .length()
-                        .total_cmp(&(*b.1 - at).with_y(0.0).length())
-                })
-                .map(|(k, t)| (*t, Some(k)));
+            // (whoever it sees or feels, D-179; before, the nearest within its reach)
+            let _ = reach;
+            let found = z
+                .eyes
+                .on
+                .filter(|s| s.t < targets.len())
+                .map(|s| (targets[s.t], Some(s.t)));
             let Some((t, who)) = found.or(heard.map(|h| (h, None))) else {
                 m.order = Order::Chase;
                 m.probe = None;
