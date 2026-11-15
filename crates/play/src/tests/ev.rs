@@ -248,7 +248,9 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
         };
         r.g.players[0].input.quits += 1;
         r.g.step();
-        let out = r.g.players[0].mode == Mode::Walk;
+        // (out at speed by Q you tumble out as fast as it went, D-171's bail: thrown, then up)
+        let thrown = matches!(r.g.players[0].mode, Mode::Thrown { .. });
+        let out = r.g.players[0].mode == Mode::Walk || thrown;
         let running = r.g.vehs[slot].ign.running();
         let (p0, _, _) = r.pose();
         let mut gears = BTreeSet::new();
@@ -284,8 +286,9 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
             gears.insert(r.g.vehs[slot].gear);
         }
         let crept = (r.pose().0 - rest).with_y(0.0).length();
+        let up = r.g.players[0].mode == Mode::Walk;
         println!(
-            "EV Q {what}: out at {kmh:.1} km/h, its driven wheels' rims {ahead:.1} m/s ahead of the road (on foot {out}, its motor running {running}): at most {first_most:.1} km/h in the first second, {at1:.1} at 1 s, at most {later_most:.1} after; {after2:.1} km/h 2 s on, {at5:.1} m in 5 s, {at10:.1} m in 10 s, under 1 km/h {slow:?} (s, m); 10 s more, {crept:.3} m; gears {gears:?}, its motor {:?}; a driver staying in it off the gas: under 1 km/h in {seated:.1} m",
+            "EV Q {what}: out at {kmh:.1} km/h, its driven wheels' rims {ahead:.1} m/s ahead of the road (out {out}, thrown {thrown}, on foot at the end {up}, its motor running {running}): at most {first_most:.1} km/h in the first second, {at1:.1} at 1 s, at most {later_most:.1} after; {after2:.1} km/h 2 s on, {at5:.1} m in 5 s, {at10:.1} m in 10 s, under 1 km/h {slow:?} (s, m); 10 s more, {crept:.3} m; gears {gears:?}, its motor {:?}; a driver staying in it off the gas: under 1 km/h in {seated:.1} m",
             r.g.vehs[slot].ign.run
         );
         // (no gas push: once its wheels roll with the road it only ever slows)
@@ -294,6 +297,7 @@ fn q_out_of_an_electric_leaves_it_rolling_in_drive() {
             "{what}: {at1} km/h at 1 s, then {later_most}: something pushed it"
         );
         assert!(out && running, "{what}: Q did not leave it running");
+        assert!(up, "{what}: its driver not up again");
         assert_eq!(
             gears.iter().copied().collect::<Vec<_>>(),
             vec![1],

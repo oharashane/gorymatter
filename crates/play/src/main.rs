@@ -33,6 +33,7 @@ mod ebike;
 mod electric;
 mod eraser;
 mod factory;
+mod falls;
 mod fastcars;
 mod footing;
 mod gore;
@@ -1133,8 +1134,12 @@ struct Player {
     /// Thrown from a seat (D-171): the car and the seat, so a body that comes to rest in it sits
     /// up in it again (`crash::back_in_seat`) and one that dies in it stays there.
     thrown_from: Option<(seats::Car, crash::SeatOf)>,
-    /// Out by Q or E at speed (D-171, `crash::bail`): their body is their own, out of the car.
+    /// Out by Q or E at speed (D-171, `crash::bail`), or thrown down by a fall (D-175): their body
+    /// is their own, out of the car.
     bailed: bool,
+    /// Thrown: how fast their body went up (+) or down the last `falls::STOP_TICKS` ticks (m/s,
+    /// D-175's `thrown_landings`).
+    fell: VecDeque<f32>,
     /// The bare hands' punch and grab between ticks (D-172, `hands`).
     bare: hands::Bare,
     /// Getting into a seat by E (D-172, `doors`): brought from where you stood into it.
@@ -1280,6 +1285,8 @@ struct Game {
     corpses: Vec<h::Body>,
     /// Bodies dead in cars' seats, and the crash pictures' scene (D-171, `crash`).
     crash: crash::Crash,
+    /// The falls' pictures' scene (D-175, `falls`).
+    fall_demo: falls::FallDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2123,6 +2130,7 @@ impl Game {
             pieces: Vec::new(),
             corpses: Vec::new(),
             crash: crash::Crash::default(),
+            fall_demo: falls::FallDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -6030,6 +6038,7 @@ impl Game {
             went: Vec3::ZERO,
             thrown_from: None,
             bailed: false,
+            fell: VecDeque::new(),
             bare: hands::Bare::default(),
             entry: None,
         });
@@ -6399,6 +6408,8 @@ impl Game {
         self.bump_demo();
         // (for pictures, a sedan into a wall or bailed out of, D-171)
         self.crash_demo();
+        // (for pictures, a run off a pillar, D-175)
+        self.fall_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
         #[cfg(test)]
@@ -6718,6 +6729,8 @@ impl Game {
         self.tend_riders();
         // (the dead left in cars' seats, D-171)
         self.seated_tick();
+        // (a thrown body that came down hard enough to kill, D-175)
+        self.thrown_landings();
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
@@ -7019,6 +7032,19 @@ impl Game {
                 eprintln!("play: run down: {e}");
             }
             return;
+        }
+        // (how hard you met the ground: from about 10 m dead where you land, from about 4 m
+        // thrown down to roll, D-175)
+        match self.landing(k, vel, kept) {
+            falls::Landing::Dies(into) => {
+                self.fall_dies(k, into);
+                return;
+            }
+            falls::Landing::Roll(across, into) => {
+                self.fall_rolls(k, across, into);
+                return;
+            }
+            falls::Landing::Feet => {}
         }
         self.hands(k);
     }
@@ -10675,6 +10701,7 @@ mod tests {
     mod engines;
     mod ev;
     mod factory;
+    mod falls;
     mod fastcars;
     mod fishtail;
     mod grip;
@@ -12765,6 +12792,18 @@ mod tests {
                 }
                 g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
+            }
+            // (sat up in its seat again after being thrown about in it, D-171: its engine stalled
+            // by the crash, the key turned to start it, as a driver would)
+            if g.vehs[slot].ign.run != ignition::Run::On {
+                eprintln!("  (its engine stalled; the key turned)");
+                g.turn_key(0);
+                for _ in 0..120 {
+                    g.step();
+                    if g.vehs[slot].ign.run == ignition::Run::On {
+                        break;
+                    }
+                }
             }
         }
         let heading = |g: &Game| {

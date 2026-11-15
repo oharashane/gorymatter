@@ -822,8 +822,9 @@ impl Game {
             }
             _ => false,
         };
-        // (pulled out of a seat by a hand or the wand, D-172: as they sat)
-        if sitting || from.is_none() {
+        // (pulled out of a seat by a hand or the wand, D-172: as they sat; thrown down by a fall,
+        // D-175, curled as a bail)
+        if sitting || (from.is_none() && !self.players[k].bailed) {
             let model = match from {
                 Some((Car::Jolt(slot), _)) => self.vehs.get(slot).map_or("sedan", |v| v.model),
                 _ => "sedan",

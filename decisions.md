@@ -19921,3 +19921,96 @@ The owner, 2026-11-14: "first-person hands on the default tool 1, swaying when m
 - **Checks** (this branch from master edd79ea): play's tests filtered by players, pvp, seats, limo, cab, wand, grab, sword, guns, collide, zombie, hands, usable, heli, monster, sportcars, robot: 183 passed, 0 failed; engines, workcars, mounted, tyres, usable and hands again on the last build: 45 passed, 0 failed; dually, comeback, sheet_bonnet and jeep: 47 passed, 0 failed. The page check: 40 snapshots, no errors. The multiplayer check three times on the last build: 41 passed, 0 failed, 0 waived each. The full suite waits for the coordinator's word.
 - **Pictures** (headless Chromium, first person, `train/runs/hands/scenes.sh` and `film.js` tracked, `PLAY_HANDS_DEMO`; the MP4s gitignored): `walk.mp4` (the hands walking, then running), `punch.mp4` (a zombie coming on, punched), `drag.mp4` (a dead body taken by the arm and dragged walking backwards), `door.mp4` (E at the sedan's driver's door, the door swinging out, E again, eased into the seat). A zombie made after a page joined is not drawn by it (its kind's meshes go with the welcome), so the demo makes one dead far off before anyone joins.
 - **For the owner to feel or decide**: whether a punch should hit harder (knocking most zombies down); whether pulling someone out should take longer; whether a door should stay open when you get out (it swings shut behind you); whether a car door slamming should be heard by the zombies (it is not).
+
+## D-175 — Falls: from about 10 m you die where you land, from about 4 m you fall and roll and get up, judged by how hard you meet the ground along its face (2026-11-15)
+
+The owner, 2026-11-14: "oh players should die when jumping off of large heights ... medium heights
+you fall and roll like coming off the motorbike"; large is about 10 m and up, with no injury for a
+fall, medium about 4 m (the coordinator's reading of his answers). Built in `crates/play/src/falls.rs`
+(new) and play's `main.rs` (the walk's landing, a thrown body's, the pictures' scene), with
+`crash.rs`'s thrown pose; measured in play's `tests/falls.rs` (new).
+
+- **What it was** (`falls_measured`: the player let go over the far floor at each height, straight
+  down and drifting 6 m/s, and over a parked sedan's roof and a 30° and a 45° slab). No fall hurt
+  anyone: from 2, 3, 4, 5, 6, 8, 9.5, 10, 10.5, 12, 15 and 25 m they landed on their feet, going down
+  at 9.0, 11.0, 12.7, 14.0, 15.3, 18.0, 19.3, 20.0, 20.3, 22.0, 24.3 and 31.7 m/s; onto the roof from
+  15 m and onto the slopes from 15 m, the same. D-97's instagib (past 20 m/s into a wall) is a wall's:
+  "a fall is not an instagib", its own test says.
+- **What counts is how hard you meet what you land on** (`landed_into`): your speed into each face
+  you touch after your move, along its normal, against how that face moves (a car's roof), the most
+  of them; a face is ground if its normal is at least 0.5 up (`FLOOR_FACE`, a slope to 60°; a steeper
+  one is a wall, D-97's); nothing of flesh (a body, a zombie gives, as it does for the instagib). A
+  slope takes only its normal's share: 0.87 of the speed at 30°, 0.71 at 45°.
+- **The bars are the owner's heights at the players' own gravity** (`fall_bars`): players fall at 20
+  m/s², about twice the world's (D-28; the players' gravity is a world setting), so a fall from 10 m
+  meets the ground at sqrt(2 × 20 × 10) = 20.0 m/s (D-97's instagib speed into a wall, the same speed
+  into the floor) and one from 4 m at 12.6 m/s (the coordinator's 14 and 8.9 m/s were at the world's
+  9.81). The bars are 0.98 of those (`BAR_SHARE`: 19.6 and 12.4 m/s), because a fall counted in
+  sixtieths of a second from 10.0 m meets the ground at exactly 20.0 m/s, on the bar itself; so 10 m
+  kills and 9.5 m does not, 4 m rolls and 3.5 m does not. They are worked out from the players'
+  gravity as it is set, so the heights stay the owner's if it changes. A jump's own height counts
+  with the drop (it rises 1.16 m).
+- **Dead where you land** (`fall_dies`, under "other"): your body falls where you met the ground, as
+  any death's (D-27), with the blood of it. **Fall and roll** (`fall_rolls`): thrown down as a bail
+  throws you (D-171), a body of your own (75 kg) where you stand, going on across the ground as you
+  went and tumbling with it (straight down, folding forward), drawn curled for everyone; on your feet
+  when it rests (`check_thrown`). Under 12.4 m/s you land as before.
+- **A thrown body lands as hard** (`thrown_landings`): a roll's, a bail's or a crash's body that was
+  going down at the same 10 m's landing speed at the world's gravity (bodies fall at 9.81: 14.0 m/s,
+  the bar 13.7) and has stopped within a tenth of a second (`STOP_TICKS`: from 15 m one went from
+  16.0 to 2.3 m/s in five ticks) dies as a fall does.
+- **Measured after** (the same runs; the speed the rule saw into the face, m/s):
+
+  | onto | from | before | after |
+  |---|---|---|---|
+  | the floor | 2, 3 m | on their feet | on their feet (9.0, 11.0) |
+  | the floor | 4, 5, 6, 8, 9.5 m | on their feet | rolled (12.7, 14.0, 15.3, 18.0, 19.3), up again 0.58 s on; drifting 6 m/s, up 1.77 s on, 4.1 m on |
+  | the floor | 10, 10.5, 12, 15, 25 m | on their feet | dead where they landed (20.0, 20.3, 22.0, 24.3, 31.7) |
+  | a sedan's roof | 5, 8 m | on their feet | rolled (14.0, 18.0) |
+  | a sedan's roof | 12, 15 m | on their feet | dead (22.0, 24.3) |
+  | a 30° slope | 5 m | on their feet | on their feet |
+  | a 30° slope | 8, 12 m | on their feet | rolled (15.6, 19.1) |
+  | a 30° slope | 15 m | on their feet | dead (21.1) |
+  | a 45° slope | 5 m | on their feet | on their feet |
+  | a 45° slope | 8, 12, 15 m | on their feet | rolled (12.5, 15.3, 17.2) |
+
+  In the town (`off_the_loops_top_the_court_house_steps_and_its_roof`): walked off the loop's top
+  (its outer face 40.4 m up) they met the ground at 40.0 m/s, dead; down the court house's front
+  steps (its podium 0.75 m up) on their feet; off its roof's front edge (the fascia's top over the
+  portico, 9.30 m up) they met the street at 19.0 m/s going 8.0 m/s across it, rolled and were up
+  again. The town has no parking garage; the creek's water is 0.3 m over its bed, so nothing to fall
+  into.
+- **The pictures** (`train/runs/falls/scenes.sh`, `film.js`, `PLAY_FALL_DEMO=secs,height`: a concrete
+  pillar 2 m square on the race track's straight, a player of the server's own running off it, filmed
+  from the side; gitignored output): `fall-5m.mp4` (16 ft: they met the road at 14.0 m/s, 31 mph,
+  rolled on 11.4 m, 37 ft, and got up), `fall-12m.mp4` (39 ft: met it at 21.7 m/s, 49 mph, dead there).
+- **Three of D-171's tests, found by the full suite on master c0d4b4c, fixed here.** Each assumed a
+  driver who leaves a car lands on foot outside it; the cars' own bars are unchanged.
+  `a_bent_car_pulls_and_a_crushed_engine_is_weak`: into the wall at 45 km/h its driver's hold tore
+  and he sat up in his seat again (D-171), with the engine the crash had stalled; the test put back
+  only a driver who was out, so it backed a car whose engine was off and it went nowhere (0 km/h).
+  The game is as before (a stalled engine waits for the key, in or out): the test now turns the key
+  when the engine is not running, and the bent car backed out at 44 km/h turned 67.5°.
+  `q_out_in_neutral_rolls_on` and `q_out_of_an_electric_leaves_it_rolling_in_drive`: Q at 40 and 30
+  km/h is a bail now, so the driver is thrown (the motorbike's and the beam jeep's driver still step
+  off); the tests take thrown or on foot right after Q and on foot at the end, and the cars came out
+  as before (the sedan rolled 85.9 m in 10 s and 164.8 m in 30 s, the cyber truck 85.9 and 164.3,
+  its motor running and in drive throughout).
+- **Tests**: play's `tests/falls.rs`: `a_fall_kills_from_ten_metres_and_rolls_from_four`,
+  `onto_a_roof_or_a_slope_by_the_speed_into_its_face`,
+  `off_the_loops_top_the_court_house_steps_and_its_roof`, `a_thrown_body_that_lands_this_hard_dies`;
+  the measure `falls_measured` (`FALL_HEIGHTS`, `FALL_DRIFTS`, `FALL_ONTO_HEIGHTS`). D-97's
+  `instagib_past_twenty_into_a_wall` still finds a 25 m fall no instagib (it is a fall's death now).
+- **Checks**: play's players, climb, ladder, crash, collide, pvp, hands, dually, comeback,
+  sheet_bonnet, jeep, falls and instagib filters: 99 passed, 0 failed, 29 ignored (the dually,
+  comeback, sheet bonnet and jeep tests among them, 47, no known-flaky line); engines, ev,
+  `a_bent_car_pulls_and_a_crushed_engine_is_weak`, crash, ignition, falls and instagib on the last
+  build: 80 passed, 0 failed, 9 ignored. The page check against a server of this branch: 40
+  snapshots, no errors. The multiplayer check (`mp.js`) three times: 41 passed, 0 failed, 0 waived
+  each. The full suite waits for the coordinator's word.
+- **For the owner to feel**: off anything about 33 ft or higher you die where you land, off about
+  13 ft to 31 ft you go down and roll and get up a moment later (straight down about half a second,
+  running off it about 2 s and 13 ft on); a car's roof counts as the ground does, a steep slope
+  softens it (a 45° one from 49 ft only rolls you).
+- **Not yet**: no injury from a fall (the owner's word: none); a fall into the creek is a fall onto
+  its bed (0.3 m of water is drawn, not a body).
