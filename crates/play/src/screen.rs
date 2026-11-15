@@ -465,7 +465,9 @@ mod tests {
                 Feed::PhotoTop,
                 Feed::PhotoSide,
                 // (the lap records' board behind the start switch, D-157)
-                Feed::Records
+                Feed::Records,
+                // (the robot race's board by the pit lane, the last body of the first step, D-173)
+                Feed::Rival
             ]
         );
         let f = g
