@@ -456,6 +456,20 @@ pub fn topple_share() -> f32 {
     })
 }
 
+/// Of the get-up episodes that start from a real fall (`topple_share`), and of the gaits' floor
+/// hand-overs (`floor_policies`), the share shoved from behind, within 30° of straight, so they land
+/// on the front (`LAB_TOPPLE_FRONT`, 0 to 1; none by default: shoved any way): a brain hands its
+/// front get-up only a body face down (D-179's addition, the front get-up's night).
+pub fn topple_front() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_TOPPLE_FRONT")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
 /// Get-ups from across an edge (D-116's addition): the share of get-up episodes (`LAB_EDGE`, 0 to
 /// 1; none by default) that start with the body fallen across the edge of a step `edge_heights`
 /// high, 6 m across and 10 m deep, as a zombie falls that walks into a step it does not step up:
@@ -933,6 +947,11 @@ impl Env {
                 let b = (a / std::f32::consts::TAU - 0.5) * 40f32.to_radians();
                 let toward = Vec3::new(b.sin(), 0.0, b.cos());
                 if edge_back() { -toward } else { toward }
+            } else if task == Task::GetUp && topple_front() > 0.0 && env.next_f32() < topple_front()
+            {
+                // from behind, within 30°: onto the front (`topple_front`)
+                let b = (a / std::f32::consts::TAU - 0.5) * 60f32.to_radians();
+                Vec3::new(b.sin(), 0.0, b.cos())
             } else {
                 Vec3::new(a.cos(), 0.0, a.sin())
             };
@@ -1013,7 +1032,15 @@ impl Env {
         }
         let a = self.next_f32() * std::f32::consts::TAU;
         let n = TOPPLE_MIN + self.next_f32() * (TOPPLE_MAX - TOPPLE_MIN);
-        self.shove(Vec3::new(a.cos(), 0.2, a.sin()) * n);
+        // (from behind within 30°, onto the front, for a share: `topple_front`, so a gait is
+        // measured taking over from the front get-up)
+        let way = if topple_front() > 0.0 && self.next_f32() < topple_front() {
+            let b = (a / std::f32::consts::TAU - 0.5) * 60f32.to_radians();
+            Vec3::new(b.sin(), 0.0, b.cos())
+        } else {
+            Vec3::new(a.cos(), 0.0, a.sin())
+        };
+        self.shove((way + Vec3::new(0.0, 0.2, 0.0)) * n);
         for _ in 0..TOPPLE_TICKS {
             let _ = self.world.step(DT).expect("a step");
         }
