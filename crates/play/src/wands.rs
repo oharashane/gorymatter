@@ -113,6 +113,7 @@ pub(crate) fn tool_of(slot: u8) -> Option<Tool> {
         3 => Some(Tool::Beam),
         4 => Some(Tool::Contraption),
         5 => Some(Tool::Connect),
+        6 => Some(Tool::Spell),
         _ => None,
     }
 }
@@ -124,6 +125,7 @@ pub(crate) fn slot_of(t: Tool) -> u8 {
         Tool::Beam => 3,
         Tool::Contraption => 4,
         Tool::Connect => 5,
+        Tool::Spell => 6,
     }
 }
 
