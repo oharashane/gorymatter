@@ -18,6 +18,13 @@ the jeep uses 0.05), passes the panel's `breaks` newtons, or its torque passes `
 newton-metres (a third of `breaks` unless given). The average stands in for metal that bends:
 a rigid chassis stops against a wall within one tick, a spike no real weld carries.
 
+The collision group's table has three sub groups (D-171, `vehicle::PANELS`, `OCCUPANT`, `CHASSIS`):
+the panels (and whatever play welds on in their group, the kits), a body loose in the vehicle, and
+its chassis. The panels meet neither each other nor the chassis, as before; a loose body (play's seat
+body once its sitter's hold gives) meets the panels (seats, glass, doors, roof) and not the chassis,
+whose box the cabin's floor stands up through in most cars and which is the whole body in a hull.
+Nothing that collided before collides differently: play's numbers come out the same to the digit.
+
 A panel with `crush = [travel, force]` stands on a slider along the vehicle's length instead
 of a weld: it gives when pushed back with more than `force` newtons, up to `travel` metres,
 and stays where it was pushed (Jolt's slider friction: a crash box that crushes at a steady

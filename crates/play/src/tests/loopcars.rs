@@ -231,6 +231,7 @@ pub(super) fn car_run(model: &str, come: Come, aim: f32, fans: bool) -> CarRun {
     };
     let chassis = g.vehs[slot].built.chassis;
     let lift = std::env::var_os("LOOP_LIFT").is_some();
+    let trace = std::env::var_os("LOOP_TRACE").is_some();
     let mut wait = 0u32;
     let mut met: Option<usize> = None;
     for i in 0..(30.0 / DT) as usize {
@@ -291,6 +292,52 @@ pub(super) fn car_run(model: &str, come: Come, aim: f32, fans: bool) -> CarRun {
                 run.touch_secs += DT;
                 run.note(t, TOUCHED, here);
             }
+        }
+        // (`LOOP_TRACE=1`, D-171: each tick on the loop, how fast its chassis goes as a ram and a
+        // crash judged it, and how hard its driver's seat pulled them)
+        if trace && met.is_some() && !run.round {
+            let up = r * Vec3::Y;
+            let seat = g.vehs[slot]
+                .seat
+                .as_ref()
+                .and_then(|s| g.world.constraint(s.weld).ok())
+                .map_or(0.0, |c| Vec3::from(c.total_lambda_position()).length() / DT);
+            // (a body dead in it, D-171: where it is in the car and how fast it goes)
+            let loose = match g.players[0].mode {
+                Mode::Thrown { body, .. } => Some(body),
+                _ => g.crash.seated.first().map(|s| s.body),
+            };
+            let dead = loose.and_then(|lb| {
+                let b = g.world.body(lb).ok()?;
+                let l = r.inverse() * (Vec3::from(b.position()) - at);
+                Some(format!(
+                    " body in it at ({:.2}, {:.2}, {:.2}) going {:.1} km/h",
+                    l.x,
+                    l.y,
+                    l.z,
+                    Vec3::from(b.linear_velocity()).length() * 3.6
+                ))
+            });
+            print!("{}", dead.unwrap_or_default());
+            println!(
+                "LOOPTRACE {model} {t:.3} s {:.1} m along {:.1} m up: speed {:.1} flat {:.1} along its floor {:.1} crash_speed {:.1} km/h; up {:.2} {:.2} {:.2}; seat {:.1} kN; wheels {wheels}; {}",
+                local.z,
+                local.y,
+                vel.length() * 3.6,
+                vel.with_y(0.0).length() * 3.6,
+                (vel - up * vel.dot(up)).length() * 3.6,
+                ignition::crash_speed(vel, r) * 3.6,
+                up.x,
+                up.y,
+                up.z,
+                seat / 1000.0,
+                match g.players[0].mode {
+                    Mode::Drive { .. } => "driving",
+                    Mode::Thrown { .. } => "thrown",
+                    Mode::Dead { .. } => "dead",
+                    _ => "other",
+                }
+            );
         }
         if g.vehs[slot].burning {
             run.note(t, BLEW, here);

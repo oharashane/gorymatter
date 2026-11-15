@@ -566,23 +566,26 @@ impl Game {
         Some(freed)
     }
 
-    // ------------------------------------------------- D-171: a body left in its seat (MERGE)
-    // The crash agent (D-171) keeps a dead body in its seat. These three are its hook: fill them in
-    // at the merge from its own record of the seated dead; until then no seat holds a body.
+    // ------------------------------------------------- D-171: a body left in its seat
+    // The crash rules (D-171, `crash.rs`) keep a dead body in its seat; these three read and free
+    // their record of the seated dead.
 
-    /// MERGE (D-171): the body left in seat `seat` (none: the driver's) of `car`, if one is.
-    fn seated_body(&self, _car: Car, _seat: Option<usize>) -> Option<BodyId> {
-        None
+    /// The body left in seat `seat` (none: the driver's) of `car`, if one is (D-171's
+    /// `dead_in_seat`).
+    fn seated_body(&self, car: Car, seat: Option<usize>) -> Option<BodyId> {
+        self.dead_in_seat(car, seat)
     }
 
-    /// MERGE (D-171): the seat a body left in a seat sits in.
-    fn seat_of_body(&self, _body: BodyId) -> Option<(Car, Option<usize>)> {
-        None
+    /// The seat a body left in a seat sits in (D-171's `seat_of_dead`).
+    fn seat_of_body(&self, body: BodyId) -> Option<(Car, Option<usize>)> {
+        self.seat_of_dead(body)
     }
 
-    /// MERGE (D-171): the body left in seat `seat` of `car` let go of it (its weld to the seat gone),
-    /// free for what pulled it out to hold.
-    fn free_seated_body(&mut self, _car: Car, _seat: Option<usize>, _body: BodyId) {}
+    /// The body left in seat `seat` of `car` let go of it, free for what pulled it out to hold
+    /// (D-171's `body_out_of_seat`: the seat free, a body in the car until clear of it).
+    fn free_seated_body(&mut self, _car: Car, _seat: Option<usize>, body: BodyId) {
+        let _ = self.body_out_of_seat(body);
+    }
 }
 
 impl Game {

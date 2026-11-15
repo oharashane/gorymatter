@@ -126,7 +126,7 @@ pub enum MotionQuality {
 }
 
 impl MotionQuality {
-    fn to_jph(self) -> JPH_MotionQuality {
+    pub(crate) fn to_jph(self) -> JPH_MotionQuality {
         match self {
             Self::Discrete => JPH_MotionQuality_Discrete,
             Self::LinearCast => JPH_MotionQuality_LinearCast,

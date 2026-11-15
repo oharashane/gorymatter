@@ -10,7 +10,7 @@ use crate::limits::{
 };
 use crate::math::ROTATION_RULE;
 use crate::world::DELTA_TIME_RULE;
-use crate::{BodyError, BodyMut, PhysicsWorld, Quat, RVec3, Vec3};
+use crate::{BodyError, BodyMut, CollisionGroup, MotionQuality, PhysicsWorld, Quat, RVec3, Vec3};
 
 /// What [`BodyMut::move_kinematic`] must satisfy: the velocities Jolt derives are within the
 /// speed bounds.
@@ -284,6 +284,35 @@ impl BodyMut<'_> {
             }
         })
         .ok_or(BodyError::NotFound(self.id))
+    }
+
+    /// Puts this body in collision group `group` (Jolt `Body::SetCollisionGroup`), as
+    /// [`BodySettings::collision_group`](crate::BodySettings::collision_group) does at creation;
+    /// the body takes its own reference to the group's table. Added in gorymatter's vendored copy
+    /// (D-171), for a body in a car's seat let go of by it, which from then meets the car.
+    pub fn set_collision_group(&mut self, group: &CollisionGroup) -> Result<(), BodyError> {
+        let group = group.to_jph();
+        with_locked_body(self.inner.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for writing for the duration of the closure; `group` is a
+            // live local whose table is live (the `CollisionGroup` it came from holds it), and
+            // Jolt's setter copies it, taking its own reference to the table.
+            unsafe { JPH_Body_SetCollisionGroup(body.as_ptr(), &group) };
+        })
+        .ok_or(BodyError::NotFound(self.id))
+    }
+
+    /// Sets how this body's motion is integrated (Jolt `BodyInterface::SetMotionQuality`), as
+    /// [`BodySettings::motion_quality`](crate::BodySettings::motion_quality) does at creation.
+    /// Added in gorymatter's vendored copy (D-171), for a body let go of in a car, swept so it does
+    /// not pass through a pane between ticks.
+    pub fn set_motion_quality(&mut self, quality: MotionQuality) -> Result<(), BodyError> {
+        self.reject_soft_body()?;
+        // SAFETY: the world is borrowed mutably through this view and holds the body; this thread
+        // holds no body lock (Jolt's body interface takes its own).
+        unsafe {
+            JPH_BodyInterface_SetMotionQuality(self.interface(), self.id.raw, quality.to_jph())
+        };
+        Ok(())
     }
 
     /// What bounds an impulse on this body when it is a dynamic rigid body; `None` for static

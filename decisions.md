@@ -19677,6 +19677,230 @@ The owner, 2026-11-14: "i think everything should collide ... this is a physics 
 - **The picture** (`train/runs/collide/scenes.sh`, `PLAY_BUMP_DEMO`, `film.js`): two players of the server's own, one walking into the other and pushing them along, then dropped onto their head, lifted by their jump, and sliding off as they walk away; `train/runs/collide/bump.mp4`.
 - **Tests**: play's `players_block_and_push_each_other`, `a_player_stands_on_anothers_head_and_rides_or_slides_off`, `spawn_nobody_inside_anyone_joining_or_getting_out`, `a_trackcar_bailed_out_of_at_speed_rolls_on_past_who_left_it`, `a_player_pushes_a_parked_car_by_hand_and_a_moving_one_hits_them`, `limo_riders_stay_in_its_room_wherever_they_stand`, `limo_hard_stop_slides_a_standing_rider_forward_through_its_room`; the measure `players_collide_cost`; the probe `limo_back_probe`. The focused run (play's players, pvp, limo, trackcar, spawn, sleep and collide tests and `a_truck_driving_off_drags_you`, whose speed is the character's): 33 passed, 0 failed; the hard stop's test and the limo and collide tests again on the last build: 13 passed, 0 failed; play's dually, comeback, sheet_bonnet and jeep tests: 44 passed, 0 failed, twice (again on the last build with their prints: the dually's plow street cleared 35 of its 36 sweeps, the other climbing a barrel; the sheet bonnet's known flaky line at 50 km/h, "left -0.041 m up", as D-168 has it on master). The page check: 40 snapshots, no errors. The multiplayer check (`train/runs/mp/mp.js`) three times: 41 passed, 0 failed, 0 waived each. The full suite waits for the coordinator's word.
 
+## D-171 — Car crashes are physical: whoever sits in a car is a body in it; let go of by a crash it meets the car's glass, doors and roof; a crash kills by what that body goes through; the dead stay in their seat until pulled out or ten minutes pass; Q or E out at speed tumbles you on at the car's speed; the mini's loop blow-ups explained (2026-11-15)
+
+The owner, 2026-11-14: "Car crashes must be physical": no programmatic throw-out, no appearing
+standing in the road; the body is in the car, seen by others; a hard enough impact kills you in the
+car, no air bags, maybe through the windscreen. "Maybe you must pull your old body out after
+respawning, like the Trump robots." His later answers: a dead body left in a seat stays until
+someone pulls it out, or goes after 10 minutes (the coordinator's question 68); bailing out of a
+moving car by Q or E, you tumble at the car's speed as off the motorbike, not land standing still
+(question 73, his default yes). Built in `crates/play/src/crash.rs` (new), `pvp.rs` (the crash rule,
+a death aboard), play's `main.rs` (a thrown body's pose and getting up, the ram, the tick),
+`seats.rs`, `usable.rs` and `ignition.rs` (small, listed below), and gmat's `vehicle.rs` (the
+vehicle's collision table); measured in play's `tests/crash.rs` (new) and `tests/loopcars.rs`.
+
+- **What it was** (play's `crashes_table`: the far floor, a passenger beside the driver where the car
+  has a seat for one, held at its speed into a wall square on, braked hard with S from 100 km/h, over
+  a 15 cm kerb at 50; 4 s; the table below). Whoever sat in a Jolt car was a box on the seat
+  (`DRIVER_HALF`, 75 kg) welded on (`SEAT_BREAKS`, 9 kN over three ticks), in its car's group with a
+  filter of its own, so it met nothing of the car: when the weld tore the box went through the car,
+  and the player got up where it came to rest, in the car or beside it (the sedan into a wall at
+  40 km/h: on their feet 0.86 m up at the windscreen, on the car; the cyber truck at 30 and 40 km/h:
+  1.32 m out to its left, through its side). D-77's crash rule killed by the car's speed, and death
+  took you out of the car and made your body standing where you got out (the sedan at 50 km/h: 1.9 m
+  left of it; at 70: 2.8 m ahead of its middle, past its front). A thrown driver was drawn by nobody:
+  only the hidden box moved.
+- **Held, a body in a seat is the car's; let go of, it meets the car** (gmat's `vehicle::PANELS`,
+  `OCCUPANT`, `CHASSIS`; play's `Game::loosen`, `occupant_group`). A vehicle's collision table has
+  three sub groups now: its panels, a body loose in it, its chassis; the panels meet neither each
+  other nor the chassis, as before, so nothing that collided before collides differently. A body in
+  its seat meets nothing of the car while its hold holds, as before: its weld carries it whole (play's
+  `the_cars_drive_as_they_did` comes out to the digit as on master; the jeep2's bonnet, whose driver
+  a wall at 30 km/h throws, folds 0.29 m as on master). Held and resting on its cushion too,
+  it moved the car's own numbers (the sedan stopped from 100 km/h in 2.90 s where it takes 3.05, past
+  that test's 3%; the jeep2's bonnet folded 0.24 m into a wall at 30 km/h where it folds 0.29, under
+  that test's 0.25). When the hold tears (`SEAT_BREAKS`, `SEAT_TWIST`)
+  or its sitter dies, the body is made again where it is, moving as it moved, in the car's
+  `OCCUPANT` sub group: it meets the panels (the seats, glass, doors, roof) and not the chassis, whose
+  box the cabin's floor stands up through in most cars (the sedan's seat cushions' tops are 0.12 m
+  under its floor pan's) and which is the whole body in a hull (the cyber truck, the bus); swept, so
+  it does not pass through a pane between ticks. It goes on as the car stops into what is ahead of
+  it: a pane it strikes hard enough breaks (glass is 3 kN over its weld's window, D-101) and it goes
+  through, else it stays in. Nothing moves anyone out of a seat but that.
+- **The cabin's floor** (`cabin_floors`). The floor a body would stand on in a car is its chassis,
+  which a loose body does not meet: a body thrown off its seat at 40 km/h fell through the floor pan
+  and came to rest 0.41 m lower, its bottom under the car's floor. So the cabin has a floor of the
+  game's at the seats' height (`seats_top`) across it (`in_cabin`: the car's width, from 0.9 m behind
+  its rearmost seat to 1 m before its foremost): a body sinking into it has its speed into it taken
+  away and is eased out at six times its depth a second (at most 1 m/s), slides on it with a seat's
+  friction, and presses the car back; a body whose middle is under it (out of the car below) is left
+  alone. A thrown body that
+  comes to rest in the cabin sits up in its seat again (`back_in_seat`); out of it, it gets up where
+  it lies, as before.
+- **What kills is what the body goes through** (`harms`). D-77's bar stands, `CRASH_KILLS` (40 km/h)
+  within `RAM_TICKS` (a quarter second), judged on the body in the seat (its seat body's speed; a
+  bike's rider, his torso's), not on the car's: held in its seat the body goes through the car's stop;
+  torn loose, through whatever it meets. A thrown body is judged on its own speed over the ground as
+  before, without the car's stop counted for it (that stood in for the body passing through the car).
+- **The dead stay where they died** (`crash::Seated`, `die_in_car`, which every death aboard goes
+  through but a bite's turning and a beam car's). Dead in a seat, the body stays, let go of (the dead
+  hold nothing), drawn for everyone slumped forward from sitting (`slumped_body`) while it is in its
+  seat, curled up (`huddled_body`) once it has slid off it; the dead one watches from its head. Thrown
+  and dead in or against the car, the same. Clear of the car (`clear_of`: 0.6 m beyond its box all
+  round) it is made a ragdoll curled where the body was, moving as it moved, among the dead
+  (`corpses`, D-130's clocks), its parts drawn by the same objects; a bike's rider is made a ragdoll
+  where he is, over the bike. Its guns and the wand fall beside the car. A seat with a body in it is
+  taken (`seat_occupant` names it `Occupant::Body`, `seat_free`): E at the driver's door of a car
+  with its dead driver in it offers nothing. `body_out_of_seat` (for the hands' and doors'
+  `pull_out`, D-172) frees the seat: from then it is a body in the car to be taken out by whatever
+  holds it, a shut door keeping it in, and a ragdoll once clear. Left `SEATED_LIES` (10 minutes) it
+  fades on every page as D-130's bodies do, not sinking (it is in a seat), and goes; its car going
+  (cleared, made new) takes it.
+- **Bailing out** (`crash::bail`, `BAIL_FROM`). Q at the wheel, or E toward a passenger's door, in a car
+  going faster than a walk (4.5 m/s): out where getting out puts you, clear of its width (D-170's
+  `exit_out`), at the height you sat, going as fast as the car goes there (its spin too), a body of
+  your own (the seat body's size, 75 kg) that tumbles until it rests (`check_thrown`), drawn curled
+  for everyone, then on your feet. A landing hard enough kills as any throw does. At a walk or slower
+  it is the door, as before. Measured (`bailing_out_at_speed_tumbles_on`, the sedan at 64 km/h,
+  40 mph): out 1.60 m to its left going 63.8 km/h (the car 63.9), never in its box after, on their
+  feet 3.50 s on, 21.6 m on from where they left it; at 2 m/s, on foot at once. A passenger by E:
+  out 1.60 m to its right at 63.9 km/h.
+- **Measured, before and after** (`crashes_table`, km/h; mph for the owner: 30 is 19, 40 is 25, 50 is
+  31, 70 is 43, 100 is 62, 130 is 81). The car's hardest stop over three ticks (g, the chassis), then
+  the driver: before (master's rules, the same table run on this branch before its changes) and
+  after. Where a body ended is its seat body's place against the car's middle (m; across with its
+  left +, up, ahead), the windscreen in the sedan and the police car about 0.75 m ahead of the middle
+  and the seats 0.15 m behind it. The passenger, where there is one, came out as the driver did but
+  where noted.
+
+  | car | speed | car g | before | after |
+  |---|---|---|---|---|
+  | sedan | wall 30 | 10 | in the seat, alive | in the seat, alive |
+  | sedan | wall 40 | 17 | thrown, on their feet on the car at the windscreen (0.86 m up) | thrown, sat up in the seat again |
+  | sedan | wall 50 | 26 | thrown, dead standing 1.87 m to its left | thrown into the windscreen, broke it, dead against it in the car (0.71 m ahead, at the seats' height) |
+  | sedan | wall 70 | 40 | dead 2.82 m ahead, past its front | dead against the broken windscreen in the car (0.72 m ahead) |
+  | sedan | wall 100 | 53 | dead 1.08 m to its right, outside | windscreen broken, dead in the car 0.01 m ahead (back at the seat) |
+  | sedan | wall 130 | 81 | blown up, dead in it | blown up, dead, its body thrown out by the blast 5.3 m |
+  | sedan | brake from 100; kerb at 50 | 1; 8 | in the seat, alive | in the seat, alive |
+  | cyber truck | wall 30, 40 | 11, 18 | thrown, on foot 1.32 m to its left, through its side | thrown, sat up in the seat again |
+  | cyber truck | wall 50, 70, 100 | 24, 37, 55 | dead 2.1 to 2.8 m to its left | dead in the seat (0.04 to 0.10 m forward of it) |
+  | cyber truck | wall 130 | 70 | blown up, dead 22.7 m off | blown up, dead 9.7 m off |
+  | cyber truck | brake; kerb | 1; 2 | in the seat | in the seat |
+  | bus (driver alone) | wall 30, 40 | 8, 9 | in the seat | in the seat |
+  | bus | wall 50 | 22 | dead 8.8 m ahead of its middle | thrown, alive, still loose in the cab at 4 s |
+  | bus | wall 70, 100 | 34, 55 | dead 3.2 m off; dead in it | dead in the cab by the driver's seat |
+  | bus | wall 130 | 79 | blown up, dead in it | blown up, dead 6.6 m off |
+  | roadster | wall 40 | 14 | thrown, on foot 1.43 m to its left | thrown, sat up again |
+  | roadster | wall 50, 70 | 24, 36 | dead outside to its left | dead in the car (0.13 and 0.89 m ahead) |
+  | roadster | wall 100 | 59 | dead 2.0 m ahead | dead in its nose, 1.80 m ahead (the passenger 1.59) |
+  | track car | wall 40 | 20 | thrown, on foot 0.95 m out | thrown, sat up again |
+  | track car | wall 50, 70, 100 | 25, 39, 52 | dead outside it at 50 and 70, in it at 100 | dead in its cockpit |
+  | police car | wall 40 | 16 | thrown, on foot 1.43 m to its left | thrown, sat up again |
+  | police car | wall 50, 70, 100 | 26, 41, 52 | dead outside it | dead against its windscreen (0.63 to 0.81 m ahead); at 70 the passenger low under the bonnet's back, 1.26 m ahead |
+
+  The bars as D-77 had them: a wall at 40 km/h lived in every car, at 50 died in every car but the bus
+  (whose driver at 50 was thrown and lived: his own body lost less than 40 km/h in a quarter second);
+  braking and kerbs nowhere near. The body's hardest stop over three ticks is the car's while held
+  (the sedan at 30 km/h: 10 g both), and after the tear its own (at 100 km/h 52 g, the car's 53).
+- **The mini on the loop (loop2's finding: it blew up at 110, 140 and 160 km/h straight up the
+  middle, no other car did).** Measured again on master (`loop_cars`, each tick traced with
+  `LOOP_TRACE=1`), the mini blew up at 150 and 160 km/h, not 110 or 140: the town has changed under
+  it since, and this is a chaotic run. Two things, one of them a misread:
+  - *At 160, a misread.* Up the loop's wall it bottomed out, its body struck the road, its driver was
+    thrown 1.0 s in and it tumbled off the wall: its speed (all of it) fell from 126.9 km/h to 91.6
+    in three ticks (a real blow, about 20 g), and D-30's ram, judged on `crash_speed` (over the ground
+    or along its floor, the more), read its speed along its floor, which fell to 76.5 as it pitched
+    away from where it was going, and over the ground, small on the wall: half of 139 km/h lost, and
+    it blew up. The ram is judged on the car's speed itself now (`RAM_FLOOR=1` judges it as D-145's
+    addition did, for the comparison): up a loop's wall it holds but for gravity, tumbling it holds,
+    a crash takes it. The mini at 160 now: its driver thrown and killed in its tumble (his own body's
+    stop), nothing blown up.
+  - *At 150, a physics blow-up, on master's code.* Four seconds after its driver was killed and his
+    body made standing beside it, the mini, falling 6 m over the loop's road near its foot, spun up
+    from 24 to 285 km/h in a quarter second and flew 220 m up. With D-171 nothing is made where the
+    code puts it (the dead stay in the car until clear of it), and the mini at 150 does not blow up
+    now; its driver was thrown 1.2 s in and died in its tumble. Builds of this branch on the way, in
+    which a body held in its seat met the car too, had the mini at 160 once die at 264 km/h and once
+    roll back down the run-up and be "rammed at 162 km/h", neither reachable by falling: a tumbling
+    mini can still drive the solver hard. Watch for it.
+  - *At 110 (one of this branch's earlier builds), a real blow.* Coming down the loop at 110 km/h it
+    took a blow about 7 m up (its driver's hold tore at 15.4 kN) and its speed (all of it) fell from
+    110 to under 55 km/h in a quarter second (65 a tick before the blast): D-30's ram as it should
+    be. On master the mini at 100 throws its driver at the same place (8.4 m along, 6.4 m up, at
+    100 km/h). The mini sits low (its springs on their stops 0.2 to 0.4 s in, at every speed).
+- **The muscle car round at 90 km/h without its driver: a real crash.** Over the top at 54 km/h it
+  lifted off the road on the way down (no wheel on the road 6.3 s in, about 8 m up) and rolled about
+  60° in the air, landed on its side at 85 km/h, and lost 35 km/h in two ticks; its driver's hold tore at
+  22.6 kN. Unchanged after D-171 (`loop_cars`: round without its driver, thrown 11.4 m along at
+  38 km/h, alive this time).
+- **D-145's loop cases and D-30's and D-77's crashes, before and after** (master's build and this
+  branch's, the same tests): the standing roadster round at 60, 65 and 70 km/h with its driver, its
+  motor running on the lane out, both; into the loop at 130 km/h, fans on and off, nothing blown up
+  and its driver not killed at the wheel on the way up, both (fans on, after: its driver thrown up
+  the wall as before, and dead lower down, 8.0 m along and 8.9 m up; before alive); 30° off at 110, 130 and 150, fans
+  on and off: blown up on the lane out's edge 17.7 to 18.0 m along, both; from the left side 20° off
+  across its edge 12 m along: blown up at 110, 130 and 150 with its fans on and at 150 with them off,
+  not at 110 or 130 off (the driver dead there), both. `wall_crashes` (the sedan nose first and
+  sideways at 40 to 130 km/h) line for line the same before and after, and the same again judged by
+  `crash_speed` (`RAM_FLOOR=1`) and over the ground (`CRASH_FLAT=1`): blown up only at 130 either
+  way, its driver dead from 60 nose first and from 80 sideways. `crashes_measured` the same but one:
+  the motorbike into a wall at 50 km/h, thrown and dead before, thrown and alive after (his own
+  body, his torso, lost less than D-77's bar). The cyber truck into the crash yard's wall at 50 and
+  130: the same (the sedan beside it lost its windscreen now, struck by its driver). loop2's cars at
+  70 to 160 km/h: the sedan round from 100, the cyber truck from 70, the muscle car at 100 to 130,
+  the same both; the mini at 150 and 160 no longer blows up.
+- **A kerb at 50 km/h rolls the sedan now and then, before as after.** Over the 15 cm kerb square on
+  at 46 to 54 km/h, a passenger beside the driver, the sedan rolled over at 51 and 54 km/h, the same
+  with a loose body's old group (`PLAY_SEAT_GHOST=1`) as without: chaos at that speed, not this
+  change's. A build that had a held body meet the car rolled it at 50 too; held bodies meet nothing now.
+- **Changed tests.** Play's `a_trackcar_bailed_out_of_at_speed_rolls_on_past_who_left_it` (D-170): out
+  of the track car by Q at 50 km/h is a bail now, so its driver is thrown (tumbling, by Q73's design),
+  and the test measures their tumbling body's gap to the car where it measured their feet: out 1.35 m
+  from its middle, not run down, the least gap to it going by 0.25 m; its other bars unchanged.
+- **Seen by others.** A thrown body is drawn now (`pose_puppets`: curled on the body thrown, for
+  everyone), where before it was drawn by nobody; the dead in a seat are drawn on their seat body by
+  objects of their own, posed each tick (`pose_seated`); clear of the car they are a ragdoll's.
+- **The pictures** (`train/runs/crash2/scenes.sh`, `film.js` and `PLAY_CRASH_DEMO`, gitignored
+  output; headless Chromium against a server of this branch, the camera on the driver's side):
+  `sedan-wall-50kmh.mp4` (the crash yard's wall at 50 km/h: the hold torn, the body into the
+  windscreen, the glass broken, dead and curled at the front of the cabin, the head in the glass),
+  `sedan-wall-100kmh.mp4` (at 100 km/h: the glass shattered, the head and shoulders through it, the
+  body still in the car, the car back off the wall 2.2 m by its log), `sedan-bail-40mph.mp4` (Q at 64 km/h down
+  the race track's straight: out beside it, tumbling curled about 27 m (its log: from 37 m to 64 m west), up on their feet as the car rolls on).
+- **Meeting D-172 (hands and doors), merged from master 88bffd2.** Its three hooks in `hands.rs` read
+  this record: `seated_body` is `dead_in_seat` (a body left in its car's cabin, not pulled out, not
+  fading), `seat_of_body` is `seat_of_dead`, `free_seated_body` is `body_out_of_seat`; so its
+  `seat_occupant` names the dead `Occupant::Body`, its `seat_free` counts them, and E (its
+  `car_use`) offers nothing at a seat with a body in it. A body pulled out by hand or by the gravity
+  wand is drawn through the car as a pulled player is, meeting nothing of it until clear of it (its
+  box sits behind the sedan's door opening, against the side behind it: meeting the car, a pulled
+  driver stayed in, came to rest, and sat up in his seat again, and D-172's test failed). Its thrown
+  pose and this one are one: drawn sitting while the body is still in its seat and upright (pulled
+  out, before it has moved), curled up once it has left it (`thrown_pose`). Q's and E's way out by
+  the door (`door_on_the_way_out`) is not taken by a bail: the body is put out beside the car as
+  getting out puts you. The vendored oxijolt has two setters more, `BodyMut::set_collision_group`
+  and `set_motion_quality` (Jolt's own), so a seat body let go of keeps its id and its object.
+- **Seat code touched** (shared with D-172): `seats.rs`'s `tend_riders` (a passenger's torn weld
+  lets their body go, `loosen`, and notes the seat they came from); `main.rs`'s `check_seat` (the
+  same for a driver), `check_thrown` (sitting up again), `pose_puppets` (the thrown pose, one with
+  D-172's); `usable.rs`'s `use_it` (E toward a passenger's door at speed is a bail); `ignition.rs`'s
+  `quit_vehicle` (Q at speed is a bail); `hands.rs`'s three hooks. Not `riding.rs`, not the seat
+  bodies' making.
+- **Tests**: play's `tests/crash.rs`: `killed_in_a_parked_car_the_body_stays_in_its_seat`,
+  `the_dead_in_a_seat_fade_after_ten_minutes`, `bailing_out_at_speed_tumbles_on`,
+  `a_passenger_bails_out_by_their_door`, `thrown_about_in_a_crash_stays_in_the_car_and_is_seen`; the
+  measures `crashes_table` (`CRASH_MODELS`, `CRASH_KMH`, `CRASH_KERB`, `CRASH_RIDER`, `CRASH_TRACE`)
+  and `crash_contacts`; `loop_cars`' `LOOP_TRACE=1`. Switches for comparisons: `PLAY_SEAT_GHOST=1`,
+  `PLAY_NO_CABIN_FLOOR=1`, `RAM_FLOOR=1`.
+- **Checks** (on the merge with master 88bffd2): play's crash, ignition, roadkill, seats, limo, bus,
+  cab, collide, players, pvp, dually, comeback, sheet_bonnet, jeep, hands, usable and wand filters:
+  161 passed, 0 failed, 61 ignored (the dually, comeback, sheet bonnet and jeep tests among them, 47,
+  no known-flaky line; hands, usable, wand and seats 55); before the merge, the brief's filters 124
+  passed, 0 failed. The page check against a server of the merge: 40 snapshots, no errors. The
+  multiplayer check (`mp.js`) three times: 41 passed, 0 failed, 0 waived each. The wiki's 7 passed and
+  283 pages, 0 problems. The full suite waits for the coordinator's word.
+- **For the owner to feel**: a wall at 31 mph (50 km/h) still kills you, now in the car, thrown into
+  the windscreen and lying against it; at 62 mph (100 km/h) your head and shoulders go through the glass
+  but you stay in; a dead driver keeps the seat until someone pulls him out (a hand at the open door,
+  or the gravity wand) or ten minutes pass; Q at 40 mph tumbles you about 22 m (70 ft) on and you get
+  up unhurt; the motorbike's rider lives a wall at 31 mph now.
+- **Not yet**: falls (the owner's later answer: about 10 m and more kill, from about 4 m you fall and
+  roll) are not in this; a player on foot still falls any height unhurt (D-97). The body in a seat is
+  a box drawn as a body: it cannot fold over the wheel, and in the sedan it sits beside the side
+  behind the door, so meeting the car it does not come out through the door opening on its own.
+  The mini still tumbles hard on the loop at 150 to 160 km/h.
+
 ## D-172 — Bare hands on 1: a punch on the left tapped, a grab on the left held, swaying in your view as you walk; car doors that E opens on their hinges and E again gets you in by, eased into the seat; someone in a seat never moved by E: pull them out by hand or with the gravity wand (2026-11-15)
 
 The owner, 2026-11-14: "first-person hands on the default tool 1, swaying when moving, faster when running", and to the coordinator's question 69: "left click punch, hold left click to grab. save right click for something else later". Of car doors: "E opens the door; an empty seat lets you in (needs a smoother animation); an occupied seat is never auto-emptied — pull them out with hands or the gravity wand, then E. the game should always make you work for it", and "no door locks". Over it all, "physicality is paramount". Built in `crates/play/src/hands.rs` and `doors.rs` (new), the hands' and the arms' code (`main.rs`'s `hands`, `arms.rs`), the gravity wand's grab (`wand.rs`), what E uses (`usable.rs`), a car door's latch opened and shut again (`crates/gmat/src/vehicle.rs`'s `PanelBody::open_latch`, `relatch`, `hinge_angle`), and the page; measured in play's `tests/hands.rs`.
