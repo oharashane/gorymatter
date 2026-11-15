@@ -740,7 +740,12 @@ fn the_van_doors_open_and_shut_by_look() {
     on_ground(&mut g, 0, at);
     let look = in_frame(&g, slot, Vec3::new(0.98, 0.6, 1.1));
     g.look_at(0, look);
-    assert_eq!(g.usable(0), Some(Use::Drive { slot, door: None }));
+    // (shut: E opens it, D-172)
+    assert!(
+        matches!(g.usable(0), Some(Use::CarDoor { slot: s, .. }) if s == slot),
+        "{:?}",
+        g.usable(0)
+    );
     // its left wall behind the cab
     let at = in_frame(&g, slot, Vec3::new(2.3, 0.0, -1.3));
     on_ground(&mut g, 0, at);

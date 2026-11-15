@@ -362,6 +362,13 @@ async function getIn(p, slot, side, want) {
     await waitServer(0.15);
     const u = await p.ev(() => window.__play.eUse());
     p.useSeen.push(JSON.stringify(u));
+    // (a shut door first: E opens it, and E again at the open door gets you in, D-172)
+    if (u && u.door && u.veh === slot) {
+      await p.ev(() => window.__play.press('KeyE'));
+      await waitServer(0.4);
+      tries--;
+      continue;
+    }
     if (u && u.k === 'handle' && u.veh === slot && u.side === side) {
       await p.ev(() => window.__play.press('KeyE'));
       if (await until(1.5, async () => (await p.mode()) === want)) return Date.now() - w0;

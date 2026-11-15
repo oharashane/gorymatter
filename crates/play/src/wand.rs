@@ -199,6 +199,18 @@ impl Game {
         }
     }
 
+    /// Player `k`'s grab holding `body`, caught at `at`, `d` m off, as it holds any thing (D-79).
+    fn wand_holds(&mut self, k: usize, body: BodyId, at: Vec3, d: f32) {
+        let i = self.players[k].input;
+        self.hold_at(k, body, at, d);
+        if let Some((_, rot)) = pose(&self.world, body) {
+            self.players[k].turn = view(i.yaw, i.pitch.clamp(-1.5, 1.5)).inverse() * rot;
+        }
+        self.players[k].rigid = true;
+        let id = self.players[k].id;
+        self.event("wand_grab", at, json!({"by": id}));
+    }
+
     /// The left button let go: what the grab held, let go; what it electrocuted, let off.
     fn let_go(&mut self, k: usize) {
         let p = &mut self.players[k];
@@ -223,6 +235,15 @@ impl Game {
         let ray = RayCast::new(v3(eye), (look * reach).into());
         let upto = self.tool_ray(k, &ray).map_or(1.0, |h| h.fraction);
         if let Some((j, s, at, _)) = self.round_meets_player(k, eye, look * reach, upto) {
+            // someone in a seat the beam reaches (their door open, their glass gone): pulled out of
+            // it at once, and held as a thing (D-172: "pull them out with hands or the gravity wand")
+            let by = self.players[k].id;
+            if let Some((car, seat)) = self.seat_of_player(j)
+                && let Some(body) = self.pull_out_of_seat(car, seat, Some(by))
+            {
+                self.wand_holds(k, body, at, (s * reach).max(crate::BEAM_NEAR));
+                return;
+            }
             let who = self.players[j].id;
             self.shock_on(
                 k,
@@ -244,6 +265,11 @@ impl Game {
                     self.shock_on(k, t, Some(body), at, d);
                     return;
                 }
+                // (what sits in a seat pulled out of it first, D-172)
+                let body = match self.occupant_of_body(body) {
+                    Some((car, seat)) => self.pull_out_of_seat(car, seat, Some(id)).unwrap_or(body),
+                    None => body,
+                };
                 self.hold_at(k, body, at, d);
                 if let Some((_, rot)) = pose(&self.world, body) {
                     self.players[k].turn = view(yaw, pitch).inverse() * rot;

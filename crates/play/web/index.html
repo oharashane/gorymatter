@@ -202,7 +202,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Space held", "hop as you land"],
    ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
    ["mouse", "look"],
-   ["E", "use what you look at, within reach: a car's door (the driver's drives, the passenger's rides shotgun), a gun, a wand, the terminal, a bay's square, a door"],
+   ["E", "use what you look at, within reach: a car's door (shut, it opens; open with nobody in that seat, E again gets you in: the driver's drives, the passenger's rides shotgun), a gun, a wand, the terminal, a bay's square, a door"],
+   ["", "Someone or something in the seat is never moved by E: pull them out first, the door open (hold the left button on them with your hands and pull away, or the gravity wand), then E."],
    ["E held", "at a flat tyre, 10 s: fixed (anyone's car); let go or step away and it stops"],
    ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or a wand. Looking at nothing, E does nothing."],
    ["", "The wand: you start without one. A free one comes from the vending machine by the hospital doors: E on its lit button, then E on the wand in its tray. It is one wand for 2 to 5: lose it (a throw that does not come back, or dying) and they do nothing until you pick it up again (anyone without a wand may) or fetch another."],
@@ -220,13 +221,14 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
-   ["left held", "grab what you look at"],
-   ["right", "hurl it; with Shift, toss it"],
+   ["left", "punch (the hands take turns)"],
+   ["left held", "grab what you look at: a light thing is carried, a body, a limb or someone in a seat held where you took it; walk to drag, let go to drop"],
+   ["right", "hurl what you carry; with Shift, toss it"],
    ["", "With a gun:"],
    ["left", "fire"],
    ["right held", "down the sights (slow; A D lean out)"],
    ["R", "reload (the shotgun: pump, or shells in; the rifle: work the bolt)"],
-   ["1 again", "the next gun you carry"],
+   ["1 again", "the next gun you carry; after the last, your hands; then the first gun again"],
    ["", "The rounds left are seen on the gun."]]},
   {"title": "2 · The sword", "rows": [
    ["left", "light it and swing: the blade follows the mouse, and circles twirl it"],
@@ -2517,6 +2519,20 @@ const SOUNDS = {
   pulse: (out, t) => { tone(out, t, 0.22, 'sine', 240, 60, 0.35); noise(out, t, 0.12, 'bandpass', 900, 1.5, 0.25, 300); },
   pulse_hit: (out, t) => { tone(out, t, 0.18, 'sine', 120, 45, 0.45); noise(out, t, 0.1, 'bandpass', 1400, 2, 0.35); },
   wand_grab: (out, t) => { tone(out, t, 0.12, 'sine', 520, 330, 0.12); },
+  // the bare hands (D-172): a punch's whoosh and what it lands on (flesh a dull thud, metal or a wall
+  // a knock); the hand taking hold, and torn free; someone pulled out of their seat
+  punch: (out, t, e) => {
+    noise(out, t, 0.09, 'bandpass', 900, 1.2, 0.12, 400);
+    if (e.what === 'zombie' || e.what === 'player') { tone(out, t + 0.02, 0.12, 'sine', 140, 55, 0.5); noise(out, t + 0.02, 0.07, 'lowpass', 600, 1, 0.45); }
+    else if (e.what === 'car') { noise(out, t + 0.02, 0.06, 'bandpass', 1300, 3, 0.35); tone(out, t + 0.02, 0.18, 'triangle', 260, 180, 0.08); }
+    else if (e.what !== 'air') { noise(out, t + 0.02, 0.06, 'lowpass', 500, 1, 0.5); tone(out, t + 0.02, 0.08, 'sine', 110, 60, 0.3); }
+  },
+  hand_grab: (out, t) => noise(out, t, 0.08, 'bandpass', 1200, 1, 0.15, 600),
+  hand_tore: (out, t) => noise(out, t, 0.12, 'bandpass', 700, 1, 0.2, 300),
+  pulled_out: (out, t) => { noise(out, t, 0.25, 'bandpass', 500, 0.8, 0.3, 200); tone(out, t + 0.05, 0.2, 'sine', 120, 60, 0.25); },
+  // a car's door (D-172): its latch let go and the hinge's creak; swung shut, the latch's thunk
+  door_open: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.3); clank(out, t + 0.01, 0.12, 520); noise(out, t + 0.05, 0.3, 'bandpass', 1800, 6, 0.04, 1300); },
+  door_shut: (out, t) => { noise(out, t, 0.09, 'lowpass', 420, 1, 0.7); tone(out, t, 0.12, 'sine', 95, 60, 0.35); clank(out, t + 0.01, 0.1, 700); },
   shock: (out, t) => { noise(out, t, 0.06, 'highpass', 3000, 0.7, 0.8); tone(out, t, 0.35, 'square', 120, 95, 0.08); },
   smoke: (out, t) => { for (let i = 0; i < 4; i++) noise(out, t + Math.random() * 0.12, 0.02, 'highpass', 3500 + Math.random() * 3000, 1, 0.35); tone(out, t, 0.13, 'sawtooth', 110 + Math.random() * 20, 90, 0.06); },
   fried: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 0.7, 1.0); tone(out, t, 0.25, 'sine', 160, 40, 0.6); noise(out, t + 0.04, 0.9, 'highpass', 4500, 0.7, 0.25, 9000); },
@@ -7051,8 +7067,9 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyT' && meMode === 1) autos++;
   const digit = /^Digit([1-7])$/.exec(e.code);
-  // (1 with a gun already in hand: the next gun you carry, D-66)
-  if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 1 && GUNS[myTool]) swaps++; else pick(Number(digit[1])); }
+  // (1 again with a gun carried: the next gun you carry, D-66; after the last of them the bare
+  // hands, and from the hands the first gun again, D-172)
+  if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 0 && (GUNS[myTool] || myTool === 0)) swaps++; else pick(Number(digit[1])); }
   if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
   if (/^Key[ZX]$/.test(e.code) && (meMode === 1 || craneOn)) e.preventDefault(); // (a machine's levers, held: `workKeys`, D-142)
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; }
@@ -8514,7 +8531,7 @@ const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.4
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, PUNCH_L: 9, PUNCH_R: 10, HOLD: 11, ENTER: 12, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -9431,7 +9448,32 @@ function roundsFadeRect(w, h, cam) {
 }
 const fpR = new T.Quaternion(), fpE = new T.Euler(0, 0, 0, 'YXZ'), fpCP = new T.Vector3(), fpCQ = new T.Quaternion(), fpPole = new T.Vector3();
 let fpHands = [null, null];
+// The bare hands in your view (D-172; the owner: "first-person hands on the default tool 1, swaying
+// when moving, faster when running"): at rest low before you, the right at `BARE_REST`, the left its
+// mirror; walking, each swings to and fro against the other and both bob, once a stride
+// (`BARE_STRIDE` m of ground), as far as `BARE_SWAY` at a walk and more as you run. Yours only: the
+// others see your arms swing as your body walks (the server's walk), and your punches and grabs.
+const BARE_REST = [0.2, -0.21, -0.42], BARE_STRIDE = 2.2, BARE_SWAY = [0.012, 0.012, 0.035];
+const BARE_PALM = [new T.Vector3(0.5, -0.8, -0.2).normalize(), new T.Vector3(-0.5, -0.8, -0.2).normalize()];
+let bareBob = 0, bareAmp = 0, bareT = 0;
+// the hand `s`'s place, swaying by `k` of the walk's sway (0: at rest)
+function bareAt(s, k) {
+  const x = s ? 1 : -1, w = bareBob * 2 * Math.PI, a = bareAmp * k;
+  return new T.Vector3(BARE_REST[0] * x + BARE_SWAY[0] * a * Math.sin(w), BARE_REST[1] + BARE_SWAY[1] * a * (Math.cos(2 * w) - 1) * 0.5, BARE_REST[2] + BARE_SWAY[2] * a * Math.sin(w) * x);
+}
+// how far a punch's fist is out at q of it (arms.rs's `punch_out`)
+function punchOut(q) { return q < ARM3.PUNCH_PEAK ? ss3(0, ARM3.PUNCH_PEAK, q) : 1 - ss3(ARM3.PUNCH_PEAK, 1, q); }
+// the walk's sway for this frame: the stride carried on by the ground covered, its size by your pace
+// (a walk's 4.5 m/s at 1, the run's 8 at 1.6), eased
+function bareSway(me, now) {
+  const dt = bareT ? Math.min((now - bareT) / 1000, 0.1) : 0; bareT = now;
+  const v = me && me.mode === 0 ? (me.kmh || 0) / 3.6 : 0;
+  bareBob = (bareBob + v * dt / BARE_STRIDE) % 1;
+  const want = v < 0.3 ? 0 : Math.min(v / 4.5, 1) + Math.max(0, Math.min((v - 4.5) / 3.5, 1)) * 0.6;
+  bareAmp += (want - bareAmp) * Math.min(1, dt * 8);
+}
 function updateArms(me, G, scopeK) {
+  bareSway(me, performance.now());
   const ready = !!armBuild && ARM_PARTS.every((p) => fpArm.parts[p]);
   for (const p of ARM_PARTS) if (fpArm.parts[p]) fpArm.parts[p].m.visible = false;
   fpHands = [null, null];
@@ -9451,7 +9493,23 @@ function updateArms(me, G, scopeK) {
     if (myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0)) hands[0] = [v3a(ARM3.GRAB_LEFT), new T.Vector3(0.5, 0.2, -1).normalize()];
   } else {
     // (both round a thing the hands hold; the sword just thrown, the right flung after it)
-    if (me.held !== 0xffff) for (const s of [0, 1]) hands[s] = [new T.Vector3(s ? ARM3.CARRY_AT[0] : -ARM3.CARRY_AT[0], ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(s ? -1 : 1, 0, 0)];
+    const kind = me.act & 15, bare = myTool === 0 && me.mode === 0;
+    if (me.held !== 0xffff && kind === ARM3.HOLD) {
+      // (the grab by its point, D-172: the right hand out low before you toward it; the others see
+      // it on the very point it holds)
+      const o = objs.get(me.held);
+      if (o) { const to = camera.worldToLocal(o.group.getWorldPosition(new T.Vector3())).normalize(); const at = new T.Vector3(0.12, -0.22, -0.46).addScaledVector(to, 0.06); hands[1] = [at, to]; }
+      hands[0] = [bareAt(0, 0), BARE_PALM[0]];
+    } else if (me.held !== 0xffff) for (const s of [0, 1]) hands[s] = [new T.Vector3(s ? ARM3.CARRY_AT[0] : -ARM3.CARRY_AT[0], ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(s ? -1 : 1, 0, 0)];
+    else if (bare && (kind === ARM3.PUNCH_L || kind === ARM3.PUNCH_R)) {
+      // a punch (D-172): the fist out and back, the other hand up by the chin
+      const s = kind === ARM3.PUNCH_R ? 1 : 0, x = s ? 1 : -1, out = punchOut(me.aim ? me.aim.phase : me.phase);
+      hands[s] = [bareAt(s, 0).lerp(new T.Vector3(ARM3.PUNCH_TO[0] * x, ARM3.PUNCH_TO[1], ARM3.PUNCH_TO[2]), out), BARE_PALM[s]];
+      hands[1 - s] = [new T.Vector3(-ARM3.GUARD[0] * x, ARM3.GUARD[1], ARM3.GUARD[2]), BARE_PALM[1 - s]];
+    } else if (bare) {
+      // the bare hands in view, swaying with your walk, faster as you run (D-172)
+      for (const s of [0, 1]) hands[s] = [bareAt(s, 1), BARE_PALM[s]];
+    }
     const tf = (now - throwAt) / 350;
     if (myTool === 2 && tf > 0 && tf < 1) {
       const rest = placeHeld(2, doingOf(0, 0)).right;
@@ -9641,6 +9699,20 @@ let camOverride = null;
 // (a glow set by a test for its pictures, D-103: { kind: 'handle', v, side }, as `eFrom` gives)
 let eForce = null;
 let myTool = 0, deadT = 0, deadA = 0;
+// getting in by E (D-172): where your eyes were, standing, the last frame on foot, and that kept in
+// the car's frame as you got in
+const walkCamP = new T.Vector3(), walkCamQ = new T.Quaternion(), entryP = new T.Vector3(), entryQ = new T.Quaternion();
+let entryFrom = null;
+// the seat's view just placed, eased from where you stood by how far in you are (the server's phase)
+function easeEntry(me) {
+  if (!entryFrom || entryFrom.veh !== me.veh || (me.act & 15) !== ARM3.ENTER) { entryFrom = null; return; }
+  const v = vehicles[me.veh];
+  if (!v || v.chassis == null || !poseAt(v.chassis, entryP, entryQ)) return;
+  const w = ss3(0, 1, me.aim ? me.aim.phase : me.phase);
+  const fromP = entryFrom.p.clone().applyQuaternion(entryQ).add(entryP), fromQ = entryQ.clone().multiply(entryFrom.q);
+  camera.position.lerpVectors(fromP, camera.position, w);
+  camera.quaternion.copy(fromQ.slerp(camera.quaternion, w));
+}
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
 // quarter second), the blade (1.2 m) growing out of the crystal over 0.12 s; lit, the wand
 // rises from its rest to point the blade at the spot 1.0 m ahead on your line of sight.
@@ -10390,6 +10462,14 @@ function render(dt) {
       if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
       if (me.mode === 4) rideYaw = null;
+      // (getting in by E, D-172: your eyes brought from where you stood into the seat, as the server
+      // brings your body, over its act's phase; kept in the car's frame, so a car that moves takes them)
+      entryFrom = null;
+      const ev = vehicles[me.veh];
+      if (meMode === 0 && (me.mode === 1 || me.mode === 4) && ev && ev.chassis != null && poseAt(ev.chassis, tmpP, tmpQ)) {
+        const inv = tmpQ.clone().invert();
+        entryFrom = { veh: me.veh, p: walkCamP.clone().sub(tmpP).applyQuaternion(inv), q: inv.multiply(walkCamQ) };
+      }
       if (meMode === 1 || meMode === 2) { tmpE.setFromQuaternion(camera.quaternion, 'YXZ'); yaw = tmpE.y; pitch = clamp(tmpE.x, -1.2, 1.2); }
       meMode = me.mode;
     }
@@ -10407,6 +10487,7 @@ function render(dt) {
       const ry = yaw + kickY;
       camera.position.set(me.feet[0] + Math.cos(ry) * LEAN_REACH * lr, me.feet[1] + 1.62 - LEAN_DROP * Math.abs(lr), me.feet[2] - Math.sin(ry) * LEAN_REACH * lr);
       camera.quaternion.setFromEuler(tmpE.set(clamp(pitch + kickP, -1.45, 1.45), ry, -LEAN_ROLL * lr, 'YXZ'));
+      walkCamP.copy(camera.position); walkCamQ.copy(camera.quaternion);
     } else if (me.mode === 1 && heliChase(me, dt)) {
       // (the helicopter seen from behind: `heliChase` placed the camera, D-134)
     } else if (me.mode === 1 && poseAt(me.eye, tmpP, tmpQ, true)) {
@@ -10420,6 +10501,7 @@ function render(dt) {
       camera.position.copy(offV.set(e[0], e[1], e[2]).applyQuaternion(tmpQ).add(tmpP));
       lookQ.setFromEuler(tmpE.set(lookPitch + (VIEW_DIP[v.model] || 0), Math.PI + lookYaw, 0, 'YXZ'));
       camera.quaternion.copy(tmpQ).multiply(lookQ);
+      easeEntry(me);
       // (your view shakes with its engine, D-96)
       { const r = rumbles.get(me.veh); if (r) rumbleMove(r, camera.position, camera.quaternion); }
     } else if (me.mode === 4 && poseAt(me.eye, tmpP, tmpQ, true)) {
@@ -10432,6 +10514,7 @@ function render(dt) {
       if (rideYaw === null) { yaw = carYaw; pitch = 0; } else { let d = carYaw - rideYaw; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; yaw += d; }
       rideYaw = carYaw;
       camera.quaternion.setFromEuler(tmpE.set(clamp(pitch + kickP, -1.45, 1.45), yaw + kickY, 0, 'YXZ'));
+      easeEntry(me);
       { const r = rumbles.get(me.veh); if (r) rumbleMove(r, camera.position, camera.quaternion); }
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
       camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);

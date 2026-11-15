@@ -484,7 +484,7 @@ fn killed_in_a_parked_car_the_body_stays_in_its_seat() {
     let dead = matches!(g.players[0].mode, Mode::Dead { .. });
     let held = g.seat_occupant(car, None);
     let body = match held {
-        Some(crate::crash::Occupant::Body(b)) => b,
+        Some(crate::hands::Occupant::Body(b)) => b,
         other => panic!("a body in the seat: {other:?}"),
     };
     let (at, _) = pose(&g.world, body).unwrap();
@@ -499,7 +499,13 @@ fn killed_in_a_parked_car_the_body_stays_in_its_seat() {
     for _ in 0..10 {
         g.step();
     }
+    // (E opens its door, D-172; E again would seat you)
     g.look_at(1, door);
+    crate::seats::tests::press_e(&mut g, 1);
+    for _ in 0..45 {
+        g.step();
+    }
+    g.look_at(1, g.door_at(car, None));
     let offered = g.usable(1);
     crate::seats::tests::press_e(&mut g, 1);
     let got_in = matches!(g.players[1].mode, Mode::Drive { .. });
@@ -532,7 +538,10 @@ fn killed_in_a_parked_car_the_body_stays_in_its_seat() {
         head.is_some_and(|h| h.distance(seat_at) < 1.0),
         "drawn on it"
     );
-    assert!(!got_in && !free_before, "the seat is taken");
+    assert!(
+        !got_in && offered.is_none() && !free_before,
+        "the seat is taken"
+    );
     assert!(
         free_after && still_a_box,
         "the seat free, the body still in the car"
@@ -551,7 +560,10 @@ fn the_dead_in_a_seat_fade_after_ten_minutes() {
     let car = Car::Jolt(slot);
     g.kill_aboard(0, crate::stats::Cause::Car);
     g.step();
-    assert!(g.seat_has_body(car, None));
+    assert!(matches!(
+        g.seat_occupant(car, None),
+        Some(crate::hands::Occupant::Body(_))
+    ));
     let objs: Vec<usize> = g.crash.seated[0].parts.clone();
     // (9 minutes 58 s on: still there)
     let tick = g.tick;
@@ -560,7 +572,10 @@ fn the_dead_in_a_seat_fade_after_ten_minutes() {
     for _ in 0..60 {
         g.step();
     }
-    let still = g.seat_has_body(car, None);
+    let still = matches!(
+        g.seat_occupant(car, None),
+        Some(crate::hands::Occupant::Body(_))
+    );
     for _ in 0..120 {
         g.step();
     }

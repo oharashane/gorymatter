@@ -27,6 +27,7 @@ mod crash;
 mod cyber;
 mod dark;
 mod dealer;
+mod doors;
 mod dump;
 mod ebike;
 mod electric;
@@ -38,6 +39,7 @@ mod gore;
 mod grapple;
 mod grow;
 mod guns;
+mod hands;
 mod hear;
 mod heli;
 mod hospital;
@@ -1133,6 +1135,10 @@ struct Player {
     thrown_from: Option<(seats::Car, crash::SeatOf)>,
     /// Out by Q or E at speed (D-171, `crash::bail`): their body is their own, out of the car.
     bailed: bool,
+    /// The bare hands' punch and grab between ticks (D-172, `hands`).
+    bare: hands::Bare,
+    /// Getting into a seat by E (D-172, `doors`): brought from where you stood into it.
+    entry: Option<doors::Entry>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1506,6 +1512,8 @@ struct Game {
     solids: solid::Solids,
     /// Players colliding (D-170).
     collide: collide::Collide,
+    /// The car doors opened by hand (D-172).
+    doors: doors::Doors,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2245,6 +2253,7 @@ impl Game {
             naps: wander::Naps::default(),
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
+            doors: doors::Doors::default(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -5838,20 +5847,6 @@ impl Game {
                         self.beams[car].model,
                     ))
                 }
-                // (thrown from a car's seat, D-171: their body drawn curled up on the body thrown,
-                // where it is, for everyone; a bike's rider is the bike's own)
-                Mode::Thrown { body, .. } => {
-                    self.players[k].stride.last = None;
-                    match self.players[k].thrown_from {
-                        Some((seats::Car::Jolt(slot), _))
-                            if !self.vehs.get(slot).is_some_and(|v| v.file.kind == "bike") =>
-                        {
-                            pose(&self.world, body)
-                                .map(|cr| crash::huddled_body(&kit.spec, &stand, cr))
-                        }
-                        _ => None,
-                    }
-                }
                 // (riding shotgun, D-82: seated as a driver is, in the other seat)
                 Mode::Ride { .. } => {
                     self.players[k].stride.last = None;
@@ -5860,12 +5855,43 @@ impl Game {
                         .zip(model)
                         .map(|(cr, m)| seats::seated_body(&kit.spec, &stand, cr, m))
                 }
+                // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
+                // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
+                // rider is the bike's own panels)
+                Mode::Thrown { obj, body, .. } => {
+                    self.players[k].stride.last = None;
+                    let hidden = self.objs.get(obj).is_some_and(|o| {
+                        o.parts
+                            .first()
+                            .is_some_and(|v| v.colour.get("hidden") == Some(&json!(true)))
+                    });
+                    pose(&self.world, body)
+                        .filter(|_| hidden)
+                        .map(|cr| self.thrown_pose(&kit.spec, &stand, k, cr))
+                }
                 _ => {
                     self.players[k].stride.last = None;
                     None
                 }
             };
             self.players[k].stride.pose = pose;
+        }
+        // (getting into a seat by E: brought from how they stood into it, D-172)
+        for k in 0..self.players.len() {
+            if self.players[k].entry.is_none() {
+                continue;
+            }
+            let seated = matches!(self.players[k].mode, Mode::Drive { .. } | Mode::Ride { .. });
+            match self.players[k].stride.pose.take() {
+                Some(mut pose) if seated => {
+                    self.ease_entry(k, &mut pose);
+                    self.players[k].stride.pose = Some(pose);
+                }
+                other => {
+                    self.players[k].stride.pose = other;
+                    self.players[k].entry = None;
+                }
+            }
         }
     }
 
@@ -6004,6 +6030,8 @@ impl Game {
             went: Vec3::ZERO,
             thrown_from: None,
             bailed: false,
+            bare: hands::Bare::default(),
+            entry: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6371,10 +6399,14 @@ impl Game {
         self.bump_demo();
         // (for pictures, a sedan into a wall or bailed out of, D-171)
         self.crash_demo();
+        // (for pictures, D-172's hands and doors)
+        self.hands_demo();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
         self.shove_players();
+        // (and a punch's push, D-172)
+        self.punch_pushes();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -6385,7 +6417,15 @@ impl Game {
             // takes Q for the next tool
             if input.quits != self.players[k].quits {
                 self.players[k].quits = input.quits;
+                // (by its door, D-172)
+                let was = match self.players[k].mode {
+                    Mode::Drive { veh } => Some(veh),
+                    _ => None,
+                };
                 self.quit_vehicle(k);
+                if let Some(slot) = was.filter(|_| self.players[k].mode == Mode::Walk) {
+                    self.door_on_the_way_out(k, slot);
+                }
             }
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
@@ -6474,6 +6514,8 @@ impl Game {
         self.lowrider_tick();
         // (the roadsters' motors' torque split and their thrusters, D-145)
         self.roadster_tick();
+        // (the car doors opened by hand: swung, let hang, shut and latched again, D-172)
+        self.doors_tick();
         for v in self.vehs.iter_mut() {
             v.built.ride(&mut self.world);
             v.built.tend_sheets(&mut self.world, DT);
@@ -6773,7 +6815,9 @@ impl Game {
             run
         } else {
             walk
-        } * (1.0 - grapple::HEFT_PACE * heft);
+        } * (1.0 - grapple::HEFT_PACE * heft)
+            // (dragging a body by the hand, D-172)
+            * (1.0 - hands::DRAG_PACE * p.bare.strain * f32::from(u8::from(p.bare.point)));
         // held in another's current (the gravity wand's grab, D-95): your keys do nothing
         if self.tick < p.jolted {
             wish = Vec3::ZERO;
@@ -7408,6 +7452,14 @@ impl Game {
             };
             self.wand_let_go(k);
         }
+        // 1 again (D-66, D-172): the next gun carried, after the last of them the bare hands, and
+        // from the hands the first gun again
+        if input.swaps != self.players[k].arms.swaps {
+            self.players[k].arms.swaps = input.swaps;
+            if self.players[k].slot == 1 {
+                self.swap_on_one(k);
+            }
+        }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
         self.players[k].grab_was = input.grab;
@@ -7498,230 +7550,8 @@ impl Game {
             self.wand(k, eye, look, pressed);
             return;
         }
-        let (reach, most) = if beam {
-            (self.settings.get(settings::K::BeamReach), BEAM_MOST)
-        } else {
-            (HAND_REACH, self.settings.get(settings::K::HandMost))
-        };
-        // A throw first, so it never matters whether the left button was let go before or
-        // after the right click: what you hold, or let go of in the last `THROW_GRACE` ticks, is
-        // thrown (the owner, 2026-10-31, as gmgof fixed it). A right click hurls (the yeet);
-        // with Shift it tosses (the chuck); the beam flings.
-        let throw = input.throws != self.players[k].thrown;
-        self.players[k].thrown = input.throws;
-        let recent = self.players[k]
-            .released
-            .filter(|(_, at)| self.tick.saturating_sub(*at) <= THROW_GRACE)
-            .map(|(b, _)| b);
-        if throw {
-            // (what is held now first: a beam car held, not a thing let go of just before)
-            let recent = recent.filter(|_| self.players[k].grip.is_none());
-            if let Some(body) = self.players[k].held.or(recent) {
-                self.players[k].held = None;
-                self.players[k].released = None;
-                self.players[k].latched = true;
-                let at = self.body_at(body);
-                self.event(
-                    "throw",
-                    at,
-                    json!({"hard": beam || !input.run, "beam": beam}),
-                );
-                // (what the wand cannot lift it cannot fling: let go, D-62)
-                let heavy = beam && self.lift_mass(body) > most;
-                if let Ok(b) = self.world.body(body)
-                    && !heavy
-                {
-                    let (vel, mass) = (Vec3::from(b.linear_velocity()), b.mass().unwrap_or(1.0));
-                    // the wand's fling as charged: 0.6 of its old one at a click, twice it held
-                    // `CHARGE_TIME` (D-28)
-                    let c = if input.charge.is_finite() {
-                        input.charge.clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    };
-                    let k = 0.6 + 1.4 * c;
-                    let (speed, most) = match (beam, input.run) {
-                        (true, _) => (self.settings.get(settings::K::Fling) * k, FLING_MOST * k),
-                        (false, true) => (CHUCK, CHUCK_MOST),
-                        (false, false) => (self.settings.get(settings::K::Yeet), YEET_MOST),
-                    };
-                    let impulse = ((look * speed - vel) * mass).clamp_length_max(most);
-                    self.launched.insert(body, self.tick);
-                    if let Ok(mut bm) = self.world.body_mut(body) {
-                        bm.activate();
-                        let _ = bm.add_impulse(impulse.into());
-                    }
-                }
-                return;
-            }
-            // a beam car the wand holds, or let go of in the last `THROW_GRACE` ticks
-            let recent = self.players[k]
-                .let_go
-                .filter(|(_, at)| self.tick.saturating_sub(*at) <= THROW_GRACE)
-                .map(|(c, _)| c);
-            if let Some(car) = self.players[k].grip.as_ref().map(|g| g.0).or(recent) {
-                self.players[k].grip = None;
-                self.players[k].let_go = None;
-                self.players[k].latched = true;
-                self.fling_beam(car, look, input.charge);
-                return;
-            }
-        }
-        // the gravity wand puts what it holds away (G), or takes a thing out (the inventory)
-        if input.stows != self.players[k].stows {
-            self.players[k].stows = input.stows;
-            if beam {
-                self.stow(k);
-            }
-        }
-        if !input.grab {
-            self.players[k].latched = false;
-            if let Some(b) = self.players[k].held.take() {
-                self.players[k].released = Some((b, self.tick));
-            }
-            if let Some((car, _)) = self.players[k].grip.take() {
-                self.players[k].let_go = Some((car, self.tick));
-            }
-            // (and the line, at once)
-            self.players[k].line = None;
-        } else if self.players[k].held.is_none()
-            && self.players[k].grip.is_none()
-            && self.players[k].line.is_none()
-            && !self.players[k].latched
-        {
-            let ray = oxijolt::RayCast::new(v3(eye), (look * reach).into());
-            // (riding shotgun, past the car you are in, D-82)
-            let hit = self.tool_ray(k, &ray);
-            // (Jolt's rays never meet a beam car, D-43: the wand looks for one along its line
-            // itself, and takes it if nearer than what the ray met)
-            let car = if beam {
-                self.beam_in_line(k, eye, look * reach)
-                    .filter(|&(_, d, _)| hit.as_ref().is_none_or(|h| d < h.distance))
-            } else {
-                None
-            };
-            if let Some((car, d, at)) = car {
-                self.grab_beam(k, car, at, d);
-            } else if let Some(hit) = hit {
-                // the wand caught a car by a piece still on it: it holds the car (the owner,
-                // 2026-11-01: the physics wand should pick up a car), by the point it caught
-                let whole = if beam {
-                    self.vehs
-                        .iter()
-                        .find(|v| {
-                            v.built.chassis == hit.body
-                                || v.built
-                                    .panels
-                                    .iter()
-                                    .any(|p| p.body == hit.body && p.weld.is_some())
-                        })
-                        .map(|v| v.built.chassis)
-                } else {
-                    None
-                };
-                let body = whole.unwrap_or(hit.body);
-                let dynamic = self
-                    .world
-                    .body(body)
-                    .is_ok_and(|b| b.motion_type() == MotionType::Dynamic);
-                let light = dynamic && self.lift_mass(body) <= most;
-                // (too heavy to lift, the wand's press holds it all the same, D-62)
-                if light || (dynamic && beam && pressed) {
-                    self.hold_at(k, body, eye + look * hit.distance, hit.distance);
-                } else if beam && pressed {
-                    // nothing to take, the world itself: the wand's line (D-50)
-                    let at = eye + look * hit.distance;
-                    if let Some(line) = self.line_to(&hit, eye, at, look, self.line_kind) {
-                        self.players[k].line = Some(line);
-                        let id = self.players[k].id;
-                        self.event("grapple", line.at, json!({"by": id}));
-                    }
-                }
-            }
-        }
-        if self.players[k].grip.is_some() {
-            self.hold_beam(k, eye, look);
-            return;
-        }
-        let Some(held) = self.players[k].held else {
-            return;
-        };
-        let Ok(b) = self.world.body(held) else {
-            self.players[k].held = None;
-            return;
-        };
-        let (pos, vel) = (Vec3::from(b.position()), Vec3::from(b.linear_velocity()));
-        // (a car's whole mass: its chassis and the panels still on it)
-        let mass = self.lift_mass(held);
-        let Ok(b) = self.world.body(held) else {
-            return;
-        };
-        let spin = Vec3::from(b.angular_velocity());
-        // the beam holds where it caught, reeled by the wheel; hands hold close
-        let reel = std::mem::take(&mut self.players[k].input.reel);
-        let hold = if beam {
-            self.players[k].hold =
-                (self.players[k].hold + reel * BEAM_REEL).clamp(BEAM_NEAR, reach);
-            self.players[k].hold
-        } else {
-            HAND_HOLD
-        };
-        let (snag, force, fastest, gain) = if beam {
-            (
-                BEAM_SNAG,
-                self.settings.beam_force(),
-                BEAM_FASTEST,
-                BEAM_GAIN,
-            )
-        } else {
-            (HAND_SNAG, HAND_FORCE, 10.0, 12.0)
-        };
-        let target = eye + look * hold;
-        // (too heavy to lift: the wand works on it as far as its strength goes, D-62)
-        if beam && mass > most {
-            self.hold_heavy(k, held, target);
-            return;
-        }
-        if pos.distance(target) > snag + hold {
-            self.players[k].held = None;
-            return;
-        }
-        // a servo toward the hold point, as strong as a person, or as the wand; the wand pulls
-        // on the point where it caught (so the thing hangs and swings from it), the hands on
-        // its middle
-        if beam {
-            let rot = Quat::from(b.rotation());
-            let r = rot * self.players[k].pinch;
-            let point = pos + r;
-            let point_vel = vel + spin.cross(r);
-            let want = ((target - point) * gain).clamp_length_max(fastest);
-            // (D-62: by the point it caught, the thing free to turn about it: the point's
-            // speed set by moving the whole thing, as before, but its weight carried at that
-            // point, so it hangs from it and turns as its weight turns it)
-            let carry = (want - point_vel) * mass;
-            let weight = Vec3::Y * GRAVITY * mass * DT;
-            let most = force * DT;
-            let k = ((carry + weight).length() / most).max(1.0);
-            if let Ok(mut bm) = self.world.body_mut(held) {
-                bm.activate();
-                let _ = bm.add_impulse((carry / k).into());
-                let _ = bm.add_impulse_at_point(
-                    (weight / k).into(),
-                    RVec3::new(point.x, point.y, point.z),
-                );
-                let w = Vec3::from(bm.angular_velocity());
-                let _ = bm.set_angular_velocity((w * BEAM_SPIN_KEEP).into());
-            }
-            return;
-        }
-        let want = ((target - pos) * gain).clamp_length_max(fastest);
-        let impulse =
-            ((want - vel) * mass + Vec3::Y * GRAVITY * mass * DT).clamp_length_max(force * DT);
-        if let Ok(mut bm) = self.world.body_mut(held) {
-            bm.activate();
-            let _ = bm.add_impulse(impulse.into());
-            let _ = bm.set_angular_velocity((spin * 0.85).into());
-        }
+        // the bare hands: a tap punches, held they grab, the right button throws (D-172)
+        self.bare_hands(k, eye, look, pressed);
     }
 
     /// The connector wand (D-22, 5): a click picks where one end goes (what you look at within
@@ -9582,7 +9412,7 @@ impl Game {
             let (body, obj) = (seat.body, seat.obj);
             self.vehs[slot].seat = None;
             // (loose, their body meets the car, D-171)
-            let body = self.loosen(body, obj, slot);
+            let body = self.loosen(body, slot);
             let at = self.body_at(body);
             self.event("thrown", at, json!({}));
             if let Some(k) = self
@@ -10848,6 +10678,7 @@ mod tests {
     mod fastcars;
     mod fishtail;
     mod grip;
+    mod hands;
     mod harden;
     mod heli;
     mod hospital;

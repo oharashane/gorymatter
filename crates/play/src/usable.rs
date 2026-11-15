@@ -61,6 +61,12 @@ pub(crate) enum Use {
         car: Car,
         n: usize,
     },
+    /// Jolt car `slot`'s shut door, its panel `panel` (in `built.panels`), opened (D-172): the seat
+    /// behind it is got into by E again, once the door is open.
+    CarDoor {
+        slot: usize,
+        panel: usize,
+    },
     /// A bus's folding door opened or shut, on foot or from its seat.
     BusDoor(usize),
     /// A bus's wheel taken.
@@ -299,20 +305,35 @@ impl Game {
     pub(crate) fn use_it(&mut self, k: usize, u: Use) {
         let id = self.players[k].id;
         match u {
-            Use::Drive { slot, .. } | Use::BusWheel(slot) => {
+            Use::Drive { slot, door } => {
                 // (not one on the factory's line until it drives off it, D-149)
                 if self.on_line(slot) {
                     return self.tell(id, "It's still on the line.");
                 }
+                // (eased into the seat, the door swung shut after, D-172)
+                let from = self.entry_from(k, Car::Jolt(slot));
+                if let Err(e) = self.enter_vehicle(k, slot) {
+                    eprintln!("play: getting in: {e}");
+                }
+                self.got_in(k, slot, door, from);
+            }
+            Use::BusWheel(slot) => {
                 if let Err(e) = self.enter_vehicle(k, slot) {
                     eprintln!("play: getting in: {e}");
                 }
             }
             Use::Beam { car, .. } => self.enter_beam(k, car),
             Use::Shotgun { car, n } => {
+                let from = self.entry_from(k, car);
                 if let Err(e) = self.ride_shotgun_in(k, car, n) {
                     eprintln!("play: riding shotgun: {e}");
                 }
+                if let Car::Jolt(slot) = car {
+                    self.got_in(k, slot, Some(n), from);
+                }
+            }
+            Use::CarDoor { slot, panel } => {
+                self.open_door(slot, panel, Some(id));
             }
             Use::BusDoor(slot) => self.fold_door(k, slot),
             Use::BusRear(slot) => {
@@ -346,13 +367,26 @@ impl Game {
             Use::Kits(i) => self.open_kits(k, i),
             Use::Hitch(slot) => self.hitch_use(k, slot),
             Use::Key => self.turn_key(k),
-            // (out of a moving cybercab once it has pulled over, D-148)
-            Use::Out | Use::Leave if self.cab_let_out(k) => {}
-            Use::Out => self.quit_vehicle(k),
-            Use::Leave => {
-                // (out of a car going faster than a walk, you tumble out as fast as it, D-171)
-                if !self.bail(k) {
-                    self.leave_shotgun(k)
+            // (out of a moving cybercab once it has pulled over, D-148; by the door on the side
+            // you get out, D-172; out of a car going faster than a walk, you tumble out as fast as
+            // it, D-171)
+            Use::Out | Use::Leave => {
+                let was = match self.players[k].mode {
+                    Mode::Drive { veh } => Some(veh),
+                    Mode::Ride {
+                        car: Car::Jolt(slot),
+                    } => Some(slot),
+                    _ => None,
+                };
+                if !self.cab_let_out(k) {
+                    if u == Use::Out {
+                        self.quit_vehicle(k);
+                    } else if !self.bail(k) {
+                        self.leave_shotgun(k);
+                    }
+                }
+                if let Some(slot) = was.filter(|_| self.players[k].mode == Mode::Walk) {
+                    self.door_on_the_way_out(k, slot);
                 }
             }
             // (held, it fixes the tyre, `puncture::hands_on_flats`)
@@ -517,25 +551,27 @@ impl Game {
             .map(|(n, &p)| (Some(n), flat(p)))
             .fold((None, flat(driver)), |a, b| if b.1 < a.1 { b } else { a })
             .0;
-        // (a body dead at the wheel takes it as a driver does, D-171)
-        let driven = match car {
-            Car::Jolt(slot) => self.vehs[slot].driver.is_some(),
-            Car::Beam(c) => self.beams[c].driver.is_some(),
-        } || self.seat_has_body(car, None);
+        // (a shut door first, whoever sits behind it: E opens it, D-172; a roof turret's seat has
+        // none, D-163)
+        if let Car::Jolt(slot) = car
+            && seat.is_none_or(|n| !self.is_turret_seat(slot, n))
+            && let Some(panel) = self.seat_door(slot, seat)
+            && self.door_shut(slot, panel)
+        {
+            return Some(Use::CarDoor { slot, panel });
+        }
+        // (taken: someone in it, or a body left in it; never emptied by E, D-172)
+        let driven = !self.seat_free(car, None);
         let burning = matches!(car, Car::Jolt(slot) if self.vehs[slot].burning);
         match (seat, driven) {
             (None, true) => None,
             (Some(n), true) => {
-                // (a body dead in the seat takes it, D-171)
-                let taken = self.riders.iter().any(|r| r.car == car && r.n == n)
-                    || self.seat_has_body(car, Some(n));
+                let taken = !self.seat_free(car, Some(n));
                 (!taken && !burning).then_some(Use::Shotgun { car, n })
             }
             // (a turret's seat is taken whether or not anyone drives, D-163)
             (Some(n), false) if matches!(car, Car::Jolt(slot) if self.is_turret_seat(slot, n)) => {
-                // (a body dead in the seat takes it, D-171)
-                let taken = self.riders.iter().any(|r| r.car == car && r.n == n)
-                    || self.seat_has_body(car, Some(n));
+                let taken = !self.seat_free(car, Some(n));
                 (!taken && !burning).then_some(Use::Shotgun { car, n })
             }
             (door, false) => Some(match car {
@@ -1170,6 +1206,8 @@ impl Game {
             Use::Shotgun { car, n } => {
                 json!({"k": "handle", "veh": self.car_index(car), "side": -1, "n": n})
             }
+            // (on the door's own handle, so it swings with it, D-172)
+            Use::CarDoor { slot, panel } => self.door_handle(slot, panel),
             Use::BusDoor(slot) => {
                 let inside = match self.players[k].mode {
                     Mode::Walk => self
@@ -1397,7 +1435,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seats::tests::{press_e, put, two_aboard};
+    use crate::seats::tests::{in_by_e, press_e, put, two_aboard};
 
     fn game(n: usize) -> (Game, Vec<Receiver<Out>>) {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -1529,7 +1567,8 @@ mod tests {
         g.look_at(0, door);
         let at = g.usable(0);
         let d = eye(&g, 0).distance(door);
-        press_e(&mut g, 0);
+        // (its door shut: E opens it, and E again gets you in, D-172)
+        in_by_e(&mut g, 0);
         let did = g.players[0].mode == Mode::Drive { veh: s };
         rows.push(("a sedan's driver's door", d, away, away_did, at, did));
         // (driving it now) the passenger door, for the other
@@ -1544,7 +1583,7 @@ mod tests {
         g.look_at(1, door);
         let at = g.usable(1);
         let d = eye(&g, 1).distance(door);
-        press_e(&mut g, 1);
+        in_by_e(&mut g, 1);
         let did = g.riding(1) == Some(Car::Jolt(s));
         rows.push(("its passenger door, it driven", d, away, away_did, at, did));
         g.leave_by_door(1);
@@ -1863,18 +1902,16 @@ mod tests {
         press_e(&mut g, 0);
         let took = g.players[0].gun.is_some() && g.players[0].mode == Mode::Walk;
         g.look_at(0, door);
-        press_e(&mut g, 0);
+        in_by_e(&mut g, 0);
         let drove = g.players[0].mode == Mode::Drive { veh: s };
         println!(
             "LOOK TWO: a rifle on the ground {dg:.2} m off and the sedan's door {dd:.2} m: looking at the rifle {at_gun:?}, at the door {at_door:?}; E took the rifle {took}, then got in {drove}"
         );
         assert!(matches!(at_gun, Some(Use::Gun(_))));
-        assert_eq!(
-            at_door,
-            Some(Use::Drive {
-                slot: s,
-                door: None
-            })
+        // (its driver's door, shut: E opens it, D-172)
+        assert!(
+            matches!(at_door, Some(Use::CarDoor { slot, .. }) if slot == s),
+            "{at_door:?}"
         );
         assert!(took && drove);
         g.out_by_door(0);
@@ -1939,8 +1976,13 @@ mod tests {
             eye(&g, 0).distance(da),
             eye(&g, 0).distance(db)
         );
-        assert!(matches!(at_a, Some(Use::Drive { slot, .. }) if slot == a));
-        assert!(matches!(at_b, Some(Use::Drive { slot, .. }) if slot == b));
+        // (its door, shut, or the seat behind it, D-172)
+        assert!(
+            matches!(at_a, Some(Use::Drive { slot, .. } | Use::CarDoor { slot, .. }) if slot == a)
+        );
+        assert!(
+            matches!(at_b, Some(Use::Drive { slot, .. } | Use::CarDoor { slot, .. }) if slot == b)
+        );
     }
 
     /// D-115: how far E reaches by looking: a pistol on flat ground, walked away from along the
@@ -1958,7 +2000,8 @@ mod tests {
             put(&mut g, 0, at);
             g.step();
             g.look_at(0, door);
-            if matches!(g.usable(0), Some(Use::Drive { .. })) {
+            // (its door, shut, or the seat behind it, D-172)
+            if matches!(g.usable(0), Some(Use::Drive { .. } | Use::CarDoor { .. })) {
                 door_far = out;
             }
         }

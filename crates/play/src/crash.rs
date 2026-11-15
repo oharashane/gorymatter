@@ -13,8 +13,9 @@
 //! - **What kills is what their body goes through** (`harms`): their body's own speed, falling by
 //!   `CRASH_KILLS` within `RAM_TICKS` (D-77's bar, judged on the body in the seat, not the car).
 //! - **The dead stay where they died** (`Seated`): a body dead in its seat (or loose in the car it
-//!   was thrown about in) stays there, slumped, its seat taken (`seat_free`), until someone pulls it
-//!   out (`body_out_of_seat`, or by hand: it is a body in the car like any) or `SEATED_LIES` pass,
+//!   was thrown about in) stays there, slumped, its seat taken (`dead_in_seat`, through the hands'
+//!   and doors' `seat_occupant`, D-172), until someone pulls it out (`body_out_of_seat`: by hand or
+//!   the gravity wand's grab, `pull_out_of_seat`) or `SEATED_LIES` pass,
 //!   when it fades (the owner, Q68). Clear of the car it is a body as any of the dead
 //!   (`corpses`): its parts are the same objects, now on a ragdoll.
 //! - **Bailing out at speed** (Q73): Q or E out of a car going faster than a walk (`BAIL_FROM`)
@@ -49,14 +50,6 @@ const HUDDLE_TIP: f32 = 0.6;
 /// place (m) and this upright (its up's share of the car's), else curled (`huddled_body`).
 const STILL_SEATED: f32 = 0.2;
 const SEATED_UP: f32 = 0.85;
-
-/// What sits in a seat (the hands' and doors' `Game::seat_occupant`, D-172, names its variants
-/// the same): a player, or a body left there.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Occupant {
-    Player(u32),
-    Body(BodyId),
-}
 
 /// A seat: the driver's (`None`) or passenger seat `n`.
 pub(crate) type SeatOf = Option<usize>;
@@ -206,48 +199,22 @@ impl Game {
         )?)
     }
 
-    /// Seat body `body` (object `obj`) in vehicle `slot` let go of by its weld (the hold torn, or its
-    /// sitter dead): from now a body loose in the car, which meets its panels (`occupant_group`), made
-    /// again where it is, moving as it moved, swept so it does not pass through a pane between ticks;
-    /// its object the same. Held, it met nothing of the car: the weld carried it whole, and a body
-    /// both welded and resting on its cushion moved the car's own numbers (the sedan stopped from
-    /// 100 km/h 0.15 s sooner, the jeep2's bonnet folded 0.05 m less into a wall at 30 km/h, as its
-    /// driver was no longer thrown). The new body.
-    pub(crate) fn loosen(&mut self, body: BodyId, obj: usize, slot: usize) -> BodyId {
-        let Ok(b) = self.world.body(body) else {
-            return body;
-        };
-        let (p, r) = (Vec3::from(b.position()), Quat::from(b.rotation()));
-        let (v, w) = (
-            Vec3::from(b.linear_velocity()),
-            Vec3::from(b.angular_velocity()),
-        );
+    /// Seat body `body` in vehicle `slot` let go of by its weld (the hold torn, its sitter dead, or
+    /// pulled out): from now a body loose in the car, which meets its panels (`occupant_group`), swept
+    /// so it does not pass through a pane between ticks. Held, it met nothing of the car: the weld
+    /// carried it whole, and a body both welded and resting on its cushion moved the car's own
+    /// numbers (the sedan stopped from 100 km/h 0.15 s sooner, the jeep2's bonnet folded 0.05 m less
+    /// into a wall at 30 km/h). The same body (its id, its object) goes on.
+    pub(crate) fn loosen(&mut self, body: BodyId, slot: usize) -> BodyId {
         let Ok(collision) = self.occupant_group(slot) else {
             return body;
         };
-        let Ok(shape) = Shape::new_box(Vec3::from(DRIVER_HALF).into()) else {
-            return body;
-        };
-        let Ok(made) = self.world.create_body(
-            &shape,
-            &BodySettings::new_dynamic()
-                .position(v3(p))
-                .rotation(r.into())
-                .linear_velocity(v.into())
-                .angular_velocity(w.into())
-                .mass(DRIVER_MASS)
-                .friction(0.6)
-                .allow_sleeping(false)
-                .motion_quality(MotionQuality::LinearCast)
-                .collision_group(collision),
-        ) else {
-            return body;
-        };
-        let _ = self.world.remove_body(body);
-        if let Some(o) = self.objs.get_mut(obj) {
-            o.body = Some(made);
+        if let Ok(mut b) = self.world.body_mut(body) {
+            let _ = b.set_collision_group(&collision);
+            let _ = b.set_motion_quality(MotionQuality::LinearCast);
+            b.activate();
         }
-        made
+        body
     }
 
     /// The panels of vehicle `slot`'s seats along its length (m, its frame): the rearmost's middle
@@ -444,26 +411,10 @@ impl Game {
         }
     }
 
-    /// Who or what is in seat `seat` of `car` (D-171, D-172): a player driving or riding there, or
-    /// a body left there.
-    pub(crate) fn seat_occupant(&self, car: Car, seat: SeatOf) -> Option<Occupant> {
-        match (car, seat) {
-            (Car::Jolt(slot), None) => {
-                if let Some(id) = self.vehs.get(slot).and_then(|v| v.driver) {
-                    return Some(Occupant::Player(id));
-                }
-            }
-            (Car::Beam(c), None) => {
-                if let Some(id) = self.beams.get(c).and_then(|b| b.driver) {
-                    return Some(Occupant::Player(id));
-                }
-            }
-            (_, Some(n)) => {
-                if let Some(r) = self.riders.iter().find(|r| r.car == car && r.n == n) {
-                    return Some(Occupant::Player(r.id));
-                }
-            }
-        }
+    /// The body left dead in seat `seat` of `car` (D-171), if one takes it (the hands' and doors'
+    /// `seated_body`, D-172): in its car (the same car: a slot made again is another), in the cabin,
+    /// not pulled out, not fading.
+    pub(crate) fn dead_in_seat(&self, car: Car, seat: SeatOf) -> Option<BodyId> {
         let Car::Jolt(slot) = car else {
             return None;
         };
@@ -477,18 +428,14 @@ impl Game {
                     .is_some_and(|v| v.built.chassis == s.chassis)
             })
             .filter(|s| self.in_cabin(slot, self.body_at(s.body)))
-            .map(|s| Occupant::Body(s.body))
+            .map(|s| s.body)
     }
 
-    /// Whether nobody and no body is in seat `seat` of `car` (D-171): a body dead in it takes it
-    /// until it is pulled out or fades.
-    pub(crate) fn seat_free(&self, car: Car, seat: SeatOf) -> bool {
-        self.seat_occupant(car, seat).is_none()
-    }
-
-    /// Whether a body left in seat `seat` of `car` takes it (D-171).
-    pub(crate) fn seat_has_body(&self, car: Car, seat: SeatOf) -> bool {
-        matches!(self.seat_occupant(car, seat), Some(Occupant::Body(_)))
+    /// The seat body `body` dead in a seat takes (the hands' and doors' `seat_of_body`, D-172).
+    pub(crate) fn seat_of_dead(&self, body: BodyId) -> Option<(Car, SeatOf)> {
+        let s = self.crash.seated.iter().find(|s| s.body == body)?;
+        (self.dead_in_seat(Car::Jolt(s.slot), s.seat) == Some(body))
+            .then_some((Car::Jolt(s.slot), s.seat))
     }
 
     /// Player `k`'s death in a car (D-171), when it is one: in a Jolt car's seat their body stays
@@ -520,7 +467,7 @@ impl Game {
                     return false;
                 };
                 let _ = self.world.remove_constraint(seat.weld);
-                let body = self.loosen(seat.body, seat.obj, veh);
+                let body = self.loosen(seat.body, veh);
                 let beside = self.beside_car(Car::Jolt(veh), 1.6);
                 self.leave_driver_seat(k, veh);
                 let head = self.leave_body(body, seat.obj, veh, None, k);
@@ -541,7 +488,7 @@ impl Game {
                     return false;
                 };
                 let _ = self.world.remove_constraint(seat.weld);
-                let body = self.loosen(seat.body, seat.obj, slot);
+                let body = self.loosen(seat.body, slot);
                 let beside = self.beside_car(Car::Jolt(slot), 1.6);
                 let head = self.leave_body(body, seat.obj, slot, Some(rider.n), k);
                 self.died_aboard(k, cause, head, beside);
@@ -856,6 +803,37 @@ impl Game {
         println!("play: player {} died ({}) in their car", p.id, cause.word());
     }
 
+    /// How player `k`, thrown, is drawn on their body posed `at` (D-171, D-172): sitting as in the
+    /// seat they came from while it is still in that seat and upright (pulled out, before it has
+    /// moved), curled up once it has left it.
+    pub(crate) fn thrown_pose(
+        &self,
+        spec: &h::Spec,
+        stand: &[f32],
+        k: usize,
+        at: (Vec3, Quat),
+    ) -> Vec<(Vec3, Quat)> {
+        let from = self.players[k].thrown_from;
+        let sitting = match from {
+            Some((Car::Jolt(slot), seat)) if !self.players[k].bailed => {
+                self.seat_place(slot, seat).is_some_and(|(p, r)| {
+                    p.distance(at.0) < STILL_SEATED && (at.1 * Vec3::Y).dot(r * Vec3::Y) > SEATED_UP
+                })
+            }
+            _ => false,
+        };
+        // (pulled out of a seat by a hand or the wand, D-172: as they sat)
+        if sitting || from.is_none() {
+            let model = match from {
+                Some((Car::Jolt(slot), _)) => self.vehs.get(slot).map_or("sedan", |v| v.model),
+                _ => "sedan",
+            };
+            seats::seated_body(spec, stand, at, model)
+        } else {
+            huddled_body(spec, stand, at)
+        }
+    }
+
     /// The bodies dead in seats drawn where their seat bodies are (D-171).
     pub(crate) fn pose_seated(&mut self) {
         let Some(kit) = self.pkit.as_ref() else {
@@ -979,15 +957,25 @@ impl Game {
     }
 
     /// The body dead in a seat that `body` is (its seat body), pulled out of it (the hands' and doors'
-    /// `pull_out`, D-172): its seat is free from now, and it is a body in the car (it meets the car's
-    /// panels: a shut door keeps it in) to be taken out by whatever holds it; clear of the car
-    /// (`clear_of`) it is a body as any of the dead, the same objects drawing it. What to take hold
-    /// of (its seat body); none if `body` is no such body.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// `pull_out_of_seat`, D-172): its seat is free from now, and it is drawn out by whatever holds it
+    /// as a pulled player is, through the car; clear of the car (`clear_of`) it is a body as any of
+    /// the dead, the same objects drawing it. What to take hold of (its seat body); none if `body`
+    /// is no such body.
     pub(crate) fn body_out_of_seat(&mut self, body: BodyId) -> Option<Vec<BodyId>> {
         let s = self.crash.seated.iter_mut().find(|s| s.body == body)?;
         s.pulled = true;
+        let slot = s.slot;
+        // (drawn out by what holds it as a pulled player is, D-172: through the car, which it no
+        // longer meets; its box, the seat body, sits behind the sedan's door opening, against the
+        // side behind it, where meeting the car it would stay)
+        let own = self.vehs.get(slot).and_then(|v| {
+            let table = GroupFilterTableBuilder::new(1).ok()?.build();
+            CollisionGroup::new(&table, v.group, 0).ok()
+        });
         if let Ok(mut b) = self.world.body_mut(body) {
+            if let Some(own) = own {
+                let _ = b.set_collision_group(&own);
+            }
             b.activate();
         }
         Some(vec![body])
