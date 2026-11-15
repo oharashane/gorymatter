@@ -72,6 +72,80 @@ fs.mkdirSync(out, { recursive: true });
         await note(`punch ${punched} at ${d.toFixed(2)} m`);
       }
     });
+  } else if (scene === 'holdjab' || scene === 'yeet' || scene === 'wandyeet') {
+    // the zombie coming, as for the punch: held by the left hand and jabbed by the right
+    // (D-172's addition); taken in both hands and thrown as one lets go; or the gravity wand's grab
+    // and its fling, for comparison
+    const zombie = () => P(() => { const me = window.__play.me(); let best = 1e9; for (const o of window.__play.zombiePartsList()) { const d = Math.hypot(o.x - me.feet[0], o.z - me.feet[2]); if (d > 0.45 && d < 12) best = Math.min(best, d); } return best; });
+    const aimChest = () => P(() => { const me = window.__play.me(); const ps = window.__play.zombiePartsList().filter((o) => ((d) => d > 0.45 && d < 3.5)(Math.hypot(o.x - me.feet[0], o.z - me.feet[2])) && o.y > me.feet[1] + 0.8 && o.y < me.feet[1] + 1.5); if (!ps.length) return null; const m = [0, 1, 2].map((i) => ps.reduce((a, o) => a + [o.x, o.y, o.z][i], 0) / ps.length); return window.__play.lookAt(m); });
+    if (scene === 'wandyeet') await P(() => window.__play.slot(3));
+    for (let i = 0; i < 300; i++) { const d = await zombie(); if (d < 8) break; await sleep(100); }
+    await note(`the zombie ${(await zombie()).toFixed(2)} m off`);
+    const near = scene === 'wandyeet' ? 2.6 : 1.3;
+    let step = 0, at = 0, jabs = 0;
+    await film(scene === 'holdjab' ? 9000 : 8000, async () => {
+      const d = await zombie(), now = Date.now();
+      if (step < 2) await aimChest();
+      if (step === 0 && d < near) { await P(() => window.__play.hold(true)); step = 1; at = now; await note(`held, ${d.toFixed(2)} m`); }
+      else if (scene === 'holdjab' && step === 1 && now - at > 500 && jabs < 6 && now - at > 500 + jabs * 420) { await P(() => window.__play.rclick()); jabs++; await note(`right jab ${jabs}`); if (jabs === 6) { step = 2; at = now; } }
+      else if (scene === 'holdjab' && step === 2 && now - at > 900) { await P(() => window.__play.hold(false)); step = 3; await note('let go'); }
+      else if (scene === 'yeet' && step === 1 && now - at > 400) { await P(() => window.__play.rhold(true)); step = 2; at = now; await note('both hands'); }
+      else if (scene === 'yeet' && step === 2 && now - at > 900) { await P(() => window.__play.hold(false)); step = 3; at = now; await note('the left let go: thrown'); }
+      else if (scene === 'yeet' && step === 3 && now - at > 150) { await P(() => window.__play.rhold(false)); step = 4; }
+      else if (scene === 'wandyeet' && step === 1 && now - at > 900) { await P(() => window.__play.throw()); step = 2; at = now; await note('the wand flung it'); }
+      else if (scene === 'wandyeet' && step === 2 && now - at > 200) { await P(() => window.__play.hold(false)); step = 3; }
+    });
+  } else if (scene === 'pullout') {
+    // a player of the server's own at the wheel of the sedan beside you: E opens its door; the left
+    // hand takes the driver by the arm on the wheel, through the opening; stepping back pulls them
+    // out (D-172, its addition: "you should be able to pull people out of cars with just your hands")
+    await P(() => window.__play.setView(-Math.PI / 2 - 0.25, -0.35));
+    await film(1200);
+    await P(() => window.__play.press('KeyE'));
+    await note('E: the door');
+    await film(1300);
+    const arm = () => P(() => { const me = window.__play.me(); const d = window.__play.players().find((q) => q.id !== me.id && q.mode === 1); return d ? window.__play.part(d.id, 'forearm_l') : null; });
+    const a = await arm();
+    if (a) await P((x) => window.__play.lookAt(x), a);
+    await film(400);
+    await P(() => window.__play.hold(true));
+    await film(500);
+    await note('took hold');
+    await key('KeyS', true);
+    await film(1600);
+    await key('KeyS', false);
+    await note('pulled');
+    await film(600);
+    await P(() => window.__play.hold(false));
+    await film(1500);
+    await note('let go');
+  } else if (scene === 'cyberpull') {
+    // a player of the server's own at the wheel of the cyber truck beside you, a little behind its
+    // left doorway: the door shut, E opens it on its hinge; the left hand reaches in through the
+    // doorway, takes the driver by the middle, and stepping back pulls him out (D-172's addition:
+    // the hull's doorways, its door the only thing closing each)
+    const driver = () => P(() => { const me = window.__play.me(); const d = window.__play.players().find((q) => q.id !== me.id && q.mode === 1); return d ? window.__play.part(d.id, 'abdomen') : null; });
+    const d0 = await driver();
+    if (d0) await P((x) => window.__play.lookAt(x), d0);
+    await film(1500);
+    await note('the door shut');
+    await P(() => window.__play.press('KeyE'));
+    await note('E: the door');
+    await film(1500);
+    const d1 = await driver();
+    if (d1) await P((x) => window.__play.lookAt(x), d1);
+    await film(400);
+    await P(() => window.__play.hold(true));
+    await film(600);
+    await note('took hold');
+    await key('KeyS', true);
+    await film(1800);
+    await key('KeyS', false);
+    await note('pulled');
+    await film(600);
+    await P(() => window.__play.hold(false));
+    await film(1500);
+    await note('let go');
   } else if (scene === 'drag') {
     // the dead body 1.8 m ahead: look down at its arm, hold, walk backwards looking at it
     await P(() => window.__play.setView(0, -0.75));

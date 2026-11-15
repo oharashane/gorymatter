@@ -239,11 +239,17 @@ fn dead_zombie(g: &mut Game, at: Vec3) -> usize {
     z
 }
 
-/// D-172: the grab (the left held): a crate carried, one too heavy dragged by its point, a dead body
-/// dragged by its wrist as you walk backwards; and let go.
+/// D-172, and its addition (each hand its own): boxes taken in one hand (the left) and in both; a
+/// dead zombie dragged by its forearm in one hand and in both, walking backwards; let go.
 #[test]
 fn the_grab_holds_with_your_strength() {
-    for kg in [30.0f32, 60.0, 90.0, 150.0] {
+    for (kg, both) in [
+        (30.0f32, false),
+        (60.0, false),
+        (60.0, true),
+        (90.0, true),
+        (150.0, true),
+    ] {
         let mut g = floor(1);
         stand_at(&mut g, 0, AT, 0.0);
         let b = crate_at(&mut g, AT - Vec3::Z * 1.2, kg);
@@ -251,14 +257,20 @@ fn the_grab_holds_with_your_strength() {
         aim(&mut g, 0, AT + Vec3::new(0.0, 0.4, -1.0));
         g.players[0].input.grab = true;
         steps(&mut g, 20);
-        let held = g.players[0].held == Some(b);
-        let point = g.players[0].bare.point;
+        if both {
+            g.players[0].input.rgrab = true;
+            steps(&mut g, 20);
+        }
+        let hands = g.players[0].bare.hands;
+        let held = hands[0].held == Some(b) && (!both || hands[1].held == Some(b));
+        let point = hands[0].point;
         // (looking a little down ahead, a second)
         g.players[0].input.pitch = -0.3;
         steps(&mut g, 60);
         let y = pose(&g.world, b).unwrap().0.y;
         println!(
-            "GRAB a {kg:.0} kg box: held {held}, {} ; its middle {y:.2} m up after 1 s (on the floor 0.25)",
+            "GRAB a {kg:.0} kg box in {}: held {held}, {}; its middle {y:.2} m up after 1 s (on the floor 0.25)",
+            if both { "both hands" } else { "the left hand" },
             if point {
                 "by its point"
             } else {
@@ -266,48 +278,73 @@ fn the_grab_holds_with_your_strength() {
             }
         );
         assert!(held, "the {kg} kg box taken");
+        if kg <= 30.0 {
+            assert!(!point && y > 1.0, "carried in one hand");
+        }
+        // (let go)
         g.players[0].input.grab = false;
+        g.players[0].input.rgrab = false;
         steps(&mut g, 2);
         assert!(g.players[0].held.is_none(), "let go");
     }
-    // a dead zombie dragged by its right forearm, walking backwards 3 s
-    let mut g = floor(1);
-    stand_at(&mut g, 0, AT, 0.0);
-    let z = dead_zombie(&mut g, AT - Vec3::Z * 1.6);
-    let parts = g.zombies[z].body.parts.clone();
-    let mass: f32 = parts
-        .iter()
-        .filter_map(|&b| g.world.body(b).ok().and_then(|b| b.mass()))
-        .sum();
-    let arm = State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R];
-    stand_at(&mut g, 0, arm.with_y(0.0) + Vec3::Z * 1.0, 0.0);
-    steps(&mut g, 5);
-    let arm = State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R];
-    aim(&mut g, 0, arm);
-    g.players[0].input.grab = true;
-    steps(&mut g, 20);
-    let took = g.players[0].held == Some(parts[h::FOREARM_R]) && g.players[0].bare.point;
-    let from = pelvis(&g, z).0;
-    let mut most_up = 0.0f32;
-    g.players[0].input.f = -1.0;
-    let mut held_secs = 0.0;
-    for _ in 0..180 {
-        g.step();
-        if g.players[0].held.is_some() {
-            held_secs += DT;
+    // a dead zombie dragged by its right forearm, walking backwards 3 s, in one hand and in both
+    let mut rows = Vec::new();
+    for both in [false, true] {
+        let mut g = floor(1);
+        stand_at(&mut g, 0, AT, 0.0);
+        let z = dead_zombie(&mut g, AT - Vec3::Z * 1.6);
+        let parts = g.zombies[z].body.parts.clone();
+        let mass: f32 = parts
+            .iter()
+            .filter_map(|&b| g.world.body(b).ok().and_then(|b| b.mass()))
+            .sum();
+        let arm = State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R];
+        stand_at(&mut g, 0, arm.with_y(0.0) + Vec3::Z * 1.0, 0.0);
+        steps(&mut g, 5);
+        let arm = State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R];
+        aim(&mut g, 0, arm);
+        g.players[0].input.grab = true;
+        steps(&mut g, 20);
+        if both {
+            // (the right on it too, looking at it where it is as it comes up)
+            g.players[0].input.rgrab = true;
+            for _ in 0..20 {
+                let arm = State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R];
+                aim(&mut g, 0, arm);
+                g.step();
+            }
         }
-        most_up = most_up.max(State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R].y);
+        let hands = g.players[0].bare.hands;
+        let took = hands[0].held == Some(parts[h::FOREARM_R])
+            && hands[0].point
+            && (!both || hands[1].held.is_some());
+        let from = pelvis(&g, z).0;
+        let mut most_up = 0.0f32;
+        g.players[0].input.f = -1.0;
+        let mut held_secs = 0.0;
+        for _ in 0..180 {
+            g.step();
+            if g.players[0].held.is_some() {
+                held_secs += DT;
+            }
+            most_up = most_up.max(State::read(&g.world, &g.zombies[z].body).pos[h::FOREARM_R].y);
+        }
+        g.players[0].input.f = 0.0;
+        let dragged = (pelvis(&g, z).0 - from).with_y(0.0).length();
+        println!(
+            "GRAB a dead zombie ({mass:.0} kg) by its forearm in {}: took it {took}; walking backwards \
+             3 s it was held {held_secs:.2} s, its pelvis dragged {dragged:.2} m, its forearm at most \
+             {most_up:.2} m up",
+            if both { "both hands" } else { "the left hand" }
+        );
+        assert!(took, "the forearm taken by its point");
+        assert!(dragged > 0.5, "dragged {dragged:.2} m");
+        rows.push(dragged);
     }
-    g.players[0].input.f = 0.0;
-    let dragged = (pelvis(&g, z).0 - from).with_y(0.0).length();
-    let walked = feet(&g, 0).distance(AT);
-    println!(
-        "GRAB a dead zombie ({mass:.0} kg) by its forearm: took it {took}; walking backwards 3 s it \
-         was held {held_secs:.2} s, its pelvis dragged {dragged:.2} m, its forearm at most {most_up:.2} m up"
+    assert!(
+        rows[0] < rows[1],
+        "one hand drags slower than two: {rows:?}"
     );
-    assert!(took, "the forearm taken by its point");
-    assert!(dragged > 0.5, "dragged {dragged:.2} m");
-    let _ = walked;
 }
 
 /// The sedan made again at `at`, facing +z, parked; its slot.
@@ -701,4 +738,344 @@ fn punch_measured() {
             rows[0].0
         );
     }
+}
+
+/// A tap of the right button by player `k`: down a tick, then up (the right hand's jab).
+fn rtap(g: &mut Game, k: usize) {
+    g.players[k].input.rgrab = true;
+    g.players[k].input.rclicks += 1;
+    g.step();
+    g.players[k].input.rgrab = false;
+    g.step();
+}
+
+/// D-172's addition: the left hand holds a live zombie; the right jabs it while the left holds on.
+#[test]
+fn one_hand_holds_a_zombie_the_other_jabs_it() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT, 0.0);
+    g.spawn_zombie(AT - Vec3::Z * 0.95, 0.0).expect("a zombie");
+    let z = g.zombies.len() - 1;
+    steps(&mut g, 10);
+    let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+    aim(&mut g, 0, chest);
+    g.players[0].input.grab = true;
+    steps(&mut g, 14);
+    let left = g.players[0].bare.hands[0];
+    let holds = left.held.is_some_and(|b| g.zombie_of(b) == Some(z));
+    let chest = State::read(&g.world, &g.zombies[z].body).pos[h::CHEST];
+    aim(&mut g, 0, chest);
+    let before = State::read(&g.world, &g.zombies[z].body).vel[h::CHEST];
+    g.events.clear();
+    rtap(&mut g, 0);
+    steps(&mut g, 6);
+    let after = State::read(&g.world, &g.zombies[z].body).vel[h::CHEST];
+    let jab = g.events.iter().find(|e| e["k"] == "punch").map(|e| {
+        (
+            e["hand"].as_str().unwrap_or("").to_string(),
+            e["what"].as_str().unwrap_or("").to_string(),
+        )
+    });
+    let still = g.players[0].bare.hands[0]
+        .held
+        .is_some_and(|b| g.zombie_of(b) == Some(z));
+    println!(
+        "HOLD AND JAB: the left took the zombie {holds}; the right's jab {jab:?}, its chest's speed changed \
+         {:.2} m/s; the left still holding {still}",
+        (after - before).length()
+    );
+    assert!(holds, "the left hand holds the zombie");
+    assert_eq!(
+        jab,
+        Some(("right".to_string(), "zombie".to_string())),
+        "the right jabbed it"
+    );
+    assert!(still, "the left held on through the right's jab");
+}
+
+/// D-172's addition: each hand's jab comes from its own side: a light box on a post straight ahead
+/// is pushed away from the hand that jabs it.
+#[test]
+fn each_hand_jabs_from_its_own_side() {
+    let mut across = Vec::new();
+    for s in 0..2usize {
+        let mut g = floor(1);
+        stand_at(&mut g, 0, AT, 0.0);
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.1, 0.6, 0.1)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(AT.x, 0.6, AT.z - 0.7)),
+            )
+            .unwrap();
+        let b = g
+            .world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(0.1, 0.1, 0.1)).unwrap(),
+                &BodySettings::new_dynamic()
+                    .position(RVec3::new(AT.x, 1.31, AT.z - 0.7))
+                    .mass(4.0)
+                    .friction(0.6),
+            )
+            .unwrap();
+        steps(&mut g, 10);
+        aim(&mut g, 0, Vec3::new(AT.x, 1.31, AT.z - 0.7));
+        g.events.clear();
+        if s == 0 {
+            tap(&mut g, 0);
+        } else {
+            rtap(&mut g, 0);
+        }
+        steps(&mut g, 6);
+        let v = Vec3::from(g.world.body(b).unwrap().linear_velocity());
+        let hand = g
+            .events
+            .iter()
+            .find(|e| e["k"] == "punch")
+            .and_then(|e| e["hand"].as_str().map(str::to_string));
+        println!(
+            "JAB SIDE: the {} hand's jab on a 4 kg box ahead: {hand:?}, the box at {:.2} m/s ahead and {:.2} m/s to the right",
+            if s == 0 { "left" } else { "right" },
+            -v.z,
+            v.x
+        );
+        assert_eq!(hand.as_deref(), Some(if s == 0 { "left" } else { "right" }));
+        across.push(v.x);
+    }
+    assert!(
+        across[0] > 0.05 && across[1] < -0.05,
+        "each from its own side: {across:?}"
+    );
+}
+
+/// What the thing a throw is measured on is: a 30 kg crate on the floor, a zombie dead on it, or a
+/// live one standing; where to look to take it, and its middle (the crate's, the zombie's pelvis).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Thrown {
+    Crate,
+    Dead,
+    Live,
+}
+
+/// The far floor with player 0 at `AT` facing -z and `what` before them; how to find it.
+fn thrown_set(what: Thrown) -> (Game, Box<dyn Fn(&Game) -> Vec3>) {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT, 0.0);
+    match what {
+        Thrown::Crate => {
+            let b = crate_at(&mut g, AT - Vec3::Z * 1.1, 30.0);
+            steps(&mut g, 10);
+            (g, Box::new(move |g: &Game| pose(&g.world, b).unwrap().0))
+        }
+        Thrown::Dead => {
+            let z = dead_zombie(&mut g, AT - Vec3::Z * 1.4);
+            (g, Box::new(move |g: &Game| pelvis(g, z).0))
+        }
+        Thrown::Live => {
+            g.spawn_zombie(AT - Vec3::Z * 1.2, 0.0).expect("a zombie");
+            let z = g.zombies.len() - 1;
+            steps(&mut g, 10);
+            (g, Box::new(move |g: &Game| pelvis(g, z).0))
+        }
+    }
+}
+
+/// Where to take `what`: the crate's top, the dead's chest, the living's chest.
+fn take_at(g: &Game, what: Thrown, middle: Vec3) -> Vec3 {
+    match what {
+        Thrown::Crate => middle + Vec3::Y * 0.2,
+        _ => {
+            let z = g.zombies.len() - 1;
+            State::read(&g.world, &g.zombies[z].body).pos[h::CHEST]
+        }
+    }
+}
+
+/// `what` taken and thrown ahead about level: by both hands (the left let go first, looking a little
+/// down, their throw tipped up), or by the gravity wand's grab and a right click (its least fling,
+/// looking level). The speed given (hands) and how far its
+/// middle went along the ground from where it was at the throw to where it lay 4 s on (m).
+fn throw_measure(what: Thrown, wand: bool) -> (f32, f32) {
+    let (mut g, middle) = thrown_set(what);
+    if wand {
+        g.give_wand(0, crate::Tool::Beam);
+        g.players[0].slot = 3;
+        g.players[0].input.slot = 3;
+        steps(&mut g, 2);
+    }
+    let at = take_at(&g, what, middle(&g));
+    aim(&mut g, 0, at);
+    g.players[0].input.grab = true;
+    steps(&mut g, 16);
+    if !wand {
+        g.players[0].input.rgrab = true;
+        steps(&mut g, 16);
+    }
+    // (looking a little down ahead, the hands bring it up before you as far as they can, their throw
+    // tipped up from there; the wand, which flings along your look, held level before you)
+    g.players[0].input.pitch = if wand { 0.0 } else { -0.3 };
+    steps(&mut g, 20);
+    let from = middle(&g);
+    g.events.clear();
+    if wand {
+        g.players[0].input.throws += 1;
+        g.step();
+    } else {
+        g.players[0].input.grab = false;
+        g.step();
+        g.players[0].input.rgrab = false;
+    }
+    let throw = g.events.iter().find(|e| e["k"] == "throw").cloned();
+    steps(&mut g, 240);
+    let went = (middle(&g) - from).with_y(0.0).length();
+    assert!(
+        throw.is_some(),
+        "{what:?} thrown ({})",
+        if wand { "the wand" } else { "both hands" }
+    );
+    let speed = throw.and_then(|e| e["speed"].as_f64()).unwrap_or(0.0) as f32;
+    (speed, went)
+}
+
+/// D-172's addition: both hands on one thing, the first let go throws it, clearly less far than the
+/// gravity wand's least fling of the same thing: a crate, a dead zombie, a live one.
+#[test]
+fn both_hands_throw_it_less_far_than_the_wand() {
+    let ft = |m: f32| m * 3.281;
+    for what in [Thrown::Crate, Thrown::Dead, Thrown::Live] {
+        let (speed, hands) = throw_measure(what, false);
+        let (_, wand) = throw_measure(what, true);
+        println!(
+            "THROW {what:?}: both hands at {speed:.2} m/s, {hands:.2} m ({:.0} ft); the gravity wand's least fling {wand:.2} m ({:.0} ft)",
+            ft(hands),
+            ft(wand)
+        );
+        assert!(hands > 0.5, "{what:?}: thrown, {hands:.2} m");
+        assert!(
+            hands < wand / 2.0,
+            "{what:?}: {hands:.2} m, the wand {wand:.2} m"
+        );
+    }
+}
+
+/// D-172's addition (the owner: "you should be able to pull people out of cars with just your
+/// hands"): one hand pulls a body left dead in a parked sedan's driver's seat (D-171) out through
+/// its open door, as it pulls a living driver; then the seat is free.
+#[test]
+fn one_hand_pulls_the_dead_out_of_a_seat() {
+    let mut g = floor(2);
+    let slot = sedan_at(&mut g, AT + Vec3::new(0.0, 0.0, -6.0));
+    steps(&mut g, 60);
+    g.enter_vehicle(1, slot).expect("player 1 in");
+    steps(&mut g, 30);
+    g.kill_aboard(1, crate::stats::Cause::Car);
+    steps(&mut g, 60);
+    let car = Car::Jolt(slot);
+    let body = match g.seat_occupant(car, None) {
+        Some(Occupant::Body(b)) => b,
+        other => panic!("a body in the seat: {other:?}"),
+    };
+    at_the_door(&mut g, 0, slot, None);
+    crate::seats::tests::press_e(&mut g, 0);
+    steps(&mut g, 45);
+    let door = g.seat_door(slot, None).unwrap();
+    in_the_doorway(&mut g, 0, slot, door);
+    // (by its front, through the opening: the seat it slumps in is behind the door's)
+    let (c, r) = pose(&g.world, body).unwrap();
+    aim(&mut g, 0, c + r * Vec3::new(0.0, 0.05, 0.16));
+    g.players[0].input.grab = true;
+    steps(&mut g, 16);
+    let took = g.players[0].bare.hands[0].held == Some(body);
+    let (cp, _) = g.car_pose(car).unwrap();
+    let mut out_at = None;
+    for t in 0..150 {
+        let f = (feet(&g, 0) - cp).with_y(0.0).normalize();
+        let yaw = g.players[0].input.yaw;
+        let back = -Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+        g.players[0].input.f = if back.dot(f) > 0.0 { -1.0 } else { 1.0 };
+        g.step();
+        if out_at.is_none() && g.seat_free(car, None) {
+            out_at = Some(t);
+        }
+    }
+    g.players[0].input.f = 0.0;
+    let held = g.players[0].bare.hands[0].held.is_some();
+    println!(
+        "PULL the dead in one hand: taken {took}; out after {out_at:?} ticks of pulling; still in the hand {held}"
+    );
+    assert!(took, "the hand took the body in the seat");
+    assert!(out_at.is_some(), "pulled out, the seat free");
+}
+
+/// D-172's addition: the cyber truck's front doorways are cut out of its hull, closed only by its
+/// doors: shut, a hand reaches nobody in it (D-86's seal); open, a hand takes its driver through the
+/// doorway and pulls them out.
+#[test]
+fn a_hand_reaches_into_the_cyber_truck_only_through_its_open_door() {
+    let mut g = floor(2);
+    let slot = model_at(&mut g, "cyber", AT + Vec3::new(0.0, 0.0, -6.0));
+    steps(&mut g, 60);
+    g.enter_vehicle(1, slot).expect("player 1 in");
+    steps(&mut g, 30);
+    let car = Car::Jolt(slot);
+    let door = g
+        .seat_door(slot, None)
+        .expect("the cyber truck's driver's door");
+    let _ = door;
+    let reach = |g: &mut Game| {
+        // (1.9 m out from its middle, a little behind the doorway, clear of the door as it swings
+        // out ahead; looking in at the driver's middle, under the beltline)
+        let (cp, cr) = g.car_pose(car).unwrap();
+        stand_at(g, 0, (cp + cr * Vec3::new(1.9, 0.0, 0.1)).with_y(0.05), 0.0);
+        steps(g, 3);
+        let at = g.players[1].stride.pose.as_ref().unwrap()[h::ABDOMEN].0;
+        aim(g, 0, at);
+        g.players[0].input.grab = true;
+        steps(g, 16);
+        let took = g.players[0].bare.hands[0].held;
+        let seat = g.vehs[slot].seat.as_ref().map(|s| s.body);
+        let what = took.map(|b| {
+            if b == g.vehs[slot].built.chassis {
+                "the hull".to_string()
+            } else if let Some(p) = g.vehs[slot].built.panels.iter().find(|p| p.body == b) {
+                p.id.clone()
+            } else if Some(b) == seat {
+                "the driver".to_string()
+            } else {
+                format!("{b:?}")
+            }
+        });
+        (what, took.is_some() && took == seat)
+    };
+    let (shut_took, shut_driver) = reach(&mut g);
+    g.players[0].input.grab = false;
+    steps(&mut g, 4);
+    let sealed = g.doors_all_shut(slot);
+    // open: E at its door
+    at_the_door(&mut g, 0, slot, None);
+    crate::seats::tests::press_e(&mut g, 0);
+    steps(&mut g, 45);
+    let (open_took, open_driver) = reach(&mut g);
+    let (cp, _) = g.car_pose(car).unwrap();
+    let mut out_at = None;
+    for t in 0..150 {
+        let f = (feet(&g, 0) - cp).with_y(0.0).normalize();
+        let yaw = g.players[0].input.yaw;
+        let back = -Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+        g.players[0].input.f = if back.dot(f) > 0.0 { -1.0 } else { 1.0 };
+        g.step();
+        if out_at.is_none() && matches!(g.players[1].mode, Mode::Thrown { .. }) {
+            out_at = Some(t);
+        }
+    }
+    g.players[0].input.f = 0.0;
+    println!(
+        "CYBER doorway: shut (sealed {sealed}), the hand took {shut_took:?}, the driver {shut_driver}; \
+         open, the hand took the driver {open_driver} ({open_took:?}), out after {out_at:?} ticks of pulling"
+    );
+    assert!(sealed && !shut_driver, "shut, nobody in it reached");
+    assert!(
+        open_driver,
+        "open, the hand takes the driver through the doorway"
+    );
+    assert!(out_at.is_some(), "pulled out of the cyber truck");
 }

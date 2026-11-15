@@ -230,6 +230,11 @@ pub(crate) struct Cab {
     pub(crate) out: Vec<u32>,
     /// Its screen's rows as last sent.
     pub(crate) rows: Vec<Row>,
+    /// Its screen's welcome as a rider gets in (D-178), and as last sent; the riders it has
+    /// welcomed while they ride.
+    pub(crate) play: Option<crate::screen::Play>,
+    play_sent: Option<crate::screen::Play>,
+    welcomed: Vec<u32>,
     /// Rides finished and fresh ones made at its rank.
     pub(crate) rides: u32,
     pub(crate) fresh: u32,
@@ -423,6 +428,9 @@ impl Game {
                 empty_since: None,
                 out: Vec::new(),
                 rows: Vec::new(),
+                play: None,
+                play_sent: None,
+                welcomed: Vec::new(),
                 rides: 0,
                 fresh: 0,
             });
@@ -1190,7 +1198,24 @@ impl Game {
                 c.driver.ahead.map(|a| (a.what, a.dist, a.at, a.moving))
             );
         }
+        // (a rider just in is welcomed on the screen before its places, D-178)
+        let new = riders
+            .iter()
+            .find(|id| !self.cabs.cabs[n].welcomed.contains(id))
+            .copied();
+        if let Some(id) = new {
+            let name = self
+                .players
+                .iter()
+                .find(|p| p.id == id)
+                .map_or(String::new(), |p| p.name.to_uppercase());
+            self.cabs.cabs[n].play =
+                Some(crate::screen::Play::new("welcome-cab", tick).with("name", name));
+            self.cabs.cabs[n].welcomed.push(id);
+            self.cab_screen(n, slot);
+        }
         let c = &mut self.cabs.cabs[n];
+        c.welcomed.retain(|id| riders.contains(id));
         c.out.retain(|id| riders.contains(id));
         if riders.is_empty() {
             c.empty_since.get_or_insert(tick);
@@ -1522,10 +1547,20 @@ impl Game {
     /// Cab `n`'s screen: made again, and sent to every page if it changed.
     fn cab_screen(&mut self, n: usize, slot: usize) {
         let rows = self.cab_rows(n, slot);
-        if rows != self.cabs.cabs[n].rows {
+        let c = &self.cabs.cabs[n];
+        // (its welcome too, once, D-178)
+        let play = c.play.clone().filter(|p| p.running(self.tick));
+        let new_play = play.is_some() && play != c.play_sent;
+        if rows != c.rows || new_play {
             let at = self.body_at(self.vehs[slot].built.chassis);
-            let msg = json!({"veh": slot, "rows": rows_json(&rows)});
+            let mut msg = json!({"veh": slot, "rows": rows_json(&rows)});
+            if let Some(p) = play.as_ref().filter(|_| new_play) {
+                msg["play"] = p.json();
+            }
             self.cabs.cabs[n].rows = rows;
+            if new_play {
+                self.cabs.cabs[n].play_sent = play;
+            }
             self.event("cabscreen", at, msg);
         }
     }
@@ -1540,7 +1575,12 @@ impl Game {
                     let slot = c.slot?;
                     (self.standing(slot) && self.vehs[slot].model == MODEL)
                         .then(|| {
-                            json!({"veh": slot, "cols": COLS, "lines": LINES, "rows": rows_json(&c.rows)})
+                            let mut o = json!({"veh": slot, "cols": COLS, "lines": LINES, "rows": rows_json(&c.rows)});
+                            // (its welcome still running, D-178)
+                            if let Some(p) = c.play.as_ref().filter(|p| p.running(self.tick)) {
+                                o["play"] = p.json();
+                            }
+                            o
                         })
                 })
                 .collect(),

@@ -111,7 +111,8 @@ pub(crate) struct Garage {
     /// The bay the track car stands in, and its spot; the slot of the track car it holds.
     pub bay: city::Bay,
     pub car: Option<usize>,
-    /// The door and its hinge (gone once torn off).
+    /// Its walls (one static body), and the door and its hinge (gone once torn off).
+    pub walls: BodyId,
     pub door: BodyId,
     pub hinge: Option<ConstraintId<HingeConstraint>>,
     pub open: bool,
@@ -460,6 +461,7 @@ impl Game {
             out,
             bay,
             car: Some(slot),
+            walls,
             door,
             hinge: Some(hinge),
             open: false,

@@ -64,7 +64,7 @@ pub(crate) fn spec(k: Thing) -> Result<Spec, String> {
 
 /// A thing's collision is drawn this much in on every side (m): what hangs on a wall or stands
 /// on the ground never starts touching it.
-const INSET: f32 = 0.01;
+pub(crate) const INSET: f32 = 0.01;
 
 /// A thing that moves and breaks: its kind, object and body, its weld (none: free, or given
 /// way), the weld's force and torque the last three ticks, its lights (baked until it gives).
@@ -89,18 +89,24 @@ pub(crate) struct Fixture {
     pub(crate) home_box: (Vec3, Vec3),
     /// The tick it was first seen knocked down or shot out, while it is.
     pub(crate) down_since: Option<u64>,
+    /// The lot or the plot it belongs to (D-176): it goes when its plot is re-made.
+    pub(crate) owner: Option<city::Owner>,
 }
 
 /// What stands itself up again a minute after it is knocked down or its screen shot out (D-157's
 /// addition; the owner: "also if the record billboards get knocked over, they should fix
 /// themselves after a minute"): the race track's lap records boards and its timing tower, and its
 /// start gantry and photo finish board too (asked for after).
-pub(crate) const MENDS: [Thing; 5] = [
+pub(crate) const MENDS: [Thing; 8] = [
     Thing::LapBoard,
     Thing::RecordBoard,
     Thing::TimingTower,
     Thing::StartGantry,
     Thing::PhotoBoard,
+    // (and the robots' broadcast screens, D-178: they boot as they stand)
+    Thing::BroadcastRoof,
+    Thing::BroadcastWall,
+    Thing::HighwayGantry,
 ];
 /// How long it lies before it is stood up (60 s).
 pub(crate) const MEND_TICKS: u64 = 60 * 60;
@@ -627,7 +633,12 @@ impl Game {
                 dims: [s.w / 2.0, s.h / 2.0, 0.0],
                 at: local(Vec3::new(s.x, s.y, s.z)),
                 rot: inv * face,
-                colour: json!({"sign": s, "lights": lights}),
+                // (a screen with no light of the town's lights itself, D-178)
+                colour: if t.lights.is_empty() && s.screen.is_some() {
+                    json!({"sign": s, "lights": lights, "own": true})
+                } else {
+                    json!({"sign": s, "lights": lights})
+                },
             });
         }
         let id = self.add_obj(Some(body), None, vis);
@@ -692,6 +703,7 @@ impl Game {
                 },
             ),
             down_since: None,
+            owner: t.owner,
         });
         Ok(self.things.len() - 1)
     }
@@ -902,11 +914,17 @@ impl Game {
         for (k, s) in self.screens.iter_mut().enumerate() {
             if s.glass.is_some_and(|g| g.0 == body) {
                 s.dead = false;
+                s.dark = false;
+                s.play = None;
                 // (its rows sent again at the next look)
                 s.rows.clear();
                 s.page = usize::MAX;
                 screens.push(k);
             }
+        }
+        // (each boots as it comes back, D-178)
+        for &k in &screens {
+            self.shows.booted.push((k, self.tick));
         }
         println!(
             "play: the {} stood up again at ({:.1}, {:.1})",

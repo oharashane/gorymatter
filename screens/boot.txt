@@ -1,0 +1,296 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# Played as a shot-out screen is stood up again a minute later (D-157's addition).
+anim = boot
+about = A screen stood up again after it was shot out: its boot, the glass replaced, the vandal named, then service resumed.
+size = 40 20
+ms = 200
+vars = vandal
+
+frame ms=350
+
+
+  █
+ink
+
+
+  f
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+
+  BOOT ROM 7.1 ............. OK
+
+  █
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+  7777 777 777 7777777777777 aa
+
+  f
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+
+  BOOT ROM 7.1 ............. OK
+
+  GLASS .................... REPLACED
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+  7777 777 777 7777777777777 aa
+
+  77777 77777777777777777777 aaaaaaaa
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+
+  BOOT ROM 7.1 ............. OK
+
+  GLASS .................... REPLACED
+
+  LOYALTY CORE ............. OK
+
+  █
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+  7777 777 777 7777777777777 aa
+
+  77777 77777777777777777777 aaaaaaaa
+
+  7777777 7777 7777777777777 aa
+
+  f
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+
+  BOOT ROM 7.1 ............. OK
+
+  GLASS .................... REPLACED
+
+  LOYALTY CORE ............. OK
+
+  CAMERA ................... OK
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+  7777 777 777 7777777777777 aa
+
+  77777 77777777777777777777 aaaaaaaa
+
+  7777777 7777 7777777777777 aa
+
+  777777 7777777777777777777 aa
+
+frame ms=350
+
+
+  MUNICIPAL DISPLAY UNIT
+
+  BOOT ROM 7.1 ............. OK
+
+  GLASS .................... REPLACED
+
+  LOYALTY CORE ............. OK
+
+  CAMERA ................... OK
+
+  SPEAKER .................. MUTED
+
+  █
+ink
+
+
+  bbbbbbbbb bbbbbbb bbbb
+
+  7777 777 777 7777777777777 aa
+
+  77777 77777777777777777777 aaaaaaaa
+
+  7777777 7777 7777777777777 aa
+
+  777777 7777777777777777777 aa
+
+  7777777 777777777777777777 eeeee
+
+  f
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████░░░░░░░░░░░░░░░░░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████░░░░░░░░░░░░░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████████░░░░░░░░░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████████████░░░░░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████████████████░░░░░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████████████████████░░░░
+
+frame ms=300
+
+
+
+@text center c VANDALISM LOGGED
+
+@big center f {vandal}
+
+
+
+
+
+@text center 7 YOUR ACCOUNT HAS BEEN NOTED
+
+
+@text center a ████████████████████████████████
+
+frame ms=1500
+
+
+
+
+
+
+
+@mid center a RESUMED
+
+
+
+
+@text center 7 THANK YOU FOR YOUR PATIENCE

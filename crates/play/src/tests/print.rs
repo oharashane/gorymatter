@@ -265,6 +265,7 @@ fn print(seed: u32, full: bool) -> String {
     let mut slots: std::collections::BTreeMap<String, Sums> = Default::default();
     for p in &c.parts {
         match p {
+            Part::Gone => {}
             Part::Box { .. } | Part::Rbox { .. } | Part::Cyl { .. } => {
                 let s = Shaped::of(p).unwrap();
                 slots.entry(s.slot.clone()).or_default().add(&s);

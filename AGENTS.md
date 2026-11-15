@@ -432,6 +432,22 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at the first step after the raised places (`make_billboard`); a test that sizes anything by
   `things` before the first step is one short. A held thing's `feet` (two for the billboard) are
   what the smart zombies' map sees of it.
+- Screens' shows (D-178, `crates/play/src/show.rs`, `gmat::anim`): animations are text files in
+  `screens/` (`screens/README.md` has the format; `gmat check screens/x.txt` lists a file's
+  problems), sent to a page once, gzipped, at `/anims/<key>.json` (the key in the welcome, and an
+  `anims` event when a file changes: the folder is looked at every 10 s). A showing is a
+  `screen::Play` (its file's name, the tick it began, its values) on a screen (`screen` event with
+  `play`), a cab (`cabscreen`'s `play`) or a car's centre screen (`carscreen`); the page plays the
+  frames from the server's tick. What each screen shows is worked out from the world each tick
+  (`want_play`: the race's phase, the broadcast's minute, a screen booting), and sent only when its
+  name or first tick changes, so a showing's values are those of its first tick. A file's length is
+  the server's to know (`Library::ticks`): `race-count` must last `LAMPS * LAMP` and `race-ready`
+  `WAIT` (play's `every_show_is_a_file_that_fits`). The broadcast's screens are made by the game at
+  the end of the first step after the robot race's board (`make_broadcast`), the town's things
+  untouched: a test that sizes screens or things by the first step meets six more screens and four
+  more things; `PLAY_NO_BROADCAST=1` leaves them out. They are lit by themselves (`Screen::own`, a
+  sign with `own` on the page), told dark by a `screen` event (`dark`) when they fall.
+  `PLAY_WELCOME_DEMO`, `PLAY_EYE_DEMO` and `PLAY_BROADCAST_DEMO` are for pictures.
 - The car lot is at the dealership on the outskirts (D-128, `city/dealer.rs`): its parts are made where
   they always were in the town's list (`car_lot`, the middle block's turn), only placed out there, so
   its solids are made in the same order. The showroom and the paving, then the corner building on the
@@ -900,4 +916,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at the very end of the first step, after the loop (`make_pit_charger`; `PLAY_NO_PIT_CHARGER=1` leaves
   them out): the last bodies of all now. `PLAY_PIT_CHARGE_DEMO=model[+model][,share[,secs]]` stands a
   car in each bay for pictures (`train/runs/ev/scenes.sh`).
+- The town changes every day (D-176, `crates/play/src/city/daily.rs`, `crates/play/src/daily.rs`): the
+  seven generated blocks' 28 plots, two re-made at 4 am. A test's game never reads a clock, so it is
+  the town as generated; `g.town_begin(Some(d), None)` freezes it on day `d`, `g.remake_plot(k, seed)`
+  re-makes one now, and `g.town.clock` past `g.town.plan.clock` makes a day pass at the next step (each
+  plot over two ticks). In a running world a part a plot took away is `Part::Gone` in place (no index
+  moves; a `match` on `Part` takes it), a plot's own town is `City::plots[k]` (drawn after the parts,
+  its lights on the end of `City::lights`), and its things, barrels and cars carry `Owner::Plot(k)`
+  (the town's lots' `Owner::Lot(i)`). A system that keeps a place on a plot (the track car's garage,
+  the spells' despawned town things) is told in `remake_clear`/`plot_clear`; a static body a system
+  makes on the town after the first step is not taken away by a plot unless it is.
 - `cargo fmt` before committing.

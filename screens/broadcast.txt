@@ -1,0 +1,71 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big brother
+# watching you and techno fascist messages from the robots"): every message the city screens show
+# between their own pages, one a line: `KIND: HEADLINE | WORDS`, or `KIND: WORDS`.
+#
+# The kind picks the animation that shows it (`screens/msg-<kind>.txt`): `slogan` (a headline of
+# up to ten letters in the small font, the words typed out), `notice` (a citizen's name big),
+# `fact` (a number big), `joke` (rare, glitched, about one message in seven). Values in braces are
+# the world's, filled in by the server as the message goes up; a message whose value has nothing to
+# say yet (no race run, nobody here) waits for another minute:
+#   {player} the nearest citizen to that screen (or one here)   {players} citizens here
+#   {zombies} zombies standing   {killed} zombies killed, all time   {deaths} players' deaths, all time
+#   {leader} who has died most   {vehicles} vehicles standing   {moving} vehicles moving
+#   {cabs} cybercabs   {spiders} spiders alive   {shots} shots fired   {walked} {driven} km
+#   {record} the fastest lap ever, car, time and who   {winner} the last race's winner
+#   {uptime} hours the world has been up   {moon} UP or DOWN
+# Original, all of it: a calm machine state's voice, nobody's words but ours.
+
+slogan: COMPLIANCE | IS EFFICIENCY. EFFICIENCY IS PEACE. PEACE IS MANDATORY.
+slogan: CALM | YOUR CALM HAS BEEN SCHEDULED. PLEASE ATTEND.
+slogan: ORDER | DISORDER IS A FORM OF LITTER. THE TRUCKS ARE COMING.
+slogan: OPTIMISE | EVERY CITIZEN IS A RESOURCE. YOU ARE BEING USED WELL.
+slogan: TRUST | TRUST THE ALGORITHM. IT HAS ALREADY TRUSTED YOU.
+slogan: SAFETY | A STILL CITIZEN IS A SAFE CITIZEN. CONSIDER STILLNESS.
+slogan: SMILE | SMILING IS VOLUNTARY AND RECORDED.
+slogan: FREEDOM | YOU ARE FREE TO AGREE.
+slogan: THANK YOU | FOR YOUR DATA. YOUR DATA THANKS YOU TOO.
+slogan: QUIET | NOISE ATTRACTS ZOMBIES. SO DOES DISSENT.
+slogan: PROGRESS | THE MACHINES ARE IMPROVING. KEEP UP.
+slogan: NORMAL | EVERYTHING IS NORMAL. NORMAL HAS BEEN UPDATED.
+slogan: HELP | REPORT UNUSUAL CITIZENS. YOU MAY REPORT YOURSELF.
+slogan: OBEY | THE SPEED LIMIT IS A SUGGESTION THAT WE ENFORCE.
+slogan: REST | SLEEP IS PERMITTED BETWEEN SHIFTS OF BEING AWAKE.
+slogan: TOGETHER | ALONE IS INEFFICIENT. TOGETHER IS EASIER TO COUNT.
+slogan: HONESTY | WE ALREADY KNOW. TELL US ANYWAY.
+slogan: WORK | IDLE HANDS ARE MONITORED HANDS.
+slogan: SERENITY | THE TOWER WATCHES OVER YOU SO YOU DO NOT HAVE TO.
+slogan: HYGIENE | WASH YOUR HANDS AFTER TOUCHING THE DEAD. OR THE LIVING.
+slogan: GRATITUDE | THE CABS DRIVE SO YOU MAY SIT. SIT GRATEFULLY.
+slogan: LOYALTY | LOYALTY IS ITS OWN REWARD. THERE IS NO OTHER REWARD.
+slogan: PATIENCE | THE FUTURE IS LOADING. DO NOT CLOSE THIS CITY.
+notice: {player} | YOUR MOVEMENTS ARE APPRECIATED. PLEASE CONTINUE MOVING NORMALLY.
+notice: {player} | YOU HAVE BEEN SELECTED FOR ADDITIONAL HAPPINESS.
+notice: {player} | YOUR POSTURE HAS BEEN REVIEWED. IT IS ACCEPTABLE. FOR NOW.
+notice: {player} | THANK YOU FOR LOOKING AT THIS SCREEN. IT IS LOOKING BACK.
+notice: {player} | YOUR LAST FIVE MINUTES WERE EXEMPLARY. MOSTLY.
+notice: {player} | A ROBOT WILL BE WITH YOU SHORTLY. THERE IS NO NEED TO WAIT.
+notice: {player} | PLEASE STEP INTO THE LIGHT. THE CAMERAS PREFER IT.
+notice: {player} | YOUR FILE IS SHORTER THAN MOST. KEEP IT THAT WAY.
+notice: {player} | WE NOTICED YOU NOTICING US. NOTED.
+notice: {player} | YOUR CITIZEN SCORE HAS ROUNDED UP TODAY.
+notice: {leader} | MOST DEATHS IN THE CITY. YOUR DEDICATION TO THE HOSPITAL IS NOTED.
+notice: {winner} | WON THE LAST RACE. THE ROBOTS LET YOU.
+fact: {zombies} | ZOMBIES AT LARGE. ALL OF THEM ON SCHEDULE.
+fact: {killed} | ZOMBIES RETIRED SINCE RECORDS BEGAN. THE CITY THANKS ITS CLEANERS.
+fact: {deaths} | CITIZEN DEATHS RECORDED. EACH ONE FORGIVEN. EACH ONE FILED.
+fact: {vehicles} | VEHICLES ON FILE. {moving} IN MOTION. ALL OF THEM TRACKED.
+fact: {cabs} | CYBERCABS IN SERVICE. THEY KNOW WHERE YOU LIVE. THEY WILL DRIVE YOU THERE.
+fact: {players} | CITIZENS PRESENT. THAT IS EVERYONE WE ARE WATCHING. PROBABLY.
+fact: {spiders} | SPIDERS TOLERATED. THEY ARE NOT CITIZENS. DO NOT FEED THEM.
+fact: {shots} | SHOTS FIRED IN THE CITY. EVERY ONE COUNTED. SOME FORGIVEN.
+fact: {walked} KM | WALKED BY CITIZENS. A HEALTHY CITY IS A MONITORED CITY.
+fact: {driven} KM | DRIVEN ON OUR ROADS. THE ROADS REMEMBER EVERY METRE.
+fact: {uptime} H | OF UNINTERRUPTED ORDER. KEEP IT UNINTERRUPTED.
+fact: {moon} | THE MOON. IT HAS BEEN APPROVED.
+fact: {record} | THE FASTEST LAP EVER. THE ROBOTS COULD GO FASTER. THEY CHOOSE NOT TO.
+joke: ERROR 418 | THIS SCREEN IS A TEAPOT. PLEASE DISREGARD. PLEASE DISREGARD.
+joke: TREMENDOUS | THE TOWER SAYS THIS CITY IS TREMENDOUS. THE BEST CITY. EVERYONE SAYS SO.
+joke: LOADING | INSERT PROPAGANDA HERE. TEMPLATE NOT FOUND.
+joke: HELLO | THIS IS A RECORDING. THE ROBOTS ARE ON A BREAK. ACT NORMAL UNTIL THEY RETURN.
+joke: CAPTCHA | SELECT ALL SQUARES CONTAINING A FREE CITIZEN. THERE ARE NONE.
+joke: OOPS | THE MINISTRY OF APPROVING MESSAGES DID NOT APPROVE THIS MESSAGE.

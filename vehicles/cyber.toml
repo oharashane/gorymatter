@@ -20,7 +20,7 @@ keys = [["R, C", "drive, reverse (no gears, no neutral)"]]
 
 [chassis]
 size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres
-mass = 3068
+mass = 2964                       # (3,068 until its doors, 40 kg each, and their windows, 12 kg each, were their own, D-172's addition)
 # (low: the battery is its floor; the game lowers it 0.2 m more, as every car's; and lower
 # again, D-60, the owner: "cyberstruck and duallie need lower centers of gravity": its pack,
 # its motors and its 35-inch wheels are its weight, and Jolt's wheels weigh nothing. It was
@@ -38,6 +38,15 @@ hull = [
   [-2.84, 1.22],
   [-2.80, 0.60],
   [-2.50, 0.40],
+]
+# its front doorways (D-172's addition: "pull them out with hands or the gravity wand"), cut out of
+# the hull from each side in to 0.15 m of its middle, from the sill up through the side window to
+# under the roof's bevel and from behind the front arch to the B pillar: shut, a door closes each
+# (`door_l` and its window `window_l`, the right's the same); open, a hand, the wand, a round or a
+# bite reaches in
+doorways = [
+  { at = [0.575, 0.975, 0.63], size = [0.85, 0.95, 1.14] },
+  { at = [-0.575, 0.975, 0.63], size = [0.85, 0.95, 1.14] },
 ]
 
 [wheels]
@@ -71,7 +80,12 @@ ratios = [1.0]                    # one fixed reduction, all of it in the differ
 reverse = [-1.0]
 final = 9.0
 
-# Panels: only the seats, inside (the driver sits on `seat_l`). Everything else is the hull.
+# Panels: the seats, inside (the driver sits on `seat_l`), and the front doors (D-172's addition,
+# the owner: "why are cyber truck and semi included in list of cars without doors?"): steel slabs
+# over the hull's flat sides from the sill to the beltline, from behind the front arch to the B
+# pillar, closing its doorways, each hung on a hinge at its front edge and latched, which E opens.
+# They are strong: its latch holds 40 kN and the door 400 kN, so a crash leaves them on as it leaves
+# the rest of the truck. Everything else is the hull.
 [[panel]]
 id = "seat_l"
 at = [0.42, 0.80, 0.39]
@@ -103,3 +117,43 @@ size = [0.5, 0.5, 0.08]
 mass = 6
 breaks = 19200
 colour = "black"
+
+[[panel]]
+id = "door_l"
+at = [0.98, 0.78, 0.63]
+size = [0.04, 0.62, 1.22]
+mass = 40
+breaks = 400000
+hinge = { at = [0.98, 0.78, 1.24], axis = [0, 1, 0], limits = [-70, 0], bends = 20, latch = 40000 }
+colour = "steel"
+
+[[panel]]
+id = "door_r"
+at = [-0.98, 0.78, 0.63]
+size = [0.04, 0.62, 1.22]
+mass = 40
+breaks = 400000
+hinge = { at = [-0.98, 0.78, 1.24], axis = [0, 1, 0], limits = [0, 70], bends = 20, latch = 40000 }
+colour = "steel"
+
+# each door's window, on it: the side window over the doorway from the beltline up the bevel to
+# under the roof's (its glass as the body's, D-86: tinted, bulletproof)
+[[panel]]
+id = "window_l"
+on = "door_l"
+at = [0.94, 1.27, 0.63]
+size = [0.02, 0.38, 1.14]
+tilt = [0, 0, 18.4]
+mass = 12
+breaks = 400000
+colour = "steel"
+
+[[panel]]
+id = "window_r"
+on = "door_r"
+at = [-0.94, 1.27, 0.63]
+size = [0.02, 0.38, 1.14]
+tilt = [0, 0, -18.4]
+mass = 12
+breaks = 400000
+colour = "steel"

@@ -108,9 +108,11 @@ impl LightMap {
             .collect();
         // what casts the lights' shadows, as the page has it: the walls and buildings (a box at
         // least 3 m tall and half a metre thick), and a ceiling however thin
+        // (and the plots re-made, D-176)
         let occ: Vec<[f32; 6]> = city
             .parts
             .iter()
+            .chain(city.plots.iter().flat_map(|f| f.parts.iter()))
             .filter_map(|p| match p {
                 Part::Box { b, s, .. }
                     if (b[4] - b[1] >= 3.0 && (b[3] - b[0]).min(b[5] - b[2]) >= 0.5)

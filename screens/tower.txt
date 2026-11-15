@@ -1,0 +1,834 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# One frame of it, now and then, says more than it should.
+anim = tower
+about = The emblem: a tower built from the ground up, a light at its top sending out rays, THE TOWER PROVIDES, ORDER, CALM, EFFICIENCY.
+size = 40 20
+ms = 120
+
+frame
+
+
+
+
+
+
+
+
+
+
+
+
+
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+
+
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+
+
+
+
+
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+
+
+
+
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+
+
+
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+
+
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame
+
+
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+                 ╲   ╱
+                 ─ * ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER
+ink
+                 6   6
+                 e f e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+               ─ ─ * ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER
+ink
+               6 6   6 6
+               e 6 f 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+             ─ ─ ─ * ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER
+ink
+               6 6   6 6
+             e 6 6 f 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+           ─ ─ ─ ─ * ─ ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM
+ink
+               6 6   6 6
+           e 6 6 6 f 6 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+         ─ ─ ─ ─ ─ * ─ ─ ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM
+ink
+               6 6   6 6
+         e 6 6 6 6 f 6 6 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+                 ╲   ╱
+                 ─ * ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM
+ink
+                 6   6
+                 e f e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+               ─ ─ * ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM · EFFICIENCY
+ink
+               6 6   6 6
+               e 6 f 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+             ─ ─ ─ * ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM · EFFICIENCY
+ink
+               6 6   6 6
+             e 6 6 f 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+           ─ ─ ─ ─ * ─ ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM · EFFICIENCY
+ink
+               6 6   6 6
+           e 6 6 6 f 6 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=300
+               · ╲   ╱ ·
+         ─ ─ ─ ─ ─ * ─ ─ ─ ─ ─
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM · EFFICIENCY
+ink
+               6 6   6 6
+         e 6 6 6 6 f 6 6 6 6 e
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666
+
+frame ms=180 noise=35
+
+
+
+
+
+
+
+
+@text center c THE TOWER IS NOT HIDING ANYONE
+
+frame noise=10
+
+
+
+
+
+
+
+
+@text center c THE TOWER IS NOT HIDING ANYONE
+
+frame ms=2500
+
+
+                  ▄█▄
+                 ▐███▌
+                 ▐█▀█▌
+                 ▐███▌
+                ▐█████▌
+                ▐█▌▐█▌▐
+                ▐█████▌
+               ▐███████▌
+               ▐██▌█▌██▌
+               ▐███████▌
+              ▐█████████▌
+             ▄███████████▄
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@text center e THE TOWER PROVIDES
+
+@text center 7 ORDER · CALM · EFFICIENCY
+ink
+
+
+                  eee
+                 eeeee
+                 eeeee
+                 eeeee
+                eeeeeee
+                eeeeeee
+                eeeeeee
+               eeeeeeeee
+               eeeeeeeee
+               eeeeeeeee
+              eeeeeeeeeee
+             eeeeeeeeeeeee
+    66666666666666666666666666666666

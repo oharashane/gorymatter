@@ -25,6 +25,7 @@ mod court;
 mod crane;
 mod crash;
 mod cyber;
+mod daily;
 mod dark;
 mod dealer;
 mod doors;
@@ -84,10 +85,12 @@ mod semi;
 mod settings;
 mod shock;
 mod shop;
+mod show;
 mod sleep;
 mod smart;
 mod solid;
 mod spatter;
+mod spells;
 mod spider;
 mod sportcars;
 mod stats;
@@ -521,6 +524,12 @@ struct Input {
     /// The grab held (the left button).
     #[serde(default)]
     grab: bool,
+    /// The right button held, and its presses so far: the bare hands' right hand (D-172's
+    /// addition: each button its own hand).
+    #[serde(default)]
+    rgrab: bool,
+    #[serde(default)]
+    rclicks: u32,
     /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
     #[serde(default)]
     throws: u32,
@@ -609,6 +618,12 @@ struct Input {
     /// chain gun or in a turret's seat).
     #[serde(default)]
     fire: bool,
+    /// The spell picked on 6 (D-177, `spells::SPELLS`, 1 the first), and the row of the spawn list
+    /// picked (`spells::Spells::list`): what a click with the spell wand casts.
+    #[serde(default)]
+    spell: u8,
+    #[serde(default)]
+    what: u16,
 }
 
 /// No number a page sends is bigger than this (rad, keys, m/s: a page's own are within a few
@@ -1227,6 +1242,8 @@ enum Tool {
     Connect,
     /// The contraption wand (D-23, 4): select what touches, carry it frozen, keep templates.
     Contraption,
+    /// The spells (D-177, 6): spawn and despawn, dark magic and fire to come.
+    Spell,
 }
 
 /// A selection carried frozen: each piece against the carry's middle, in the frame of the
@@ -1377,12 +1394,16 @@ struct Game {
     flats: std::collections::VecDeque<roadkill::Flat>,
     flat_count: u32,
     screens: Vec<screen::Screen>,
+    /// What the screens show over their rows (D-178): the race's, the broadcast's, the cars'.
+    shows: show::Shows,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
     /// first step (`make_track`).
     uncut_bodies: Vec<BodyId>,
     /// The race track's gates (D-129), hung at the first step.
     gates: Vec<track::GateLeaves>,
+    /// The town's days: its plots re-made, kept and told (D-176).
+    town: daily::Town,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1432,6 +1453,8 @@ struct Game {
     thrown: Vec<throw::Thrown>,
     /// Wands lying in the world, and the machine by the hospital that gives them (D-169).
     loose: Vec<wands::Loose>,
+    /// The spells on 6 (D-177): the spawn list, each caster's spawned and despawned things.
+    spells: spells::Spells,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -1576,6 +1599,8 @@ struct BarrelState {
     last: Vec3,
     /// Thrown: armed until this tick.
     armed: u64,
+    /// The lot or the plot it stands on, which takes it away when re-made (D-176).
+    owner: Option<city::Owner>,
 }
 
 /// A lamp's post (D-29): its object and body, its mount at the foot (a weld to the ground
@@ -2035,6 +2060,8 @@ impl Game {
         // in their place, so every body keeps its number, and the cut ones at the first step)
         let mut uncut = city.uncut.iter().peekable();
         let mut uncut_bodies = Vec::new();
+        // (each part's body by its index: what a plot re-made takes away, D-176)
+        let mut town_bodies: HashMap<usize, BodyId> = HashMap::new();
         let mut i = 0;
         let make = |world: &mut PhysicsWorld,
                     p: &city::Part|
@@ -2060,7 +2087,8 @@ impl Game {
                 i += u.now;
                 continue;
             }
-            if make(&mut world, &city.parts[i])?.is_some() {
+            if let Some(b) = make(&mut world, &city.parts[i])? {
+                town_bodies.insert(i, b);
                 solid += 1;
             }
             i += 1;
@@ -2197,6 +2225,7 @@ impl Game {
             riders: Vec::new(),
             thrown: Vec::new(),
             loose: Vec::new(),
+            spells: spells::Spells::made(root),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -2273,9 +2302,17 @@ impl Game {
             flats: std::collections::VecDeque::new(),
             flat_count: 0,
             screens: Vec::new(),
+            shows: show::Shows::default(),
             uncut_bodies,
             gates: Vec::new(),
+            town: daily::Town {
+                bodies: town_bodies,
+                path: daily::path_from_env(),
+                ..daily::Town::default()
+            },
         };
+        // (the town as generated: day 0, D-176)
+        game.town.plan = city::Plan::new(game.city.seed, game.plots().len());
         // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
         // every loose thing made here: stepped tick by tick, a box the pistol's size dropped
         // onto a block's slab at 45 m/s came to rest under it, and a crate went 0.5 m into it
@@ -2407,7 +2444,7 @@ impl Game {
             let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(
+            let slot = game.spawn_vehicle(
                 model,
                 file,
                 group,
@@ -2417,6 +2454,10 @@ impl Game {
                 // (a sedan's in the retro-futuristic look's five, D-144)
                 Some(retro::town_paint(model, &car.slot)),
             )?;
+            // (a lot's parked car goes with its lot when a plot is re-made, D-176)
+            if let Some(o) = car.owner {
+                game.town.cars.push((slot, o, car.at));
+            }
         }
         // The police car (D-29): no longer a wreck that stays put but a car like the sedans,
         // black and white, its light bar flashing until it tears off
@@ -2531,6 +2572,7 @@ impl Game {
                 shots: 0,
                 last: Vec3::ZERO,
                 armed: 0,
+                owner: b.owner,
             });
         }
         // The wand, lying on the spell circle.
@@ -4384,8 +4426,10 @@ impl Game {
             "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
         ];
         let v = &mut self.vehs[slot];
+        // (nothing comes off the cyber truck, its doors neither, D-52, D-172's addition)
+        let steel = v.model == "cyber";
         for p in v.built.panels.iter_mut() {
-            if p.weld.is_some() && !keep.iter().any(|k| p.id.starts_with(k)) {
+            if p.weld.is_some() && !steel && !keep.iter().any(|k| p.id.starts_with(k)) {
                 p.detach(&mut self.world);
             }
         }
@@ -4458,8 +4502,8 @@ impl Game {
             }
             self.tally_zombie(z, was, "zombies_blast", by);
         }
-        // the loose panels of cars near it
-        for v in self.vehs.iter_mut() {
+        // the loose panels of cars near it (none of the cyber truck's, D-52, D-172's addition)
+        for v in self.vehs.iter_mut().filter(|v| v.model != "cyber") {
             let keep = [
                 "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
@@ -5663,7 +5707,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5690,7 +5734,11 @@ impl Game {
             // (the cybercabs' screens, D-148)
             self.cabs_json(),
             // (the broken glass lying about, D-165)
-            self.glass_json()
+            self.glass_json(),
+            // (the screens' animations' key, `/anims/<key>.json`, and the centre screens'
+            // showings, D-178)
+            json!(gmat::anim::library().key),
+            self.car_plays_json()
         )
     }
 
@@ -5943,6 +5991,8 @@ impl Game {
         let _ = tx.send(Out::Text(self.welcome(id)));
         // (the night as the server keeps it, D-75)
         let _ = tx.send(Out::Text(self.sky_message()));
+        // (the spells on 6 and what may be spawned, D-177)
+        let _ = tx.send(Out::Text(self.spells.json()));
         // (beside the fountain before the hospital, D-140)
         let s = self.city.start;
         let at = self.test_start().unwrap_or(Vec3::new(
@@ -6368,6 +6418,10 @@ impl Game {
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
+            // (and the robots' broadcast screens after it, the last bodies of all, D-178)
+            if let Err(e) = self.make_broadcast() {
+                eprintln!("play: the broadcast's screens: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6394,6 +6448,8 @@ impl Game {
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
+        // (for pictures, a centre screen's wake and welcome, D-178)
+        self.welcome_demo();
         self.rig_demo();
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
         self.ready_demo();
@@ -6404,9 +6460,13 @@ impl Game {
         self.tend_gates();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
+        // (what spells took and made, D-177: homes' fresh ones, places cleared)
+        self.spells_tick();
         // (an e-bike's rack lets it go to a hard knock, D-119)
         self.racks_tick();
         self.tick += 1;
+        // (the town's day: a new day's plots re-made, one a tick, D-176)
+        self.day_tick();
         self.settings_tick();
         // (the sun switch's sun setting when its time is up, D-125)
         self.sun_tick();
@@ -6840,7 +6900,7 @@ impl Game {
             walk
         } * (1.0 - grapple::HEFT_PACE * heft)
             // (dragging a body by the hand, D-172)
-            * (1.0 - hands::DRAG_PACE * p.bare.strain * f32::from(u8::from(p.bare.point)));
+            * p.bare.pace();
         // held in another's current (the gravity wand's grab, D-95): your keys do nothing
         if self.tick < p.jolted {
             wish = Vec3::ZERO;
@@ -7529,11 +7589,11 @@ impl Game {
             self.gun_in_hand(k, eye, swung);
             return;
         }
-        // No wand in hand, 2 to 5 do nothing (D-169); nor, while the sword is thrown and not back,
-        // any of its powers: it is the one wand. What their buttons did meanwhile is seen and
+        // No wand in hand, 2 to 6 do nothing (D-169, D-177); nor, while the sword is thrown and not
+        // back, any of its powers: it is the one wand. What their buttons did meanwhile is seen and
         // forgotten, so nothing waits to go off when the wand is back.
         let p = &self.players[k];
-        if matches!(p.slot, 2..=5) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
+        if matches!(p.slot, 2..=6) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
             let p = &mut self.players[k];
             p.thrown = input.throws;
             p.clicks = input.clicks;
@@ -7574,6 +7634,11 @@ impl Game {
             self.contraption(k, eye, look);
             return;
         }
+        // (the spells, D-177)
+        if self.players[k].wand == Some(Tool::Spell) {
+            self.spell_wand(k, eye, look);
+            return;
+        }
         // clicks with the hands or the beam are not taps saved for the sword, nor R a carry
         // for the contraption wand
         self.players[k].clicks = input.clicks;
@@ -7587,7 +7652,7 @@ impl Game {
             return;
         }
         // the bare hands: a tap punches, held they grab, the right button throws (D-172)
-        self.bare_hands(k, eye, look, pressed);
+        self.bare_hands(k, eye, look);
     }
 
     /// The connector wand (D-22, 5): a click picks where one end goes (what you look at within
@@ -9293,6 +9358,8 @@ impl Game {
         }
         // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
         self.heli_seated(k, slot);
+        // (a car with a screen in the middle of its dash wakes as you sit, D-178)
+        self.car_seated(k, slot);
         Ok(())
     }
 
@@ -9963,6 +10030,30 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
         }
         return;
     }
+    // the screens' animations (D-178): the folder `screens/` as the pages read it, gzipped, by
+    // its key (a new key when a file changes)
+    if let Some(key) = path
+        .strip_prefix("/anims/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match show::anims_gz(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
     // Everything gorymatter shows, from one place (D-22): the game, the lab's replay player
     // and its replays, the prototypes, and a way to the design document.
     let demo = page
@@ -10160,11 +10251,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     game.stats.write_off_thread();
     // and the race track's lap records (D-135)
     game.records = laps::Records::open(laps::path_from_env());
+    // the town's day (D-176): the plan kept and caught up to today (or the world's `town_day`, or
+    // `PLAY_TOWN_DAY` for a scene, frozen), every plot re-made since made again before anyone joins
+    let frozen = std::env::var("PLAY_TOWN_DAY")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .unwrap_or_else(|| game.settings.get(settings::K::TownDay));
+    let frozen = (frozen >= 0.0).then(|| frozen.round() as u32);
+    // (`PLAY_TOWN_SKIP=secs,...`, for pictures: a day passes at each of those seconds, as at 4 am)
+    let mut town_skips: Vec<u64> = std::env::var("PLAY_TOWN_SKIP")
+        .ok()
+        .map(|v| {
+            v.split(',')
+                .filter_map(|x| x.trim().parse::<f32>().ok())
+                .map(|s| (s / DT) as u64)
+                .collect()
+        })
+        .unwrap_or_default();
+    town_skips.sort();
+    let mut town_skipped = 0i64;
+    let mut town_job: Option<(
+        Receiver<(String, String, String, usize, Duration)>,
+        Duration,
+    )> = None;
+    {
+        let t0 = Instant::now();
+        game.town_begin(frozen, frozen.is_none().then(daily::today));
+        println!(
+            "play: the town's day {}{}, {} plots re-made, in {:.0} ms; next due: {}",
+            game.town.plan.day,
+            if frozen.is_some() { " (frozen)" } else { "" },
+            game.town.log.len(),
+            t0.elapsed().as_secs_f64() * 1000.0,
+            game.next_plots()
+        );
+    }
     // the game's commands, bounded (D-159): a flood of them is dropped, not queued without end
     let (cmd_tx, cmd_rx): (SyncSender<Cmd>, Receiver<Cmd>) = mpsc::sync_channel(net::CMDS_MOST);
     let lines = net::Lines::new(cmd_tx);
     // the welcome's parts that never change while the world runs, made once, gzipped for the
     // pages to fetch (D-159)
+    // (its meshes kept, for the town's new file when it changes, D-176: the meshes made since go
+    // with each welcome as before)
+    let world_meshes = Arc::new(serde_json::to_string(&game.meshes_json(0)).unwrap_or_default());
     {
         let (json, meshes) = game.world_json();
         let mb = json.len() as f64 / 1e6;
@@ -10254,6 +10383,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        // the clock's day, read once a second (D-176): a new one re-makes the day's plots
+        if game.tick % 60 == 0 && game.town.frozen.is_none() {
+            while town_skips.first().is_some_and(|&t| game.tick >= t) {
+                town_skips.remove(0);
+                town_skipped += 1;
+                println!("play: PLAY_TOWN_SKIP: a day passes");
+            }
+            game.town.clock = Some(daily::today() + town_skipped);
+        }
         // the commands waiting and each page's latest input (D-159)
         game.take_commands(&cmd_rx);
         let t0 = Instant::now();
@@ -10282,6 +10420,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             stepping = Duration::ZERO;
             game.bytes = 0;
+        }
+        // the town changed (D-176): its new world file written on a thread of its own (the town
+        // is megabytes of JSON), then set and every page told
+        if game.town.changed && town_job.is_none() {
+            game.town.changed = false;
+            let t0 = Instant::now();
+            let city = game.city.clone();
+            let meshes = world_meshes.clone();
+            let count = game.world_file.as_ref().map_or(0, |w| w.1);
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let t1 = Instant::now();
+                let city_json = serde_json::to_string(&city).unwrap_or_default();
+                let json = format!("{{\"city\":{city_json},\"meshes\":{meshes}}}");
+                let key = net::fnv(json.as_bytes());
+                let _ = tx.send((city_json, json, key, count, t1.elapsed()));
+            });
+            town_job = Some((rx, t0.elapsed()));
+        }
+        if let Some((rx, began)) = &town_job
+            && let Ok((city_json, json, key, count, took)) = rx.try_recv()
+        {
+            let t0 = Instant::now();
+            game.city_json = city_json;
+            lines.world.set_keyed(key.clone(), json);
+            game.world_file = Some((key.clone(), count));
+            game.town_told(Some(key));
+            println!(
+                "play: the town's new world file: {:.1} ms on the game's thread to hand it off, {:.1} ms written off it, {:.1} ms to set and tell",
+                began.as_secs_f64() * 1000.0,
+                took.as_secs_f64() * 1000.0,
+                t0.elapsed().as_secs_f64() * 1000.0
+            );
+            town_job = None;
         }
         // what moved, to everyone (D-25)
         game.send_out();
@@ -10706,6 +10878,7 @@ mod tests {
     mod corner;
     mod court;
     mod crash;
+    mod daily;
     mod dealer;
     mod driving;
     mod dually;
@@ -10748,11 +10921,13 @@ mod tests {
     mod roadster;
     mod robot;
     mod semi;
+    mod shows;
     mod sightlines;
     mod sleep;
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    mod spells;
     mod sportcars;
     pub(crate) mod stepup;
     mod sun;

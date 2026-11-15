@@ -166,6 +166,7 @@ pub(super) fn aabb(p: &Part) -> Option<Aabb> {
             from_pts(&mut v.iter().map(|p| Vec3::from(*p) + Vec3::Y * *lift))
         }
         Part::Corner { x, z, r, h, .. } => Some([x - r, 0.0, z - r, x + r, *h, z + r]),
+        Part::Gone => None,
     }
 }
 

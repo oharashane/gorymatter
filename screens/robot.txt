@@ -1,0 +1,942 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+anim = robot
+about = A friendly robot's face: its eyes scan, its mouth's bars move as it says hello to the nearest citizen and other reassurances.
+size = 40 20
+ms = 150
+vars = citizen
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink
+
+                 77   77
+                  77777
+              fffffffffffff
+              f           f
+              f cccc cccc f
+              f           f
+              f  bbbbbbb  f
+              fffffffffffff
+                 9999999
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 HELLO, {citizen}.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ▄▄▄▄ ▄▄▄▄ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@type center b 1 I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f HELLO, {citizen}.
+
+@text center b I AM A FRIEND.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 FRIENDS COMPLY.
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ▄▄▄▄ ▄▄▄▄ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@type center b 1 COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f FRIENDS COMPLY.
+
+@text center b COMPLIANT FRIENDS LIVE LONG.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@type center f 1 PLEASE CONTINUE
+
+
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ▄▄▄▄ ▄▄▄▄ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ───────  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▄▀▄▀▄▀▄  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@type center b 1 BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same
+
+frame ms=220
+
+                 ▄▄   ▄▄
+                  ▀█▄█▀
+              ▄███████████▄
+              █           █
+              █ ████ ████ █
+              █           █
+              █  ▀▄▀▄▀▄▀  █
+              ▀███████████▀
+                 ▐█████▌
+
+
+@text center f PLEASE CONTINUE
+
+@text center b BEING NORMAL.
+
+
+
+@text center 8 A MESSAGE FROM YOUR FRIENDS
+ink same

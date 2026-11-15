@@ -1,7 +1,8 @@
 //! `gmat`: the kit's command line. Scenarios first (D-14): small worlds in text files, run
 //! headless, judged, and recorded for the lab page.
 //!
-//!     gmat check [FILE...]            # every problem in each file (scenario, vehicle or thing);
+//!     gmat check [FILE...]            # every problem in each file (scenario, vehicle, thing or
+//!                                     # a screen's animation, `screens/*.txt`, D-178);
 //!                                     # a thing is also built, dropped from 2 m and timed
 //!     gmat run [FILE...] [--publish]  # run, judge, record; all of scenarios/ when no file
 //!     gmat run FILE --trace=bike.lean,bike.steer [--every=0.1]
@@ -12,7 +13,7 @@
 //! kind "test"; `--publish` copies them to the darkoak lab page. The exit code is 1 when
 //! any scenario failed or would not load.
 
-use gmat::{expr, run, scenario, thing, vehicle};
+use gmat::{anim, expr, run, scenario, thing, vehicle};
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -109,6 +110,58 @@ fn check(files: &[PathBuf]) -> ExitCode {
                         v.about
                     );
                 }
+                Err(errors) => {
+                    bad += 1;
+                    println!("{}: {} problem(s)", shown(f), errors.len());
+                    for e in errors {
+                        println!("  - {e}");
+                    }
+                }
+            }
+            continue;
+        }
+        // A screen's animation, its fonts or the robots' messages (D-178): `screens/*.txt`.
+        if f.extension().is_some_and(|x| x == "txt")
+            && f.parent()
+                .and_then(|d| d.file_name())
+                .is_some_and(|d| d == "screens")
+        {
+            let name = f
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let text = std::fs::read_to_string(f).unwrap_or_default();
+            let said = match name.as_str() {
+                "font" => anim::parse_fonts(&text).map(|fs| {
+                    format!(
+                        "{} font(s): {}",
+                        fs.len(),
+                        fs.iter()
+                            .map(|(n, f)| format!(
+                                "{n} ({} glyphs, {} high)",
+                                f.glyphs.len(),
+                                f.height
+                            ))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                }),
+                "broadcast" => anim::parse_messages(&text).map(|m| format!("{} messages", m.len())),
+                _ => anim::parse(&text, &name).map(|a| {
+                    format!(
+                        "{} ({} by {}, {} frames, {:.1} s{}): {}",
+                        a.name,
+                        a.cols,
+                        a.lines,
+                        a.frames.len(),
+                        a.ms() as f32 / 1000.0,
+                        if a.looped { ", looping" } else { "" },
+                        a.about
+                    )
+                }),
+            };
+            match said {
+                Ok(s) => println!("{}: ok, {s}", shown(f)),
                 Err(errors) => {
                     bad += 1;
                     println!("{}: {} problem(s)", shown(f), errors.len());

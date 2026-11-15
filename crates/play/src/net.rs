@@ -914,6 +914,13 @@ impl World {
     /// The world's file, its key returned; gzipped on another thread.
     pub(crate) fn set(self: &Arc<Self>, json: String) -> String {
         let key = fnv(json.as_bytes());
+        self.set_keyed(key.clone(), json);
+        key
+    }
+
+    /// The world's file under a key made already (`fnv` of it, made off the game's thread: the
+    /// town re-made, D-176); gzipped on another thread.
+    pub(crate) fn set_keyed(self: &Arc<Self>, key: String, json: String) {
         *self.file.lock().unwrap_or_else(|e| e.into_inner()) = Some(WorldFile {
             key: key.clone(),
             plain: Some(Arc::new(json)),
@@ -923,7 +930,6 @@ impl World {
         std::thread::spawn(move || {
             let _ = me.gz();
         });
-        key
     }
 
     /// The file gzipped, if `key` is the world's (made now if it is not yet).

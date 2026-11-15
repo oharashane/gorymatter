@@ -29,17 +29,32 @@ pub(crate) const BOLT: u8 = 2;
 pub(crate) const RELOAD: u8 = 3;
 pub(crate) const LOAD: u8 = 4;
 pub(crate) const THROW: u8 = 5;
-pub(crate) const CARRY: u8 = 6;
+/// (6 was a thing carried in both bare hands, before each hand was its own: `TWO`, D-172's
+/// addition)
 pub(crate) const GRAB: u8 = 7;
 /// The shotgun's kick in the hands, `KICK_SECS` after a shot (D-106's addition).
 pub(crate) const KICK: u8 = 8;
-/// The bare hands (D-172): a punch with the left hand or the right (its phase over
-/// `hands::PUNCH_TICKS`), the grab holding by its point, and getting into a seat by E (its phase
-/// over `doors::ENTRY_TICKS`: the page eases its view by it).
-pub(crate) const PUNCH_L: u8 = 9;
-pub(crate) const PUNCH_R: u8 = 10;
-pub(crate) const HOLD: u8 = 11;
+/// Getting into a seat by E (D-172; its phase over `doors::ENTRY_TICKS`: the page eases its view by
+/// it).
 pub(crate) const ENTER: u8 = 12;
+/// The bare hands, each its own (D-172's addition): the act `TWO` with each hand's doing in two
+/// bits (the left's lowest, then the right's): at rest, a jab (`JAB`), a grab by its point (`GRIP`),
+/// a light thing carried (`BEAR`); the phase byte each hand's jab in sixteenths of
+/// `hands::PUNCH_TICKS` (the left's low four bits, the right's high).
+pub(crate) const TWO: u8 = 64;
+pub(crate) const JAB: u8 = 1;
+pub(crate) const GRIP: u8 = 2;
+pub(crate) const BEAR: u8 = 3;
+
+/// Hand `s`'s doing in a `TWO` act.
+pub(crate) fn two_kind(act: u8, s: usize) -> u8 {
+    (act >> (2 * s)) & 3
+}
+
+/// Hand `s`'s jab's phase (0 to 1) in a `TWO` act's phase byte.
+pub(crate) fn two_phase(phase: u8, s: usize) -> f32 {
+    ((phase >> (4 * s)) & 15) as f32 / 15.0
+}
 /// Down the sights (the act's fifth bit); the sword away, thrown (its sixth: nothing in hand).
 pub(crate) const SIGHTS: u8 = 16;
 pub(crate) const AWAY: u8 = 32;
@@ -124,6 +139,7 @@ pub(crate) fn held_code(slot: u8, gun: Option<Gun>, wand: Option<Tool>) -> u8 {
         (_, Some(Tool::Sword)) => 2,
         (_, Some(Tool::Connect)) => 4,
         (_, Some(Tool::Contraption)) => 5,
+        (_, Some(Tool::Spell)) => 6,
     }
 }
 
@@ -142,7 +158,7 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
 /// and the shotgun rolled about it so their rounds face you; the pistol's hands up its grip
 /// (D-106's addition, the owner: "hands on the pistol need to be a little higher onthe
 /// handle").
-pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
+pub(crate) const HOLDS: [(u8, [Vec3; 6]); 8] = [
     // the pistol
     (
         3,
@@ -222,6 +238,18 @@ pub(crate) const HOLDS: [(u8, [Vec3; 6]); 7] = [
             v(0.55, 0.15, 0.0),
             v(0.22, -0.2, -0.42),
             v(0.55, 0.15, 0.0),
+            v(0.0, 0.0, -WAND_GRIP),
+            v(0.0, 0.0, 0.0),
+        ],
+    ),
+    // the spell wand (D-177): as the gravity wand, higher and straight out, to point a spell
+    (
+        6,
+        [
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
+            v(0.19, -0.13, -0.45),
+            v(0.08, 0.06, 0.0),
             v(0.0, 0.0, -WAND_GRIP),
             v(0.0, 0.0, 0.0),
         ],
@@ -801,15 +829,29 @@ impl Game {
                 }
             }
             (1, _) if p.hand.down.is_some() || p.hand.erase_from.is_some() => act = GRAB,
-            // (the bare hands, D-172: a punch, the grab by its point, a thing carried)
-            (0, _) if p.bare.punch.is_some() => {
-                let (from, side) = p.bare.punch.unwrap_or((tick, 1));
-                act = if side == 0 { PUNCH_L } else { PUNCH_R };
-                q = tick.saturating_sub(from) as f32 / crate::hands::PUNCH_TICKS as f32;
-            }
-            (0, _) if p.held.is_some() && p.bare.point => act = HOLD,
-            (0, _) if p.held.is_some() => act = CARRY,
             _ => {}
+        }
+        // (the bare hands, each its own, D-172's addition: its doing and its jab's phase)
+        let mut two: Option<u8> = None;
+        if code == 0 {
+            let (mut kinds, mut phases) = (0u8, 0u8);
+            for (s, h) in p.bare.hands.iter().enumerate() {
+                let kind = match (h.punch, h.held) {
+                    (Some(_), _) => JAB,
+                    (None, Some(_)) if h.point => GRIP,
+                    (None, Some(_)) => BEAR,
+                    (None, None) => 0,
+                };
+                if let Some(from) = h.punch {
+                    let q = tick.saturating_sub(from) as f32 / crate::hands::PUNCH_TICKS as f32;
+                    phases |= ((q.clamp(0.0, 1.0) * 15.0).round() as u8) << (4 * s);
+                }
+                kinds |= kind << (2 * s);
+            }
+            if kinds != 0 {
+                act = TWO | kinds;
+                two = Some(phases);
+            }
         }
         // (getting into a seat by E, D-172)
         if let Some(e) = self.entering(k) {
@@ -817,7 +859,11 @@ impl Game {
             q = e;
         }
         let lean = if p.mode == Mode::Walk { p.lean } else { 0.0 };
-        (code, Sent::new(p.input.pitch, act, q).leaning(lean))
+        let mut sent = Sent::new(p.input.pitch, act, q).leaning(lean);
+        if let (Some(phases), true) = (two, act & TWO != 0) {
+            sent.phase = phases;
+        }
+        (code, sent)
     }
 
     /// Player `k`'s eye as their view has it and the view's turn, from the record's numbers
@@ -844,7 +890,8 @@ impl Game {
     /// leave from there); none without it in hand.
     pub(crate) fn wand_tip(&self, k: usize) -> Option<Vec3> {
         let (code, sent) = self.hands_now(k);
-        if code != 1 {
+        // (the spell wand's too, held as the gravity wand is, D-177)
+        if code != 1 && code != 6 {
             return None;
         }
         let (eye, look) = self.view_of(k, sent)?;
@@ -941,44 +988,39 @@ impl Game {
                             let at = rest.lerp(FLING, (std::f32::consts::PI * q).sin());
                             set.push((1, b.arm(1, chest, to_world(at), look * -Vec3::X, pole(1))));
                         }
-                    } else if kind == PUNCH_L || kind == PUNCH_R {
-                        // a punch (D-172): the fist out and back, the other hand up by the chin
-                        let x = if kind == PUNCH_R { 1.0 } else { -1.0 };
-                        let mirror = |a: Vec3| v(a.x * x, a.y, a.z);
-                        let out_q = punch_out(sent.phase());
-                        let (fist, guard) = (
-                            mirror(GUARD).lerp(mirror(PUNCH_TO), out_q),
-                            mirror(v(-GUARD.x, GUARD.y, GUARD.z)),
-                        );
-                        let (hit, other) = if kind == PUNCH_R {
-                            (1usize, 0usize)
-                        } else {
-                            (0, 1)
-                        };
-                        let palm_in = |s: f32| look * v(-s, -0.3, 0.0).normalize();
-                        set.push((
-                            hit,
-                            b.arm(hit, chest, to_world(fist), palm_in(x), pole(hit)),
-                        ));
-                        set.push((
-                            other,
-                            b.arm(other, chest, to_world(guard), palm_in(-x), pole(other)),
-                        ));
-                    } else if kind == HOLD {
-                        // the grab by its point (D-172): the right hand on the point it holds
-                        let at = p
-                            .held
-                            .and_then(|b| pose(&self.world, b))
-                            .map(|(c, r)| c + r * p.pinch);
-                        if let Some(at) = at {
-                            let palm = (at - eye).normalize_or(look * Vec3::NEG_Z);
-                            set.push((1, b.arm(1, chest, at, palm, pole(1))));
-                        }
-                    } else if kind == CARRY {
-                        for (side, x) in [(0usize, -1.0f32), (1, 1.0)] {
-                            let at = v(CARRY_AT.x * x, CARRY_AT.y, CARRY_AT.z);
-                            let palm = look * v(-x, 0.0, 0.0);
-                            set.push((side, b.arm(side, chest, to_world(at), palm, pole(side))));
+                    } else if code == 0 && sent.act & TWO != 0 {
+                        // the bare hands, each its own (D-172's addition): a jab out and back from
+                        // the chin, a grab on the very point it holds, a light thing carried before
+                        // you on its side; a hand at rest swings with the walk
+                        let hold =
+                            |s: usize| p.bare.hands[s].held.and_then(|hb| pose(&self.world, hb));
+                        for s in 0..2usize {
+                            let x = if s == 1 { 1.0 } else { -1.0 };
+                            let mirror = |a: Vec3| v(a.x * x, a.y, a.z);
+                            let palm_in = look * v(-x, -0.3, 0.0).normalize();
+                            match two_kind(sent.act, s) {
+                                JAB => {
+                                    let out_q = punch_out(two_phase(sent.phase, s));
+                                    let fist = mirror(GUARD).lerp(mirror(PUNCH_TO), out_q);
+                                    set.push((
+                                        s,
+                                        b.arm(s, chest, to_world(fist), palm_in, pole(s)),
+                                    ));
+                                }
+                                GRIP => {
+                                    if let Some((c, r)) = hold(s) {
+                                        let at = c + r * p.bare.hands[s].pinch;
+                                        let palm = (at - eye).normalize_or(look * Vec3::NEG_Z);
+                                        set.push((s, b.arm(s, chest, at, palm, pole(s))));
+                                    }
+                                }
+                                BEAR => {
+                                    let at = mirror(CARRY_AT);
+                                    let palm = look * v(-x, 0.0, 0.0);
+                                    set.push((s, b.arm(s, chest, to_world(at), palm, pole(s))));
+                                }
+                                _ => {}
+                            }
                         }
                     } else if let Some(pl) = place(code, Doing::of(sent.act, sent.phase())) {
                         set.push((
@@ -1161,6 +1203,7 @@ pub(crate) mod tests {
                     Tool::Beam => 3,
                     Tool::Contraption => 4,
                     Tool::Connect => 5,
+                    Tool::Spell => 6,
                 };
                 p.wand = Some(t);
                 p.has_wand = true;
@@ -1594,7 +1637,7 @@ pub(crate) mod tests {
         assert!(page.contains(&format!("KICK: {KICK},")));
         // (the bare hands, D-172)
         assert!(page.contains(&format!(
-            "PUNCH_L: {PUNCH_L}, PUNCH_R: {PUNCH_R}, HOLD: {HOLD}, ENTER: {ENTER},"
+            "ENTER: {ENTER}, TWO: {TWO}, JAB: {JAB}, GRIP: {GRIP}, BEAR: {BEAR},"
         )));
         assert!(page.contains(&format!(
             "PUNCH_PEAK: {} / {},",

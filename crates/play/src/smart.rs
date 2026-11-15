@@ -578,6 +578,31 @@ impl Nav {
         Some(())
     }
 
+    /// The tiles over `r` (x0, z0, x1, z1) and a tile round it forgotten, to be looked at again
+    /// when next wanted (D-176: a plot re-made), with their room and any look at one under way.
+    pub(crate) fn forget(&mut self, r: [f32; 4]) {
+        let (a, b) = (
+            cell_of(Vec3::new(r[0], 0.0, r[1])),
+            cell_of(Vec3::new(r[2], 0.0, r[3])),
+        );
+        let (tx0, tz0) = (a.0.div_euclid(TILE) - 1, a.1.div_euclid(TILE) - 1);
+        let (tx1, tz1) = (b.0.div_euclid(TILE) + 1, b.1.div_euclid(TILE) + 1);
+        for tz in tz0..=tz1 {
+            for tx in tx0..=tx1 {
+                let (x, z) = (tx + ORIGIN, tz + ORIGIN);
+                if !(0..TILES_X).contains(&x) || !(0..TILES_Z).contains(&z) {
+                    continue;
+                }
+                let s = (z * TILES_X + x) as usize;
+                self.tiles[s] = None;
+                self.rooms[s] = None;
+                if self.job.as_ref().is_some_and(|j| j.slot == s) {
+                    self.job = None;
+                }
+            }
+        }
+    }
+
     /// A cell, if its tile is looked at.
     pub(crate) fn known(&self, c: (i32, i32)) -> Option<(f32, u32)> {
         let (s, i) = slot(c)?;

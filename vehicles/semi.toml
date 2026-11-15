@@ -153,12 +153,15 @@ mass = 60
 breaks = 120000
 colour = "dark"
 
+# (the cab's doors hang on hinges at their front edges, latched, as the dually's: E opens one,
+# D-172's addition; they were welded, and the truck was got into through them)
 [[panel]]
 id = "door_l"
 at = [1.12, 0.75, 1.5]
 size = [0.06, 0.8, 1.3]
 mass = 60
 breaks = 80000
+hinge = { at = [1.12, 0.75, 2.15], axis = [0, 1, 0], limits = [-70, 0], bends = 15, latch = 15000 }
 colour = "navy"
 
 [[panel]]
@@ -167,6 +170,7 @@ at = [-1.12, 0.75, 1.5]
 size = [0.06, 0.8, 1.3]
 mass = 60
 breaks = 80000
+hinge = { at = [-1.12, 0.75, 2.15], axis = [0, 1, 0], limits = [0, 70], bends = 15, latch = 15000 }
 colour = "navy"
 
 [[panel]]
@@ -177,8 +181,10 @@ mass = 15
 breaks = 8000
 colour = "steel"
 
+# (the side windows on their doors, swinging with them)
 [[panel]]
 id = "windscreen_l"
+on = "door_l"
 at = [1.12, 1.45, 1.55]
 size = [0.04, 0.6, 1.0]
 mass = 8
@@ -187,6 +193,7 @@ colour = "steel"
 
 [[panel]]
 id = "windscreen_r"
+on = "door_r"
 at = [-1.12, 1.45, 1.55]
 size = [0.04, 0.6, 1.0]
 mass = 8
