@@ -1068,3 +1068,279 @@ fn rival_calibrated() {
         }
     }
 }
+
+/// Player `k`'s car held to `kmh` round the track by a test driver (its wheel at a point 15 m on,
+/// 3 m inside the robot's line where there is room, its pedals to the speed), one tick's inputs.
+fn drive_along(
+    g: &mut Game,
+    k: usize,
+    slot: usize,
+    line: &crate::rival::Line,
+    kmh: f32,
+    wait: &mut u32,
+) {
+    let Some((p, r)) = pose(&g.world, g.vehs[slot].built.chassis) else {
+        return;
+    };
+    let i = line.nearest(p, None);
+    let v = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(r * Vec3::Z));
+    // (3 m inside the robot's line where there is room, out of its way, looking further on the
+    // faster it goes)
+    let j = i + 10 + (v.max(0.0) * 0.6) as usize;
+    let off = (-3.0f32).max(line.room(j).0 + 0.5);
+    let ahead = line.at(j, off);
+    let nose = (r * Vec3::Z).with_y(0.0).normalize();
+    let want = (ahead - p).with_y(0.0).normalize();
+    let err = nose.cross(want).y.atan2(nose.dot(want));
+    g.players[k].input.s = (-err * 2.0).clamp(-1.0, 1.0);
+    g.players[k].input.f = ((kmh / 3.6 - v) * 0.3).clamp(-1.0, 1.0);
+    // (the paddles, as a player shifts: up past 85% of the red line, off the gas for it)
+    *wait = wait.saturating_sub(1);
+    let (gear, top, red) = {
+        let f = &g.vehs[slot].file;
+        (
+            g.vehs[slot].gear,
+            f.gearbox.ratios.len() as i32,
+            f.engine.rpm[1],
+        )
+    };
+    if *wait == 0 && !g.vehs[slot].file.engine.electric {
+        let revs = g.turned_revs(seats::Car::Jolt(slot), gear);
+        if gear < 1 || (gear < top && revs > 0.85 * red) {
+            g.players[k].input.f = 0.0;
+            g.players[k].input.ups += 1;
+            *wait = 30;
+        }
+    }
+}
+
+/// Easy stays near you (the owner, 2026-11-15: "maybe it tries to kinda stay near you, slowing
+/// down if needed, letting you catch up"): a race of one lap from the grid, the robot on easy in a
+/// sedan, Ann in a sedan in the grid's third box driven round at `RIVAL_SLOW_KMH` (90 km/h, 56
+/// mph) by a test driver: the robot's lead over her, every second, never more than `EASE_FROM`
+/// and its easing's span and a little; it never races away.
+#[test]
+fn easy_waits_for_a_slow_player() {
+    let (mut g, ann) = game();
+    let k = g.players.iter().position(|p| p.id == ann).unwrap();
+    let slow: f32 = std::env::var("RIVAL_SLOW_KMH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(90.0);
+    let track = g.city.track.clone().unwrap();
+    // (Ann in the grid's third box, behind the robot's, so it leads from the go)
+    let (third, way) = track.grid[2];
+    let car = seat_in_sedan(&mut g, k, third, way.x.atan2(way.z).to_degrees());
+    let slot = robot_on_grid(&mut g, "sedan", Level::Easy);
+    let line = g.rival.racer.as_ref().unwrap().line.clone();
+    for _ in 0..60 {
+        g.step();
+    }
+    g.race.robot = true;
+    g.race.next_laps = Some(1);
+    g.race.phase = Some(crate::race::Phase::Lights(
+        g.tick - crate::race::LAMPS * crate::race::LAMP,
+    ));
+    g.step();
+    assert!(g.race.entrants.iter().any(|e| e.id == ann));
+    // (the robot let go as `rival_racing` lets it go at the go, which a race set from the board
+    // does)
+    g.rival.state = crate::rival::State::Race {
+        by: ann,
+        level: Level::Easy,
+    };
+    let mut leads: Vec<f32> = Vec::new();
+    let (mut most, mut most_m) = (0.0f32, 0.0f32);
+    let t0 = g.tick;
+    let mut wait = 0u32;
+    for _ in 0..(200.0 / DT) as usize {
+        drive_along(&mut g, k, car, &line, slow, &mut wait);
+        g.step();
+        if g.tick % 60 == 0 {
+            // (behind her or level: none)
+            let lead = g.rival.racer.as_ref().and_then(|r| r.lead).unwrap_or(0.0);
+            leads.push((lead * 10.0).round() / 10.0);
+            most = most.max(lead);
+            let rp = pose(&g.world, g.vehs[slot].built.chassis).unwrap().0;
+            let ap = pose(&g.world, g.vehs[car].built.chassis).unwrap().0;
+            most_m = most_m.max(rp.distance(ap));
+            if std::env::var_os("RIVAL_TRACE").is_some() {
+                let h0 = g.city.half + city::HW_VERGE;
+                println!(
+                    "EASY t {:.0} Ann ({:.0}, {:.0}) out {:.1}, the robot ({:.0}, {:.0})",
+                    (g.tick - t0) as f32 * DT,
+                    ap.x,
+                    ap.z,
+                    city::out_of(ap, h0) - city::TRACK_IN,
+                    rp.x,
+                    rp.z
+                );
+            }
+        }
+        if matches!(g.race.phase(), crate::race::Phase::Done(_)) {
+            break;
+        }
+    }
+    let e = |id: u32| {
+        g.race
+            .entrants
+            .iter()
+            .find(|e| e.id == id)
+            .cloned()
+            .unwrap()
+    };
+    let (robot, her) = (e(ROBOT_ID), e(ann));
+    println!(
+        "RIVAL easy waits: Ann at {slow} km/h ({:.0} mph); the robot's lead every second {leads:?} s; the most {most:.1} s, {most_m:.0} m apart at the most; finishes: the robot {:?}, Ann {:?} ({:.0} s in)",
+        slow / 1.609,
+        robot
+            .finish
+            .map(|f| crate::laps::lap_time(f.round() as u64)),
+        her.finish.map(|f| crate::laps::lap_time(f.round() as u64)),
+        (g.tick - t0) as f32 * DT
+    );
+    assert!(
+        most < crate::rival::EASE_FROM + 4.5,
+        "easy raced away: {most:.1} s ahead"
+    );
+}
+
+/// What a hit costs against going round (the owner, 2026-11-15: "if the robot feels it will slow
+/// them down by hitting a person then fine they can steer around, but if they think it won't affect
+/// them much, then right through they should go"): the robot on hard on the north straight with a
+/// player standing on its line, and a zombie, in a sedan and in the cyber truck: whether it went
+/// round or through, its speed lost, and what became of them.
+#[test]
+#[ignore = "a measure: cargo test -p play --release rival_hits -- --ignored --nocapture"]
+fn rival_hits() {
+    for (model, what) in [
+        ("sedan", "player"),
+        ("cyber", "player"),
+        ("sedan", "zombie"),
+        ("cyber", "zombie"),
+    ] {
+        let (mut g, ann) = game();
+        let k = g.players.iter().position(|p| p.id == ann).unwrap();
+        let slot = robot_on_grid(&mut g, model, Level::Hard);
+        let line = g.rival.racer.as_ref().unwrap().line.clone();
+        let n = line.len();
+        let start = line.nearest(pose(&g.world, g.vehs[slot].built.chassis).unwrap().0, None);
+        // (on its line 330 m on, down the straight past the first corner)
+        let i = (start + 330 + 800) % n;
+        let at = line.at(i, 0.0);
+        let y = g.floor_at(at.x, at.z, 4.0);
+        if what == "player" {
+            g.set_down(k, at.with_y(y + 0.05));
+        } else {
+            g.set_down(k, Vec3::new(0.0, 1.0, 0.0));
+            g.spawn_zombie(at.with_y(y), 0.0).expect("a zombie");
+        }
+        for _ in 0..60 {
+            g.step();
+        }
+        if let Some(r) = g.rival.racer.as_mut() {
+            r.go = true;
+        }
+        let (mut before, mut after, mut closest) = (0.0f32, f32::NAN, f32::MAX);
+        let mut through = None;
+        let mut met_at = None;
+        for _ in 0..(60.0 / DT) as usize {
+            if what == "player" {
+                g.players[k].input = Input::default();
+            }
+            g.step();
+            let (rp, rr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let v = g
+                .world
+                .body(g.vehs[slot].built.chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(rr * Vec3::Z));
+            let them = if what == "player" {
+                g.players[k]
+                    .character
+                    .and_then(|c| g.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()))
+            } else {
+                g.zombies
+                    .last()
+                    .and_then(|z| z.body.parts.first())
+                    .and_then(|&b| pose(&g.world, b))
+                    .map(|q| q.0)
+            }
+            .unwrap_or(at);
+            let d = (them - rp).with_y(0.0).length();
+            if let Some(t) = g.rival.racer.as_ref().and_then(|r| r.through) {
+                through.get_or_insert(t);
+            }
+            if d < closest {
+                closest = d;
+            }
+            if met_at.is_none() && d < 12.0 {
+                before = v;
+                met_at = Some(g.tick);
+            }
+            if met_at.is_some_and(|t| g.tick == t + 60) {
+                after = v;
+                break;
+            }
+        }
+        let fate = if what == "player" {
+            match g.players[k].mode {
+                Mode::Walk => "on foot",
+                Mode::Thrown { .. } => "thrown",
+                Mode::Dead { .. } => "dead",
+                _ => "other",
+            }
+        } else if g.zombies.last().is_some_and(|z| z.brain.is_some()) {
+            "standing"
+        } else {
+            "down"
+        };
+        println!(
+            "RIVAL hit {model} against a {what}: {} (its sums {through:?}); its speed {:.1} m/s 12 m short, {:.1} m/s a second on; nearest {closest:.2} m; the {what} {fate}",
+            if through.is_some() {
+                "went through"
+            } else {
+                "went round"
+            },
+            before,
+            after
+        );
+    }
+}
+
+/// The measure: hard in the roadster with its fans, corner thrusters and launch thrusters, from
+/// the grid: at its best (no record) and against the dev server's record (52.85 s), 3 laps each.
+#[test]
+#[ignore = "a measure: cargo test -p play --release rival_roadster_hard -- --ignored --nocapture"]
+fn rival_roadster_hard() {
+    let model = std::env::var("RIVAL_MODELS").unwrap_or_else(|_| "roadster".into());
+    let model: &'static str = Box::leak(model.into_boxed_str());
+    let record: Option<f32> = std::env::var("RIVAL_RECORD")
+        .ok()
+        .and_then(|v| v.parse().ok());
+    let laps: usize = std::env::var("RIVAL_LAPS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let only_record = std::env::var_os("RIVAL_ONLY_RECORD").is_some();
+    for rec in [None, record] {
+        if only_record && rec.is_none() {
+            continue;
+        }
+        // (`RIVAL_RACE=1`: a race from the grid, the battery its own, as a race has it)
+        let fill = std::env::var_os("RIVAL_RACE").is_none();
+        let ((ticks, _, _, off, _, upright), target, pace, _) =
+            robot_laps_with(model, Level::Hard, laps, fill, rec, None, None);
+        let secs: Vec<f32> = ticks.iter().map(|t| *t as f32 * DT).collect();
+        println!(
+            "RIVAL hard {model}, record {rec:?}: laps {:?} s, target {target:?}, pace at the end {pace:.3}, {:.1} s off the track, upright {upright}",
+            secs.iter()
+                .map(|t| (t * 100.0).round() / 100.0)
+                .collect::<Vec<_>>(),
+            off as f32 * DT
+        );
+    }
+}

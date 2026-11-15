@@ -53,10 +53,9 @@ use std::sync::Arc;
 pub(crate) const ROBOT_ID: u32 = u32::MAX - 1;
 /// Its name on the boards.
 pub(crate) const ROBOT_NAME: &str = "ROBOT";
-/// A robot race's laps unless the lap buttons say otherwise: three, long enough for a mistake
-/// to be made up and for an electric to need its charge watched, short enough (about three and
-/// a half minutes in a sedan) for a child's turn.
-pub(crate) const ROBOT_LAPS: u32 = 3;
+/// A robot race's laps unless the lap buttons say otherwise: one (the owner, 2026-11-15: "i think
+/// one lap is enough for the race for now, we can add extra laps later"; three before).
+pub(crate) const ROBOT_LAPS: u32 = 1;
 /// After the last E at the board the race is set this long after (s).
 pub(crate) const COMMIT: f32 = 4.0;
 /// Waiting for the challenger in a grid box this long at most (s).
@@ -103,10 +102,14 @@ pub(crate) struct Style {
     pub(crate) grip: f32,
     pub(crate) brake: f32,
     pub(crate) gas: f32,
+    /// The fastest it goes anywhere (m/s): the roadster's thrusters push past what its gas
+    /// gives, so its pace holds its speed down the straights too (D-173's addition).
+    pub(crate) top: f32,
 }
 
-/// Its driving at its best: the share of the car's grip, its braking (m/s²), the gas.
-const BEST: [f32; 3] = [0.75, 6.0, 1.0];
+/// Its driving at its best: the share of the car's grip, its braking (m/s²), the gas, its top
+/// speed (m/s).
+const BEST: [f32; 4] = [0.75, 6.0, 1.0, 120.0];
 /// A lap is this share longer for each unit of pace below its best (measured: at 0.84 of it the
 /// laps of the sedan, the roadster and the cyber truck were 6.7, 8.9 and 8.2% longer, at 0.70 16.6,
 /// 18.4 and 16.7%), and the slowest pace it drives at.
@@ -115,13 +118,14 @@ const SLOWEST: f32 = 0.2;
 /// A lap from a standstill is this much longer than a flying one, as the pace's feedback has it;
 /// and the share of what a lap says its pace should be that it moves its pace by, lap to lap.
 const STANDING: f32 = 1.05;
-const PACE_STEP: f32 = 0.7;
+const PACE_STEP: f32 = 0.5;
 
 pub(crate) fn style(pace: f32) -> Style {
     Style {
         grip: BEST[0] * pace,
         brake: BEST[1] * pace,
         gas: BEST[2] * pace,
+        top: BEST[3] * pace,
     }
 }
 
@@ -151,22 +155,23 @@ impl Level {
         }
     }
 
-    /// Its lap against the car's lap record (D-157), as a share of it: hard about the record or
-    /// a little faster ("the robots are excellent drivers"), medium 7% slower, easy 19% slower,
-    /// beatable by a child.
+    /// Its lap against the car's lap record (D-157), as a share of it: hard 6% under it (the
+    /// owner, 2026-11-15, of hard beating his record by 2%: "i think we need to make that even
+    /// faster! somehow?"), medium 7% slower, easy 28% slower, and staying near you
+    /// (`EASE_FROM`).
     pub(crate) fn of_record(self) -> f32 {
         match self {
-            Level::Easy => 1.19,
+            Level::Easy => 1.28,
             Level::Medium => 1.07,
-            Level::Hard => 0.98,
+            Level::Hard => 0.94,
         }
     }
 
-    /// With no record in the car, its lap against its own best in it: hard its best, medium 8%
-    /// slower, easy 20%.
+    /// With no record in the car (or its best slower than hard's target), its lap against its own
+    /// best in it: hard its best, medium 8% slower, easy 28%.
     pub(crate) fn of_best(self) -> f32 {
         match self {
-            Level::Easy => 1.20,
+            Level::Easy => 1.28,
             Level::Medium => 1.08,
             Level::Hard => 1.0,
         }
@@ -452,6 +457,37 @@ const TRAFFIC_SECS: f32 = 3.0;
 const PASS_GAP: f32 = 1.2;
 const FOLLOW_GAP: f32 = 4.0;
 const FOLLOW_SECS: f32 = 0.6;
+/// Easy stays near you (D-173's addition): ahead of the nearest player racing behind it by more
+/// than this many seconds of its speed it eases off, down to this share of its speed this many
+/// seconds further ahead.
+pub(crate) const EASE_FROM: f32 = 2.0;
+const EASE_SPAN: f32 = 3.0;
+const EASE_MOST: f32 = 0.15;
+/// Hard in a roadster (D-173's addition): its launch thrusters down a straight while the speed it
+/// may go over this many seconds ahead is this much over its own (m/s) and the vessel holds this
+/// share of its air; its corner thrusters round a bend over this speed (m/s) while it holds this.
+const BOOST_LOOK: f32 = 2.0;
+const BOOST_ROOM: f32 = 8.0;
+const BOOST_AIR: f32 = 0.3;
+const PRESS_FROM: f32 = 20.0;
+const PRESS_AIR: f32 = 0.15;
+/// All out, it learns its car's grip lap by lap: a lap with no more than this off the track (s)
+/// asks this much more of it, one with more than this this much less, between these (shares of
+/// its best's).
+const LIMIT_CLEAN: f32 = 0.5;
+const LIMIT_OFF: f32 = 2.0;
+const LIMIT_UP: f32 = 0.04;
+const LIMIT_DOWN: f32 = 0.06;
+const LIMIT_LEAST: f32 = 0.85;
+const LIMIT_MOST: f32 = 1.35;
+/// It checks its pace against its target this often round the track (a share of a lap).
+const PACE_EVERY: f32 = 0.25;
+/// What is in its way (D-173's addition): a swerve round it costs about this much speed (m/s);
+/// nothing heavier than this share of its own car is driven into whatever it costs; a beam car's
+/// mass (kg).
+const SWERVE_COST: f32 = 1.5;
+const THROUGH_MOST: f32 = 0.15;
+const BEAM_KG: f32 = 1200.0;
 /// It moves across its line at most this fast (m/s).
 const ACROSS_RATE: f32 = 3.0;
 /// Easy's mistake: a corner taken this much too fast, its line drawn this far out of it (m) past
@@ -499,6 +535,21 @@ pub(crate) struct Racer {
     pub(crate) off: f32,
     /// What it follows: the speed along the line it may go now (m/s), none: its line's.
     pub(crate) follow: Option<f32>,
+    /// What it means to go through rather than round: its mass (kg), what the hit costs and what
+    /// going round would (m/s).
+    pub(crate) through: Option<(f32, f32, f32)>,
+    /// How far ahead of the nearest player racing behind it it is (s of its speed), as last
+    /// worked out; the tick of the go; how far round it next checks its pace (m).
+    pub(crate) lead: Option<f32>,
+    pub(crate) go_tick: Option<u64>,
+    next_check: f32,
+    /// Whether easy has eased off for you this lap; what its fans add to its grip (1: nothing);
+    /// whether it is all out (its target asks more than its best, or it has none).
+    pub(crate) eased: bool,
+    pub(crate) down: f32,
+    pub(crate) all_out: bool,
+    /// Its last look at its pace: the seconds since the go and how far round it was (m).
+    last_check: Option<(f32, f32)>,
     /// Off the gas after a shift until this tick.
     lift_until: u64,
     /// Easy's mistake under way: the corner's first point, the apex, and where it ends.
@@ -514,6 +565,8 @@ pub(crate) struct Racer {
     /// Its stops for a charge, and how many it had made when its lap under way began.
     pub(crate) pits: u32,
     pits_at_lap: u32,
+    /// Its ticks off the track when its lap under way began.
+    off_at_lap: u32,
     /// What a lap of battery takes (a share of full), as its laps so far took it.
     pub(crate) per_lap: Option<f32>,
     /// Its laps finished (ticks), for the measures and the board.
@@ -541,8 +594,10 @@ pub(crate) struct Rival {
     /// The lines measured, by their margins (cm).
     lines: Vec<((i32, i32), Arc<Line>)>,
     /// Its best flying lap at its best pace in each model since the server started (s), and
-    /// what its laps at other paces say it would be (s).
+    /// what its laps at other paces say it would be (s); how much more of its car's grip it has
+    /// learnt to ask in each (`LIMIT_UP`).
     pub(crate) best: std::collections::BTreeMap<&'static str, f32>,
+    pub(crate) limit: std::collections::BTreeMap<&'static str, f32>,
     pub(crate) guess: std::collections::BTreeMap<&'static str, f32>,
     /// The last race's result for the board.
     pub(crate) last: Option<Outcome>,
@@ -551,8 +606,11 @@ pub(crate) struct Rival {
     pub(crate) last_laps: u32,
     /// Each player entrant's time off the track so far (s), by id.
     pub(crate) off: std::collections::BTreeMap<u32, f32>,
-    /// For pictures (`PLAY_RIVAL_DEMO`): the tick a player was first seen and what it has done.
+    /// For pictures (`PLAY_RIVAL_DEMO`): the tick a player was first seen and what it has done;
+    /// the slow player's car and its speed (km/h, `easywait`).
     pub(crate) demo: (Option<u64>, u32),
+    pub(crate) demo_slow: Option<(usize, f32)>,
+    demo_wait: u32,
 }
 
 /// A race's result as the board shows it: who raced, the level, the model and each one's time
@@ -589,6 +647,12 @@ pub(crate) struct Board {
 }
 
 impl Rival {
+    /// How much more of its car's grip than its best's share it has learnt to ask in `model`
+    /// (1 to begin with; `rival_paced`).
+    pub(crate) fn limit_of(&self, model: &str) -> f32 {
+        self.limit.get(model).copied().unwrap_or(1.0)
+    }
+
     /// The racing line for a car `half` m wide each way (its middle `half` and a little more from
     /// each edge), measured the first time it is asked.
     pub(crate) fn line_for(&mut self, c: &city::City, half: f32) -> Arc<Line> {
@@ -677,8 +741,8 @@ impl Game {
             .and_then(|v| v.parse().ok())
             .unwrap_or(pace);
         let st = style(pace);
-        let grip = self.grip_of(slot) * st.grip;
-        let speeds = line.speeds(grip, st.brake, 120.0);
+        let grip = self.grip_of(slot) * st.grip * self.rival.limit_of(model);
+        let speeds = line.speeds(grip, st.brake, st.top);
         Racer {
             slot,
             chassis: self.vehs[slot].built.chassis,
@@ -696,6 +760,15 @@ impl Game {
             off_want: 0.0,
             off: 0.0,
             follow: None,
+            through: None,
+            lead: None,
+            go_tick: None,
+            next_check: 0.0,
+            eased: false,
+            down: 1.0,
+            // (hard sets off all out; its first look at its pace says whether it stays so)
+            all_out: level == Level::Hard,
+            last_check: None,
             lift_until: 0,
             wide: None,
             corner_at: None,
@@ -707,6 +780,7 @@ impl Game {
             pit: None,
             pits: 0,
             pits_at_lap: 0,
+            off_at_lap: 0,
             per_lap: None,
             lap_ticks: Vec::new(),
             off_track: 0,
@@ -845,6 +919,20 @@ impl Game {
             .map(|j| r.speeds[(near + j) % n])
             .fold(f32::INFINITY, f32::min)
             * fast;
+        // (its pace kept to its target through the lap, a quarter of a lap at a time)
+        self.pace_check(r);
+        // (easy stays near you: ahead of the nearest player racing behind it by more than
+        // `EASE_FROM` s of its speed it eases off, to `EASE_MOST` of its speed by `EASE_FROM +
+        // EASE_SPAN` s; the owner: "maybe it tries to kinda stay near you, slowing down if
+        // needed, letting you catch up")
+        if r.level == Level::Easy
+            && let Some(lead) = r.lead
+            && lead > EASE_FROM
+        {
+            let k = ((lead - EASE_FROM) / EASE_SPAN).clamp(0.0, 1.0);
+            want *= 1.0 - k * (1.0 - EASE_MOST);
+            r.eased = true;
+        }
         if let Some(f) = r.follow {
             want = want.min(f);
         }
@@ -937,6 +1025,55 @@ impl Game {
         } else {
             r.stuck = (r.stuck - DT).max(0.0);
         }
+        // (hard in a roadster all out, at its best pace and still short of its target or with
+        // none: its fans on, its corner thrusters round the bends, its launch thrusters down the
+        // straights while it has the air, D-173's addition; held to a target it makes without
+        // them, none of them)
+        if r.level == Level::Hard
+            && r.pace >= 0.999
+            && r.all_out
+            && crate::roadster::is_roadster(self.vehs[slot].model)
+        {
+            let a = &self.vehs[slot].air;
+            let bend = line.bend[near] > CORNER_BEND;
+            let ahead = (0..((v.max(5.0) * BOOST_LOOK) / line.step) as usize)
+                .map(|j| r.speeds[(near + j) % n])
+                .fold(f32::INFINITY, f32::min);
+            let shift = !r.done
+                && r.pit.is_none()
+                && !bend
+                && f >= st.gas * 0.9
+                && ahead > v + BOOST_ROOM
+                && a.air > BOOST_AIR;
+            let corner = !r.done && r.pit.is_none() && bend && v > PRESS_FROM && a.air > PRESS_AIR;
+            let fans = !a.fans && !r.done;
+            // (and its speeds planned with what its fans press it down by, as it feels it)
+            let down = if a.fans {
+                let m = self
+                    .world
+                    .body(ch)
+                    .ok()
+                    .and_then(|b| b.mass())
+                    .unwrap_or(1000.0);
+                1.0 + a.downforce.max(0.0) / (m * 9.81)
+            } else {
+                1.0
+            };
+            self.vehs[slot].air.robot = Some((shift, corner, fans));
+            if (down - r.down).abs() > 0.03 * r.down {
+                r.down = down;
+                self.replan(r);
+            }
+        } else if crate::roadster::is_roadster(self.vehs[slot].model) && r.down != 1.0 {
+            // (no longer all out: its fans off again, B pressed while they spin, and its speeds
+            // planned without them)
+            let on = self.vehs[slot].air.fans;
+            self.vehs[slot].air.robot = Some((false, false, on));
+            if !on {
+                r.down = 1.0;
+                self.replan(r);
+            }
+        }
         Command {
             f,
             s,
@@ -955,7 +1092,23 @@ impl Game {
         let me = &self.vehs[r.slot];
         let my_half = ((me.bounds.1.x - me.bounds.0.x).abs() / 2.0).max(0.6);
         let my_long = ((me.bounds.1.z - me.bounds.0.z).abs() / 2.0).max(1.0);
-        let mut others: Vec<(Vec3, Vec3, f32, f32)> = Vec::new();
+        let mass_of = |bodies: &mut dyn Iterator<Item = BodyId>| -> f32 {
+            bodies
+                .filter_map(|b| self.world.body(b).ok().and_then(|b| b.mass()))
+                .sum::<f32>()
+        };
+        let my_mass = mass_of(
+            &mut std::iter::once(me.built.chassis).chain(
+                me.built
+                    .panels
+                    .iter()
+                    .filter(|q| q.weld.is_some())
+                    .map(|q| q.body),
+            ),
+        )
+        .max(100.0);
+        // (each: where, its velocity, its half width across the line, its half length, its mass)
+        let mut others: Vec<(Vec3, Vec3, f32, f32, f32)> = Vec::new();
         for (s, o) in self.vehs.iter().enumerate() {
             if s == r.slot {
                 continue;
@@ -975,7 +1128,8 @@ impl Game {
             // (its widest across the line: turned across it, its length counts)
             let along = (qr * Vec3::Z).with_y(0.0).normalize_or_zero();
             let w = half.max(long * along.dot(line.out[near]).abs());
-            others.push((q, vel, w, long));
+            let m = mass_of(&mut std::iter::once(o.built.chassis)).max(100.0);
+            others.push((q, vel, w, long, m));
         }
         for b in &self.beams {
             if b.gone {
@@ -985,7 +1139,7 @@ impl Game {
             if (q - p).with_y(0.0).length() > 120.0 {
                 continue;
             }
-            others.push((q, b.body.velocity(), 1.0, 2.2));
+            others.push((q, b.body.velocity(), 1.0, 2.2, BEAM_KG));
         }
         for pl in &self.players {
             if pl.mode != Mode::Walk {
@@ -1001,15 +1155,35 @@ impl Game {
             if (q - p).with_y(0.0).length() > 120.0 {
                 continue;
             }
-            others.push((q, pl.vel, 0.4, 0.4));
+            others.push((q, pl.vel, 0.4, 0.4, PLAYER_MASS));
+        }
+        // (and the zombies standing, D-173's addition: the owner weighs what hitting one costs)
+        for z in &self.zombies {
+            if z.brain.is_none() || z.gibbed {
+                continue;
+            }
+            let Some((q, _)) = z.body.parts.first().and_then(|&b| pose(&self.world, b)) else {
+                continue;
+            };
+            if (q - p).with_y(0.0).length() > 120.0 {
+                continue;
+            }
+            let vel = z
+                .body
+                .parts
+                .first()
+                .and_then(|&b| self.world.body(b).ok())
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            let m = mass_of(&mut z.body.parts.iter().copied()).max(20.0);
+            others.push((q, vel, 0.4, 0.4, m));
         }
         let horizon = TRAFFIC_AHEAD + TRAFFIC_SECS * v.max(0.0);
         let my_way = line.at(near + 3, 0.0) - line.at(near, 0.0);
         let my_way = my_way.with_y(0.0).normalize_or_zero();
         // the nearest it would meet: how far along (m), its across (m out of the line), its
         // speed along the line, its half width
-        let mut meet: Option<(f32, f32, f32, f32)> = None;
-        for (q, vel, w, long) in others {
+        let mut meet: Option<(f32, f32, f32, f32, f32)> = None;
+        for (q, vel, w, long, m) in others {
             let j = line.nearest(q, Some(near));
             let along = gone_m(near, j, n) * line.step;
             if along <= 0.0 || along > horizon + long + my_long {
@@ -1025,14 +1199,15 @@ impl Game {
             if (across - r.off_want).abs() >= clear && (across - r.off).abs() >= clear {
                 continue;
             }
-            if meet.is_none_or(|m| along < m.0) {
-                meet = Some((along, across, speed, w));
+            if meet.is_none_or(|x| along < x.0) {
+                meet = Some((along, across, speed, w, m));
             }
         }
         r.follow = None;
-        let Some((along, across, speed, w)) = meet else {
+        let Some((along, across, speed, w, m)) = meet else {
             // (clear: back to its line)
             r.off_want = 0.0;
+            r.through = None;
             return;
         };
         let j = (near + (along / line.step) as usize) % n;
@@ -1050,6 +1225,27 @@ impl Game {
             (false, true) => Some(outside),
             _ => None,
         };
+        // what hitting it would cost against going round it (D-173's addition; the owner: "if
+        // the robot feels it will slow them down by hitting a person then fine they can steer
+        // around, but if they think it won't affect them much, then right through they should
+        // go"): the speed a hit takes off its car, its closing speed shared by the two masses as
+        // bodies meeting without a bounce do, against what a swerve costs (`SWERVE_COST`), or with
+        // no room to pass the closing speed itself, braked away to follow; what weighs more than
+        // `THROUGH_MOST` of its own car is never driven into
+        let closing = (v - speed).max(0.0);
+        let hit = closing * m / (my_mass + m);
+        let detour = if pick.is_some() { SWERVE_COST } else { closing };
+        if m <= my_mass * THROUGH_MOST && hit < detour {
+            if r.through.is_none() {
+                println!(
+                    "play: the robot goes through what is in its way ({m:.0} kg against its {my_mass:.0}: a hit costs {hit:.2} m/s, going round {detour:.2})"
+                );
+            }
+            r.through = Some((m, hit, detour));
+            r.off_want = 0.0;
+            return;
+        }
+        r.through = None;
         match pick {
             Some(o) => r.off_want = o,
             None => {
@@ -1500,13 +1696,13 @@ impl Game {
             ),
             (BLACK, String::new()),
             (WHITE, "  E HERE: EASY > MEDIUM > HARD".into()),
-            (
-                DARK,
+            (DARK, {
+                let n = self.race.next_laps.unwrap_or(ROBOT_LAPS);
                 format!(
-                    "  {} LAPS FROM THE GRID IN YOUR MODEL",
-                    self.race.next_laps.unwrap_or(ROBOT_LAPS)
-                ),
-            ),
+                    "  {n} {} FROM THE GRID IN YOUR MODEL",
+                    if n == 1 { "LAP" } else { "LAPS" }
+                )
+            }),
             (DARK, "  ON FOOT: A SEDAN EACH".into()),
             (BLACK, String::new()),
         ];
@@ -1608,10 +1804,15 @@ impl Game {
                 rows.push((
                     DARK,
                     format!(
-                        "  {}, {}, {} LAPS",
+                        "  {}, {}, {} {}",
                         res.level.name(),
                         laps::label(res.model).to_uppercase(),
-                        self.rival.last_laps
+                        self.rival.last_laps,
+                        if self.rival.last_laps == 1 {
+                            "LAP"
+                        } else {
+                            "LAPS"
+                        }
                     ),
                 ));
                 rows.push((
@@ -1775,6 +1976,15 @@ impl Game {
                 if r.go && !r.done {
                     self.plan_pit(&mut r);
                     self.pit_progress(&mut r);
+                    if self.tick % 15 == 0 {
+                        r.lead = self.robot_lead(&r);
+                    }
+                    if r.level == Level::Easy && self.tick % 600 == 0 {
+                        println!(
+                            "play: easy's lead over the nearest player behind it {:?} s",
+                            r.lead.map(|l| (l * 10.0).round() / 10.0)
+                        );
+                    }
                 }
                 let c = self.race_drive(&mut r);
                 self.auto_command(r.slot, c);
@@ -1982,6 +2192,15 @@ impl Game {
         match self.race.phase() {
             Phase::Waiting(_) | Phase::Lights(_) => {}
             Phase::Racing(go) => {
+                // (its own race over: it slows to a stop off its line while the others finish)
+                let finished = self
+                    .race
+                    .entrants
+                    .iter()
+                    .any(|e| e.id == ROBOT_ID && e.finish.is_some());
+                if finished && let Some(r) = self.rival.racer.as_mut() {
+                    r.done = true;
+                }
                 if let Some(r) = self.rival.racer.as_mut()
                     && !r.go
                 {
@@ -2201,23 +2420,49 @@ impl Game {
     }
 
     /// A lap of the robot's done in `ticks`: its best in the car learnt (a flying lap at its best
-    /// pace), and its pace set toward its target from it (a lap with a stop for a charge left out),
-    /// by `TIME_PER_PACE`.
+    /// pace), what this lap says its best would be (a lap with a stop for a charge, or easy's held
+    /// back for you, left out), and its target set again from them.
     fn rival_paced(&mut self, ticks: u64) {
-        let Some(slot) = self.rival.racer.as_ref().map(|r| r.slot) else {
-            return;
-        };
-        let car_grip = self.grip_of(slot);
         let Some(r) = self.rival.racer.as_mut() else {
             return;
         };
         let secs = ticks as f32 * DT;
         let first = r.lap_ticks.len() == 1;
         let pitted = r.pits != r.pits_at_lap;
+        let eased = std::mem::take(&mut r.eased);
+        let off = (r.off_track - r.off_at_lap) as f32 * DT;
         r.pits_at_lap = r.pits;
-        if pitted || r.done {
+        r.off_at_lap = r.off_track;
+        if pitted || eased || r.done {
             return;
         }
+        // (all out at its best pace, it learns how much of its car's grip it can ask: a lap kept
+        // on the track, a little more; one off it, less; kept for its next race in the car; the
+        // owner: "make that even faster! somehow?")
+        if r.all_out && r.pace >= 0.999 {
+            let model = r.model;
+            let was = self.rival.limit.get(model).copied().unwrap_or(1.0);
+            let now = if off <= LIMIT_CLEAN {
+                (was + LIMIT_UP).min(LIMIT_MOST)
+            } else if off > LIMIT_OFF {
+                (was - LIMIT_DOWN).max(LIMIT_LEAST)
+            } else {
+                was
+            };
+            if now != was {
+                self.rival.limit.insert(model, now);
+                println!(
+                    "play: the robot asks {now:.2} of its best's grip in the {model} ({off:.1} s off the track that lap)"
+                );
+                if let Some(mut r) = self.rival.racer.take() {
+                    self.replan(&mut r);
+                    self.rival.racer = Some(r);
+                }
+            }
+        }
+        let Some(r) = self.rival.racer.as_mut() else {
+            return;
+        };
         if !first && r.pace >= 0.999 {
             let b = self.rival.best.entry(r.model).or_insert(secs);
             *b = b.min(secs);
@@ -2232,30 +2477,138 @@ impl Game {
         // (its target again with what it now knows of its best)
         let (model, level) = (r.model, r.level);
         let target = self.rival_target(model, level);
-        let Some(r) = self.rival.racer.as_mut() else {
-            return;
-        };
-        r.target = target;
-        let Some(target) = target else {
-            return;
-        };
-        let aim = if first { target * STANDING } else { target };
-        let was = r.pace;
-        r.pace = (r.pace + PACE_STEP * (secs - aim) / (TIME_PER_PACE * secs)).clamp(SLOWEST, 1.0);
-        if (r.pace - was).abs() > 1e-3 {
-            let st = style(r.pace);
-            r.grip = car_grip * st.grip;
-            r.speeds = r.line.speeds(r.grip, st.brake, 120.0);
+        if let Some(r) = self.rival.racer.as_mut() {
+            r.target = target;
         }
-        println!(
-            "play: the robot's lap {secs:.2} s against {aim:.2} s: its pace {was:.3} to {:.3}",
-            r.pace
-        );
+        println!("play: the robot's lap {secs:.2} s; its target now {target:?}");
+    }
+
+    /// The robot's pace against its target, a quarter of a lap at a time from the go (its
+    /// standing start in the first: a race's lap from the grid is its target): what a lap takes
+    /// at the rate of the quarter just gone,
+    /// slower than its target a little faster, faster a little slower, by `TIME_PER_PACE`,
+    /// `PACE_STEP` of what it says. Not while easy waits for you, nor in the pits.
+    fn pace_check(&mut self, r: &mut Racer) {
+        if !r.go || r.done || r.pit.is_some() {
+            return;
+        }
+        let go = *r.go_tick.get_or_insert(self.tick);
+        let Some(target) = r.target else {
+            // (nothing to keep to: all out, its car's extras too)
+            r.all_out = true;
+            return;
+        };
+        let lap_m = r.line.len() as f32 * r.line.step;
+        // (how far round from the start line it is, by its laps and its place on its line)
+        let Some(gone) = self.robot_progress(r) else {
+            return;
+        };
+        if r.next_check <= 0.0 {
+            r.next_check = lap_m * PACE_EVERY;
+        }
+        if gone < r.next_check {
+            return;
+        }
+        r.next_check = gone + lap_m * PACE_EVERY;
+        if r.level == Level::Easy && r.lead.is_some_and(|l| l > EASE_FROM) {
+            return;
+        }
+        // (what a lap takes at its pace since its last look, its standing start in the first, so
+        // a race's lap from the grid is its target, against its target: its pace moved
+        // `PACE_STEP` of the way to the one that would make it, by `TIME_PER_PACE`)
+        let elapsed = (self.tick - go) as f32 * DT;
+        let (e0, g0) = r.last_check.unwrap_or((0.0, 0.0));
+        r.last_check = Some((elapsed, gone));
+        let lap_now = (elapsed - e0).max(0.5) / ((gone - g0) / lap_m).max(0.05);
+        let share = |pace: f32| 1.0 + TIME_PER_PACE * (1.0 - pace);
+        let want = share(r.pace) * (1.0 + PACE_STEP * (target / lap_now - 1.0));
+        let was = r.pace;
+        // (asking more than its best: its car's extras too, a roadster's fans and thrusters)
+        r.all_out = want < share(1.0);
+        r.pace = (1.0 - (want - 1.0) / TIME_PER_PACE).clamp(SLOWEST, 1.0);
+        if (r.pace - was).abs() > 1e-3 {
+            self.replan(r);
+        }
+    }
+
+    /// The robot's speeds round its line again for its pace and its car's grip (with what its
+    /// fans press it down by, a roadster's).
+    fn replan(&self, r: &mut Racer) {
+        let st = style(r.pace);
+        r.grip = self.grip_of(r.slot) * st.grip * r.down * self.rival.limit_of(r.model);
+        r.speeds = r.line.speeds(r.grip, st.brake, st.top);
+    }
+
+    /// How far round from the start line the robot has gone since its laps began (m): its laps
+    /// done and its place on its line past the line (short of it before its first crossing:
+    /// negative).
+    fn robot_progress(&self, r: &Racer) -> Option<f32> {
+        let track = self.city.track.as_ref()?;
+        let line = &r.line;
+        let n = line.len();
+        let start = line.nearest((track.line[0] + track.line[1]) / 2.0, None);
+        let rel = (r.near? + n - start) % n;
+        let laps = r.lap_ticks.len() as f32;
+        let rel = if laps == 0.0 && rel > n / 2 {
+            rel as f32 - n as f32
+        } else {
+            rel as f32
+        };
+        Some((laps * n as f32 + rel) * line.step)
+    }
+
+    /// How far the robot is ahead of the nearest player racing behind it (s of its speed): by
+    /// laps and how far round from the start line each is; none with nobody behind.
+    fn robot_lead(&self, r: &Racer) -> Option<f32> {
+        let track = self.city.track.as_ref()?;
+        let line = &r.line;
+        let n = line.len();
+        let start = line.nearest((track.line[0] + track.line[1]) / 2.0, None);
+        let rel = |j: usize| (j + n - start) % n;
+        let laps = |id: u32| {
+            self.race
+                .entrants
+                .iter()
+                .find(|e| e.id == id)
+                .map_or(0, |e| e.laps as usize)
+        };
+        // (laps done and the place past the line; short of the line with none done, behind it)
+        let gone = |laps: usize, j: usize| {
+            let rel = rel(j) as i64;
+            let rel = if laps == 0 && rel > n as i64 / 2 {
+                rel - n as i64
+            } else {
+                rel
+            };
+            laps as i64 * n as i64 + rel
+        };
+        let mine = gone(laps(ROBOT_ID), r.near?);
+        let mut nearest: Option<i64> = None;
+        for e in &self.race.entrants {
+            if e.id == ROBOT_ID || e.out || e.finish.is_some() {
+                continue;
+            }
+            let Some(run) = self.lap_runs.get(&e.id) else {
+                continue;
+            };
+            let theirs = gone(e.laps as usize, line.nearest(run.at, None));
+            if theirs > mine {
+                return None;
+            }
+            let d = mine - theirs;
+            if nearest.is_none_or(|x| d < x) {
+                nearest = Some(d);
+            }
+        }
+        // (in seconds of the speed it plans there, not of what it goes while it waits: easing
+        // off must not make the gap look longer)
+        let v = r.speeds[r.near? % r.speeds.len()];
+        nearest.map(|d| d as f32 * line.step / v.max(8.0))
     }
 
     /// The lap time the robot races to in `model` at `level` (s): against the car's lap record if
     /// it has one (`Level::of_record`), else against its own best in it (`Level::of_best`); none
-    /// with neither.
+    /// with neither, and none for hard against its best (all out).
     pub(crate) fn rival_target(&self, model: &str, level: Level) -> Option<f32> {
         let best = self
             .rival
@@ -2270,6 +2623,11 @@ impl Game {
             if best.is_none_or(|b| b <= rec * Level::Hard.of_record()) {
                 return Some(rec * level.of_record());
             }
+        }
+        // (hard against its own best is all out: nothing to keep to, so it goes on learning its
+        // car's grip)
+        if level == Level::Hard {
+            return None;
         }
         best.map(|b| b * level.of_best())
     }
@@ -2300,8 +2658,10 @@ impl Game {
             .map_or(String::new(), |p| p.name.clone())
     }
 
-    /// For pictures (`PLAY_RIVAL_DEMO`, `secs` s after a player is first in the world):
-    /// `board@secs` sets the first player down before the board, looking at it, and presses E
+    /// For pictures (`PLAY_RIVAL_DEMO`, `secs` s after a player is first in the world;
+    /// `easywait@secs[,kmh]`: easy, the first player in a sedan in the pole box driven round at
+    /// `kmh` by a script, 90 unless given): `board@secs` sets the first player down before the
+    /// board, looking at it, and presses E
     /// twice (medium), the race then set as it is for anyone (a sedan for them in the pole box,
     /// the count at once); `level@secs[,model]` puts them at the wheel of `model` (a sedan unless
     /// given) in the pole box and sets the race at `level` at once.
@@ -2309,6 +2669,51 @@ impl Game {
         let Ok(v) = std::env::var("PLAY_RIVAL_DEMO") else {
             return;
         };
+        // (`easywait`: the first player's car driven round by a script at its speed once the
+        // race is on, a slow player for easy to wait for)
+        if let Some((car, kmh)) = self.rival.demo_slow
+            && matches!(self.race.phase(), Phase::Racing(go) if self.tick > go + DEMO_LATE)
+            && self
+                .players
+                .first()
+                .is_some_and(|p| p.mode == Mode::Drive { veh: car })
+            && let Some(line) = self.rival.racer.as_ref().map(|r| r.line.clone())
+            && let Some((p, r)) = pose(&self.world, self.vehs[car].built.chassis)
+        {
+            let i = line.nearest(p, None);
+            let nose = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+            let speed = self
+                .world
+                .body(self.vehs[car].built.chassis)
+                .map_or(0.0, |b| Vec3::from(b.linear_velocity()).dot(r * Vec3::Z));
+            // (3 m inside the robot's line where there is room, out of its way)
+            let j = i + 10 + (speed.max(0.0) * 0.6) as usize;
+            let aim = line.at(j, (-3.0f32).max(line.room(j).0 + 0.5));
+            let to = (aim - p).with_y(0.0).normalize_or_zero();
+            let err = nose.cross(to).y.atan2(nose.dot(to));
+            let (gear, top, red) = {
+                let f = &self.vehs[car].file;
+                (
+                    self.vehs[car].gear,
+                    f.gearbox.ratios.len() as i32,
+                    f.engine.rpm[1],
+                )
+            };
+            let revs = self.turned_revs(seats::Car::Jolt(car), gear);
+            self.rival.demo_wait = self.rival.demo_wait.saturating_sub(1);
+            let shift =
+                self.rival.demo_wait == 0 && (gear < 1 || (gear < top && revs > 0.85 * red));
+            if shift {
+                self.rival.demo_wait = 30;
+            }
+            let input = &mut self.players[0].input;
+            input.s = (-err * 2.0).clamp(-1.0, 1.0);
+            input.f = ((kmh / 3.6 - speed) * 0.3).clamp(-1.0, 1.0);
+            if shift {
+                input.f = 0.0;
+                input.ups += 1;
+            }
+        }
         if self.players.is_empty() || self.rival.demo.1 > 0 {
             return;
         }
@@ -2333,6 +2738,12 @@ impl Game {
             println!("play: the robot race's board used for pictures (PLAY_RIVAL_DEMO={v})");
             return;
         }
+        let slow = (what == "easywait").then(|| model.parse::<f32>().unwrap_or(90.0));
+        let (what, model) = if slow.is_some() {
+            ("easy", "sedan")
+        } else {
+            (what, model)
+        };
         let Some(level) = Level::parse(what) else {
             return;
         };
@@ -2340,7 +2751,8 @@ impl Game {
             return;
         };
         let model: &'static str = vehicle_model(model).unwrap_or("sedan");
-        let (pole, way) = track.grid[0];
+        // (the slow player in the third box, behind the robot's, so it leads and waits)
+        let (pole, way) = track.grid[if slow.is_some() { 2 } else { 0 }];
         let Ok(s) = self.spawn_race_car(
             model,
             pole,
@@ -2356,9 +2768,16 @@ impl Game {
         }
         self.vehs[s].ign.run = ignition::Run::On;
         self.rival_set(0, level);
+        if let Some(kmh) = slow {
+            self.rival.demo_slow = Some((s, kmh));
+        }
         println!("play: a robot race staged for pictures (PLAY_RIVAL_DEMO={v})");
     }
 }
+
+/// The slow player of `easywait` sets off this long after the go (ticks: 6 s), so the robot
+/// leads and waits.
+const DEMO_LATE: u64 = 360;
 
 /// A vehicle model's name as the game knows it (`&'static`), if its file exists.
 fn vehicle_model(name: &str) -> Option<&'static str> {

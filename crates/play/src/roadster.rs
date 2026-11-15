@@ -177,6 +177,9 @@ pub(crate) struct Thrusters {
     pub(crate) impulse: f32,
     /// For pictures and measures: the keys held in place of the driver's (Shift, F).
     pub(crate) forced: Option<(bool, bool)>,
+    /// The keys the robot at its wheel holds this tick when nobody else is at it (Shift, F, B;
+    /// D-173's addition), as a player's hands would hold them.
+    pub(crate) robot: Option<(bool, bool, bool)>,
     /// The torque moved to the right rear wheel from the left last tick, N·m at the wheels.
     pub(crate) vectored: f32,
     /// Its torque vectoring at work (off only for a comparison).
@@ -209,6 +212,7 @@ impl Default for Thrusters {
             spent: 0.0,
             impulse: 0.0,
             forced: None,
+            robot: None,
             vectored: 0.0,
             vectoring: true,
             fans: false,
@@ -333,12 +337,21 @@ impl Game {
                 .driver
                 .and_then(|id| self.players.iter().find(|p| p.id == id))
                 .map(|p| p.input);
-            let (boost, steady) = self.vehs[slot].air.forced.unwrap_or_else(|| {
-                held.map_or((false, false), |i| (i.run, i.hyd & lowrider::FRONT != 0))
+            // (the robot racing at its wheel holds its keys as a player would, D-173's addition)
+            let robot = match self.vehs[slot].driver {
+                None => self.vehs[slot].air.robot.take(),
+                Some(_) => {
+                    self.vehs[slot].air.robot = None;
+                    None
+                }
+            };
+            let (boost, steady) = self.vehs[slot].air.forced.unwrap_or_else(|| match robot {
+                Some((shift, f, _)) => (shift, f),
+                None => held.map_or((false, false), |i| (i.run, i.hyd & lowrider::FRONT != 0)),
             });
             self.fire_thrusters(slot, boost, steady);
             // the fans' switch, pressed: on, and pressed again, off
-            let key = held.is_some_and(|i| i.hyd & FANS_KEY != 0);
+            let key = held.is_some_and(|i| i.hyd & FANS_KEY != 0) || robot.is_some_and(|r| r.2);
             let a = &mut self.vehs[slot].air;
             if key && !a.fans_key {
                 a.fans = !a.fans;
