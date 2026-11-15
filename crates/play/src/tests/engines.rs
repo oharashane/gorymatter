@@ -395,7 +395,10 @@ fn q_out_in_neutral_rolls_on() {
         let kmh = forward(&g, car) * 3.6;
         g.players[0].input.quits += 1;
         g.step();
-        let out = g.players[0].mode == Mode::Walk && g.ign(car).running();
+        // (out of a car at speed by Q you tumble out as fast as it went, D-171's bail: thrown, and
+        // up again once you come to rest; off the bike and out of a beam car, on your feet)
+        let thrown = matches!(g.players[0].mode, Mode::Thrown { .. });
+        let out = (g.players[0].mode == Mode::Walk || thrown) && g.ign(car).running();
         let from = at(&g, car);
         let (mut at10, mut at30, mut slow) = (0.0, 0.0, None);
         let mut gears = std::collections::BTreeSet::new();
@@ -415,13 +418,15 @@ fn q_out_in_neutral_rolls_on() {
             }
         }
         let rolled = (at(&g, car) - from).with_y(0.0).length();
+        let up = g.players[0].mode == Mode::Walk;
         println!(
-            "Q {model}: out at {kmh:.1} km/h in {}, its engine running {out}; rolled {at10:.1} m in 10 s, {at30:.1} m in 30 s; under 1 km/h {slow:?} (s, m); {rolled:.1} m at the end, {:.1} km/h, its engine {:?}, gears {gears:?}",
+            "Q {model}: out at {kmh:.1} km/h in {}, its engine running {out} (its driver thrown {thrown}, on foot at the end {up}); rolled {at10:.1} m in 10 s, {at30:.1} m in 30 s; under 1 km/h {slow:?} (s, m); {rolled:.1} m at the end, {:.1} km/h, its engine {:?}, gears {gears:?}",
             if model == "cyber" { "drive" } else { "neutral" },
             forward(&g, car) * 3.6,
             g.ign(car).run
         );
         assert!(out, "{model}: Q did not leave it running");
+        assert!(up, "{model}: its driver not up again");
         assert!(rolled > 10.0, "{model}: it did not roll on");
         if model == "cyber" {
             // (in drive all the way; stopped, its motor holds it there)
