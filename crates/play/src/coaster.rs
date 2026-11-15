@@ -45,7 +45,12 @@ const DRAWN: f32 = 1.0;
 /// How far across (m, to the right of the way in) the road comes down from where it went up: a
 /// lane's width and a gap. It moves across as it goes round, none at its foot and its end (so it
 /// leaves the ground and comes back to it along the way in), most round the top.
-pub(crate) const SHIFT: f32 = 10.5;
+///
+/// 15 m, 10.5 before (D-145's addition, 2026-11-14, the owner's yes to a wider gap): the gap between
+/// the two lanes is 6 m, where it was 1.5. Where the lane out comes down beside the way up its edge
+/// stands at a car's height; a car the cyber truck's size leaving the run-up's painted right-hand
+/// line at the foot met it 5 degrees off that line, and now 15 (`tests::loopcars::loop_gap`).
+pub(crate) const SHIFT: f32 = 15.0;
 /// Where its foot is: the middle of the road where it leaves the ground (x, z), and the way in
 /// (degrees, 0 along +z); the straight run-up to it (m) and the lane out past it (m). In the open
 /// ground west of the town, south of its last street's run out to the highway (z 123) and inside
@@ -59,6 +64,44 @@ pub(crate) const RUN_OUT: f32 = 24.0;
 /// The gantry's columns: how far outside each lane's edge (m) and how thick (m).
 const COLUMN_OUT: f32 = 1.5;
 const COLUMN: f32 = 0.6;
+
+/// The sign by the run-up (the owner, 2026-11-14, of the speed to go in at: "i don't know km/h,
+/// mph for me please!", and to put up a sign, "yes to defaults but make sure signs are not possibly
+/// in the way of cars"): two lines, the roadster's window with its fans on and what a car without
+/// fans needs, both measured (`tests::loopcars`).
+pub(crate) const SIGN_TEXT: [&str; 2] = ["40-45 MPH  FANS ON", "NO FANS: 65+ MPH"];
+/// Where it stands, in the loop's frame (m left of the run-up's middle, m along the way in from
+/// the foot): to the right of the run-up, past the ramps' kept run-out (which the run-up's first
+/// 34 m cross), facing back down the run-up toward its start. Out of every car's way: the run-up
+/// and both lanes, the streets and roads every driver keeps to, the turns onto the run-up, a car
+/// rolling back down it or leaving it off line, the ramps' jumps (`loop_sign_is_out_of_every_cars_way`).
+pub(crate) const SIGN_AT: [f32; 2] = [-23.0, -16.0];
+/// The board (m across, m high: a line of words in each half), its underside over the ground, how
+/// thick it is, and its two posts' thickness (m).
+pub(crate) const SIGN_BOARD: [f32; 2] = [8.0, 3.6];
+const SIGN_UP: f32 = 2.2;
+const SIGN_THICK: f32 = 0.15;
+const SIGN_POST: f32 = 0.25;
+
+/// How far across the road comes down (`SHIFT`; in a test's measure, `LOOP_SHIFT` m if it is set,
+/// for the gap before and after in one build).
+pub(crate) fn shift() -> f32 {
+    #[cfg(test)]
+    if let Some(s) = std::env::var("LOOP_SHIFT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+    {
+        return s;
+    }
+    SHIFT
+}
+
+/// What each of the loop's solid pieces is, as its compound child's user data: the way up (the
+/// first half of its road, to its top), the way down and its lane out (the second half), the
+/// gantry. A test reads what a car struck by it.
+pub(crate) const PART_UP: u32 = 1;
+pub(crate) const PART_DOWN: u32 = 2;
+pub(crate) const PART_GANTRY: u32 = 3;
 
 /// The radius round its top (`TOP_RADIUS`; in a test's measure, `LOOP_R` m if it is set).
 fn top_radius() -> f32 {
@@ -106,6 +149,7 @@ pub(crate) fn line(step: f32) -> Vec<(Vec3, Vec3, Vec3)> {
     let n = (total / step).ceil() as usize;
     let ds = total / n as f32;
     let fine = 8;
+    let shift = shift();
     let mut out = Vec::with_capacity(n + 1);
     let (mut y, mut z) = (0.0f32, 0.0f32);
     for i in 0..=n {
@@ -115,11 +159,11 @@ pub(crate) fn line(step: f32) -> Vec<(Vec3, Vec3, Vec3)> {
         // (across by a smooth step of the seventh order: no bend across at its foot and its end,
         // and none growing there faster than its bend up, so its face starts level)
         let x =
-            -SHIFT * (35.0 * u.powi(4) - 84.0 * u.powi(5) + 70.0 * u.powi(6) - 20.0 * u.powi(7));
-        let dx = -SHIFT
+            -shift * (35.0 * u.powi(4) - 84.0 * u.powi(5) + 70.0 * u.powi(6) - 20.0 * u.powi(7));
+        let dx = -shift
             * (140.0 * u.powi(3) - 420.0 * u.powi(4) + 420.0 * u.powi(5) - 140.0 * u.powi(6))
             / total;
-        let ddx = -SHIFT
+        let ddx = -shift
             * (420.0 * u.powi(2) - 1680.0 * u.powi(3) + 2100.0 * u.powi(4) - 840.0 * u.powi(5))
             / (total * total);
         let d1 = Vec3::new(dx, a.sin(), a.cos());
@@ -170,6 +214,19 @@ pub(crate) fn frame(floor: f32) -> (Vec3, Quat) {
     )
 }
 
+/// Where the sign stands (its foot's middle, on the ground at height 0) and its turn: its face
+/// (+z in its own frame) toward the middle of the run-up's start.
+pub(crate) fn sign_place() -> (Vec3, Quat) {
+    let (base, turn) = frame(0.0);
+    let [x, z] = SIGN_AT;
+    let local = Vec3::new(x, 0.0, z);
+    let face = (Vec3::new(0.0, 0.0, -RUN_UP) - local).normalize();
+    (
+        base + turn * local,
+        turn * Quat::from_rotation_y(face.x.atan2(face.z)),
+    )
+}
+
 /// Its panels in its own frame: each one's middle, its turn and its half extents (across, through,
 /// along), from one point of its line to the next, a little longer than that so they overlap.
 pub(crate) fn panels(step: f32) -> Vec<(Vec3, Quat, Vec3)> {
@@ -215,10 +272,13 @@ impl Game {
         let road = json!({"hex": "#2a2b2f"});
         let edge = json!({"hex": "#e8e4d8"});
         let steel = json!({"hex": "#c8372d"});
-        let mut shapes: Vec<(Shape, Vec3, Quat)> = Vec::new();
+        let mut shapes: Vec<(Shape, Vec3, Quat, u32)> = Vec::new();
         let mut parts = Vec::new();
-        for (c, q, h) in panels(PANEL) {
-            shapes.push((Shape::new_box(h.into())?, c, q));
+        let road_panels = panels(PANEL);
+        let half = road_panels.len() / 2;
+        for (i, (c, q, h)) in road_panels.into_iter().enumerate() {
+            let part = if i < half { PART_UP } else { PART_DOWN };
+            shapes.push((Shape::new_box(h.into())?, c, q, part));
         }
         for (c, q, h) in panels(DRAWN) {
             parts.push(Vis {
@@ -251,12 +311,12 @@ impl Game {
         let (high_line, _, top_z) = size();
         let top = high_line + THICK;
         let x_in = WIDTH / 2.0 + COLUMN_OUT + COLUMN / 2.0;
-        let x_out = -SHIFT - WIDTH / 2.0 - COLUMN_OUT - COLUMN / 2.0;
+        let x_out = -shift() - WIDTH / 2.0 - COLUMN_OUT - COLUMN / 2.0;
         let high = top + 0.8;
         for x in [x_in, x_out] {
             let h = Vec3::new(COLUMN / 2.0, high / 2.0, COLUMN / 2.0);
             let c = Vec3::new(x, high / 2.0, top_z);
-            shapes.push((Shape::new_box(h.into())?, c, Quat::IDENTITY));
+            shapes.push((Shape::new_box(h.into())?, c, Quat::IDENTITY, PART_GANTRY));
             parts.push(Vis {
                 kind: "box",
                 dims: h.into(),
@@ -267,7 +327,7 @@ impl Game {
         }
         let beam = Vec3::new((x_in - x_out) / 2.0 + COLUMN / 2.0, 0.3, COLUMN / 2.0);
         let c = Vec3::new((x_in + x_out) / 2.0, high - 0.3, top_z);
-        shapes.push((Shape::new_box(beam.into())?, c, Quat::IDENTITY));
+        shapes.push((Shape::new_box(beam.into())?, c, Quat::IDENTITY, PART_GANTRY));
         parts.push(Vis {
             kind: "box",
             dims: beam.into(),
@@ -278,11 +338,11 @@ impl Game {
         // (one static compound, as the city's solids are, in the loop's frame)
         let children: Vec<oxijolt::CompoundChild> = shapes
             .iter()
-            .map(|(shape, c, q)| oxijolt::CompoundChild {
+            .map(|(shape, c, q, part)| oxijolt::CompoundChild {
                 shape,
                 position: (*c).into(),
                 rotation: (*q).into(),
-                user_data: 0,
+                user_data: *part,
             })
             .collect();
         self.world.create_body(
@@ -314,7 +374,7 @@ impl Game {
                 edge.clone(),
             ));
             paint.push(flat(
-                -SHIFT + s * (WIDTH / 2.0 - 0.25),
+                -shift() + s * (WIDTH / 2.0 - 0.25),
                 2.0 * top_z + RUN_OUT / 2.0,
                 0.08,
                 RUN_OUT / 2.0,
@@ -332,6 +392,95 @@ impl Game {
         println!(
             "play: the loop at ({:.0}, {:.0}), {:.1} m high",
             base.x, base.z, high_line
+        );
+        Ok(())
+    }
+
+    /// The sign by the run-up (see `SIGN_TEXT`): a board on two posts, one static body (it is
+    /// struck as a wall is), the words on its face toward the run-up's start, lit from inside as
+    /// the boards are. Made at the first step after everything else, the last body of all; none
+    /// with the loop left out.
+    pub(crate) fn make_loop_sign(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if std::env::var_os("PLAY_NO_LOOP").is_some() || self.city.outskirts.is_none() {
+            return Ok(());
+        }
+        let (at, turn) = sign_place();
+        let floor = self.floor_at(at.x, at.z, 2.0);
+        let at = at.with_y(floor);
+        let [w, h] = SIGN_BOARD;
+        let top = SIGN_UP + h;
+        // (in its own frame: its face toward +z, the posts behind the board)
+        let post = |x: f32| {
+            (
+                Vec3::new(x, top / 2.0, -(SIGN_THICK + SIGN_POST) / 2.0),
+                Vec3::new(SIGN_POST / 2.0, top / 2.0, SIGN_POST / 2.0),
+                "#c8372d",
+            )
+        };
+        let pieces = [
+            (
+                Vec3::new(0.0, SIGN_UP + h / 2.0, 0.0),
+                Vec3::new(w / 2.0, h / 2.0, SIGN_THICK / 2.0),
+                "#1b1e24",
+            ),
+            post(-w / 2.0 + 1.0),
+            post(w / 2.0 - 1.0),
+        ];
+        let shapes: Vec<Shape> = pieces
+            .iter()
+            .map(|(_, h, _)| Shape::new_box((*h).into()))
+            .collect::<Result<_, _>>()?;
+        let children: Vec<oxijolt::CompoundChild> = pieces
+            .iter()
+            .zip(&shapes)
+            .map(|((c, _, _), shape)| oxijolt::CompoundChild {
+                shape,
+                position: (*c).into(),
+                rotation: Quat::IDENTITY.into(),
+                user_data: 0,
+            })
+            .collect();
+        let body = self.world.create_body(
+            &Shape::new_compound(&children)?,
+            &BodySettings::new_static()
+                .position(v3(at))
+                .rotation(turn.into())
+                .friction(0.7),
+        )?;
+        let mut vis: Vec<Vis> = pieces
+            .iter()
+            .map(|(c, h, hex)| Vis {
+                kind: "box",
+                dims: (*h).into(),
+                at: *c,
+                rot: Quat::IDENTITY,
+                colour: json!({ "hex": hex }),
+            })
+            .collect();
+        // (its words a centimetre off the board's face, a line in each half, drawn as the boards
+        // are, lit from inside: dark, a band over the words, the fans' line's in the cyan of the
+        // roadster's FANS lamp, the other's in the loop's red)
+        for (k, (text, band)) in SIGN_TEXT.iter().zip(["#2ad4ff", "#c8372d"]).enumerate() {
+            vis.push(Vis {
+                kind: "box",
+                dims: [w / 2.0, h / 4.0, 0.0],
+                at: Vec3::new(
+                    0.0,
+                    SIGN_UP + h * (0.75 - 0.5 * k as f32),
+                    SIGN_THICK / 2.0 + 0.01,
+                ),
+                rot: Quat::IDENTITY,
+                colour: json!({"sign": {"text": text, "color": band, "state": "board",
+                    "w": w, "h": h / 2.0, "ch": 0}, "lights": []}),
+            });
+        }
+        let obj = self.add_obj(Some(body), None, vis);
+        self.objs[obj].mat = "metal";
+        println!(
+            "play: the loop's sign at ({:.1}, {:.1}): {}",
+            at.x,
+            at.z,
+            SIGN_TEXT.join(" / ")
         );
         Ok(())
     }
@@ -361,7 +510,7 @@ mod tests {
         // (it comes down a lane across, as far past its top as it went up before it: an eased
         // loop's end is ahead of its foot)
         assert!(
-            b.y.abs() < 0.05 && (b.z - 2.0 * top.0.z).abs() < 0.3 && (b.x + SHIFT).abs() < 1e-3,
+            b.y.abs() < 0.05 && (b.z - 2.0 * top.0.z).abs() < 0.3 && (b.x + shift()).abs() < 1e-3,
             "{b}"
         );
         // (along the way in at its foot and its end, back the other way at the top, its face up
@@ -383,7 +532,7 @@ mod tests {
             assert!(w[0].1.dot(w[1].1) > 0.99 && w[0].2.dot(w[1].2) > 0.99);
         }
         // its lanes clear of each other
-        assert!(SHIFT > WIDTH + 1.0);
+        assert!(shift() > WIDTH + 1.0);
         let (high, reach, _) = size();
         println!(
             "LOOP {high:.2} m high, reaching {reach:.2} m along, {} panels",

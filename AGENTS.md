@@ -730,7 +730,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `keep_to_middle` a driver's wheel on it (the test's and the picture's), `loop` and `loop0` its
   pictures (`PLAY_ROADSTER_DEMO_KMH`, `PLAY_ROADSTER_DEMO_SEAT=1`). Since then a car tipped past
   `ignition::CUT_TILT` cuts out only off its wheels (`on_wheels`), and a crash is read from its speed
-  along its own floor.
+  along its own floor. Since D-145's addition its lane out is 15 m across (`coaster::shift()`, a test's
+  `LOOP_SHIFT`), its compound's children say which piece they are (`PART_UP`, `PART_DOWN`,
+  `PART_GANTRY`), and its sign by the run-up (`make_loop_sign`) is the very last body, after the wand
+  machine; play's `tests::loopcars` drives any car at the loop as a player would (`car_run`, the
+  measures `loop_cars`, `loop_reach`, `loop_gap`) and sweeps every way a car goes near the sign
+  (`loop_sign_is_out_of_every_cars_way`); `PLAY_ROADSTER_DEMO_BACK` and `PLAY_ROADSTER_DEMO_MODEL`
+  (an electric of the town's, the cyber truck) for pictures.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
