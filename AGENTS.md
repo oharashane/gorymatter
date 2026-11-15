@@ -319,7 +319,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   lists every problem.
 - A new solid in the town moves every body made after it along, and some of play's tests are
   chaos at one speed (the dually's plow street, D-60): a solid added to a finished place is
-  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are.
+  made last, as the range's (D-66) and the charging posts' (D-74, `City::charger_parts`) are; the pit
+  stop's two posts (D-167) are made after everything, at the end of the first step.
 - World job threads are `lab::jobs::Pool` (D-68), not Jolt's `JobSystemThreadPool`: Jolt
   5.6.0's barrier counts a job after it can finish, so with a soft body awake a step could
   return early and a later one never; the pool holds back what a job queues until it returns.
@@ -341,8 +342,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   a rotor) and the beam cars, from the eye the page places (its `EYE`, `VIEW_DIP` and `DASH`, read
   from the page), against what the server sends the page of the vehicle and the dash the page
   builds (and the driver's arms): no bar across the road, the cluster hiding no more of it than
-  before D-144 (`CLUSTER_WAS`), the dials, the gear and the wheel's top in sight, the wheel's top
-  quarter on the screen, the driver's head under any roof. A new vehicle,
+  before D-144 (`CLUSTER_WAS`), the dials, the gear and the wheel's top in sight (none through the
+  glass), the top 15% of the wheel on the screen and before the cluster, the driver's head under
+  any roof. A new vehicle,
   panel or drawn part in the cabin keeps it; `sightlines_place_dashes` (ignored) finds the least
   move of a cluster or wheel that clears one, `PLAY_SEAT_DEMO` films each driver's seat.
   A new dash takes a cell of the page's atlas of its own (`DASH_FACES`), shared only with a model
@@ -351,6 +353,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   The dash meshes hold the nearest vehicles' dashes within 80 m (`dashLayout`), never the world's
   in order; `train/runs/sightlines/dashall.js` checks every drivable one put in last, as the
   factory's are.
+  A factory-built car's dash follows its spec (`Spec::dash`, sent as the vehicle's `dash`): the
+  page draws it a cluster of its own into one of the atlas's 16 kept cells (`VARIANT_CELLS`); a new
+  factory number that changes what the dash should show goes into `Spec::dash` and its test.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by
@@ -630,7 +635,7 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   robot's hands. Rounds meet it by `round_meets_robot` (`wounds::End::Robot`), after the glass in
   front of it; what it sheds are small bodies (`Bit`) made after the first step, so a test that
   shoots one meets bodies a number further along. `PLAY_VALET_DEMO` and `PLAY_ROBOT_SHOOT` are its
-  scenes for pictures; the snapshot's robots section is its very end. Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
+  scenes for pictures; the snapshot's robots section is its end but the flats' (D-165). Since D-154's addition E does not blink it away: `robot_makes_way` pulls it out
   (`pull_out`: a 40 kg body of its own, `Mount::Loose`, the snapshot's robot record of kind 2), it
   goes haywire 4 s and blows itself up with `explode` at 2 m; that body is made after the first step,
   so a test that gets into a robot-driven vehicle meets bodies a number further along. The sword's
@@ -728,6 +733,18 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `roadster::POLICE`) is a roadster to `roadster::is_roadster` and a police car to play's
   `is_police` (its bar, its siren on L, its white doors and roof); no home and on no list: how it is
   reached is `roadster.rs`'s module note, and nowhere for players.
+  Its fans (D-145's second step, `suck`): B (`roadster::FANS_KEY`, the one place its key is named,
+  with the help's row) switches them; the force through its floor is worked out from the gaps under
+  its skirts by rays along its own down at static bodies only, its 80 kW drawn from its battery;
+  `Thrusters::fans` set directly for a test. Its own driver (`roadsters_drive`, before
+  `engines_before`): `Thrusters::own`, a `Driver` on `Game::roadster_roads` (`Roads::whole`, made the
+  first time), on D-148's seated hook; a picture's drive (`Thrusters::forced` set) skips it. The loop
+  (`coaster.rs`, `make_loop`, after the roadster, the very last body;
+  `PLAY_NO_LOOP=1` leaves it out) is one static compound; `coaster::line` is its line,
+  `keep_to_middle` a driver's wheel on it (the test's and the picture's), `loop` and `loop0` its
+  pictures (`PLAY_ROADSTER_DEMO_KMH`, `PLAY_ROADSTER_DEMO_SEAT=1`). Since then a car tipped past
+  `ignition::CUT_TILT` cuts out only off its wheels (`on_wheels`), and a crash is read from its speed
+  along its own floor.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`
@@ -786,4 +803,53 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   you drive (`helpCar`). A new key for a vehicle: a row in its file, or in its kit's. The factory's
   crane's are `keys::CRANE`, sent with its `crane` message. `PLAY_SEAT=model[,secs]` (or `kits`) puts the
   first player at a wheel, for pictures (`train/runs/keys/scenes.sh`).
+- Flat tyres (D-165, `crates/play/src/puncture.rs`): a wheel's tyre is `Built::tyres` (whole, flat,
+  on its rim), set in Jolt by `Built::set_tyre` (radius, friction curves, angular damping), never by
+  hand; a vehicle made again has whole tyres, so the repair bay's rebuild fixes them. Rounds meet a
+  tyre in `round_path` (`wounds::End::Tyre`), the sword in its sweeps, sharp debris in
+  `punctures_after` (the glass a broken car window leaves, `Punctures::glass`; torn metal panels,
+  `sharp_panel`, only if `METAL_CHANCE` is raised from its 0; never a file's `[wheels] debris_proof`:
+  the trash trucks', the tow truck's, the monster truck's), each pass rolled by a hash of the tick, never the game's random numbers. E held is
+  `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
+  flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
+  its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
+  for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
+  street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
+- Parked vehicles sleep (D-168, `crates/play/src/sleep.rs`, `Game::sleep_tick` just before the
+  world's step). `spawn_vehicle` makes every vehicle let sleep (`file.chassis.sleeps`), so one a
+  test sets down is asleep about half a second after it settles; one that comes to rest later is
+  let sleep after `sleep::WAIT` (5 s) with nobody in it and nothing driving it; anyone in or on one (driving, seated, standing aboard, or in the other half of a joined limo: `Game::manned`) wakes it and keeps it awake; `rouse` keeps one
+  awake (`drive_with` calls it for a real driver, not for the blank inputs of `engines_before`,
+  which skips a vehicle asleep). The rule wakes a resting vehicle whole when a body of it is awake,
+  when something moving comes near, or when the ground under its wheels changes; and it puts to
+  sleep itself (`deactivate`) a vehicle at rest that only trembles or creeps, and the dead with a
+  part cut off (Jolt never sleeps a sensor). **Whatever acts on a vehicle without a force on a
+  body must wake it**: Jolt wakes a body to a force, an impulse, a velocity or a touch, not to a
+  joint taken away, a motor's new target, a tyre's new radius or a driver's input; `gmat`'s
+  `detach`, `unlatch`, `set_tyre`, `set_input` and `tend_motors` do now, and `wake_vehicle` is
+  there for anything new. A parked truck's gearbox must be out of gear in Jolt (`park_gearbox`):
+  Jolt's engine never stops, and in gear it pushes a vehicle nobody drives against its hand brake.
+  In a test: `g.sleep.off = true` before the first step is the game before D-168 (nothing let
+  sleep by the rule; `PLAY_SLEEP_OFF=1` in a test run makes it so in every game, for a bisect), `g.sleep.keep_awake = vec![slot]` keeps one awake, `g.asleep(slot)` says
+  whether every body of it sleeps; a test that needs a parked car to answer something that is not
+  a force should expect it asleep. The tow trucks and the rear-loading trash truck wait at home,
+  off and asleep, until `tow_seek` or `trash_work` finds them something (`Job::Wait`); the front
+  loader keeps its rounds (`trash::ROUNDS`, `Truck::rounds`: the owner wants "some activity in
+  the city"); `g.trash.roam` and `g.tow.roam` are the patrols they all had before. Play's `sleep` tests; `sleep_idle_town` is the
+  measure (`SLEEP_OFF`, `SLEEP_ROAM`, `SLEEP_DEAD_AWAKE`, `SLEEP_RIDE`, `SLEEP_NO`).
+- Electric vehicles (D-167, `crates/play/src/electric.rs`): everything whose file's engine is electric
+  but the e-bike (the cyber truck, the roadsters, the cabs, a factory car with the electric power unit,
+  the ready track cars) is only ever in drive or reverse: `Veh::gear` is 1 or -1, never 0, and
+  `Game::set_gear` asked for 0 leaves one in the way it has (`electric::way`). A test that wants one
+  rolling free cannot put it in neutral. What rolls: one on a tow truck's lift (`tow_hooked`, its motor
+  let go of its wheels), and one left by its driver with its motor running while it rolls (`Veh::left`,
+  `Left::Rolling`, set in `exit_vehicle`: no gas, no regeneration, until under `COAST_UNTIL`, then
+  `Left::Held`, held as one switched off is); never one driving itself. Its driver in it, off the gas, it
+  regenerates as before. The page's gear window for an electric shows D or R.
+  The pit stop's two charging posts (`city/charger.rs`'s `pit_chargers`, `Pits::charge` their bays along
+  the pit wall) are the last two of `City::chargers`; their parts are the town's very last
+  (`City::pit_charger_parts`, the end of the track's, which `make_track` skips) and their solids are made
+  at the very end of the first step, after the loop (`make_pit_charger`; `PLAY_NO_PIT_CHARGER=1` leaves
+  them out): the last bodies of all now. `PLAY_PIT_CHARGE_DEMO=model[+model][,share[,secs]]` stands a
+  car in each bay for pictures (`train/runs/ev/scenes.sh`).
 - `cargo fmt` before committing.

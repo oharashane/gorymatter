@@ -9,11 +9,14 @@
 // joining under its own name: Ann (A) and Bo (B) beside the parked sedan nearest the start, Cy (C) at
 // the dealership's terminal; then D ("Dee"), a raw socket client (proto.js) that draws nothing and is
 // the reference for what the server sent and when. From each one's own point of view it checks that
-// they see each other join with their names and colours; that Bo's walk is got and drawn as the
-// server had it (the error and the lag measured); Cy buying a car in a paint and the others drawing
-// that paint; Ann at the wheel with Bo riding, every page drawing the same car pose; Bo then at the
-// wheel backing it out while the others watch; Ann shooting Bo (a leg: injured) and cutting him with
-// the sword, Bo dead and starting again; and Bo leaving, the others seeing him go. Every wait is in
+// they see each other join with their names and colours; Ann, who like everyone joined with no wand
+// (D-169), going to the wand machine by the hospital's doors, E on its button, the wand falling into
+// its tray and E on it there, the others seeing it fall and then in her hand, and Ann walking back to
+// her spot; that Bo's walk is got and drawn as the server had it (the error and the lag measured); Cy
+// buying a car in a paint and the others drawing that paint; Ann at the wheel with Bo riding, every
+// page drawing the same car pose; Bo then at the wheel backing it out while the others watch; Ann
+// shooting Bo (a leg: injured) and cutting him with the sword, Bo dead and starting again; and Bo
+// leaving, the others seeing him go. Every wait is in
 // the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
 // lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
 // measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
@@ -75,8 +78,13 @@ function at(series, t) {
   return a.slice(1).map((v, i) => v + (b[i + 1] - v) * k);
 }
 // a quaternion's angle from another, degrees
+// (each made unit first: a turn found between two snapshots by `at` is a straight blend of their
+// quaternions, short of unit by up to the cosine of a quarter of the turn between them; held against
+// the page's slerp unnormalised, a car turning 30 degrees a second read as half a degree off, D-161's
+// mpfix)
 function qdeg(a, b) {
-  const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]);
+  const n = (q) => Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]) / (n(a) * n(b));
   return (2 * Math.acos(Math.min(1, d)) * 180) / Math.PI;
 }
 
@@ -359,10 +367,19 @@ async function getIn(p, slot, side, want) {
       if (await until(1.5, async () => (await p.mode()) === want)) return Date.now() - w0;
     }
   }
+  // (where they stood, in the car's frame (x its left, z its nose), and its speed: for the line)
+  p.stood = await p.ev((slot) => {
+    const P = window.__play, v = P.vehicles()[slot], c = v && P.drawnPose(v.chassis), me = P.me();
+    if (!c || !me) return null;
+    const d = [me.feet[0] - c[0], me.feet[1] - c[1], me.feet[2] - c[2]], [x, y, z, w] = c.slice(3);
+    const q = [-x, -y, -z, w], ix = q[3] * d[0] + q[1] * d[2] - q[2] * d[1], iy = q[3] * d[1] + q[2] * d[0] - q[0] * d[2], iz = q[3] * d[2] + q[0] * d[1] - q[1] * d[0], iw = -q[0] * d[0] - q[1] * d[1] - q[2] * d[2];
+    const l = [ix * q[3] + iw * -q[0] + iy * -q[2] - iz * -q[1], iy * q[3] + iw * -q[1] + iz * -q[0] - ix * -q[2], iz * q[3] + iw * -q[2] + ix * -q[1] - iy * -q[0]];
+    return { at: l.map((u) => +u.toFixed(2)), mode: me.mode };
+  }, slot);
   return null;
 }
-// what E was offered while trying (for a failure's line)
-const offered = (p) => [...new Set(p.useSeen || [])].slice(0, 4).join(' ');
+// what E was offered while trying, and where they stood (for a failure's line)
+const offered = (p) => [...new Set(p.useSeen || [])].slice(0, 4).join(' ') + (p.stood ? `, standing at ${JSON.stringify(p.stood.at)} in the car's frame (mode ${p.stood.mode})` : '');
 async function startEngine(p) {
   // (E inside turns it on or off, D-96: pressed only when it is not running)
   await waitServer(0.3);
@@ -423,6 +440,81 @@ async function walkTo(p, id, near, most = 15) {
     await p.keys([], ['KeyS']);
   }
   return d;
+}
+// Into `lo` to `hi` m of player `id` by short steps, judged by D's latest records (the server's
+// latest, not the page's drawing, 0.1 s behind and more): players pass through each other, and a
+// walk stopped on what the page drew ran a metre on, through them (D-161's mpfix). The distance.
+async function closeTo(p, id, lo, hi, most = 4) {
+  const gap = () => {
+    const s = D.last(), a = s && s.players.find((q) => q.id === p.id), b = s && s.players.find((q) => q.id === id);
+    return a && b ? flat(a.feet, b.feet) : Infinity;
+  };
+  const t0 = serverNow();
+  let d = gap();
+  while (serverNow() - t0 < most && (d < lo || d > hi)) {
+    await p.ev((id) => { const P = window.__play, me = P.me(), o = P.players().find((q) => q.id === id); if (me && o) P.setYaw(Math.atan2(-(o.feet[0] - me.feet[0]), -(o.feet[2] - me.feet[2]))); }, id);
+    const key = d > hi ? 'KeyW' : 'KeyS';
+    await p.keys([key]);
+    await waitServer(Math.min(0.25, Math.abs(d - (lo + hi) / 2) / 5));
+    await p.keys([], [key]);
+    await waitServer(0.25);
+    d = gap();
+  }
+  return d;
+}
+// To within `near` m of a point by short steps, judged by D's latest record of `p` (D-161's mpfix:
+// after the walk out and back, Bo could come back out of the door's reach).
+async function stepTo(p, at, near, most = 6) {
+  const gap = () => { const s = D.last(), a = s && s.players.find((q) => q.id === p.id); return a ? flat(a.feet, at) : Infinity; };
+  const t0 = serverNow();
+  let d = gap();
+  while (serverNow() - t0 < most && d > near) {
+    await p.ev((at) => { const P = window.__play, me = P.me(); if (me) P.setYaw(Math.atan2(-(at[0] - me.feet[0]), -(at[2] - me.feet[2]))); }, at);
+    await p.keys(['KeyW']);
+    await waitServer(Math.min(0.25, d / 6));
+    await p.keys([], ['KeyW']);
+    await waitServer(0.2);
+    d = gap();
+  }
+  return d;
+}
+// Run to within `near` m of a point (running while more than 3 m off), judged by D's latest record,
+// then the last of it by short steps (`stepTo`). The distance.
+async function walkToPoint(p, at, near, most = 25) {
+  const gap = () => { const s = D.last(), a = s && s.players.find((q) => q.id === p.id); return a ? flat(a.feet, at) : Infinity; };
+  const face = () => p.ev((at) => { const P = window.__play, me = P.me(); if (me) P.setYaw(Math.atan2(-(at[0] - me.feet[0]), -(at[2] - me.feet[2]))); }, at);
+  const t0 = serverNow(), w0 = Date.now();
+  let d = gap();
+  if (d > near + 3) {
+    await face();
+    await p.keys(['KeyW', 'ShiftLeft']);
+    while (serverNow() - t0 < most && Date.now() - w0 < most * 20000 && (d = gap()) > near + 3) { await face(); await sleep(40); }
+    await p.keys([], ['KeyW', 'ShiftLeft']);
+    await waitServer(0.4);
+  }
+  return stepTo(p, at, near, 8);
+}
+// The wand machine by the hospital (D-169) as page `p` draws it: its button and the middle of its tray
+// in the world (its frame: x to its right as you face it, y up, z out of its face; the server's
+// `wands::BUTTON` and `TRAY`), and where to stand, `out` m before its face.
+function machineAt(p, out) {
+  return p.ev((out) => {
+    const o = window.__play.wandMachine();
+    if (!o) return null;
+    const [x, y, z, w] = o.slice(3);
+    const rot = (l) => { const ix = w * l[0] + y * l[2] - z * l[1], iy = w * l[1] + z * l[0] - x * l[2], iz = w * l[2] + x * l[1] - y * l[0], iw = -x * l[0] - y * l[1] - z * l[2]; return [o[0] + ix * w + iw * -x + iy * -z - iz * -y, o[1] + iy * w + iw * -y + iz * -x - ix * -z, o[2] + iz * w + iw * -z + ix * -y - iy * -x]; };
+    return { button: rot([0.33, 1.15, 0.03]), tray: rot([0, 0.36, -0.15]), stand: rot([0.1, 0, out]) };
+  }, out);
+}
+// a point in car `slot`'s frame (x its left, z its nose), in the world's, as page `p` draws the car
+function carPoint(p, slot, l) {
+  return p.ev(([slot, l]) => {
+    const P = window.__play, v = P.vehicles()[slot], c = v && P.drawnPose(v.chassis);
+    if (!c) return null;
+    const [x, y, z, w] = c.slice(3);
+    const ix = w * l[0] + y * l[2] - z * l[1], iy = w * l[1] + z * l[0] - x * l[2], iz = w * l[2] + x * l[1] - y * l[0], iw = -x * l[0] - y * l[1] - z * l[2];
+    return [c[0] + ix * w + iw * -x + iy * -z - iz * -y, c[1] + iy * w + iw * -y + iz * -x - ix * -z, c[2] + iz * w + iw * -z + ix * -y - iy * -x];
+  }, [slot, l]);
 }
 // the look from this page's eye at player `id`'s part as drawn
 function lookAtPart(p, id, part) {
@@ -523,6 +615,62 @@ async function phase(pages, track, who) {
       check('names: D (a raw socket) is told everyone\'s', !!dn && want(dn), dn ? everyone.map((o) => `${dn.names[o.id]} ${dn.colours[o.id]}`).join(', ') : 'no names message');
       void settled;
     }
+    // ---- A, who joined with no wand (D-169), fetches one from the machine by the hospital: E on its
+    // button, the wand falls into its tray, E on it there; B and C see it fall and then in her hand
+    {
+      const handOf = (p, id) => p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? q.tool : null; }, id);
+      await A.ev(() => window.__play.slot(2));
+      await waitServer(0.4);
+      const before = { a: await A.ev(() => window.__play.holdsWand()), b: await handOf(B, A.id), c: await handOf(C, A.id) };
+      check('wand: A joined with none (2 picked, nothing in her hand for B and C)', before.a === false && before.b === 0 && before.c === 0, `A's page holds a wand: ${before.a}; B draws code ${before.b} in her hand, C ${before.c}`);
+      const m = await machineAt(A, 1.0);
+      // (round the plaza's bench and fountain and the canopy's posts)
+      if (m) for (const at of [[-10.0, 0, 156.5], [-1.5, 0, 162.0]]) await walkToPoint(A, at, 0.8);
+      const walked = m ? await walkToPoint(A, m.stand, 0.5) : Infinity;
+      let glow = null, vended = null, seen = {}, taken = null, inHand = {};
+      if (m) {
+        const t0 = Date.now();
+        await A.ev((b) => window.__play.lookAt(b), m.button);
+        glow = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'switch' ? u : null; });
+        await A.ev(() => window.__play.press('KeyE'));
+        // (each page draws a new wand lying in the tray)
+        await until(3, async () => {
+          for (const p of [A, B, C]) {
+            if (seen[p.label]) continue;
+            const lw = await p.ev(() => window.__play.looseWands());
+            const near = lw.find((w) => Math.hypot(w.at[0] - m.tray[0], w.at[1] - m.tray[1], w.at[2] - m.tray[2]) < 0.35);
+            if (near) seen[p.label] = { ms: Date.now() - t0, at: near.at };
+          }
+          return seen.A && seen.B && seen.C;
+        });
+        vended = seen.A || null;
+        await waitServer(0.8);
+        await A.ev((t) => window.__play.lookAt(t), m.tray);
+        const g2 = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'thing' ? u : null; });
+        if (g2) {
+          const t1 = Date.now();
+          await A.ev(() => window.__play.press('KeyE'));
+          taken = await until(2, async () => (await A.ev(() => window.__play.holdsWand())) ? Date.now() - t1 : null);
+        }
+        await A.ev(() => window.__play.slot(3));
+        await until(3, async () => {
+          for (const p of [B, C]) if (inHand[p.label] === undefined && (await handOf(p, A.id)) === 1 && (await p.ev(() => window.__play.looseWands())).length === 0) inHand[p.label] = Date.now() - t0;
+          return inHand.B !== undefined && inHand.C !== undefined;
+        });
+      }
+      check('wand: E on the machine\'s button drops a wand into its tray, everyone sees it', !!glow && !!seen.A && !!seen.B && !!seen.C,
+        m ? `A ${f2(walked)} m from her spot before it; the glow on its button ${glow ? 'shown' : 'never shown'}; a wand drawn lying in the tray by A ${seen.A ? ms(seen.A.ms) : 'never'}, B ${seen.B ? ms(seen.B.ms) : 'never'}, C ${seen.C ? ms(seen.C.ms) : 'never'} after the E` : 'no machine drawn by the hospital');
+      check('wand: A takes it from the tray; B and C see it in her hand, no longer lying', taken !== null && inHand.B !== undefined && inHand.C !== undefined,
+        `A's page told it holds the wand ${taken !== null ? ms(taken) : 'never'} after the E on the tray; B drew her with the gravity wand on 3 and none lying ${inHand.B !== undefined ? ms(inHand.B) : 'never'} after the button's E, C ${inHand.C !== undefined ? ms(inHand.C) : 'never'}`);
+      void vended;
+      // (and back to her spot beside the sedan, round the plaza's fountain and bench and the canopy's
+      // posts: the fight later is where it was before the machine, the fountain never between her and
+      // B, D-169's mpfix2)
+      const [ax, az] = where.start.split(';')[0].split(',').map(Number);
+      for (const at of [[-1.5, 0, 162.0], [-10.0, 0, 156.5]]) await walkToPoint(A, at, 0.8);
+      const home = await walkToPoint(A, [ax, 0, az], 0.4);
+      note(`A back ${f2(home)} m from her spot at (${f2(ax)}, ${f2(az)})`);
+    }
     // ---- B walks out from the car and back; A and C watch
     {
       await A.ev((id) => { const P = window.__play, o = P.part(id, 'chest'); if (o) P.lookAt(o); }, B.id);
@@ -547,7 +695,10 @@ async function phase(pages, track, who) {
       for (const [label, w] of [['A', a], ['C', c]]) {
         const r = tracking(w, ref, B.id, 0);
         check(`walk: ${label} draws B where the server had B`, r.moved > 1 && r.frames > 30 && r.errRt.p95 < 0.02, `B walked ${f2(r.moved)} m; over ${r.frames} frames drawn ${f3(r.errRt.p95)} m (p95, most ${f3(r.errRt.max)}) from B's record at the time shown`);
-        timed(`walk: ${label} draws B soon after`, speed, r.lag.med < 200 && r.lag.p95 < 350 && r.errNow.p95 < 0.6, `drawn ${ms(r.lag.med)} (median, p95 ${ms(r.lag.p95)}) after D heard it; ${f2(r.errNow.med)} m (median, p95 ${f2(r.errNow.p95)}, most ${f2(r.errNow.max)}) behind B's latest record`);
+        // (held to the time behind, as the car's are; the distance behind is that time at his speed,
+        // reported: a 0.6 m bar on it, set before a run at real time, was B's walk of 4 m/s and more
+        // times the page's own 0.1 s of delay, D-161's mpfix)
+        timed(`walk: ${label} draws B soon after`, speed, r.lag.med < 200 && r.lag.p95 < 350, `drawn ${ms(r.lag.med)} (median, p95 ${ms(r.lag.p95)}) after D heard it; ${f2(r.errNow.med)} m (median, p95 ${f2(r.errNow.p95)}, most ${f2(r.errNow.max)}) behind B's latest record`);
         check(`walk: ${label} draws B's body on B, its legs walking`, r.pelvis.n > 30 && r.pelvis.p95 < 0.45 && r.strideMax - r.strideMin > 0.15, `B's pelvis ${f2(r.pelvis.med)} m (median, p95 ${f2(r.pelvis.p95)}) across from B's feet; B's feet apart ${f2(r.strideMin)} to ${f2(r.strideMax)} m`);
       }
     }
@@ -589,8 +740,11 @@ async function phase(pages, track, who) {
       const inA = await getIn(A, slot, -1, 1);
       check('ride: A gets in at the wheel (by the passenger door, nobody driving)', inA !== null, inA !== null ? `in ${ms(inA)}` : `not in after 6 s of the server's; E offered ${offered(A)}`);
       const rpm = inA !== null ? await startEngine(A) : 0;
+      // (Bo back beside its passenger door, wherever his walk out and back left him)
+      const bDoor = await carPoint(B, slot, [-1.7, 0, -0.4]);
+      const bGap = bDoor ? await stepTo(B, bDoor, 0.4) : null;
       const inB = inA !== null ? await getIn(B, slot, -1, 4) : null;
-      check('ride: B gets in beside A', inB !== null, inB !== null ? `in ${ms(inB)}, the engine at ${Math.round(rpm)} rpm` : `not in after 6 s of the server's; E offered ${offered(B)}`);
+      check('ride: B gets in beside A', inB !== null, inB !== null ? `in ${ms(inB)}, the engine at ${Math.round(rpm)} rpm (from ${f2(bGap)} m off the spot by his door)` : `not in after 6 s of the server's; E offered ${offered(B)} (${f2(bGap)} m off the spot by his door)`);
       const modes = [];
       for (const p of everyone) modes.push(await p.ev(([a, b]) => { const ps = window.__play.players(); const f = (id) => { const q = ps.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; }; return [f(a), f(b)]; }, [A.id, B.id]));
       const dl = D.last().players, dm = (id) => { const q = dl.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; };
@@ -683,13 +837,14 @@ async function phase(pages, track, who) {
       // the sword: up close, lit looking away, swept across B's chest
       let near = null, cut = null;
       if (!deadYet()) {
-        near = await walkTo(A, B.id, 1.2, 4);
+        await walkTo(A, B.id, 3, 6);
+        near = await closeTo(A, B.id, 0.8, 1.1);
         await A.ev(() => window.__play.slot(2));
         await waitServer(0.3);
         // (a swing across, and back if it missed: each a second of the server's, 160 degrees)
         let lit = 0;
         for (let sweep = 0; sweep < 3 && !cut && !deadYet(); sweep++) {
-          if (sweep) near = await walkTo(A, B.id, 1.2, 3);
+          if (sweep) near = await closeTo(A, B.id, 0.8, 1.1);
           const toward = await lookAtPart(A, B.id, 'chest');
           if (!toward) break;
           const from = sweep ? -1.4 : 1.4;

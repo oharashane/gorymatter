@@ -559,6 +559,8 @@ fn trash_pick_probe() {
                 Job::Back(_) => "back",
                 Job::Cycle(_) => "cycle",
                 Job::Told => "told",
+                Job::Park => "park",
+                Job::Wait => "wait",
             },
             t.arm,
             scoop,

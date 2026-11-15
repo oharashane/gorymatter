@@ -389,9 +389,10 @@ impl Game {
 
     /// A parked vehicle let fall asleep in Jolt until someone drives it, as the lot's cars are
     /// (D-41's addition, `lot_vehicle`; `rouse` wakes it).
-    fn park_asleep(&mut self, slot: usize) {
+    pub(crate) fn park_asleep(&mut self, slot: usize) {
         let v = &mut self.vehs[slot];
         v.file.chassis.sleeps = true;
+        v.rest.by_rule = false;
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
             .chain(v.built.panels.iter().map(|p| p.body))
             .collect();
@@ -400,6 +401,17 @@ impl Game {
                 let _ = b.set_allow_sleeping(true);
             }
         }
+    }
+
+    /// Vehicle `slot`'s gearbox out of gear in Jolt, as a parked one's is from the start
+    /// (`spawn_vehicle`): Jolt's engine never stops, and in gear at its idle it pushes a vehicle
+    /// nobody drives on against its hand brake. Its own gear is kept: driven again, Jolt is told it.
+    pub(crate) fn park_gearbox(&mut self, slot: usize) {
+        let _ = match self.vehs[slot].built.vehicle {
+            Ride::Car(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+            Ride::Bike(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+            Ride::Tracked(id) => self.world.vehicle_mut(id).map(|mut c| c.set_gear(0, 1.0)),
+        };
     }
 
     /// The limo at home's slots, if one stands there.

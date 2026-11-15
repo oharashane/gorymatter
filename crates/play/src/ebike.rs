@@ -270,6 +270,11 @@ impl Game {
         let mut file = vehicle::load(&self.root.join(vehicle::model_path("ebike")))
             .map_err(|e| e.join("; "))?;
         tune(&mut file);
+        // (sticky tyres, as every bike standing at its place has, D-156's second addition)
+        let spec = crate::ready::standing_spec("ebike");
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
         let slot = self.spawn_vehicle(
             "ebike",
             file,
@@ -279,6 +284,7 @@ impl Game {
             false,
             None,
         )?;
+        self.vehs[slot].spec = spec;
         // (no key, nothing to start: its motor is W, D-119; nobody's hand brake)
         self.vehs[slot].ign.parked = false;
         self.vehs[slot].gear = 1;

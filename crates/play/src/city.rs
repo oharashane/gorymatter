@@ -643,6 +643,11 @@ pub struct City {
     pub track: Option<Track>,
     #[serde(skip)]
     pub track_parts: usize,
+    /// How many of `parts` are the pit stop's two charging bays' and their posts' (D-167): the
+    /// last of the race track's, the very last of all. The game makes them after everything else
+    /// at its first step (`Game::make_pit_charger`), never with the track.
+    #[serde(skip)]
+    pub pit_charger_parts: usize,
     /// The race track's leaderboard and timing tower by its start line (D-135): things among
     /// `things`, generated with the dealership's and made at the first step after everything else.
     #[serde(skip)]
@@ -4294,6 +4299,10 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // (D-129)
     let before = g.c.parts.len();
     g.track();
+    // (and the pit stop's two charging posts, the last of its parts and of the town's, D-167)
+    let post = g.c.parts.len();
+    g.pit_chargers();
+    g.c.pit_charger_parts = g.c.parts.len() - post;
     g.c.track_parts = g.c.parts.len() - before;
     // the helipads' lights (D-138), after everything: no bodies, on the ends of their lists
     if places {

@@ -128,9 +128,9 @@ impl PoweredHinge {
 
     /// Before a step: the motor asked for the speed the angle still to go calls for, with its
     /// torque (or switched off, free). Nothing if its hinge is gone (torn off).
-    pub fn tend(&mut self, world: &mut PhysicsWorld) {
+    pub fn tend(&mut self, world: &mut PhysicsWorld) -> bool {
         let Some(angle) = self.angle(world) else {
-            return;
+            return false;
         };
         let speed = self.motor.speed.to_radians();
         let want = match (self.spinning, self.target) {
@@ -141,10 +141,10 @@ impl PoweredHinge {
         if self.asked.is_some_and(|(v, t)| {
             (v - want.0).abs() <= ASK_SPEED && (t - want.1).abs() <= ASK_TORQUE
         }) {
-            return;
+            return false;
         }
         let Ok(mut c) = world.constraint_mut(self.joint) else {
-            return;
+            return false;
         };
         if want.1 > 0.0 {
             let _ = c.set_motor_settings(MotorSettings::default().torque_limits(-want.1, want.1));
@@ -154,6 +154,7 @@ impl PoweredHinge {
             c.set_motor_state(MotorState::Off);
         }
         self.asked = Some(want);
+        true
     }
 }
 
@@ -221,9 +222,9 @@ impl PoweredSlide {
 
     /// Before a step: the motor asked for the speed the distance still to go calls for, with its
     /// force. Nothing if its slider is gone (torn off).
-    pub fn tend(&mut self, world: &mut PhysicsWorld) {
+    pub fn tend(&mut self, world: &mut PhysicsWorld) -> bool {
         let Some(at) = self.at(world) else {
-            return;
+            return false;
         };
         let speed = self.motor.speed;
         let want = (
@@ -233,15 +234,16 @@ impl PoweredSlide {
         if self.asked.is_some_and(|(v, f)| {
             (v - want.0).abs() <= ASK_SPEED && (f - want.1).abs() <= ASK_TORQUE
         }) {
-            return;
+            return false;
         }
         let Ok(mut c) = world.constraint_mut(self.joint) else {
-            return;
+            return false;
         };
         let _ = c.set_motor_settings(MotorSettings::default().force_limits(-want.1, want.1));
         let _ = c.set_target_velocity(want.0);
         c.set_motor_state(MotorState::Velocity);
         self.asked = Some(want);
+        true
     }
 }
 

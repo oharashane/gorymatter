@@ -3,10 +3,19 @@
 //! included, slapstick. A slider with a motor and a zone in the hopper; what's crushed is removed
 //! after a while"). Their body is `vehicles/trash.toml`; their driver is `autodrive.rs`'s.
 //!
-//! - **Patrol.** Each drives itself round the town's streets (`autodrive::Goal::Patrol`) on the
-//!   inputs a player gives, keeping right, slowing for corners, stopping for players, creatures,
-//!   the dead and vehicles in its way and passing what stays. At a junction it turns toward a
-//!   street with the dead lying in it, if one is on.
+//! - **Its rounds, and until it is needed** (D-168; the owner: "tire trucks and trash trucks should
+//!   sleep until needed", and then: "lets keep a trash truck making its rounds"). The first truck,
+//!   the front loader (`ROUNDS`), drives itself round the town's streets as every truck did
+//!   (`autodrive::Goal::Patrol`) on the inputs a player gives, keeping right, slowing for corners,
+//!   stopping for vehicles in its way and passing what stays; at a junction it turns toward a
+//!   street with the dead lying in it, if one is on. The other, with nothing to pick up, stands in
+//!   its bay at the depot, its engine off, its hand brake on, its robot at its wheel, asleep in
+//!   Jolt as every parked vehicle (`sleep`). Once a second it looks for work (`trash_work`: what
+//!   `mess` holds that lies on a road where a truck can line up on it); with some, its key is
+//!   turned and it drives there by road (`autodrive::Goal::To`). With none left it comes home: by
+//!   road to its drive, round over the open ground north of the pad (`LOOPS`) and into its bay
+//!   from behind, facing the gate (`trash_errand`, `trash_park`). `Trash::roam` is every truck on
+//!   its rounds, as before, for a comparison.
 //! - **Picking up.** The dead lying on the road ahead of it (a zombie's remains, a severed part, a
 //!   gib, a dead player's body: what `tidy.rs` clears) it drives past a lane's width to one side,
 //!   stops beyond, lowers its scoop onto the road and backs up along the line the dead lie on,
@@ -211,6 +220,53 @@ pub(crate) const AGAIN: f32 = 60.0;
 pub(crate) const STUCK: f32 = 30.0;
 /// One it gave up on is left this long (s).
 const LEAVE: f32 = 120.0;
+/// The truck that keeps its rounds of the streets with nothing to pick up (D-168; the owner,
+/// 2026-11-14: "well, i still want some activity in the city, not just a stagnant abandoned town,
+/// so lets keep a trash truck making its rounds"): the first, the front loader. It is the one a
+/// world with `trash_trucks` at 1 has, so any town with a trash truck has one going round; and it
+/// picks up driving forward along its way, as a round goes, where the rear loader has to pass
+/// what it finds, stop and back in, which is the work of a truck sent for it.
+pub(crate) const ROUNDS: usize = 0;
+/// On its way to a mess by road longer than this (s), it leaves that one a while (D-168).
+const BOUND_MOST: f32 = 240.0;
+/// A mess given up a second time is no work for any truck for twice `LEAVE`, a third time four
+/// times, and so on up to this (s): a piece no truck can get (it lies against a kerb, or is
+/// dragged about by its own cut parts) does not keep the trucks out of their beds. D-130's half
+/// hour clears it in the end.
+const FAIL_MOST: f32 = 960.0;
+/// Coming home (D-168): parked once within this (m) of its bay's middle and this (the cosine) of
+/// its heading; the loop round the yard into its bay taking longer than this (s), or held this
+/// long on it (s), it parks where it stands.
+/// Its loop home begins this far short of the gate on its drive (m), and goes by these places
+/// from its bay's middle (m along the bay's facing, m across to the north, each bay's own): off
+/// the drive to the north, round over the open ground north of the pad 22 to 23 m across, a turn
+/// of 10 m and more, and into the bay from behind. Not the south side: lamp posts stand along it
+/// 14 m south of the pad's middle.
+pub(crate) const LOOP_FROM: f32 = 14.0;
+pub(crate) const LOOPS: [[[f32; 2]; 7]; 2] = [
+    [
+        [24.0, 2.0],
+        [13.0, 14.0],
+        [-2.0, 22.0],
+        [-16.0, 18.0],
+        [-22.0, 8.0],
+        [-17.0, 1.5],
+        [-9.0, 0.0],
+    ],
+    [
+        [24.0, 8.0],
+        [12.0, 18.0],
+        [-2.0, 23.0],
+        [-15.0, 19.0],
+        [-21.0, 9.0],
+        [-17.0, 2.0],
+        [-9.0, 0.0],
+    ],
+];
+const HOME_NEAR: f32 = 2.5;
+const HOME_FACING: f32 = 0.96;
+const PARK_MOST: f32 = 90.0;
+const PARK_HELD: f32 = 12.0;
 /// The depot (D-143): its pad's middle (x, z), the bays' places along its west side, each truck
 /// facing east to the gate, and the gate where its drive meets the first street's run south.
 pub(crate) const DEPOT: [f32; 2] = [-166.0, -178.0];
@@ -234,6 +290,10 @@ pub(crate) enum Job {
     /// Driving to its driver's goal as told (a scene's, a test's): no looking for the dead.
     #[cfg_attr(not(test), allow(dead_code))]
     Told,
+    /// Nothing to pick up (D-168): from the depot's gate round the yard into its bay.
+    Park,
+    /// At home in its bay, off, its hand brake on, until there is something to pick up.
+    Wait,
 }
 
 /// The dead it goes for: the body (its reference part), where it lay, the street's way the truck
@@ -278,6 +338,12 @@ pub(crate) struct Truck {
     /// What it has taken in, and fresh ones made at home.
     pub(crate) taken: u32,
     pub(crate) fresh: u32,
+    /// The mess it is on its way to by road (D-168): its body, where it lay, since when.
+    pub(crate) bound: Option<(BodyId, Vec3, u64)>,
+    /// Whether it keeps its rounds of the streets with nothing to pick up, as every truck did
+    /// before D-168 (the owner: "lets keep a trash truck making its rounds"): the first truck, the
+    /// front loader. The others wait in their bays.
+    pub(crate) rounds: bool,
 }
 
 /// A piece of debris on the road as the spotting rule found it: its body, where it lay still and
@@ -311,6 +377,12 @@ pub(crate) struct Trash {
     /// Removed so far, and zombies crushed.
     pub(crate) removed: u32,
     pub(crate) crushed: u32,
+    /// As before D-168 (for a comparison): with nothing to pick up every truck goes round the
+    /// streets looking, and none goes home.
+    pub(crate) roam: bool,
+    /// The mess the trucks could not get (D-168), by its body: how many times one gave it up, and
+    /// the tick until which none goes out for it again (`trash_failed`).
+    pub(crate) fails: std::collections::HashMap<BodyId, (u32, u64)>,
 }
 
 /// Whether panel `id` of `model` carries what is put in it: the trash truck's scoop, hopper and
@@ -398,6 +470,8 @@ impl Game {
                 left: Vec::new(),
                 taken: 0,
                 fresh: 0,
+                bound: None,
+                rounds: n == ROUNDS,
             });
         }
         for n in 0..self.trash_wanted() {
@@ -1049,7 +1123,12 @@ impl Game {
             Job::Patrol => {
                 self.trash.trucks[n].driver.ignore.clear();
                 self.trash.trucks[n].driver.through_dead = false;
-                self.trash.trucks[n].driver.set(Goal::Patrol);
+                if self.trash.roam || self.trash.trucks[n].rounds {
+                    self.trash.trucks[n].driver.set(Goal::Patrol);
+                } else if !self.trash_errand(n, slot) {
+                    // (parked at home, or on the loop into its bay: no looking)
+                    return self.trash_drive(n, slot);
+                }
                 if tick % 30 == (n as u64 * 7) % 30
                     && let Some(t) = self.trash_seek(n, slot)
                 {
@@ -1091,6 +1170,8 @@ impl Game {
                         "play: a {} going for the mess at ({:.1}, {:.1})",
                         self.vehs[slot].file.name, t.at.x, t.at.z
                     );
+                    // (its look has it from here: no longer on its way to it by road)
+                    self.trash.trucks[n].bound = None;
                     self.trash.trucks[n].job = Job::Pass(t);
                 }
             }
@@ -1270,6 +1351,39 @@ impl Game {
                 }
             }
             Job::Told => {}
+            Job::Park => {
+                // (something to pick up after all: out again from where it is)
+                let tr = &self.trash.trucks[n];
+                let d = &tr.driver;
+                let held = d.stuck > PARK_HELD || d.blocked() > PARK_HELD;
+                let done = d.arrived
+                    || held
+                    || (tick - tr.bound.map_or(tick, |b| b.2)) as f32 * DT > PARK_MOST;
+                if tick % 60 == (n as u64 * 23) % 60 && self.trash_work(n, slot).is_some() {
+                    let t = &mut self.trash.trucks[n];
+                    t.job = Job::Patrol;
+                    t.bound = None;
+                    t.driver.replan();
+                } else if done {
+                    self.trash_park(n, slot);
+                    return;
+                }
+            }
+            Job::Wait => {
+                if tick % 60 == (n as u64 * 23) % 60 && self.trash_work(n, slot).is_some() {
+                    // needed: its key again (its driver's, in first), and out
+                    println!(
+                        "play: a {} leaves its depot: something to pick up",
+                        self.vehs[slot].file.name
+                    );
+                    self.vehs[slot].ign.parked = false;
+                    let t = &mut self.trash.trucks[n];
+                    t.job = Job::Patrol;
+                    t.driver.set(Goal::Patrol);
+                    t.driver.replan();
+                }
+                return;
+            }
             Job::Cycle(t) => {
                 self.trash.trucks[n].driver.set(Goal::Halt);
                 if self.trash.trucks[n].arm == Arm::Stowed {
@@ -1385,8 +1499,17 @@ impl Game {
                 }
             }
         }
+        self.trash_drive(n, slot);
+    }
+
+    /// Truck `n`'s driver's inputs this tick.
+    fn trash_drive(&mut self, n: usize, slot: usize) {
         // its patrol turns toward a street with the dead lying in it
-        let prefer = self.mess_edges();
+        let prefer = if self.trash.roam || self.trash.trucks[n].rounds {
+            self.mess_edges()
+        } else {
+            Vec::new()
+        };
         let roads = std::mem::take(&mut self.trash.roads);
         let mut d = std::mem::replace(
             &mut self.trash.trucks[n].driver,
@@ -1399,9 +1522,222 @@ impl Game {
         self.auto_command(slot, c);
     }
 
+    /// The mess truck `n` would go for by road now (D-168; the owner: "tire trucks and trash trucks
+    /// should sleep until needed"): the nearest of what a truck picks up (`mess`: the dead lying
+    /// about and the debris that has lain long enough) that lies on a road where a truck can line
+    /// up on it, on the ground, in no truck, not left alone for now and not another truck's; its
+    /// body and where it lies. None: nothing to pick up.
+    pub(crate) fn trash_work(&mut self, n: usize, slot: usize) -> Option<(BodyId, Vec3)> {
+        let tick = self.tick;
+        let leave = (LEAVE / DT) as u64;
+        self.trash.trucks[n]
+            .left
+            .retain(|(_, at)| tick < at + leave);
+        let from = self.body_at(self.vehs[slot].built.chassis);
+        let theirs: Vec<(Option<BodyId>, Option<Vec3>)> = self
+            .trash
+            .trucks
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| k != n)
+            .map(|(_, o)| {
+                (
+                    o.bound.map(|b| b.0),
+                    match &o.job {
+                        Job::Pass(x) | Job::Lower(x) | Job::Back(x) | Job::Cycle(Some(x)) => {
+                            Some(x.at)
+                        }
+                        _ => None,
+                    },
+                )
+            })
+            .collect();
+        if tick % 3600 == 0 {
+            let mut fails = std::mem::take(&mut self.trash.fails);
+            fails.retain(|b, _| self.world.body(*b).is_ok());
+            self.trash.fails = fails;
+        }
+        let t = &self.trash.trucks[n];
+        let mut best: Option<(f32, BodyId, Vec3)> = None;
+        for b in self.mess() {
+            if t.left.iter().any(|(l, _)| *l == b)
+                || theirs.iter().any(|o| o.0 == Some(b))
+                || self.trash.fails.get(&b).is_some_and(|f| tick < f.1)
+            {
+                continue;
+            }
+            let at = self.body_at(b);
+            let far = at.distance(from);
+            if best.is_some_and(|(d, ..)| far >= d)
+                || theirs
+                    .iter()
+                    .any(|o| o.1.is_some_and(|x| x.distance(at) < WITH + 2.0))
+                || !self.trash_reachable(at)
+                || self.in_any_truck(at)
+            {
+                continue;
+            }
+            let floor = self.floor_at(at.x, at.z, at.y + 0.5);
+            if at.y - floor > 0.6 {
+                continue;
+            }
+            best = Some((far, b, at));
+        }
+        best.map(|(_, b, at)| (b, at))
+    }
+
+    /// A truck gave mess `b` up: counted, and from the second time no truck's work for a while
+    /// (`FAIL_MOST`'s note).
+    fn trash_failed(&mut self, b: BodyId) {
+        let tick = self.tick;
+        let f = self.trash.fails.entry(b).or_insert((0, 0));
+        f.0 += 1;
+        if f.0 >= 2 {
+            let secs = (LEAVE * 2f32.powi(f.0.min(8) as i32 - 1)).min(FAIL_MOST);
+            f.1 = tick + (secs / DT) as u64;
+        }
+    }
+
+    /// Whether truck `n` stands in its bay as it was made: within `HOME_NEAR` of it, facing as it.
+    fn trash_at_home(&self, n: usize, slot: usize) -> bool {
+        let h = &self.city.homes[self.trash.trucks[n].home];
+        let Some((p, r)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+            return false;
+        };
+        let way = Quat::from_rotation_y(h.heading.to_radians()) * Vec3::Z;
+        (p - Vec3::from(h.at)).with_y(0.0).length() < HOME_NEAR
+            && (r * Vec3::Z).with_y(0.0).normalize_or_zero().dot(way) > HOME_FACING
+    }
+
+    /// Truck `n` parked where it stands (D-168): halted, its engine off, its hand brake on, not
+    /// driven until there is something to pick up; at rest it sleeps as every parked vehicle does
+    /// (`sleep`), its robot still at its wheel.
+    fn trash_park(&mut self, n: usize, slot: usize) {
+        let home = self.trash_at_home(n, slot);
+        let t = &mut self.trash.trucks[n];
+        t.job = Job::Wait;
+        t.bound = None;
+        t.bad = None;
+        t.driver.set(Goal::Halt);
+        t.driver.stuck = 0.0;
+        if self.vehs[slot].ign.run != ignition::Run::Off {
+            self.switch_off(seats::Car::Jolt(slot), None);
+        }
+        let v = &mut self.vehs[slot];
+        v.ign.parked = true;
+        v.built.set_input(
+            &mut self.world,
+            DriverInput {
+                hand_brake: 1.0,
+                ..DriverInput::default()
+            },
+        );
+        self.park_gearbox(slot);
+        self.robot_steer(slot, 0.0);
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        let ahead = self.trash.trucks[n].driver.ahead;
+        println!(
+            "play: a {} parked at ({:.0}, {:.0}), {}: nothing to pick up",
+            self.vehs[slot].file.name,
+            at.x,
+            at.z,
+            if home {
+                "in its bay".to_string()
+            } else {
+                format!(
+                    "short of its bay{}",
+                    ahead.map_or(String::new(), |a| format!(
+                        " (held by {:?} {:.1} m ahead at ({:.1}, {:.1}))",
+                        a.what, a.dist, a.at.x, a.at.z
+                    ))
+                )
+            }
+        );
+    }
+
+    /// Truck `n`'s errand with nothing in hand (D-168): to the mess it knows of by road (the look
+    /// along its way takes it from there, `trash_seek`), or home when there is none: by road to its
+    /// drive short of the depot's gate, round north of the pad and into its bay from behind, facing
+    /// the gate, where it parks. Whether it
+    /// is still out on the roads (not on the loop into its bay, not parked).
+    fn trash_errand(&mut self, n: usize, slot: usize) -> bool {
+        let tick = self.tick;
+        if tick % 60 == (n as u64 * 23) % 60 || self.trash.trucks[n].bound.is_none() {
+            let work = self.trash_work(n, slot);
+            let t = &mut self.trash.trucks[n];
+            t.bound = match (work, t.bound) {
+                // (where it lay when it set off, unless it has been moved: a new place is a new
+                // plan, and its driver's clocks start again)
+                (Some((b, at)), Some(old)) if old.0 == b => {
+                    Some((b, if at.distance(old.1) > 2.0 { at } else { old.1 }, old.2))
+                }
+                (Some((b, at)), _) => Some((b, at, tick)),
+                (None, _) => None,
+            };
+        }
+        let t = &mut self.trash.trucks[n];
+        if let Some((b, at, since)) = t.bound {
+            // (there without its look taking it, or too long on its way: left a while)
+            let there = t.driver.arrived && t.driver.goal == Goal::To(at);
+            if there || (tick - since) as f32 * DT > BOUND_MOST {
+                t.left.push((b, tick));
+                t.bound = None;
+                println!(
+                    "play: a trash truck leaves the mess at ({:.1}, {:.1}) for now",
+                    at.x, at.z
+                );
+                self.trash_failed(b);
+            } else {
+                t.driver.set(Goal::To(at));
+            }
+            return true;
+        }
+        // nothing to pick up: home
+        if self.trash_at_home(n, slot) {
+            self.trash_park(n, slot);
+            return false;
+        }
+        // (to its drive, a little short of the gate, so the loop begins straight)
+        let gate = Vec3::new(GATE_X + LOOP_FROM, 0.0, DEPOT[1]);
+        let t = &mut self.trash.trucks[n];
+        if !(t.driver.arrived && t.driver.goal == Goal::To(gate)) {
+            t.driver.set(Goal::To(gate));
+            return true;
+        }
+        // there: round over the ground north of the pad and into its own bay from behind, facing
+        // the gate
+        let h = self.city.homes[self.trash.trucks[n].home].clone();
+        let home = Vec3::from(h.at).with_y(0.0);
+        let u = Quat::from_rotation_y(h.heading.to_radians()) * Vec3::Z;
+        let w = Vec3::Z;
+        let (pos, rot) = pose(&self.world, self.vehs[slot].built.chassis).unwrap_or_default();
+        let f = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+        let rear_z =
+            -self.vehs[slot].file.wheels.wheelbase / 2.0 + self.vehs[slot].file.wheels.offset;
+        let points: Vec<Vec3> = std::iter::once((pos + f * rear_z).with_y(0.0))
+            .chain(
+                LOOPS[n.min(LOOPS.len() - 1)]
+                    .iter()
+                    .map(|&[along, across]| home + u * along + w * across),
+            )
+            .chain(std::iter::once(home + u * rear_z))
+            .collect();
+        let t = &mut self.trash.trucks[n];
+        t.driver.set(Goal::Follow {
+            points,
+            reverse: false,
+        });
+        t.job = Job::Park;
+        // (the loop's clock)
+        t.bound = Some((self.vehs[slot].built.chassis, home, tick));
+        false
+    }
+
     /// A driver's command handed to vehicle `slot`: its gear and its key now, its pedals and its
     /// wheel to `engines_before`, which drives it with them as it would a player's keys.
     pub(crate) fn auto_command(&mut self, slot: usize, c: Command) {
+        // (a flat: a robot's car pulls over and its robot fixes it, D-165)
+        let c = self.limp(slot, c);
         // (the wheel for a robot at it to turn, D-154)
         self.robot_steer(slot, c.s);
         if let Some(g) = c.gear {
@@ -1752,6 +2088,7 @@ impl Game {
     fn trash_give_up(&mut self, n: usize, t: &Target) {
         let tick = self.tick;
         let leave = (LEAVE / DT) as u64;
+        self.trash_failed(t.body);
         let tr = &mut self.trash.trucks[n];
         tr.left.retain(|(_, at)| tick < at + leave);
         tr.left.push((t.body, tick));

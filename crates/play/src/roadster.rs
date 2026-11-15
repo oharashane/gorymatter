@@ -32,6 +32,7 @@
 //! the showroom's cars do (`comeback::Kind::Car`), and the dealership's terminal builds one.
 
 use super::*;
+use crate::autodrive::{AutoSeat, Driver, Goal, Roads};
 use glam::Vec2;
 
 /// The model, its paint (pearl white, as the real one is shown), its band and its glowing stripe.
@@ -116,6 +117,39 @@ const YAW_I: f32 = 3_300.0;
 const VECTOR_MOST: f32 = 1_500.0;
 const VECTOR_FROM: f32 = 3.0;
 
+/// The fans' switch (D-145's second step; the owner, 2026-11-12: "i'd be interested in a button to
+/// try the suction fans for the roadster"): the hydraulics' B bit of the keys the page sends while
+/// you drive (`input.hyd`), pressed once on, once off. In one place, so a scheme for every car's
+/// keys may move it.
+pub(crate) const FANS_KEY: u8 = lowrider::BACK;
+/// The fans together at full, kW from the battery (four of about 20 kW, a fan car's figure: the
+/// Chaparral 2J's two fans had a 34 kW engine of their own).
+pub(crate) const FAN_KW: f32 = 80.0;
+/// What of their power the fans make into moving air against the pressure (a centrifugal fan's
+/// best is about 0.7; ducting and the skirts' leaks take the rest).
+const FAN_EFFICIENCY: f32 = 0.5;
+/// The most they pull, Pa, with nothing leaking (a stalled fan's pressure), and the most air they
+/// move, m³/s, with nothing to pull against: the fans' curve, at full speed.
+const FAN_STALL: f32 = 6_000.0;
+const FAN_FLOW: f32 = 12.0;
+/// From still to full speed, s, and back.
+const FAN_SPOOL: f32 = 0.6;
+/// The area the skirts close under its floor, between the wheels and round them: 1.6 m across by
+/// 2.8 m along (`SKIRT_HALF`), its middle under the chassis's middle at the floor pan's underside
+/// (`SKIRT_Y`, against the chassis's centre).
+pub(crate) const SKIRT_HALF: [f32; 2] = [0.8, 1.4];
+const SKIRT_Y: f32 = -0.09;
+/// How far below the floor pan the sliding skirts reach at most, m: they hang on springs to the
+/// road, and stand this far below the floor standing on its wheels plus `SKIRT_TRAVEL` (so a bump,
+/// a car squatting less, a curving road beneath them still finds them touching). What leaks under
+/// a skirt touching the road is as a gap of `SKIRT_SEAL`.
+const SKIRT_REACH: f32 = 0.29;
+const SKIRT_SEAL: f32 = 0.015;
+/// Air: its density (kg/m³), and how much of a gap's area air flows through as through an open
+/// one (a sharp edge's discharge coefficient).
+const AIR_DENSITY: f32 = 1.2;
+const DISCHARGE: f32 = 0.6;
+
 /// While anything fires the pages are told every this many ticks; while someone is in it and the
 /// air changes, every `TELL_AIR`.
 const TELL_FIRING: u64 = 3;
@@ -137,7 +171,7 @@ pub(crate) struct Thrusters {
     pub(crate) lift: [f32; 4],
     pub(crate) side: [f32; 2],
     quiet: u32,
-    told: (u64, u8, f32),
+    told: (u64, u8, f32, bool),
     /// The air spent and the impulse given since it was made (kg, N·s).
     pub(crate) spent: f32,
     pub(crate) impulse: f32,
@@ -147,6 +181,19 @@ pub(crate) struct Thrusters {
     pub(crate) vectored: f32,
     /// Its torque vectoring at work (off only for a comparison).
     pub(crate) vectoring: bool,
+    /// Its fans: switched on (`FANS_KEY`), how fast they spin (a share of full), whether the key
+    /// was held last tick, the pressure they pulled under it (Pa) and the force that made (N, down
+    /// through its floor) last tick, and the energy they drew (kWh).
+    pub(crate) fans: bool,
+    pub(crate) fan_spin: f32,
+    fans_key: bool,
+    pub(crate) suction: f32,
+    pub(crate) downforce: f32,
+    pub(crate) fan_kwh: f32,
+    /// The skirts' gap last tick, m (the mean round them: their leak over their length).
+    pub(crate) skirt_gap: f32,
+    /// Its own driver while it drives itself (`roadsters_drive`), none while you drive.
+    pub(crate) own: Option<Box<Driver>>,
 }
 
 impl Default for Thrusters {
@@ -158,12 +205,20 @@ impl Default for Thrusters {
             lift: [0.0; 4],
             side: [0.0; 2],
             quiet: u32::MAX / 2,
-            told: (0, 0, 1.0),
+            told: (0, 0, 1.0, false),
             spent: 0.0,
             impulse: 0.0,
             forced: None,
             vectored: 0.0,
             vectoring: true,
+            fans: false,
+            fan_spin: 0.0,
+            fans_key: false,
+            suction: 0.0,
+            downforce: 0.0,
+            fan_kwh: 0.0,
+            skirt_gap: 0.0,
+            own: None,
         }
     }
 }
@@ -188,6 +243,23 @@ impl Thrusters {
     }
 }
 
+/// The pressure the fans pull under the floor, Pa, spinning at `spin` of full with `leak` m² of gap
+/// round the skirts' edges: as much as their power moves the air in through the gaps against
+/// (P = Δp·Q, Q = open·√(2Δp/ρ), so Δp^1.5 = P / (open·√(2/ρ))), no more than they move at all,
+/// and no more than they pull stalled.
+pub(crate) fn fan_pressure(leak: f32, spin: f32) -> f32 {
+    let open = (DISCHARGE * leak).max(1e-6);
+    let power = FAN_KW * 1000.0 * spin * FAN_EFFICIENCY;
+    let by_power = (power / (open * (2.0 / AIR_DENSITY).sqrt())).powf(2.0 / 3.0);
+    let by_flow = AIR_DENSITY / 2.0 * (FAN_FLOW * spin / open).powi(2);
+    by_power.min(by_flow).min(FAN_STALL * spin * spin)
+}
+
+/// The gap round the skirts' edges, m², with each `gap` m high all round.
+pub(crate) fn skirt_leak(gap: f32) -> f32 {
+    4.0 * (SKIRT_HALF[0] + SKIRT_HALF[1]) * gap
+}
+
 /// How the lifts share a turn asked of them (`want` N·m about the chassis's x, pitch, and z, roll):
 /// a corner at (x, z) lifting `f` turns it −z·f about x and x·f about z, so each corner gives its
 /// share of both by where it stands, and only what lifts (a nozzle pushes one way).
@@ -202,6 +274,50 @@ pub(crate) fn share_lifts(want: Vec2, base: f32) -> [f32; 4] {
 }
 
 impl Game {
+    /// Each roadster driving itself (the owner: "that can self drive, but you can override"),
+    /// before the engines are driven: every roadster has a driver of its own, off until whoever
+    /// sits at its wheel hands it over (T, D-148's seated hook, `autodrive::seated_auto`) and off
+    /// again the moment they touch its wheel, throttle or brake; while it is on, its driver goes
+    /// round the town's roads at random, a cab's driver on the cabs' roads and speeds
+    /// (`autodrive.rs`). Nobody in it, it is off again, for the next to sit in it.
+    pub(crate) fn roadsters_drive(&mut self) {
+        for slot in 0..self.vehs.len() {
+            if !is_roadster(self.vehs[slot].model) {
+                continue;
+            }
+            let v = &self.vehs[slot];
+            if v.auto_seat == AutoSeat::None || (v.driver.is_none() && v.auto_seat == AutoSeat::On)
+            {
+                self.allow_self_drive(slot, false);
+            }
+            // (a picture's drive has its own inputs, `roadster_demo`)
+            if !(self.self_driving(slot) && self.vehs[slot].driver.is_some())
+                || self.vehs[slot].air.forced.is_some()
+            {
+                self.vehs[slot].air.own = None;
+                continue;
+            }
+            let roads = self
+                .roadster_roads
+                .take()
+                .unwrap_or_else(|| Roads::whole(&self.city, crate::cab::HIGHWAY));
+            let mut d = self.vehs[slot].air.own.take().unwrap_or_else(|| {
+                Box::new(Driver::whole(
+                    Goal::Patrol,
+                    crate::cab::CRUISE,
+                    crate::cab::TOP,
+                    crate::cab::KEEP_RIGHT,
+                    crate::cab::CORNER,
+                    41 + slot as u32,
+                ))
+            });
+            let cmd = self.auto_drive(slot, &mut d, &roads);
+            self.vehs[slot].air.own = Some(d);
+            self.roadster_roads = Some(roads);
+            self.auto_command(slot, cmd);
+        }
+    }
+
     /// Each roadster's motors and thrusters for the next step (before it, as the lowrider's rams
     /// are set): its torque split between its rear wheels, and its nozzles' pushes as forces on its
     /// chassis from what the driver holds, the vessel emptying as they push and filling as its
@@ -213,15 +329,25 @@ impl Game {
                 continue;
             }
             self.vector(slot);
+            let held = self.vehs[slot]
+                .driver
+                .and_then(|id| self.players.iter().find(|p| p.id == id))
+                .map(|p| p.input);
             let (boost, steady) = self.vehs[slot].air.forced.unwrap_or_else(|| {
-                self.vehs[slot]
-                    .driver
-                    .and_then(|id| self.players.iter().find(|p| p.id == id))
-                    .map_or((false, false), |p| {
-                        (p.input.run, p.input.hyd & lowrider::FRONT != 0)
-                    })
+                held.map_or((false, false), |i| (i.run, i.hyd & lowrider::FRONT != 0))
             });
             self.fire_thrusters(slot, boost, steady);
+            // the fans' switch, pressed: on, and pressed again, off
+            let key = held.is_some_and(|i| i.hyd & FANS_KEY != 0);
+            let a = &mut self.vehs[slot].air;
+            if key && !a.fans_key {
+                a.fans = !a.fans;
+                let (on, at) = (a.fans, self.body_at(self.vehs[slot].built.chassis));
+                println!("play: a roadster's fans {}", if on { "on" } else { "off" });
+                self.event("fans", at, json!({"veh": slot, "on": on}));
+            }
+            self.vehs[slot].air.fans_key = key;
+            self.suck(slot);
             // the compressor, once nothing has fired or been asked to for a moment, the motor on
             // and the vessel on
             let v = &mut self.vehs[slot];
@@ -363,6 +489,89 @@ impl Game {
         a.side = side;
     }
 
+    /// Roadster `slot`'s fans for the next step: spinning up while switched on and its motor on
+    /// with charge in its battery, down otherwise; the pressure they pull under its floor from what
+    /// leaks in under its skirts, and that pressure over the area they close pressing it down
+    /// through its floor, a force on its chassis; their power drawn from its battery.
+    ///
+    /// The skirts slide down on springs to the road: under each, the gap between its edge and the
+    /// solid ground or city below it (looked for along the car's own down, so on a wall or upside
+    /// down at the top of a loop it is the road there), less what they reach (`SKIRT_REACH`),
+    /// never less than a touching skirt's leak (`SKIRT_SEAL`). The air in through those gaps at the
+    /// pressure's speed is what the fans move out: as much pressure as their power moves that air
+    /// against (`FAN_EFFICIENCY`), no more than they can move at all (`FAN_FLOW`) and no more than
+    /// they pull stalled (`FAN_STALL`). Lifted off the road a hand's width, the air pours in round
+    /// the skirts and there is next to nothing.
+    fn suck(&mut self, slot: usize) {
+        let v = &self.vehs[slot];
+        let running = v.ign.running() && v.battery.charge > 0.0 && !v.burning;
+        let want = if v.air.fans && running { 1.0 } else { 0.0 };
+        let spin = if want > v.air.fan_spin {
+            (v.air.fan_spin + DT / FAN_SPOOL).min(1.0)
+        } else {
+            (v.air.fan_spin - DT / FAN_SPOOL).max(0.0)
+        };
+        let chassis = v.built.chassis;
+        let mut dp = 0.0;
+        let mut force = 0.0;
+        let mut mean_gap = 0.0;
+        if spin > 0.0
+            && let Some((at, r)) = pose(&self.world, chassis)
+        {
+            let [hx, hz] = SKIRT_HALF;
+            let down = r * -Vec3::Y;
+            let layers = [oxijolt::ObjectLayer::NON_MOVING];
+            let filter = QueryFilter::new().object_layers(&layers);
+            // (each skirt's gap at its ends and its middle: from half a metre inside the floor,
+            // along the car's down)
+            let gap = |x: f32, z: f32| -> f32 {
+                let from = at + r * Vec3::new(x, SKIRT_Y + 0.5, z);
+                let reach = 0.5 + SKIRT_REACH + 1.0;
+                let d = self
+                    .world
+                    .cast_ray(
+                        &oxijolt::RayCast::new(v3(from), (down * reach).into()),
+                        &filter,
+                    )
+                    .ok()
+                    .flatten()
+                    .map_or(reach, |h| h.fraction * reach)
+                    - 0.5;
+                (d - SKIRT_REACH).max(0.0) + SKIRT_SEAL
+            };
+            let corners = [gap(hx, hz), gap(-hx, hz), gap(-hx, -hz), gap(hx, -hz)];
+            let mids = [gap(0.0, hz), gap(-hx, 0.0), gap(0.0, -hz), gap(hx, 0.0)];
+            let lengths = [2.0 * hx, 2.0 * hz, 2.0 * hx, 2.0 * hz];
+            let mut leak = 0.0;
+            for i in 0..4 {
+                let mean = (corners[i] + 2.0 * mids[i] + corners[(i + 1) % 4]) / 4.0;
+                leak += lengths[i] * mean;
+            }
+            dp = fan_pressure(leak, spin);
+            mean_gap = leak / skirt_leak(1.0);
+            force = dp * 4.0 * hx * hz;
+            if force > 0.0 && force.is_finite() {
+                let point = at + r * Vec3::new(0.0, SKIRT_Y, 0.0);
+                if let Ok(mut b) = self.world.body_mut(chassis) {
+                    let _ = b.add_force_at_point(
+                        (down * force).into(),
+                        RVec3::new(point.x, point.y, point.z),
+                    );
+                }
+                self.wake_vehicle(slot);
+            }
+        }
+        let capacity = battery::capacity(&self.settings, self.vehs[slot].model);
+        let v = &mut self.vehs[slot];
+        let kwh = FAN_KW * spin * DT / 3600.0;
+        v.battery.charge = (v.battery.charge - kwh / capacity.max(0.01)).max(0.0);
+        v.air.fan_kwh += kwh;
+        v.air.fan_spin = spin;
+        v.air.suction = dp;
+        v.air.downforce = force;
+        v.air.skirt_gap = mean_gap;
+    }
+
     /// Roadster `slot`'s two motors' torque split between its rear wheels for the next step: moved
     /// to the outside wheel by the yaw the car lacks against what its wheel asks (a bicycle's turn
     /// on its wheelbase at its speed), back when it turns more; as much taken from one wheel as is
@@ -423,10 +632,11 @@ impl Game {
     fn tell_thrust(&mut self, slot: usize) {
         let v = &self.vehs[slot];
         let on = v.air.on();
-        let (at_tick, was_on, was_air) = v.air.told;
+        let (at_tick, was_on, was_air, was_fans) = v.air.told;
         let aboard = v.driver.is_some();
         let tell = (on != 0 && self.tick >= at_tick + TELL_FIRING)
             || on != was_on
+            || v.air.fans != was_fans
             || (aboard && self.tick >= at_tick + TELL_AIR && (v.air.air - was_air).abs() > 0.001)
             || (aboard && at_tick == 0);
         if !tell {
@@ -444,9 +654,10 @@ impl Game {
         self.event(
             "thrust",
             at,
-            json!({"veh": slot, "on": on, "n": n, "air": air, "lift": lift}),
+            json!({"veh": slot, "on": on, "n": n, "air": air, "lift": lift, "fans": v.air.fans}),
         );
-        self.vehs[slot].air.told = (self.tick.max(1), on, air);
+        let fans = self.vehs[slot].air.fans;
+        self.vehs[slot].air.told = (self.tick.max(1), on, air, fans);
     }
 
     /// The roadster at its home in the showroom, at the first step after everything else (see the
@@ -646,7 +857,13 @@ impl Game {
     /// the roadster is set down where the picture wants it, its motor on, and driven as a driver
     /// would: `launch` from a standstill on the race track's north straight with Shift held 2.2 s;
     /// `jump` at the ramps behind the dealership, on the thrusters to 100 km/h and over them at
-    /// 110 with F held; `jump0` the same without F; `show` set down there, its motor on, still.
+    /// 110 with F held; `jump0` the same without F; `show` set down there, its motor on, still;
+    /// `loop` on the loop's run-up (`coaster.rs`) with its fans on, up to `PLAY_ROADSTER_DEMO_KMH`
+    /// (70 by default, inside the 18 m loop's window) and held at it round the loop as a cruise
+    /// control would, braking on the lane out; `loop0` the same with its fans off. The roadster is
+    /// made with its standing spec, as the one at its home is. `PLAY_ROADSTER_DEMO_SEAT=1` sits the first player
+    /// at its wheel as it is set down, driving itself (the picture from the driver's seat): its
+    /// inputs go to it as its own driver's would.
     pub(crate) fn roadster_demo(&mut self) {
         let Ok(v) = std::env::var("PLAY_ROADSTER_DEMO") else {
             return;
@@ -676,10 +893,15 @@ impl Game {
             self.tick - t0
         };
         let secs = k as f32 * DT;
+        let looping = kind == "loop" || kind == "loop0";
         let (place, heading, run_up) = match kind {
             "jump" | "jump0" => {
                 let (p, h) = demo_ramp();
                 (p, h, true)
+            }
+            "loop" | "loop0" => {
+                let (p, h) = self.loop_start(crate::coaster::RUN_UP - 10.0);
+                (p, h, false)
             }
             _ => {
                 let (p, h) = self.demo_launch();
@@ -698,6 +920,11 @@ impl Game {
                 return;
             };
             tune(&mut file);
+            // (as the one standing at its home is made, D-156's second addition)
+            let spec = crate::ready::standing_spec(model);
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
             let group = self.vehs[slot].group;
             self.despawn_vehicle(slot);
             let at = place.with_y(self.floor_at(place.x, place.z, 3.0));
@@ -708,9 +935,17 @@ impl Game {
                 return;
             }
             self.rouse(slot);
+            self.vehs[slot].spec = spec;
             self.vehs[slot].ign.run = ignition::Run::On;
             self.vehs[slot].gear = 1;
             self.vehs[slot].want = 1;
+            self.vehs[slot].air.fans = kind == "loop";
+            if std::env::var_os("PLAY_ROADSTER_DEMO_SEAT").is_some() && !self.players.is_empty() {
+                if self.enter_vehicle(0, slot).is_ok() {
+                    self.vehs[slot].ign.run = ignition::Run::On;
+                    self.allow_self_drive(slot, true);
+                }
+            }
             println!(
                 "play: the roadster demo: {kind} set down at ({:.1}, {:.1}) facing {heading:.0}",
                 at.x, at.z
@@ -746,8 +981,42 @@ impl Game {
             },
             ..Input::default()
         };
-        let mut shifted = None;
-        self.drive_electric(None, slot, input, &mut shifted);
+        let input = if looping && go {
+            self.vehs[slot].air.forced = Some((false, false));
+            let kmh: f32 = std::env::var("PLAY_ROADSTER_DEMO_KMH")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(70.0);
+            // (on the lane out, past the loop and down on the ground: the brakes)
+            let at = self.body_at(self.vehs[slot].built.chassis);
+            let (base, turn) = crate::coaster::frame(0.0);
+            let local = turn.inverse() * (at - base.with_y(0.0));
+            let out = local.z > 12.0 && local.x < -crate::coaster::SHIFT / 2.0 && local.y < 1.5;
+            // (kept to the road's middle round it as a driver steers, and off the gas, not on the
+            // brake, while it runs faster than asked on it)
+            let r =
+                pose(&self.world, self.vehs[slot].built.chassis).map_or(Quat::IDENTITY, |p| p.1);
+            let (_, _, steer) =
+                crate::coaster::keep_to_middle(local, turn.inverse() * (r * Vec3::Z));
+            let on_loop = local.z > 0.0 && local.y > 0.6;
+            Input {
+                f: if out || secs > 30.0 {
+                    -1.0
+                } else {
+                    ((kmh / 3.6 - speed) * 0.5).clamp(if on_loop { 0.0 } else { -1.0 }, 1.0)
+                },
+                s: if local.z > -2.0 && !out { steer } else { 0.0 },
+                ..Input::default()
+            }
+        } else {
+            input
+        };
+        if self.vehs[slot].driver.is_some() {
+            self.auto.insert(slot, input);
+        } else {
+            let mut shifted = None;
+            self.drive_electric(None, slot, input, &mut shifted);
+        }
     }
 }
 

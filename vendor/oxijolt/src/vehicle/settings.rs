@@ -464,7 +464,7 @@ fn is_limited_slip_ratio(value: f32) -> bool {
 /// Whether `points` make a valid Jolt `LinearCurve` for a wheel's friction: at least one point,
 /// finite, with strictly increasing x. Engine torque curves have their own domain
 /// ([`limits::is_torque_curve`](crate::limits::is_torque_curve)).
-fn is_curve(points: &[(f32, f32)]) -> bool {
+pub(crate) fn is_curve(points: &[(f32, f32)]) -> bool {
     !points.is_empty()
         && points.iter().all(|(x, y)| x.is_finite() && y.is_finite())
         && points.windows(2).all(|pair| pair[0].0 < pair[1].0)
@@ -472,7 +472,7 @@ fn is_curve(points: &[(f32, f32)]) -> bool {
 
 /// A joltc linear curve holding `points`, which [`is_curve`] or
 /// [`limits::is_torque_curve`](crate::limits::is_torque_curve) accepted.
-fn create_curve(points: &[(f32, f32)]) -> Owned<JPH_LinearCurve> {
+pub(crate) fn create_curve(points: &[(f32, f32)]) -> Owned<JPH_LinearCurve> {
     // SAFETY: Jolt is initialised. joltc `new`s the curve, which the guard owns whole.
     let curve = unsafe { Owned::from_raw(JPH_LinearCurve_Create()) }
         .unwrap_or_else(|| unreachable!("joltc `new`s the curve"));

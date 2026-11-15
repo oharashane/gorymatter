@@ -81,6 +81,9 @@ const BACK_CLEAR: f32 = 9.0;
 const PASS_MOST: f32 = 40.0;
 /// A long rig passing (`Driver::wide`) is back in its lane once a corner is this near (m).
 const CORNER_NEAR: f32 = 25.0;
+/// The whole-town driver minds what is in its look only within this of its own width either side
+/// of its line ahead (m).
+const OFF_LINE: f32 = 0.6;
 const AVOID_FOR: f32 = 90.0;
 /// What stands more than this over or under the road under its bumper is on another level, not in
 /// its way (m): under the bridge it crosses, on the bridge over the street, the helicopter on the
@@ -1323,6 +1326,27 @@ impl Game {
                 d.whole && roads.hilly,
                 hi.y,
             );
+            // (the whole-town driver minds only what stands on its line ahead, as wide as it is:
+            // just round a corner, its nose still out over the street's middle, a tow truck's look
+            // fell on a car abandoned in the other lane, and it stood behind it for good)
+            if d.whole
+                && let Some(a) = d.ahead
+                && a.what != What::Player
+            {
+                let q = a.at.with_y(0.0);
+                let mut near = f32::INFINITY;
+                for k in seg..(seg + 6).min(d.path.len().saturating_sub(1)) {
+                    let (p0, p1) = (d.path[k].with_y(0.0), d.path[k + 1].with_y(0.0));
+                    let ab = p1 - p0;
+                    let u = ab.normalize_or_zero();
+                    let t = ((q - p0).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    let on = p0 + ab * t + right_of(u) * d.offset;
+                    near = near.min(on.distance(q));
+                }
+                if near > half_w + OFF_LINE {
+                    d.ahead = None;
+                }
+            }
             d.looked = Some((self.tick, pos));
         } else if let (Some(a), Some((_, from))) = (d.ahead.as_mut(), d.looked) {
             a.dist -= (pos - from).with_y(0.0).length();
@@ -1363,8 +1387,19 @@ impl Game {
                 (What::Vehicle, false) => PASS_VEHICLE,
                 (What::Thing | What::Dead, _) => PASS_THING,
             };
+            // (the whole-town driver judges its way past from its line, not its heading: just
+            // round a corner, still turning, a tow truck looked along its nose at the car it was to
+            // pass, found every way past blocked and stood there)
+            let (pass_f, pass_at) = if d.whole && seg + 1 < d.path.len() {
+                let (a0, b0) = (d.path[seg], d.path[seg + 1]);
+                let u = (b0 - a0).with_y(0.0).normalize_or_zero();
+                let on = a0 + (b0 - a0) * at_t + u * (pos - r_axle).with_y(0.0).length();
+                (u, on.with_y(pos.y))
+            } else {
+                (f, pos)
+            };
             if d.blocked >= wait
-                && let Some(off) = self.way_past(slot, d, roads, a, half_w, f, pos, hi.y)
+                && let Some(off) = self.way_past(slot, d, roads, a, half_w, pass_f, pass_at, hi.y)
             {
                 d.offset = off;
                 d.pass_to = done_dist + a.dist + (hi.z - lo.z) + 6.0;

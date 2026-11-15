@@ -7095,6 +7095,40 @@ each alone on a floor of its own (the sedan for the Jolt cars, the v4 jeep for t
   looking left 1.00 m to its left; looking ahead E kept the rider on. Play's engine, bike,
   motorbike, driving, seat and arms tests pass.
 
+**Addition, 2026-11-14: on its side or roof, not a moment's skip (the loop's fix, D-145).** The
+owner's words that began the stalls: "so that means we can stall and kill the engine requiring
+starting it again / ... / what else should stall or kill the engine?"; of the answers offered he
+kept "on its side or roof". Round the loop the roadster skips off the road on fewer than three
+wheels for a moment, and the rule as it stood cut its motor at once: it came down the far side and
+rolled onto the lane out stopped, or stalled at the top and slid back. Now a running engine tipped
+past `CUT_TILT` and off its wheels cuts out only once it has lain like that for `TIP_FOR`, 1 s
+(`Ignition::tipped`). The starter still does not catch on its side or roof. Why 1 s, measured
+(`loop_try`, the roadster with its standing spec, fans on, the 18 m loop, the cut-out switched off
+to time them): the longest skip in a run that came round was 0.42 s (in at 70 km/h); 0.32 s at
+80; 0.18 s 2 m left of the middle at 70; none at 60 or 65. In the run that did not come round (75)
+it lay 3.6 s. Rolled onto its side (`on_its_side_it_cuts_out_and_a_dead_one_will_not_start`, its
+bar as it was), the sedan, the v4 jeep, the motorbike and the cyber truck cut out 1.02 s after,
+lying at 87°, 136°, 75° and 90°; E on its side still did not start the three with their driver
+in them, and the sedan righted started. Rolled onto its roof (`on_its_side_or_roof_it_cuts_out_after_lying_so`,
+new): the sedan, the v4 jeep and the cyber truck cut out 1.02 s after, lying at 163°, 154° and 171°
+(on its side the same, 1.02 s). Round the loop at 60, 65 and 70 km/h the roadster's motor now runs
+on onto the lane out (D-145's addition).
+
+**Its second part, 2026-11-14: lying still, at once.** The final suite on master 8df6d56 failed
+`a_spinning_engine_slows_off_the_gas`, there for the owner's "when i damage the jeep4 sometimes the
+rpm gets pegged to max": set on its roof, the v4 jeep's engine ran on for the wait, 4,317 and 4,643
+rpm at 0.5 and 1.0 s, where the test wants the needle at nothing. A skip off a loop's road happens
+at speed and a car on its roof lies still, so the wait now holds only while the car moves at
+`TIP_STILL`, 3 m/s, or faster; slower, tipped past `CUT_TILT` off its wheels, it cuts out at once,
+as before the loop. Why 3 m/s, measured: the slowest a roadster moved while skipping in a loop run
+that came round was 16.0 m/s (`loop_try`'s `tipped_slowest`: in at 75, 80 and 130 km/h, the skips
+0.23, 0.43 and 0.32 s); set down on its side or roof the sedan, the v4 jeep and the cyber truck
+moved 0.26 m/s at most when they cut out, and one dropped 1.2 m reaches 3 m/s only after 0.31 s of
+falling. Now (`on_its_side_or_roof_it_cuts_out_after_lying_so`, rewritten): set down on its side or
+roof, each cut out at the first tick (0.017 s); sent sliding along on it at 20 m/s, each after
+1.02 s, still moving 12.0 to 17.5 m/s. The jeep4 on its roof: its needle at nothing from 0.5 s to 8 s.
+Round the loop at 60, 65 and 70 km/h (and 75 and 80 measured) its motor ran on onto the lane out.
+
 ## D-97 — Blood that lands: on the cars that hit zombies, red tyre tracks, pools under the dead, footprints out of them, splatter behind a head shot; past 20 m/s into a wall you come apart, with a party (2026-11-04)
 
 The owner, after D-88: "the new blood/gore is fantastic, im even interested in more", and "comical
@@ -15317,7 +15351,7 @@ wheels". Built on dev (D-122). No badge, no maker's name.
   upright screen; the comeback test the dice turned. Pictures: `train/runs/retro/<model>-before-after.png` (master left, this right,
   front and rear, sun and night); the bolder proposal's study in `train/runs/retro/bold/`.
 
-## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11)
+## D-145 — The roadster: the electric supercar shown on 2026-10-15, a two-seat wedge with butterfly doors and a T-top on two rear motors, its torque split between the rear wheels; cold-gas thrusters as forces from a vessel of air that empties and refills, Shift the launch, F to level it in the air and press it round a corner, the air on the dash and the puffs on the page; at home in the dealership's showroom and on its terminal's list; the cyber truck's battery and the roadster's about a minute and a half flat out (2026-11-11); its suction fans on B, a vertical loop west of the town to drive round on them, and its self-driving with override (2026-11-12)
 
 The owner, 2026-11-10: "and a 2026 tesla roadster 2.0 concept car (search it up, the one with cold air
 boosters) that can self drive, but you can override". Before, 2026-10-29: "an electric super car
@@ -15585,6 +15619,182 @@ overlook when selecting a police car maybe? or roadster?".
   HEADLIGHTS.roadster`, which its reader takes as JSON), and they are written out in the commit after;
   gmat 51 passed, 0 failed, 11 ignored; the wiki's 7 passed and 0 problems over 251 pages; the page
   check against a server of it, 40 snaps, no errors.
+
+**Second step, 2026-11-12: the fans, the loop, the self-drive.** The owner, after the roadster
+landed: "i'd be interested in a button to try the suction fans for the roadster", "then we need a
+vertical roller coaster-like loop to try it out on", and "current charging is good" (so the charging
+is as it was).
+
+- **The fans, a force from physics (D-03)** (`roadster.rs`, `suck`, before the step). B, pressed
+  once, switches them on, and pressed again off (`roadster::FANS_KEY`, the hydraulics' B bit of the
+  keys the page sends; one constant, so a scheme for every car's keys may move it, with the help's
+  one row). They spin up and down over 0.6 s while its motor is on and its battery has charge,
+  drawing 80 kW from it (`FAN_KW`: four fans of about 20 kW; the Chaparral 2J's two had an engine of
+  34 kW). Sliding skirts close the floor's 1.6 m by 2.8 m: under each skirt's ends and middle the
+  gap to the solid ground or city below, looked for along the car's own down (so on a loop's wall or
+  upside down at its top it is that road), less the skirts' reach (0.29 m below the floor pan, whose
+  underside stands 0.237 m off the road), never less than a touching skirt's leak (15 mm). The fans
+  move out the air coming in under those gaps: the pressure under it as much as their power moves
+  that air against (half their power into the air; P = Δp·Q, Q = 0.6·gap·√(2Δp/ρ)), no more than
+  they move at all (12 m³/s) and no more than they pull stalled (6 kPa). That pressure over the area
+  is a force on the chassis down through its floor.
+- **Measured** (`the_fans_suck_it_down_and_let_go_off_the_road`, `the_fans_take_it_round_a_corner_faster`):
+  standing, 23,964 N down (5,349 Pa under it, 1.45 times its weight), squatting 4.2 cm, its springs
+  on their stops; 0.0594 kWh drawn in 3 s, all of it from its battery; B again, nothing 2 s later;
+  with the road 0.1 m below the skirts all round, 1,050 N, and 0.3 m, 140 N. Round a 30 m circle on
+  the pad: fans off 85.8 km/h (1.88 g toward the middle), fans on 118.6 km/h (3.63 g, 23,518 N
+  down).
+- **On the dash and in the ear**: a FANS window under the air's gauge, lit cyan while they run; the
+  `thrust` event carries whether they are on and a `fans` event says when they are switched; the
+  nearest running fans' rushing whine (the page's `updateFanSound`).
+- **The loop** (`coaster.rs`, `make_loop`, made at the first step after the roadster, the last body
+  of all; `PLAY_NO_LOOP=1` leaves it out). Real road: a static compound of road panels 0.25 m long
+  (drawn as panels of 1 m), 9 m wide (it was 6; the owner, seeing it: "please make the roller
+  coaster loop a little wider", the road half again as wide), each laid along the loop's line, the road's face toward its
+  middle. The line is a roller coaster's loop: a circle of 12 m round its top (`TOP_RADIUS`), eased
+  into and out of over its first and last 60 degrees (a clothoid, its bend growing steadily from
+  none at its foot, so its pull comes on gradually), 26.1 m high at its face; it moves 10.5 m across
+  to the right as it goes round (a smooth step of the seventh order: none at its foot and its end),
+  so the road comes down beside where it went up, onto a lane of its own; the road's face is square
+  to the line's own bend, so the line is the way a car goes straight on. A red gantry stands over
+  its top from outside both lanes. Its foot is in the open ground west of the town at (-195, 200),
+  the run-up (60 m) leaving the last street's run out to the highway (z 123) heading south, the lane
+  out (30 m) ending short of the highway's south-west corner: clear of every road the drivers know
+  (the first place tried, (-200, 60), stood across the z 41 street's run to the highway, and was
+  moved).
+- **Its size, by measure** (`loop_run`: at the wheel on the run-up, up to a speed and held there,
+  kept to the road's middle, off the gas but never braking on the loop): at a top radius of 8 m the
+  roadster's low nose and tail struck the road and it failed at 70 km/h with its fans and without;
+  at 12 m, in at 55 km/h, with its fans it came over the top on its wheels (its springs carrying
+  20,527 N there at least) and round onto the lane out, and without them it reached the top at
+  17.9 km/h with nothing on its wheels and fell; at 12 m and 70 km/h it came round without fans; at
+  16 m and 55 km/h with its fans, round too (22,076 N), 35 m high. The smaller of the two that work:
+  12 m. (Those on the road 6 m wide; widened to 9 m, at 12 m and 55 km/h: with its fans over the top
+  on its wheels, 17,617 N there at least, and round; without them at the top at 19.7 km/h with
+  nothing on its wheels, and it fell.) Its bumpers, its wings' undersides and the drive unit's panel rub the road all the way
+  round (the low supercar's real limit; the motor makes up the speed it costs), and coming down the
+  rear sometimes lifts.
+- **Addition to D-96, for the loop**: a car tipped past `CUT_TILT` cuts out only if fewer than three
+  of its wheels are on something (`ignition::on_wheels`; bikes, tracked vehicles and beam cars as
+  before), and a crash is a drop in its speed along its own floor, not over the ground. Before
+  this every car's engine cut out on the loop's wall and its horizontal speed falling to nothing as
+  it turned upward read as a crash.
+- **Self-drive with override** (the owner's first words: "that can self drive, but you can
+  override"; `roadster.rs`, `roadsters_drive`, on D-148's seated hook): every roadster has a driver
+  of its own, off until whoever sits at its wheel presses T; it then drives round the whole town's
+  roads at random (`Goal::Patrol`, the cab driver's speeds on the cabs' roads), and touching W, S, A,
+  D or Space takes it back; T hands it over again. Nobody in it, it is off again. No new key: T is
+  the hook's. Measured (`the_roadster_drives_itself_until_you_take_it_over`): T handed it over and it
+  went 251 m along its way in 25 s (at most 39 km/h); the brake took it over and it moved 0.00 m in
+  3 s held; T again and it went 101 m in 10 s.
+- **Pictures** (`train/runs/roadster/`, `loopfilm.sh`; `PLAY_ROADSTER_DEMO=loop@s` with its fans on,
+  `loop0` off, `PLAY_ROADSTER_DEMO_KMH` the speed, 55 by default, `PLAY_ROADSTER_DEMO_SEAT=1` the
+  first player at its wheel): `loop-side-fans-top.png`, `loop-side-fans-top-square.png`,
+  `loop-driver-eye-top.png`, `loop-side-nofans-falling.png`, `loop-side34-fans.mp4`,
+  `loop-side34-nofans.mp4`, `loop-seat-fans.mp4`.
+- **Checks.** Focused on the 6 m road before the widening (play: the roadster, the loop, engines,
+  driving, cabs, pits, beamfix, smallcars, dump, lamps): 65 passed, 1 failed, 36 ignored. The one was
+  the loop line's own test (its tolerance at the top), corrected after and passed on the 9 m road
+  (`the_loop_line_goes_round_and_comes_down_beside_itself`, 26.11 m high, 403 panels). D-96's
+  addition held D-96's own tests: on its side it cuts out, a hard crash stalls it, the tuk tuk tips.
+  On the 9 m road, `the_fans_take_it_round_the_loop_and_without_them_it_falls` passed. The page check
+  against the merge of master 08ec442 (perf, D-166): 40 snaps, no errors; filmed after it, the
+  roadster still moves round the loop, its FANS lamp lights and its puffs blow (they are drawn from
+  the snapshots' poses and the dash, not from a resting thing's parts). The driver's-eye still and the
+  clips are of the 6 m road; the side stills are of the 9 m road.
+- **The suite** on the merge of master 6b94629 (40a7a4e), the machine quiet: play 641 passed, 0
+  failed, 283 ignored (8,805 s), no KNOWN FLAKY line (the dually's plow street passed outright);
+  `sightlines_every_driver_sees_the_road_the_dials_and_the_wheel` passed (the roadster stands with its
+  fans off there); gmat 53 passed, 0 failed, 11 ignored; the wiki's 7 passed and its check 0 problems
+  over 275 pages; the page check against a server of it, 40 snaps, no errors. (Before the owner's trip
+  it had been started twice and stopped unfinished, at 446 and 87 passed, none failed.)
+
+**Addition, 2026-11-14: the loop fixed, and made bigger.** The owner, playing dev at b7d3573: "aw i
+couldnt get the roadster to do the loop (thats what ive been waiting to try). maybe the roadster
+got lowered? it hits the ramp and immediately explodes lol", and then: "you could also enlarge the
+loop some of that helps it".
+
+- **What blew it up.** D-30's ram (a car "that loses more than half a speed over 100 km/h within a
+  quarter second ... blows up") was judged on the car's speed over the ground. Up the loop's wall
+  that speed falls away as the car turns upward, so a car going in fast blew up on the wall. D-77's
+  crash death (40 km/h lost in a quarter second) had the same fault, and killed the driver there
+  going in at 90 to 110 km/h. The addition to D-96 above had fixed only the ignition's crash.
+  Measured on master's rules (play's `loop_try`: the roadster made as it stands at its home, its
+  standing spec, at the wheel 50 m short of the foot, sent along at the speed and held there, kept
+  to the road's middle; the 12 m loop): fans on, in at 130 km/h, it blew up 21.6 m along the way in
+  and 7.4 m up the wall, 110 km/h along its floor; fans off, 22.5 m along and 8.8 m up; the roadster
+  as it comes, fans on, 21.5 m along and 7.2 m up. Fans on, in at 110, its driver died 18.8 m up;
+  in at 90, 13.5 m up.
+- **"5-10 degrees off flat".** The owner then: "i barely got in the loop at all when it exploded, i
+  was like 5-10 degrees off flat, barely anything". On the 12 m loop that is 10 to 12 m along the
+  way up (the road pitched 7° to 10°), and there the loop's own lane out, coming down, runs 1.5 m to
+  the right of the way up with its edge at a car's height (its face 1.66 to 1.00 m up, its underside
+  1.26 to 0.60 m; on the 18 m loop the same 18 to 20 m along, the way up pitched 15° to 17°). Measured
+  on the 12 m loop with master's rules (`LOOP_R=12 CRASH_FLAT=1 TIP_FOR=0`, a test's knobs; at 110,
+  130 and 150 km/h, fans on and off): coming in 30° off the run-up's line, the roadster drove into
+  that edge every time and blew up 9.4 to 10.0 m along, 0.27 to 0.35 m up, its first blow 3.0 to
+  13.1 m/s in a tick and 93 to 99.7% of its speed gone in a quarter second: a real crash, D-30's
+  ram as it should be. Coming in from the road's left side 20° off its line, across its edge 8 m
+  along (a step 0.28 m high there), its first blow was 17.6 to 26.4 m/s in a tick with its fans on
+  (7.7 to 11.9 with them off), and it blew up at 110 and 150 with its fans on (47 to 50% of its speed
+  gone), not with them off. 15° off, it ran off the
+  road's right edge and did not blow up on the loop. Straight in, it blew up on the wall at 130 and
+  150, the speed over the ground falling away (above). On the 18 m loop with the fix: straight in at
+  150 nothing blew up; 30° off it drove into the lane out's edge 18.4 to 19.0 m along and blew up,
+  79 to 89% of its speed along its floor gone in a quarter second (`into_the_loops_lane_out_from_the_side_is_a_real_crash`);
+  from the left side 20° off, across the edge 12 m along (0.42 m high), its first blow 19 to 26 m/s
+  in a tick with its fans on (10 to 14 off), it blew up at 110, 130 and 150 with its fans on (45 to 51% gone along its floor), not
+  with them off. So driven in along the painted run-up it does not blow up; driven into the loop's
+  sides it crashes as into any wall.
+- **Not lowered, and no lip.** Its standing spec's stiff springs stand it higher, not lower
+  (`roadster_ride_height`, at rest): its floor pan's underside 0.276 m over the road with the
+  spec, 0.237 m without; with its fans on 0.195 m either way, its springs on their stops. Rays down
+  either side of the loop's foot met the road at the same height within 4.8 mm.
+- **The fix** (`ignition::crash_speed`): the ram and the crash death judge a Jolt vehicle's speed
+  over the ground or along its own floor, whichever is more. Up a loop's wall its speed along its
+  floor holds; tumbling sideways its speed over the ground does; a crash takes both. A beam car and
+  a thrown body are judged as before. The ordinary crashes came out the same, line for line,
+  judged both ways (`CRASH_FLAT=1`, a test's knob, judges them the old way): D-30's (a sedan into a
+  wall at 60 km/h not blown up, its driver dead; at 130 blown up, dead); D-77's (the sedan and the
+  v4 jeep: a wall at 30 km/h lived, at 70 died, braking from 100 and a kerb at 50 lived); the cyber
+  truck into the crash yard's wall at 50 km/h (28 g, its driver thrown and dead, not blown up), the
+  sedan at 50 the same, the cyber truck at 130 blown up; a passenger at 50 (both thrown and dead);
+  `crashes_measured`'s six models at every speed; and a sedan nose first and sliding sideways into
+  a wall at 40, 60, 80, 100 and 130 km/h (`wall_crashes`: blown up only at 130 either way; its
+  driver dead from 60 nose first and from 80 sideways).
+- **What is left is physics.** With the fix nothing blew up going in at 40 to 130 km/h. Faster
+  than its window its springs are on their stops (its fans alone put them there), its body meets
+  the road where the easement ends and drags it to a stop on the wall, its motor stalls (D-96's
+  crash), its driver is thrown by a blow, and it falls back; slower, it cannot climb to the top.
+- **Bigger** (`coaster.rs`, the owner's "enlarge"): 18 m round its top, where it was 12; 39.2 m
+  high at its face, 604 panels. Measured at each size (one run a speed, fans on, its standing spec,
+  in the road's middle): at 12 m round with its driver at 55, 60 and 65 km/h (not 45, 70, 80, 90);
+  at 14 m at 55 to 70, 90 and 95 (not 45, 50, 75 to 85, 105); at 16 m at 60 to 75 (not 45 to 55, 80
+  to 105); at 18 m at 60 to 80 (not 45 to 55, 85 to 105). On its new site at 18 m: 60, 65 and 70 round
+  with its driver and its motor running on the lane out (the addition to D-96 above), 80 round, 55,
+  75 and 85 not; 2 m left of the middle, 60 and 70 round, 80 not; the roadster as it comes, 60, 70 and
+  80 round. The speed to go in at: 65 to 70 km/h, fans on.
+- **Its site.** Its foot moved 6 m north to (-195, 194), so its 60 m run-up starts at the edge of
+  the z 123 street, and its lane out is 24 m, not 30: the lane out's end stays 7.3 m inside the
+  highway's inner edge. Rays down over its whole footprint (the run-up, both lanes, the gantry's
+  columns), made without the loop, met nothing above the ground, and the ground there is flat
+  (`loop_site`).
+- **The pictures** (`train/runs/loopfix/`, `loopfilm.sh`; the demo's roadster is made with its
+  standing spec now, and goes in at 70 km/h unless `PLAY_ROADSTER_DEMO_KMH` says otherwise):
+  `loop18-side-fans-70kmh.mp4` (from the side), `loop18-follow-fans-70kmh.mp4` (following it).
+- **Tests**: `the_standing_roadster_comes_round_the_loop_on_its_fans` (60, 65 and 70 km/h: round,
+  its driver at the wheel, its motor running on the lane out, nothing blown up);
+  `into_the_loop_at_130_it_does_not_blow_up` (fans on and off: not blown up, and its driver not
+  killed at the wheel on the way up; fans on, its driver was thrown 6.5 m up the wall by a blow at
+  99 km/h); `the_fans_take_it_round_the_loop_and_without_them_it_falls` now at 70 km/h, where it
+  was 55 (fans on round, its springs carrying 23,321 N over the top at least; fans off it fell).
+  Measures: `loop_window`, `loop_site`, `wall_crashes`, `roadster_ride_height`. (Fans off, in at
+  130, it came round too, its driver in it.)
+- **Checks.** Play's roadster, coaster, tyres, engines, ignition, cab, ready, dually, comeback,
+  sheet_bonnet, jeep and pvp filters: 100 passed, 0 failed, 34 ignored (one KNOWN FLAKY line,
+  D-60's sheet bonnet, which then passed); the props' prints as they were (7 seeds); the page check
+  against a server of it, 40 snaps, no errors; `mp.js`, 38 passed, 0 failed, 0 waived; the wiki's 7
+  passed and its check 0 problems over 276 pages.
 
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
@@ -15971,6 +16181,50 @@ need to be a lot bigger". Built on dev (D-122), physics first (D-03): `crates/pl
   nothing seen (6 m, towing 3 m), the plain driver's nearer look in and out of the yard with its
   gates' leaves not minded, a missed gate taken again by road, and its way out of the yard begun again
   when held.
+- **Stuck in traffic** (the owner on dev, 2026-11-12: "the current build is getting tow trucks stuck
+  in traffic, i think due to the police cars stopped in the road?"). What stands in the roads of seed
+  1987 (play's `tow_police_probe`): the town's abandoned cars, put in the traffic lanes on purpose
+  since the town was first made (`city.rs`, "cars along the streets": 55 in 100 of them 3.6 m off a
+  street's middle, in a lane, the rest at the kerbs 6.9 m off; six in lanes in this town), the police
+  cars pulled up at angles in the kerb lane round the tallest building (D-131: three, reaching 0.6 m
+  into the lane a driver keeps 3 m off the middle) and the police car at a crossing (D-31, in the
+  junction at (-39, -42)), the limo at the court house's kerb and the bus at its stop. Nothing in the
+  game parks a car after a chase; the police roadster is only built at a console. They are meant to
+  be there (a town left in a hurry, the police round something going on), so the driver is to get
+  past them, not they be moved. Traced on a server of master b1e819a (`PLAY_TOW_TRACE=1`, every 10 s
+  where each truck is held and by what): the truck patrolling turned west at (41, 41), its nose still
+  over the street's middle, its look fell on a sedan abandoned facing the wrong way in the other lane
+  at (22.7, 44.6), the way past it judged along its nose was blocked by the police beyond, and a patrol
+  never goes round another way: held 79 s and still held when stopped. The fix, on the branch `tow3`:
+  the whole-town driver minds only what stands on its line ahead within its own width and 0.6 m either
+  side, and judges a way past from its line, not its heading (the cabs too; the trash trucks' driver is
+  as it was); the tow truck drives over the dead as the cabs do (stopped for one by the court house it
+  turned round into the limo), goes round another way when held 15 s on patrol or after backing off
+  four times in a minute (a car it was going for then left to the tidying), and stops for a car less
+  than 10 m into its street on the street before it, straight on (at the junction itself its line
+  turned back on itself and it ended facing up the cross street, "could not line up"). After, the same
+  server for 13 minutes: never held longer than 8 s, once round another way, three back-offs, no loop.
+  Ten minutes (`tow_ten_minutes`, the town's police and abandoned cars as they are), before and after:
+  3 of 10 with one truck both times (127, 259, 472 s before; 127, 259, 471 s after) and 4 of 10 with two
+  (141, 215, 277, 466 s; 141, 215, 276, 448 s): the run's cars are not where the patrol was held.
+  Play's tow, junk, autodrive, cab, trash, robot and dually tests: 59 passed, 0 failed.
+- **Finished after the pause** (2026-11-13, merged with master 6b94629): the page check on a fresh
+  server of the merge, 40 snapshots and no errors; a clip of the truck on that server, game seconds 75
+  to 135 (`train/runs/junk/tow-past-police.mp4`, stills `police-sheet.png`): round the corner at (41,
+  41) where master's truck stood for good, west past the two police cars angled into the kerb lane at
+  100 s, past the limo at the court house's kerb and through a zombie, and past the police car
+  standing in the junction at (-39, -42) at about 120 s, held nowhere in the minute. (The first tries
+  timed out because a page needs a name to join since D-157's second addition; the filming script
+  sets one now.)
+- **The wreck in its way, with the roadster and the tyres** (2026-11-14, master 57e4b36):
+  `the_tow_truck_tows_three_wrecks_to_the_yard` failed every time (the wagon never hooked). Traced: the
+  truck, on its way out, met the wrecked wagon in its lane when it had lain 29 s, a second short of
+  `WRECK_WAIT`, so it passed it and went for the sedan; passing, it clipped the wagon's torn-out engine
+  lying under its nose, and when it came back the crossbar met the engine and pushed the car away 3.35 m,
+  three times, and gave it up. (After the merge every test car's slot is one higher; before it, the
+  truck met the wagon once it had lain 30 s and took it first.) Now a wreck standing in the truck's own way is taken however long it has lain
+  (nobody within `WRECK_CLEAR` m still), and once gone for, its time no longer matters. The test, alone:
+  hooked 52.7, 234.8 and 416.5 s, dropped 155.7, 317.2 and 477.1 s, placed 227.1, 393.4 and 557.1 s.
 - **What it costs.** Play's `step_time` (the town, one player standing, 1,200 steps; this branch with the
   yard and with `PLAY_NO_JUNK=1` in turn, three rounds, on a machine loaded past 50 on 12 cores, so the
   process's CPU and not the wall): with the yard 9.72, 10.20 and 9.80 ms of the process's CPU a step,
@@ -16559,7 +16813,31 @@ on them?" (a robot driver is another piece of work; the delivery's driver is a s
 - **Pictures** (`train/runs/factory/`): `factory-console-feed-night.png` (the factory's console, its feed
   and its choices), `factory-printer-night.mp4` (the printer printing a sedan's parts down its chute and
   the robots using them).
-
+- **Addition, 2026-11-14: the crane that would not lift.** The owner: "i also couldnt get the crane
+  working inside the factory". Worked as a player works it, in headless Chromium on a server of master 2190c58 (`train/runs/fcrane/crane.js`: the player started at the
+  pendant, its keys pressed in the page; `PLAY_CRANE_TRACE=1` printing the crane once a second): E took
+  the controls (the key panel showed the crane's keys), W and S ran the bridge along the bay and the page
+  drew it where the server had it, Z paid the hook out and X wound it in. The magnet was the trouble. L was
+  one try, at the press, at what the magnet's face touched then: pressed before the hook came down, as a
+  player would, it took nothing, stayed off and showed nothing, and the hook then came to rest on the car
+  and lifted nothing. The crane stands some 27 m down the bay from the pendant, so what the hook is over is
+  hard to see.
+- **L switches the magnet on** (its glow lit) and it takes hold of what its face touches or comes to
+  touch (looked for every tenth of a second, `crane_grip`); L again switches it off and lets go. Play's
+  `the_crane_magnet_switched_on_first_takes_the_car_it_comes_down_on`: switched on 4 m over a parked
+  sedan's roof, it took hold 3.8 s after Z, lifted the car 2.14 m, and let go it stood 0.00 m over where
+  it stood. The crate's and the car's tests as they were (2.30 m; 1.86 m, every panel on).
+- **A load-positioning laser** on the hook block, as real overhead cranes carry: a red spot 0.2 m
+  across where a beam straight down falls (`spot`; on the sedan's roof at 1.27 m in that test, under the
+  hook within 0.01 m).
+- **The player's run after** (headless, the keys pressed in the page): E; W and A ran it off; back over
+  the car; L; Z, and it took hold of the car (760 kg, a wreck's chassis) when it came down on its roof;
+  X lifted it 2.1 m; W carried it 5 m down the bay; Z set it down; L let go. Pictures
+  (`train/runs/fcrane/`): `crane-lifts-car-close.mp4` and `crane-sheet-close.png` (a camera 12 m from the
+  car, the keys the player's), `crane-lifts-car.mp4` and `crane-sheet.png` (the player's own view from
+  the pendant).
+- **For the owner**: whether the pendant should hang from the crane and travel with it, as a real
+  overhead crane's does, rather than stand at the bay's west end.
 ## D-150 — A reversing camera in cars and trucks: in reverse, a small mirrored picture from the back of the vehicle at the top of the screen, the world drawn again from there; not on bikes, the tuk tuk or the helicopter; the pause screen turns it off (2026-11-11)
 
 The owner: "i think we need a rear view camera/mirror view, maybe just in reverse. only cars/trucks,
@@ -16985,6 +17263,43 @@ degrees down, every dial in sight, the rim's top in sight, 26% of the wheel's he
 screen, as the test asks. The monster truck is left as it is (its road seen from 31.0 m where master's
 from 43.9). Pictures: `train/runs/sightlines/bus2/bus-sun-before.png`, `bus-sun-after.png`.
 
+
+**Addition, 2026-11-12: the wheel before the cluster; the bar at 15%; the bus near its old dash.** The
+owner, of the bus pictures: "for the bus view, it seems like gauges are being drawn as a layer over the
+steering wheel though, that isn't right / if you want to move the steering wheel visible minimum to 15%
+then fine / i also didn't think gauges were obstructing the view on the bus either".
+
+- **Why the gauges looked laid over the wheel**: not the drawing order. The dash's faces, boxes and rim
+  are depth-tested meshes in the scene like any other (no `depthTest` off, no `renderOrder`, no layer of
+  their own; the reversing camera's inset and the screen's words are untouched). The rim was behind the
+  cluster in the world: in the bus, the steamroller, the bulldozer and the 18-wheeler the top of the
+  rim's tube stood behind the cluster's face or visor, so the cluster was drawn over it, rightly, by
+  depth, but a real wheel stands before its dials. The test now holds it: no point of the rim, its
+  middle line and its tube's four edges all round, that is on the screen and that the body leaves in
+  sight may be behind the cluster's face, housing or visor. Those four failed it, every other vehicle
+  passed.
+- **The wheel's bar** is 15% of its height from its top on the screen, as the owner said.
+- **The bus**, from its layout before D-153 (master 41ea798) toward the bars, the least move: its
+  cluster at the same height and drop, 5 cm further on, its wheel 4 cm higher and 5 cm further on, laid
+  back as before (1 rad). From its seat: the road seen from 13.5 m ahead (12.5 before D-153), the
+  cluster hiding at most 73% of the fan's width (80 before), every dial in sight, the rim's top in sight
+  and before the cluster, 18% of the wheel's height on the screen.
+- **The cluster inside the glass.** A first try put the bus's cluster 10 cm further on and 2 cm lower
+  (the road from 12.2 m), and its picture showed the cluster's top through the windscreen: the glass's
+  tint over its upper third. The test now holds that too: no point of the dials or the gear may be seen
+  through the vehicle's glass. With it the jeeps' and the stretch limo's clusters failed as well, as
+  landed (their speedometers' tops 3 and 7 cm past the windscreen's inner face): the jeeps' cluster now
+  2 cm higher and 5 cm nearer (both jeeps share it), the limo's 5 cm lower and 5 cm nearer and its wheel
+  2 cm lower (the road seen from 8.0 m where it was 13.0, 35% of the wheel on the screen where it was 40).
+- **The other three**, the least move each: the bulldozer's cluster 6.5 cm higher and 5 cm further on;
+  the steamroller's cluster 5 cm further on and its wheel laid back 0.15 rad more (0.75); the
+  18-wheeler's cluster 2.5 cm lower and its wheel standing up 0.25 rad (0.55).
+- **Moved only for the 25% bar** (D-153's wheel round), with their layouts before it tried at 15%: the
+  monster truck's passes every bar as it was (the road seen from 25.6 m, where it is 31.0 now, the
+  wheel 31% on the screen) and could go back; the dually, the van, the dump truck, the trash truck,
+  the front loader, the tow truck, the jeeps and the beam jeeps show 4 to 8% of their wheels as they
+  were, under 15%, and would need part of their moves; none is moved yet.
+
 **Addition, 2026-11-12: a cluster a cell of its own.** The owner, on dev: "the roadster dash not lining
 up or even not appearing at all". The page draws every model's cluster into its cell of one 2048-pixel
 atlas in turn, so two models given one cell both show whichever was drawn last. D-153's cybercab had
@@ -17022,6 +17337,54 @@ the face's red, and an electric motor revs to 10,000 against a face drawn for th
 battery. The page is told only the model, and the atlas is full, so honest faces for those need the
 server to send the spec and a bigger atlas. Pictures: `train/runs/sightlines/mini/`
 (`mini-`, `sedan-` and `roadster-before-after.png`, before above).
+
+**Addition, 2026-11-13: a factory-built car's own dash.** The owner, of a gold electric track car he
+built at the factory: "the track car dash [was] stick shift ice, not battery electric. so looks like
+the factory should also reprogram the dash's boards for custom cars". The server now sends, with each
+vehicle the factory's numbers touch, what its dash must show against the model's own
+(`Spec::dash`): an electric motor put in, the red line as a share of the engine's (a turbo diesel's
+0.65), and the speed at the red line in its top gear as a share of the stock car's (the gearing's
+1/1.2 short and 1/0.85 tall, and the diesel's 0.65; an electric motor is geared to the old top
+gear's speed, so only the gearing moves it). The engine's torque, the springs, the ride and the
+tyres leave the dash alone, and a model with an electric motor of its own stays as it is. The page
+draws such a car a cluster of its own: an electric motor's as the cyber truck's (the battery, filled
+from the motor's own battery, a speedometer and the D, N or R window; no rev counter, no numbered
+gears), a diesel's rev counter red from its own red line, and the speedometer to its speed at the
+red line rounded up to 20 mph. The atlas grew 1,024 pixels down: cells 32 to 47 are kept for these
+clusters, each drawn the first time a car with those numbers comes near and drawn over by another
+once no car near has it. From the seat (`PLAY_SEAT_DEMO` now takes a model with the factory's power
+unit and gearing after colons, as the line builds it): the electric track car shows the battery, a
+speedometer to 180 and D where it showed a rev counter and 1; the electric sedan the same to 120; the
+diesel pickup's rev counter is red from 2,900 where the engine's was 4,400, its speedometer to 80
+where it was 100. Tests: `sightlines_a_factory_built_cars_dash_follows_its_spec` (every power unit
+and gearing, on a model with an engine and on one with a motor), and
+`sightlines_a_factory_electric_cars_battery_is_in_sight` (all 16 models the line builds that have an
+engine, given a motor: the battery, the speedometer and the window in plain sight from the seat, in
+the view's height, none through the glass); the atlas test keeps the 16 cells clear of the models'
+cells and the glyphs. The track cars built ready with an electric motor (`trackspec`) are the first
+of these. Pictures: `train/runs/sightlines/spec2/` (`trackcar-`, `sedan-` and
+`pickup-before-after.png`, master's page above). A first set showed a second, dark speedometer low
+behind the track car's wheel: the lowrider's own dash, unlit, 0.89 m from the eyes. The pictures'
+place (-9, -34.4) is the lowrider's home at the kerb, and the car put in there stood inside it (so
+did the mini in the pictures for "a dash for the newest car"); no vehicle draws a second dash. The
+pictures are taken with `PLAY_NO_LOWRIDER=1` again, as the earlier D-153 ones were, and
+`dashall.js` now fails on any other vehicle's dash within 1.5 m of the eyes.
+
+**Addition, 2026-11-13: a factory-built car's own sound.** The coordinating session, with the
+owner's yes: an electric conversion plays an electric motor's sound and a diesel a diesel's note. The
+page hears a vehicle as its power unit is (`engineOf`, from the same `dash` the server sends): an
+electric motor put in plays the cyber truck's motor (its hum and whine climbing with the motor's
+revs, from silence at a standstill; its motor tops out at 9,800 rpm and a fitted one at 10,000), and
+its starter, stall and key-off sounds are the electric motor's; a turbo diesel plays the dually's
+diesel V8 (its sawtooth and square, the dark low pass, the lope and the injectors' clatter), firing
+at the model's own rate (its cylinders), its gearbox whine set by its own red line, with a turbo's
+whistle. Each diesel kind is made once and kept; nothing else changes a frame. From the seat of an
+electric track car, the throttle held 4 s from a standstill: up to 46.7 mph, the revs to 7,197
+(the motor at 6,700 to 7,200 rpm from 25 mph on: its wheels spin under the motor's pull), then 2,608
+coasting, then the brake; the clip's sound -28.4 dB on average, -13.0 dB at its loudest. `dashall.js` checks a factory-built car's engine as
+heard (an electric motor's for an electric one, a diesel's for a diesel), and `hear.js` films 10 s from
+the seat with the page's own sound (recorded off its master gain, `__play.listen`). Clip:
+`train/runs/sightlines/sound/trackcar-electric.mp4`.
 
 ## D-154 — A robot driver: a chauffeur's mannequin with a caricature's face at the wheel of the self-driving machines (the trash trucks now; the tow truck, the cranes and the factory's deliveries switch it on with one line), blinking away as you get in; shot, it sparks, smokes and sheds small pieces, and heals in seconds; one stands at the drive-through's window; its head spins when it talks (2026-11-11)
 
@@ -17431,6 +17794,60 @@ kept a standard color, not new ones / also i don't like the custom color picker 
   the trailer's box in the cab's paint (a white box was what
   trailers often are); whether greys and muted colours want a third strip (the strips make full colours
   from black to white; the swatches have the greys).
+
+**Addition, 2026-11-13: the ready track cars as the owner ordered his own; sticky tyres on the rest
+of the cars standing by the track, the bikes, the sports saloon and the roadster, stiff springs on
+the roadster too.** The owner, having built a track car at the factory and driven it: "it was
+absolutely amazing ... i think we need the cars prebuilt by the track to have some of these specs,
+at least the track car". Then: "i think the rally cars and bikes (maybe all of them) and the beamer
+should get the sticky tires, maybe not the stiff ride / oh and the roadster should get sticky tires
+and stiff ride". Built on dev (D-122): `crates/play/src/ready.rs`.
+
+- **The track cars** (`ready::track_spec`): his own order, as the server logged it, "a track car
+  with a race engine, stiff springs, lowered 5 cm, soft tyres, its electric motor fitted" (his car
+  gold; these keep their spots' paints), on the pit garage's two ready track cars through the
+  factory's own numbers (`factory::Spec::apply`), and on each fresh one that comes to their spots.
+  The track car in its lock-up garage in the town is as it was.
+- **Sticky tyres** (`ready::standing_spec`, the one place these are chosen): the factory's soft tyres
+  (an eighth more grip across) on every rally car, motorbike and e-bike (the e-bike's tyres are the
+  motorbike's kind, Jolt's two-wheeler on the same curve) and the sports saloon (his "beamer", D-117,
+  D-131: not the beam jeeps) standing at its place: the pit garage's spots, the lot's bays and the
+  homes (`lot_vehicle`), the town's parked motorbikes, the e-bike racks; the roadster stiff springs
+  (a quarter stiffer) with them. The dealership's builds and the factory's orders are as they were.
+- **Kept**: a car's numbers go through a rebuild as a factory car's do (`kits::refit`, a fallen
+  bike stood up), and since this addition come back with it from the eraser (`eraser::Gone`, a
+  factory car's too, which came back without them before).
+- **Measured** (play's `trackspec_table`, each model as its file has it, then with its numbers, the
+  same scripts both times: 0 to 100 km/h and its top on the fishtail pad, W held, up a gear at 90% of
+  the red line; the 30 m skid pad, the wheel held to the circle and the speed raised a km/h a second,
+  the most lateral g held a second; and three flying laps of the race track from a standstill 150 m
+  before the line, the wheel at the middle line ahead, the gas full but for the corner speed that
+  0.9 of the car's own skid pad g allows round the bend ahead, met braking at 7 m/s²):
+
+  | | 0-100 s | top km/h | 30 m pad | laps s, best of 3 |
+  |---|---|---|---|---|
+  | track car | 3.23 / 3.08 | 258.7 / 263.9 | 1.358 / 1.435 g | 48.18 / 44.28 |
+  | rally car | 3.90 / 3.93 | 188.2 / 188.2 | 1.115 / 1.174 g | 53.87 / 52.77 |
+  | roadster | 3.90 / 3.88 | 315.9 / 316.1 | 1.427 / 1.561 g | 46.23 / 44.53 |
+  | sports saloon | 6.33 / 6.37 | 190.5 / 190.4 | 1.099 / 1.159 g | |
+  | motorbike | 5.92 / 5.92 | 194.2 / 194.2 | 0.222 / 0.222 g | |
+  | e-bike | never / never | 41.4 / 41.4 | 0.174 / 0.174 g | |
+
+  Every lap upright, the three of each within 0.2 s of each other. The bikes measured the same both
+  ways: the skid pad's script, a car's, does not hold either bike to the circle past 30 km/h (0.222 g
+  at 30.3 km/h and 0.174 g at 26.8 km/h), so their tyres' limit was never reached; what the sticky
+  tyres do for a bike is untested here. The factory's soft tyres multiply the front's grip across and
+  `rear_grip`, which the rear's grip is a multiple of, so a car's rear tyres grip 1.12² (1.25) times
+  across, its fronts 1.12 times; nothing along.
+- **Pictures** (`train/runs/trackspec/`, `shots.js`): `garage-sun.png`, `garage-night.png` (the six
+  in their bay), `lap-trackcar-sun.mp4` (30 s of the red ready track car driven round the track by
+  the laps' script, `PLAY_TRACKSPEC_DEMO=secs`, a chase camera).
+- *Checks* on bb01738: play's `ready pits paint factory laps fastcars dually comeback sheet_bonnet
+  jeep trackspec` 95 passed, 0 failed, 29 ignored (dually 10, comeback 8, sheet_bonnet 3 and jeep 24
+  of them, all passed); the page check 40 snaps, no errors.
+- **For the owner to feel**: the track cars, rally cars and roadster on the track; whether the
+  motorbikes want stiffer springs or anything else; the dealership's and the factory's own cars stay
+  as ordered.
 
 ## D-157 — Lap records one a car: each car's fastest lap ever and who set it, kept across restarts whoever set it; the leaderboard lists them, a new one is said to everyone (2026-11-11)
 
@@ -18130,6 +18547,31 @@ covered inside the game by the tests above).
   world's file, 200 and gzipped, whole (answered 0.152 s after the first piece); against a server of
   the build, "GET /world/" then the rest 50 ms on is answered 200.
 
+- **The check against master 57e4b36** (after D-165 and D-166; the perf agent's runs failed two of
+  its checks and were flaky on a third). Each was the check's own, not the game's, measured on a quiet
+  machine with the server at 100% of real time:
+  - *The car's turn off by half a degree*: the truth between two snapshots was a straight blend of
+    their quaternions, not made unit, held against the page's slerp; with B's car turning up to 88
+    degrees a second (D-165's flats pull) that read 0.57 degrees (p95) off on every page. Made unit,
+    the same frames are 0.0065 degrees (p95, at most 0.027) off.
+  - *No second strike with the sword*: Ann's walk to Bo stopped on what her page drew (0.1 s behind,
+    and her key let go a tick or two later) and ran on a metre, through him: players pass through
+    each other, their characters made without colliding with characters. She stood 0.10 m from him
+    and her blade swished 31 times through the air beside his body until the leg wound killed him.
+    She now closes in by short steps judged by the server's latest records, to 0.8 to 1.1 m, and the
+    blade struck his chest from 0.85 to 0.88 m in each run since.
+  - *E offered nothing at the passenger door*: Bo's walk out and back (11.4 to 11.8 m out, 4.5 m/s
+    and more) left him 0.04 to 0.79 m from where he began, which can be out of the door's reach; he
+    now steps back to beside the door first, 0.03 to 0.20 m from it.
+  - *The walk's distance behind*: at real time (the first runs where the timing checks held) the
+    distance B is drawn behind his latest record is his speed times the page's own 0.1 s of delay,
+    0.49 m (p95) at his walk, and 0.63 m in one run with a hiccup (time behind 163 ms, p95). The 0.6 m
+    bar set before any run at real time is gone; the walk is held to the time behind, as the cars
+    always were (median under 200 ms, p95 under 350), and the distance is reported.
+  - Three runs after: 38 passed, 0 failed, 0 waived each, in 56.0 to 56.6 s.
+  - For the owner: players walk through each other (no character collides with another). Whether
+    they should is his to say.
+
 ## D-162 — A reminder of a vehicle's own keys as you get in: low at the left for 12 s, what the server says it has, its kits' too; a proposal to put every vehicle's tools on the number row, which the owner turned down: keep L (2026-11-12)
 
 The owner, his words: "i think we have too many keys, for all of the fun options. so we need a
@@ -18325,6 +18767,33 @@ too otherwise just the presets".
   instead, `PLAY_METAL_DEMO=8:1`: `pics5/sedan-silver-*.png`); the cyber truck and the lot after the
   silver and the steel went mid-grey (`pics5/cyber-steel-*.png`, `pics5/lot-*.png`).
 
+## D-165 — Flat tyres: a round or a stroke of the sword through a tyre puts it flat, and sharp debris now and then; a flat sits lower, grips less and drags; the repair bay or a hand on it, E held 10 s, fixes it (2026-11-12)
+
+The owner: "i'm thinking a fun addition might be flat tires - caused by bullets or melee to tires - maaaybe some debris but certainly not all debris / auto shops can fix flat tires, but also getting out of your car and holding E on the tire for 10s should fix it too". Built in `crates/play/src/puncture.rs`, the tyre in `gmat::vehicle::Built::set_tyre` and the vendored oxijolt's `VehicleMut::tyre` and `set_tyre`.
+
+- **What a flat is.** Jolt's own wheel made smaller, slipperier and draggier, in the wheel settings Jolt reads every step: its radius 0.7 of what it was (the rim with the carcass folded under it), its grip across 0.4 and along 0.6 of its own curves, and a rolling resistance of a quarter of the weight on it at 10 m/s as the wheel's angular damping (Jolt's, which slows its spin in proportion to it, so the drag grows with the speed). A smaller radius lowers its corner by as much: the wheel's cast reaches its longest suspension plus its radius. Nothing steers the car or holds it: the pull is what those do. A flat at 60 km/h or more whose sideways load passes 0.3 of the weight on it for a quarter of a second comes off its rim: the bare rim, 0.62 of the tyre, gripping 0.25 both ways, and it sparks as it rolls.
+- **What punctures one.** A round meets a tyre as the wheel's own cylinder, where Jolt has it now (`Game::tyre_on_ray`, in `round_path` as a robot is met; Jolt's wheels are casts, not bodies), when it is nearer than whatever else the ray meets, or the ray meets that car's own body inside the tyre (the monster truck's plates); the sword's blade meets it in each point's sweep since the last tick. Both put a whole tyre flat at once; on a flat they do no more. Of the debris, only the glass a broken car window leaves on the road does: a car's window that breaks, by a round, a zombie's blows or a crash, leaves its glass in a patch 0.6 m across under where it was (`Punctures::glass`, ten minutes, 64 at most, drawn as small glinting shards). A tyre rolling onto a patch at 2 m/s or more is a pass, and a pass punctures it at one in ten, once however long it stays on it, the world's `tyre_debris` setting times that (0 for never). Torn metal punctured too at first, one pass in five over a torn panel that is not a seat, a lamp, glass, a bumper or a rider's (`sharp_panel`); it cut the plow's tyres on the street it clears (below), so it punctures nothing now: `METAL_CHANCE` is 0, there for the owner to ask for it back. The roll is a hash of the tick, the car, the wheel and the piece, never the game's random numbers, so a pass changes nobody else's dice. Torn metal, crates, barrels, the dead, zombie parts and soft things never puncture anything. Nails and caltrops are not made.
+- **Debris-proof trucks.** The owner: "trash trucks, tow trucks and monster trucks should be immune to broken glass and debris". `debris_proof = true` in a file's `[wheels]` keeps its tyres from every debris rule, glass and any to come: the trash trucks' (the rear loader's and the front loader's), the tow truck's and the monster truck's file, both monster trucks. A round or the blade still punctures them.
+- **Which tyres.** Every Jolt car's, truck's, trailer's and bike's; not a tracked machine's, nor the helicopter's hidden wheels, nor the beam jeeps' (their own tyres, `gmat::beam`, left as they are). Not the tyres of the car you sit in.
+- **Fixing.** The repair bay (D-36, D-44) counts a flat as wear, and its rebuild makes every tyre whole, the pit boxes' too. On foot, looking at a flat within E's reach (D-115's look; a flat is looked at before its car's door) and holding E (`Input::eh`), 10 s fixes it, any car's; letting go, looking away or moving 0.5 m from where you began starts it again. The page shows "hold E to fix the tyre" with a ring filling while you look at a flat (`TYRE_HINT`, the page's one place for the words; the help's "E held" row says it too).
+- **Self-driving cars.** A car a robot drives (D-154: the trash trucks, the tow trucks, the factory's deliveries) with a flat pulls over to the right as it slows, stands with its hand brake on, and its robot fixes every flat on it 10 s after it stood still; then it drives on as asked (`limp`, in `auto_command`). A cybercab has no robot (the owner: "teslas self driving don't need a robot driver") and limps on.
+- **What players see.** The snapshot's flats section, now its very end after the robots': each vehicle with a tyre not whole, its flats and bare rims as bits. The page drew a flat wheel squashed toward the road about a point below its middle, so its top stayed where it was and its bottom met the road at the flat's radius, bulged 1.18 along its axle (drawn differently since, the addition below). A `puncture` event puffs rubber and air from it, a bang and the air's rush for a round or the blade and a hiss for debris, heard by the zombies as a knock; `rim` sparks, `tyre_fixed` a clank.
+- **Measured** (play's `tyres` tests, one run each):
+  - *A round*: one each put the front tyre flat on the sedan (pistol), the police car (rifle), the jeep (shotgun), the monster truck, the dually, the bus, the motorbike and the pickup (pistol), their wheels' middles then 0.092, 0.090, 0.105, 0.249, 0.108, 0.156, 0.211 and 0.107 m lower, and in the snapshot. *The blade*: lit pointing at the tyre, the blade growing out through it put it flat; flat after 1 stroke.
+  - *The sedan on the fishtail pad, whole and with its front left flat, a fresh one for each*: standing, its corner 0.092 m lower; over 4 s at 60 km/h with the wheel straight, its heading turned 0.000 and 0.934 degrees right and it went 0.006 and 0.457 m right; a full turn held at 30 km/h pulled it across at 8.396 and 7.396 m/s² turning left, 8.332 and 8.183 turning right; from 50 km/h it stopped in 10.213 and 11.247 m; its top over 30 s of full throttle was 147.1 and 127.9 km/h.
+  - *Why the sedan pulls away from its flat* (physical, and kept): it rides on its bump stops (D-110's addition), so its flat corner lowered stands it on the other diagonal: the four wheels' loads with its front left made only smaller and draggier 2.7, 116.8, 96.3 and 0.0 N·s a step (front left, front right, rear left, rear right), and the flat's drag goes nowhere. Its front left made only smaller turned it 0.92 degrees right and 0.46 m; only slipperier, 0.01 right and 0.02 m left; only draggier, 1.10 degrees left and 0.62 m left; all three, 0.93 right and 0.46 m right. The cars sprung in the middle of their travel pull to the flat: with the front left flat, the wagon 0.91 degrees and 0.55 m left, the mini 3.77 and 2.16, the sports saloon 0.85 and 0.50, the pickup 1.06 and 0.63, the jeep 0.53 and 0.34 (whole, each under 0.05 degrees and 0.03 m). At the first rolling resistance tried, a tenth of the weight at 10 m/s, the sedan's drag alone turned it 0.65 degrees left and 0.35 m, too little against the rest; it is a quarter now.
+  - *Off its rim*: the sedan at 90 km/h, its front left flat, the wheel turned half way right: off its rim 0.35 s on.
+  - *Debris at 40 km/h* (on master merged at b1e819a; the sedan crossing at 39), glass alone puncturing: over ten glass fields, three patches across its way so each tyre crosses one, 4 tyres went flat; over ten doors torn off another sedan and laid flat in its left tyres' way, none (the car shoved five of them 0.01 to 0.64 m as it passed); the monster truck over ten glass fields, none (debris-proof). Before the merge the same glass gave 2. Nothing soft is counted sharp.
+  - *By hand*: half way at 5 s; let go, it starts again; a metre off at 5 s, back to nothing; held, whole after 10.02 s, and E then gets you in. *The repair bay*: a sedan with a flat set down in it is worn, made new once in 10 s, its tyres whole.
+  - *Self-driving*: the trash truck at 14 km/h given a flat stood still 1.33 s later, 3.1 m on; its robot fixed it at 11.35 s and it was moving again at 12.20 s. A cybercab sent from its rank to place 2: whole, there in 19.25 s, 39.4 km/h at the most; with its front left flat, there in 18.05 s, 39.3 km/h, 0.03 m from its stop, still flat.
+  - *The page* (headless Chromium, a server of this branch on 127.0.0.1:8470, a sedan with its four tyres flat in view, 600 frames): drawing the flats 0.010 ms a frame; one flat wheel's matrix 0.19 µs; a frame 20.8 ms with them drawn against 21.1 left out. The page check: 40 snapshots, no errors.
+- **Pictures** (`train/runs/tyres/`, gitignored; `film.js` tracked): `shoot.mp4` and `shoot-puff.png` (one pistol round at a parked sedan's front tyre), `sag-before-after-sun.png` and `sag-before-after-night.png` (its front right flat, before and after), `flat-close-sun.png`, `drive-1.mp4` (driven with W and the wheel straight on a front left flat, from behind), `fix.mp4` and `fix-hint.png` (E held at a flat: the hint, the ring, whole), `bay-1.mp4` (two flats made new in the repair bay). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]` makes flats for pictures.
+- **The dually's plow street, and torn metal** (play's `the_dually_plows_a_street`, D-137's bar of 30 cleared of 33): the plow tears panels off the street's cars and its tyres roll over them. With torn metal puncturing at one pass in five, it cleared 10, 9 and 10 in the three towns, 29 of 33, its own tyres punctured 40 times in the 33 runs, and failed; with no debris puncturing (`PLAY_NO_PUNCTURES=1`, a switch for the comparison) it cleared 11, 11 and 10, 32 of 33. Far too often for "maaaybe some debris", so torn metal punctures nothing by default (main's call, 2026-11-12); the bar is as it was. With glass alone puncturing, the street cleared 11, 11 and 10, 32 of 33, and passed. On master merged it cleared 9, 10 and 9, 28 of 33, with no tyre of the dually's punctured in any run (so as it would without D-165: nothing of it acts until a tyre goes flat), and master's test now says it is known to flip (D-60, the owner's yes of 2026-11-12) and passes.
+- **For the owner to feel**: whether one round should be enough on the big tyres (the bus, the monster truck); a flat's grip and drag; the sedan family pulling away from its flat because it rides on its stops (its springs are another decision's); how often glass punctures (`tyre_debris`), and whether torn metal should (`METAL_CHANCE`); the 10 s by hand.
+- **Tests**: play's `tyres` tests: `a_round_puts_a_tyre_flat`, `the_blade_puts_a_tyre_flat`, `a_flat_sags_and_pulls`, `a_flat_grips_less`, `a_flat_is_slower_and_stops_longer`, `holding_e_fixes_a_flat`, `the_repair_bay_fixes_a_flat`, `sharp_debris_now_and_then`, `a_robot_fixes_its_own_flat_and_a_cab_limps_on`, `a_flat_off_its_rim_at_speed`; the probes `pull_parts`, `flat_pull_by_model` and `tyre_places`.
+- **Addition: glassy ground is one area** (the owner, on the rate: "1 in 10 for glass is probably right, unless its easy to have ten shards of glass in one area that the tire can reasonably hit? then maybe it should be more like 1 in 50?"): a tyre now rolls once as it comes onto glassy ground, however many patches overlap there (several windows broken in one spot are one area), one in ten as before, and rolls again only after it has left all glass. Measured on master merged at 6b94629 (play's `sharp_debris_now_and_then`, the sedan at 40 km/h crossing at 39): over ten glass fields, three patches across its way, 2 flats of 40 rolls; through a spot where four windows broke, four patches overlapping within 0.4 m of it each way, ten passes, 3 flats of 40 rolls (one a tyre a pass: before this it was one a patch, two a tyre a pass there); over ten torn doors, none; the monster truck over ten glass fields, none.
+- **Addition: a flat drawn as one** (the owner, seeing the first pictures: "tire didn't look flat enough in the pic, i need a flatter bottom when still, or some other indicator"). The page took the flat's whole wheel squashed into an oval; now the round tyre is taken out of its batch and a tyre of its own shape is drawn in its place, its section turned about the axle (the faces to the rim, the sidewall, the tread), with its tread under the flat's radius pressed flat onto the road along a chord, a long contact patch, its sidewall bulging out to 1.45 of its width at the bottom and not at the rim, near black and matte; a wheel cover stays round over it, just over the road. It is placed where the wheel is each frame with its axle the wheel's and its flat side toward the road, so the flattened bottom stays under the axle as it rolls. A bare rim is a grey disc at the rim's size. Since D-166 still things rest on the page: a wheel that goes flat, comes off its rim or is fixed is woken (`wake`), and a `puncture`, `rim` or `tyre_fixed` event wakes its whole vehicle; in every picture the wheel shot was resting before the round. Physics as it was: at 0.7 of the tyre's radius the sedan's corner stands 0.092 m lower (measured, `a_round_puts_a_tyre_flat`), its rim's lowest edge 0.08 of the radius over the road; lower, the rim would be in it. Its cost (headless Chromium, a sedan with its four tyres flat in view, 600 frames, twice): a frame 16.7 and 16.8 ms with them drawn against 16.7 and 16.7 left out; placing them 0.013 to 0.015 ms a frame, one draw each. Pictures (`train/runs/tyres/`): `side-closeup-sun.png` (side on at the wheel's height, whole above, flat below), `flat-sun-crop.png` and `flat-night-crop.png` (before, flat after one pistol round, fixed by hand), `shootfix3-1.mp4` and `shootfix3-0.mp4` (the shot and E held, from the player's eyes). The page check: 40 snapshots, no errors.
+
 ## D-166 — The frame rate again: the page spent its frame on the four thousand things that lie still; now everything still rests, out of three's walk (2026-11-12)
 
 The owner: "the biggest issue i think is the fps is now 40-50 fps, even on my fast machine, and
@@ -18509,3 +18978,255 @@ First measured (below, to the options), then options 1 to 3 built on the coordin
     driven or touched: up to about 1,000 fewer awake bodies. That is the owner's call under rule 1.
     Unfinished: master with the cabs at 0, the later merges apart, and why the wall time rose more
     than the CPU time (+9% against +3 to 4%).
+
+- **Second round (2026-11-14).** The owner, after the first round: the frame rate "much better now".
+  The coordinating session's brief: the whole-buffer re-sends to stop, the cybercabs to sleep
+  while they rest, and a check standing in for the children's iMacs.
+  - *Buffers.* Each frame three buffers were sent whole whether anything in them had changed: the
+    sparks' and the blood drops' (2 × 9,000 floats and 2 × 3,000), the props' halos (8 channels
+    × 1,920 + 640), and the dashes' matrices (2,048 × 16 for their boxes, 512 × 16 for their
+    faces). Now the drops send only their live ones, and nothing when there are none; the halos
+    and the dashes send only the stretch that differs from what they last sent (`sendChanged`).
+    Downtown by night, kB a frame:
+
+    | buffer | before | after |
+    |---|---|---|
+    | the drops | 168 | 8.7 |
+    | the halos | 143 | under 0.7 each |
+    | the dashes' boxes | 131 | 1.8 |
+
+    That left the batches (D-67), the biggest by far: three (r149) sends one stretch of a buffer
+    a frame, from the first slot changed to the last. The few hundred things that move were spread
+    through batches of thousands, so every frame sent nearly all of each: 468 kB a frame of the
+    plain boxes' matrices, 95 of their glows, 82 of the cylinders' matrices. So the plain boxes
+    and cylinders each have a second batch, of the things that have lain still a second. The
+    moving batch's free slots are taken lowest first and its top parts moved down a few a frame
+    (`slotPack`), so what moves is a short stretch at its bottom. The still batches' glows (the
+    town's light on them, changing with its flicker) go a stretch of 512 slots a frame in turn,
+    up to a quarter of a second late. Splitting every batch so, the zombies' many small ones too,
+    cost 35 to 40 draws more and the frame measured worse (median 9.0 → 9.6 ms over 32 cells), so
+    only the plain boxes and cylinders are split.
+  - *Uploads a frame*, all ARRAY_BUFFER uploads, 1280 × 720, 4 s each:
+
+    | view | before (kB) | after (kB) |
+    |---|---|---|
+    | where you appear | 843 | 231 |
+    | downtown | 1,110 | 106 |
+    | the street | 786 | 232 |
+    | the highway | 1,029 | 180 |
+    | the track's pits | 938 | 55 |
+    | the factory | 928 | 66 |
+    | the junk yard | 1,056 | 102 |
+    | above | 891 | 66 |
+
+  - *The page's CPU a frame did not change.* Main thread, Chrome's trace, the eight views in sun
+    and night at full resolution, one run each: median 9.51 ms before, 9.44 after; by view from
+    1.0 ms less to 1.8 more, the machine's noise. At four views by night, before and after
+    alternated twice: downtown 9.11 / 9.43 → 9.71 / 9.42, the street 9.20 / 9.77 → 9.43 / 9.39,
+    the junk yard 7.72 / 8.45 → 7.91 / 7.96, above 9.15 / 9.87 → 9.35 / 9.29. Draws were the same
+    (e.g. 296 / 286 → 290 / 316). On this machine the sending was the GPU process's work, not the
+    page's; what it is worth on another machine was not measured.
+  - *Found on the way, fixed:* the rest check found resting things 1 to 2 mm short of where they
+    lie (1 or 2 in a picture, on the page as it was too). A thing came to rest from what was drawn,
+    a tenth of a second behind the newest snapshot, so a last small move already in that snapshot
+    woke nothing. Now a thing does not rest while the newest snapshot has it elsewhere. Then the
+    rest check at all eight views by night found every check 0 in all 16 rounds: things that draw
+    a part themselves in the scene; resting batch slots holding their matrices; resting poses where
+    the snapshots have them. The GPU's copy of every batch, read back, matched the page's arrays
+    in all 16 (about 245,000 values each). Pixel blocks were flagged only where things moved
+    between pictures: a zombie crawling by the camera where you appear, the hurt red at the
+    screen's edges downtown.
+  - *Cabs.* At its rank or pulled over at a kerb, not hired, nobody in it, held and under 0.05 m/s,
+    a cab's bodies may sleep in Jolt as the lot's parked cars' do (`park_asleep`). It is not driven
+    meanwhile (`ign.parked`), since driving wakes a vehicle; its brakes hold as last set. Off to
+    cruise, hailed, someone getting in, picked or backing off, it is woken (`rouse`) and driven
+    again. A touch, a shot or a shove wakes it in Jolt.
+    - The test (`a_resting_cab_sleeps_and_wakes_to_a_hail_and_to_drive_off`): 37 bodies a cab,
+      both asleep 1.1 s after being held at their ranks, 0 awake 3 s later, crept 0.0000 m. Hailed
+      at 1.0 s, 37 awake 0.5 s on, beside you 8.3 s on, 39.9 m from its rank. The other, its wait
+      over, 50.8 m off in 8 s, 37 awake.
+    - The step (`cab_step_time`, CPU of the process a step over 20 s, the cabs held at their
+      ranks): 10.74 ms with them kept awake as before, 1,183 bodies awake; 9.74 ms let sleep, 1,109
+      awake; 9.71 ms with no cabs, 1,109 awake. Resting cabs now cost the step nothing measurable.
+    - Two servers side by side, before and after, with no players: 14.26, 14.58, 14.96, 14.88 ms
+      against 14.08, 14.26, 14.49, 14.76 in the first four 30 s lines. Then the two worlds went
+      apart (after's bodies 8,343 → 8,707, awake 1,475 → 1,891 by 11 minutes), so later lines
+      compare nothing.
+    - The 30 s line now says the world's bodies and how many are awake.
+  - *The parked town vehicles: not changed, the owner's call.* What it would save (`parked_step_time`,
+    two games of one seed over the same 20 s): 10.71 ms of CPU a step as it is, 1,112 bodies awake
+    on average. With the 28 vehicles the world parked and nobody has driven let sleep as the lot's
+    cars do, 8.18 ms and 158 awake: 2.5 ms a step less, 954 fewer awake.
+  - *A stand-in for the children's iMacs:* Chrome's CPU throttling at 4 times, 3840 × 2160 at full,
+    four views by night, two runs each, the frame rate unlimited. 14 to 22 fps before and after,
+    at full, 75% and 50% alike: downtown before 17.7 / 21.7, 19.9 / 18.2, 20.3 / 19.8; after 18.2 /
+    18.4, 19.2 / 18.1, 21.3 / 19.4. The page's own frame time was 40 to 61 ms. On a CPU that slow
+    the resolution cannot help: what is left of the frame is three's render (about 4 ms here
+    unthrottled), the batches (about 1.5) and the page's own loops.
+
+## D-167 — Electric cars have only drive and reverse, no neutral; one left by Q rolling rolls on in drive; two charging posts in the pit stop, along the pit wall (2026-11-14)
+
+The owner: "i don't think electric cars should have neutral, just drive and reverse", and "there should be a charging station in the pit stop". Asked what one left by Q should do with no neutral to be left in: "i think ditching a car with q should leave it in drive, and so should keep driving (although no further gas push)". And of the first charging bay, built beside the pit garage: "there should be two pitt chargers, and they should be along the pit path (so you can go into pit, charge, and go quickly), so probably along the barrier". Built in `crates/play/src/electric.rs`, `tow.rs`, `battery.rs`, `city/charger.rs` and `city/pits.rs`; the page's dash and help; measured in play's `tests/ev.rs` and `tests/engines.rs`.
+
+- **Drive and reverse.** An electric's paddles pick drive or reverse and nothing between: up is drive, at once; down is reverse, taken below 2 m/s, and asked for faster it stays in drive until it is that slow. D-96's neutral for the cyber truck is gone; D-52 had it this way. Whatever else in the game asks neutral of one (`Game::set_gear`) leaves it in the way it has.
+- **Which vehicles.** Every vehicle `drive_electric` drives: the cyber truck, the roadster and the police roadster (D-145), the cybercabs (D-148), anything built at the factory with the electric power unit (D-149) and the pit garage's ready track cars, which carry the owner's electric spec (D-156). Left as they were: the e-bike, which has no key and no gears at all and never had a neutral (`ebike.rs`, D-119), and every engine car, whose neutral is as it was. There is no cart in the game.
+- **Off, running, and left (D-96's rules for an electric).** Switched off, its motor holds it where it stands, in drive or in reverse; it has no gear to roll in. Running with its driver in it, off the gas it slows itself by its regeneration and holds, as D-52 has it. Left by Q while it rolls, its motor running, it stays in drive and rolls on with no gas and no motor braking until friction and the slope have it under 0.3 m/s; from then on its motor holds it where it stopped, as it holds one switched off. Left standing, it is held at once; left rolling down a slope, it rolls on down; a driver thrown from one leaves it the same way. One that drives itself is not left: it drives on. An engine car left by Q stays in the gear it was in, as D-96 built it: nothing changed there, and a test now says so.
+- **What leaned on its neutral.** *Self-driving*: the shared driver (`autodrive.rs`) asks for first or reverse at a standstill and never asked for neutral; the cabs', the roadster's and the factory's deliveries' driving is as it was. *The factory's line* put every car out of gear to start it at the check: an electric stays in drive there, its motor holding it on the skid. *The tow truck* put a car out of gear to roll it behind: on a tow truck's lift an electric's motor lets go of its wheels, so it rolls behind the truck as an engine car out of gear does; set down, its motor holds it again. *The reversing camera* (D-150) is up in reverse as before; one paddle down from drive at a standstill is reverse now, where it took two.
+- **The dash.** An electric's gear window shows D or R and nothing else, on its own cluster and on a factory-built car's (the page's variant cells 32 to 47). The cyber truck's key reminder (D-162) reads "drive, reverse (no gears, no neutral)", and the help's section for it is "Electric cars": R is drive, C is reverse, "no gears and no neutral, D or R on the dash".
+- **A speedometer's numbers.** Found in the pictures: a dial numbered in twenties past 140 mph drew its three-digit numbers into each other (the track car's 180, the roadster's 220, the muscle car's and the saloon's 160; older than this decision). A speedometer whose three-digit numbers would sit under 40 px apart on the atlas is now numbered at every other major tick; its ticks all stay. The 120 and 140 mph dials and every rev counter are as they were.
+- **Two charging posts in the pit stop.** The same post as the car lot's and the auto shop's (D-74), and they charge as those do. Two bays are painted along the pit wall on the lane's side, each 9 m long and 2.6 m wide, their middles 24 m either side of the pits' middle, a post against the wall at the middle of each, facing the lane. A car pulls in off the lane beside a post, stops, and pulls out again forward; 9.2 m of lane is left between a bay and the pit boxes. Both stand past the garage's ends, so neither is before a bay of the garage, 8.5 m clear of the 18-wheeler's pad, and across the lane from the factory's way in, which keeps to the lane's middle and turns off to the east box before the first bay. The first bay built stood beside the pit garage's west wall under the deck; it went when the owner asked for two along the barrier.
+- **Made last.** Their parts are the town's very last (`City::pit_charger_parts`, the end of the race track's), and their two solids are made at the very end of the first step (`Game::make_pit_charger`), after the loop, so every body made before them keeps its number; `PLAY_NO_PIT_CHARGER=1` leaves the solids out for a dice comparison. The town's prints were made again: 18 parts, 2 signs and 2 lit strips more in each, no body's or thing's line changed.
+- **Measured** (play's tests, one run each on this branch, seed 1987):
+  - *Drive and reverse* (`an_electric_has_only_drive_and_reverse`): the cyber truck, the roadster, a cybercab, a sedan built with the factory's electric motor and the pit garage's ready track car each: fresh in drive; standing, one paddle down reverse and one up drive, three at once the same; the paddles mashed 4 s with W held; a paddle down at 40.0 to 40.5 km/h left it in drive, and S then had it in reverse 0.65 to 0.98 s later at 6.1 to 6.5 km/h; 2 s of W in reverse -24.9 to -38.5 km/h; neutral asked by the game's `set_gear` and set outright, in drive or reverse, left it in the way it had. The gears each was ever in, and its dash was ever sent: -1 and 1. The sedan beside them: from first, one paddle down neutral, a second reverse, as before.
+  - *Self-driving*: a cab told to the hospital from its rank got there in 23.9 s, 72 m, only ever in drive.
+  - *Left by Q at about 30 km/h on the flat* (`q_out_of_an_electric_leaves_it_rolling_in_drive`): the cyber truck from 30.1 km/h, 28.6 km/h 2 s on, 68.3 m in 10 s, under 1 km/h after 61.9 s and 156.5 m; the roadster from 30.3, 27.4, 65.3 m, 61.4 s and 149.9 m; the electric sedan from 30.0, 28.3, 67.6 m, 62.2 s and 155.9 m; the ready track car from 30.5, 33.2, 78.1 m, 59.7 s and 169.5 m (it gained speed in the first second: see the addition below). Each in drive all the way, its motor running, and stopped it went 0.003 to 0.146 m in 10 s more. A driver staying in each off the gas from the same speed stopped in 23.7, 21.7, 26.4 and 40.4 m. The sedan left by Q in third at 51.9 km/h and in first at 16.1 stayed in third and in first. From 40.4 km/h (`q_out_in_neutral_rolls_on`) the cyber truck rolled 88.6 m in 10 s, 169.5 m in 30 s, and was under 1 km/h after 66.6 s and 204.6 m, in drive; D-96's measure of it in neutral was 88.5, 169.3, 68.0 s and 204.8 m.
+  - *On a 10° slope, nose down* (`a_running_electric_left_on_a_slope`, `off_in_gear_it_holds_on_a_slope`): running and left standing, 0.030 m in 5 s; left rolling down at 15.0 km/h in drive, 37.4 m in 5 s and 37.6 km/h then; left backing up it in reverse at 8.1 km/h, it stopped 1.5 s on, 2.33 m up, and 10 s after it was left was 0.050 m from there, held in reverse. Off, 5 s: in drive 0.019 m, in reverse 0.019 m, parked 0.047 m.
+  - *The key and a crash* (D-96's tests): the cyber truck in by E in drive and off, running 0.3 s after E, 63.0 km/h after 2 s of W; into a wall in drive, its driver's foot just on the gas, at 10 and 20 km/h it ran on, at 30 and 40 it stalled on the crash.
+  - *Towed* (`a_towed_electric_rolls_behind_the_tow_truck`, on the far floor): the cyber truck off in drive, shoved at 1.5 m/s, went 0.21 m in 3 s; on the lift, towed 59.9 m in 12 s (the sedan out of gear beside it 60.9 m), its rear rims at the ground's speed (0.0% off on average), the hook 14.2 kN on average and 19.0 at most, in drive throughout; set down and shoved again, 0.21 m (the sedan, set down in neutral, 3.80 m).
+  - *The pit stop's posts* (`the_pit_stops_two_chargers_fill_electrics_and_the_lane_stays_clear`): the posts at (24.0, 307.4) and (-24.0, 307.4), each solid 0.44 m before the pit wall's face; the cyber truck in the first bay and the ready track car in the second, each from 25%: 49% after 5 s and full in 15.3 s, each at its own post (posts 2 and 3), the page told so 36 times each. With a car at each post, a sedan drove from the garage's pad over its box, down the lane past both bays and out onto the track at 20 km/h (strayed 2.35 m, no crash), and the pit lane in and out at 60 km/h (D-136's test: strayed 1.57 m each way, no crash); the cars at the posts moved 0.006 and 0.001 m. The roadster in each bay, from 25%: 49% after 5 s.
+  - *In, charge and out* (`into_the_pit_charge_and_out_again_without_reversing`): the cyber truck at 10% driven down the lane at 25 km/h pulled into the first bay and stopped 0.85 s after the brake beside its post, charged 9% to 39% in 6 s, pulled out forward down the lane, into the second bay, 38% to 68%, and out past the pit wall's end onto the track: only ever in drive, nothing struck.
+  - *The posts' solids and the dice*: the dually's plow street, the comebacks, the jeep's tests and the sheet bonnet's passed on this branch; the jeep v2's sheet bonnet fold said its known bar (D-145's addition) at 50 km/h, left -0.041 m up, the same with the posts' solids left out (`PLAY_NO_PIT_CHARGER=1`).
+  - *The page*: with the cyber truck and the ready track car driven from the page, the gear window showed only D and R through 24 paddle presses, the server sent only 1 and -1; the page check gave 40 snapshots and no errors; the multiplayer check 38 passed, 0 failed, 0 waived.
+- **Tests.** New: play's `ev` tests (`an_electric_has_only_drive_and_reverse`, `a_cab_driving_itself_is_only_ever_in_drive_or_reverse`, `q_out_of_an_electric_leaves_it_rolling_in_drive`, `a_towed_electric_rolls_behind_the_tow_truck`, `the_pit_stops_two_chargers_fill_electrics_and_the_lane_stays_clear`, `into_the_pit_charge_and_out_again_without_reversing`) and `engines`' `a_running_electric_left_on_a_slope`. Changed by the owner's rule, no bar loosened: `the_cyber_truck_never_blows_from_revs` (reverse is one paddle down; the gears seen are 1 and -1 only, where -1 to 1 was allowed), `the_cyber_truck_regenerates_and_reverses` (a paddle down at speed stays in drive, where it was neutral; one paddle up is drive), `q_out_in_neutral_rolls_on` (the cyber truck is left in drive, not shifted to neutral: it must roll on as far, stay in drive and be held once stopped), `off_in_gear_it_holds_on_a_slope` (the cyber truck in drive and in reverse, both held to the bar first had, where neutral had to roll), `a_hard_crash_stalls_it` (the cyber truck in drive with its foot just on the gas, so its regeneration does not slow it on the way to the wall; its bars as they were), `the_battery_charges_at_the_posts` (four posts, where two), and the pits' city test (the two bays and their posts: in the wall's run, clear of the rig's pad and the boxes, nothing before a bay, in no gate's way).
+- **Pictures** (`train/runs/ev/pics/`, gitignored; `train/runs/ev/scenes.sh` and `film.js` tracked): `dash-cyber-D`, `dash-cyber-R`, `dash-trackcar-D`, `dash-trackcar-R`, `dash-roadster-D`, `dash-roadster-R` (each from the driver's seat, in drive and in reverse); `charger-east-sun`, `charger-east-night`, `charger-west-sun` (each post with a car at it), `charger-lane-sun`, `charger-lane-night`, `charger-back-sun` (down the pit lane both ways: both bays along the wall and the lane open).
+- **For the owner to feel**: the two posts' places (24 m either side of the pits' middle) and the bays' size; whether a left electric should roll on down a hill unbraked as it does; whether reverse should go in at once at any speed (it waits under 2 m/s, as every car's does).
+- **Addition: why a left electric can gain speed for a moment.** Flat out, an electric's driven wheels spin far ahead of the road, and left by Q they are let go: the tyres pull them down to the road's speed within a third of a second and their spin goes into the car. Nothing is asked of it then (play's `q_coast_probe`, the ready track car traced every 0.1 s: forward, brake and hand brake 0.00 from the tick it was left, left rolling in drive, on the tests' flat floor). At Q from 30 km/h after full throttle its rear rims ran at 68.4 and 74.7 m/s with the car at 8.5 m/s (its motor at 9,549 of its 10,000 rpm); 0.3 s later all four rims ran with the road and it was at 36.7 km/h from 30.9, and from then on it only slowed, about 0.2 km/h each tenth of a second. Each electric, flat out to 30 km/h and left by Q (`q_out_of_an_electric_leaves_it_rolling_in_drive`, which now asserts that from 1 s on it never goes faster): the track car's rims 66.2 m/s ahead of the road, at most 36.8 km/h in the first second; the electric sedan's 31.7 ahead, 31.4 from 30.0; the cyber truck's 18.1 ahead, 31.8 from 30.1; the roadster's 5.5 ahead, 30.5 from 30.3. Driven off the gas, its regeneration brakes those wheels and it never shows. Left as it is: taking it away would brake the wheels as it is left. Its size is the track car's wheelspin flat out with the factory's electric unit (D-149, D-156), which this decision did not change.
+
+## D-168 — Parked vehicles sleep after a while, and the tow and trash trucks until they are needed; what sleeps is woken whole before anything touches it (2026-11-14)
+
+The owner, 2026-11-14: "yes parked cars should sleep after a while"; "tire trucks and trash trucks should sleep until needed, etc" (he means the tow trucks); and, in the same message: "i think everything should collide ... recall that this is a physics sandbox and physicality is paramount". D-166's last round had found the server's step carrying the town's parked vehicles awake every tick, and left letting them sleep as his call. Built in `crates/play/src/sleep.rs` (the rule), `trash.rs` and `tow.rs` (the trucks), `gmat::vehicle` and `gmat::powered` (what Jolt wakes nothing to), and the vendored oxijolt's `BodyRef::world_bounds`.
+
+- **The rule** (`sleep.rs`, `Game::sleep_tick`, before every step after everything that pushes or drives a vehicle that tick). A vehicle the world sets down standing (off, its hand brake on) is let sleep in Jolt from the start, as the lot's cars have been since D-41: Jolt puts it to sleep once every body of it has kept under 3 cm/s half a second. A vehicle that comes to rest later (left by its driver, shoved, woken and moved) is let sleep once it has not been under way for 5 s (`WAIT`), with nobody in it and nothing driving it. Under way is going somewhere at a speed: its chassis past 0.05 m/s or 0.05 rad/s and out of the place it was (5 mm, half a degree). Gone from where it rested at that speed, got into, or driven, it is kept awake again and must rest the whole wait again.
+- **The wait, measured.** Set down where the world makes them, the town's vehicles were last over 3 cm/s between 0.02 s (an e-bike in its rack) and 2.2 s on (a monster truck), most between 0.6 and 1.3 s (`settle_measure`, as before this decision). Braked from 30 to 55 km/h to a stop and left, a car's chassis was last over the rule's speeds 0.0 to 0.7 s after its driver was out with its engine off (sedan 0.00, jeep 0.68, pickup 0.18, bus 0.00, police car 0.20, van 0.25, mini 0.23 s), 1.9 s for the pickup left running, and never within 15 s for the dually (below: it trembles) and 13.8 s for the jeep left running in second (`left_measure`). So 5 s: over twice the slowest to settle. In play's test a sedan, a pickup and a police car braked to a stop and left off in first were let sleep 4.97, 5.15 and 5.12 s after their drivers were out and asleep 5.45, 5.63 and 5.60 s after; none moved in the 10 s after that.
+- **Asleep is not driven.** A car someone has left is driven each tick as a driver pressing nothing drives it (D-96): asleep it is not, its brakes holding as last set (at rest they were set the same every tick); awake again it is driven as ever. So off in gear it holds asleep, and in neutral it never comes to rest. On a 6° slope a sedan parked as the world leaves one was asleep 0.43 s after its 1.5 s of settling and had gone 0.001 m in 20 s; left off in first, asleep 5.45 s on and 0.004 m in 20 s, and neither moved in the next 30 s; left off in neutral it rolled 42.3 m in 10 s and 280.6 m in 30 s, and on a third of a degree 2.12 m in 10 s and 14.0 m in 30 s, never asleep; left in neutral 25 m up one side of a 4° valley it rolled down, up the far side and back, turned back 6 times in 60 s at up to 4.8 m/s, and was never asleep more than 3 m from the bottom.
+- **What wakes it.** Jolt wakes a sleeping body to a touch, a force, an impulse or a velocity, but only that body: what is welded to it wakes a step later, a weld at a time, so a blow on a sleeping car's door would move the door before the car. So before every step a resting vehicle any of whose bodies is awake is woken whole; whatever moves near one wakes it before it touches (any body moving within 0.15 m of its box and a quarter second of its own speed; a vehicle under way whose box, swept half a second along its way, comes within 0.5 m; a player walking, past 0.05 m/s, within 1.5 m; one standing still wakes nothing, as nothing lying still does); and a sleeping vehicle whose wheels find the ground gone or moved under them (a wheel's suspension 2 mm longer or shorter than as it fell asleep, or the ground lost or found) is woken, for Jolt's wheels are casts, not contacts, and a body taken from under them wakes nothing. What Jolt wakes nothing to now wakes what it acts on (`gmat`): a panel let go of (`PanelBody::detach`: a weld taken away left a sleeping car's panel hanging where it was), a latch let go, a tyre made flat or whole, a driver's controls changed on a sleeping vehicle, a hinge's or a slider's motor asked for something new on a sleeping one. And anyone in or on a vehicle wakes it and keeps it awake (`manned`): driving it, seated in it, standing in it or on it (the bus's aisle, the limo's room, a van's back: `riding::ride_floor`'s aboard), or in the other half of a limo joined to it; so only vehicles with nobody in them sleep, as the owner's words have it. Added at the coordinator's word (2026-11-14) after the limo's riders test below: standing aboard already kept an awake vehicle awake, but nothing woke a sleeping one for it, and a limo's empty half was the rule's to put to sleep while its other half was ridden.
+- **Proved** (play's `a_sleeping_car_wakes_to_what_would_move_an_awake_one`, a sleeping sedan each, every body of it awake when the thing acts): a pistol round (awake the tick of the shot); a blast 4 m off (4.66 m/s the tick after); a crate thrown at 14 m/s (every body awake with the crate still 4.14 m from its middle); a zombie walking at it (awake with the zombie's nearest part 2.20 m from its middle); the gravity wand's grab from 6 m (held, lifted 2.13 m); the sword (its player set down 6 m in front of it, the car still asleep, then walked up to it: every body awake as they came within 1.4 m of its nose); a tyre punctured (awake the next tick, its corner 0.060 m lower 3 s on, asleep again) and mended (awake, back up); its driver getting in (awake the next tick and kept awake, 17.1 m in 3 s on W, asleep again 5.45 s after it was left); the deck it stood on taken away (awake five ticks after, the most the wheels' look every fourth tick allows, as it reads what Jolt's last step cast; fell 0.80 m); a manhole's lid swung under it (awake the next tick). The tow hook and the yard crane's magnet are the junk tests', which pass with the wrecks asleep when the truck or the crane comes for them.
+- **A crash asleep or awake** (`the_same_crash_into_a_car_asleep_or_kept_awake`). Asked for: the same numbers. They are the same to the last digit only up to the contact: a sedan on W from rest into a sedan parked 60 m on met it at tick 346 at 18.769857 m/s (its tail square, and its corner 0.8 m off) and at tick 350 at 19.00761 m/s (its side at 90°), the parked one asleep or kept awake, the sleeping one woken whole before contact. After it they part: Jolt zeroes a body's velocity as it sleeps, and an awake parked sedan is never in one state (its crush mounts tick every 1.2 to 2.5 s at up to 7 cm/s), so the two parked cars are not in the same state to the bit when they are struck, and a crash is chaotic. Where the cars ended 15 s on, asleep against awake (striker / struck): tail 1.414 / 1.442 m apart, corner 0.313 / 0.339 m, side 0.082 / 0.101 m; their speeds a tenth of a second after they met, asleep against awake: 8.646 / 10.516 against 8.674 / 10.545 m/s, 8.506 / 10.433 against 8.762 / 10.381, 8.315 / 9.940 against 8.330 / 9.933 (the struck car within 0.27, 0.51 and 0.07%). The crash's own spread, both awake, the parked car set down -1, +1, +2 and +3 mm along: tail 0.583/0.639, 0.718/0.777, 0.799/0.794 and 1.582/2.032 m apart; corner 0.074/0.120, 0.742/0.274, 1.279/0.726 and 1.220/0.570; side 0.071/0.073, 0.081/0.068, 0.070/0.068 and 0.027/0.057. Panels kept, striker / struck: tail 38 / 39 in every run; corner 38 / 38 asleep, 38 / 39 awake, 37 or 38 / 38 or 39 over the nudges; side 36 / 39 in every run. The bar, the coordinator's (2026-11-14): the same tick and speed at contact, exact; the panels kept within the awake runs' range; each car's end no further from the awake run's than twice the furthest of the four nudges, 0.05 m at the least; and the struck car's speed a tenth of a second after within 5% of the awake run's. Why not the furthest nudge itself, which the side case missed (0.082 / 0.101 against 0.081 / 0.073): one more draw from the same spread lands past the largest of four about one time in five for each number, so a bar on the spread's edge fails by chance; a car that did not wake, woke late or froze would be off by metres and seconds, not centimetres. With master's D-167 and D-169 merged in (their new bodies, made in the first step, move every body made after them along: D-60's chaos) the same test met at the same ticks and speeds, and asleep against awake: tail 2.836 / 2.750 m apart against the nudges' 2.219/2.094, 1.818/1.678, 0.392/0.404 and 0.465/0.728; corner 0.253 / 0.317 against 0.251/0.028, 0.667/0.798, 0.649/0.631 and 0.817/0.920; side 0.035 / 0.042 against 0.012/0.009, 0.016/0.031, 0.047/0.077 and 0.019/0.024; the struck car's speed within 1.83, 0.61 and 0.16%; the panels kept within the awake runs' (corner: 37 / 39 asleep, 36 to 38 and 37 to 39 over the awake runs). Within the bar each time; the tail case's gap, past its largest nudge here, is the one-in-five draw the margin is for.
+- **Vehicles that tremble: bugs, not fixed here.** Jolt never puts to sleep a vehicle that trembles, and three do for as long as they are awake (`tremble_probe`: each kept awake 8 s, then watched a second, contacts read from Jolt each step): the bus, its chassis turning to and fro at 0.027 rad/s, its fastest part the door header at 0.069 m/s; the dually, 0.092 rad/s, its sail panels at 0.162 m/s; the 18-wheeler's tractor, 0.055 m/s and 0.115 rad/s, its stacks at 0.234 m/s. In each the fastest parts are plain welded panels far from the middle, moving because the chassis rocks; no body of any of the three touched another of its own or anything else in that second. So the chassis rocks on its own wheels (Jolt's wheel casts and suspension); what makes it rock was not found. All three stand on dual rear wheels (six tyres, six, and ten). The bus only ever slept because it fell asleep in its first second. For the collisions work.
+- **So the rule puts those to sleep itself.** A vehicle come to rest, no body of which has gone 5 mm or turned half a degree from where it was in the last second, is put to sleep by the rule (`deactivate`), trembling or creeping (D-41's few millimetres a second). If Jolt wakes it at once (something awake leans on it or holds it by a joint) it is left to Jolt until the next multiple of 300 ticks, so nothing is held still that something pushes. A vehicle's own sheet of metal (a soft body, never asleep, trembling with it) wakes nothing.
+- **The town** (`the_towns_parked_vehicles_fall_asleep`, the horde away, one player where players start): of 72 vehicles standing all 72 were asleep 20 s on, the last 6.62 s after it was made (the dually, put to sleep by the rule); the bodies awake 2,799 half a second in and 15 at 20 s; none stood anywhere but where it first slept.
+- **The tow truck** (`tow.rs`; "tire trucks ... should sleep until needed"). It stands at its place in the yard, its engine off, its hand brake on, out of gear, its robot at its wheel (drawn, looking about as ever), and sleeps as every parked vehicle does. Needed is what the game already knew: a car it would take (`tow_seek`: a wreck left 30 s with nobody within 10 m, or a car abandoned in a street for the world's `abandoned_after`). Once a second while it waits it looks; with one to take its key is turned and it leaves by the west gate as before. A car dropped, with another to take it goes out and on; with none it goes out by the west gate, a little past it down the street (163, 120), and backs in through the gate along the way it leaves by to its place by the fence, facing as it was made; out in the streets with nothing to take it comes by road to that same spot going west and backs in. It could not get in (held 12 s, or 90 s backing): round the streets two minutes, then again. Measured (`the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home`): waiting 15 s on, off, asleep, 0.01 m off its place; a sedan wrecked at (80, 127): it left the yard 31.0 s on, hooked it at 118.6 s, dropped it at 180.1 s, and was parked again at 243.5 s, 0.29 m and 0.0° off its place, off, asleep (the run with master's D-167 and D-169 merged in; 243.4 s before).
+- **The trash trucks** (`trash.rs`): one keeps its rounds, the other waits. First built with both waiting; asked whether trucks that come out only for mess were right, the owner (2026-11-14): "well, i still want some activity in the city, not just a stagnant abandoned town, so lets keep a trash truck making its rounds, eventually i want other cars moving around too". So the first truck, the front loader (`trash::ROUNDS`), drives its rounds of the streets as every truck did before, turning toward a street with the dead in it: it is the one a world with `trash_trucks` at 1 has, so any town with a trash truck has one going round, and it picks up driving forward along its way, as a round goes, where the rear loader has to pass what it finds, stop and back in, the work of a truck sent for it. The rear loader waits. What a round collects is `mess`: the dead lying about (a zombie's remains, a severed part, a dead player's body) and the debris that has lain 20 s on a road (D-143). Nothing to collect is: none of it lying on a road where a truck can line up on it, on the ground, in no truck, not left alone for now (a truck that could not get one leaves it two minutes, as before) and not another truck's. With nothing to collect the rear loader stands in its bay, off, braked, out of gear, its robot at its wheel, asleep. Once a second it looks; with something to collect it goes to the nearest by road (`Goal::To`), where its look along its way takes it as before (pass, lower, back, pack); with nothing left it comes home: by road to its drive 14 m short of the gate, round over the open ground north of the pad in a loop 23 m across (`trash::LOOPS`) and into its bay from behind, facing the gate. Held 12 s on the loop, or 90 s on it, it parks where it stands. A mess a truck gives up a second time is no waiting truck's work for twice the two minutes, a third time four times, up to 16 minutes (`trash_failed`): a piece nobody can get does not keep it out of its bay. The loop is north of the pad because lamp posts stand along its south side, 14 m from its middle; the ground it goes over (x -196 to -130, z -186 to -148) is level to 0.000 m on a half-metre grid, none of the town's solids on it, and nothing in either bay's loop's way as its driver looks along it. Measured (`one_trash_truck_keeps_its_rounds_and_the_other_waits_asleep_until_there_is_a_mess`, on this branch with master's D-167 and D-169 merged in): in a minute with nothing to pick up the front loader drove 365 m of its rounds (24.3 km/h at the end), while the rear loader waited in its bay, off, its robot at its wheel, 0.02 m and 0.0° off its place, asleep since 10.4 s after it was made; a zombie dead in the south street, the rear loader left its bay 1.38 s on, had the dead in at 43.5 s, and was parked again at 95.6 s, 0.55 m and 4.9° off its bay, off, asleep 5.45 s after it parked. With both waiting, before the owner's word, the front loader had made the same trip from its bay: it left 1.0 s after a zombie lay dead in the south street, had it in at 61.7 s, and was parked again at 116.0 s, 0.50 m and 5.0° off its bay, asleep 15.0 s after it parked (first asleep 28.6 s after it was made: its bucket sinks a while on its arms' motor).
+- **The dead with a part cut off never slept either**, and that is why the bodies awake grew as a world ran (D-166 saw 1,449 become 1,592). Jolt never lets a sensor sleep (`Body::UpdateSleepStateInternal`), and a cut part is a sensor jointed to the rest (D-55): a severed piece (one part kept, thirteen cut) or a trunk whose head or limbs are off is awake for as long as it lies there; a dead zombie whole sleeps (`pieces_probe`: 30 s after one came apart on a clear floor, the whole one 0 of 14 parts awake, the trunk and five pieces 14 of 14 each). So one of those no part of which, kept or cut, has gone 5 mm or turned half a degree in a second is put to sleep by the rule as a trembling vehicle is (`lying_tick`, looked at every 20 ticks), and left to Jolt until the next multiple of 300 ticks if it is awake again by the next look. A touch, a wheel, a round or a blast wakes it as any sleeping body, and its joints the rest of it. In the idle town it had put 10 to sleep by 150 s, the severed pieces' bodies awake 141 of 266 against 252 of 266 without it.
+- **A severed piece dragged by its cut parts: a bug, not fixed here.** In the same probe three of five pieces were still moving 30 s on: their thirteen cut parts collide with nothing, hang through the floor (down to 1.78 m under it) and swing, and one severed head was sliding along the floor at 0.18 m/s, dragged by them. Visible, and a fix changes how pieces move. For the collisions work.
+- **A standing rider slips between the limo's rear seats and out through its back: a bug, not fixed here.** Play's `riders_stand_and_sit_in_the_back_and_stay_with_their_half` stands a rider in the limo's back half, drives it to 30 km/h and asks that they are in its room the whole of 10 to 16 s. It failed with this rule on, and passed with it off (`PLAY_SLEEP_OFF=1`, a switch for tests only that turns the rule off in every game). The cause was not the rule's handling of a ridden limo: the probe `limo_rider_probe` gave the same lines as with the rule off, to the last digit, when the limo was woken the tick it was made. The difference is that the limo now sleeps for the 2 s the test lets it stand empty, as every vehicle the world makes does; it wakes in a slightly different state, and the test's outcome turned on that. The test stood its rider 0.4 m across, 10 cm into the left bench (a contact 0.103 m deep), wedged against the seat in front. Started 1 or 2 mm either side of that place and driven 3 s: with the rule off 2 of 4 riders fell out through the back (5.66 and 3.78 m behind it at 3 s); with it on none fell out, and 3 of 4 ended pressed against the back wall. So, at the coordinator's word, the test now stands its rider clear of the bench, at 0.21 m across (where they came to rest from 0.4 with the rule off), its asserts unchanged; it passes with the rule on and fails with it off. Ten starts of the whole test 1 to 2 mm apart: at 0.208 to 0.212 m the rider was in the room the whole of 10 to 16 s in 3 of 5 with the rule on and 4 of 5 with it off; at -0.002 to 0.002 m, 4 of 5 each way. So about one start in four throws the rider out with or without the rule. Where it fails, the rider stands about 0.19 m across, slides back between the two rear seats (0 and 0.6 m across) as the limo gathers speed, and leaves through the back of the limo onto the road at about 6 s (with the rule off at 0.21 m: 0.86 m behind the back half's middle 2 s in, as stood, 1.47 m at 3 s, 2.33 m at 4 s, and 0.32 m under the half's floor, out on the road, at 6 s). Where it passes, the rider is at the aisle's middle and the seat behind holds them. For the collisions work: a character should not pass out through a vehicle's back, and fixing that takes the test off its edge.
+- **The rest of what moves by itself or never sleeps** ("etc"), the idle town 150 s in with all of the above on, bodies awake of how many (`sleep_idle_town`'s census): the severed pieces 141 of 266; zombies up 84 (six alive, fourteen parts each: no state of no work, a question below); the front loader 70 and the rear loader 58, at work (below); a wagon 37, just woken; manhole lids 7 of 7; the junk yard's crane and press 5 of 5 and the factory's crane 3 of 3 (made never to sleep, `allow_sleeping(false)`), 3 more of the machines'; 3 loose panels of 4; 2 other things. None awake: the junk yard's hulks, the things that move and break, the lamp posts, the dead lying whole. With the front loader on its rounds (the same measure, 150 s in): the severed pieces 140 of 224, zombies up 126, the front loader 72 and the rear loader 59 (both awake then), one cab 37, manhole lids 7, the junk yard's crane and press 5, the factory's crane 3, and 5 more. There is no police patrol (the police cars are parked, and asleep). The cabs: one of the two cruises for a fare at a time, 37 bodies; left out (`SLEEP_NO=cabs`) the step was 8.21, 7.04, 6.91, 6.97 and 7.02 ms with 234, 103, 102, 102 and 103 bodies awake and 75 of 75 vehicles asleep, against 8.54, 9.11, 9.51, 9.49 and 9.38 with them: cruising they run zombies down, the pieces lie in the roads, and that is the trash trucks' work, so both trucks were out; the cabs and what follows from them are about 2.3 ms of the step. The horde left out (`SLEEP_NO=horde`): 8.00, 6.77, 6.67, 6.60 and 6.64 ms, 196, 82, 59, 59 and 64 awake. Not Jolt's bodies, but in the step: the two beam jeeps' own solver took 1.43 to 1.61 ms a step standing parked (2.59 in one run on the loaded machine), and has no sleep of its own; not touched (every wake would be new code).
+- **The step, before and after** (`sleep_idle_town`: the town as a server makes it, seed 1987, the trash trucks, the tow truck, the cabs, the factory and the horde on, one build with a switch for each part; the process's CPU a step over each half minute of 150 s, and the bodies awake on average; the machine's load 20 on 12 cores, so CPU and not the clock). Nobody playing: before, 12.63, 12.96, 12.37, 12.32 and 13.72 ms with 1,365, 1,420, 1,455, 1,578 and 1,861 awake and 41 to 44 of 77 vehicles asleep; the parked vehicles sleeping, the trucks still out looking, 8.53, 8.67, 8.80, 10.08 and 11.42 ms with 375, 442, 491, 583 and 738; the trucks waiting too, 8.59, 8.98, 9.58, 9.70 and 9.63 ms with 280, 349, 368, 467 and 540; and the dead with a part cut off, 8.54, 9.11, 9.51, 9.49 and 9.38 ms with 280, 330, 340, 434 and 456, 71 to 75 of 77 vehicles asleep. Those were with both trash trucks waiting. With the front loader back on its rounds (the owner's word; the build as it stands), measured once more, the game as before and as now from the same build run side by side: before, 12.24, 12.12, 11.85, 12.69 and 14.26 ms with 1,365, 1,420, 1,455, 1,578 and 1,861 awake and 41 to 44 of 77 vehicles asleep; now, 8.66, 8.54, 8.52, 9.82 and 9.27 ms with 284, 354, 362, 479 and 458 awake and 73 or 74 of 77 asleep, the rule itself 0.142 ms a step. The ride and the two servers below were measured with both trucks waiting. One player riding a cab through the town from 30 s on (to the junk yard, the works yard and downtown; 1,413 m before and 1,376 m after in 120 s): before, 12.07, 12.40, 12.50, 13.08 and 13.98 ms with 1,365 to 1,679 awake; after, 8.64, 9.16, 9.49, 9.58 and 8.97 ms with 280, 332, 334, 315 and 334. So 3 to 4.5 ms a step less, a quarter to a third. The parked vehicles are nearly all of it. The trucks waiting take 95 to 200 more bodies out, but what that saves the step is within this machine's spread for the first minute and a half (8.59 to 9.58 against 8.53 to 8.80), and shows after it (9.63 to 9.70 against 10.08 to 11.42), the trucks out looking having maimed more zombies (392 bodies of severed pieces against 266). The rule itself took 0.12 to 0.15 ms a step (0.06 with no cabs), most of it the list of the awake bodies and looking each up; reading every sleeping vehicle's wheels every tick had made it 0.17 to 0.23, so each is looked at every fourth tick. Two servers side by side, master b7d3573 and this branch's build, nobody playing (D-166's bench; six 30 s lines each): the process's CPU a tick 14.04, 12.98, 12.99, 13.33, 13.90 and 14.09 ms against 10.97, 10.19, 10.48, 10.44, 10.03 and 10.08; their own lines' step by the clock 12.70, 12.89, 12.97, 13.11, 13.58 and 13.83 ms against 11.18, 11.41, 11.76, 11.65, 11.53 and 11.69; awake 1,428, 1,475, 1,475, 1,629, 1,629 and 1,680 against 230, 366, 352, 477, 394 and 466.
+- **The page** (a server of this branch with master's D-167 merged in, headless Chromium): the page check, 40 snapshots and no errors. A sedan asleep on the server 7.1 m from where you stand: all 40 of its parts resting on the page, drawn 0.000 m from where the newest snapshot has them; lifted by the gravity wand, every part went up between 1.75 and 3.29 m, drawn within 0.002 m of the snapshot (23 of the 40 resting on the page as it hung still in the wand's hold); let go and at rest again, all 40 resting, within 0.00006 m of the snapshot and between 0.0008 m lower and 0.0014 m higher than where it first stood (`train/runs/sleep/page.js`). Again with D-169 merged in (`PLAY_WAND=1`, so the page's player holds a wand from joining): asleep, 40 of 40 resting, 0.000 m from the snapshot; lifted, every part 1.71 to 3.25 m up, within 0.002 m (13 resting as it hung still); let go, 40 of 40 resting, within 0.00009 m of the snapshot and between 0.0001 m lower and 0.0038 m higher than where it stood; no errors. The multiplayer check (`train/runs/mp/mp.js`: three players' pages and a raw socket; two get into the parked sedan nearest the start, asleep as every parked one is, and drive it): 38 passed, 0 failed.
+- **Tests**: play's `sleep` tests: `the_towns_parked_vehicles_fall_asleep`, `a_car_left_sleeps_after_the_wait_and_wakes_to_its_driver`, `asleep_in_gear_it_holds_and_in_neutral_it_rolls_off`, `the_same_crash_into_a_car_asleep_or_kept_awake`, `a_sleeping_car_wakes_to_what_would_move_an_awake_one`, `one_trash_truck_keeps_its_rounds_and_the_other_waits_asleep_until_there_is_a_mess`, `the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home`; the measures and probes `settle_measure`, `left_measure`, `sleep_idle_town`, `jitter_probe`, `rest_probe`, `tremble_probe`, `pieces_probe`, `depot_ground_probe`, `limo_rider_probe`. The focused run (play's tow, junk, trash, cab, lot, ignition, engines, tyres, robot, crane, kits, mounted, roadster, limo, dually, comeback, sheet_bonnet, jeep and sleep tests, and D-167's ev and pits tests) on this branch with master's D-167 merged in: 175 passed, 1 failed; with D-169 merged in too, the sleep, limo and wands tests and the robot's flat again: 14 passed, 0 failed; gmat's tests 53 passed. The full play suite at 91ad493: 674 passed, 1 failed (the e-bike, below); with its fix, play's ebike, sleep, limo, lot, seats, tow, junk, trash, cab, wand, tyres, robot, dually, comeback, sheet_bonnet and jeep tests: 165 passed, 0 failed (the sheet bonnet's known flaky line as master's). Results that changed:
+  - *The limo's riders test* (above): its rider stood clear of the bench, it passed on this branch alone and with D-169 merged in (a quarter of a second after the break the standing rider 0.73 m across and 2.34 m along the back half, within its 1.5 and 3.2 m), and failed with D-167 alone merged in, past the bar across in the same quarter second (1.64 m across, 1.76 along; out of the room 4 s after the blow): the same edge, in the crash this time.
+  - *`the_tow_truck_tows_three_wrecks_to_the_yard`* (junk): all three hooked (108.7, 281.2 and 399.5 s), dropped and put in their places (263.1, 410.7 and 575.3 s; master's run 52.7, 234.8 and 416.5, and 227.1, 393.4 and 557.1, its truck out looking from the start, this one leaving its place asleep), but it failed counting 2 dropped of 3: the yard looks once a second, and took the third to its crane on the very tick it was dropped, before the test's look at the drop. Accepted by the coordinator: a wreck counts as brought in at the drop or once it is the crane's job; both asserts unchanged.
+  - *`a_robot_fixes_its_own_flat_and_a_cab_limps_on`* (tyres): with both trash trucks waiting its truck never moved in its minute (0 km/h) and it failed; with the front loader on its rounds it passes (at 14 km/h, still 1.33 s after the flat, 3.1 m on; mended at 11.35 s, moving again at 12.20 s).
+  - *The deck taken away* (this decision's own wake test): first written for every tick's look, it allowed four ticks; with the wheels looked at every fourth tick it needs five, and woke at five.
+  - *The dually's plow street* (D-60's known flaky, 33 runs judged together): with D-167 merged in it cleared every car to a side in 29 of 33 (its bar 30; each of the 4 others with a blast at the plow, a barrel under its wheels), printed as known flaky; the same build with the rule off, and this branch with D-169 merged in with the rule on and off, all passed it. Of all its sweeps' runs, cleared: master b7d3573 36 of 36; this branch alone 34; with D-167, 32 (34 with the rule off); with D-169 too, 35 (36 with the rule off).
+  - *`e_takes_a_bike_and_a_fresh_one_comes_to_the_rack`* (ebike), the one failure of the full play suite on this branch at 91ad493 (674 passed, 1 failed, 3150 s): its rider rides the e-bike off its rack, gets off and stands beside it, and the bike left lying is to sleep. The rule then had any player on foot within 1.5 m wake a resting vehicle every tick, so it never slept (awake 29 s on). Now only a player walking, past 0.05 m/s, wakes one (the coordinator's yes, 2026-11-14): standing still beside it wakes nothing, as nothing else lying still does, and standing on it or in it keeps it awake as before (`manned`). It passes: the bike asleep, 0.03 m from where it was left. The wake test's sword case had set its player down 1.4 m from the car's nose and counted on that; it now sets them down 6 m off and walks them up.
+  - The sheet bonnet's known flaky line at 50 km/h ("left -0.041 m up") is master's; its numbers and the dually's printed as master's to the digit before the merges.
+- **The owner's answers, and what is next** (2026-11-14; none of it built here). Of the empty cabs cruising: "maybe the cabs should sleep to the side until it senses players in the city needing a ride". Of the zombies nobody is near: "occasional zombie should wander (like the closest zombie to a player), but if no one is town, no activity, they should sleep". Of the beam jeeps: "a sleep of their own for the beam jeeps, im not ready to get rid of them completely yet." And of the streets: "eventually i want other cars moving around too".
+
+## D-169 — One wand: you start without it, a vending machine by the hospital gives one free, and a thrown sword that does not come back is the wand lying where it stopped (2026-11-14)
+
+The owner: "it's just one wand for all spells, if you lose your wand (sword boomerang throw) you lose
+it for all the other spell stuff / you should spawn with no wand / but there should be a vending
+machine by the hospital where you get a free wand", and "i'd like to see the one wand and vending
+machine tonight". To the proposals put to him the same day he said yes: one wand a player (a second
+cannot be picked up while you hold one); a lost wand lies where it fell and anyone without one can
+pick it up; dying, your wand drops with your body and you get a new one at the machine. Built in
+`crates/play/src/wands.rs`.
+
+- **Held or not** (`Player::has_wand`). D-22's "the wand's power follows the slot" still picks the
+  power, but only in a hand that holds the wand: without it 2 to 5 do nothing (the keys still
+  select; nothing is drawn in the hand, and what their buttons did meanwhile is forgotten, so
+  nothing goes off when the wand comes back). 1 (hands and guns) is as it was. Joiners and the dead
+  starting again hold none. While the sword is thrown and not back, none of the other powers work
+  either: it is the one wand. Riding in a car keeps it. The gravity grab on a player still takes
+  their guns and never their wand (D-95).
+- **What the others see**: what is in your hand, as before (the snapshot's code), now nothing on 2
+  to 5 without the wand, and nothing on 3 to 5 while the sword is away. A wand you carry with a gun
+  out is not drawn on you.
+- **The machine** (`wands::Machine`), a static body made at the end of the first step, after every
+  other body: against the hospital's front wall with its back a centimetre off it, its middle 3.1 m
+  south of the doors' middle, under the canopy and its south light, in the forecourt (D-86's refuge),
+  where the dead come out; the respawned walk out with it on their left. 1.0 m wide, 0.8 deep, 1.95
+  high under a crown, its solids seven boxes round an open tray (0.6 m wide, 0.28 high, 0.3 deep,
+  its floor 0.22 m up, a lip at its front). Drawn in D-144's retro-future look: an indigo cabinet,
+  chrome trim, cyan neon up both front edges and pink along its foot, a smoked window onto three
+  chrome shelves of wands with neon crystals, a small green screen, FREE in green neon over a big
+  lit pink button in a chrome bezel, WANDS in pink neon on its crown, and a soft pink glow before it
+  at night. Its signs are lit while the canopy's light nearest them is.
+- **Getting one.** Look at its button and press E (the glow on the button, D-115; no words): if you
+  hold none it drops a wand into its tray, a real body (0.8 kg, 0.4 m long) that falls onto the
+  tray's floor with a clack, a whirr and a clatter; E looking anywhere into the tray takes it. A real
+  body rather than straight into the hand, for "physicality is paramount" (the owner, 2026-11-14);
+  the whole tray's mouth is what E looks at, so it is not fiddly. Holding one, the machine only
+  buzzes. A short reminder (D-162's box) says where one is when you pick 2 to 5 without one.
+- **Losing it.** A thrown sword that goes out and falls (a wall or a car in its blade's way, spent
+  past you, flown 6 s, its thrower dead, gone or in a car) is now the wand lying where it stopped
+  (`Game::sword_lost`): its thrower holds none until E picks it up, and anyone holding none may.
+  Dying, the wand falls beside the body. A wand lying is drawn as the wand in the hand, 1.25 times
+  its size, in no one's colour; in a hand it is drawn in its holder's colour as every wand is.
+- **Caps** (D-159: anything a player can make is capped): from the machine, one at a time a player
+  (E again while theirs still lies in the tray buzzes) and one every 2 s at most (`VEND_GAP`); 12
+  wands lying at once (`LOOSE_MOST`), the oldest nobody has in hand going first, and the machine
+  buzzes when it cannot make room; a wand left untouched 5 minutes (`LOOSE_LIES`) goes, as does one
+  fallen out of the world. The eraser and the race's clearing leave wands lying, as they leave guns.
+- **Tests** (play's `wands` tests): `a_joiner_has_no_wand_until_the_machine_gives_one`,
+  `a_lost_wand_leaves_no_powers_and_anyone_without_one_may_take_it`,
+  `dying_drops_the_wand_where_the_body_falls`, `the_machine_and_the_loose_wands_are_capped`,
+  `riding_keeps_the_wand`. The tests that handed a player the wand by setting it now give it as the
+  game does (`Game::give_wand`, test only); the riders' tests in `seats` give the rider one. The
+  thrown sword's tests read the wand lying where it fell.
+- **The multiplayer check** (`train/runs/mp/mp.js`, D-161): before the fight, Ann, who joined with
+  none, runs from the sedan to the machine, presses E at its button, sees the wand fall into the
+  tray, and takes it with E there; Bo and Cy see it fall and then in her hand.
+- **For pictures**, `PLAY_WAND=1` hands every joiner a wand, as `PLAY_GUNS` hands guns.
+- **Measured** (play's `wands` and `throw` tests, one run each, on this branch from master b7d3573):
+  a joiner on 3 grabbed nothing (a crate 5 m ahead did not move) and the others saw code 0 in their
+  hand; E on the button dropped a wand that came to lie in the tray, its middle 0.398 m up (the
+  tray's floor at 0.37, the wand 0.06 thick); E again
+  while it lay there: still 1 lying and a buzz; E looking into the tray took it (E offered
+  `Wand(0)` there), none lying; E on the button holding it: a buzz, nothing dropped; then the grab
+  held the crate and the others saw code 1. Thrown at the factory's wall 7 m ahead, the sword went
+  out at the wall 0.35 s after the click and lay at its foot as a wand, 0.02 m over the ground; the
+  left lit nothing; on 3 the grab took nothing and the others saw code 0; E on it: the gravity wand
+  back, the grab took the crate. Thrown there again: another player holding a wand was offered
+  nothing by it and E left it lying; one holding none took it, and the others saw the sword (code 2)
+  in their hand; the lying wand's drawn part carries no colour. Dying, the wand lay 0.41 m from the
+  feet; started again 4 s later holding none, the wand still lying. In and out of a sedan by its
+  door: still holding the gravity wand. The caps: E twice, 1 lying and 1 buzz; dropped and E at once,
+  1 lying and a buzz; after 2 s, a second; 18 laid, 12 lying and the oldest gone; moved past their
+  5 minutes, all 12 gone, none 4 s before. The thrown sword's tests as D-95's: in your
+  hand at 2.42 s from 14.6 m out; turned away, it cut you and fell spent at 2.85 s; it struck a
+  player 6 m out (dead).
+- **The multiplayer check** on this branch (port 8492): 41 passed, 0 failed, 0 waived; among them
+  A joined with none (B and C drew code 0 in her hand with 2 picked), the glow on the button showed,
+  the wand was drawn lying in the tray by A 277 ms, B 279 ms and C 281 ms after her E, her page was
+  told it held it 123 ms after her E on the tray, and B and C drew her with the gravity wand and
+  none lying 1,714 and 1,731 ms after the button's E (the walk-over and the look down between).
+- **Pictures** (headless Chromium, `train/runs/wand/scenes.sh`, gitignored; `film.js` and
+  `scenes.sh` tracked): `wand-machine.mp4` (the walk up with 3 picked and no wand, the button, the
+  drop, the tray, the gravity wand in hand and the sword lit); in `stills/`, the machine by the
+  hospital in the sun and at night (`machine-sun.png`, `machine-close-sun.png`, `machine-night.png`,
+  `machine-close-night.png`), first person on 3 without the wand and the reminder
+  (`fp-no-wand-3.png`), the glow on the button (`glow-button.png`), the wand falling into the tray
+  (`vend-drop.png`), the glow on it there (`glow-tray.png`, `tray-close.png`), the gravity wand in
+  hand (`fp-wand-3.png`), and the sword thrown at the wall north of the doors lying there lost
+  (`lost-fp.png`, `lost-wand.png`). The page check: 40 snapshots, no errors.
+- **For the owner to feel or decide**: where the machine stands (against the front wall, south of
+  the doors, in front of the lobby's window); a tray and a second E rather than straight into the
+  hand; 5 minutes for a wand lying; 12 lying at most; whether a wand you carry should show on you
+  (a holster) while a gun is out.
+
+**Addition (mpfix2): the multiplayer check's fight back on clear ground.** On master 8df6d56 `mp.js`
+failed both its fight checks in 2 of 4 runs (the round heard nowhere, no second strike from the
+sword). The game was right: Ann went to the machine just before the fight and ran back at Bo from
+the hospital's side, and Bo, stepping out from the car, stops against the west rim of the plaza's
+fountain (its stone basin 7 m across and 0.55 m high, a solid body, with the pedestal and bowl over
+it), so she ended across the basin from him: the aim's picture the last run on master left shows her
+pistol on his knee over the basin's rim. Logged over six runs of the check as it stood (all six
+passed): Bo stood at x −13.8 against the basin's west edge each time, and Ann 4.0 to 4.6 m off on
+its south, east or north side. Now Ann fetches the wand right after the names, round the plaza's
+bench and fountain and the canopy's posts, and walks back to her spot beside the sedan (0.04 to
+0.36 m from it over six runs), so the rest of the check, the fight included, is where it was before
+the machine: the round from the west with the fountain behind Bo. No check is changed. Six runs in a
+row on this branch: 41 passed, 0 failed, 0 waived each; the shot from 4.08 to 4.43 m struck Bo's
+leg, the sword from 0.86 to 1.06 m his chest.

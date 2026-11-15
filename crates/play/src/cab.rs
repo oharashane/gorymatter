@@ -72,6 +72,9 @@ const OVER_SHORT: f32 = 14.0;
 const OVER_WAIT: f32 = 3.0;
 /// It counts as stopped, to let a rider out, under this (m/s).
 const STOPPED: f32 = 0.6;
+/// Resting at its rank or at a kerb, held and empty, under this (m/s) its bodies may sleep in Jolt
+/// (D-166's second round: awake, its 37 bodies were stepped every tick for nothing).
+const SLEEP_UNDER: f32 = 0.05;
 /// The screen's cells, and how often its rows are made again (ticks).
 pub(crate) const COLS: usize = 36;
 pub(crate) const LINES: usize = 14;
@@ -228,6 +231,9 @@ pub(crate) struct Cabs {
     pub(crate) looks: Vec<(u32, usize, u64)>,
     /// Hails and pick-ups (the tick hailed, when stopped beside them), for the measure.
     pub(crate) hails: Vec<(u64, Option<u64>)>,
+    /// For a measure: resting cabs kept awake, as before D-166's second round.
+    #[cfg(test)]
+    pub(crate) no_sleep: bool,
 }
 
 /// A number from 0 to 1 for cab `n` at `tick` (`salt` for each thing it picks): the same each run.
@@ -710,12 +716,45 @@ impl Game {
             self.allow_self_drive(slot, true);
             self.vehs[slot].ign.parked = false;
             self.cab_job(n, slot);
+            self.cab_sleep(n, slot);
             if self.tick % LOOK_EVERY == (n as u64 * 4) % LOOK_EVERY {
                 self.cab_screen(n, slot);
             }
         }
         if self.tick % HAIL_EVERY == 0 {
             self.cab_hails();
+        }
+    }
+
+    /// Cab `n` asleep while it rests (D-166's second round; the owner: "either sleeping vehicles,
+    /// or sleeping sections"): at its rank or pulled over at a kerb, nobody in it, held where it is
+    /// and stopped, its bodies may sleep in Jolt as the lot's parked cars' do (`park_asleep`), and it
+    /// is not driven each tick meanwhile (`ign.parked`: driving would wake it, `rouse` in
+    /// `drive_with`), its brakes held as last set. Anything else (off to cruise, hailed, someone
+    /// getting in, picked, backing off) and it is woken (`rouse`) and driven again. A touch, a shot
+    /// or a shove wakes its bodies in Jolt as any sleeping body's.
+    fn cab_sleep(&mut self, n: usize, slot: usize) {
+        let c = &self.cabs.cabs[n];
+        let idle = matches!(c.job, Job::Rank(_) | Job::Rest(_))
+            && c.driver.goal == Goal::Halt
+            && !c.driver.backing()
+            && c.out.is_empty();
+        #[cfg(test)]
+        let idle = idle && !self.cabs.no_sleep;
+        let still = idle
+            && self.cab_riders(slot).is_empty()
+            && self
+                .world
+                .body(self.vehs[slot].built.chassis)
+                .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() < SLEEP_UNDER);
+        if still {
+            if !self.vehs[slot].file.chassis.sleeps {
+                self.park_asleep(slot);
+            }
+            self.vehs[slot].ign.parked = true;
+        } else if self.vehs[slot].file.chassis.sleeps {
+            self.vehs[slot].ign.parked = false;
+            self.rouse(slot);
         }
     }
 

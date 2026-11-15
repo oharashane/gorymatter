@@ -261,8 +261,8 @@ from a standstill up to where torque times speed reaches its `power` (kW), that 
 above, fading to nothing from `ELECTRIC_FADE` (0.96) of its top rpm (`rpm = [0, top]`: it does
 not idle) to the top; no `over_rev`, and geared straight to its wheels (Jolt's clutch made stiff,
 `ELECTRIC_CLUTCH`). Play drives it without a gearbox (`crates/play/src/electric.rs`): W gas, S
-brake, the paddles drive or reverse, regeneration off the gas; nothing strains or blows from
-its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
+brake, the paddles drive or reverse and nothing between (no neutral, D-167), regeneration off
+the gas; nothing strains or blows from its revs. `[wheels] inertia` is each wheel's turning parts (kg·m², Jolt's 0.9 by default): at
 0.9 the truck's 35-inch wheels, under its motor, spun up and caught again tick by tick.
 
 ## Tyres that share their grip, and sticky ones
@@ -312,6 +312,26 @@ its box, its centre of mass where `centre_of_mass` puts it (D-132): Jolt's wheel
 bodies, so a zombie or a thrown thing would pass through a tyre with nothing in it, and its own
 casts never meet its chassis. The monster truck carries a plate in each tyre's outer face where the
 tyre stands at rest.
+
+## Flat tyres
+
+A tyre goes flat (D-165, play's `puncture.rs`) to a round or a stroke of the sword through it, and
+now and then to broken glass it rolls over; `gmat::vehicle::Built::set_tyre` makes it so in Jolt's
+own wheel settings, which Jolt reads every step (the vendored oxijolt's `VehicleMut::tyre` and
+`set_tyre`): its radius `FLAT_RADIUS` (0.7) of what it was, so its corner sits lower by as much (a
+wheel's cast reaches its longest suspension plus its radius); its grip across `FLAT_GRIP` (0.4) and
+along `FLAT_ALONG` (0.6) of its own curves; and a rolling resistance of `FLAT_ROLLING` (0.1) of the
+weight on it at `FLAT_AT` (10 m/s), as Jolt's wheel angular damping, which slows the wheel's spin
+in proportion to it, so the tyre drags the car back as it rolls. The pull to its side is what those
+do; nothing steers the car. A flat at speed carrying a sideways load past `RIM_SIDE` of the weight
+on it comes off its rim: the bare rim, `RIM_RADIUS` of the tyre, gripping `RIM_GRIP` both ways.
+`debris_proof = true` in `[wheels]` keeps a vehicle's tyres from debris, never from a round or a blade:
+the trash trucks', the tow truck's and the monster truck's (the owner: "trash trucks, tow trucks and
+monster trucks should be immune to broken glass and debris"). Every Jolt wheel has a tyre to puncture but a tracked machine's and the helicopter's hidden wheels;
+the beam jeeps' tyres (`gmat::beam`) do not go flat. A round or a blade meets a wheel as its own
+cylinder where Jolt has it now (`Game::tyre_on_ray`), the radius and width the file gives, as it
+meets a robot: Jolt's wheels are casts, not bodies. The repair bay's rebuild makes it whole; so does
+a hand on it, E held 10 s.
 
 ## Tracks, wheels of two sizes, a governed diesel
 
@@ -398,7 +418,9 @@ differential (`[gearbox] limited_slip = 0`); play's `roadster.rs` moves torque b
 wheels as a motor at each would (the vendored oxijolt's `add_wheel_spin`: equal and opposite on the
 two wheels, so the differential's engine side is as it was). Its cold-gas thrusters are play's, not
 the file's: forces on the chassis at their nozzles each tick, from the air in its `tank` panel, so a
-vessel torn off feeds nothing. Nothing else changes for a file without them.
+vessel torn off feeds nothing. Its suction fans (D-145's second step) are play's too: a force down
+through its floor from the pressure under its skirts, worked out from the gaps under them, its
+floor's height and suspension the file's. Nothing else changes for a file without them.
 
 ## A helicopter
 
@@ -456,8 +478,10 @@ weak hub motor geared straight to its back wheel, nothing left in it past its to
 it slowly to about 40 km/h on the flat and gravity takes it faster downhill. Its rider is the
 motorbike's three welded panels, three quarters of what moves; Jolt springs each wheel for the
 light frame alone, so its `frequency` is high until the rider's weight leaves the springs in their
-travel. `[chassis] sleeps = true` lets its chassis and panels fall asleep in Jolt (every other
-file's stay awake): a sleeping vehicle wakes to a touch, not to its driver's input, so whatever
+travel. `[chassis] sleeps = true` lets its chassis and panels fall asleep in Jolt in a `gmat` scenario
+(every other file's stay awake there; in the game every vehicle set down standing is let sleep
+whatever its file says, and one that comes to rest later after 5 s, D-168, `play::sleep`): a
+sleeping vehicle wakes to a touch, not to its driver's input, so whatever
 drives it must wake it (play's `drive_ebike` does while it is ridden). Play drives it its own way
 (`crates/play/src/ebike.rs`): no key, a freewheel off the gas and past 0.95 of the motor's top,
 the battery, and a rider who asks for no more lean than its bars can hold at its speed.

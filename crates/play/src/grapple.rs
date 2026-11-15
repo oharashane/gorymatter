@@ -887,7 +887,7 @@ mod tests {
 #[cfg(test)]
 mod in_game {
     use super::{GRAVITY, Kind, Line};
-    use crate::{BEAM_REACH, Game, HEIGHT, PLAYER_GRAVITY, Tool, pose, v3};
+    use crate::{BEAM_REACH, Game, HEIGHT, PLAYER_GRAVITY, pose, v3};
     use glam::Vec3;
     use lab::motion::repo_root;
     use lab::world::DT;
@@ -908,8 +908,7 @@ mod in_game {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
         let floor = spot.with_y(g.floor_at(spot.x, spot.z, 2.0));
         for (a, b) in boxes {
@@ -1485,8 +1484,7 @@ mod in_game {
                 std::mem::forget(_rx);
                 g.join(tx);
             }
-            g.players[0].wand = Some(crate::Tool::Beam);
-            g.players[0].slot = 3;
+            g.give_wand(0, crate::Tool::Beam);
             g.world
                 .create_body(
                     &Shape::new_box(oxijolt::Vec3::new(20.0, 0.5, 1000.0)).expect("a box"),
@@ -2398,8 +2396,7 @@ mod in_game {
             let (tx, _rx) = mpsc::channel();
             std::mem::forget(_rx);
             g.join(tx);
-            g.players[0].wand = Some(crate::Tool::Beam);
-            g.players[0].slot = 3;
+            g.give_wand(0, crate::Tool::Beam);
             let spot = Vec3::new(-15.0, 0.0, 10.0);
             let floor = spot.with_y(g.floor_at(spot.x, spot.z, 2.0));
             let at = floor + Vec3::new(0.0, 0.02, 6.0);

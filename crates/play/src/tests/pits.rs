@@ -8,7 +8,7 @@ use super::*;
 use crate::shop::{Order, PIT_MODELS};
 
 /// A game stepped once (the track and its pits made), with a named player.
-fn game() -> (Game, u32) {
+pub(super) fn game() -> (Game, u32) {
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let id = crate::laps::tests::joined(&mut g, "Ann");
     g.step();
@@ -52,7 +52,7 @@ pub(super) fn open_gate(g: &mut Game, name: &str) {
 
 /// From the pit garage's pad north out of its bay over its box into the pit lane, turning west down
 /// it (D-140's fifth addition): the marks to drive.
-fn pad_to_lane(g: &Game, p: &city::Pits) -> Vec<Vec3> {
+pub(super) fn pad_to_lane(g: &Game, p: &city::Pits) -> Vec<Vec3> {
     let h0 = g.city.half + city::HW_VERGE;
     let lane = (p.boxes[0][3] + h0 + city::TRACK_IN - 2.6) / 2.0;
     // (straight out of the middle bay north over its box, then west down the lane: the garage
@@ -65,7 +65,7 @@ fn pad_to_lane(g: &Game, p: &city::Pits) -> Vec<Vec3> {
 }
 
 /// A sedan as the game tunes it set down at (x, z) facing `heading` degrees: its slot.
-fn sedan_at(g: &mut Game, x: f32, z: f32, heading: f32) -> usize {
+pub(super) fn sedan_at(g: &mut Game, x: f32, z: f32, heading: f32) -> usize {
     let slot = g
         .vehs
         .iter()
@@ -339,7 +339,7 @@ fn the_car_park_has_its_cars() {
 pub(super) struct Drove {
     pub(super) reached: bool,
     pub(super) crashes: usize,
-    strayed: f32,
+    pub(super) strayed: f32,
     slowest: f32,
     fastest: f32,
 }
@@ -449,7 +449,7 @@ pub(super) fn drive_marks(
 
 /// A fresh `model` (as the game tunes it) set down at `at` facing west at `kmh`, in a gear for it,
 /// player `k` at its wheel with its engine running: its slot.
-fn at_speed(g: &mut Game, k: usize, model: &'static str, at: Vec3, kmh: f32) -> usize {
+pub(super) fn at_speed(g: &mut Game, k: usize, model: &'static str, at: Vec3, kmh: f32) -> usize {
     let slot = (0..g.vehs.len())
         .find(|&s| g.vehs[s].model == model)
         .unwrap_or_else(|| {
@@ -496,7 +496,7 @@ fn at_speed(g: &mut Game, k: usize, model: &'static str, at: Vec3, kmh: f32) -> 
 
 /// The pit lane's way in and out (D-136's addition): from the track's middle into the lane past
 /// the pit wall's east end, and from the lane past its west end back out to the track's middle.
-fn pit_paths(g: &Game) -> (Vec<Vec3>, Vec<Vec3>) {
+pub(super) fn pit_paths(g: &Game) -> (Vec<Vec3>, Vec<Vec3>) {
     let h0 = g.city.half + city::HW_VERGE;
     let mid = h0 + city::TRACK_IN + city::TRACK_WIDTH / 2.0;
     let p = g.city.pits.as_ref().unwrap();

@@ -29,11 +29,15 @@
 //!     earlier versions of the cars".
 //! - **The dials, the battery and the gear**: each dial's middle and eight points round it, the
 //!   battery's and the gear window's middle and corners, every one in plain sight (the driver's
-//!   own arms and hands, drawn holding the wheel, count) and in the view's height.
+//!   own arms and hands, drawn holding the wheel, count) and in the view's height, and none seen
+//!   through the vehicle's glass (a cluster poking out past the windscreen).
 //! - **The wheel**: the rim's top and 12 degrees either side of it in plain sight and in the view's
-//!   height, and at least the top quarter of its height on the screen above its bottom edge
-//!   (`WHEEL_SHOWN`; the owner: "we need to see at least the top 25% of the steering wheel above
-//!   the bottom of the screen"), where the vehicle has a wheel.
+//!   height, at least the top 15% of its height on the screen above its bottom edge (`WHEEL_SHOWN`;
+//!   the owner: "we need to see at least the top 25% of the steering wheel above the bottom of the
+//!   screen", then "if you want to move the steering wheel visible minimum to 15% then fine"), and
+//!   no point of the rim on the screen behind the cluster (the owner: "it seems like gauges are
+//!   being drawn as a layer over the steering wheel though, that isn't right"), where the vehicle
+//!   has a wheel.
 //! - **Headroom**: the top of the driver's drawn head (its mesh as posed) under whatever of the
 //!   vehicle stands over it, glass too, along the vehicle's up through the eye and through the
 //!   head's middle, from under the chin (`NECK`): a head through a roof fails.
@@ -113,8 +117,9 @@ fn cluster_was(model: &str) -> Option<f32> {
 const HORIZON: f32 = 3.0;
 /// The share of the steering wheel's height that must be on the screen, from its top down (the
 /// owner: "we need to see at least the top 25% of the steering wheel above the bottom of the
-/// screen").
-const WHEEL_SHOWN: f32 = 0.25;
+/// screen"; then, 2026-11-12, "if you want to move the steering wheel visible minimum to 15% then
+/// fine").
+const WHEEL_SHOWN: f32 = 0.15;
 /// The rim's top and either side of it, degrees round the wheel.
 const RIM_SPREAD: f32 = 12.0;
 /// The headroom's lines start this far under the eye (m): the chin, under a roof the eyes are over.
@@ -306,6 +311,8 @@ impl Page {
             "EB_BATT",
             "SPEED_DIAL",
             "DASH_PX",
+            "DASH_H",
+            "VARIANT_CELLS",
             "GLYPH",
             "GLYPH_Y",
         ] {
@@ -670,8 +677,9 @@ pub(crate) struct Dash {
     pub pieces: Vec<Piece>,
     pub dials: Vec<(String, Vec3)>,
     pub rim: Vec<Vec3>,
-    /// The rim's middle line all round (none without a wheel).
+    /// The rim's middle line all round (none without a wheel), and its tube's edges.
     pub ring: Vec<Vec3>,
+    pub edges: Vec<Vec3>,
 }
 
 fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
@@ -781,6 +789,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             dials,
             rim: Vec::new(),
             ring: Vec::new(),
+            edges: Vec::new(),
         };
     }
     let (dl, dr, dpx) = (page.c("DIAL_L"), page.c("DIAL_R"), page.c("DIAL_PX")[0]);
@@ -845,6 +854,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             dials,
             rim: Vec::new(),
             ring: Vec::new(),
+            edges: Vec::new(),
         };
     }
     if let Some(Lit::Arr(sh)) = d.get("shelf") {
@@ -874,6 +884,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             dials,
             rim: Vec::new(),
             ring: Vec::new(),
+            edges: Vec::new(),
         };
     }
     let (Some(wh), Some(r), Some(tilt)) = (v3("wheel"), n("r"), n("tilt")) else {
@@ -882,6 +893,7 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
             dials,
             rim: Vec::new(),
             ring: Vec::new(),
+            edges: Vec::new(),
         };
     };
     let wm = tv(wh.x, wh.y, wh.z) * Mat4::from_rotation_x(tilt);
@@ -937,12 +949,27 @@ fn dash(page: &Page, model: &str, d: &Lit, frame: Mat4) -> Dash {
         .iter()
         .map(|deg| ring(deg.to_radians()))
         .collect();
+    // the rim's tube's edges too, outside, inside, toward the driver and away (the torus's tube is
+    // 0.1 of its radius across the wheel, 0.11 along its axis)
+    let edges = (0..64)
+        .flat_map(|k| {
+            let a = k as f32 * 2.0 * PI / 64.0;
+            [(1.1f32, 0.0f32), (0.9, 0.0), (1.0, -0.11), (1.0, 0.11)].map(|(f, z)| {
+                frame.transform_point3(wm.transform_point3(Vec3::new(
+                    f * r * a.sin(),
+                    f * r * a.cos(),
+                    z * r,
+                )))
+            })
+        })
+        .collect();
     let ring = (0..64).map(|k| ring(k as f32 * 2.0 * PI / 64.0)).collect();
     Dash {
         pieces,
         dials,
         rim,
         ring,
+        edges,
     }
 }
 
@@ -1011,6 +1038,11 @@ pub(crate) struct View {
     pub dials_in_view: (f32, f32),
     pub rim_hidden: Vec<(String, String)>,
     pub rim_n: usize,
+    /// Points of the rim on the screen drawn behind the cluster, and what of it.
+    pub rim_behind: Vec<(String, String)>,
+    /// Points on the dials and gear seen through the vehicle's glass (the cluster out past the
+    /// windscreen), and which glass.
+    pub dials_past_glass: Vec<(String, String)>,
     /// The share of the wheel's height on the screen, from its top down to the screen's bottom.
     pub wheel_shown: Option<f32>,
     /// The driver's head's top under whatever stands over it (m; negative, through it), and
@@ -1078,6 +1110,18 @@ impl View {
         }
         for (what, by) in &self.rim_hidden {
             out.push(format!("{what} hidden by {by}"));
+        }
+        if let Some((what, by)) = self.dials_past_glass.first() {
+            out.push(format!(
+                "the cluster past the glass: {what} seen through {by} ({} points of the dials)",
+                self.dials_past_glass.len()
+            ));
+        }
+        if let Some((what, by)) = self.rim_behind.first() {
+            out.push(format!(
+                "the cluster over the wheel: {what} behind {by} ({} points of the rim)",
+                self.rim_behind.len()
+            ));
         }
         let half = FOV / 2.0;
         if self.dials_n > 0 && (self.dials_in_view.0 < -half || self.dials_in_view.1 > half) {
@@ -1220,6 +1264,13 @@ fn measure(
         if let Some(p) = hidden_by(pieces, eye, fwd, dir, to.length() - 0.003, &[Role::Dial]) {
             view.dials_hidden.push((what.clone(), p.what.clone()));
         }
+        // (the cluster inside the cab: no glass between the eye and its dials)
+        let glass = pieces.iter().filter(|p| p.glass).find(|p| {
+            meets(&p.solid, eye, dir).is_some_and(|t| (dir * t).dot(fwd) >= NEAR && t < to.length())
+        });
+        if let Some(p) = glass {
+            view.dials_past_glass.push((what.clone(), p.what.clone()));
+        }
     }
     view.dials_n = dash.dials.len();
     view.dials_in_view = (lo, hi);
@@ -1247,6 +1298,44 @@ fn measure(
         }
     }
     view.rim_n = dash.rim.len();
+    // the wheel before the cluster: no point of the rim on the screen that the body leaves in sight
+    // is behind the cluster's face, housing or visor (the owner: "it seems like gauges are being
+    // drawn as a layer over the steering wheel though, that isn't right")
+    let (up, half) = (cam * Vec3::Y, (FOV / 2.0).to_radians().tan());
+    let cluster: Vec<Piece> = pieces
+        .iter()
+        .filter(|p| p.what.starts_with("dash: the cluster's"))
+        .cloned()
+        .collect();
+    let n = dash.ring.len() as f32;
+    let points = dash
+        .ring
+        .iter()
+        .enumerate()
+        .chain(dash.edges.iter().enumerate().map(|(k, q)| (k / 4, q)));
+    for (k, q) in points {
+        let to = *q - eye;
+        let on_screen = to.dot(fwd) > 0.0 && to.dot(up) / to.dot(fwd) / half >= -1.0;
+        let dir = to.normalize();
+        let reach = to.length() - 0.03;
+        if on_screen
+            && hidden_by(
+                pieces,
+                eye,
+                fwd,
+                dir,
+                reach,
+                &[Role::Dial, Role::Rim, Role::Dash, Role::Arms],
+            )
+            .is_none()
+        {
+            if let Some(p) = hidden_by(&cluster, eye, fwd, dir, reach, &[]) {
+                let deg = (k as f32 * 360.0 / n).round();
+                view.rim_behind
+                    .push((format!("the rim {deg}° round from its top"), p.what.clone()));
+            }
+        }
+    }
     // how much of the wheel's height is on the screen above its bottom edge (the view's height
     // is the same at any width: the page keeps its 72 degrees up and down)
     view.wheel_shown = wheel_shown(&dash.ring, eye, cam);
@@ -1661,6 +1750,11 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
         page.c("CELL_H")[0],
     );
     let (glyph, glyph_y) = (page.c("GLYPH")[0], page.c("GLYPH_Y")[0]);
+    // (the atlas as tall as `DASH_H`; cells `VARIANT_CELLS` kept for factory-built cars' own
+    // clusters, drawn as they come, D-153's addition)
+    let high = page.c("DASH_H")[0];
+    let variants = page.c("VARIANT_CELLS");
+    let (v0, v1) = (variants[0] as usize, variants[1] as usize);
     let per_row = (px / cw) as usize;
     let glyph_rows = page.glyphs.div_ceil((px / glyph) as usize) as f32;
     let (glyph_top, glyph_end) = (glyph_y, glyph_y + glyph_rows * glyph);
@@ -1673,10 +1767,12 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
             Some(p) => {
                 let p = p as usize;
                 let top = (p / per_row) as f32 * ch;
-                if top + ch > px {
+                if top + ch > high {
                     problems.push(format!("{model}: cell {p} past the atlas"));
                 } else if top < glyph_end && top + ch > glyph_top {
                     problems.push(format!("{model}: cell {p} over the glyphs"));
+                } else if (v0..v1).contains(&p) {
+                    problems.push(format!("{model}: cell {p}, a factory-built car's"));
                 }
                 cells
                     .entry(p)
@@ -1693,21 +1789,146 @@ fn sightlines_no_two_clusters_share_an_atlas_cell() {
             }
         }
     }
-    let free: Vec<usize> = (0..per_row * (px / ch) as usize)
-        .filter(|p| {
-            let top = (p / per_row) as f32 * ch;
-            !cells.contains_key(p) && !(top < glyph_end && top + ch > glyph_top)
-        })
+    let over_glyphs = |p: usize| {
+        let top = (p / per_row) as f32 * ch;
+        top < glyph_end && top + ch > glyph_top
+    };
+    if v1 <= v0 || (v1 - 1) / per_row * ch as usize + ch as usize > high as usize {
+        problems.push(format!(
+            "the factory-built cars' cells {v0} to {v1} past the atlas"
+        ));
+    }
+    if let Some(p) = (v0..v1).find(|&p| over_glyphs(p)) {
+        problems.push(format!("the factory-built cars' cell {p} over the glyphs"));
+    }
+    let free: Vec<usize> = (0..per_row * (high / ch) as usize)
+        .filter(|&p| !cells.contains_key(&p) && !over_glyphs(p) && !(v0..v1).contains(&p))
         .collect();
     eprintln!(
-        "sightlines: {} clusters in {} atlas cells; cells free: {free:?}",
+        "sightlines: {} clusters in {} atlas cells, {} kept for factory-built cars; cells free: {free:?}",
         cells.values().map(Vec::len).sum::<usize>(),
-        cells.len()
+        cells.len(),
+        v1.saturating_sub(v0)
     );
     assert!(
         problems.is_empty(),
         "the dash atlas:\n{}",
         problems.join("\n")
+    );
+}
+
+/// The owner, of a gold electric track car from the factory (2026-11-13): "the track car dash [was]
+/// stick shift ice, not battery electric. so looks like the factory should also reprogram the
+/// dash's boards for custom cars". What the server tells the page of a factory-built car's dash
+/// (`Spec::dash`): an electric motor put in (the battery and the speedometer, no rev counter), a
+/// diesel's red line (a share of the engine's), the speed at the red line in its top gear (a share
+/// of the stock car's: the gearing's and the diesel's); nothing for a car as it comes or for
+/// numbers that leave the dash alone (the engine's torque, the springs, the ride, the tyres).
+#[test]
+fn sightlines_a_factory_built_cars_dash_follows_its_spec() {
+    use crate::factory::{GEARING, POWER, Spec};
+    let named = |power: &str, gearing: &str| {
+        Spec::named(None, Some(gearing), None).with(None, None, Some(power))
+    };
+    assert_eq!(Spec::plain().dash(false), None, "a car as it comes");
+    let tuned =
+        Spec::named(Some("race"), None, Some("stiff")).with(Some("low"), Some("soft"), None);
+    assert_eq!(
+        tuned.dash(false),
+        None,
+        "an engine, springs, ride and tyres alone"
+    );
+    let mut problems = Vec::new();
+    for (power, _) in POWER {
+        for (gearing, _, ratio) in GEARING {
+            for electric in [false, true] {
+                let got = named(power, gearing).dash(electric);
+                // (a model with an electric motor of its own is built electric whatever is asked)
+                let ev = power == "electric" && !electric;
+                let red = if power == "diesel" && !electric {
+                    0.65
+                } else {
+                    1.0
+                };
+                let top = red / ratio;
+                let want = (ev || red != 1.0 || top != 1.0).then_some((ev, red, top));
+                let close = match (got, want) {
+                    (Some(a), Some(b)) => {
+                        a.0 == b.0 && (a.1 - b.1).abs() < 1e-4 && (a.2 - b.2).abs() < 1e-4
+                    }
+                    (a, b) => a == b,
+                };
+                if !close {
+                    problems.push(format!(
+                        "{power}, {gearing} gearing, electric {electric}: {got:?}, want {want:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "the factory's dash:\n{}",
+        problems.join("\n")
+    );
+}
+
+/// Every model the factory's line builds, given an electric motor (its cluster a battery and a
+/// speedometer, as the cyber truck's, D-153's addition): the battery, the speedometer and the gear
+/// window in plain sight from its seat, in the view's height, none through its glass.
+#[test]
+fn sightlines_a_factory_electric_cars_battery_is_in_sight() {
+    let page = Page::read();
+    let line: Vec<String> = crate::factory::line_models()
+        .iter()
+        .map(|(m, _)| m.to_string())
+        .filter(|m| {
+            page.dash(m).is_some_and(|d| {
+                !["ev", "ebike", "speed"]
+                    .iter()
+                    .any(|k| d.get(k).is_some_and(Lit::truthy))
+            })
+        })
+        .collect();
+    let mut failed = Vec::new();
+    for sc in scenes(&page, &line) {
+        let d = with(page.dash(&sc.model).expect("a dash"), "ev", Lit::Bool(true));
+        let v = sc.view(&page, Some(&d), true);
+        let half = FOV / 2.0;
+        let mut fails: Vec<String> = v
+            .dials_hidden
+            .iter()
+            .map(|(what, by)| format!("{what} hidden by {by}"))
+            .collect();
+        if v.dials_in_view.0 < -half || v.dials_in_view.1 > half {
+            fails.push(format!(
+                "the dials out of the view ({:.1}° to {:.1}°)",
+                v.dials_in_view.0, v.dials_in_view.1
+            ));
+        }
+        if let Some((what, by)) = v.dials_past_glass.first() {
+            fails.push(format!("{what} seen through {by}"));
+        }
+        eprintln!(
+            "SIGHT electric {:<9} dials {} of {} hidden, {:.1}° to {:.1}° in the view",
+            sc.model,
+            v.dials_hidden.len(),
+            v.dials_n,
+            v.dials_in_view.0,
+            v.dials_in_view.1
+        );
+        if !fails.is_empty() {
+            failed.push(format!("{}: {}", sc.model, fails.join("; ")));
+        }
+    }
+    eprintln!(
+        "sightlines: {} models the line builds, electric",
+        line.len()
+    );
+    assert!(
+        failed.is_empty(),
+        "electric clusters:\n{}",
+        failed.join("\n")
     );
 }
 

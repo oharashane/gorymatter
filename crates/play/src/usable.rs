@@ -14,8 +14,9 @@
 //!   driver's seat and wheel take the wheel when nobody drives, from in the bus or at its door;
 //!   its emergency door lets its latch go. Within reach of its middle its riders stand, and
 //!   looking anywhere else they are never put in the seat;
-//! - a gun you can take (D-66), your sword where it fell (D-95), the auto shop's terminal (D-36),
-//!   a bay's painted square (D-41), a lane's board at the range (D-70), the garage door (D-110).
+//! - a gun you can take (D-66), a wand lying loose while you hold none (D-169: your sword where it
+//!   fell, D-95, is one), the wand machine's button (D-169), the auto shop's terminal (D-36), a
+//!   bay's painted square (D-41), a lane's board at the range (D-70), the garage door (D-110).
 //!
 //! Seated, the looking rules of D-96: the driver's E turns the key, or, the engine off or stalled,
 //! looking at the door (more than `ignition::DOOR_FROM` to the left; a ride with no door, either
@@ -73,8 +74,10 @@ pub(crate) enum Use {
     LimoDoor(usize, usize),
     /// The gun lying at this place in `guns` taken.
     Gun(usize),
-    /// Your sword where it fell, this one in `thrown`.
-    Sword(usize),
+    /// A wand lying loose, this one in `loose` (D-169), taken while you hold none.
+    Wand(usize),
+    /// The wand machine's button by the hospital's doors (D-169).
+    Vend,
     /// The auto shop's terminal.
     Kiosk,
     /// The dealership's terminal (D-128).
@@ -124,6 +127,11 @@ pub(crate) enum Use {
     Leave,
     /// A motorbike down with its rider on it stood up again.
     StandBike,
+    /// A flat tyre on foot (D-165): held, E fixes it (`puncture`); a press alone does nothing.
+    Tyre {
+        slot: usize,
+        wheel: usize,
+    },
 }
 
 /// The form a look is tested against: a ball (middle, radius) or a box (middle, turn, half sizes).
@@ -313,7 +321,8 @@ impl Game {
             Use::VanDoor(slot, which) => self.van_door(k, slot, which),
             Use::LimoDoor(slot, side) => self.limo_door(k, slot, side),
             Use::Gun(i) => self.take_gun(k, i),
-            Use::Sword(i) => self.take_sword(k, i),
+            Use::Wand(i) => self.take_wand(k, i),
+            Use::Vend => self.vend(k),
             Use::Kiosk => self.open_kiosk(k),
             Use::Dealer => self.open_dealer(k),
             Use::Pits => self.open_pits(k),
@@ -341,6 +350,8 @@ impl Game {
             Use::Out | Use::Leave if self.cab_let_out(k) => {}
             Use::Out => self.quit_vehicle(k),
             Use::Leave => self.leave_shotgun(k),
+            // (held, it fixes the tyre, `puncture::hands_on_flats`)
+            Use::Tyre { .. } => {}
             Use::StandBike => {
                 // Down with you still on it: stand it up again, you on it.
                 if let Mode::Drive { veh } = self.players[k].mode {
@@ -355,6 +366,10 @@ impl Game {
 
     /// On foot: the first usable thing along the look within reach, or the one passed nearest.
     fn usable_on_foot(&self, k: usize) -> Option<Use> {
+        // (a flat tyre looked at first, before its car's door, D-165)
+        if let Some((slot, wheel, _)) = self.flat_looked_at(k) {
+            return Some(Use::Tyre { slot, wheel });
+        }
         let (eye, dir) = self.look_of(k)?;
         let far = USE_REACH + USE_SLACK + HIDES;
         let first = self
@@ -717,7 +732,9 @@ impl Game {
         }
     }
 
-    /// Guns you can take (not a second pistol, D-66) and your sword where it fell (D-95).
+    /// Guns you can take (not a second pistol, D-66), and the wands lying loose while you hold none
+    /// (D-169; your sword where it fell, D-95, is one): one in the machine's tray by the whole
+    /// tray's mouth, so looking anywhere into it takes it.
     fn things_seen(&self, k: usize, s: &Sight, pick: &mut Pick) {
         let p = &self.players[k];
         let carried: Vec<guns::Kind> = p
@@ -748,18 +765,24 @@ impl Game {
                 pick,
             );
         }
-        for (i, t) in self.thrown.iter().enumerate() {
-            if t.by != p.id || t.flight != throw::Flight::Down {
+        if !p.wandless() {
+            return;
+        }
+        for (i, w) in self.loose.iter().enumerate() {
+            let Some((at, q)) = pose(&self.world, w.body) else {
+                continue;
+            };
+            if at.distance(s.eye) > USE_REACH + 1.5 {
                 continue;
             }
-            let at = self.body_at(t.body);
-            self.see(
-                s,
-                Form::Ball(at, SMALL),
-                Owner::Body(t.body),
-                Use::Sword(i),
-                pick,
-            );
+            let form = match self.machine.as_ref() {
+                Some(m) if m.in_tray(at) => {
+                    let (mid, turn, half) = m.tray();
+                    Form::Block(mid, turn, half)
+                }
+                _ => Form::Block(at, q, Vec3::from(wands::WAND_HALF).max(Vec3::splat(SMALL))),
+            };
+            self.see(s, form, Owner::Body(w.body), Use::Wand(i), pick);
         }
     }
 
@@ -982,6 +1005,12 @@ impl Game {
                 );
             }
         }
+        // (the wand machine's button by the hospital's doors, D-169)
+        if let Some(m) = &self.machine
+            && m.button().distance(s.eye) <= USE_REACH + 1.0
+        {
+            self.see(s, m.button_form(), Owner::Body(m.body), Use::Vend, pick);
+        }
         if let Some(hp) = &self.city.hospital {
             for (i, &door) in hp.lift.iter().enumerate() {
                 if door.distance(s.eye) > USE_REACH + 1.5 {
@@ -1151,7 +1180,12 @@ impl Game {
                 None => Value::Null,
             },
             Use::Gun(i) => json!({"k": "thing", "obj": self.guns[i].0}),
-            Use::Sword(i) => json!({"k": "thing", "obj": self.thrown[i].obj}),
+            Use::Wand(i) => json!({"k": "thing", "obj": self.loose[i].obj}),
+            // (the glow on the machine's button, D-169)
+            Use::Vend => self.machine.as_ref().map_or(Value::Null, |m| {
+                let b = m.button();
+                json!({"k": "switch", "at": [b.x, b.y, b.z]})
+            }),
             Use::Kiosk => json!({"k": "screen"}),
             Use::Dealer => json!({"k": "dealer"}),
             Use::Pits => json!({"k": "pits"}),
@@ -1227,6 +1261,14 @@ impl Game {
                 })
             }
             Use::Key | Use::StandBike => Value::Null,
+            // (the tyre's middle, and how far along a hand on it is, in twentieths, D-165)
+            Use::Tyre { slot, wheel } => {
+                let at = self.wheel_now(slot, wheel).map_or(Vec3::ZERO, |w| w.0);
+                let p = self
+                    .fix_progress(k)
+                    .map_or(0.0, |p| (p * 20.0).floor() / 20.0);
+                json!({"k": "tyre", "veh": slot, "wheel": wheel, "at": [at.x, at.y, at.z], "p": p})
+            }
             Use::Out => match self.players[k].mode {
                 Mode::Drive { veh } if ignition::doorless(self.vehs[veh].model) => {
                     let side = if self.players[k].input.look[0] < -ignition::DOOR_FROM {
@@ -2021,6 +2063,7 @@ mod tests {
             Use::Lift(0),
             Use::Lift(1),
             Use::HospitalPits,
+            Use::Vend,
             Use::Out,
             Use::Leave,
         ] {

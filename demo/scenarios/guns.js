@@ -14,7 +14,8 @@
 //         <gun>` pictures its working held at points; `frame <port> <out dir> <label>` the frame's
 //         own time and draws with each gun in hand.
 //
-// The server: PLAY_START=x,z (where you start), PLAY_GUNS=pistol (what you hold), bound to
+// The server: PLAY_START=x,z (where you start), PLAY_GUNS=pistol (what you hold), PLAY_WAND=1 for the
+// sword and the gravity wand (D-169: a joiner holds none), bound to
 // 127.0.0.1. `aim` looks along -z (yaw 0), at the warehouse's north wall (its face at z -186) through the
 // yard's north gate (x -50 to -32).
 const fs = require('fs');

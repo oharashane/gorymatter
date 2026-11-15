@@ -1,6 +1,7 @@
 // Rights a tipped truck as a player does (D-62), through the real game page: a headless
 // Chromium joins a play server started with PLAY_TIPPED (the truck set down tipped) and
-// PLAY_START (you some metres off it), walks up to it, takes out the gravity wand (3), aims
+// PLAY_START (you some metres off it) and PLAY_WAND=1 (D-169: a joiner holds no wand), walks up to
+// it, takes out the gravity wand (3), aims
 // where a player would, presses and holds the left button, raises the view with the mouse,
 // and reads back from the snapshots how the truck turns.
 //

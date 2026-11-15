@@ -166,8 +166,10 @@ pub(crate) enum K {
     // (D-145: the roadster's battery and its air's refill)
     RoadsterBattery,
     RoadsterRefill,
+    // (D-165: how likely sharp debris is to puncture a tyre)
+    TyreDebris,
 }
-pub(crate) const COUNT: usize = 89;
+pub(crate) const COUNT: usize = 90;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -475,6 +477,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::RoadsterRefill, "roadster_refill", "Vehicles", "the roadster's air refills from empty in", "s", Num, (crate::roadster::REFILL_SECS, 5.0, 600.0, 5.0),
         "Its compressor fills the vessel that feeds its thrusters while its motor is on and no thruster has fired for a moment.",
         "D-145", Now),
+    // (D-165: the owner, "maaaybe some debris but certainly not all debris")
+    row(K::TyreDebris, "tyre_debris", "Vehicles", "sharp debris punctures a tyre", "x", Num, (1.0, 0.0, 5.0, 0.1),
+        "How likely a tyre rolling over the broken glass a car's window leaves on the road is to go flat, as a multiple of the measured chance: 1 is one pass in ten; 0 never. Torn metal, crates, barrels, the dead and soft things never puncture a tyre. Applies at once.",
+        "D-165", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

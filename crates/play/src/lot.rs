@@ -224,6 +224,12 @@ impl Game {
             return;
         }
         v.file.chassis.sleeps = false;
+        // (and at rest again only once it has stood the whole wait, D-168)
+        v.rest.still = 0;
+        if v.rest.at_rest.take().is_some() {
+            self.sleep.stale();
+        }
+        let v = &self.vehs[slot];
         let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
             .chain(v.built.panels.iter().map(|p| p.body))
             .collect();
@@ -265,10 +271,26 @@ impl Game {
         slot: usize,
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        // (with the numbers a car standing at its place has, D-156's second addition)
+        self.lot_vehicle_spec(b, slot, paint, crate::ready::standing_spec(b.model))
+    }
+
+    /// `lot_vehicle_painted` with the factory's numbers `spec` on it (D-156's addition: the pit
+    /// garage's track cars as the owner ordered his), kept through a rebuild as a factory car's are.
+    pub(crate) fn lot_vehicle_spec(
+        &mut self,
+        b: &city::Bay,
+        slot: usize,
+        paint: Option<String>,
+        spec: Option<crate::factory::Spec>,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let model = b.model;
         let mut file =
             vehicle::load(&self.root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
         tune(&mut file);
+        if let Some(s) = spec {
+            s.apply(&mut file);
+        }
         // (asleep in Jolt until someone drives it, D-41's addition: awake, a parked car crept
         // sideways a few millimetres a second, its tyres holding nothing across below Jolt's
         // 1 mm/s, and after half an hour the lot's cars stood against each other; `rouse`)
@@ -288,6 +310,7 @@ impl Game {
         if model == "police" {
             self.vehs[slot].siren = false;
         }
+        self.vehs[slot].spec = spec;
         Ok(slot)
     }
 

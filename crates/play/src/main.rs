@@ -17,6 +17,7 @@ mod bus;
 mod cab;
 mod cabshell;
 mod city;
+mod coaster;
 mod colours;
 mod comeback;
 mod court;
@@ -56,6 +57,7 @@ mod pickup;
 mod plow;
 mod prowl;
 mod pulse;
+mod puncture;
 mod pvp;
 mod race;
 mod raised;
@@ -76,6 +78,7 @@ mod semi;
 mod settings;
 mod shock;
 mod shop;
+mod sleep;
 mod smart;
 mod spatter;
 mod spider;
@@ -93,6 +96,7 @@ mod trash;
 mod usable;
 mod van;
 mod wand;
+mod wands;
 mod windows;
 mod works;
 mod wounds;
@@ -590,6 +594,9 @@ struct Input {
     /// The bolt-on kits' keys held while you drive (D-158, `kits::KEY_T`...): T 1, G 2, V 4, Y 8.
     #[serde(default)]
     kit: u8,
+    /// E held (D-165): on foot, looking at a flat tyre, it fixes it in `puncture::FIX_SECS`.
+    #[serde(default)]
+    eh: bool,
     /// A mounted gun's trigger held (D-163, `mounted::FIRE`: the left button, driving a car with a
     /// chain gun or in a turret's seat).
     #[serde(default)]
@@ -920,10 +927,16 @@ struct Veh {
     air: roadster::Thrusters,
     /// Whether it has a driver of its own that drives it with someone in its seat (D-148).
     auto_seat: autodrive::AutoSeat,
+    /// An electric left by its driver with its motor running (D-167, `electric.rs`): rolling on,
+    /// its motor neither pushing nor braking it, until it has stopped; then held by its motor.
+    left: electric::Left,
     /// Its bolt-on kits (D-158, `kits`), in the order they went on; kept through a rebuild.
     kits: Vec<gmat::kit::Fitted>,
     /// The numbers it was ordered with at the factory (D-149), kept when it is built again.
     spec: Option<factory::Spec>,
+    /// Its rest: how long it has stood still with nobody in it, and where it sleeps (D-168,
+    /// `sleep`).
+    rest: sleep::Rest,
 }
 
 /// The jeep driver's body and its weld.
@@ -989,8 +1002,12 @@ struct Player {
     /// and when.
     grip: Option<(usize, gmat::beamtools::Grip)>,
     let_go: Option<(usize, u64)>,
-    /// The wand, once found, and which of its powers is out.
+    /// Which of the wand's powers is out (its number key's), and whether they hold the wand at all
+    /// (D-169: without it no power; joiners and the dead starting again hold none), and when the
+    /// machine by the hospital last dropped one for them.
     wand: Option<Tool>,
+    has_wand: bool,
+    vended_at: Option<u64>,
     /// The number key in hand, the pistol if you carry it, and its timing: when it may fire
     /// next, when a reload ends (0: none), the reloads seen.
     slot: u8,
@@ -1380,6 +1397,9 @@ struct Game {
     /// Swords thrown, the wand's pulses and its erasers in flight; vehicles erased and not back,
     /// and where each vehicle first stood, by slot (D-95).
     thrown: Vec<throw::Thrown>,
+    /// Wands lying in the world, and the machine by the hospital that gives them (D-169).
+    loose: Vec<wands::Loose>,
+    machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
     pulses: Vec<pulse::Pulse>,
@@ -1438,6 +1458,9 @@ struct Game {
     trash: trash::Trash,
     /// The cybercabs (D-148).
     cabs: cab::Cabs,
+    /// The whole town's roads as the roadsters' own drivers know them, made the first time one
+    /// drives itself (D-145's second step).
+    roadster_roads: Option<autodrive::Roads>,
     /// The junk yard: its crane, its press, its wrecks (D-147).
     junk: junk::Junk,
     /// The tow trucks: their jobs, their drivers (D-147).
@@ -1447,10 +1470,14 @@ struct Game {
     auto: std::collections::BTreeMap<usize, Input>,
     /// The robot drivers, the drive-through's robot and what has broken off them (D-154).
     robots: robot::Robots,
+    /// Flat tyres' glass, passes, hands and robots between ticks (D-165, `puncture`).
+    punctures: puncture::Punctures,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
     crane: Option<crane::Crane>,
+    /// Parked vehicles asleep, and what wakes them (D-168).
+    sleep: sleep::Sleep,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2116,6 +2143,8 @@ impl Game {
             heli_hurt: false,
             riders: Vec::new(),
             thrown: Vec::new(),
+            loose: Vec::new(),
+            machine: None,
             no_arms: false,
             pulses: Vec::new(),
             balls: Vec::new(),
@@ -2161,6 +2190,7 @@ impl Game {
                 on: !cfg!(test),
                 ..cab::Cabs::default()
             },
+            roadster_roads: None,
             junk: junk::Junk::default(),
             tow: tow::Tow {
                 on: !cfg!(test),
@@ -2168,11 +2198,13 @@ impl Game {
             },
             auto: std::collections::BTreeMap::new(),
             robots: robot::Robots::default(),
+            punctures: puncture::Punctures::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
             },
             crane: None,
+            sleep: sleep::Sleep::made(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -2292,8 +2324,15 @@ impl Game {
             let mut file =
                 vehicle::load(&root.join(vehicle::model_path(model))).map_err(|e| e.join("; "))?;
             tune(&mut file);
+            // (a motorbike's sticky tyres, as every bike standing at its place has, D-156's second
+            // addition)
+            let spec = ready::standing_spec(model);
+            if let Some(s) = spec {
+                s.apply(&mut file);
+            }
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
+            let slot = game.spawn_vehicle(model, file, group, p.at, p.heading, false, None)?;
+            game.vehs[slot].spec = spec;
         }
         // The city's abandoned cars, every one drivable (the owner, 2026-10-31): a sedan, a
         // wagon or a hatch each (D-109, `town_cars`), in the car's own paint, facing the way it
@@ -4786,6 +4825,8 @@ impl Game {
             self.lies_dead(pelvis);
         }
         self.drop_guns(k, feet);
+        // (and the wand beside the body, D-169)
+        self.drop_wand(k, feet);
         self.clean(k);
         // (the gravity wand's grab, its current and its eraser let go, D-95)
         if let Some(s) = self.players[k].hand.shock.take() {
@@ -4934,6 +4975,10 @@ impl Game {
         // (the everyday cars in their retro-futuristic paints unless painted, D-144)
         let paint = paint.or_else(|| retro::paint(model));
         let paint = paint.or_else(|| (model == cab::MODEL).then(|| cab::PAINT.to_string()));
+        // (made standing, off, its hand brake on: let sleep in Jolt from the start, as the lot's cars
+        // have been since D-41, until someone drives it or it is moved, D-168)
+        let by_rule = !file.chassis.sleeps;
+        file.chassis.sleeps = true;
         let mut rec = Recorder::new(DT * SNAPSHOT_EVERY as f32, 0.002);
         let mut built =
             vehicle::spawn(&mut self.world, &mut rec, &file, group, at, heading, rider)?;
@@ -5284,8 +5329,13 @@ impl Game {
             hyd: lowrider::Switches::default(),
             air: roadster::Thrusters::default(),
             auto_seat: autodrive::AutoSeat::None,
+            left: electric::Left::No,
             kits: Vec::new(),
             spec: None,
+            rest: sleep::Rest {
+                by_rule,
+                ..sleep::Rest::default()
+            },
         };
         if slot < self.vehs.len() {
             self.vehs[slot] = veh;
@@ -5377,6 +5427,14 @@ impl Game {
                 // (driving itself whoever sits in it, D-148: its lamps lit as a driven car's)
                 if v.auto_seat == autodrive::AutoSeat::On {
                     e["auto"] = json!(true);
+                }
+                // (a factory-built car's dash as its spec has it, D-153's addition: an electric
+                // motor put in, its red line's and its top speed's shares of the model's)
+                if let Some((ev, red, top)) = v.spec.and_then(|s| {
+                    s.dash(v.file.engine.electric && s.power != factory::electric_power())
+                }) {
+                    let r = |x: f32| (x as f64 * 1000.0).round() / 1000.0;
+                    e["dash"] = json!({"ev": ev, "red": r(red), "top": r(top)});
                 }
                 if let Some(at) = self.rear_camera_of(slot) {
                     e["rear"] = json!(at.to_array().map(|c| (c as f64 * 1000.0).round() / 1000.0));
@@ -5511,7 +5569,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5536,7 +5594,9 @@ impl Game {
             // (the screens' rows as they stand, D-126)
             self.screens_json(),
             // (the cybercabs' screens, D-148)
-            self.cabs_json()
+            self.cabs_json(),
+            // (the broken glass lying about, D-165)
+            self.glass_json()
         )
     }
 
@@ -5791,6 +5851,8 @@ impl Game {
             grip: None,
             let_go: None,
             wand: None,
+            has_wand: false,
+            vended_at: None,
             slot: 1,
             gun: None,
             arms: guns::Arms::default(),
@@ -5860,6 +5922,7 @@ impl Game {
         }
         self.make_puppet(k);
         self.test_guns(k);
+        self.test_wand(k);
         self.lanes_news();
         self.send_names();
         self.stats.dirty = true;
@@ -6124,6 +6187,19 @@ impl Game {
             if let Err(e) = self.make_roadster() {
                 eprintln!("play: the roadster: {e}");
             }
+            // (and the loop to drive it round, after it, D-145's second step)
+            if let Err(e) = self.make_loop() {
+                eprintln!("play: the loop: {e}");
+            }
+            // (and the pit stop's two charging posts, after everything, the last bodies of all,
+            // D-167)
+            if let Err(e) = self.make_pit_charger() {
+                eprintln!("play: the pit stop's charging posts: {e}");
+            }
+            // (and the wand's vending machine by the hospital's doors, after them all, D-169)
+            if let Err(e) = self.make_vending() {
+                eprintln!("play: the wand machine: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6139,6 +6215,10 @@ impl Game {
         self.trash_demo();
         // (for pictures, a delivery driven in by its robot, and a robot shot at, D-154)
         self.valet_demo();
+        // (flat tyres for pictures, D-165)
+        self.flat_demo();
+        // (for pictures, electrics at the pit stop's charging posts, D-167)
+        self.pit_charge_demo();
         self.robot_shoot_demo();
         // (for pictures, the junk yard's press and a tow, D-147)
         self.junk_demo();
@@ -6149,6 +6229,8 @@ impl Game {
         self.rig_demo();
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
         self.ready_demo();
+        // (for pictures, the red ready track car driven round the track, D-156's addition)
+        self.trackspec_demo();
         self.tend_garage();
         // (the race track's gates: latching, a latch giving, a hinge tearing, D-129)
         self.tend_gates();
@@ -6211,6 +6293,8 @@ impl Game {
         self.junk_tick();
         // (the robot drivers: who sits where, the deliveries' drivers, looks, lines, healing, D-154)
         self.robots_tick();
+        // (the roadsters driving themselves with someone in them, D-145's second step)
+        self.roadsters_drive();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -6315,9 +6399,20 @@ impl Game {
         // the wand's currents, swords thrown, pulses and erasers in flight (D-95)
         self.shocks();
         self.swords_flying();
+        // (the wands lying about, D-169)
+        self.tend_wands();
         self.pulses();
         self.balls();
+        #[cfg(test)]
+        let beams_from = Instant::now();
         self.step_beams();
+        #[cfg(test)]
+        {
+            self.sleep.beams_spent += beams_from.elapsed();
+        }
+        // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
+        // after everything that pushes or drives one this tick)
+        self.sleep_tick();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
@@ -6380,8 +6475,10 @@ impl Game {
                 let dv = change.length();
                 self.vehs[slot].last_vel = v;
                 // rammed at near its top speed: it loses most of a speed over `RAM_FROM` in a
-                // quarter second (braking takes seconds), and blows up (D-30)
-                let flat = v.with_y(0.0).length();
+                // quarter second (braking takes seconds), and blows up (D-30); its speed over
+                // the ground or along its floor, the more (`crash_speed`: up the loop's wall its
+                // speed over the ground fell away and it blew up at the foot, D-145's addition)
+                let flat = ignition::crash_speed(v, rot);
                 let ram_from = self.settings.get(settings::K::RamFrom) / 3.6;
                 let sp = &mut self.vehs[slot].speeds;
                 sp.push_back(flat);
@@ -6425,6 +6522,8 @@ impl Game {
         self.limos_after();
         self.tend_riders();
         self.run_over();
+        // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
+        self.punctures_after();
         self.spider_hits();
         self.burn_fuses();
         self.stuck();
@@ -7120,35 +7219,16 @@ impl Game {
         let swung = Vec3::new(-sy.sin() * sp.cos(), sp.sin(), -sy.cos() * sp.cos());
         // Q switches the wand's power; the sword has its own code (`sword`).
         // the number keys (D-22): the wand's power follows the slot
+        // (only in a hand that holds the wand, D-169)
         if input.slot != 0 && input.slot != self.players[k].slot {
             let p = &mut self.players[k];
             p.slot = input.slot;
-            p.wand = match p.slot {
-                2 => Some(Tool::Sword),
-                3 => Some(Tool::Beam),
-                4 => Some(Tool::Contraption),
-                5 => Some(Tool::Connect),
-                _ => None,
+            p.wand = if p.has_wand {
+                wands::tool_of(p.slot)
+            } else {
+                None
             };
-            p.first_end = None;
-            p.carry = None;
-            p.held = None;
-            p.released = None;
-            p.grip = None;
-            p.let_go = None;
-            p.line = None;
-            p.rigid = false;
-            p.reload_at = 0;
-            p.arms.pump_at = 0;
-            p.arms.loading = false;
-            p.ext = 0.0;
-            p.blade = None;
-            // (the wand's grab and its eraser let go, D-95)
-            p.hand.down = None;
-            p.hand.erase_from = None;
-            if let Some(s) = p.hand.shock.take() {
-                self.shock_off(k, s);
-            }
+            self.wand_let_go(k);
         }
         // (a press: the grab down now and not the tick before)
         let pressed = input.grab && !self.players[k].grab_was;
@@ -7181,6 +7261,22 @@ impl Game {
         if self.players[k].slot == 1 && self.players[k].gun.is_some() {
             let eye = eye + right * (lean * LEAN_REACH) - Vec3::Y * (lean.abs() * LEAN_DROP);
             self.gun_in_hand(k, eye, swung);
+            return;
+        }
+        // No wand in hand, 2 to 5 do nothing (D-169); nor, while the sword is thrown and not back,
+        // any of its powers: it is the one wand. What their buttons did meanwhile is seen and
+        // forgotten, so nothing waits to go off when the wand is back.
+        let p = &self.players[k];
+        if matches!(p.slot, 2..=5) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
+            let p = &mut self.players[k];
+            p.thrown = input.throws;
+            p.clicks = input.clicks;
+            p.hand.clicks = input.clicks;
+            p.reloads = input.reloads;
+            p.stows = input.stows;
+            p.tap = 0;
+            p.ext = 0.0;
+            p.blade = None;
             return;
         }
         if self.players[k].wand == Some(Tool::Sword) {
@@ -8217,6 +8313,24 @@ impl Game {
             self.players[k].struck.push((body, tick));
             self.strike(body, along, by);
         }
+        // (a tyre the blade sweeps through goes flat, D-165; not the car you sit in)
+        if !sweeps.is_empty() {
+            let seated = match self.riding(k) {
+                Some(seats::Car::Jolt(slot)) => Some(slot),
+                _ => None,
+            };
+            let mut cut: Vec<(usize, usize, Vec3)> = Vec::new();
+            for &(a, b) in &sweeps {
+                if let Some((slot, i, t)) = self.tyre_on_ray(a, b - a, seated)
+                    && !cut.iter().any(|c| c.0 == slot && c.1 == i)
+                {
+                    cut.push((slot, i, a + (b - a) * t));
+                }
+            }
+            for (slot, i, at) in cut {
+                self.puncture(slot, i, "blade", at, Some(by));
+            }
+        }
         if !sheet.is_empty() {
             self.slash_beams(k, &sheet, &sweeps, tip, by);
         }
@@ -8488,6 +8602,12 @@ impl Game {
     /// Puts vehicle `slot` in `gear`.
     fn set_gear(&mut self, slot: usize, gear: i32) {
         let v = &mut self.vehs[slot];
+        // (an electric has no neutral, D-167: asked for it, it keeps the way it has)
+        let gear = if v.file.engine.electric && gear == 0 {
+            electric::way(v.gear)
+        } else {
+            gear
+        };
         v.gear = gear;
         v.want = gear;
         v.missed = None;
@@ -8522,12 +8642,14 @@ impl Game {
             return self.drive_ebike(k, slot, input);
         }
         // (the helicopter: its rotor's lift, the tail rotor's push, D-134)
-        if self.vehs[slot].model == heli::MODEL {
+        // (one let sleep while it stood, awake from now on, D-41's addition; not one at rest
+        // driven as nobody pressing anything drives it, D-168)
+        if !self.sleep.quiet {
             self.rouse(slot);
+        }
+        if self.vehs[slot].model == heli::MODEL {
             return self.fly_heli(k, slot, input);
         }
-        // (one of the lot's, asleep while it stood parked, awake from now on, D-41's addition)
-        self.rouse(slot);
         // (an electric motor has no gearbox, clutch or red line: its own drive, D-52)
         if self.vehs[slot].file.engine.electric {
             return self.drive_electric(k, slot, input, shifted);
@@ -9196,6 +9318,9 @@ impl Game {
         let v = &mut self.vehs[slot];
         v.ign.parked = false;
         v.driver = None;
+        // (an electric left rolling with its motor running rolls on in the way it was left in,
+        // D-167)
+        self.left_rolling(slot);
         let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
@@ -9290,6 +9415,8 @@ impl Game {
                     t: 0.0,
                 };
                 self.vehs[slot].driver = None;
+                // (thrown from an electric: it rolls on as one left by Q does, D-167)
+                self.left_rolling(slot);
                 let v = &mut self.vehs[slot];
                 v.built.set_input(&mut self.world, DriverInput::default());
             }
@@ -9486,7 +9613,7 @@ impl Game {
                 out.extend(f.to_le_bytes());
             }
             // the wand (0 none, 1 beam, 2 sword) and what the hands or beam hold
-            out.push(arms::held_code(p.slot, p.gun, p.wand));
+            out.push(arms::held_code(p.slot, p.gun, p.wand_in_hand()));
             // (a beam car held: its mesh)
             let held = p
                 .held
@@ -9615,8 +9742,10 @@ impl Game {
         out.extend(self.engines_sent());
         // each rifle's laser: where it lands (D-91 addition), its length last
         out.extend(self.lasers_sent());
-        // each robot shown (D-154), its length last; the very end
+        // each robot shown (D-154), its length last
         out.extend(self.robots_sent());
+        // each vehicle with a flat tyre (D-165), its length last; the very end
+        out.extend(self.flats_sent());
         out
     }
 
@@ -10081,11 +10210,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::sync::atomic::Ordering::Relaxed,
         );
         if game.tick % 1800 == 0 {
+            // (and the world's bodies, how many awake now, D-166's second round: what a step costs
+            // follows the awake ones)
             println!(
-                "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each",
+                "play: {:.2} ms a step over the last 30 s, {} players, snapshots {:.1} kB/s each, {} bodies, {} awake",
                 stepping.as_secs_f64() * 1000.0 / 1800.0,
                 game.players.len(),
-                game.bytes as f64 / 30.0 / 1000.0
+                game.bytes as f64 / 30.0 / 1000.0,
+                game.world.body_count(),
+                game.world.active_body_poses().len()
             );
             stepping = Duration::ZERO;
             game.bytes = 0;
@@ -10514,6 +10647,7 @@ mod tests {
     mod dump;
     pub(crate) mod ebike;
     mod engines;
+    mod ev;
     mod factory;
     mod fastcars;
     mod fishtail;
@@ -10521,7 +10655,7 @@ mod tests {
     mod harden;
     mod heli;
     mod hospital;
-    mod junk;
+    pub(crate) mod junk;
     mod keys;
     mod kits;
     mod lamps;
@@ -10546,6 +10680,7 @@ mod tests {
     mod robot;
     mod semi;
     mod sightlines;
+    mod sleep;
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
@@ -10554,8 +10689,10 @@ mod tests {
     mod sun;
     mod track;
     mod trackbend;
+    mod trackspec;
     pub(crate) mod trash;
     mod trucks2;
+    mod tyres;
     mod workcars;
     mod works;
 
@@ -10617,7 +10754,10 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
-        g.players[0].wand = Some(Tool::Sword);
+        // (the sword's power out with the number key left at 1, as it always was here: a test that
+        // hands them a gun fires it at once)
+        g.give_wand(0, crate::Tool::Sword);
+        g.players[0].slot = 1;
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
@@ -15439,8 +15579,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let spot = Vec3::new(-15.0, 0.0, 10.0);
         let floor = g.floor_at(spot.x, spot.z, 2.0);
         let car = if model == "jeep3" {
@@ -15641,8 +15780,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Sword);
-        g.players[0].slot = 2;
+        g.give_wand(0, crate::Tool::Sword);
         let lot = g.city.lot.clone().expect("the car lot");
         let b = &lot.bays[bay];
         let turn = Quat::from_rotation_y(b.heading.to_radians());
@@ -16326,8 +16464,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         g.world
             .create_body(
                 &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
@@ -17776,8 +17913,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let slot = g
             .vehs
             .iter()
@@ -18028,8 +18164,7 @@ mod tests {
     /// speed just after (m/s).
     fn fling(charge: f32) -> f32 {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let i = g
             .objs
             .iter()
@@ -18108,8 +18243,7 @@ mod tests {
     #[test]
     fn the_gravity_wand_stows_a_crate_and_takes_it_out() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         let i = g
             .objs
             .iter()
@@ -18166,8 +18300,7 @@ mod tests {
     #[test]
     fn the_connector_ropes_welds_and_cuts() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Connect);
-        g.players[0].slot = 5;
+        g.give_wand(0, crate::Tool::Connect);
         let crates: Vec<Vec3> = g
             .objs
             .iter()
@@ -18229,8 +18362,7 @@ mod tests {
     #[test]
     fn the_contraption_wand_takes_a_stack_carries_it_and_keeps_it() {
         let mut g = face_to_face(40.0);
-        g.players[0].wand = Some(Tool::Contraption);
-        g.players[0].slot = 4;
+        g.give_wand(0, crate::Tool::Contraption);
         for _ in 0..60 {
             g.step();
         }
@@ -18923,8 +19055,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
-        g.players[0].wand = Some(Tool::Beam);
-        g.players[0].slot = 3;
+        g.give_wand(0, crate::Tool::Beam);
         g.players[0].input.slot = 3;
         let body = g.objs[g.guns[0].0].body.unwrap();
         let half = Vec3::new(0.02, 0.07, 0.11);
@@ -19034,8 +19165,7 @@ mod tests {
             let (tx, _rx) = mpsc::channel();
             std::mem::forget(_rx);
             g.join(tx);
-            g.players[0].wand = Some(Tool::Beam);
-            g.players[0].slot = 3;
+            g.give_wand(0, crate::Tool::Beam);
             g.players[0].input.slot = 3;
             let i = g
                 .objs

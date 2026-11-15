@@ -1,12 +1,27 @@
 //! Driving an electric vehicle (D-52, the owner: "no gears, just pure electric power"): the
 //! cyber truck's motor is geared straight to its wheels. W is the gas and S the brake, as in
-//! every car (D-42); the paddles pick the way it goes, through reverse, neutral and drive
-//! (D-96; reverse taken, as every car's is, only below `REVERSE_BELOW`; asked for faster it
-//! waits in neutral). It is started and switched off as every car is (D-96).
+//! every car (D-42); the paddles pick the way it goes, up for drive and down for reverse, and
+//! nothing between (D-167, the owner, 2026-11-14: "i don't think electric cars should have
+//! neutral, just drive and reverse"; D-96 had given it one). Reverse is taken, as every car's
+//! is, only below `REVERSE_BELOW`; asked for faster it stays in drive until it is that slow.
+//! It is started and switched off as every car is (D-96).
 //! There is no gearbox, no clutch, no idle and no red line, so nothing here strains or blows
 //! from the revs (D-47 and D-49 are for engines). Off the gas it regenerates: the motor brakes
 //! it gently, all four wheels evenly as every car's engine braking does (D-26), and holds it
-//! once it has stopped.
+//! once it has stopped. Switched off, its motor holds it where it stands, in drive or in
+//! reverse. Left by its driver with its motor running while it rolls (Q; the owner, 2026-11-14:
+//! "i think ditching a car with q should leave it in drive, and so should keep driving (although
+//! no further gas push)"), it rolls on in the way it was left in, its motor neither pushing nor
+//! braking it (`Left::Rolling`), until friction and the slope have it under `COAST_UNTIL`; from
+//! then on (`Left::Held`) its motor holds it where it stopped as it holds one switched off, on a
+//! slope too, until someone drives it. Left rolling down a slope it rolls on down. A tow truck's
+//! lift lets its motor go of its wheels too (`Game::tow_hooked`), so that it rolls behind the
+//! truck as an engine car out of gear does.
+//!
+//! Every vehicle whose file's engine is electric is driven here: the cyber truck, the roadster
+//! and the police roadster (D-145), the cybercabs (D-148) and anything the factory built with
+//! its electric power unit (D-149), the pit garage's ready track cars among them (D-156). The
+//! e-bike is not: it has no key and no gears at all (`ebike.rs`, D-119).
 
 use super::*;
 
@@ -18,6 +33,27 @@ pub(crate) const REGEN: f32 = 1.5;
 /// truck backed at 51.2 km/h after 2 s).
 pub(crate) const REVERSE_TOP: f32 = 30.0;
 pub(crate) const REVERSE_EASE: f32 = 5.0;
+
+/// An electric left rolling by its driver, its motor running, has stopped under this speed
+/// (m/s, about 1 km/h, the speed D-96's rolls were timed to): from then on its motor holds it.
+pub(crate) const COAST_UNTIL: f32 = 0.3;
+
+/// How an electric whose motor runs was left by its driver (D-167).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Left {
+    /// Not left: someone drives it, it drives itself, or its motor is off.
+    No,
+    /// Left rolling: it rolls on, its motor neither pushing nor braking it.
+    Rolling,
+    /// It has stopped since: its motor holds it there, as it holds one switched off.
+    Held,
+}
+
+/// The way an electric vehicle goes for a gear asked of it: reverse (-1) for reverse, drive (1)
+/// for anything else. It has no neutral (D-167).
+pub(crate) fn way(gear: i32) -> i32 {
+    if gear < 0 { -1 } else { 1 }
+}
 
 impl Game {
     /// One tick of electric vehicle `slot` driven by player `k`, or with nobody in it (`None`:
@@ -41,6 +77,9 @@ impl Game {
             Some(k) => presses(&mut self.players[k], input),
             None => (0, 0),
         };
+        // (nobody in it and its end up on a tow truck's lift: its motor lets go of its wheels,
+        // which roll behind the truck, D-147; it has no neutral to be put in, D-167)
+        let towed = k.is_none() && self.tow_hooked(slot);
         let v = &mut self.vehs[slot];
         let speed = pose(&self.world, v.built.chassis)
             .zip(
@@ -51,28 +90,41 @@ impl Game {
             )
             .map(|((_, r), vel)| vel.dot(r * Vec3::Z))
             .unwrap_or(0.0);
-        // the paddles step through reverse, neutral and drive (D-96: neutral, so it can be
-        // left rolling): up at once, whatever it is doing (the motor turns either way); down
-        // into reverse once it is slow enough
+        // left rolling by its driver with its motor running (D-167, `Game::left_rolling`): it
+        // rolls on, the motor let go of its wheels as on the lift, until it has stopped, and is
+        // held there; until someone drives it, a driver of its own presses a pedal, or its
+        // motor stops
+        if k.is_some() || !running || input.f != 0.0 || input.hb {
+            v.left = Left::No;
+        } else if v.left == Left::Rolling && speed.abs() < COAST_UNTIL {
+            v.left = Left::Held;
+        }
+        let free = towed || v.left == Left::Rolling;
+        let held_left = v.left == Left::Held;
+        // the paddles: up, drive (at once, whatever it is doing: the motor turns either way);
+        // down, reverse, once it is slow enough, in drive until then. Nothing between (D-167:
+        // "just drive and reverse"), so whatever else left it at neither is in drive
         if ups > 0 {
-            v.want = (v.want.max(v.gear) + ups as i32).min(1);
+            v.want = 1;
         }
         if downs > 0 {
-            v.want = (v.want.min(v.gear) - downs as i32).max(-1);
+            v.want = -1;
+        }
+        if v.want == 0 {
+            v.want = way(v.gear);
         }
         let was = v.gear;
-        if v.want >= 0 || speed.abs() < REVERSE_BELOW {
+        if v.want > 0 || speed.abs() < REVERSE_BELOW {
             v.gear = v.want;
-        } else if v.gear > 0 {
-            v.gear = 0;
         }
+        v.gear = way(v.gear);
         if v.gear != was {
             *shifted = Some((v.gear, v.gear > was));
         }
         // geared straight to the wheels: the clutch always in (out with the motor off, as
-        // nothing turns it), and nothing to strain
+        // nothing turns it, and on a tow truck's lift, `free`), and nothing to strain
         let (gear, id) = (v.gear, v.built.vehicle);
-        let clutch = if running { 1.0 } else { 0.0 };
+        let clutch = if running && !free { 1.0 } else { 0.0 };
         let motor = match id {
             Ride::Car(c) => {
                 let _ = self
@@ -104,8 +156,7 @@ impl Game {
         } else {
             1.0
         };
-        // (in neutral the motor is not asked for anything: it does not spin up on its own)
-        let forward = if held || gear == 0 {
+        let forward = if held || free {
             0.0
         } else {
             gas * v.engine * slow
@@ -113,14 +164,12 @@ impl Game {
         // its battery (D-74): low, the motor limps
         let forward = battery::throttle(&v.file, &v.battery, forward, motor);
         // off the gas, the motor's regeneration: the brakes' share that slows it by `REGEN`;
-        // switched off in drive or reverse, the motor held still holds the truck as a dead
-        // engine in gear holds a car (D-96), and in neutral it rolls free
+        // switched off, the motor held still holds the truck as a dead engine in gear holds a
+        // car (D-96), always: it is never out of gear (D-167); on a tow truck's lift it rolls
         let w = &v.file.wheels;
         let mass = v.file.chassis.mass + v.file.panels.iter().map(|p| p.mass).sum::<f32>();
         let all_brakes = (2.0 + 2.0 * w.rear_brake) * w.brake;
-        let regen = if running && gas == 0.0 && gear != 0 && v.engine > 0.0 {
-            (REGEN * mass * w.radius / all_brakes).min(1.0)
-        } else if !running && gear != 0 {
+        let still = || {
             let ratio = v.file.gearbox.ratios[0] * v.file.gearbox.final_ratio;
             ignition::hold(
                 v.file.engine.torque,
@@ -130,13 +179,22 @@ impl Game {
                 v.file.wheel_count() as f32,
                 w.brake,
             )
+        };
+        let regen = if free {
+            0.0
+        } else if running && gas == 0.0 && v.engine > 0.0 {
+            // (left by its driver and stopped since: held as one switched off is, D-167)
+            let regen = (REGEN * mass * w.radius / all_brakes).min(1.0);
+            if held_left { regen.max(still()) } else { regen }
+        } else if !running {
+            still()
         } else {
             0.0
         };
         let brake = pedal.max(regen);
         // what the motor gives is drawn from the battery; braking (S or off the gas), it brakes
         // by `REGEN` and gives some of that back (`battery::REGEN_BACK`)
-        let braking = if running && brake > 0.0 && gear != 0 && v.engine > 0.0 {
+        let braking = if running && !free && brake > 0.0 && v.engine > 0.0 {
             REGEN * mass * speed.abs()
         } else {
             0.0
@@ -154,6 +212,23 @@ impl Game {
             hand_brake: if input.hb || held { 1.0 } else { 0.0 },
         };
         v.built.set_input(&mut self.world, drive);
+    }
+
+    /// Vehicle `slot`'s driver has just left it (Q, or thrown from its seat): an electric whose
+    /// motor runs, not driving itself, rolls on from here with no gas and no motor braking
+    /// (`Left::Rolling`, D-167; the owner: "ditching a car with q should leave it in drive, and
+    /// so should keep driving (although no further gas push)") until it has stopped, and is held
+    /// there (one left standing, at once).
+    pub(crate) fn left_rolling(&mut self, slot: usize) {
+        let v = &mut self.vehs[slot];
+        v.left = if v.file.engine.electric
+            && v.ign.running()
+            && v.auto_seat != crate::autodrive::AutoSeat::On
+        {
+            Left::Rolling
+        } else {
+            Left::No
+        };
     }
 }
 
@@ -281,7 +356,8 @@ mod tests {
     /// D-47 and D-49 are an engine's: an electric motor never blows from its revs. W held in
     /// drive from a standstill, against the hand brake, in reverse, with S, and with the
     /// paddles mashed both ways (a press every few ticks) at speed and standing: the strain
-    /// stays 0 and it never blows; whatever is pressed, it is only ever in drive or reverse.
+    /// stays 0 and it never blows; whatever is pressed, it is only ever in drive or reverse
+    /// (D-167: no neutral between them).
     #[test]
     fn the_cyber_truck_never_blows_from_revs() {
         let (mut g, slot) = on_the_floor("cyber");
@@ -313,8 +389,8 @@ mod tests {
         run(&mut g, 1.0, true, 0, 10.0); // W against the hand brake (the rear wheels')
         let crept = (at(&g, slot) - parked).with_y(0.0).length();
         run(&mut g, -1.0, false, 0, 6.0);
-        // (through neutral, D-96)
-        g.players[0].input.downs += 2;
+        // (one paddle down is reverse: nothing between, D-167)
+        g.players[0].input.downs += 1;
         run(&mut g, 1.0, false, 0, 6.0); // reverse, W held
         let backing = forward(&g, slot) * 3.6;
         run(&mut g, -1.0, false, 0, 3.0);
@@ -325,8 +401,8 @@ mod tests {
             g.vehs[slot].burning
         );
         assert_eq!(most_strain, 0.0);
-        // (drive, neutral and reverse, D-96)
-        assert!(gears.iter().all(|&n| (-1..=1).contains(&n)), "{gears:?}");
+        // (drive and reverse and nothing else, D-167)
+        assert!(gears.iter().all(|&n| n == 1 || n == -1), "{gears:?}");
         assert!(gears.contains(&-1), "reverse was taken");
         assert!(backing < -REVERSE_TOP + 1.0 && backing > -REVERSE_TOP - 2.0);
     }
@@ -372,7 +448,8 @@ mod tests {
     }
 
     /// Off the gas it slows itself (mild regeneration, `REGEN`), and stops and stays stopped;
-    /// the paddles: down at speed waits, down slow is reverse, W backs it, up is drive again.
+    /// the paddles: down at speed waits in drive (it has no neutral, D-167), down slow is
+    /// reverse, W backs it, one up is drive again.
     #[test]
     fn the_cyber_truck_regenerates_and_reverses() {
         let (mut g, slot) = on_the_floor("cyber");
@@ -386,13 +463,13 @@ mod tests {
             g.step();
         }
         let lost = from - forward(&g, slot);
-        // a paddle down at speed: neutral at once (D-96); a second, reverse: it waits, in
-        // neutral, until S has it slow
+        // a paddle down at speed: reverse is asked for and it waits, in drive, until S has it
+        // slow (D-167: nothing between drive and reverse); a second changes nothing
         g.players[0].input.downs += 1;
         for _ in 0..30 {
             g.step();
         }
-        let neutral = g.vehs[slot].gear;
+        let asked = g.vehs[slot].gear;
         g.players[0].input.downs += 1;
         for _ in 0..30 {
             g.step();
@@ -417,8 +494,8 @@ mod tests {
         }
         let backing = forward(&g, slot) * 3.6;
         g.players[0].input.f = 0.0;
-        // (up through neutral to drive, D-96)
-        g.players[0].input.ups += 2;
+        // (one paddle up is drive, D-167)
+        g.players[0].input.ups += 1;
         g.step();
         let gear_up = g.vehs[slot].gear;
         g.players[0].input.f = 1.0;
@@ -427,7 +504,7 @@ mod tests {
         }
         let going = forward(&g, slot) * 3.6;
         println!(
-            "CYBER: off the gas at {:.1} km/h, 1 s later {:.1} km/h ({:.2} m/s²); a paddle down at speed, gear {neutral}, a second, gear {waited}; S to a stop {stopped_in:.1} s after the gas came off, then gear {gear_slow}, 2 s later moving {crept:.3} m/s; 2 s of W: {backing:.1} km/h; two paddles up, gear {gear_up}, 2 s of W: {going:.1} km/h",
+            "CYBER: off the gas at {:.1} km/h, 1 s later {:.1} km/h ({:.2} m/s²); a paddle down at speed, gear {asked}, a second, gear {waited}; S to a stop {stopped_in:.1} s after the gas came off, then gear {gear_slow}, 2 s later moving {crept:.3} m/s; 2 s of W: {backing:.1} km/h; one paddle up, gear {gear_up}, 2 s of W: {going:.1} km/h",
             from * 3.6,
             (from - lost) * 3.6,
             lost
@@ -436,8 +513,8 @@ mod tests {
             lost > 0.5 * REGEN && lost < 2.0 * REGEN,
             "regeneration {lost} m/s²"
         );
-        assert_eq!(neutral, 0, "a paddle down is neutral (D-96)");
-        assert_eq!(waited, 0, "reverse waits at speed, in neutral");
+        assert_eq!(asked, 1, "a paddle down at speed: still in drive (D-167)");
+        assert_eq!(waited, 1, "reverse waits at speed, in drive");
         assert_eq!(gear_slow, -1, "and goes in slow");
         assert!(crept.abs() < 0.05, "held where it stopped");
         assert!(backing < -5.0, "W backs it in reverse");

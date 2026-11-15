@@ -78,6 +78,11 @@ pub struct Pits {
     /// the line behind the stand and the garage (z) where it sets the rest.
     pub garage: Vec<[f32; 4]>,
     pub behind: f32,
+    /// The two charging bays along the pit wall, on the lane's side of it (each x0, z0, x1, z1;
+    /// D-167), the first after the way in first: a car pulls in off the lane beside the post at
+    /// the middle of the bay's wall side and pulls out again forward (`charger.rs`'s
+    /// `pit_chargers`).
+    pub charge: Vec<[f32; 4]>,
 }
 
 /// The pit wall: how far in from the track's inner edge it stands, its thickness and height, and
@@ -106,6 +111,21 @@ const GARAGE_BEHIND: f32 = 0.6;
 /// tractor's middle along the lane (x) and how far behind it to the east the rig reaches (m).
 const RIG_PAD_X: f32 = -8.0;
 const RIG_LONG: f32 = 19.0;
+/// The charging bays (D-167; the owner, 2026-11-14: "there should be a charging station in the pit
+/// stop", then "there should be two pitt chargers, and they should be along the pit path (so you
+/// can go into pit, charge, and go quickly), so probably along the barrier"): two bays painted
+/// along the pit wall on the lane's side, each with a post against the wall at its middle. Their
+/// middles along the lane (x: the first a car meets coming in at the east, then the second), past
+/// the garage's ends either way, so neither post stands before a bay of the garage, and clear of
+/// the 18-wheeler's pad in the lane's middle; each bay's length along the lane, its width, and
+/// how far its wall-side line is from the pit wall's face (m). A car pulls in off the lane,
+/// stops beside the post and pulls out again forward; the lane beside a bay is still 9 m wide.
+pub const CHARGE_X: [f32; 2] = [24.0, -24.0];
+const CHARGE_BAY: [f32; 3] = [9.0, 2.6, 0.8];
+/// A charging post's middle before the pit wall's face (m: its plinth 0.22 m deep either way),
+/// and a bay's wall-side line before it (`CHARGE_BAY`'s last).
+pub const CHARGE_POST: f32 = 0.3;
+pub const CHARGE_WALL: f32 = CHARGE_BAY[2];
 /// The pit boxes along the lane under the bridge's deck (x0, x1 of each): where the garage's
 /// bays' boxes stood before the garage moved.
 const BOX_X: [[f32; 2]; 3] = [[-26.5, -10.5], [-8.0, 8.0], [10.5, 26.5]];
@@ -322,6 +342,19 @@ impl Gen {
                 .collect(),
             // (behind the garage, between it and the fence under the deck, D-140's fifth addition)
             behind: gf - GARAGE_DEEP - 2.0,
+            // (along the pit wall, on the lane's side of it, D-167)
+            charge: CHARGE_X
+                .iter()
+                .map(|&x| {
+                    let z1 = ed - off - thick - CHARGE_BAY[2];
+                    [
+                        x - CHARGE_BAY[0] / 2.0,
+                        z1 - CHARGE_BAY[1],
+                        x + CHARGE_BAY[0] / 2.0,
+                        z1,
+                    ]
+                })
+                .collect(),
         });
     }
 
@@ -338,7 +371,7 @@ impl Gen {
     }
 
     /// A rectangle's outline painted on the ground (x0, z0, x1, z1), `w` m wide, `y` m up.
-    fn outline(&mut self, r: [f32; 4], w: f32, y: f32, s: &str) {
+    pub(super) fn outline(&mut self, r: [f32; 4], w: f32, y: f32, s: &str) {
         let [x0, z0, x1, z1] = r;
         self.flat(x0, z0, x1, z0 + w, y, s, 9.0);
         self.flat(x0, z1 - w, x1, z1, y, s, 9.0);
@@ -838,6 +871,75 @@ mod tests {
                     "seed {seed}: a post before the bay {b:?}"
                 );
             }
+            // the two charging bays along the pit wall on the lane's side (D-167): within the
+            // wall's run and short of its ends, clear of the 18-wheeler's pad, 8 m of lane and
+            // more left between each and the pit boxes; a post against the wall at the middle of
+            // each, facing the lane, the last two of the town's; the posts' parts the town's very
+            // last, standing before no bay of the garage (the loop above, over every part), in
+            // no pit box, in none of the fence's gates' ways (the factory's among them)
+            assert_eq!(p.charge.len(), 2);
+            assert_eq!(c.chargers.len(), 4, "seed {seed}: the posts");
+            let rig = [p.rig_pad[0] - 3.0, p.rig_pad[0] + RIG_LONG];
+            for (n, &[cx0, cz0, cx1, cz1]) in p.charge.iter().enumerate() {
+                assert!(
+                    cx0 > -PIT_WALL_RUN + 5.0 && cx1 < PIT_WALL_RUN - 5.0,
+                    "seed {seed}: charging bay {n} at the wall's end"
+                );
+                assert!(
+                    cx0 > rig[1] + 3.0 || cx1 < rig[0] - 3.0,
+                    "seed {seed}: charging bay {n} by the rig's pad"
+                );
+                assert!(
+                    cz1 < lane && cz1 > lane - 1.0 && cz0 - p.boxes[0][3] >= 8.0,
+                    "seed {seed}: charging bay {n} {cz0}..{cz1}, the wall at {lane}"
+                );
+                let post = &c.chargers[2 + n];
+                assert!(
+                    (post.at[0] - (cx0 + cx1) / 2.0).abs() < 1e-3
+                        && post.at[2] > cz1
+                        && post.at[2] < lane
+                        && post.face == [0.0, -1.0],
+                    "seed {seed}: charging bay {n}'s post {post:?}"
+                );
+            }
+            assert!(c.pit_charger_parts > 0 && c.pit_charger_parts < c.track_parts);
+            let mut solid = 0;
+            for part in &c.parts[c.parts.len() - c.pit_charger_parts..] {
+                let Part::Box { b: o, .. } = part else {
+                    assert!(
+                        matches!(part, Part::Quad { .. }),
+                        "seed {seed}: the bays' paint"
+                    );
+                    continue;
+                };
+                solid += 1;
+                assert!(
+                    p.charge
+                        .iter()
+                        .any(|b| o[0] > b[0] && o[3] < b[2] && o[2] > b[3] && o[5] < lane + 0.01),
+                    "seed {seed}: {o:?} of a post not between its bay and the wall"
+                );
+                assert!(
+                    p.boxes
+                        .iter()
+                        .all(|b| o[3] < b[0] || o[0] > b[2] || o[5] < b[1] || o[2] > b[3]),
+                    "seed {seed}: {o:?} of a post in a pit box"
+                );
+                assert!(
+                    p.garage
+                        .iter()
+                        .all(|b| o[3] <= b[0] + 0.6 || o[0] >= b[2] - 0.6),
+                    "seed {seed}: {o:?} of a post before a bay"
+                );
+                for (gx, name, _) in NORTH_GATES {
+                    let half = NORTH_GATE_WIDE / 2.0 + 0.4;
+                    assert!(
+                        o[3] < gx - half || o[0] > gx + half,
+                        "seed {seed}: {o:?} of a post in the {name} gate's way"
+                    );
+                }
+            }
+            assert_eq!(solid, 10, "seed {seed}: the two posts' solid parts");
             // under the deck, everything of the pits' buildings lower than its underside there
             let pits = c.track_parts;
             let under = |x: f32| bridge_lift(Vec3::new(x, 0.0, h0 + 1.0)) - BRIDGE_DECK;
@@ -911,7 +1013,7 @@ mod tests {
                 );
             }
             println!(
-                "PITS seed {seed}: their ground {:?}; boxes {:?}; the pad ({:.1}, {:.1}) facing {}; the terminal ({:.1}, {:.1}); race control {:?}; {} gate lamps",
+                "PITS seed {seed}: their ground {:?}; boxes {:?}; the pad ({:.1}, {:.1}) facing {}; the terminal ({:.1}, {:.1}); race control {:?}; {} gate lamps; the charging bays {:?}, their posts at {:?}, {} parts; the pit wall's face at z {lane}",
                 p.ground,
                 p.boxes,
                 p.pad[0],
@@ -920,7 +1022,10 @@ mod tests {
                 p.kiosk[0],
                 p.kiosk[2],
                 p.control,
-                c.posts.iter().filter(|q| q.file == "gate-lamp").count()
+                c.posts.iter().filter(|q| q.file == "gate-lamp").count(),
+                p.charge,
+                c.chargers[2..].iter().map(|q| q.at).collect::<Vec<_>>(),
+                c.pit_charger_parts
             );
         }
     }
