@@ -17,6 +17,13 @@
 //! - **The screen** is rows of text a page draws on it (`screen::ink`'s colours), sent to every page
 //!   when they change (a `cabscreen` event, and every cab's in the welcome): anyone near sees where
 //!   it is going.
+//! - **Nobody in the town** (D-168's additions; the owner, 2026-11-14: "maybe the cabs should sleep
+//!   to the side until it senses players in the city needing a ride"): a cab nobody has hired pulls
+//!   over at the kerb ahead, out of its lane (`Job::Park`), and sleeps there (`Job::Doze`); one at its
+//!   rank or resting at a kerb sleeps where it is. A player in the town on foot, not offered a ride
+//!   since they came into it, wakes the dozing cab nearest them, which comes to the kerb beside them
+//!   as a hailed one does (`cab_summoned`); the others doze on until someone is offered one or hails
+//!   them. A cab woken so and turned down goes about as before (cruising for a fare).
 
 use super::*;
 use crate::autodrive::{Command, Driver, Goal, Roads};
@@ -55,6 +62,10 @@ const HAIL_EVERY: u64 = 3;
 const FETCH_MOST: f32 = 150.0;
 const GREET_WAIT: f32 = 40.0;
 const GREET_AWAY: f32 = 30.0;
+/// A dozing cab sent to a player this near them (m) offers the ride where it stands (D-168's
+/// additions): the kerb beside them would have it go round the block to come at it the right way
+/// (one 18 m off, 4 m from that kerb, took 37.5 s to get there).
+const GREET_HERE: f32 = 25.0;
 /// Not hired: at its rank this long first (s, from and to); at a kerb it pulled over at, this long.
 const RANK_WAIT: [f32; 2] = [5.0, 25.0];
 const REST: [f32; 2] = [15.0, 60.0];
@@ -199,6 +210,11 @@ pub(crate) enum Job {
     /// Driving to its driver's goal as told (a scene's, a test's).
     #[cfg_attr(not(test), allow(dead_code))]
     Told,
+    /// Nobody in the town: pulling over at the kerb ahead to doze there (D-168's additions).
+    Park,
+    /// Nobody in the town when it stopped: asleep at a kerb until a player in the town is offered
+    /// it, or someone hails it.
+    Doze,
 }
 
 pub(crate) struct Cab {
@@ -234,6 +250,14 @@ pub(crate) struct Cabs {
     /// For a measure: resting cabs kept awake, as before D-166's second round.
     #[cfg(test)]
     pub(crate) no_sleep: bool,
+    /// The players offered a ride since they came into the town (their ids, D-168's additions):
+    /// each is offered once until they leave it.
+    pub(crate) offered: Vec<u32>,
+    /// Dozing cabs sent for (the tick, the cab, the player's id), for the measure.
+    pub(crate) summons: Vec<(u64, usize, u32)>,
+    /// For a comparison: no cab dozes, as before D-168's additions.
+    #[cfg(test)]
+    pub(crate) no_doze: bool,
 }
 
 /// A number from 0 to 1 for cab `n` at `tick` (`salt` for each thing it picks): the same each run.
@@ -700,6 +724,8 @@ impl Game {
         if self.tick % 60 == 0 {
             self.cab_count();
         }
+        // (nobody in the town: they doze at a kerb; someone come into it on foot: one comes)
+        self.cab_town();
         for n in 0..self.cabs.cabs.len() {
             let Some(slot) = self.cabs.cabs[n].slot else {
                 continue;
@@ -735,7 +761,7 @@ impl Game {
     /// or a shove wakes its bodies in Jolt as any sleeping body's.
     fn cab_sleep(&mut self, n: usize, slot: usize) {
         let c = &self.cabs.cabs[n];
-        let idle = matches!(c.job, Job::Rank(_) | Job::Rest(_))
+        let idle = matches!(c.job, Job::Rank(_) | Job::Rest(_) | Job::Doze)
             && c.driver.goal == Goal::Halt
             && !c.driver.backing()
             && c.out.is_empty();
@@ -756,6 +782,145 @@ impl Game {
             self.vehs[slot].ign.parked = false;
             self.rouse(slot);
         }
+    }
+
+    /// The cabs and the town, each tick (D-168's additions; the module's note): nobody in it, every
+    /// cab nobody has hired dozes at a kerb; a player in it on foot not yet offered a ride is sent
+    /// the dozing cab nearest them.
+    fn cab_town(&mut self) {
+        #[cfg(test)]
+        if self.cabs.no_doze {
+            return;
+        }
+        let tick = self.tick;
+        // (offered once until they leave the town; the dead keep theirs)
+        let mut offered = std::mem::take(&mut self.cabs.offered);
+        offered.retain(|id| {
+            self.players
+                .iter()
+                .position(|p| p.id == *id)
+                .is_some_and(|k| {
+                    matches!(self.players[k].mode, Mode::Dead { .. })
+                        || self.sleep.town.people.iter().any(|p| p.0 == k)
+                })
+        });
+        let free = |g: &Game, n: usize| {
+            let c = &g.cabs.cabs[n];
+            c.bad.is_none()
+                && c.out.is_empty()
+                && c.slot
+                    .is_some_and(|s| g.standing(s) && g.cab_riders(s).is_empty())
+        };
+        if !self.sleep.town.anyone {
+            for n in 0..self.cabs.cabs.len() {
+                if !free(self, n) {
+                    continue;
+                }
+                match self.cabs.cabs[n].job {
+                    Job::Rank(_) | Job::Rest(_) => {
+                        let c = &mut self.cabs.cabs[n];
+                        c.job = Job::Doze;
+                        c.driver.set(Goal::Halt);
+                    }
+                    Job::Cruise => self.cab_park(n),
+                    _ => {}
+                }
+            }
+        }
+        let walkers: Vec<(usize, Vec3)> = self
+            .sleep
+            .town
+            .people
+            .iter()
+            .filter(|p| p.2)
+            .map(|p| (p.0, p.1))
+            .collect();
+        for (k, feet) in walkers {
+            let id = self.players[k].id;
+            if offered.contains(&id) {
+                continue;
+            }
+            offered.push(id);
+            // (the nearest by road: how far it would drive to the kerb beside them, or straight
+            // there if it would greet them where it stands)
+            let near = (0..self.cabs.cabs.len())
+                .filter(|&n| {
+                    free(self, n) && matches!(self.cabs.cabs[n].job, Job::Doze | Job::Park)
+                })
+                .filter_map(|n| {
+                    let slot = self.cabs.cabs[n].slot?;
+                    let (p, r) = pose(&self.world, self.vehs[slot].built.chassis)?;
+                    let straight = (p - feet).with_y(0.0).length();
+                    if straight < GREET_HERE {
+                        return Some((n, straight));
+                    }
+                    let c = &self.cabs.cabs[n];
+                    let goal = self.kerb_beside(feet, c.driver.kerb_in)?;
+                    let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+                    Some((n, c.driver.way_to(&self.cabs.roads, p, f, goal)))
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((n, _)) = near {
+                self.cab_summoned(n, k, feet);
+                self.cabs.summons.push((tick, n, id));
+            }
+        }
+        self.cabs.offered = offered;
+    }
+
+    /// Cab `n` pulling over at the kerb ahead to doze there (`Job::Park`).
+    fn cab_park(&mut self, n: usize) {
+        self.cab_pull_over(n);
+        self.cabs.cabs[n].job = Job::Park;
+    }
+
+    /// Dozing cab `n` sent to player `k` standing at `feet`, come into the town on foot: it wakes,
+    /// says so, and comes to the kerb beside them as a hailed one does, to offer them a ride; one
+    /// within `GREET_HERE` m of them offers it where it stands.
+    fn cab_summoned(&mut self, n: usize, k: usize, feet: Vec3) {
+        let Some(slot) = self.cabs.cabs[n].slot else {
+            return;
+        };
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        if (at - feet).with_y(0.0).length() < GREET_HERE {
+            let id = self.players[k].id;
+            let tick = self.tick;
+            let c = &mut self.cabs.cabs[n];
+            c.job = Job::Greet(id, tick);
+            c.driver.set(Goal::Halt);
+            self.cabs.hails.push((tick, Some(tick)));
+            println!(
+                "play: a dozing cybercab woke for player {id}, come into the town ({:.0} m off), and offers a ride where it stands",
+                at.distance(feet)
+            );
+            self.event(
+                "say",
+                at + Vec3::Y * 1.2,
+                json!({"text": "Hello! E to get in.", "robot": format!("cab{n}")}),
+            );
+            return;
+        }
+        let kerb_in = self.cabs.cabs[n].driver.kerb_in;
+        let Some(goal) = self.kerb_beside(feet, kerb_in) else {
+            return;
+        };
+        let id = self.players[k].id;
+        let tick = self.tick;
+        let c = &mut self.cabs.cabs[n];
+        c.job = Job::Fetch(id, tick);
+        c.driver.set(goal);
+        c.driver.replan();
+        self.cabs.hails.push((tick, None));
+        let at = self.body_at(self.vehs[slot].built.chassis);
+        println!(
+            "play: a dozing cybercab woke for player {id}, come into the town ({:.0} m off)",
+            at.distance(feet)
+        );
+        self.event(
+            "say",
+            at + Vec3::Y * 1.2,
+            json!({"text": "On my way!", "robot": format!("cab{n}")}),
+        );
     }
 
     /// Cab `n` off cruising: to a kerb it picks on the town's streets.
@@ -876,8 +1041,10 @@ impl Game {
             .filter_map(|n| {
                 let c = &self.cabs.cabs[n];
                 let slot = c.slot?;
-                (matches!(c.job, Job::Rank(_) | Job::Cruise | Job::Rest(_))
-                    && c.bad.is_none()
+                (matches!(
+                    c.job,
+                    Job::Rank(_) | Job::Cruise | Job::Rest(_) | Job::Park | Job::Doze
+                ) && c.bad.is_none()
                     && self.standing(slot)
                     && self.cab_riders(slot).is_empty())
                 .then(|| (n, self.body_at(self.vehs[slot].built.chassis)))
@@ -1159,6 +1326,18 @@ impl Game {
                 }
             }
             Job::Told => {}
+            Job::Park => {
+                // (there, or stopped short behind what is in its way: dozing where it is)
+                let c = &mut self.cabs.cabs[n];
+                if c.driver.arrived || c.driver.goal == Goal::Halt || c.driver.blocked() > OVER_WAIT
+                {
+                    c.job = Job::Doze;
+                    c.driver.set(Goal::Halt);
+                }
+            }
+            Job::Doze => {
+                self.cabs.cabs[n].driver.set(Goal::Halt);
+            }
         }
         let c = &mut self.cabs.cabs[n];
         // (stuck with riders: planned again every so often)
@@ -1296,9 +1475,13 @@ impl Game {
             Job::Wait(Some(i)) => PLACES[i].name.to_string(),
             Job::Over | Job::Wait(None) => "PULLING OVER".into(),
             Job::Fetch(..) => "ON ITS WAY TO YOU".into(),
-            Job::Rank(_) | Job::Cruise | Job::Rest(_) | Job::Greet(..) | Job::Told => {
-                "WHERE TO?".into()
-            }
+            Job::Rank(_)
+            | Job::Cruise
+            | Job::Rest(_)
+            | Job::Greet(..)
+            | Job::Told
+            | Job::Park
+            | Job::Doze => "WHERE TO?".into(),
         };
         let mut rows: Vec<Row> = vec![(ink::BRIGHT_CYAN, pad("CYBERCAB", &to))];
         let mph = (speed * 2.237).round() as i32;
@@ -1327,7 +1510,9 @@ impl Game {
             Job::Cruise => "FOR HIRE: LOOK AT IT TO HAIL",
             Job::Fetch(..) => "HAILED: COMING TO THE KERB",
             Job::Greet(..) => "HELLO! E TO GET IN",
-            Job::Rank(_) | Job::Rest(_) | Job::Told => "PICK A PLACE: ITS NUMBER",
+            Job::Rank(_) | Job::Rest(_) | Job::Told | Job::Park | Job::Doze => {
+                "PICK A PLACE: ITS NUMBER"
+            }
         };
         rows.push((ink::BRIGHT_GREEN, state.to_string()));
         rows.push((ink::DARK, pad("X PULL OVER", "E GET OUT")));

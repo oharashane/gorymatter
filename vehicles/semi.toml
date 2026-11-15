@@ -42,6 +42,8 @@ drive = "rear"
 brake = 2400                     # each wheel, N·m (6,000 in the game; the rear's half, as every car's)
 hand_brake = 20000                # the spring brakes on the drive axles: enough to lock them, loaded (pulled rolling, a jackknife)
 anti_roll = 3000                 # (at 6,000 and 10,000 the bars kicked it from side to side under the diesel's torque; at 30,000 they pumped the rig off the ground, standing)
+tread_middle = true               # each tyre pushes at its tread's middle (Jolt's force point), not at the edge its cast finds: on level ground that jumped edge to edge and the frame rocked for good, never asleep (D-168's additions)
+front_anti_roll = 6000           # the steer axle's bar (D-168's additions): with the treads pushing at their middles the tractor alone lifted its last axle's inside wheels at 0.18 g at 20 km/h, as the edge jump had hidden; the front taking more of the roll keeps them down (none at 20 or 30 km/h with nothing hitched)
 inertia = 15                     # a truck wheel and tyre, kg·m²
 sliding = true                   # a locked tyre slides along its slide, not held across (a jackknife)
 shared_tyre = { peak_along = 0.12 }  # (every car sharing its grip, D-110: a truck radial, gripping most slipping 12%)

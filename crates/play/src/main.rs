@@ -80,6 +80,7 @@ mod shock;
 mod shop;
 mod sleep;
 mod smart;
+mod solid;
 mod spatter;
 mod spider;
 mod sportcars;
@@ -96,6 +97,7 @@ mod trash;
 mod usable;
 mod van;
 mod wand;
+mod wander;
 mod wands;
 mod windows;
 mod works;
@@ -1471,6 +1473,10 @@ struct Game {
     crane: Option<crane::Crane>,
     /// Parked vehicles asleep, and what wakes them (D-168).
     sleep: sleep::Sleep,
+    /// What the zombies' sleep has done (D-168's additions).
+    naps: wander::Naps,
+    /// The severed pieces made one solid piece (D-168's additions).
+    solids: solid::Solids,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1599,6 +1605,8 @@ struct Zombie {
     leave: u64,
     /// Its falls as others see them, and a smart one's mind (D-89).
     wits: smart::Wits,
+    /// Asleep with nobody near, or wandering as the nearest to a player (D-168's additions).
+    nap: wander::Nap,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -2190,6 +2198,8 @@ impl Game {
             },
             crane: None,
             sleep: sleep::Sleep::made(),
+            naps: wander::Naps::default(),
+            solids: solid::Solids::default(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -3061,6 +3071,7 @@ impl Game {
             var,
             leave: 0,
             wits: smart::Wits::default(),
+            nap: wander::Nap::default(),
         });
         Ok(())
     }
@@ -3416,11 +3427,17 @@ impl Game {
         // tended, D-89)
         self.hear(&targets, aggro);
         self.smart_tick(&targets, aggro);
+        // (who sleeps with nobody near, who wakes, and who wanders, D-168's additions)
+        self.naps(aggro, &at_windows);
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
+            // (asleep: nothing read, nothing decided, nothing driven)
+            if z.nap.asleep {
+                continue;
+            }
             let state = State::read(&self.world, &z.body);
             if z.settle > 0 {
                 z.settle -= 1;
@@ -3566,6 +3583,32 @@ impl Game {
                             br.ask(Gait::Idle);
                         } else {
                             br.ask(Gait::Walk);
+                        }
+                    }
+                    // the one nearest a player, having noticed nobody, wanders (D-168's
+                    // additions): to the place it picked, a smart one along its route
+                    _ if z.nap.wanders && z.nap.to.is_some() => {
+                        let to = (z.nap.to.unwrap_or(at) - at).with_y(0.0);
+                        if to.length() < wander::THERE || self.tick >= z.nap.until {
+                            z.nap.to = None;
+                            z.nap.next = self.tick + wander::pause(self.tick, zi);
+                            br.ask(Gait::Idle);
+                        } else {
+                            let setting_off = br.want == Gait::Idle || br.now != brain::Now::Skill;
+                            let facing = setting_off.then(|| state.rot[h::CHEST] * Vec3::Z);
+                            let smart = smart::steer(&z.wits, br.wish, to, facing, &tune);
+                            let go = smart.map_or(to.normalize_or_zero(), |s| s.0);
+                            br.wish = match refuge.map(|r| r.steer(at, go)) {
+                                Some(refuge::Steer::Way(w)) => w,
+                                _ => go,
+                            };
+                            if smart.is_some_and(|s| !s.1)
+                                || refuge.is_some_and(|r| r.steer(at, go) == refuge::Steer::Stop)
+                            {
+                                br.ask(Gait::Idle);
+                            } else {
+                                br.ask(Gait::Walk);
+                            }
                         }
                     }
                     _ => {
@@ -6230,6 +6273,8 @@ impl Game {
                 }
             }
         }
+        // (who is in the town, for what sleeps while nobody is, D-168's additions)
+        self.town_tick();
         // (the trash trucks' jobs and their drivers' inputs, D-143)
         self.trash_tick();
         // (the cybercabs' jobs and their drivers' inputs, riders in them or not, D-148)
@@ -10367,6 +10412,9 @@ fn tune(file: &mut VehicleFile) {
     }
     file.chassis.centre_of_mass[1] -= 0.2;
     file.wheels.anti_roll *= 1.5;
+    if let Some(a) = file.wheels.front_anti_roll.as_mut() {
+        *a *= 1.5;
+    }
     file.wheels.frequency *= 0.85;
     if let Some(f) = file.wheels.front_frequency.as_mut() {
         *f *= 0.85;

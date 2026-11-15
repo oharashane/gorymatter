@@ -62,17 +62,17 @@ pub(crate) const REST_UNDER: f32 = 0.05;
 pub(crate) const REST_TURN: f32 = 0.05;
 /// An awake body wakes a resting vehicle from this near its box (m) and this long of its own
 /// speed (s); only bodies whose middle is within `GATE` m of the box are looked at closely.
-const NEAR: f32 = 0.15;
-const LOOK: f32 = 0.25;
-const GATE: f32 = 3.5;
+pub(crate) const NEAR: f32 = 0.15;
+pub(crate) const LOOK: f32 = 0.25;
+pub(crate) const GATE: f32 = 3.5;
 /// A vehicle under way wakes a resting one from this near (m, box to box) along its way this long
 /// ahead (s).
-const CAR_NEAR: f32 = 0.5;
-const CAR_LOOK: f32 = 0.5;
+pub(crate) const CAR_NEAR: f32 = 0.5;
+pub(crate) const CAR_LOOK: f32 = 0.5;
 /// A player on foot moving (past `REST_UNDER`) wakes a resting vehicle from this near its box
 /// (m); one standing still wakes nothing, as nothing else lying still does (standing on it or in
 /// it is `manned`).
-const ON_FOOT: f32 = 1.5;
+pub(crate) const ON_FOOT: f32 = 1.5;
 /// A sleeping vehicle's wheel whose suspension reads this much longer or shorter than as it fell
 /// asleep (m), or that has lost or found the ground: the ground under it went or moved. Looked at
 /// every this many ticks (reading every sleeping vehicle's wheels every tick was most of what the
@@ -82,9 +82,9 @@ const GROUND_EVERY: u64 = 4;
 /// Staying put: within this far (m) and this turn (the cosine of half the angle: half a degree).
 /// A vehicle come to rest no body of which has gone further in `CALM` s is put to sleep by the
 /// rule; one Jolt woke at once after that is tried again at the next multiple of `RETRY` ticks.
-const STAYED: f32 = 0.005;
+pub(crate) const STAYED: f32 = 0.005;
 const STAYED_TURN: f32 = 0.999_990_5;
-const CALM: f32 = 1.0;
+pub(crate) const CALM: f32 = 1.0;
 const RETRY: u64 = 300;
 /// The dead with a part cut off are looked at this often (ticks).
 const LYING_EVERY: u64 = 20;
@@ -177,15 +177,48 @@ pub(crate) struct Sleep {
     pub(crate) spent: std::time::Duration,
     #[cfg(test)]
     pub(crate) beams_spent: std::time::Duration,
+    /// Who is in the town this tick (`town_tick`).
+    pub(crate) town: Town,
+    /// For a comparison: the zombies, the beam cars and the dead with a part cut off as before
+    /// D-168's additions (never put to sleep by them, no wanderer, the dead never made one piece).
+    #[cfg(test)]
+    pub(crate) zombies_off: bool,
+    #[cfg(test)]
+    pub(crate) beams_off: bool,
+    #[cfg(test)]
+    pub(crate) pieces_off: bool,
+    /// For a measure: the zombies' sleep's `wander::CALM` as this instead.
+    #[cfg(test)]
+    pub(crate) zombie_calm: Option<f32>,
+}
+
+/// Who is in the town this tick (D-168's additions; the owner, 2026-11-14: "if no one is town, no
+/// activity, they should sleep"). The town is the ground inside the highway's inner edge: every
+/// street, building, yard, lot and zombie source; the highway and the race track round it are not.
+#[derive(Default)]
+pub(crate) struct Town {
+    /// Anyone in it (the dead too: they start again at the hospital, in it).
+    pub(crate) anyone: bool,
+    /// Each player in it: their index, where they are (on foot, or the vehicle they are in), and
+    /// whether on foot.
+    pub(crate) people: Vec<(usize, Vec3, bool)>,
 }
 
 impl Sleep {
     /// A game's, as it is made. In a test run `PLAY_SLEEP_OFF=1` makes every game's the game
     /// before D-168 (`off`), to tell whether a test's result turns on the rule.
     pub(crate) fn made() -> Self {
+        #[cfg(test)]
+        let off = std::env::var_os("PLAY_SLEEP_OFF").is_some();
         Sleep {
             #[cfg(test)]
-            off: std::env::var_os("PLAY_SLEEP_OFF").is_some(),
+            off,
+            #[cfg(test)]
+            zombies_off: off,
+            #[cfg(test)]
+            beams_off: off,
+            #[cfg(test)]
+            pieces_off: off,
             ..Sleep::default()
         }
     }
@@ -211,6 +244,30 @@ fn cell(x: f32, z: f32) -> (i32, i32) {
 }
 
 impl Game {
+    /// Whether `p` is in the town (`Town`): inside the highway's inner edge.
+    pub(crate) fn in_town(&self, p: Vec3) -> bool {
+        let h0 = self.city.half + city::HW_VERGE;
+        p.x.abs() < h0 && p.z.abs() < h0
+    }
+
+    /// Who is in the town this tick, once a tick after the players have acted (`Town`).
+    pub(crate) fn town_tick(&mut self) {
+        let mut people = std::mem::take(&mut self.sleep.town.people);
+        people.clear();
+        let mut anyone = false;
+        for k in 0..self.players.len() {
+            if matches!(self.players[k].mode, Mode::Dead { .. }) {
+                anyone = true;
+                continue;
+            }
+            if let Some(p) = self.player_at(k).filter(|&p| self.in_town(p)) {
+                anyone = true;
+                people.push((k, p, self.players[k].mode == Mode::Walk));
+            }
+        }
+        self.sleep.town = Town { anyone, people };
+    }
+
     /// Vehicle `slot`'s bodies that hang together: its chassis and every panel still on it.
     fn whole(&self, slot: usize) -> Vec<BodyId> {
         let v = &self.vehs[slot];
@@ -308,6 +365,11 @@ impl Game {
             since: self.tick,
         });
         self.sleep.stale = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wheels_ground_for_test(&self, slot: usize) -> Vec<(bool, f32)> {
+        self.wheels_ground(slot)
     }
 
     #[cfg(test)]
@@ -718,6 +780,8 @@ impl Game {
         if tick % LYING_EVERY == 0 {
             self.lying_tick();
         }
+        // (and a severed piece come to rest made one solid piece, D-168's additions)
+        self.solid_tick();
         #[cfg(test)]
         {
             self.sleep.spent += t0.elapsed();
@@ -742,7 +806,7 @@ impl Game {
                     .filter(|z| z.brain.is_none())
                     .map(|z| &z.body),
             )
-            .filter(|b| b.spec.parts.iter().any(|p| p.cut))
+            .filter(|b| b.spec.parts.iter().any(|p| p.cut) && !crate::solid::is_solid(b))
             .map(|b| b.parts.clone())
             .collect();
         let mut lying = std::mem::take(&mut self.sleep.lying);

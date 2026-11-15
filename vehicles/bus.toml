@@ -61,6 +61,7 @@ hand_brake = 7000
 # rigid in a turn, leaning 0.3° pulling 0.82 g, and its 40,000 bucked it off the ground standing,
 # as the 18-wheeler's did (D-112). On its springs alone it leans 3.8° there (D-111's addition).
 anti_roll = 0
+tread_middle = true               # each tyre pushes at its tread's middle (Jolt's force point), not at the edge its cast finds: on level ground that jumped edge to edge and the frame rocked for good, never asleep (D-168's additions)
 inertia = 12                      # each big wheel and tyre, kg·m²
 
 [engine]

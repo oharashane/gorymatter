@@ -333,6 +333,22 @@ cylinder where Jolt has it now (`Game::tyre_on_ray`), the radius and width the f
 meets a robot: Jolt's wheels are casts, not bodies. The repair bay's rebuild makes it whole; so does
 a hand on it, E held 10 s.
 
+## Where a tyre pushes
+
+Jolt pushes a wheel's spring (and its grip) on the chassis at the point its cylinder cast finds
+under the tyre. On level ground a level tyre's whole tread touches, and that point jumps from one
+edge of the tread to the other as the chassis rolls by a hair either way (the bus's front wheel's
+between 0.899 and 1.141 m across, every other tick): the spring's push swings across the tyre's
+width, the chassis rocks on its own wheels at about 15 Hz for good, and in a turn every tyre pushes
+at its outer edge, which props the lean by about the tyre's half-width times the weight. Every
+wheeled vehicle does it (D-168's additions); the small ones still fall asleep, the bus, the dually
+and the 18-wheeler's tractor never did. `tread_middle = true` in `[wheels]` puts each tyre's push at
+the middle of its tread as it stands at mid travel, fixed to the chassis (Jolt's suspension force
+point): theirs; it changes how a vehicle leans (the bus 1.1° more in every turn, as its springs say),
+so no other vehicle has it yet. `front_anti_roll` in `[wheels]` gives the front axle's bar a
+stiffness of its own (the 18-wheeler's tractor, whose last axle's inside wheels lifted early with
+its treads pushing at their middles); none, the same as every other axle's (`anti_roll`).
+
 ## Tracks, wheels of two sizes, a governed diesel
 
 D-142's machines added these, each off by default, so every file before them builds and drives as it

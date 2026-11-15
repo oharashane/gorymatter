@@ -360,8 +360,22 @@ fn sleep_idle_town() {
     if no.contains("horde") {
         crate::tests::smart::clear(&mut g);
     }
+    // (D-168's additions: `SLEEP_OLD=1` the game before them, `SLEEP_NO_NEW=zombies,cabs,beams,
+    // pieces` without some of them; `SLEEP_PLAYER=1` one player standing where players start)
+    let old = std::env::var_os("SLEEP_OLD").is_some() || g.sleep.off;
+    let no_new = std::env::var("SLEEP_NO_NEW").unwrap_or_default();
+    g.sleep.zombies_off = old || no_new.contains("zombies");
+    g.sleep.beams_off = old || no_new.contains("beams");
+    g.sleep.pieces_off = old || no_new.contains("pieces");
+    g.cabs.no_doze = old || no_new.contains("cabs");
+    let player = std::env::var_os("SLEEP_PLAYER").is_some();
+    if player {
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+    }
     let what = format!(
-        "{}{}{}",
+        "{}{}{}{}{}",
         if g.sleep.off {
             "as before".to_string()
         } else {
@@ -390,6 +404,18 @@ fn sleep_idle_town() {
             String::new()
         } else {
             format!(", without {no}")
+        },
+        if old {
+            ", as before D-168's additions".to_string()
+        } else if no_new.is_empty() {
+            ", with D-168's additions".to_string()
+        } else {
+            format!(", with D-168's additions but {no_new}")
+        },
+        if player {
+            ", one player standing where players start"
+        } else {
+            ", nobody playing"
         }
     );
     let (mut c0, mut awake, mut wall) = (cpu_ms(), 0usize, std::time::Instant::now());
@@ -471,6 +497,25 @@ fn sleep_idle_town() {
         g.sleep.spent.as_secs_f64() * 1e6 / (secs * 60) as f64,
         g.sleep.beams_spent.as_secs_f64() * 1e6 / (secs * 60) as f64,
         g.beams.len()
+    );
+    let standing: Vec<usize> = (0..g.zombies.len())
+        .filter(|&z| g.zombies[z].brain.is_some())
+        .collect();
+    println!(
+        "IDLE TOWN {what}: zombies alive {}, asleep {} (their parts asleep in Jolt {}); the zombies' sleep {:?}; the beam cars asleep {} of {} (put to sleep {:?}, woken {:?}); cabs sent for {:?}, their jobs {:?}",
+        standing.len(),
+        standing
+            .iter()
+            .filter(|&&z| g.zombies[z].nap.asleep)
+            .count(),
+        standing.iter().filter(|&&z| g.zombie_asleep(z)).count(),
+        g.naps,
+        g.beams.iter().filter(|c| c.rest.asleep).count(),
+        g.beams.len(),
+        g.beams.iter().map(|c| c.rest.put).collect::<Vec<_>>(),
+        g.beams.iter().map(|c| c.rest.woke).collect::<Vec<_>>(),
+        g.cabs.summons,
+        g.cabs.cabs.iter().map(|c| c.job).collect::<Vec<_>>()
     );
     for (k, a, t) in census(&g) {
         println!("IDLE TOWN {what}: awake at the end: {a:>5} of {t:>5} {k}");
@@ -2425,6 +2470,1059 @@ fn limo_rider_probe() {
         }
         if t % 15 == 0 {
             say(&g, &format!("driven {:.2} s", t as f32 * DT));
+        }
+    }
+}
+
+/// A probe (D-168's additions): how a zombie idles with nobody near, for the zombies' sleep's
+/// numbers (`wander::CALM`, `wander::WAKE_NEAR`). The town as a server makes it, nobody playing,
+/// the zombies kept awake (as before); from 20 s on, each standing zombie's walker's state, what
+/// would keep it awake, its parts' fastest speed each second, and how far its head strays from
+/// where it stood (the most from its mean over the window).
+#[test]
+#[ignore = "a probe: cargo test -p play --release zombie_sway_probe -- --ignored --nocapture --test-threads=1"]
+fn zombie_sway_probe() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.sleep.zombies_off = std::env::var_os("SWAY_NAPS").is_none();
+    let secs: usize = std::env::var("SWAY_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20);
+    for _ in 0..secs * 60 {
+        g.step();
+    }
+    let n = g.zombies.len();
+    let mut heads: Vec<Vec<Vec3>> = vec![Vec::new(); n];
+    let mut fastest: Vec<Vec<f32>> = vec![Vec::new(); n];
+    let mut codes: Vec<Vec<u8>> = vec![Vec::new(); n];
+    for t in 0..600 {
+        g.step();
+        if std::env::var_os("SWAY_PARTS").is_some() && t % 10 == 0 && !g.zombies.is_empty() {
+            let z = &g.zombies[0];
+            let sp: Vec<String> = z
+                .body
+                .parts
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &p)| g.world.body(p).ok().map(|b| (i, b)))
+                .map(|(i, b)| {
+                    format!(
+                        "{} {:.2}/{:.2}",
+                        h::PARTS[i].name,
+                        Vec3::from(b.linear_velocity()).length(),
+                        Vec3::from(b.angular_velocity()).length()
+                    )
+                })
+                .collect();
+            println!(
+                "SWAY t={t} zombie 0 asleep {}: {}",
+                z.nap.asleep,
+                sp.join(", ")
+            );
+        }
+        for zi in 0..n.min(g.zombies.len()) {
+            let z = &g.zombies[zi];
+            let Some(br) = z.brain.as_ref() else { continue };
+            let s = State::read(&g.world, &z.body);
+            heads[zi].push(s.pos[h::HEAD]);
+            let f = z
+                .body
+                .parts
+                .iter()
+                .filter_map(|&p| g.world.body(p).ok())
+                .map(|b| Vec3::from(b.linear_velocity()).length())
+                .fold(0.0f32, f32::max);
+            if t % 60 == 0 {
+                fastest[zi].push(f);
+            } else if let Some(l) = fastest[zi].last_mut() {
+                *l = l.max(f);
+            }
+            if t % 60 == 0 {
+                codes[zi].push(br.code() as u8);
+            }
+        }
+    }
+    println!("SWAY the zombies' sleep: {:?}", g.naps);
+    for zi in 0..n.min(g.zombies.len()) {
+        let z = &g.zombies[zi];
+        if heads[zi].is_empty() {
+            println!("SWAY zombie {zi}: dead");
+            continue;
+        }
+        let mean = heads[zi].iter().copied().sum::<Vec3>() / heads[zi].len() as f32;
+        let stray = heads[zi]
+            .iter()
+            .map(|p| p.distance(mean))
+            .fold(0.0f32, f32::max);
+        let span = heads[zi]
+            .iter()
+            .flat_map(|a| heads[zi].iter().map(move |b| a.distance(*b)))
+            .fold(0.0f32, f32::max);
+        println!(
+            "SWAY zombie {zi} (smart {}, hunts {}, runner {}): its walker's states each second {:?}; heard {:?}, leave {}, stunned {}, settle {}, asleep {} (in Jolt {}); its parts' fastest each second {:.3?} m/s; its head at most {stray:.4} m from its mean, {span:.4} m between its farthest two places, {:.1} m from where it was 10 s before",
+            z.wits.is_smart(),
+            z.hunts,
+            z.runner,
+            codes[zi],
+            z.wits.heard.map(|h| h.at),
+            z.leave,
+            z.stunned,
+            z.settle,
+            z.nap.asleep,
+            g.zombie_asleep(zi),
+            fastest[zi],
+            heads[zi]
+                .first()
+                .unwrap()
+                .distance(*heads[zi].last().unwrap())
+        );
+    }
+}
+
+/// One trial of `zombie_wake_measure`: eight zombies made in a row on the far floor (`nudge` cm
+/// along, for another trial), the player 200 m off (out of the town: no wanderer, nobody near);
+/// asleep at moments their trunk was under `calm` m/s (none: never asleep, as before), then the
+/// player set down 50 m in front of them (within their reach). What it measured: how many slept
+/// and when the last did (s), the most any part moved in the tick they woke (m) and the most in a
+/// tick of the ten before they slept, the falls in the 20 s after, and how far each went toward
+/// the player (m, the least).
+fn wake_once(calm: Option<f32>, nudge: f32) -> (usize, f32, f32, f32, u32, f32) {
+    use crate::spider::tests::AT;
+    let mut g = crate::tests::smart::quiet();
+    crate::tests::smart::put(&mut g, AT + Vec3::new(0.0, 0.0, 200.0));
+    g.sleep.zombies_off = calm.is_none();
+    g.sleep.zombie_calm = calm;
+    for i in 0..8 {
+        let at = AT + Vec3::new(i as f32 * 3.0 - 10.5 + nudge * 0.01, 0.0, 0.0);
+        g.spawn_zombie_of(0, at, 0.0).expect("a zombie");
+    }
+    let n = g.zombies.len();
+    let parts = |g: &Game| -> Vec<Vec3> {
+        g.zombies
+            .iter()
+            .flat_map(|z| z.body.parts.iter().map(|&p| g.body_at(p)))
+            .collect()
+    };
+    let mut last_asleep = 0.0f32;
+    let mut moving = 0.0f32;
+    let mut was = parts(&g);
+    for t in 1..=15 * 60 {
+        g.step();
+        let now = parts(&g);
+        if t > 14 * 60 - 10 && t <= 14 * 60 {
+            moving = was
+                .iter()
+                .zip(&now)
+                .map(|(a, b)| a.distance(*b))
+                .fold(moving, f32::max);
+        }
+        was = now;
+        if (0..n).any(|z| g.zombies[z].nap.asleep) {
+            if (0..n).all(|z| g.zombies[z].nap.asleep) && last_asleep == 0.0 {
+                last_asleep = t as f32 * DT;
+            }
+        }
+    }
+    let asleep = (0..n).filter(|&z| g.zombie_asleep(z)).count();
+    let falls0: u32 = g
+        .zombies
+        .iter()
+        .filter_map(|z| z.brain.as_ref())
+        .map(|b| b.falls)
+        .sum();
+    let before = parts(&g);
+    let p0: Vec<Vec3> = (0..n).map(|z| crate::tests::smart::pelvis(&g, z)).collect();
+    let player = AT + Vec3::new(0.0, 0.0, 50.0);
+    crate::tests::smart::put(&mut g, player);
+    g.step();
+    let pop = before
+        .iter()
+        .zip(&parts(&g))
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0f32, f32::max);
+    let count = |g: &Game| -> u32 {
+        g.zombies
+            .iter()
+            .filter_map(|z| z.brain.as_ref())
+            .map(|b| b.falls)
+            .sum()
+    };
+    let mut early = 0;
+    for t in 0..20 * 60 {
+        g.step();
+        if t == 2 * 60 {
+            early = count(&g) - falls0;
+        }
+    }
+    let falls = count(&g) - falls0;
+    let falls = falls * 100 + early;
+    let went = (0..n)
+        .map(|z| {
+            let p = crate::tests::smart::pelvis(&g, z);
+            (p0[z] - player).with_y(0.0).length() - (p - player).with_y(0.0).length()
+        })
+        .fold(f32::MAX, f32::min);
+    (asleep, last_asleep, pop, moving, falls, went)
+}
+
+/// A measure (D-168's additions): whether waking a sleeping zombie is seamless, no pop and no fall,
+/// against zombies never put to sleep, and how the moment it is put to sleep matters (`ZW_CALM`:
+/// the trunk's speeds under which it may be, m/s; 9 for any moment). Each trial is eight zombies
+/// (`wake_once`); `ZW_TRIALS` trials each.
+#[test]
+#[ignore = "a measure: cargo test -p play --release zombie_wake_measure -- --ignored --nocapture"]
+fn zombie_wake_measure() {
+    let calms: Vec<f32> = crate::tests::smart::list("ZW_CALM", "-1,0.15,0.3,9");
+    let trials: usize = std::env::var("ZW_TRIALS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let jobs: Vec<(f32, usize)> = calms
+        .iter()
+        .flat_map(|&c| (0..trials).map(move |t| (c, t)))
+        .collect();
+    let out = crate::tests::smart::pool(&jobs, |&(c, t)| {
+        wake_once((c >= 0.0).then_some(c), t as f32 * 7.0)
+    });
+    for (&(c, t), (asleep, when, pop, moving, falls, went)) in jobs.iter().zip(&out) {
+        println!(
+            "ZOMBIE WAKE {} trial {t}: {asleep} of 8 asleep (the last at {when:.2} s); in the tick they woke a part moved {pop:.4} m at most (in a tick of the ten before 14 s, {moving:.4} m); {} falls in the 20 s after, {} of them in the first 2 s; each went {went:.1} m toward the player at the least",
+            falls / 100,
+            falls % 100,
+            if c < 0.0 {
+                "never asleep (as before)".to_string()
+            } else if c >= 9.0 {
+                "asleep at any moment".to_string()
+            } else {
+                format!("asleep with its trunk under {c} m/s")
+            }
+        );
+    }
+}
+
+/// A probe (D-168's additions): why the bus, the dually and the 18-wheeler's tractor rock on their
+/// own wheels. Each made parked on the far floor (off, hand brake on, out of gear, as the town parks
+/// them), kept awake, settled `ROCK_SETTLE` s, then watched 3 s each tick: its chassis's turn about
+/// its own axes (pitch across it, yaw, roll along it), its speed, how often each turn changes sign,
+/// and its wheels' suspension and impulses. Knobs change the file before it is made: `ROCK_DUAL`
+/// (the outer pair's step, 0: none), `ROCK_DAMP`, `ROCK_FREQ` (both springs), `ROCK_INERTIA`
+/// (the wheels'), `ROCK_LAT` and `ROCK_LONG` (the tyres' grip across and along, times),
+/// `ROCK_HAND` (the hand brake's torque), `ROCK_BRAKE=1` (the foot brake on as well).
+#[test]
+#[ignore = "a probe: cargo test -p play --release rock_probe -- --ignored --nocapture --test-threads=1"]
+fn rock_probe() {
+    use crate::spider::tests::AT;
+    let models: Vec<String> = std::env::var("ROCK")
+        .unwrap_or_else(|_| "bus,dually,semi,pickup".into())
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    let knob = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    let settle = knob("ROCK_SETTLE").unwrap_or(8.0);
+    for model in models {
+        let mut g = crate::tests::smart::quiet();
+        let name: &'static str = Box::leak(model.clone().into_boxed_str());
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(name))).unwrap();
+        tune(&mut file);
+        if let Some(x) = knob("ROCK_DUAL") {
+            file.wheels.dual = x;
+        }
+        if let Some(x) = knob("ROCK_DAMP") {
+            file.wheels.damping = x;
+        }
+        if let Some(x) = knob("ROCK_FREQ") {
+            file.wheels.frequency = x;
+            file.wheels.front_frequency = Some(x);
+        }
+        if let Some(x) = knob("ROCK_INERTIA") {
+            file.wheels.inertia = x;
+        }
+        if let Some(x) = knob("ROCK_LAT") {
+            file.wheels.grip *= x;
+        }
+        if let Some(x) = knob("ROCK_LONG") {
+            file.wheels.grip_along *= x;
+        }
+        if let Some(x) = knob("ROCK_HAND") {
+            file.wheels.hand_brake = x;
+        }
+        // (`ROCK_WIDE`: the chassis's box that many times as wide and as tall, its mass the same:
+        // its turn along its length that much harder, by the square; `ROCK_BARE=1`: no panels)
+        if let Some(x) = knob("ROCK_WIDE") {
+            file.chassis.size[0] *= x;
+            file.chassis.size[1] *= x;
+        }
+        if knob("ROCK_BARE").is_some() {
+            file.panels.clear();
+            file.sheets.clear();
+        }
+        if let Some(x) = knob("ROCK_ANTIROLL") {
+            file.wheels.anti_roll = x;
+        }
+        if let Some(x) = knob("ROCK_MIDDLE") {
+            file.wheels.tread_middle = x > 0.0;
+        }
+        let group = g.vehs.len() as u32 + 1;
+        let at = AT + Vec3::new(0.0, 0.0, 30.0);
+        let slot = g
+            .spawn_vehicle(name, file, group, at.with_y(1.0), 0.0, false, None)
+            .unwrap();
+        g.park_gearbox(slot);
+        g.sleep.keep_awake = vec![slot];
+        if knob("ROCK_BRAKE").is_some() {
+            g.vehs[slot].built.set_input(
+                &mut g.world,
+                DriverInput {
+                    hand_brake: 1.0,
+                    brake: 1.0,
+                    ..DriverInput::default()
+                },
+            );
+        }
+        for _ in 0..(settle / DT) as usize {
+            g.step();
+        }
+        let n = g.wheels_ground_for_test(slot).len();
+        let mut most = [0.0f32; 3];
+        let mut flips = [0u32; 3];
+        let mut last = [0.0f32; 3];
+        let mut speed = 0.0f32;
+        let mut sus = vec![(f32::MAX, f32::MIN); n];
+        let mut lat = vec![(f32::MAX, f32::MIN); n];
+        let mut long = vec![(f32::MAX, f32::MIN); n];
+        let mut spin = vec![0.0f32; n];
+        let mut contact = vec![true; n];
+        let mut across = vec![(f32::MAX, f32::MIN); n];
+        let mut trace = Vec::new();
+        for t in 0..180 {
+            g.step();
+            let b = g.world.body(g.vehs[slot].built.chassis).unwrap();
+            let r = Quat::from(b.rotation());
+            let w = r.inverse() * Vec3::from(b.angular_velocity());
+            speed = speed.max(Vec3::from(b.linear_velocity()).length());
+            for (k, x) in [w.x, w.y, w.z].into_iter().enumerate() {
+                most[k] = most[k].max(x.abs());
+                if x * last[k] < 0.0 {
+                    flips[k] += 1;
+                }
+                last[k] = x;
+            }
+            if t < 30 {
+                trace.push(format!("{:+.3}/{:+.3}/{:+.3}", w.x, w.y, w.z));
+            }
+            if let Ride::Car(id) = g.vehs[slot].built.vehicle {
+                let c = g.world.vehicle(id).unwrap();
+                for i in 0..n {
+                    if let Some(s) = c.wheel(i as u32) {
+                        sus[i] = (
+                            sus[i].0.min(s.suspension_length),
+                            sus[i].1.max(s.suspension_length),
+                        );
+                        lat[i] = (
+                            lat[i].0.min(s.lateral_lambda),
+                            lat[i].1.max(s.lateral_lambda),
+                        );
+                        long[i] = (
+                            long[i].0.min(s.longitudinal_lambda),
+                            long[i].1.max(s.longitudinal_lambda),
+                        );
+                        spin[i] = spin[i].max(s.angular_velocity.abs());
+                        contact[i] &= s.contact.is_some();
+                        if let Some(c) = s.contact {
+                            let p = Vec3::new(
+                                c.position.x as f32,
+                                c.position.y as f32,
+                                c.position.z as f32,
+                            );
+                            let x = (r.inverse() * (p - Vec3::from(b.position()))).x;
+                            across[i] = (across[i].0.min(x), across[i].1.max(x));
+                        }
+                    }
+                }
+            }
+        }
+        let (l, a) = fastest(&g, slot);
+        let r = Quat::from(g.world.body(g.vehs[slot].built.chassis).unwrap().rotation());
+        println!(
+            "ROCK {model}: standing, its left {:.3}° up and its nose {:.3}° up",
+            (r * Vec3::X).y.clamp(-1.0, 1.0).asin().to_degrees(),
+            (r * Vec3::Z).y.clamp(-1.0, 1.0).asin().to_degrees()
+        );
+        println!(
+            "ROCK {model}: its chassis over 3 s: turning at most {:.4} rad/s across (pitch), {:.4} about up (yaw), {:.4} along (roll), changing sign {:?} times; its speed at most {speed:.4} m/s; its fastest body now {l:.3} m/s {a:.3} rad/s",
+            most[0], most[1], most[2], flips
+        );
+        println!(
+            "ROCK {model}: its first half second, pitch/yaw/roll (rad/s): {}",
+            trace.join(" ")
+        );
+        for i in 0..n {
+            println!(
+                "ROCK {model}:   wheel {i}: suspension {:.4} to {:.4} m; impulse across {:+.2} to {:+.2}, along {:+.2} to {:+.2} N·s; spin at most {:.3} rad/s; on the ground {}; its contact {:+.3} to {:+.3} m across the chassis",
+                sus[i].0,
+                sus[i].1,
+                lat[i].0,
+                lat[i].1,
+                long[i].0,
+                long[i].1,
+                spin[i],
+                contact[i],
+                across[i].0,
+                across[i].1
+            );
+        }
+    }
+}
+
+/// A probe (D-168's additions): how `tread_middle` changes a vehicle's lean. Each of `TREAD`
+/// (bus,semi) driven up to 30 km/h on the far floor with it off and on: its left's height
+/// (degrees) going straight 3 s, then with the wheel held at `TREAD_S` (1: D) and at minus that, 6 s
+/// each from straight (the most and the last second's mean).
+#[test]
+#[ignore = "a probe: cargo test -p play --release tread_lean_probe -- --ignored --nocapture --test-threads=1"]
+fn tread_lean_probe() {
+    use super::busroll::{at_the_wheel_of, drive, up_to};
+    let models: Vec<String> = std::env::var("TREAD")
+        .unwrap_or_else(|_| "bus,semi".into())
+        .split(',')
+        .map(str::to_string)
+        .collect();
+    let s: f32 = std::env::var("TREAD_S")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let kmh: f32 = std::env::var("TREAD_KMH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30.0);
+    for m in &models {
+        let name: &'static str = Box::leak(m.clone().into_boxed_str());
+        for middle in [false, true] {
+            let left = |g: &Game, slot: usize| {
+                let r = Quat::from(g.world.body(g.vehs[slot].built.chassis).unwrap().rotation());
+                (r * Vec3::X).y.clamp(-1.0, 1.0).asin().to_degrees()
+            };
+            let mut out = Vec::new();
+            for steer in [0.0, s, -s] {
+                let mut file = vehicle::load(&repo_root().join(vehicle::model_path(name))).unwrap();
+                file.wheels.tread_middle = middle;
+                tune(&mut file);
+                let (mut g, slot) = at_the_wheel_of(name, Some(file));
+                up_to(&mut g, slot, kmh);
+                let (mut most, mut last) = (0.0f32, 0.0f32);
+                let secs = if steer == 0.0 { 3.0 } else { 6.0 };
+                let n = (secs / DT) as usize;
+                for t in 0..n {
+                    drive(&mut g, slot, kmh, steer);
+                    let l = left(&g, slot);
+                    if l.abs() > most.abs() {
+                        most = l;
+                    }
+                    if t >= n - 60 {
+                        last += l / 60.0;
+                    }
+                }
+                out.push(format!(
+                    "the wheel at {steer:+.1}: most {most:+.2}°, the last second {last:+.2}°"
+                ));
+            }
+            println!(
+                "TREAD {m} at {kmh} km/h, tread_middle {middle}: its left's height {}",
+                out.join("; ")
+            );
+        }
+    }
+}
+
+/// A probe (D-168's additions): which of the 18-wheeler's tractor's wheels lift in a turn, alone (no
+/// trailer), with `tread_middle` as `LIFT_MIDDLE` (1) and its bars at `LIFT_BAR` (its file's if
+/// unset) and the front axle's at `LIFT_FRONT_BAR`: up to `LIFT_KMH` (20,30,40) km/h, the wheel at 1
+/// for 6 s; each wheel's ticks off the ground, and the pull when one first was 0.1 s.
+#[test]
+#[ignore = "a probe: cargo test -p play --release semi_lift_probe -- --ignored --nocapture --test-threads=1"]
+fn semi_lift_probe() {
+    use super::busroll::{at_the_wheel_of, drive, up_to};
+    let knob = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
+    let speeds: Vec<f32> = crate::tests::smart::list("LIFT_KMH", "20,30,40");
+    let model: &'static str = Box::leak(
+        std::env::var("LIFT_MODEL")
+            .unwrap_or_else(|_| "semi".into())
+            .into_boxed_str(),
+    );
+    for &kmh in &speeds {
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        file.wheels.tread_middle = knob("LIFT_MIDDLE").is_none_or(|x| x > 0.0);
+        if let Some(x) = knob("LIFT_BAR") {
+            file.wheels.anti_roll = x;
+        }
+        if let Some(x) = knob("LIFT_FRONT_BAR") {
+            file.wheels.front_anti_roll = Some(x);
+        }
+        tune(&mut file);
+        let (mut g, slot) = at_the_wheel_of(model, Some(file));
+        up_to(&mut g, slot, kmh);
+        let n = g.wheels_ground_for_test(slot).len();
+        let mut off = vec![0u32; n];
+        let mut run = 0u32;
+        let mut first = None;
+        let mut pulls = std::collections::VecDeque::new();
+        for _ in 0..(6.0 / DT) as usize {
+            drive(&mut g, slot, kmh, 1.0);
+            let w = g.wheels_ground_for_test(slot);
+            let b = g.world.body(g.vehs[slot].built.chassis).unwrap();
+            let v = Vec3::from(b.linear_velocity()).with_y(0.0).length();
+            pulls.push_back(v * Vec3::from(b.angular_velocity()).y.abs() / 9.81);
+            if pulls.len() > 15 {
+                pulls.pop_front();
+            }
+            let any = w.iter().any(|x| !x.0);
+            for (i, x) in w.iter().enumerate() {
+                if !x.0 {
+                    off[i] += 1;
+                }
+            }
+            run = if any { run + 1 } else { 0 };
+            if run == 6 && first.is_none() {
+                first = Some(pulls.iter().sum::<f32>() / pulls.len() as f32);
+            }
+        }
+        println!(
+            "LIFT {model} at {kmh} km/h, tread_middle {}, bar {:?}, front bar {:?}: each wheel's ticks off the ground {off:?}; first off 0.1 s at {first:?} g",
+            knob("LIFT_MIDDLE").is_none_or(|x| x > 0.0),
+            knob("LIFT_BAR"),
+            knob("LIFT_FRONT_BAR")
+        );
+    }
+}
+
+/// D-168's additions (the owner, 2026-11-14: "if no one is town, no activity, they should sleep"):
+/// six zombies on the far floor with the player 200 m off (out of the town, nobody near) are asleep
+/// within 5 s, their parts asleep in Jolt and still; the player set down 50 m in front of them,
+/// every one is awake the next tick, no part of any moved more than a step's worth then (no pop),
+/// and they come for the player.
+#[test]
+fn zombies_sleep_with_nobody_near_and_wake_to_a_player_without_a_pop() {
+    use crate::spider::tests::AT;
+    let mut g = crate::tests::smart::quiet();
+    crate::tests::smart::put(&mut g, AT + Vec3::new(0.0, 0.0, 200.0));
+    for i in 0..6 {
+        let at = AT + Vec3::new(i as f32 * 3.0 - 7.5, 0.0, 0.0);
+        g.spawn_zombie_of(0, at, 0.0).expect("a zombie");
+    }
+    let n = g.zombies.len();
+    let asleep = |g: &Game| (0..n).filter(|&z| g.zombies[z].nap.asleep).count();
+    let mut slept = None;
+    for t in 1..=300 {
+        g.step();
+        if slept.is_none() && asleep(&g) == n {
+            slept = Some(t as f32 * DT);
+        }
+    }
+    let in_jolt = (0..n).filter(|&z| g.zombie_asleep(z)).count();
+    let parts = |g: &Game| -> Vec<Vec3> {
+        g.zombies
+            .iter()
+            .flat_map(|z| z.body.parts.iter().map(|&p| g.body_at(p)))
+            .collect()
+    };
+    let p0 = parts(&g);
+    for _ in 0..120 {
+        g.step();
+    }
+    let p1 = parts(&g);
+    let crept = p0
+        .iter()
+        .zip(&p1)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0f32, f32::max);
+    let player = AT + Vec3::new(0.0, 0.0, 50.0);
+    let start: Vec<f32> = (0..n)
+        .map(|z| {
+            (crate::tests::smart::pelvis(&g, z) - player)
+                .with_y(0.0)
+                .length()
+        })
+        .collect();
+    crate::tests::smart::put(&mut g, player);
+    g.step();
+    let awake = (0..n).filter(|&z| !g.zombies[z].nap.asleep).count();
+    let awake_jolt = (0..n).filter(|&z| !g.zombie_asleep(z)).count();
+    let pop = p1
+        .iter()
+        .zip(&parts(&g))
+        .map(|(a, b)| a.distance(*b))
+        .fold(0.0f32, f32::max);
+    for _ in 0..(12.0 / DT) as usize {
+        g.step();
+    }
+    let came: Vec<f32> = (0..n)
+        .map(|z| {
+            start[z]
+                - (crate::tests::smart::pelvis(&g, z) - player)
+                    .with_y(0.0)
+                    .length()
+        })
+        .collect();
+    println!(
+        "ZOMBIE SLEEP: {n} zombies, all asleep {slept:?} s on ({in_jolt} asleep in Jolt), the most any part moved in the 2 s after {crept:.4} m; the player set down 50 m off: {awake} awake the next tick ({awake_jolt} in Jolt), a part moved {pop:.4} m at most that tick; in 12 s they came {came:.1?} m toward the player; the zombies' sleep {:?}",
+        g.naps
+    );
+    assert!(slept.is_some_and(|s| s < 5.0), "not all asleep in 5 s");
+    assert_eq!(in_jolt, n, "asleep but awake in Jolt");
+    assert!(crept < 0.001, "crept {crept:.4} m asleep");
+    assert_eq!((awake, awake_jolt), (n, n), "not every one woke");
+    assert!(pop < 0.05, "a part jumped {pop:.4} m as it woke");
+    assert!(
+        came.iter().filter(|&&d| d > 2.0).count() * 2 >= n,
+        "they did not come: {came:?}"
+    );
+}
+
+/// D-168's additions (the owner: "occasional zombie should wander (like the closest zombie to a
+/// player)"): the town of 1987 with one player where players start, the horde as made. The zombie
+/// nearest the player, having noticed nobody, walks about; the zombies farther than they would
+/// notice the player (and than `wander::WAKE_NEAR`) and with nothing else to do sleep.
+#[test]
+fn the_zombie_nearest_a_player_in_the_town_wanders_and_the_far_ones_sleep() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    g.step();
+    let feet = crate::tests::smart::feet(&g).expect("standing");
+    let aggro = g.settings.get(settings::K::Aggro);
+    let n = g.zombies.len();
+    let p0: Vec<Vec3> = (0..n).map(|z| crate::tests::smart::pelvis(&g, z)).collect();
+    let mut went = vec![0.0f32; n];
+    let mut was = p0.clone();
+    for _ in 0..(60.0 / DT) as usize {
+        g.step();
+        for z in 0..n.min(g.zombies.len()) {
+            let p = crate::tests::smart::pelvis(&g, z);
+            went[z] += (p - was[z]).with_y(0.0).length();
+            was[z] = p;
+        }
+    }
+    let rows: Vec<String> = (0..n.min(g.zombies.len()))
+        .map(|z| {
+            let zz = &g.zombies[z];
+            let d = (was[z] - feet).with_y(0.0).length();
+            format!(
+                "{z}: {d:.0} m off (its reach {:.0}), wanders {}, asleep {}, walked {:.1} m, heard {}",
+                zz.reach(aggro),
+                zz.nap.wanders,
+                zz.nap.asleep,
+                went[z],
+                zz.wits.heard.is_some()
+            )
+        })
+        .collect();
+    println!(
+        "ZOMBIE WANDER: the player at ({:.0}, {:.0}); {rows:#?}; the zombies' sleep {:?}",
+        feet.x, feet.z, g.naps
+    );
+    let wanderer = (0..g.zombies.len()).find(|&z| g.zombies[z].nap.wanders);
+    let far: Vec<usize> = (0..g.zombies.len())
+        .filter(|&z| {
+            let zz = &g.zombies[z];
+            zz.brain.is_some()
+                && !zz.nap.wanders
+                && zz.wits.heard.is_none()
+                && (was[z] - feet).with_y(0.0).length()
+                    > zz.reach(aggro).max(crate::wander::WAKE_NEAR)
+        })
+        .collect();
+    assert!(g.naps.walks > 0, "nobody wandered");
+    assert!(
+        wanderer.is_some_and(|z| went[z] > 3.0),
+        "the wanderer walked {:?} m",
+        wanderer.map(|z| went[z])
+    );
+    assert!(
+        far.iter().all(|&z| g.zombies[z].nap.asleep),
+        "far ones awake: {far:?}"
+    );
+}
+
+/// D-168's additions (the owner: "a sleep of their own for the beam jeeps, im not ready to get rid
+/// of them completely yet"): a v4 beam jeep set down on a clear floor is asleep (not stepped) within
+/// 10 s and stays where it is; a crate thrown at it wakes it before it gets there and strikes it;
+/// the gravity wand's grab wakes it and lifts it; a player walking up to it wakes it from 1.5 m.
+#[test]
+fn a_beam_jeep_sleeps_and_wakes_to_a_crate_the_wand_and_a_player_walking_up() {
+    let mut g = town(0.0);
+    let base = Vec3::new(2000.0, 0.0, 0.0);
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(40.0, 1.0, 40.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(v3(base - Vec3::Y))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    let car = g.spawn_beam("jeep4", base + Vec3::new(0.0, 0.6, 0.0), 0.0);
+    crate::guns::tests::put(&mut g, base + Vec3::new(0.0, 0.0, -25.0));
+    let rest = |g: &mut Game| {
+        for t in 0..1200 {
+            if g.beams[car].rest.asleep {
+                return Some(t as f32 * DT);
+            }
+            g.step();
+        }
+        None
+    };
+    let first = rest(&mut g);
+    let f0 = g.beams[car].body.frame().0;
+    for _ in 0..180 {
+        g.step();
+    }
+    let crept = g.beams[car].body.frame().0.distance(f0);
+    let mut bad = Vec::new();
+    // a crate at 14 m/s
+    let from = f0 + Vec3::new(9.0, 0.6, 0.0);
+    let obj = g
+        .spawn_loose("crate", from, Quat::IDENTITY, &[], true)
+        .expect("a crate");
+    let body = g.objs[obj].body.expect("its body");
+    let _ = g
+        .world
+        .body_mut(body)
+        .unwrap()
+        .set_linear_velocity((Vec3::new(-14.0, 1.5, 0.0)).into());
+    let (mut woke_gap, mut struck) = (None, 0.0f32);
+    for _ in 0..90 {
+        g.step();
+        if woke_gap.is_none() && !g.beams[car].rest.asleep {
+            woke_gap = Some((g.body_at(body) - f0).with_y(0.0).length());
+        }
+        struck = struck.max(g.beams[car].body.frame().0.distance(f0));
+    }
+    if !(woke_gap.is_some_and(|d| d > 2.0) && struck > 0.01) {
+        bad.push("crate");
+    }
+    let o = g.objs.iter().position(|o| o.alive && o.body == Some(body));
+    if let Some(o) = o {
+        g.remove_obj(o);
+    }
+    let _ = g.world.remove_body(body);
+    // the gravity wand's grab from 6 m
+    let again = rest(&mut g);
+    let f1 = g.beams[car].body.frame().0;
+    crate::guns::tests::put(&mut g, f1 + Vec3::new(0.0, 0.0, -6.0));
+    g.give_wand(0, Tool::Beam);
+    for _ in 0..30 {
+        g.step();
+    }
+    let still = g.beams[car].rest.asleep;
+    super::aim_at(&mut g, f1 + Vec3::Y * 0.3);
+    g.players[0].input.grab = true;
+    let mut woke_wand = false;
+    for _ in 0..35 {
+        g.step();
+        woke_wand |= !g.beams[car].rest.asleep;
+    }
+    g.players[0].input.pitch += 0.35;
+    for _ in 0..120 {
+        g.step();
+    }
+    let rise = g.beams[car].body.frame().0.y - f1.y;
+    g.players[0].input.grab = false;
+    if !(still && woke_wand && rise > 0.3) {
+        bad.push("wand");
+    }
+    // a player walking up from 6 m
+    let third = rest(&mut g);
+    let f2 = g.beams[car].body.frame().0;
+    crate::guns::tests::put(&mut g, f2 + Vec3::new(0.0, 0.0, -6.0));
+    for _ in 0..20 {
+        g.step();
+    }
+    let still2 = g.beams[car].rest.asleep;
+    super::aim_at(&mut g, f2 + Vec3::Y * 0.3);
+    let mut woke_at = None;
+    for _ in 0..240 {
+        g.players[0].input.f = 1.0;
+        g.step();
+        if woke_at.is_none() && !g.beams[car].rest.asleep {
+            woke_at = crate::tests::smart::feet(&g).map(|p| (p - f2).with_y(0.0).length());
+        }
+    }
+    g.players[0].input.f = 0.0;
+    if !(still2 && woke_at.is_some()) {
+        bad.push("walking up");
+    }
+    println!(
+        "BEAM SLEEP: asleep {first:?} s after it was made, crept {crept:.4} m in 3 s asleep; the crate: woken with it {woke_gap:?} m from the middle, the jeep moved {struck:.3} m; asleep again {again:?} s on, the wand's grab: asleep before {still}, woke {woke_wand}, lifted {rise:.2} m; asleep again {third:?} s on, walking up: asleep before {still2}, woke with the player {woke_at:?} m from its middle; put to sleep {} times, woken {}",
+        g.beams[car].rest.put, g.beams[car].rest.woke
+    );
+    assert!(first.is_some_and(|t| t < 10.0), "not asleep in 10 s");
+    assert!(crept < 0.001, "crept {crept:.4} m asleep");
+    assert!(bad.is_empty(), "did not wake to: {bad:?}");
+}
+
+/// D-168's additions (the owner: "dead pieces that come to rest get simplified to one solid piece
+/// and sleep"): a zombie come apart on a clear floor; 20 s on, every severed piece is one body,
+/// asleep, still; and the trunk, not a piece, as it was (put to sleep by the rule).
+#[test]
+fn a_severed_piece_at_rest_is_one_solid_piece_and_sleeps() {
+    let mut g = town(0.0);
+    let base = Vec3::new(2000.0, 0.0, 0.0);
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(30.0, 1.0, 30.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(v3(base - Vec3::Y))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    g.spawn_zombie_of(0, base, 0.3).expect("a zombie");
+    let z = g.zombies.len() - 1;
+    if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+        r.stop_motors();
+    }
+    g.zombies[z].brain = None;
+    g.zombies[z].settle = 0;
+    for _ in 0..60 {
+        g.step();
+    }
+    let pieces0 = g.pieces.len();
+    g.gib_zombie(z, Vec3::new(0.3, 0.0, 0.2), None).unwrap();
+    let made = g.pieces.len() - pieces0;
+    let bodies0 = g.world.body_count();
+    for _ in 0..(20.0 / DT) as usize {
+        g.step();
+    }
+    let at: Vec<Vec3> = g.pieces[pieces0..]
+        .iter()
+        .map(|b| g.body_at(b.parts[0]))
+        .collect();
+    for _ in 0..60 {
+        g.step();
+    }
+    let rows: Vec<String> = g.pieces[pieces0..]
+        .iter()
+        .zip(&at)
+        .map(|(b, a)| {
+            let kept = b.spec.parts.iter().filter(|p| !p.cut).count();
+            let (v, w, y) = g.world.body(b.parts[0]).map_or((0.0, 0.0, 0.0), |x| {
+                (
+                    Vec3::from(x.linear_velocity()).length(),
+                    Vec3::from(x.angular_velocity()).length(),
+                    Vec3::from(x.position()).y,
+                )
+            });
+            format!(
+                "{} part(s) kept: at {v:.3} m/s {w:.3} rad/s, {y:.2} m up, solid {}, asleep {}, moved {:.4} m in the last second",
+                kept,
+                crate::solid::is_solid(b),
+                b.parts
+                    .iter()
+                    .all(|&p| g.world.body(p).is_ok_and(|x| !x.is_active())),
+                g.body_at(b.parts[0]).distance(*a)
+            )
+        })
+        .collect();
+    println!(
+        "SOLID: {made} pieces from the zombie; bodies in the world {bodies0} then {}; made solid {}; {rows:#?}",
+        g.world.body_count(),
+        g.solids.made
+    );
+    let pieces = &g.pieces[pieces0..];
+    assert!(!pieces.is_empty(), "no pieces");
+    for (b, a) in pieces.iter().zip(&at) {
+        let piece = b.spec.parts.iter().filter(|p| p.cut).count() * 2 > b.spec.parts.len();
+        if !piece {
+            continue;
+        }
+        assert!(
+            crate::solid::is_solid(b),
+            "a piece not made solid: {rows:?}"
+        );
+        assert!(
+            b.parts
+                .iter()
+                .all(|&p| g.world.body(p).is_ok_and(|x| !x.is_active())),
+            "a solid piece awake: {rows:?}"
+        );
+        assert!(
+            g.body_at(b.parts[0]).distance(*a) < 0.005,
+            "a solid piece moving: {rows:?}"
+        );
+    }
+}
+
+/// D-168's additions: the bus, the dually and the 18-wheeler's tractor, set down parked on a clear
+/// floor and left alone, fall asleep in Jolt by themselves (their tyres push at their treads'
+/// middles, `tread_middle`), not put to sleep by the rule, and stay put.
+#[test]
+fn the_bus_the_dually_and_the_semi_fall_asleep_on_their_own_wheels() {
+    use crate::spider::tests::AT;
+    let mut out = Vec::new();
+    for model in ["bus", "dually", "semi"] {
+        let mut g = crate::tests::smart::quiet();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+        tune(&mut file);
+        let group = g.vehs.len() as u32 + 1;
+        let slot = g
+            .spawn_vehicle(
+                model,
+                file,
+                group,
+                (AT + Vec3::new(0.0, 1.0, 30.0)),
+                0.0,
+                false,
+                None,
+            )
+            .unwrap();
+        g.park_gearbox(slot);
+        let mut asleep = None;
+        for t in 1..=600 {
+            g.step();
+            if asleep.is_none() && g.asleep(slot) {
+                asleep = Some(t as f32 * DT);
+            }
+        }
+        let p0 = at_of(&g, slot).0;
+        for _ in 0..600 {
+            g.step();
+        }
+        let moved = at_of(&g, slot).0.distance(p0);
+        out.push((model, asleep, g.vehs[slot].rest.put, g.asleep(slot), moved));
+    }
+    println!(
+        "BIG ONES ASLEEP: (model, asleep s after it was made, the tick the rule put it to sleep (0: never), asleep at the end, moved in the last 10 s m) {out:?}"
+    );
+    for (model, asleep, put, end, moved) in out {
+        assert!(asleep.is_some_and(|t| t < 5.0), "{model} not asleep in 5 s");
+        assert_eq!(put, 0, "{model} put to sleep by the rule");
+        assert!(end && moved < 0.002, "{model} awake or moved {moved:.4} m");
+    }
+}
+
+/// A probe (D-168's additions): a v4 beam jeep set down on a clear floor, nobody near; each second
+/// its frame's speed, the most any of its points moved in that second, its rest's count and whether
+/// asleep.
+#[test]
+#[ignore = "a probe: cargo test -p play --release beam_rest_probe -- --ignored --nocapture --test-threads=1"]
+fn beam_rest_probe() {
+    let mut g = town(0.0);
+    let base = Vec3::new(2000.0, 0.0, 0.0);
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(40.0, 1.0, 40.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(v3(base - Vec3::Y))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    let car = g.spawn_beam("jeep4", base + Vec3::new(0.0, 0.6, 0.0), 0.0);
+    crate::guns::tests::put(&mut g, base + Vec3::new(0.0, 0.0, -25.0));
+    let mut was: Vec<Vec3> = g.beams[car].body.nodes.iter().map(|n| n.x).collect();
+    for s in 0..20 {
+        let mut speed = 0.0f32;
+        for _ in 0..60 {
+            g.step();
+            speed = speed.max(g.beams[car].body.velocity().length());
+        }
+        let now: Vec<Vec3> = g.beams[car].body.nodes.iter().map(|n| n.x).collect();
+        let (moved, worst) = was
+            .iter()
+            .zip(&now)
+            .enumerate()
+            .map(|(i, (a, b))| (a.distance(*b), i))
+            .fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
+        let c = &g.beams[car];
+        println!(
+            "BEAM REST {s} s: frame at most {speed:.4} m/s, a point moved {moved:.4} m at most (point {worst}, r {:.2}, m {:.1}), its fastest point {:.4} m/s; asleep {}, ign parked {}, driver {:?}, coast {}",
+            c.body.nodes[worst].r,
+            c.body.nodes[worst].m,
+            c.body
+                .nodes
+                .iter()
+                .map(|n| n.v.length())
+                .fold(0.0f32, f32::max),
+            c.rest.asleep,
+            c.ign.parked,
+            c.driver,
+            c.coast_until
+        );
+        was = now;
+    }
+}
+
+/// A probe (D-168's additions): the severed pieces of a zombie come apart on a clear floor, each
+/// second for 20 s: each piece's kept parts, whether solid, its speed and spin (the spin's axis in
+/// the world), how high, and the bodies it touches.
+#[test]
+#[ignore = "a probe: cargo test -p play --release solid_roll_probe -- --ignored --nocapture --test-threads=1"]
+fn solid_roll_probe() {
+    let mut g = town(0.0);
+    let base = Vec3::new(2000.0, 0.0, 0.0);
+    let floor = g
+        .world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(30.0, 1.0, 30.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(v3(base - Vec3::Y))
+                .friction(0.9),
+        )
+        .unwrap();
+    g.step();
+    g.spawn_zombie_of(0, base, 0.3).expect("a zombie");
+    let z = g.zombies.len() - 1;
+    if let Ok(mut r) = g.world.ragdoll_mut(g.zombies[z].body.id) {
+        r.stop_motors();
+    }
+    g.zombies[z].brain = None;
+    g.zombies[z].settle = 0;
+    for _ in 0..60 {
+        g.step();
+    }
+    let pieces0 = g.pieces.len();
+    g.gib_zombie(z, Vec3::new(0.3, 0.0, 0.2), None).unwrap();
+    for s in 0..20 {
+        for _ in 0..60 {
+            g.step();
+        }
+        for (k, b) in g.pieces[pieces0..].iter().enumerate() {
+            let kept = b.spec.parts.iter().filter(|p| !p.cut).count();
+            let i = (0..b.parts.len())
+                .find(|&i| !b.spec.parts[i].cut)
+                .unwrap_or(0);
+            let Ok(x) = g.world.body(b.parts[i]) else {
+                continue;
+            };
+            let touching: Vec<String> = g
+                .pieces
+                .iter()
+                .enumerate()
+                .filter(|(j, o)| {
+                    *j != pieces0 + k
+                        && o.parts.iter().any(|&p| {
+                            g.world
+                                .were_bodies_in_contact(b.parts[i], p)
+                                .unwrap_or(false)
+                        })
+                })
+                .map(|(j, _)| format!("piece {}", j as i64 - pieces0 as i64))
+                .chain(
+                    g.world
+                        .were_bodies_in_contact(b.parts[i], floor)
+                        .unwrap_or(false)
+                        .then(|| "floor".to_string()),
+                )
+                .collect();
+            println!(
+                "ROLL {s} s piece {k} ({kept} kept, solid {}): {:.3} m/s, spin {:.3?}, {:.2} m up, active {}, touching {touching:?}",
+                crate::solid::is_solid(b),
+                Vec3::from(x.linear_velocity()).length(),
+                Vec3::from(x.angular_velocity()),
+                Vec3::from(x.position()).y,
+                x.is_active()
+            );
         }
     }
 }

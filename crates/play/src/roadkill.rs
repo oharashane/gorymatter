@@ -650,15 +650,12 @@ impl Game {
             if body.spec.parts[i].cut {
                 continue;
             }
-            let Some((p, q)) = pose(&self.world, part) else {
+            // (a part of a solid piece where it lies in it, its own share of its mass, D-168's
+            // additions)
+            let Some((p, q)) = self.part_pose(&body, i) else {
                 continue;
             };
-            let mass = self
-                .world
-                .body(part)
-                .ok()
-                .and_then(|b| b.mass())
-                .unwrap_or(5.0);
+            let mass = self.part_mass(&body, i).unwrap_or(5.0);
             let half = match body.spec.parts[i].geometry {
                 h::Geometry::Capsule {
                     half_height,
@@ -686,11 +683,27 @@ impl Game {
                     .object_layer(vehicle::FLESH)
                     .collision_group(group.clone()),
             )?;
-            // (drawn as the part was, squashed along that axis)
+            // (drawn as the part was, squashed along that axis; a solid piece's part by its name,
+            // at its own middle, D-168's additions)
+            let solid = crate::solid::is_solid(&body);
             let mut vis = objs
                 .iter()
-                .find(|&&o| self.objs[o].body == Some(part))
+                .find(|&&o| {
+                    self.objs[o].body == Some(part)
+                        && (!solid
+                            || self.objs[o]
+                                .parts
+                                .first()
+                                .is_some_and(|v| v.colour["part"] == h::PARTS[i].name))
+                })
                 .and_then(|&o| self.objs[o].parts.first().cloned())
+                .map(|mut v| {
+                    if solid {
+                        v.at = Vec3::ZERO;
+                        v.rot = Quat::IDENTITY;
+                    }
+                    v
+                })
                 .unwrap_or(Vis {
                     kind: "box",
                     dims: thin.into(),
