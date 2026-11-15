@@ -41,7 +41,7 @@ const WINDOW: [f32; 4] = [-0.42, 0.75, 0.16, 1.75];
 
 /// A loose wand's body: half its size each way (its crystal toward +z), its mass (kg).
 pub(crate) const WAND_HALF: [f32; 3] = [0.03, 0.03, 0.2];
-const WAND_MASS: f32 = 0.8;
+pub(crate) const WAND_MASS: f32 = 0.8;
 /// How big the page draws the wand model for that body (the model in the hand is 0.33 m).
 const WAND_SCALE: f32 = 1.25;
 /// Loose wands at once (D-159), and how long one lies untouched before it goes (ticks, 5 min).

@@ -301,6 +301,25 @@ impl BodyMut<'_> {
         .ok_or(BodyError::NotFound(self.id))
     }
 
+    /// Takes this body out of any collision group (Jolt `Body::SetCollisionGroup` with no filter and
+    /// `CollisionGroup::cInvalidGroup`): from then it collides by its object layer alone, as a body
+    /// made without a group. Added in gorymatter's vendored copy (D-174), for a thing the dead left in
+    /// a car, which meets the car as its occupants do while it is in it and the world as any body
+    /// once it is out.
+    pub fn clear_collision_group(&mut self) -> Result<(), BodyError> {
+        let group = JPH_CollisionGroup {
+            groupFilter: std::ptr::null(),
+            groupID: u32::MAX,
+            subGroupID: u32::MAX,
+        };
+        with_locked_body(self.inner.body_lock_interface, self.id, |body| {
+            // SAFETY: `body` is locked for writing for the duration of the closure; `group` is a
+            // live local with no table, which Jolt's setter copies (a group without a filter).
+            unsafe { JPH_Body_SetCollisionGroup(body.as_ptr(), &group) };
+        })
+        .ok_or(BodyError::NotFound(self.id))
+    }
+
     /// Sets how this body's motion is integrated (Jolt `BodyInterface::SetMotionQuality`), as
     /// [`BodySettings::motion_quality`](crate::BodySettings::motion_quality) does at creation.
     /// Added in gorymatter's vendored copy (D-171), for a body let go of in a car, swept so it does

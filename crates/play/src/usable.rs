@@ -229,6 +229,9 @@ enum Owner {
     Veh(usize),
     Beam(usize),
     Body(BodyId),
+    /// A thing the dead left lying in Jolt car `slot` (D-174, `crash::Aboard`): hidden by its car's
+    /// glass, doors and roof, not by the chassis it lies in nor by the seats beside it.
+    Aboard(BodyId, usize),
     Ground,
 }
 
@@ -246,9 +249,17 @@ struct Sight {
 struct Pick {
     hit: Option<(f32, Use)>,
     near: Option<(f32, f32, Use)>,
+    /// A thing lying in a car looked at squarely (D-174): first, before the car's own uses, whose
+    /// seats and doors stand nearer along any look into it.
+    aboard: Option<(f32, Use)>,
 }
 
 impl Pick {
+    fn aboard(&mut self, along: f32, what: Use) {
+        if self.aboard.is_none_or(|h| along < h.0) {
+            self.aboard = Some((along, what));
+        }
+    }
     fn hit(&mut self, along: f32, what: Use) {
         if self.hit.is_none_or(|h| along < h.0) {
             self.hit = Some((along, what));
@@ -260,7 +271,10 @@ impl Pick {
         }
     }
     fn best(self) -> Option<Use> {
-        self.hit.map(|h| h.1).or(self.near.map(|n| n.2))
+        self.aboard
+            .map(|h| h.1)
+            .or(self.hit.map(|h| h.1))
+            .or(self.near.map(|n| n.2))
     }
 }
 
@@ -459,6 +473,7 @@ impl Game {
                 && match own {
                     Owner::Veh(slot) => !self.veh_body(slot, b),
                     Owner::Body(x) => x != b,
+                    Owner::Aboard(x, slot) => x != b && !self.seen_through_aboard(slot, b),
                     Owner::Beam(_) | Owner::Ground => true,
                 }
         });
@@ -468,14 +483,44 @@ impl Game {
         jolt || beam
     }
 
-    /// A shape looked at, for `what`: met (not hidden), or passed within the slack.
+    /// What of Jolt car `slot` a thing lying in it is seen through (D-174): all of the car but its
+    /// glass and its doors, as a hand reaches the seated through the open door or a gone window
+    /// (D-172). Its chassis's box stands round the cabin's floor, and over an open door the roof's
+    /// edge stands between a standing player's eyes and the floor between the seats; the seats and
+    /// whoever sits in them (the dead too) are beside it.
+    fn seen_through_aboard(&self, slot: usize, b: BodyId) -> bool {
+        let Some(v) = self.vehs.get(slot) else {
+            return false;
+        };
+        if let Some(p) = v.built.panels.iter().find(|p| p.body == b) {
+            return !(p.id.contains("windscreen") || p.id.starts_with("door"));
+        }
+        v.built.chassis == b
+            || v.seat.as_ref().is_some_and(|s| s.body == b)
+            || self
+                .riders
+                .iter()
+                .any(|r| r.car == Car::Jolt(slot) && r.seat.as_ref().is_some_and(|s| s.body == b))
+            || self
+                .crash
+                .seated
+                .iter()
+                .any(|s| s.slot == slot && s.body == b)
+    }
+
+    /// A shape looked at, for `what`: met (not hidden), or passed within the slack. A thing lying
+    /// in a car met squarely is picked before the car's own uses (`Pick::aboard`).
     fn see(&self, s: &Sight, shape: Form, own: Owner, what: Use, pick: &mut Pick) {
         match shape.enter(s.eye, s.dir, USE_REACH) {
             // (not what you stand in)
             Some((_, true)) => {}
             Some((t, false)) => {
                 if !self.hidden(s, t, own) {
-                    pick.hit(t, what);
+                    if matches!(own, Owner::Aboard(..)) {
+                        pick.aboard(t, what);
+                    } else {
+                        pick.hit(t, what);
+                    }
                 }
             }
             None => {
@@ -802,7 +847,7 @@ impl Game {
             self.see(
                 s,
                 Form::Block(at, q, half),
-                Owner::Body(b),
+                self.owner_of_lying(b),
                 Use::Gun(i),
                 pick,
             );
@@ -824,7 +869,16 @@ impl Game {
                 }
                 _ => Form::Block(at, q, Vec3::from(wands::WAND_HALF).max(Vec3::splat(SMALL))),
             };
-            self.see(s, form, Owner::Body(w.body), Use::Wand(i), pick);
+            self.see(s, form, self.owner_of_lying(w.body), Use::Wand(i), pick);
+        }
+    }
+
+    /// A gun or a wand lying, as what hides it goes: one the dead left in their car (D-174) is seen
+    /// through the car it lies in but its glass, doors and roof.
+    fn owner_of_lying(&self, b: BodyId) -> Owner {
+        match self.crash.aboard.iter().find(|a| a.body == b) {
+            Some(a) => Owner::Aboard(b, a.slot),
+            None => Owner::Body(b),
         }
     }
 

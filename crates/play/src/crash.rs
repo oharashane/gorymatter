@@ -80,7 +80,32 @@ pub(crate) struct Crash {
     demo: Option<Demo>,
     /// The tick someone was first in the game, for the demo's start.
     first_in: Option<u64>,
+    /// What the dead left lying in their car with their body (D-174): their gun and their wand.
+    pub(crate) aboard: Vec<Aboard>,
 }
+
+/// Something the dead left lying in their car with their body (D-174: their gun or their wand): its
+/// body, the car (its slot and its chassis then: a slot made again is another car), its box's half
+/// sizes and its mass, for the cabin's floor (`cabin_floors`), while it is in the car.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Aboard {
+    pub(crate) body: BodyId,
+    pub(crate) slot: usize,
+    pub(crate) chassis: BodyId,
+    pub(crate) half: Vec3,
+    pub(crate) mass: f32,
+}
+
+/// How far toward the car's middle from a body dead in its seat its gun and wand are laid (m,
+/// `drop_in_car`), and how far apart along the car.
+const BESIDE: f32 = 0.4;
+const BESIDE_APART: f32 = 0.35;
+/// How far a thing the dead left may sink under the cabin's floor and still be held by it (m): the
+/// floor's ease sinks a body some 3 cm into it at rest, more than a pistol's half thickness.
+const THING_SINKS: f32 = 0.1;
+/// A thing the dead left this near over the cabin's floor rests on it (m): its weight carried each
+/// tick, so it lies still on it rather than dropping a tick and being caught the next.
+const THING_TOUCH: f32 = 0.005;
 
 /// The pictures' scene (`crash_demo`): its player, its car, the tick it set off, and its target.
 #[derive(Clone, Copy, Debug)]
@@ -290,21 +315,30 @@ impl Game {
         if std::env::var_os("PLAY_NO_CABIN_FLOOR").is_some() {
             return;
         }
-        let mut loose: Vec<(BodyId, usize)> = self
+        let half = Vec3::from(DRIVER_HALF);
+        let mut loose: Vec<(BodyId, usize, Vec3, f32, bool)> = self
             .crash
             .seated
             .iter()
             .filter(|s| s.fading.is_none())
-            .map(|s| (s.body, s.slot))
+            .map(|s| (s.body, s.slot, half, DRIVER_MASS, false))
             .collect();
         for p in &self.players {
             if let (Mode::Thrown { body, .. }, Some((Car::Jolt(slot), _))) = (p.mode, p.thrown_from)
                 && !p.bailed
             {
-                loose.push((body, slot));
+                loose.push((body, slot, half, DRIVER_MASS, false));
             }
         }
-        for (body, slot) in loose {
+        // (and what the dead left in the car, D-174, while it lies in it: walled in its cabin)
+        self.aboard_kept();
+        loose.extend(
+            self.crash
+                .aboard
+                .iter()
+                .map(|a| (a.body, a.slot, a.half, a.mass, true)),
+        );
+        for (body, slot, half, mass, walled) in loose {
             if slot >= self.vehs.len() || self.vehs[slot].file.kind == "bike" {
                 continue;
             }
@@ -326,41 +360,82 @@ impl Game {
             let local = cr.inverse() * (p - cp);
             let (lo, hi) = self.vehs[slot].bounds;
             let (back, ahead) = self.seats_span(slot);
+            let (front, rear) = (ahead + CABIN_AHEAD, back - CABIN_BACK);
             if local.x < lo.x
                 || local.x > hi.x
-                || local.z < back - CABIN_BACK
-                || local.z > ahead + CABIN_AHEAD
+                || (!walled && (local.z < rear || local.z > front))
                 || local.y > hi.y
             {
                 continue;
             }
-            let half = Vec3::from(DRIVER_HALF);
             let mut low = f32::INFINITY;
+            let (mut near, mut far) = (f32::INFINITY, f32::NEG_INFINITY);
             for i in 0..8 {
                 let corner = Vec3::new(
                     if i & 1 == 0 { -half.x } else { half.x },
                     if i & 2 == 0 { -half.y } else { half.y },
                     if i & 4 == 0 { -half.z } else { half.z },
                 );
-                low = low.min((cr.inverse() * (p + r * corner - cp)).y);
+                let c = cr.inverse() * (p + r * corner - cp);
+                low = low.min(c.y);
+                near = near.min(c.z);
+                far = far.max(c.z);
+            }
+            // (a thing the dead left, D-174, held in the cabin's length as its floor holds it: the
+            // footwells' and the dash's ends, which the chassis it does not meet stands for, as for
+            // the floor; a thing slid out of them fell through the car)
+            if walled {
+                let over = if far > front {
+                    front - far
+                } else if near < rear {
+                    rear - near
+                } else {
+                    0.0
+                };
+                if over != 0.0 {
+                    let rel = cr.inverse() * (v - (cv + cw.cross(p - cp)));
+                    let want = over.signum() * (over.abs() * FLOOR_EASE).min(FLOOR_EASE_MOST);
+                    let dz = if over > 0.0 {
+                        (want - rel.z).max(0.0)
+                    } else {
+                        (want - rel.z).min(0.0)
+                    };
+                    let push = cr * Vec3::Z * (dz * mass);
+                    if let Ok(mut bm) = self.world.body_mut(body) {
+                        bm.activate();
+                        let _ = bm.add_impulse(push.into());
+                    }
+                    if car_awake && let Ok(mut cm) = self.world.body_mut(chassis) {
+                        let _ = cm.add_impulse_at_point((-push).into(), v3(p));
+                    }
+                }
             }
             let floor = self.seats_top(slot);
             let deep = floor - low;
             // (only a body over the floor sinking into it: one under it, out of the car below, is
-            // not drawn up into it)
-            if !(deep > 0.0) || local.y < floor {
+            // not drawn up into it; a thing the dead left, thinner than the floor's ease sinks a
+            // body into it at rest, so long as its middle is within `THING_SINKS` under it)
+            let (under, touch) = if walled {
+                (THING_SINKS, -THING_TOUCH)
+            } else {
+                (0.0, 0.0)
+            };
+            if !(deep > touch) || local.y < floor - under {
                 continue;
             }
+            let deep = deep.max(0.0);
             // as a contact does: its speed into the floor taken away and it eased out of it
             // (`FLOOR_EASE` of the depth a second, no faster than `FLOOR_EASE_MOST`), with friction
             // along it; the car pressed back
             let rel = cr.inverse() * (v - (cv + cw.cross(p - cp)));
             let out = (deep * FLOOR_EASE).min(FLOOR_EASE_MOST);
-            let up = (out - rel.y).max(0.0) * DRIVER_MASS;
+            // (a thing's own weight over the tick taken too, so it rests on the floor, not 3 cm in)
+            let carried = if walled { 9.81 * DT } else { 0.0 };
+            let up = (out - rel.y + carried).max(0.0) * mass;
             let along = rel.with_y(0.0);
             let slide = along.length();
             let rub = if slide > 1e-4 {
-                -along / slide * (FLOOR_FRICTION * up).min(DRIVER_MASS * slide)
+                -along / slide * (FLOOR_FRICTION * up).min(mass * slide)
             } else {
                 Vec3::ZERO
             };
@@ -459,7 +534,7 @@ impl Game {
                 let made = self.rider_from(body, veh, k);
                 self.unseat(veh);
                 let head = made.map(|(_, head)| head);
-                self.died_aboard(k, cause, head, beside);
+                self.died_aboard(k, cause, head, beside, None);
                 true
             }
             Mode::Drive { veh } => {
@@ -471,7 +546,7 @@ impl Game {
                 let beside = self.beside_car(Car::Jolt(veh), 1.6);
                 self.leave_driver_seat(k, veh);
                 let head = self.leave_body(body, seat.obj, veh, None, k);
-                self.died_aboard(k, cause, head, beside);
+                self.died_aboard(k, cause, head, beside, Some((veh, body)));
                 true
             }
             Mode::Ride {
@@ -491,12 +566,14 @@ impl Game {
                 let body = self.loosen(seat.body, slot);
                 let beside = self.beside_car(Car::Jolt(slot), 1.6);
                 let head = self.leave_body(body, seat.obj, slot, Some(rider.n), k);
-                self.died_aboard(k, cause, head, beside);
+                self.died_aboard(k, cause, head, beside, Some((slot, body)));
                 true
             }
             Mode::Thrown { obj, body, .. } => {
                 let from = self.players[k].thrown_from;
                 let at = self.body_at(body);
+                // (the body left in the car: the gun and the wand with it there, D-174)
+                let mut in_car = None;
                 // (a bike's rider thrown: its panels; a car's seat body thrown about)
                 let bike = (0..self.vehs.len()).find(|&s| {
                     self.vehs[s].file.kind == "bike"
@@ -518,6 +595,7 @@ impl Game {
                             && !self.players[k].bailed
                             && !self.clear_of(slot, at) =>
                     {
+                        in_car = Some((slot, body));
                         self.leave_body(body, obj, slot, seat, k)
                     }
                     (None, from) => {
@@ -535,6 +613,7 @@ impl Game {
                     cause,
                     head,
                     at.with_y(self.floor_at(at.x, at.z, at.y + 1.0)),
+                    in_car,
                 );
                 true
             }
@@ -542,8 +621,8 @@ impl Game {
         }
     }
 
-    /// Beside `car` where its driver (or passenger) would get out, on the ground: where the dead's
-    /// guns and wand fall.
+    /// Beside `car` where its driver (or passenger) would get out, on the ground: where a bike's
+    /// dead rider's gun and wand fall (a car's dead leave theirs in it, `drop_in_car`).
     fn beside_car(&self, car: Car, out: f32) -> Vec3 {
         self.car_pose(car)
             .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
@@ -755,14 +834,16 @@ impl Game {
     }
 
     /// The rest of player `k`'s death aboard (`kill_as`'s, the body made elsewhere): counted under
-    /// `cause`, the blood of it at the body, the guns and the wand down at `beside`, nothing held;
-    /// they watch from `head` (their body's head) until they start again.
+    /// `cause`, the blood of it at the body, the gun and the wand down at `beside`, or, their body
+    /// left in a car (`in_car`: its slot and the body), with it in the car (`drop_in_car`, D-174);
+    /// nothing held; they watch from `head` (their body's head) until they start again.
     fn died_aboard(
         &mut self,
         k: usize,
         cause: crate::stats::Cause,
         head: Option<usize>,
         beside: Vec3,
+        in_car: Option<(usize, BodyId)>,
     ) {
         self.count_death(k, cause);
         self.pvp.remove(&self.players[k].id);
@@ -778,8 +859,13 @@ impl Game {
         if let Some(c) = self.players[k].character.take() {
             let _ = self.world.remove_character(c);
         }
-        self.drop_guns(k, beside);
-        self.drop_wand(k, beside);
+        match in_car {
+            Some((slot, body)) => self.drop_in_car(k, slot, body),
+            None => {
+                self.drop_guns(k, beside);
+                self.drop_wand(k, beside);
+            }
+        }
         self.clean(k);
         if let Some(s) = self.players[k].hand.shock.take() {
             self.shock_off(k, s);
@@ -801,6 +887,143 @@ impl Game {
             t: 0.0,
         };
         println!("play: player {} died ({}) in their car", p.id, cause.word());
+    }
+
+    /// Player `k` dead in car `slot`, their body `by` left in it (D-174 with D-171; the coordinator,
+    /// 2026-11-15: "Dying in a seat leaves the gun and the wand with the body in the car"): the gun
+    /// they carried and their wand fall with it in the car, not outside. Real bodies, laid beside it
+    /// toward the car's middle (`BESIDE`) on the cabin's floor (the seats' height, on a seat or
+    /// between them), the gun along the car before the wand (`BESIDE_APART`), moving with the car.
+    /// They meet the car's panels as the body does (`occupant_group`, its seats, glass, doors and
+    /// roof, not the chassis whose box the cabin's floor sits in), the cabin's floor keeps them while
+    /// they lie in it (`Crash::aboard`, `cabin_floors`), and anyone may take them with E. The body
+    /// pulled out or faded goes without them: they lie where they are.
+    fn drop_in_car(&mut self, k: usize, slot: usize, by: BodyId) {
+        let chassis = self.vehs[slot].built.chassis;
+        let Some((cp, cr, cv, cw)) = self.world.body(chassis).ok().map(|b| {
+            (
+                Vec3::from(b.position()),
+                Quat::from(b.rotation()),
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            )
+        }) else {
+            let at = self.body_at(by);
+            self.drop_guns(k, at);
+            self.drop_wand(k, at);
+            return;
+        };
+        let local = cr.inverse() * (self.body_at(by) - cp);
+        let (lo, hi) = self.vehs[slot].bounds;
+        let inward = if local.x > (lo.x + hi.x) / 2.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let x = (local.x + inward * BESIDE).clamp(lo.x + 0.15, hi.x - 0.15);
+        let floor = self.seats_top(slot);
+        let moving = |p: Vec3| cv + cw.cross(p - cp);
+        let group = self.occupant_group(slot).ok();
+        let gun = {
+            let p = &mut self.players[k];
+            p.arms.pump_at = 0;
+            p.arms.loading = false;
+            p.gun.take().or(p.arms.slung.take())
+        };
+        if let Some(gun) = gun {
+            let s = gun.kind.spec();
+            let at = cp + cr * Vec3::new(x, floor + s.lies[0] + 0.03, local.z + BESIDE_APART / 2.0);
+            let rot = cr * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+            if self.lay_gun(at, rot, gun, true).is_ok()
+                && let Some(&(obj, _)) = self.guns.last()
+            {
+                // (lying about: tidied past `tidy::DROPPED_MOST` or left long, D-159)
+                self.note_made(obj, None);
+                if let Some(b) = self.objs[obj].body {
+                    let a = Aboard {
+                        body: b,
+                        slot,
+                        chassis,
+                        half: Vec3::from(s.lies),
+                        mass: s.mass,
+                    };
+                    self.lay_aboard(a, group.as_ref(), moving(at));
+                }
+            }
+        }
+        let p = &self.players[k];
+        if p.has_wand && !p.sword_away {
+            let id = p.id;
+            let at = cp
+                + cr * Vec3::new(
+                    x,
+                    floor + crate::wands::WAND_HALF[1] + 0.03,
+                    local.z - BESIDE_APART / 2.0,
+                );
+            if let Some(i) = self.lay_wand(at, cr, moving(at), cw, Some(id), "died", None) {
+                let a = Aboard {
+                    body: self.loose[i].body,
+                    slot,
+                    chassis,
+                    half: Vec3::from(crate::wands::WAND_HALF),
+                    mass: crate::wands::WAND_MASS,
+                };
+                self.lay_aboard(a, group.as_ref(), moving(at));
+            }
+        }
+        self.lose_wand(k);
+    }
+
+    /// Thing `a` laid in its car (`drop_in_car`): in the car's occupants' group, swept, moving at
+    /// `vel`, and kept by the cabin's floor.
+    fn lay_aboard(&mut self, a: Aboard, group: Option<&CollisionGroup>, vel: Vec3) {
+        if let Ok(mut b) = self.world.body_mut(a.body) {
+            if let Some(g) = group {
+                let _ = b.set_collision_group(g);
+            }
+            let _ = b.set_motion_quality(MotionQuality::LinearCast);
+            let _ = b.set_linear_velocity(vel.into());
+            b.activate();
+        }
+        self.crash.aboard.push(a);
+    }
+
+    /// What the dead left in their cars (`Crash::aboard`) still in them: a gun still lying (not
+    /// taken, not tidied) or a wand still loose, in the same car (its chassis), not clear of it.
+    /// One out of its car (thrown out through the glass or a door, carried out) meets the world as
+    /// any body again (out of the car's group); one taken or gone is dropped from the list (a body's
+    /// id is reused, D-160, so the list never outlives what it names).
+    fn aboard_kept(&mut self) {
+        let mut out = Vec::new();
+        let list = std::mem::take(&mut self.crash.aboard);
+        let kept: Vec<Aboard> = list
+            .into_iter()
+            .filter(|a| {
+                let lies = self
+                    .guns
+                    .iter()
+                    .any(|(o, _)| self.objs[*o].body == Some(a.body))
+                    || self.loose.iter().any(|w| w.body == a.body);
+                if !lies {
+                    return false;
+                }
+                let same = self
+                    .vehs
+                    .get(a.slot)
+                    .is_some_and(|v| v.built.chassis == a.chassis);
+                if !same || self.clear_of(a.slot, self.body_at(a.body)) {
+                    out.push(a.body);
+                    return false;
+                }
+                true
+            })
+            .collect();
+        self.crash.aboard = kept;
+        for b in out {
+            if let Ok(mut body) = self.world.body_mut(b) {
+                let _ = body.clear_collision_group();
+            }
+        }
     }
 
     /// How player `k`, thrown, is drawn on their body posed `at` (D-171, D-172): sitting as in the
