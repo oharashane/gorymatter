@@ -164,7 +164,7 @@ pub(crate) const SHOTGUN_SHOVE: f32 = 6.5;
 /// crate's that gibs one (D-29).
 pub(crate) const GIB_MOMENTUM: f32 = GIB_THROWN_MASS * GIB_THROWN_SPEED;
 /// Ticks to take out the next gun with 1, before it fires.
-const SWAP_TICKS: u64 = 18;
+pub(crate) const SWAP_TICKS: u64 = 18;
 
 impl Kind {
     pub(crate) const ALL: [Kind; 3] = [Kind::Pistol, Kind::Rifle, Kind::Shotgun];
@@ -223,6 +223,9 @@ pub(crate) struct Arms {
     pub(crate) slung: Vec<Gun>,
     /// Presses of 1 seen.
     pub(crate) swaps: u32,
+    /// The guns taken out on 1 since the bare hands, the one in hand among them (D-172: 1 goes
+    /// round the guns carried and then to the hands).
+    pub(crate) shown: usize,
     /// When a pump ends (0: none); whether shells go on into the tube one after another.
     pub(crate) pump_at: u64,
     pub(crate) loading: bool,
@@ -399,19 +402,7 @@ impl Game {
         let tick = self.tick;
         let id = self.players[k].id;
         let mut events: Vec<(&str, Value)> = Vec::new();
-        if input.swaps != self.players[k].arms.swaps {
-            self.players[k].arms.swaps = input.swaps;
-            let p = &mut self.players[k];
-            if let (false, Some(held)) = (p.arms.slung.is_empty(), p.gun) {
-                p.arms.slung.push(held);
-                p.gun = Some(p.arms.slung.remove(0));
-                p.reload_at = 0;
-                p.arms.pump_at = 0;
-                p.arms.loading = false;
-                p.fire_at = p.fire_at.max(tick + SWAP_TICKS);
-                events.push(("gun", self.gun_news(k)));
-            }
-        }
+        // (1 again: the next gun carried, or the hands, `Game::swap_on_one`, D-172)
         // (the magazine and whether reloads need spares as the world's settings have them,
         // D-75: from the next reload)
         let held_kind = self.players[k].gun.map(|g| g.kind);
@@ -1021,6 +1012,7 @@ impl Game {
                 p.arms.slung.insert(0, held);
             }
             p.gun = Some(found);
+            p.arms.shown = 1;
             p.slot = 1;
             p.wand = None;
             p.reload_at = 0;
@@ -1774,12 +1766,14 @@ pub(crate) mod tests {
         assert!(took.iter().all(|k| k.is_some()) && carried.len() == 2 && racked(&g) == 0);
         let first = g.players[0].gun.map(|g| g.kind);
         let mut round = Vec::new();
-        for _ in 0..3 {
+        // (the bare hands in the turn after the last gun, D-172)
+        for _ in 0..4 {
             g.players[0].input.swaps += 1;
             g.step();
             round.push(g.players[0].gun.map(|g| g.kind));
         }
-        assert_eq!(round[2], first, "1 three times goes round: {round:?}");
+        assert_eq!(round[2], None, "1 a third time: the hands: {round:?}");
+        assert_eq!(round[3], first, "1 four times goes round: {round:?}");
         assert!(round[0] != first && round[1] != first && round[0] != round[1]);
         for _ in 0..((GUN_AGAIN + 1.0) / DT) as usize {
             g.step();

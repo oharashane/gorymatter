@@ -842,7 +842,8 @@ fn the_sports_cars_by_the_look() {
         }
         let door = g.door_at(crate::seats::Car::Jolt(slot), None);
         g.look_at(0, door);
-        crate::seats::tests::press_e(&mut g, 0);
+        // (its door opened by E, E again in, D-172)
+        crate::seats::tests::in_by_e(&mut g, 0);
         let driving = matches!(g.players[0].mode, Mode::Drive { veh } if veh == slot);
         println!("LOOK {model}: E looking at its driver's door, driving it: {driving}");
         assert!(driving, "{model}: in by its door");

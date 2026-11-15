@@ -325,7 +325,8 @@ fn spawn_nobody_inside_anyone_joining_or_getting_out() {
         g.step();
     }
     g.look_at(1, cp + cr * Vec3::new(-0.6, 0.3, 0.0));
-    crate::seats::tests::press_e(&mut g, 1);
+    // (its door opened by E, E again in, D-172)
+    crate::seats::tests::in_by_e(&mut g, 1);
     let rides = g.riding(1).is_some();
     let floor = g.floor_at(cp.x, cp.z, cp.y + 1.5);
     stand_at(

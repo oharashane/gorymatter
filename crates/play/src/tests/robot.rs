@@ -453,8 +453,8 @@ fn a_delivery_arrives_and_its_robot_is_pulled_out_at_e() {
         g.events.clear();
     }
     let usable = g.usable(0);
-    g.players[0].input.act += 1;
-    g.step();
+    // (its door opened by E, E again in, D-172)
+    crate::seats::tests::in_by_e(&mut g, 0);
     let blinks = took(&mut g, "robot_pulled");
     let driving = g.players[0].mode == Mode::Drive { veh: slot };
     let gone = robot_in(&g, slot).is_none();

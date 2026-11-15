@@ -106,10 +106,10 @@ fn in_by_the_door(g: &mut Game, car: Car) {
     for _ in 0..10 {
         g.step();
     }
-    // (looking at its driver's door, D-115)
+    // (looking at its driver's door, D-115; a shut door opened by E, E again in, D-172)
     let door = g.door_at(car, None);
     g.look_at(0, door);
-    g.key_press(0);
+    crate::seats::tests::in_by_e(g, 0);
 }
 
 /// One tick with W (`f` 1, S -1) and, off the gas, a paddle up when the engine nears its

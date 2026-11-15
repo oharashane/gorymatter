@@ -1860,6 +1860,7 @@ pub struct Hold<C> {
 /// A latched panel: welded shut until the weld carries more than `breaks` (its pull, and the
 /// torque against it as a force at the panel's far edge, `reach` m from the hinge: where a
 /// latch sits); then the weld goes and the hinge, which was waiting, takes it.
+#[derive(Clone)]
 pub struct Latched {
     breaks: f32,
     reach: f32,
@@ -1902,6 +1903,9 @@ pub struct PanelBody {
     /// A hinged panel's latch, while it holds (its mount a weld until then); a pin to
     /// another panel, while it holds.
     pub latch: Option<Latched>,
+    /// A latch let go by hand (D-172: a car's door opened by E), kept to latch it again when it
+    /// is swung shut (`relatch`); a latch a crash sprang is not kept.
+    pub shut: Option<Latched>,
     /// A hinge with a motor (D-133): what turns it, tended before each step (`tend_motors`).
     pub powered: Option<crate::powered::PoweredHinge>,
     /// A powered slide (D-143's second addition): what runs it, tended with the hinges.
@@ -2145,6 +2149,64 @@ impl PanelBody {
             }
         }
         true
+    }
+
+    /// Its latch let go by hand (D-172, a car's door opened by E): as `unlatch`, the latch kept
+    /// (`shut`) to be latched again where it is swung shut. Whether it was latched.
+    pub fn open_latch(&mut self, world: &mut PhysicsWorld) -> bool {
+        let kept = self.latch.clone();
+        if !self.unlatch(world) {
+            return false;
+        }
+        self.shut = kept.map(|mut l| {
+            l.recent.clear();
+            l
+        });
+        true
+    }
+
+    /// A door opened by hand latched again (D-172): welded where it stands to what its hinge
+    /// holds it to, as it was welded shut when built, its latch as it was; its hinge, and any
+    /// motor on it, gone. Whether it latched (not opened by hand, or its hinge gone: no).
+    pub fn relatch(&mut self, world: &mut PhysicsWorld) -> bool {
+        let (Some(base), Some(Mount::Hinge(hinge))) =
+            (self.shut.as_ref().map(|l| l.base), self.weld)
+        else {
+            return false;
+        };
+        let Ok((pos, rot)) = world
+            .body(self.body)
+            .map(|b| (Vec3::from(b.position()), Quat::from(b.rotation())))
+        else {
+            return false;
+        };
+        let weld = FixedConstraintSettings::new(
+            RVec3::new(pos.x, pos.y, pos.z),
+            (rot * Vec3::X).into(),
+            (rot * Vec3::Y).into(),
+        );
+        let Ok(weld) = world.create_constraint(base, self.body, &weld) else {
+            return false;
+        };
+        let _ = world.remove_constraint(hinge);
+        self.weld = Some(Mount::Weld(weld));
+        self.latch = self.shut.take();
+        self.powered = None;
+        self.recent.clear();
+        for b in [self.body, base] {
+            if let Ok(mut b) = world.body_mut(b) {
+                b.activate();
+            }
+        }
+        true
+    }
+
+    /// The angle its hinge stands at (rad, 0 as it was built), while it hangs on one.
+    pub fn hinge_angle(&self, world: &PhysicsWorld) -> Option<f32> {
+        match self.weld {
+            Some(Mount::Hinge(h)) => world.constraint(h).ok().map(|c| c.current_angle()),
+            _ => None,
+        }
     }
 
     /// How far its crush mount has given, metres (0 for any other mount, or off).
@@ -2997,6 +3059,7 @@ pub fn spawn(
                 .map(|b| Quat::from(b.rotation()).inverse() * own)
                 .unwrap_or(Quat::IDENTITY),
             latch,
+            shut: None,
             powered,
             slide,
             pin,

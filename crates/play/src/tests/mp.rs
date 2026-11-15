@@ -442,7 +442,8 @@ fn two_players_see_each_other_through_the_sockets() {
     assert!(shared > 30 && most == 0.0, "the same record to both");
     assert!(body_off.is_some_and(|d| d < 0.5), "B's body where B is");
 
-    // ---- A drives a sedan, B gets in beside A by E at its passenger door; both get the same car
+    // ---- A drives a sedan, B gets in beside A by E at its passenger door (E opens it, E again gets
+    // in, D-172); both get the same car
     let car = server.run(move |g| {
         let (ka, kb) = (k_of(g, ia), k_of(g, ib));
         let slot = g.vehs.iter().position(|v| v.model == "sedan").expect("a sedan");
@@ -470,6 +471,8 @@ fn two_players_see_each_other_through_the_sockets() {
     let slot = car["slot"].as_u64().unwrap() as u16;
     let chassis = car["chassis"].as_u64().expect("the chassis an object") as u16;
     b.send(json!({"yaw": car["yaw"], "pitch": car["pitch"], "act": 1}));
+    ticks(&a, 30);
+    b.send(json!({"yaw": car["yaw"], "pitch": car["pitch"], "act": 2}));
     let rode = a
         .wait(60.0, |h| {
             let s = h.snaps.last()?;
