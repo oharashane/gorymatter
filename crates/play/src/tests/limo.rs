@@ -451,10 +451,15 @@ fn riders_stand_and_sit_in_the_back_and_stay_with_their_half() {
     // a truck into the limo's side at its middle breaks it in half, and both are with the back half
     let (mut g, f, r) = at_the_wheel(3);
     let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
-    // (clear of the left bench: stood at 0.4 across the rider began 10 cm into it, wedged against
-    // the seat before them, and whether they were carried or fell out of the back turned on a
-    // millimetre of where they were stood, D-168; 0.21 is where they came to rest from there)
-    stand(&mut g, 1, rp + rq * Vec3::new(0.21, 0.05, -0.9));
+    // (at 0.4 across, where D-168 found them leaving through its back: the frame's top stood 8 cm
+    // through the floor and over it the room was as tall as they are, D-170; D-168 had stood them
+    // at 0.21 meanwhile)
+    // (`LIMO_RIDER_X`: elsewhere across, for a measure)
+    let x = std::env::var("LIMO_RIDER_X")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.4f32);
+    stand(&mut g, 1, rp + rq * Vec3::new(x, 0.05, -0.9));
     // (E at the middle seat of the bench, from the room before it)
     stand(&mut g, 2, rp + rq * Vec3::new(-0.2, 0.05, -0.6));
     for _ in 0..30 {
@@ -496,9 +501,23 @@ fn riders_stand_and_sit_in_the_back_and_stay_with_their_half() {
         }
     }
     let kmh = forward(&g, f) * 3.6;
-    for _ in 0..(6.0 / DT) as usize {
-        drive(&mut g, f, 0.0, 0.0);
+    // (stopped gently, 2 m/s², under a rider's footing: a full stop throws a standing rider along
+    // the room, D-111, and since D-170 nothing wedges them over the frame, so they ended at the
+    // room's front, in the front half's part of it; `LIMO_HARD_STOP=1` stops as before)
+    let hard = std::env::var("LIMO_HARD_STOP").is_ok_and(|v| v == "1");
+    for k in 0..(6.0 / DT) as usize {
+        let to = if hard {
+            0.0
+        } else {
+            (kmh - 2.0 * 3.6 * k as f32 * DT).max(0.0)
+        };
+        drive(&mut g, f, to, 0.0);
     }
+    let stopped = {
+        let (p, _) = whereabouts(&g, 1);
+        let (bp, bq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+        bq.inverse() * (p - bp)
+    };
     // the truck, 45 km/h into its right side at the break
     let mut file = vehicle::load(&repo_root().join(vehicle::model_path("semi"))).unwrap();
     tune(&mut file);
@@ -555,7 +574,10 @@ fn riders_stand_and_sit_in_the_back_and_stay_with_their_half() {
     let (fp2, _) = pose(&g.world, g.vehs[f].built.chassis).unwrap();
     let (rp2, _) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
     println!(
-        "LIMO RIDERS: E at the bench {sees:?}, sat {sat}; standing in the room {in_before}, in it the whole of 10 to 16 s driven up to 30 km/h {in_driving} (at {kmh:.1}); T-boned at 45 km/h broke {broke}, the halves {:.2} m apart; a quarter of a second after it broke the standing rider ({how}) {:.2} m across and {:.2} along the back half from its middle and the sitter on its bench {still_sat}; 4 s after the blow the standing rider in its room {}",
+        "LIMO RIDERS: E at the bench {sees:?}, sat {sat}; standing in the room {in_before}, in it the whole of 10 to 16 s driven up to 30 km/h {in_driving} (at {kmh:.1}); stopped{}, the standing rider {:.2} m across and {:.2} along the back half; T-boned at 45 km/h broke {broke}, the halves {:.2} m apart; a quarter of a second after it broke the standing rider ({how}) {:.2} m across and {:.2} along the back half from its middle and the sitter on its bench {still_sat}; 4 s after the blow the standing rider in its room {}",
+        if hard { " hard" } else { " gently" },
+        stopped.x,
+        stopped.z,
         (fp2 - rp2).length(),
         from_rear.x,
         from_rear.z,
@@ -886,4 +908,233 @@ fn limo_circle() {
     println!(
         "LIMO CIRCLE at {kmh} km/h: {kerb:.1} m kerb to kerb (its outer front tyre), {wall:.1} m by its back half's outer back corner; the weld {fo:.0} kN, {to:.0} kN·m {ax}, holds {whole}"
     );
+}
+
+/// The room's height over its floor: the lowest of the back half's roof over the highest of its
+/// floor and its frame (m).
+fn room_clear(g: &Game, r: usize) -> f32 {
+    let f = &g.vehs[r].file;
+    let frame = std::iter::once(f.chassis.size[1] / 2.0)
+        .chain(f.chassis.parts.iter().map(|p| p.at[1] + p.size[1] / 2.0))
+        .chain(
+            f.panels
+                .iter()
+                .filter(|p| p.id == "floor")
+                .map(|p| p.at[1] + p.size[1] / 2.0),
+        )
+        .fold(f32::MIN, f32::max);
+    let roof = f
+        .panels
+        .iter()
+        .filter(|p| p.id == "roof")
+        .map(|p| p.at[1] - p.size[1] / 2.0)
+        .fold(f32::MAX, f32::min);
+    roof - frame
+}
+
+#[test]
+fn limo_riders_stay_in_its_room_wherever_they_stand() {
+    // D-168's limo note fixed (D-170): a rider stood in the back half's room anywhere across it,
+    // the limo driven up to 30 km/h and on: in the room the whole 10 s. The frames' tops stood 8 cm
+    // through the riders' floor, and over them the room was 1.80 m, a player's height: pressed
+    // between the frame and the roof they stuck where they were and the limo drove out from under
+    // them, through its seats and out of its back
+    let xs = [-0.4, 0.0, 0.19, 0.21, 0.3, 0.4, 0.42];
+    let mut out = Vec::new();
+    let mut clear = f32::NAN;
+    for &x in &xs {
+        let (mut g, f, r) = at_the_wheel(2);
+        clear = room_clear(&g, r);
+        let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+        stand(&mut g, 1, rp + rq * Vec3::new(x, 0.05, -0.9));
+        for _ in 0..30 {
+            g.step();
+        }
+        let mut inside = true;
+        for _ in 0..(10.0 / DT) as usize {
+            drive(&mut g, f, 30.0, 0.0);
+            inside &= g.players[1]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()) + Vec3::Y * 1.0)
+                .is_some_and(|eye| g.in_limo_room(r, eye));
+        }
+        let (p, how) = whereabouts(&g, 1);
+        let (bp, bq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+        let l = bq.inverse() * (p - bp);
+        out.push((x, inside, how, l, forward(&g, f) * 3.6));
+    }
+    let said: Vec<String> = out
+        .iter()
+        .map(|(x, inside, how, l, kmh)| {
+            format!(
+                "from {x:.2} across: in the room throughout {inside} ({how} at {:.2} across, {:.2} along, {:.1} km/h)",
+                l.x, l.z, kmh
+            )
+        })
+        .collect();
+    println!(
+        "LIMO ROOM: {clear:.3} m clear over the frame and the floor; {}",
+        said.join("; ")
+    );
+    assert!(
+        clear >= HEIGHT + 0.04,
+        "taller than a player and Jolt's paddings"
+    );
+    assert!(out.iter().all(|o| o.1), "every rider stayed in");
+}
+
+#[test]
+fn limo_hard_stop_slides_a_standing_rider_forward_through_its_room() {
+    // the finding of D-170 pinned: from 30 km/h with S held a standing rider in the back half is
+    // left behind its floor (D-111: it pulls their feet no harder than footing) and slides forward
+    // along the open room through the break, on their feet and inside it all the way, to its
+    // front, never through anything. (Before D-170 the riders' test passed its hard stop only
+    // because its rider was wedged over the frame.)
+    let (mut g, f, r) = at_the_wheel(2);
+    let footing = g.settings.get(settings::K::Footing);
+    let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+    stand(&mut g, 1, rp + rq * Vec3::new(0.4, 0.05, -0.9));
+    for _ in 0..30 {
+        g.step();
+    }
+    for _ in 0..(10.0 / DT) as usize {
+        drive(&mut g, f, 30.0, 0.0);
+    }
+    let kmh = forward(&g, f) * 3.6;
+    let along = |g: &Game| {
+        let (bp, bq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+        (bq.inverse() * (whereabouts(g, 1).0 - bp)).z
+    };
+    let fwd = |g: &Game| pose(&g.world, g.vehs[f].built.chassis).unwrap().1 * Vec3::Z;
+    let from = along(&g);
+    let (v0, c0) = (g.players[1].went.dot(fwd(&g)), forward(&g, f));
+    let (mut inside, mut on_foot, mut most_out) = (true, true, 0.0f32);
+    let (mut v1, mut c1) = (v0, c0);
+    for k in 0..(4.0 / DT) as usize {
+        drive(&mut g, f, 0.0, 0.0);
+        let eye = whereabouts(&g, 1).0 + Vec3::Y * 1.0;
+        inside &= g.in_limo_room(r, eye) || g.in_limo_room(f, eye);
+        on_foot &= g.players[1].mode == Mode::Walk;
+        let (bp, bq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+        most_out = most_out.max((bq.inverse() * (eye - bp)).x.abs());
+        if k + 1 == (1.0 / DT) as usize {
+            (v1, c1) = (g.players[1].went.dot(fwd(&g)), forward(&g, f));
+        }
+    }
+    let slid = along(&g) - from;
+    let (rider_slows, limo_slows) = (v0 - v1, c0 - c1);
+    println!(
+        "LIMO HARD STOP: from {kmh:.1} km/h with S held, the limo slowed {limo_slows:.2} m/s in its first second and the standing rider {rider_slows:.2} m/s (footing {footing} m/s²); the rider slid {slid:.2} m forward along the room (from {from:.2} to {:.2} along the back half's middle), on their feet throughout {on_foot}, inside the room throughout {inside}, at most {most_out:.2} m across",
+        along(&g)
+    );
+    assert!(
+        limo_slows > footing * 1.2,
+        "a hard stop, harder than footing"
+    );
+    assert!(
+        rider_slows <= footing * 1.1,
+        "slowed by their footing alone"
+    );
+    assert!(slid > 1.0, "slid forward along the room");
+    assert!(
+        on_foot && inside,
+        "inside the room on their feet: a slide, not a pass-through"
+    );
+}
+
+/// A probe (D-170): a rider stood in the back half at `LIMO_X` across (0.4: where D-168 found them
+/// leaving through its back) and `LIMO_Z` along (-0.9), the limo driven to 30 km/h: where they are
+/// and what they touch every quarter second.
+#[test]
+#[ignore = "a probe: cargo test -p play --release limo_back_probe -- --ignored --nocapture"]
+fn limo_back_probe() {
+    let x = std::env::var("LIMO_X")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.4f32);
+    let z = std::env::var("LIMO_Z")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(-0.9f32);
+    let (mut g, f, r) = at_the_wheel(2);
+    let (rp, rq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+    stand(&mut g, 1, rp + rq * Vec3::new(x, 0.05, z));
+    for _ in 0..30 {
+        g.step();
+    }
+    let name = |g: &Game, b: BodyId| {
+        g.vehs
+            .iter()
+            .find_map(|v| {
+                (v.built.chassis == b)
+                    .then(|| format!("{} chassis", v.model))
+                    .or_else(|| {
+                        v.built
+                            .panels
+                            .iter()
+                            .find(|q| q.body == b)
+                            .map(|q| format!("{} {}", v.model, q.id))
+                    })
+            })
+            .unwrap_or_else(|| format!("{b:?}"))
+    };
+    let every: usize = std::env::var("LIMO_EVERY")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(15);
+    let from: f32 = std::env::var("LIMO_FROM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    let to: f32 = std::env::var("LIMO_TO")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(10.0);
+    for k in 0..(to / DT) as usize {
+        drive(&mut g, f, 30.0, 0.0);
+        if k % every == 0 && k as f32 * DT >= from {
+            let (p, how) = whereabouts(&g, 1);
+            let (bp, bq) = pose(&g.world, g.vehs[r].built.chassis).unwrap();
+            let l = bq.inverse() * (p - bp);
+            let mut touch = vec![format!(
+                "vel {:?} carried {:?} went {:?} floor {:?}",
+                bq.inverse() * g.players[1].vel,
+                bq.inverse() * g.players[1].ride_vel,
+                bq.inverse() * g.players[1].went,
+                g.ridden(1).0.map(|f| bq.inverse() * f.vel)
+            )];
+            if let Some(c) = g.players[1]
+                .character
+                .and_then(|c| g.world.character(c).ok())
+            {
+                for t in c.active_contacts() {
+                    if let Some(b) = t.body {
+                        let n = bq.inverse() * Vec3::from(t.contact_normal);
+                        touch.push(format!(
+                            "{} n({:.2},{:.2},{:.2}) d{:.3}{}{} v{:?}",
+                            name(&g, b),
+                            n.x,
+                            n.y,
+                            n.z,
+                            t.distance,
+                            if t.had_collision { "" } else { " (near)" },
+                            if t.was_discarded { " (discarded)" } else { "" },
+                            bq.inverse() * Vec3::from(t.linear_velocity)
+                        ));
+                    }
+                }
+                println!(
+                    "PROBE {:.2} s {:.1} km/h {how} at ({:.3}, {:.3}, {:.3}) {:?}: {}",
+                    k as f32 * DT,
+                    forward(&g, f) * 3.6,
+                    l.x,
+                    l.y,
+                    l.z,
+                    c.ground_state(),
+                    touch.join("; ")
+                );
+            }
+        }
+    }
 }

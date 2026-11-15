@@ -475,8 +475,10 @@ impl Game {
             self.punctures.on.clear();
             return;
         }
-        for v in self.vehs.iter().filter(|_| METAL_CHANCE > 0.0) {
-            for p in &v.built.panels {
+        // (each torn panel's dice keyed by its vehicle's slot and its place among the panels,
+        // never its body's id, which bodies made elsewhere move along, D-160)
+        for (s, v) in self.vehs.iter().enumerate().filter(|_| METAL_CHANCE > 0.0) {
+            for (k, p) in v.built.panels.iter().enumerate() {
                 if p.weld.is_some() || !sharp_panel(&p.id) {
                     continue;
                 }
@@ -489,7 +491,7 @@ impl Game {
                     .iter()
                     .find(|q| q.id == p.id)
                     .map_or(Vec3::splat(0.2), |q| Vec3::from(q.size) / 2.0);
-                metal.push((p.body.index() as u64, at, rot, half));
+                metal.push((((s as u64) << 16) | k as u64, at, rot, half));
             }
         }
         if metal.is_empty() && !any_glass {

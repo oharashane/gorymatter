@@ -525,6 +525,8 @@ impl Game {
     pub(crate) fn set_down(&mut self, j: usize, spot: Vec3) {
         self.get_out(j);
         if let Some(cid) = self.players[j].character {
+            // (not inside someone: the hospital's lift sets everyone down on one spot, D-170)
+            let spot = self.clear_feet(spot, Some(cid));
             if let Ok(mut c) = self.world.character_mut(cid) {
                 let _ = c.set_position(v3(spot));
             }

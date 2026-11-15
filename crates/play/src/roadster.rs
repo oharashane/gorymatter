@@ -863,7 +863,9 @@ impl Game {
     /// control would, braking on the lane out; `loop0` the same with its fans off. The roadster is
     /// made with its standing spec, as the one at its home is. `PLAY_ROADSTER_DEMO_SEAT=1` sits the first player
     /// at its wheel as it is set down, driving itself (the picture from the driver's seat): its
-    /// inputs go to it as its own driver's would.
+    /// inputs go to it as its own driver's would. On the loop, `PLAY_ROADSTER_DEMO_BACK` sets it down
+    /// that many m short of the foot (50 unless set), and `PLAY_ROADSTER_DEMO_MODEL` sets down an
+    /// electric model of the town's (the cyber truck) in its place, as it comes (D-145's addition).
     pub(crate) fn roadster_demo(&mut self) {
         let Ok(v) = std::env::var("PLAY_ROADSTER_DEMO") else {
             return;
@@ -900,7 +902,12 @@ impl Game {
                 (p, h, true)
             }
             "loop" | "loop0" => {
-                let (p, h) = self.loop_start(crate::coaster::RUN_UP - 10.0);
+                // (`PLAY_ROADSTER_DEMO_BACK`: how far short of the foot it is set down, m)
+                let back = std::env::var("PLAY_ROADSTER_DEMO_BACK")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(crate::coaster::RUN_UP - 10.0);
+                let (p, h) = self.loop_start(back);
                 (p, h, false)
             }
             _ => {
@@ -911,7 +918,15 @@ impl Game {
         if k == 0 {
             // (`PLAY_ROADSTER_DEMO_POLICE=1`: the police one, D-145's addition)
             let police = std::env::var_os("PLAY_ROADSTER_DEMO_POLICE").is_some();
-            let (model, paint) = if police {
+            // (`PLAY_ROADSTER_DEMO_MODEL`: another electric model in its place on the loop, as it
+            // comes, its own paint; D-145's addition, the cyber truck's film)
+            let other: Option<&'static str> = std::env::var("PLAY_ROADSTER_DEMO_MODEL")
+                .ok()
+                .filter(|_| looping)
+                .and_then(|m| self.vehs.iter().find(|v| v.model == m).map(|v| v.model));
+            let (model, paint) = if let Some(m) = other {
+                (m, "")
+            } else if police {
                 (POLICE, "copblack")
             } else {
                 (MODEL, PAINT)
@@ -921,15 +936,16 @@ impl Game {
             };
             tune(&mut file);
             // (as the one standing at its home is made, D-156's second addition)
-            let spec = crate::ready::standing_spec(model);
+            let spec = crate::ready::standing_spec(model).filter(|_| other.is_none());
             if let Some(s) = spec {
                 s.apply(&mut file);
             }
             let group = self.vehs[slot].group;
             self.despawn_vehicle(slot);
             let at = place.with_y(self.floor_at(place.x, place.z, 3.0));
+            let paint = (!paint.is_empty()).then(|| paint.to_string());
             if self
-                .spawn_vehicle(model, file, group, at, heading, false, Some(paint.into()))
+                .spawn_vehicle(model, file, group, at, heading, false, paint)
                 .is_err()
             {
                 return;
@@ -991,7 +1007,7 @@ impl Game {
             let at = self.body_at(self.vehs[slot].built.chassis);
             let (base, turn) = crate::coaster::frame(0.0);
             let local = turn.inverse() * (at - base.with_y(0.0));
-            let out = local.z > 12.0 && local.x < -crate::coaster::SHIFT / 2.0 && local.y < 1.5;
+            let out = local.z > 12.0 && local.x < -crate::coaster::shift() / 2.0 && local.y < 1.5;
             // (kept to the road's middle round it as a driver steers, and off the gas, not on the
             // brake, while it runs faster than asked on it)
             let r =

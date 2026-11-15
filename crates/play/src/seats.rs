@@ -488,7 +488,8 @@ impl Game {
         // (the tuk tuk's bench's left half out on its left, D-109)
         let side = self.rider_side(k).unwrap_or(-1.0);
         let out = match car {
-            Car::Jolt(slot) => self.exit_side(slot, side * OUT_SIDE),
+            // (clear of its path while it moves, D-170)
+            Car::Jolt(slot) => self.exit_side(slot, side * self.exit_out(slot, OUT_SIDE)),
             Car::Beam(_) => -OUT_SIDE,
         };
         let beside = self

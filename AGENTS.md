@@ -55,6 +55,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `pages/*.wiki` the topic pages, `data.json` made from the repo by `cargo run --release -p lab
   --bin wiki` (deploy runs it; not committed). The player is its Replays page, `/lab/player`.
 - `docs/`: findings and design notes. `docs/jolt-spike.md` is why the engine is Jolt.
+- `vendor/oxijolt` (the Rust binding) and `vendor/oxijolt-sys` (joltc and Jolt 5.6 itself), both
+  with our additions, used through `[patch.crates-io]` in the root `Cargo.toml`. Jolt is compiled
+  from `vendor/oxijolt-sys` by its `build.rs` on the first build (several minutes, then cached):
+  that needs **CMake 3.20 or newer and a C++17 compiler** (GCC or Clang; this machine has CMake
+  3.28 and g++ 13.3), nothing else. No prebuilt archive is fetched (`vendor/oxijolt`'s default
+  features are empty). Jolt's own changes are marked `gorymatter (D-160)` in its sources.
 
 ## Landing a change
 
@@ -67,6 +73,15 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   time), not a pass. Play's `tests::mp` runs two players through the sockets in the suite.
 
 ## Gotchas
+
+- A body's Jolt id is its slot number, so every body made before it moves it along. Never let an
+  id's value or order decide anything in simulation (D-160): our Jolt orders bodies by when they
+  were added (`Body::GetCreationStamp`), never by id, and play's
+  `bodies_made_elsewhere_change_no_scene` holds a scene bit for bit with 42 bodies more made
+  elsewhere, with 42 ids freed before it, and with 42 made awake that Jolt puts to sleep one by one
+  (which reorders its list of awake bodies). `PLAY_PROBE_BOXES=N` (`PLAY_PROBE_ID_GAP=N`,
+  `PLAY_PROBE_AWAKE=N`) does the same to any test. A different C++ compiler can change every
+  result's last bits; a test that flips on that alone is chaos at that point, not a regression.
 
 - Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the
   part's own inertia and a 5 Hz knee folds under the body.
@@ -730,7 +745,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `keep_to_middle` a driver's wheel on it (the test's and the picture's), `loop` and `loop0` its
   pictures (`PLAY_ROADSTER_DEMO_KMH`, `PLAY_ROADSTER_DEMO_SEAT=1`). Since then a car tipped past
   `ignition::CUT_TILT` cuts out only off its wheels (`on_wheels`), and a crash is read from its speed
-  along its own floor.
+  along its own floor. Since D-145's addition its lane out is 15 m across (`coaster::shift()`, a test's
+  `LOOP_SHIFT`), its compound's children say which piece they are (`PART_UP`, `PART_DOWN`,
+  `PART_GANTRY`), and its sign by the run-up (`make_loop_sign`) is the very last body, after the wand
+  machine; play's `tests::loopcars` drives any car at the loop as a player would (`car_run`, the
+  measures `loop_cars`, `loop_reach`, `loop_gap`) and sweeps every way a car goes near the sign
+  (`loop_sign_is_out_of_every_cars_way`); `PLAY_ROADSTER_DEMO_BACK` and `PLAY_ROADSTER_DEMO_MODEL`
+  (an electric of the town's, the cyber truck) for pictures.
 - Bolt-on kits (D-158, `kits/*.toml`, `gmat::kit`, play's `kits.rs`): a kit's panels are added to the
   vehicle's file and the vehicle is built again where it stands (`kits::refit`; `rebuild_vehicle` goes
   through it and keeps `Veh::kits`). The plow kit's panels keep the dually's ids, so `plow::has_plow`

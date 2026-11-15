@@ -42,10 +42,15 @@ weld_window = 0.05
 about = "A full-size SUV stretched into a limousine, raised roof over the riders' room: a big V8 to the middle axle, four gears; the front half of two joined at the middle by a weld that snaps under a hard enough blow."
 
 [chassis]
-size = [1.0, 0.16, 3.6]          # the frame, full extents, metres (its top at y = 0.08, its ends at z = ±1.8)
-# (and its stretch, a metre more of it behind, D-155's addition: the owner, "stretch limo needs to be
-# longer"; its back end at z = -2.8)
-parts = [{ at = [0, 0, -2.3], size = [1.0, 0.16, 1.0] }]
+size = [1.0, 0.04, 3.6]          # the frame's top, full extents, metres (its top at y = 0.02, its ends at z = ±1.8)
+# (the frame under it, down to y = -0.08: its top was at 0.08, through the riders' floor at 0, and a
+# rider standing over it had 1.80 m under the roof, as tall as they are, D-170; and its stretch, a
+# metre more of it behind, D-155's addition: the owner, "stretch limo needs to be longer"; its back
+# end at z = -2.8)
+parts = [
+    { at = [0, -0.05, 0], size = [1.0, 0.06, 3.6] },
+    { at = [0, -0.03, -2.3], size = [1.0, 0.1, 1.0] },
+]
 # (the frame, two axles, the gearbox, the tank and the springs; forward with the big V8's mounts and
 # the front axle, low)
 mass = 1800
@@ -91,7 +96,7 @@ clutch = 45
 # away no harder than a standing rider's footing holds, D-111's 3 m/s², D-155's addition)
 axle_torque = 4600
 
-# Panels: centres against the frame's centre (its top at y = 0.08, its ends at z = ±1.8), sizes full
+# Panels: centres against the frame's centre (its top at y = 0.02, its ends at z = ±1.8), sizes full
 # extents; +X is the car's left.
 
 # --- the floor, the driver's cab ---
