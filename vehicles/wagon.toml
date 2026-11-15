@@ -1,15 +1,20 @@
 # The station wagon (D-109, the owner: "variations on the sedan: station wagon"): the sedan from
 # the front to its back doors, the same floor, frame, nose, engine and gears, with a long roof to
 # the back and a tailgate in place of the boot lid. Behind the seats a load floor; the side glass
-# runs back to the tailgate, whose window is on it. A little heavier, the weight at the back.
+# runs back to the tailgate, whose window is on it. Heavier, the weight at the back: slower than
+# the sedan (D-109's 2026-11-14 addition, the owner: "the wagon should be slower than the sedan").
 name = "wagon"
 weld_window = 0.05
-about = "The sedan as a station wagon: the same front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; about 40 kg more, at the back; 36 pieces."
+about = "The sedan as a station wagon: the same front, floor and drive, a long roof to the back, a tailgate hung at the roof with its glass, a load floor behind; about 220 kg more, at the back, and slower than the sedan; 36 pieces."
 
 [chassis]
 size = [1.6, 0.3, 3.3]           # the floor pan, full extents, metres (the nose and tail beyond it)
-mass = 760
-centre_of_mass = [0, -0.1, -0.05]
+# (the longer body's weight in its shell, where that body is: 185 kg more than the sedan's 760,
+# put at the middle of the roof, tailgate, load floor, sides and their glass behind the front
+# seats, 0.35 m up and 1.28 m back, so its centre moved from [0, -0.1, -0.05]; its pieces, their
+# welds and their crumpling as they were; D-109's 2026-11-14 addition)
+mass = 945
+centre_of_mass = [0, -0.012, -0.291]
 colour = "dark"
 
 [wheels]

@@ -50,6 +50,67 @@ pub(super) fn run_up(model: &str) -> (f32, f32, f32) {
     (to_60, to_100, top)
 }
 
+/// From a standstill with the floor held, the seconds to 60 mph (96.56 km/h) and to 100 km/h.
+/// The driver changes up as `run_up`'s does (`steady` false: at 0.9 of the red line on the road)
+/// or as `numbers`' does (`steady`, D-160's `change_up`: that, or after a moment on the limiter),
+/// so two cars are compared by the same hands (the wagon against the sedan, D-109's 2026-11-14
+/// addition).
+pub(super) fn launch(model: &str, steady: bool) -> (f32, f32) {
+    let (mut g, read) = in_a(model);
+    let redline = redline_of(&g, model);
+    let top_gear = g.vehs[slot_of(&g)].file.gearbox.ratios.len() as i32;
+    let (mut wait, mut limited, mut to_60mph) = (0u32, 0u32, f32::NAN);
+    g.players[0].input.f = 1.0;
+    for t in 1..=3600 {
+        g.step();
+        g.players[0].input.f = 1.0;
+        let d = read(&g);
+        let kmh = d.speed * 3.6;
+        if to_60mph.is_nan() && kmh >= 96.56 {
+            to_60mph = t as f32 * DT;
+        }
+        if kmh >= 100.0 {
+            return (to_60mph, t as f32 * DT);
+        }
+        if d.blown {
+            break;
+        }
+        wait = wait.saturating_sub(1);
+        let up = if steady {
+            change_up(&d, redline, &mut limited)
+        } else {
+            d.road > 0.9 * redline
+        };
+        if up && d.gear < top_gear && wait == 0 {
+            // (off the gas for the shift, D-85)
+            g.players[0].input.f = 0.0;
+            g.players[0].input.ups += 1;
+            wait = 30;
+            limited = 0;
+        }
+    }
+    (to_60mph, f32::NAN)
+}
+
+/// The wagon and the sedan launched by both drivers (`WAGON_VS=wagon,sedan`; `GORYMATTER_ROOT` at
+/// a copy of the files tries a wagon changed): to 60 mph and to 100 km/h, and the top as `run_up`
+/// reads it.
+#[test]
+#[ignore = "a measure: cargo test --release -p play wagon_vs_sedan -- --ignored --nocapture"]
+fn wagon_vs_sedan() {
+    let models = std::env::var("WAGON_VS").unwrap_or("wagon,sedan".into());
+    for m in models.split(',') {
+        let (a60, a100) = launch(m, false);
+        let (b60, b100) = launch(m, true);
+        let (_, _, top) = run_up(m);
+        println!(
+            "WAGONVS {m}: {:.0} kg; run_up's driver 0-60 mph {a60:.2} s, 0-100 km/h {a100:.2} s; the steady driver {b60:.2} s, {b100:.2} s; top {top:.1} km/h ({:.1} mph)",
+            mass(m),
+            top / 1.609344
+        );
+    }
+}
+
 /// The throttle (W 1) or brake (S, -1) a driver gives to hold `kmh`, and a paddle up at 90% of
 /// the redline when it is short of it.
 fn hold_speed(g: &mut Game, read: &dyn Fn(&Game) -> Dash, redline: f32, kmh: f32, wait: &mut u32) {
@@ -124,13 +185,22 @@ fn slalom(model: &str, kmh: f32) -> (bool, f32, f32) {
         .map(|p| p.at[0].abs() + p.size[0] / 2.0)
         .fold(g.vehs[slot].file.chassis.size[0] / 2.0, f32::max);
     let mut wait = 0u32;
+    // (the run-up with the wheel kept to the floor's middle, as D-160 keeps the bonnet test's: left
+    // straight, the mini drifted 65 m aside on its way to 65 km/h and went off the floor's side
+    // before the first cone, D-160's 2026-11-15 addition)
+    let (middle, _, _, _) = motion(&g, slot);
     for _ in 0..3600 {
         if read(&g).speed * 3.6 >= kmh {
             break;
         }
         hold_speed(&mut g, &*read, redline, kmh, &mut wait);
+        let (p, r, _, _) = motion(&g, slot);
+        let nose = r * Vec3::Z;
+        g.players[0].input.s =
+            (0.4 * (p.x - middle.x) + 2.0 * nose.x.atan2(nose.z)).clamp(-1.0, 1.0);
         g.step();
     }
+    g.players[0].input.s = 0.0;
     let (p0, _, _, _) = motion(&g, slot);
     let (x0, z0) = (p0.x, p0.z + 40.0);
     const GAP: f32 = 15.0;
@@ -176,6 +246,25 @@ fn slalom(model: &str, kmh: f32) -> (bool, f32, f32) {
         hold_speed(&mut g, &*read, redline, kmh, &mut wait);
         g.players[0].input.s = (-3.0 * off.asin()).clamp(-1.0, 1.0);
         g.step();
+        // (`SLALOM_TRACE` prints the chassis every tick: where, how fast, how it turns, how far
+        // over, and its speed as a crash is judged, `ignition::crash_speed`)
+        if std::env::var_os("SLALOM_TRACE").is_some() {
+            let (p, r, v, w) = motion(&g, slot);
+            eprintln!(
+                "SLTRACE {model} {kmh} t {:.3} at {:.2} {:.3} {:.2} v {:.2} {:.2} {:.2} ({:.2}) w {:.2} up {:.3} crash {:.2}",
+                t as f32 * DT,
+                p.x,
+                p.y,
+                p.z,
+                v.x,
+                v.y,
+                v.z,
+                v.length(),
+                w.length(),
+                (r * Vec3::Y).y,
+                crate::ignition::crash_speed(v, r)
+            );
+        }
     }
     let least = passed.iter().copied().fold(f32::INFINITY, f32::min);
     (least >= 0.1, least, t_last - t_first)
@@ -441,7 +530,12 @@ fn the_hatch_is_slower_than_the_sedan() {
     assert!(stop_m < 25.0, "from 50 km/h it stops in {stop_m} m");
 }
 
-/// The wagon: the sedan's front and drive, heavier at the back; nearly the sedan to drive.
+/// How much later than the sedan the wagon reaches 100 km/h at the least, by either driver (s).
+const WAGON_LATER: f32 = 0.3;
+
+/// The wagon: the sedan's front and drive, heavier at the back; nearly the sedan to drive, and
+/// slower than it to 100 km/h, both measured here by the same driver (the owner, 2026-11-14: "the
+/// wagon should be slower than the sedan"; it had a bar of 9 to 11 s, set by the sedan's 10 s).
 #[test]
 fn the_wagon_drives_as_a_heavier_sedan() {
     let wagon = vehicle::load(&repo_root().join(vehicle::model_path("wagon"))).unwrap();
@@ -454,8 +548,11 @@ fn the_wagon_drives_as_a_heavier_sedan() {
             .sum::<f32>()
     };
     let (to_60, to_100, top) = run_up("wagon");
+    // (both cars to 100 km/h in this run, by both drivers: `run_up`'s and D-160's steadier one)
+    let ((_, wagon_100), (_, sedan_100)) = (launch("wagon", false), launch("sedan", false));
+    let ((_, wagon_steady), (_, sedan_steady)) = (launch("wagon", true), launch("sedan", true));
     println!(
-        "WAGON: {:.0} kg ({:.0} behind the seats; the sedan {:.0}, {:.0}); 0-60 {to_60:.2} s, 0-100 {to_100:.2} s, top {top:.1} km/h",
+        "WAGON: {:.0} kg ({:.0} behind the seats; the sedan {:.0}, {:.0}); 0-60 {to_60:.2} s, 0-100 {to_100:.2} s, top {top:.1} km/h; to 100 km/h the wagon {wagon_100:.2} s and the sedan {sedan_100:.2} s, by the steady driver {wagon_steady:.2} and {sedan_steady:.2}",
         mass("wagon"),
         behind(&wagon),
         mass("sedan"),
@@ -463,7 +560,10 @@ fn the_wagon_drives_as_a_heavier_sedan() {
     );
     assert!(mass("wagon") > mass("sedan") && behind(&wagon) > behind(&sedan) + 25.0);
     assert_eq!(wagon.engine.torque, sedan.engine.torque);
-    assert!(to_100 > 9.0 && to_100 < 11.0, "0 to 100 km/h in {to_100} s");
+    assert!(
+        wagon_100 >= sedan_100 + WAGON_LATER && wagon_steady >= sedan_steady + WAGON_LATER,
+        "0 to 100 km/h: the wagon {wagon_100} and {wagon_steady} s, the sedan {sedan_100} and {sedan_steady} s"
+    );
     assert!(top > 140.0, "its top {top} km/h");
 }
 
