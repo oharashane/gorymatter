@@ -19531,6 +19531,25 @@ The owner, 2026-11-14: "yes parked cars should sleep after a while"; "tire truck
   either way; at a kerb 4.9° and 9.8° (5.9° and 9.3°), slid into one at 10, 20 and 30 km/h 0.7°,
   0.7° and 2.6° (0.7°, 0.7° and 2.4°). The dually at a kerb at 50 km/h, 23.1° and 13.6° (13.1° and
   13.4°), slid into one at 30 km/h 15.5° (41.9°), none rolled.
+- **A piece made solid, kept by what kept it** (the full suite on master's 7811db6: three
+  failures, each a test keeping a severed piece's body across the second it lay still and was
+  made one solid body). The game was right in all three. The trash trucks take the solid pieces
+  in, hold them and dispose of them: the rear truck took in 6 of the 7 (a body, a trunk and its 5
+  pieces) where the test had seen 0, and all 6 were removed with none left in it; the front loader
+  took in all 7, all removed; with master's d7361b4, before the solid pieces, 5 of the 7 each. The
+  wand's player grabs and holds the solid arm as a thing (held true, no current on it), and the
+  current in the zombie it was cut from never reached it (0.97 rad/s against the body's 47.1).
+  What a truck keeps of a piece by its old parts (the dead it goes for or lies with, gives up on or
+  is bound for, those inside, those it failed) is now kept by the new body as the tidying's clock
+  is (`Trash::same_body`, called with `Tidy::same_body` when a piece is made solid), so a truck on
+  its way to a piece that turns solid goes on with it. A test follows a part to the body it became
+  (`Game::follow`, test builds only): the three tests so, their asserts unchanged, all passing; and
+  two more found that passed without measuring what they say: `a_leg_does_not_roll_the_dually`
+  carried the leg's old parts into the road, so the dually met nothing (rolled 0.002°, pitched
+  0.015°), and now lays the solid leg there (0.19° and 0.86°, under its 2° bars);
+  `the_eraser_erases_what_it_passes_and_cars_come_back` counted the limb gone because its old
+  body was, and followed it is erased all the same. The hooks of the yard crane and the tow truck never take flesh, and what a player
+  holds, carries, picks out or ties is never made solid, so nothing else keeps a piece's old body.
 - **For the owner to feel or decide**: the town's edge at the highway (the race track and the pits are out of it); a dozing cab that greets you where it stands within 25 m rather than coming round to the kerb beside you; 90 m for a zombie to stay awake near you; that the nearest zombie wanders where it likes rather than toward you; boxes for a solid piece's parts; and whether every other vehicle should push at its treads' middles as the bus, the dually and the 18-wheeler now do (they would lean as their springs say, the bus 1.1° more, and stop rocking).
 
 ## D-169 — One wand: you start without it, a vending machine by the hospital gives one free, and a thrown sword that does not come back is the wand lying where it stopped (2026-11-14)

@@ -794,7 +794,8 @@ mod tests {
             .filter(|&&p| !g.zombies.iter().any(|z| z.body.parts[h::PELVIS] == p))
             .count();
         let crate_gone = g.world.body(crate_body).is_err();
-        let piece_gone = g.world.body(piece_body).is_err();
+        // (the limb made one solid body once it lay still, D-168's additions: followed)
+        let piece_gone = g.world.body(g.follow(piece_body)).is_err();
         let car_gone = pose(&g.world, g.vehs[slot].built.chassis).is_none();
         let player_body = g.corpses.len();
         let spider_moved =

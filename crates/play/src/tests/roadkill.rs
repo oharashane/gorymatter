@@ -474,16 +474,27 @@ pub(super) fn bump(model: &'static str, kmh: f32, what: Debris, place: Place) ->
                 .unwrap();
         parts.push(b);
     } else {
+        // (a severed piece lying still is made one solid body, D-168's additions: followed to it,
+        // each part it kept where it lies in it)
+        parts = parts.iter().map(|&p| r.g.follow(p)).collect();
+        parts.dedup();
+        let solid =
+            r.g.pieces
+                .iter()
+                .find(|b| crate::solid::is_solid(b) && parts.contains(&b.parts[0]));
         // laid with its length across the road (or along it), its middle on the spot
-        let live: Vec<BodyId> = parts
-            .iter()
-            .copied()
-            .filter(|&p| r.g.world.body(p).is_ok_and(|b| !b.is_sensor()))
-            .collect();
-        let pts: Vec<Vec3> = live
-            .iter()
-            .filter_map(|&p| pose(&r.g.world, p).map(|q| q.0))
-            .collect();
+        let pts: Vec<Vec3> = match solid {
+            Some(body) => (0..body.parts.len())
+                .filter(|&i| !body.spec.parts[i].cut)
+                .filter_map(|i| r.g.part_pose(body, i).map(|q| q.0))
+                .collect(),
+            None => parts
+                .iter()
+                .copied()
+                .filter(|&p| r.g.world.body(p).is_ok_and(|b| !b.is_sensor()))
+                .filter_map(|p| pose(&r.g.world, p).map(|q| q.0))
+                .collect(),
+        };
         let mid = pts.iter().copied().sum::<Vec3>() / pts.len().max(1) as f32;
         let (a, b) = pts.iter().fold((mid, mid), |(a, b), p| {
             if p.distance(mid) > a.distance(mid) {
