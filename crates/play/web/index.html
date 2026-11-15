@@ -902,7 +902,7 @@ const screens = new Map();
 function screenOf(i) {
   let s = screens.get(i);
   if (s) return s;
-  s = { i, cols: 40, lines: 20, rows: [], dead: false, pix: document.createElement('canvas'), out: document.createElement('canvas'), tex: null, deadTex: null };
+  s = { i, cols: 40, lines: 20, rows: [], dead: false, play: null, look: 0, meshes: [], pix: document.createElement('canvas'), out: document.createElement('canvas'), tex: null, deadTex: null };
   s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
   s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
   s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
@@ -930,46 +930,443 @@ function screenTexture(i, lit) {
   }
   return s.deadTex;
 }
-function drawScreen(s) {
-  const g = s.pix.getContext('2d', { willReadFrequently: true }), W = s.pix.width, H = s.pix.height;
-  g.clearRect(0, 0, W, H);
-  g.font = `bold ${SCR_CH - 1}px "Courier New", Courier, "Liberation Mono", monospace`; g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#fff';
-  const inked = [];
+// ---------------------------------------------------------------- screens' animations (D-178)
+// "let's utilize these awesome screens in game for some ascii art, and ascii animations, and let's
+// go all out with this" (the owner, 2026-11-15). Every screen (the town's, the cabs', the cars' in
+// the middle of their dashes) is a grid of cells, each a glyph and a colour of the sixteen, drawn
+// from a cache of glyphs (block elements as rectangles, letters from the font thresholded to one
+// colour), then the glow and the scanlines as before. What a grid holds: the server's rows, or an
+// animation of `screens/` (`animLib`, fetched once by its key) played from the tick the server
+// says (`s.play`: its name, its first tick, its values), or a car's live read-outs; its frames
+// change on the page alone. Between one and the next a bright line sweeps down (a transition); hit,
+// it glitches; shot out, it tears and goes dark.
+let animLib = null, animKey = null;
+function loadAnims(key) {
+  if (!key || key === animKey) return;
+  animKey = key;
+  fetch(`/anims/${key}.json`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || animKey !== key) return;
+    animLib = j;
+    for (const a of Object.values(animLib.anims || {})) animSlots(a);
+    for (const sf of allSurfaces()) { sf.key = null; drawScreen(sf); }
+  }).catch(() => {});
+}
+// an animation's frames in time: each slot's first frame, its ms, its looks; and its length
+function animSlots(a) {
+  if (a.slots) return a.slots;
+  a.slots = []; a.total = 0;
+  for (let i = 0; i < a.frames.length; i++) {
+    const f = a.frames[i], slot = { at: a.total, ms: f.ms, frames: [i] };
+    // (a group of looks: the frames with looks one after another, until one without or a look
+    // the group has, which begins the next)
+    if (f.look != null) { const seen = [f.look]; while (i + 1 < a.frames.length && a.frames[i + 1].look != null && !seen.includes(a.frames[i + 1].look)) { seen.push(a.frames[i + 1].look); slot.frames.push(++i); } }
+    a.slots.push(slot); a.total += f.ms;
+  }
+  return a.slots;
+}
+function allSurfaces() { return [...screens.values(), ...cabScreens.values(), ...carScreens.values()]; }
+// the server's time now, as the page draws it (seconds)
+const animNow = () => (renderT !== null ? renderT : newestT);
+// the glyphs: each character in each colour, 8 by 12, cached
+const glyphCache = new Map();
+const BLOCKS = { '█': [[0, 0, 1, 1]], '▀': [[0, 0, 1, 0.5]], '▄': [[0, 0.5, 1, 0.5]], '▌': [[0, 0, 0.5, 1]], '▐': [[0.5, 0, 0.5, 1]], '▖': [[0, 0.5, 0.5, 0.5]], '▗': [[0.5, 0.5, 0.5, 0.5]], '▘': [[0, 0, 0.5, 0.5]], '▝': [[0.5, 0, 0.5, 0.5]], '▚': [[0, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]], '▞': [[0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5]], '▔': [[0, 0, 1, 0.125]], '▁': [[0, 0.875, 1, 0.125]], '■': [[0.125, 0.25, 0.75, 0.5]], '▪': [[0.25, 0.375, 0.5, 0.25]] };
+const SHADES = { '░': 0.25, '▒': 0.5, '▓': 0.75 };
+function glyph(ch, ink) {
+  const key = ch + '|' + ink;
+  let g = glyphCache.get(key);
+  if (g) return g;
+  const c = document.createElement('canvas'); c.width = SCR_CW; c.height = SCR_CH;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = CGA[ink];
+  if (BLOCKS[ch]) for (const [a, b, w, h] of BLOCKS[ch]) x.fillRect(Math.round(a * SCR_CW), Math.round(b * SCR_CH), Math.round(w * SCR_CW), Math.round(h * SCR_CH));
+  else if (SHADES[ch]) { const k = SHADES[ch]; for (let yy = 0; yy < SCR_CH; yy++) for (let xx = 0; xx < SCR_CW; xx++) if (((xx * 7 + yy * 13) % 16) / 16 < k && (k > 0.6 || (xx + yy) % 2 === 0 || k >= 0.5)) x.fillRect(xx, yy, 1, 1); }
+  else {
+    x.font = `bold ${SCR_CH - 1}px "Courier New", Courier, "Liberation Mono", monospace`; x.textBaseline = 'top'; x.fillStyle = '#fff';
+    x.fillText(ch, 0.5, 1);
+    // (on or off, its one colour: no greys)
+    const img = x.getImageData(0, 0, SCR_CW, SCR_CH), d = img.data, [r, gg, b] = hex(CGA[ink]).map((v) => Math.round(v * 255));
+    for (let o = 0; o < d.length; o += 4) { if (d[o + 3] > 80) { d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255; } else d[o + 3] = 0; }
+    x.putImageData(img, 0, 0);
+  }
+  glyphCache.set(key, c);
+  return c;
+}
+// a grid: `ch` and `ink` a row each of `cols` cells, its background colour
+function emptyGrid(cols, lines, bg) { return { cols, lines, bg: bg || 0, ch: Array.from({ length: lines }, () => new Array(cols).fill(' ')), ink: Array.from({ length: lines }, () => new Array(cols).fill(15)) }; }
+function rowsGrid(s) {
+  const g = emptyGrid(s.cols, s.lines, 0);
   s.rows.forEach((r, k) => {
     if (k >= s.lines || !Array.isArray(r)) return;
-    const text = String(r[1] || '');
-    if (!text.trim()) return;
-    inked.push([k, hex(CGA[Math.max(0, Math.min(15, Number(r[0]) | 0))])]);
-    let col = 0;
-    for (const ch of text) { if (col >= s.cols) break; g.fillText(ch, col * SCR_CW + 0.5, k * SCR_CH + 1); col++; }
+    const c = Math.max(0, Math.min(15, Number(r[0]) | 0));
+    const t = Array.from(String(r[1] || ''));
+    for (let x = 0; x < Math.min(s.cols, t.length); x++) { g.ch[k][x] = t[x]; g.ink[k][x] = c; }
   });
-  // each glyph to its row's one colour: on or off, no greys (sixteen colours in all)
-  const img = g.getImageData(0, 0, W, H), d = img.data;
-  for (const [k, c] of inked) {
-    const [cr, cg, cb] = c.map((v) => Math.round(v * 255));
-    for (let y = k * SCR_CH; y < (k + 1) * SCR_CH; y++) for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4;
-      if (d[o + 3] > 80) { d[o] = cr; d[o + 1] = cg; d[o + 2] = cb; d[o + 3] = 255; } else d[o + 3] = 0;
+  return g;
+}
+const inkOf = (c, d) => { const v = parseInt(c, 16); return Number.isNaN(v) ? d : v; };
+// a value as a placeholder's format has it: `N` or `<N` left in N, `>N` right, `^N` centred
+function fmtVal(v, f) {
+  v = String(v == null ? '' : v);
+  if (!f) return v;
+  // (`barN`: a gauge N cells wide, the value its percent)
+  const bar = /^bar(\d+)$/.exec(f);
+  if (bar) { const n = +bar[1], on = Math.round(n * Math.max(0, Math.min(100, parseFloat(v) || 0)) / 100); return '█'.repeat(on) + '░'.repeat(n - on); }
+  const m = /^([<>^]?)(\d+)$/.exec(f);
+  if (!m) return v;
+  const n = +m[2];
+  if (v.length >= n) return v.slice(0, n);
+  const pad = n - v.length;
+  return m[1] === '>' ? ' '.repeat(pad) + v : m[1] === '^' ? ' '.repeat(pad >> 1) + v + ' '.repeat(pad - (pad >> 1)) : v + ' '.repeat(pad);
+}
+// a line's text with its values put in, and each cell's colour: a value takes the colour under its {
+function subst(line, kline, vars, d) {
+  const a = Array.from(line), k = Array.from(kline || ''), ch = [], ink = [];
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === '{') {
+      const j = a.indexOf('}', i);
+      const spec = j > i ? a.slice(i + 1, j).join('') : '';
+      const name = spec.split(':')[0];
+      if (j > i && /^[A-Za-z0-9_]+$/.test(name)) {
+        const c = inkOf(k[i], d);
+        for (const x of Array.from(fmtVal(vars[name], spec.split(':')[1]))) { ch.push(x); ink.push(c); }
+        i = j; continue;
+      }
+    }
+    ch.push(a[i]); ink.push(inkOf(k[i], d));
+  }
+  return [ch, ink];
+}
+const fillText = (t, vars) => String(t).replace(/\{([A-Za-z0-9_]+)(?::([<>^]?\d+|bar\d+))?\}/g, (_, n, f) => fmtVal(vars[n], f));
+// words in a pixel font: `half` two pixel rows a line in half blocks, `huge` a pixel two cells wide
+function fontRows(text, name, mode) {
+  const f = animLib && animLib.fonts && animLib.fonts[name];
+  if (!f) return null;
+  const gl = Array.from(String(text).toUpperCase()).map((c) => f.g[c] || f.g[' '] || null).filter(Boolean);
+  const px = [];
+  for (let y = 0; y < f.h; y++) px.push(gl.map((g) => g[y]).join('.'));
+  if (mode === 'huge') return px.map((r) => Array.from(r).map((c) => (c === '#' ? '██' : '  ')).join(''));
+  const out = [];
+  for (let y = 0; y < f.h; y += 2) {
+    const a = px[y], b = px[y + 1] || '';
+    let l = '';
+    for (let x = 0; x < a.length; x++) { const t = a[x] === '#', u = b[x] === '#'; l += t && u ? '█' : t ? '▀' : u ? '▄' : ' '; }
+    out.push(l);
+  }
+  return out;
+}
+function placeAt(g, row, text, align, ink, cols) {
+  const t = Array.from(text);
+  let x = align === 'center' ? Math.floor((cols - t.length) / 2) : align === 'right' ? cols - t.length : align === 'left' ? 0 : (+align || 0);
+  for (let i = 0; i < t.length; i++, x++) if (x >= 0 && x < cols && row >= 0 && row < g.lines && t[i] !== ' ') { g.ch[row][x] = t[i]; g.ink[row][x] = ink; }
+}
+function wrapWords(text, cols, n) {
+  const out = []; let cur = '';
+  for (const w of String(text).split(/\s+/).filter(Boolean)) {
+    if (!cur) cur = w.slice(0, cols);
+    else if ((cur + ' ' + w).length <= cols) cur += ' ' + w;
+    else { out.push(cur); cur = w.slice(0, cols); }
+    if (out.length >= n) break;
+  }
+  if (cur && out.length < n) out.push(cur);
+  return out;
+}
+const NOISE = '░▒▓█▀▄/\\|-=+*#%@<>~';
+// a frame of animation `a` as a grid: its lines, their values, its directives (`el` ms since the
+// animation began, `fel` since this frame did)
+function frameGrid(a, f, vars, el, fel) {
+  const g = emptyGrid(a.cols, a.lines, f.bg);
+  const d = f.ink;
+  for (let r = 0; r < f.l.length && r < a.lines; r++) {
+    const line = f.l[r];
+    if (line[0] === '@') {
+      const w = line.split(/\s+/), kind = w[0];
+      if (kind === '@marquee') {
+        const ink = inkOf(w[1], d), speed = +w[2] || 6, text = fillText(w.slice(3).join(' '), vars) + '      ';
+        const t = Array.from(text), off = Math.floor(el / 1000 * speed);
+        for (let x = 0; x < a.cols; x++) { const i = x - a.cols + off; const c = i >= 0 ? t[i % t.length] : ' '; if (c !== ' ') { g.ch[r][x] = c; g.ink[r][x] = ink; } }
+        continue;
+      }
+      const align = w[1], ink = inkOf(w[2], d);
+      if (kind === '@text') { placeAt(g, r, fillText(w.slice(3).join(' '), vars), align, ink, a.cols); continue; }
+      if (kind === '@bar') {
+        const width = +w[3] || 10, v = Math.max(0, Math.min(100, parseFloat(fillText(w.slice(4).join(' '), vars)) || 0));
+        const on = Math.round(width * v / 100);
+        placeAt(g, r, '█'.repeat(on) + '░'.repeat(width - on), align, ink, a.cols);
+        continue;
+      }
+      if (kind === '@wrap' || kind === '@type') {
+        const n = +w[3] || 1, text = fillText(w.slice(4).join(' '), vars);
+        let lines = wrapWords(text, a.cols, n);
+        if (kind === '@type') {
+          // (typed out over the first seven tenths of the frame, a cursor blinking at its end)
+          let left = Math.floor(text.length * Math.min(1, fel / (f.ms * 0.7)));
+          const cur = Math.floor(el / 250) % 2 === 0;
+          lines = lines.map((l) => { const s2 = l.slice(0, Math.max(0, left)); left -= l.length + 1; return s2; });
+          const last = lines.findIndex((l, i) => i === lines.length - 1 || (lines[i + 1] === '' && l !== '')) ;
+          if (cur && last >= 0) lines[last] = lines[last] + '█';
+        }
+        lines.forEach((l, i) => placeAt(g, r + i, l, align, ink, a.cols));
+        continue;
+      }
+      // the big words: the pixel fonts, a smaller one when they do not fit
+      const text = fillText(w.slice(3).join(' '), vars);
+      const tries = kind === '@huge' ? [['big', 'huge'], ['big', 'half'], ['small', 'half']] : kind === '@big' ? [['big', 'half'], ['small', 'half']] : [['small', 'half']];
+      let done = false;
+      for (const [font, mode] of tries) {
+        const rows = fontRows(text, font, mode);
+        if (rows && rows[0].length <= a.cols) { rows.forEach((l, i) => placeAt(g, r + i, l, align, ink, a.cols)); done = true; break; }
+      }
+      if (!done) placeAt(g, r, text, align, ink, a.cols);
+      continue;
+    }
+    const [ch, ink] = subst(line, f.k[r], vars, d);
+    for (let x = 0; x < Math.min(a.cols, ch.length); x++) if (ch[x] !== ' ') { g.ch[r][x] = ch[x]; g.ink[r][x] = ink[x]; }
+  }
+  if (f.noise) noiseOver(g, f.noise / 100, Math.floor(el / 70));
+  return g;
+}
+// cells replaced by noise, `share` of them, the same for the same `seed`
+function noiseOver(g, share, seed) {
+  let h = (seed * 2654435761) >>> 0;
+  const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  for (let y = 0; y < g.lines; y++) for (let x = 0; x < g.cols; x++) if (rnd() < share) { g.ch[y][x] = NOISE[Math.floor(rnd() * NOISE.length)]; g.ink[y][x] = 1 + Math.floor(rnd() * 15); }
+}
+// a grid laid into a surface of another size, centred
+function fitGrid(g, cols, lines) {
+  if (g.cols === cols && g.lines === lines) return g;
+  const o = emptyGrid(cols, lines, g.bg), dx = Math.floor((cols - g.cols) / 2), dy = Math.floor((lines - g.lines) / 2);
+  for (let y = 0; y < g.lines; y++) for (let x = 0; x < g.cols; x++) { const X = x + dx, Y = y + dy; if (X >= 0 && X < cols && Y >= 0 && Y < lines) { o.ch[Y][X] = g.ch[y][x]; o.ink[Y][X] = g.ink[y][x]; } }
+  return o;
+}
+// what surface `s` shows now: its showing's frame, its live read-outs, or its rows
+function composeSurface(s) {
+  const t = animNow(), now = performance.now();
+  let g = null, src = 'rows';
+  const a = !animsOff && s.play && animLib && animLib.anims[s.play.a];
+  if (s.play && animLib && !a) s.play = null;
+  if (a) {
+    const el = Math.max(0, (t - s.play.t0 * STEP) * 1000);
+    if (!a.loop && el >= a.total) s.play = null;
+    else {
+      const e = a.loop ? el % a.total : el;
+      const slots = animSlots(a);
+      let k = 0; while (k + 1 < slots.length && slots[k + 1].at <= e) k++;
+      const slot = slots[k];
+      let fi = slot.frames[0];
+      if (slot.frames.length > 1) {
+        // (the look nearest the nearest player's: an eye that turns)
+        const want = s.look || 0;
+        fi = slot.frames.reduce((b, i) => (Math.abs(a.frames[i].look - want) < Math.abs(a.frames[b].look - want) ? i : b), fi);
+      }
+      g = frameGrid(a, a.frames[fi], Object.assign({}, s.live || {}, s.play.v || {}), el, e - slot.at);
+      src = s.play.a + '@' + s.play.t0;
     }
   }
-  g.putImageData(img, 0, 0);
+  if (!g && s.liveAnim && animLib && animLib.anims[s.liveAnim]) {
+    const la = animLib.anims[s.liveAnim], slots = animSlots(la), e = (t * 1000) % la.total;
+    let k = 0; while (k + 1 < slots.length && slots[k + 1].at <= e) k++;
+    g = frameGrid(la, la.frames[slots[k].frames[0]], s.live || {}, t * 1000, e - slots[k].at);
+    src = 'live';
+  }
+  if (!g) g = s.liveAnim ? emptyGrid(s.cols, s.lines, 0) : rowsGrid(s);
+  g = fitGrid(g, s.cols, s.lines);
+  // a new source, or a page turned: a bright line sweeps down over the old (280 ms)
+  const head = src === 'rows' ? g.ch[0].join('') : src;
+  if (s.shownHead != null && head !== s.shownHead && s.lastGrid && !s.trans) s.trans = { from: s.lastGrid, t: now };
+  s.shownHead = head;
+  if (s.trans) {
+    const k = (now - s.trans.t) / 280;
+    if (k >= 1) s.trans = null;
+    else {
+      const cut = Math.floor(k * s.lines), m = emptyGrid(s.cols, s.lines, g.bg);
+      for (let y = 0; y < s.lines; y++) { const from = y < cut ? g : s.trans.from; m.ch[y] = from.ch[y].slice(); m.ink[y] = from.ink[y].slice(); }
+      if (cut < s.lines) { m.ch[cut] = new Array(s.cols).fill('▀'); m.ink[cut] = new Array(s.cols).fill(11); }
+      s.lastGrid = g;
+      g = m;
+    }
+  }
+  if (!s.trans) s.lastGrid = g;
+  // hit: rows torn sideways, noise over them, colours wrong (`s.glitch` until its time)
+  if (s.glitch && now < s.glitch.until) {
+    const m = emptyGrid(s.cols, s.lines, g.bg), seed = Math.floor(now / 60);
+    let h = (seed * 40503) >>> 0;
+    const rnd = () => { h = (h * 1103515245 + 12345) >>> 0; return h / 4294967296; };
+    for (let y = 0; y < s.lines; y++) {
+      const shift = rnd() < 0.35 ? Math.floor((rnd() - 0.5) * 8) : 0, recol = rnd() < 0.2 ? 1 + Math.floor(rnd() * 15) : null;
+      for (let x = 0; x < s.cols; x++) { const sx = (x + shift + s.cols) % s.cols; m.ch[y][x] = g.ch[y][sx]; m.ink[y][x] = recol || g.ink[y][sx]; }
+    }
+    noiseOver(m, s.glitch.share, seed);
+    g = m;
+  } else if (s.glitch) { const done = s.glitch.then; s.glitch = null; if (done) done(); }
+  return g;
+}
+function drawScreen(s) {
+  const g = composeSurface(s);
+  // (drawn again only when a cell changed)
+  let key = g.bg + ':';
+  for (let y = 0; y < g.lines; y++) key += g.ch[y].join('') + g.ink[y].join(',');
+  if (key === s.key) return;
+  s.key = key;
+  const c = s.pix.getContext('2d'), W = s.pix.width, H = s.pix.height;
+  c.clearRect(0, 0, W, H);
+  if (g.bg) { c.fillStyle = CGA[g.bg]; c.fillRect(0, 0, W, H); }
+  for (let y = 0; y < g.lines; y++) for (let x = 0; x < g.cols; x++) { const ch = g.ch[y][x]; if (ch !== ' ') c.drawImage(glyph(ch, g.ink[y][x]), x * SCR_CW, y * SCR_CH); }
   // up twice: the dark glass, a glow under the glyphs, the glyphs crisp, a scanline every other line
   const o = s.out.getContext('2d'), OW = s.out.width, OH = s.out.height;
-  o.imageSmoothingEnabled = false;
-  o.fillStyle = '#07060c'; o.fillRect(0, 0, OW, OH);
-  o.filter = 'blur(3px)'; o.globalAlpha = 0.6; o.drawImage(s.pix, 0, 0, OW, OH);
-  o.filter = 'none'; o.globalAlpha = 1; o.drawImage(s.pix, 0, 0, OW, OH);
-  o.fillStyle = 'rgba(0,0,0,0.38)'; for (let y = 1; y < OH; y += SCREEN_UP) o.fillRect(0, y, OW, 1);
+  o.fillStyle = g.bg ? CGA[g.bg] : '#07060c'; o.fillRect(0, 0, OW, OH);
+  // (the glow: the picture at a quarter its size, smoothed back up under the glyphs; a canvas
+  // filter's blur cost a frame two to three times as much)
+  if (!s.glowC) { s.glowC = document.createElement('canvas'); s.glowC.width = W >> 2; s.glowC.height = H >> 2; }
+  const gc = s.glowC.getContext('2d');
+  gc.clearRect(0, 0, s.glowC.width, s.glowC.height); gc.imageSmoothingEnabled = true; gc.drawImage(s.pix, 0, 0, s.glowC.width, s.glowC.height);
+  o.imageSmoothingEnabled = true; o.globalAlpha = 0.85; o.drawImage(s.glowC, 0, 0, OW, OH);
+  o.imageSmoothingEnabled = false; o.globalAlpha = 1; o.drawImage(s.pix, 0, 0, OW, OH);
+  o.drawImage(scanlines(OW, OH), 0, 0);
   s.tex.needsUpdate = true;
+  screenDraws++;
+}
+let screenDraws = 0;
+// a dark scanline every other line, made once a size
+const scanCache = new Map();
+function scanlines(w, h) {
+  const key = w + 'x' + h;
+  let c = scanCache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,0.38)';
+  for (let y = 1; y < h; y += SCREEN_UP) x.fillRect(0, y, w, 1);
+  scanCache.set(key, c);
+  return c;
+}
+// a screen hit: glitching for `ms`, then `then` (shot out: dark)
+function screenGlitch(s, ms, share, then) { s.glitch = { until: performance.now() + ms, share, then }; s.key = null; }
+// where a town's screen faces, from the sign that wears it (its middle, its face's way and its right)
+const scrP = new T.Vector3(), scrQ = new T.Quaternion(), scrN = new T.Vector3(), scrR = new T.Vector3(), scrD = new T.Vector3();
+const scrFrustum = new T.Frustum(), scrPV = new T.Matrix4(), scrSphere = new T.Sphere();
+function screenPlace(s) {
+  const m = s.meshes && s.meshes.find((x) => x.parent && x.visible !== false);
+  if (!m) return false;
+  m.getWorldPosition(scrP); m.getWorldQuaternion(scrQ);
+  scrN.set(0, 0, 1).applyQuaternion(scrQ); scrR.set(1, 0, 0).applyQuaternion(scrQ);
+  return true;
+}
+// each frame: every surface with something moving on it drawn again, up to 15 times a second, if
+// it is near and in view; a town screen's eye turned to the nearest player in front of it
+let animsOff = false; // (a measure's switch, `__play.animsOff`: the screens as they were, rows alone)
+function updateScreenAnims() {
+  if (animsOff) return;
+  const now = performance.now();
+  scrPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); scrFrustum.setFromProjectionMatrix(scrPV);
+  let ps = null;
+  for (const s of allSurfaces()) {
+    const moving = (s.play || s.trans || s.glitch || s.liveAnim) && !(s.dead && !s.glitch);
+    if (!moving || now - (s.drawnAt || 0) < 66) continue;
+    if (s.mesh) { if (!s.mesh.visible) continue; }
+    else {
+      if (!screenPlace(s)) continue;
+      const far = scrP.distanceToSquared(camera.position);
+      if (far > 220 * 220) continue;
+      // (far off, five times a second is enough to read it)
+      if (far > 60 * 60 && now - (s.drawnAt || 0) < 200) continue;
+      scrSphere.set(scrP, 6); if (!scrFrustum.intersectsSphere(scrSphere)) continue;
+      ps = ps || playersAt();
+      let best = 1e9, look = 0;
+      for (const q of ps) {
+        if (!q.feet) continue;
+        scrD.set(q.feet[0] - scrP.x, 0, q.feet[2] - scrP.z);
+        const d = scrD.length(), front = scrD.x * scrN.x + scrD.z * scrN.z;
+        if (d > 80 || front < 0.5 || d >= best) continue;
+        best = d; look = Math.max(-2, Math.min(2, Math.round(Math.atan2(scrD.x * scrR.x + scrD.z * scrR.z, front) / (22 * Math.PI / 180))));
+      }
+      s.look = look;
+    }
+    s.drawnAt = now;
+    drawScreen(s);
+  }
+}
+// ---------------------------------------------------------------- the cars' centre screens (D-178)
+// "the tesla cars need a screen in center (like the cyber cab already does) that shows some welcome
+// animations" (the owner, 2026-11-15): the roadster, the police roadster and the cyber truck have a
+// screen in the middle of the dash, drawn here on a plane in the chassis's frame. The key on, the
+// server says play `welcome-<model>` (the driver's name, the battery); after it, or lit with no
+// showing, it shows the car's own read-outs from what the dash has (`live-<model>`: speed in mph,
+// the battery, D or R, the roadster's air and fans). Off, it is dark glass.
+const CAR_COLS = 32, CAR_LINES = 14;
+// each one's screen in its frame: its middle, how far its top leans back (rad), its size
+const CAR_SCREEN = {
+  roadster: { at: [-0.08, 0.52, 0.6], tilt: 0.55, w: 0.3, h: 0.19 },
+  cyber: { at: [-0.07, 1.4, 1.08], tilt: 0.5, w: 0.38, h: 0.24 },
+};
+CAR_SCREEN.roadcop = CAR_SCREEN.roadster;
+const carScreens = new Map();
+function carScreenOf(veh, model) {
+  let s = carScreens.get(veh);
+  if (s && s.model === model) return s;
+  if (s) { scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.material.dispose(); s.tex.dispose(); carScreens.delete(veh); }
+  const d = CAR_SCREEN[model];
+  s = { i: 'car' + veh, veh, model, cols: CAR_COLS, lines: CAR_LINES, rows: [], dead: false, play: null, live: {}, liveAnim: null, pix: document.createElement('canvas'), out: document.createElement('canvas') };
+  s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
+  s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
+  s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
+  s.mesh = new T.Mesh(new T.PlaneGeometry(d.w, d.h), new T.MeshBasicMaterial({ map: s.tex, toneMapped: false }));
+  s.mesh.visible = false; s.mesh.matrixAutoUpdate = false; s.mesh.renderOrder = 2;
+  s.local = new T.Matrix4().makeRotationX(d.tilt).multiply(new T.Matrix4().makeRotationY(Math.PI)).setPosition(new T.Vector3(d.at[0], d.at[1], d.at[2]));
+  scene.add(s.mesh);
+  carScreens.set(veh, s);
+  drawScreen(s);
+  return s;
+}
+function carScreenPlay(veh, play) {
+  const v = vehicles[veh];
+  if (!v || !CAR_SCREEN[v.model]) return;
+  const s = carScreenOf(veh, v.model);
+  s.play = play; s.key = null; drawScreen(s);
+}
+const carM = new T.Matrix4();
+function updateCarScreens() {
+  for (const [veh, s] of carScreens) if (!vehicles[veh] || vehicles[veh].model !== s.model) { scene.remove(s.mesh); s.mesh.geometry.dispose(); s.mesh.material.dispose(); s.tex.dispose(); carScreens.delete(veh); }
+  vehicles.forEach((v, i) => {
+    if (!v || !CAR_SCREEN[v.model] || v.chassis == null || !poseAt(v.chassis, cabP, cabQ)) return;
+    const near = cabP.distanceToSquared(camera.position) < 30 * 30;
+    let s = carScreens.get(i);
+    if (!near) { if (s) s.mesh.visible = false; return; }
+    s = s || carScreenOf(i, v.model);
+    s.mesh.visible = true;
+    cabM.compose(cabP, cabQ, cabOne);
+    s.mesh.matrix.multiplyMatrices(cabM, s.local);
+    s.mesh.matrixWorldNeedsUpdate = true;
+    // its read-outs, from its dash (lit while anyone is in it or its key is on)
+    const car = dashCars.find((c) => c.i === i);
+    const lit = !!(car && car.lit);
+    s.liveAnim = lit ? 'live-' + v.model : null;
+    if (lit !== s.wasLit) { s.wasLit = lit; s.key = null; drawScreen(s); }
+    if (car && lit) {
+      const air = airOf.has(i) ? airOf.get(i) : 1, th = thrustNow.get(i);
+      s.live = { mph: String(Math.round(car.mph || 0)), batt: car.batt ? String(Math.round(car.batt.level * 100)) : '--', gear: car.gear || 'D', air: String(Math.round(Math.max(0, air) * 100)), fans: fansOf.get(i) ? 'ON' : 'OFF', thr: th && th.on && performance.now() - th.ms < 400 ? 'FIRING' : 'READY', charge: car.batt && car.batt.filling ? 'CHARGING' : '', run: car.run === 1 ? 'READY' : car.run === 3 ? 'WAKING' : 'OFF' };
+    }
+  });
 }
 // the server's rows for screen i (dead: shot out); the signs wearing it follow
 function screenRows(i, rows, dead) {
   const s = screenOf(i);
   s.rows = Array.isArray(rows) ? rows : [];
   const was = s.dead;
-  if (dead) s.dead = true;
+  if (dead) { s.dead = true; s.play = null; s.glitch = null; }
   drawScreen(s);
   if (s.dead !== was) for (const o of objs.values()) for (const b of o.boards) if (b.sign.screen === i) { b.mat.map = screenTexture(i, b.lit); b.mat.needsUpdate = true; }
+}
+// what screen i shows over its rows (D-178: an animation from a tick, or nothing)
+function screenPlay(i, play) {
+  const s = screenOf(i);
+  s.play = play && play.a ? play : null; s.key = null;
+  drawScreen(s);
+}
+// a round or a blow near a town's screen: it glitches a moment (D-178)
+function screenHitNear(at) {
+  for (const s of screens.values()) {
+    if (s.dead || !screenPlace(s)) continue;
+    if (scrP.distanceToSquared(scrD.set(at[0], at[1], at[2])) < 16) screenGlitch(s, 320, 0.18, null);
+  }
 }
 // ---------------------------------------------------------------- the cybercabs' screens (D-148)
 // "self driving tesla cybercabs that can take you places on command (menu) (no steering wheel)"
@@ -985,7 +1382,7 @@ const cabScreens = new Map();
 function cabScreenOf(veh) {
   let s = cabScreens.get(veh);
   if (s) return s;
-  s = { i: 'cab' + veh, cols: CAB_COLS, lines: CAB_LINES, rows: [], dead: false, pix: document.createElement('canvas'), out: document.createElement('canvas') };
+  s = { i: 'cab' + veh, cols: CAB_COLS, lines: CAB_LINES, rows: [], dead: false, play: null, pix: document.createElement('canvas'), out: document.createElement('canvas') };
   s.pix.width = s.cols * SCR_CW; s.pix.height = s.lines * SCR_CH;
   s.out.width = s.pix.width * SCREEN_UP; s.out.height = s.pix.height * SCREEN_UP;
   s.tex = new T.CanvasTexture(s.out); s.tex.anisotropy = 8;
@@ -996,9 +1393,11 @@ function cabScreenOf(veh) {
   drawScreen(s);
   return s;
 }
-function cabScreenRows(veh, rows) {
+function cabScreenRows(veh, rows, play) {
   const s = cabScreenOf(veh);
   s.rows = Array.isArray(rows) ? rows : [];
+  // (its welcome as a rider gets in, D-178)
+  if (play && play.a) s.play = play;
   drawScreen(s);
 }
 // (the plane turned to face back, tilted with the panel: about x by the tilt, then about y by a
@@ -1767,7 +2166,8 @@ function addObj(o) {
       // a sign on a thing that can fall (D-102): its words as the city's are drawn, neon on its
       // channel until its lights go out, then dead
       const s = p.c.sign, lights = p.c.lights || [];
-      const lit = s.state !== 'dead' && lights.length > 0 && !deadLights.has(lights[0]);
+      // (a screen lit by itself, D-178's, is lit until the server says it is dark)
+      const lit = s.state !== 'dead' && ((lights.length > 0 && !deadLights.has(lights[0])) || !!p.c.own);
       const mat = opaqueSign(s) ? new T.MeshBasicMaterial({ map: signCanvas(s, lit), side: T.DoubleSide })
         : new T.MeshBasicMaterial({ map: signCanvas(s, lit), transparent: true, depthWrite: false, blending: lit ? T.AdditiveBlending : T.NormalBlending, side: T.DoubleSide });
       const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
@@ -1775,7 +2175,9 @@ function addObj(o) {
       m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
       m.renderOrder = 1;
       group.add(m);
-      boards.push({ mat, sign: s, lights, lit });
+      boards.push({ mat, sign: s, lights, lit, own: !!p.c.own });
+      // (where a screen is, for its eye and its glitches, D-178)
+      if (s.state === 'screen' && s.screen != null) { const sc = screenOf(s.screen); sc.meshes = sc.meshes.filter((x) => x.parent); sc.meshes.push(m); }
       continue;
     }
     if (p.c && p.c.lamppost != null) {
@@ -5066,9 +5468,14 @@ function onEvent(e) {
   }
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
-  if (e.k === 'screen') screenRows(e.i, e.rows, false);
-  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows); // (a cybercab's screen, D-148)
-  if (e.k === 'tear' && e.screen != null) { screenRows(e.screen, [], true); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
+  // (or what it shows over them, D-178: a showing, or dark once its thing fell)
+  if (e.k === 'screen') { if (e.dark) screenRows(e.i, [], true); else if ('play' in e) screenPlay(e.i, e.play); else screenRows(e.i, e.rows, false); }
+  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows, e.play); // (a cybercab's screen, D-148)
+  if (e.k === 'carscreen') carScreenPlay(e.veh, e.play); // (a car's centre screen, D-178)
+  if (e.k === 'anims') loadAnims(e.key); // (screens/ changed, D-178)
+  if ((e.k === 'knock' || e.k === 'hit' || e.k === 'ricochet' || e.k === 'boom') && e.at) screenHitNear(e.at);
+  // (shot out, it tears and glitches a moment before it goes dark, D-178)
+  if (e.k === 'tear' && e.screen != null) { const ts = screenOf(e.screen); screenGlitch(ts, 650, 0.4, () => screenRows(e.screen, [], true)); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
   if (e.k === 'tear' && e.blow) burst(gore, e.at, 70, 1.2, [0, -0.3, 0], 1, [0.62, 0.78, 0.86], 1.2, 9.8, { size: 0.035 });
   if (e.k === 'tear' && e.panel && e.panel.includes('windscreen')) burst(sparks, e.at, 90, 4, null, 1, [0.55, 0.75, 0.85], 0.9, 9.8, { size: 0.03 });
   else if (e.k === 'tear') burst(sparks, e.at, 60, 6.5, null, 1, SPARK, 0.6, 6, { size: 0.035 });
@@ -5946,8 +6353,11 @@ function connect() {
       buildSources(m.sources || [], m.shut || []);
       buildChargers(m.city.chargers || []);
       // (the screens' rows as they stand, D-126, before the things that wear them)
-      for (const sc of m.screens || []) screenRows(sc.i, sc.rows, sc.dead);
-      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows); // (the cybercabs', D-148)
+      for (const sc of m.screens || []) { screenRows(sc.i, sc.rows, sc.dead); if (sc.play) screenPlay(sc.i, sc.play); }
+      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows, sc.play); // (the cybercabs', D-148)
+      // (the screens' animations, D-178, and the centre screens' showings under way)
+      loadAnims(m.anims);
+      for (const c of m.carplays || []) carScreenPlay(c.veh, c.play);
       for (const o of m.objs) addObj(o);
       glassLaid(m.glass); // (the broken glass on the roads, D-165)
       build = m.build || '';
@@ -8174,7 +8584,8 @@ function updateProps(dt) {
     }
     // and its signs: neon flickering on their channel; dead once its lights go out
     for (const b of o.boards) {
-      const lit = b.sign.state !== 'dead' && b.lights.length > 0 && !deadLights.has(b.lights[0]);
+      // (a screen lit by itself, D-178, is lit while the server has not said it is dark)
+      const lit = b.sign.state !== 'dead' && ((b.lights.length > 0 && !deadLights.has(b.lights[0])) || !!b.own);
       if (lit !== b.lit) {
         b.lit = lit; if (b.sign.state !== 'screen') b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, lit);
         if (!opaqueSign(b.sign)) b.mat.blending = lit ? T.AdditiveBlending : T.NormalBlending;
@@ -10461,6 +10872,8 @@ function render(dt) {
   { const ft = performance.now(); updateFlats(dt); flatSpent += performance.now() - ft; flatFrames++; } // (flat tyres squashed, D-165)
   updateTyreHint(dt);
   updateCabScreens(); // (the cybercabs' screens, D-148)
+  updateCarScreens(); // (the Tesla-like cars' centre screens, D-178)
+  updateScreenAnims(); // (every screen's animations, D-178)
   updatePuffs(dt); // (the roadsters' thrusters' plumes, D-145)
   // a hurt engine smokes (D-25): from under the bonnet's front, more the worse it is,
   // black once it is nearly dead
@@ -11041,6 +11454,16 @@ window.__play.seatLook = (y, p) => { lookYaw = y; lookPitch = p; }; // (a seated
 window.__play.cabRows = (veh) => (cabScreens.get(veh) || { rows: [] }).rows; // (a cab's screen, D-148)
 window.__play.pits = () => pitsAt;
 window.__play.screenRows = (i) => { const s = screens.get(i); return s ? s.rows : null; };
+// (what a screen shows now, D-178: its showing and the text of its grid; a car's centre screen by
+// 'car' and its vehicle, a cab's by 'cab')
+window.__play.screenNow = (i) => { const s = typeof i === 'string' ? (i.startsWith('car') ? carScreens.get(+i.slice(3)) : cabScreens.get(+i.slice(3))) : screens.get(i); if (!s) return null; const g = composeSurface(s); return { play: s.play, look: s.look, dead: s.dead, text: g.ch.map((r) => r.join('')) }; };
+window.__play.screens = () => [...screens.values()].map((s) => ({ i: s.i, play: s.play ? s.play.a : null, dead: s.dead, at: screenPlace(s) ? scrP.toArray() : null, out: screenPlace(s) ? scrN.toArray() : null }));
+window.__play.carScreens = () => [...carScreens.values()].map((s) => ({ veh: s.veh, model: s.model, shown: s.mesh.visible, play: s.play ? s.play.a : null, live: s.liveAnim }));
+window.__play.anims = () => (animLib ? Object.keys(animLib.anims) : null);
+window.__play.screenDraws = () => screenDraws;
+// (a measure: screen 0 drawn `n` times over, a busy frame each time: ms a draw, the compose's share)
+window.__play.benchDraw = (n) => { const s = screenOf(0), t = Math.round(window.__play.serverT() * 60); let c = 0; const t0 = performance.now(); for (let k = 0; k < n; k++) { s.key = null; s.play = { a: 'robot', t0: t - k * 9, v: { citizen: 'FILM' } }; drawScreen(s); } const all = (performance.now() - t0) / n; const t1 = performance.now(); for (let k = 0; k < n; k++) { s.play = { a: 'robot', t0: t - k * 9, v: { citizen: 'FILM' } }; c += composeSurface(s).lines; } s.play = null; return { msDraw: all, msCompose: (performance.now() - t1) / n, c }; };
+window.__play.animsOff = (v) => { animsOff = !!v; for (const sf of allSurfaces()) { sf.key = null; drawScreen(sf); } };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });
 window.__play.guns = () => [...eThings].filter(([, t]) => t.gun).map(([id, t]) => { const o = objs.get(id); return o ? [t.gun, o.group.position.toArray()] : null; }).filter(Boolean);

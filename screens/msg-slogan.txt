@@ -1,0 +1,82 @@
+# A message of the robots' broadcast (D-178): `screens/broadcast.txt`'s lines of this kind, its
+# headline as `{head}` and its words as `{text}`, the world's numbers already in them.
+anim = msg-slogan
+about = A slogan of the administration: its band, its headline in the small font, its words typed out, then held under a marquee.
+size = 40 20
+ms = 1000
+vars = head text
+
+frame ms=6000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+        THE ADMINISTRATION SAYS
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center e {head}
+
+
+
+
+@type center f 5 {text}
+
+
+
+
+
+
+
+@marquee 8 6 THIS MESSAGE IS FOR YOUR BENEFIT  ·  REMAIN CALM  ·  REMAIN  ·
+ink
+9999999999999999999999999999999999999999
+        999 99999999999999 9999
+9999999999999999999999999999999999999999
+
+frame ms=3000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+        THE ADMINISTRATION SAYS
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center e {head}
+
+
+
+
+@wrap center f 5 {text}
+
+
+
+
+
+
+
+@marquee 8 6 THIS MESSAGE IS FOR YOUR BENEFIT  ·  REMAIN CALM  ·  REMAIN  ·
+ink
+9999999999999999999999999999999999999999
+        fff ffffffffffffff ffff
+9999999999999999999999999999999999999999
+
+frame ms=3000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+        THE ADMINISTRATION SAYS
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center e {head}
+
+
+
+
+@wrap center f 5 {text}
+
+
+
+
+
+
+
+@marquee 8 6 THIS MESSAGE IS FOR YOUR BENEFIT  ·  REMAIN CALM  ·  REMAIN  ·
+ink
+9999999999999999999999999999999999999999
+        999 99999999999999 9999
+9999999999999999999999999999999999999999

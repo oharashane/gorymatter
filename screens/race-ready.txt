@@ -1,0 +1,223 @@
+# The race track's boards before the reds (D-178; the owner, 2026-11-15: "the race track
+# screens need some animations for when the race starts and ends, like in mario kart").
+# Five frames of a second: the race's wait before its first red is 5 s (play's `race::WAIT`).
+anim = race-ready
+about = The 5 s from the start switch to the first red: race control's card, the laps, engines on, a rev meter climbing; the race's own wait (play's `race::WAIT`).
+size = 40 20
+ms = 1000
+vars = laps
+
+frame
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+        R A C E   C O N T R O L
+      ────────────────────────────
+
+@big center e READY
+
+
+
+
+@text center f {laps}
+
+      ▄█▄      ▄█▄    ▄█▄      ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+         ENGINES ON  ·  EYES UP
+
+              LIGHTS IN 5
+@text center a ■■········
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+9999999999999999999999999999999999999999
+
+        d d d d   d d d d d d d
+      8888888888888888888888888888
+
+
+
+
+
+
+
+
+      ccc      999    aaa      eee
+   7f7778777f7778777f7778777f7778777f
+
+         bbbbbbb bb  b  bbbb bb
+
+              eeeeee ee e
+
+9999999999999999999999999999999999999999
+
+frame
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+        R A C E   C O N T R O L
+      ────────────────────────────
+
+@big center e READY
+
+
+
+
+@text center f {laps}
+
+       ▄█▄    ▄█▄      ▄█▄    ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+         ENGINES ON  ·  EYES UP
+
+              LIGHTS IN 4
+@text center a ■■■■······
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+9999999999999999999999999999999999999999
+
+        d d d d   d d d d d d d
+      8888888888888888888888888888
+
+
+
+
+
+
+
+
+       ccc    999      aaa    eee
+   7f7778777f7778777f7778777f7778777f
+
+         bbbbbbb bb  b  bbbb bb
+
+              eeeeee ee e
+
+9999999999999999999999999999999999999999
+
+frame
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+        R A C E   C O N T R O L
+      ────────────────────────────
+
+@big center e READY
+
+
+
+
+@text center f {laps}
+
+      ▄█▄      ▄█▄    ▄█▄      ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+         ENGINES ON  ·  EYES UP
+
+              LIGHTS IN 3
+@text center a ■■■■■■····
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+9999999999999999999999999999999999999999
+
+        d d d d   d d d d d d d
+      8888888888888888888888888888
+
+
+
+
+
+
+
+
+      ccc      999    aaa      eee
+   7f7778777f7778777f7778777f7778777f
+
+         bbbbbbb bb  b  bbbb bb
+
+              eeeeee ee e
+
+9999999999999999999999999999999999999999
+
+frame
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+        R A C E   C O N T R O L
+      ────────────────────────────
+
+@big center e READY
+
+
+
+
+@text center f {laps}
+
+       ▄█▄    ▄█▄      ▄█▄    ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+         ENGINES ON  ·  EYES UP
+
+              LIGHTS IN 2
+@text center a ■■■■■■■■··
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+9999999999999999999999999999999999999999
+
+        d d d d   d d d d d d d
+      8888888888888888888888888888
+
+
+
+
+
+
+
+
+       ccc    999      aaa    eee
+   7f7778777f7778777f7778777f7778777f
+
+         bbbbbbb bb  b  bbbb bb
+
+              eeeeee ee e
+
+9999999999999999999999999999999999999999
+
+frame
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+        R A C E   C O N T R O L
+      ────────────────────────────
+
+@big center e READY
+
+
+
+
+@text center f {laps}
+
+      ▄█▄      ▄█▄    ▄█▄      ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+         ENGINES ON  ·  EYES UP
+
+              LIGHTS IN 1
+@text center a ■■■■■■■■■■
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+9999999999999999999999999999999999999999
+
+        d d d d   d d d d d d d
+      8888888888888888888888888888
+
+
+
+
+
+
+
+
+      ccc      999    aaa      eee
+   7f7778777f7778777f7778777f7778777f
+
+         bbbbbbb bb  b  bbbb bb
+
+              eeeeee ee e
+
+9999999999999999999999999999999999999999

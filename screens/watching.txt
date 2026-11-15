@@ -1,0 +1,654 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# Shown on every city screen at once every five minutes (play's `show::SIMULCAST`).
+anim = watching
+about = Every city screen at once: one giant eye that turns to whoever is in front of each, ALL SCREENS ARE ONE SCREEN.
+size = 40 20
+ms = 1000
+
+frame ms=700
+
+
+
+
+
+
+
+
+
+@mid center c ATTENTION
+
+frame ms=300 bg=12
+
+
+
+
+
+
+
+
+
+@mid center 0 ATTENTION
+
+frame ms=300
+
+
+
+
+
+
+
+
+ ██████████████████████████████████████
+ink
+
+
+
+
+
+
+
+
+ ffffffffffffffffffffffffffffffffffffff
+
+frame ms=200
+
+
+
+
+                ▄▄▄▄▄▄▄▄
+        ▄▄▄█▀▀▀▀▀▀████▀▀▀▀▀▀█▄▄▄
+    ▄▄▀▀▀  ▄█████▀    ▀█████▄  ▀▀▀▄▄
+ ▄▄▀       █████▀ █    ▀█████       ▀▄▄
+██         █████        █████         ██
+ ▀▀▄       █████▄      ▄█████       ▄▀▀
+    ▀▀▄▄▄  ▀█████▄    ▄█████▀  ▄▄▄▀▀
+        ▀▀▀█▀▀▀▀▀▀████▀▀▀▀▀▀█▀▀▀
+                ▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                ffffffff
+        ffffffffffccccffffffffff
+    fffff  ccccccc    ccccccc  fffff
+ fff       cccccc f    cccccc       fff
+ff         ccccc        ccccc         ff
+ fff       cccccc      cccccc       fff
+    fffff  ccccccc    ccccccc  fffff
+        ffffccccccccccccccccffff
+                ffffffff
+
+frame ms=3000 look=-2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀            ▀▀▀▄▄
+       ▄▀▀████▄               ▀▀▄
+     ▄▀█████████▄                ▀▄
+   ▄▀████████████▄                 ▀▄
+  ▄████▀   ▀██████                   ▄
+ ▀████ ██    █████▄                   ▀
+██████       ██████                    █
+ ▀████       █████▀                   ▄
+  ▀████▄   ▄██████                   ▀
+   ▀▀████████████▀                 ▄▀
+     ▀▀█████████▀                ▄▀
+       ▀▀▀████▀               ▄▄▀
+         ▀▀▀▄▄            ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f ALL SCREENS ARE ONE SCREEN
+ink
+
+             ffffffffffffff
+         fffff            fffff
+       fffccccc               fff
+     ffcccccccccc                ff
+   ffccccccccccccc                 ff
+  fccccc   ccccccc                   f
+ fcccc ff    cccccc                   f
+fccccc       cccccc                    f
+ ccccc       cccccc                   f
+  fccccc   ccccccc                   f
+   fcccccccccccccc                 ff
+     fccccccccccc                ff
+       fccccccc               fff
+         ffcff            fffff
+             ffffffffffffff
+
+frame ms=3000 look=-1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀▄▄▄         ▀▀▀▄▄
+       ▄▀▀█████████▄          ▀▀▄
+     ▄▀ █████████████▄           ▀▄
+   ▄▀  ███████████████▄            ▀▄
+  ▄   ██████▀    ▀█████              ▄
+ ▀    █████▀ █    ██████              ▀
+█     █████        █████               █
+ ▄    █████▄      ██████              ▄
+  ▀   ██████▄    ▄█████              ▀
+   ▀▄  ███████████████▀            ▄▀
+     ▀▄ █████████████▀           ▄▀
+       ▀▄▀█████████▀          ▄▄▀
+         ▀▀▄▀▀▀▀▀         ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f ALL SCREENS ARE ONE SCREEN
+ink
+
+             ffffffffffffff
+         fffffccc         fffff
+       fffcccccccccc          fff
+     ff cccccccccccccc           ff
+   ff  cccccccccccccccc            ff
+  f   ccccccc    cccccc              f
+ f    cccccc f    cccccc              f
+f     ccccc        ccccc               f
+ f    cccccc      cccccc              f
+  f   ccccccc    cccccc              f
+   ff  cccccccccccccccc            ff
+     ff cccccccccccccc           ff
+       ffccccccccccc          fff
+         fffccccc         fffff
+             ffffffffffffff
+
+frame ms=3000 look=0
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀   ▄▄▄▄▄▄   ▀▀▀▄▄
+       ▄▀▀    ▄▄████████▄▄    ▀▀▄
+     ▄▀      ▄████████████▄      ▀▄
+   ▄▀       ████████████████       ▀▄
+  ▄        ▄█████▀    ▀█████▄        ▄
+ ▀         █████▀ █    ▀█████         ▀
+█          █████        █████          █
+ ▄         █████▄      ▄█████         ▄
+  ▀        ▀█████▄    ▄█████▀        ▀
+   ▀▄       ████████████████       ▄▀
+     ▀▄      ▀████████████▀      ▄▀
+       ▀▄▄    ▀▀████████▀▀    ▄▄▀
+         ▀▀▄▄▄   ▀▀▀▀▀▀   ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f ALL SCREENS ARE ONE SCREEN
+ink
+
+             ffffffffffffff
+         fffff   cccccc   fffff
+       fff    cccccccccccc    fff
+     ff      cccccccccccccc      ff
+   ff       cccccccccccccccc       ff
+  f        ccccccc    ccccccc        f
+ f         cccccc f    cccccc         f
+f          ccccc        ccccc          f
+ f         cccccc      cccccc         f
+  f        ccccccc    ccccccc        f
+   ff       cccccccccccccccc       ff
+     ff      cccccccccccccc      ff
+       fff    cccccccccccc    fff
+         fffff   cccccc   fffff
+             ffffffffffffff
+
+frame ms=3000 look=1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀         ▄▄▄▀▀▀▄▄
+       ▄▀▀          ▄█████████▀▀▄
+     ▄▀           ▄█████████████ ▀▄
+   ▄▀            ▄███████████████  ▀▄
+  ▄              █████▀    ▀██████   ▄
+ ▀              ██████ █    ▀█████    ▀
+█               █████        █████     █
+ ▄              ██████      ▄█████    ▄
+  ▀              █████▄    ▄██████   ▀
+   ▀▄            ▀███████████████  ▄▀
+     ▀▄           ▀█████████████ ▄▀
+       ▀▄▄          ▀█████████▀▄▀
+         ▀▀▄▄▄         ▀▀▀▀▀▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f ALL SCREENS ARE ONE SCREEN
+ink
+
+             ffffffffffffff
+         fffff         cccfffff
+       fff          ccccccccccfff
+     ff           cccccccccccccc ff
+   ff            cccccccccccccccc  ff
+  f              cccccc    ccccccc   f
+ f              cccccc f    cccccc    f
+f               ccccc        ccccc     f
+ f              cccccc      cccccc    f
+  f              cccccc    ccccccc   f
+   ff            cccccccccccccccc  ff
+     ff           cccccccccccccc ff
+       fff          cccccccccccff
+         fffff         cccccfff
+             ffffffffffffff
+
+frame ms=3000 look=2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀            ▀▀▀▄▄
+       ▄▀▀               ▄████▀▀▄
+     ▄▀                ▄█████████▀▄
+   ▄▀                 ▄████████████▀▄
+  ▄                   ██████▀   ▀████▄
+ ▀                   ▄█████ ██    ████▀
+█                    ██████       ██████
+ ▄                   ▀█████       ████▀
+  ▀                   ██████▄   ▄████▀
+   ▀▄                 ▀████████████▀▀
+     ▀▄                ▀█████████▀▀
+       ▀▄▄               ▀████▀▀▀
+         ▀▀▄▄▄            ▄▄▀▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f ALL SCREENS ARE ONE SCREEN
+ink
+
+             ffffffffffffff
+         fffff            fffff
+       fff               cccccfff
+     ff                ccccccccccff
+   ff                 cccccccccccccff
+  f                   ccccccc   cccccf
+ f                   cccccc ff    ccccf
+f                    cccccc       cccccf
+ f                   cccccc       ccccc
+  f                   ccccccc   cccccf
+   ff                 ccccccccccccccf
+     ff                cccccccccccf
+       fff               cccccccf
+         fffff            ffcff
+             ffffffffffffff
+
+frame ms=3000 look=-2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀            ▀▀▀▄▄
+       ▄▀▀████▄               ▀▀▄
+     ▄▀█████████▄                ▀▄
+   ▄▀████████████▄                 ▀▄
+  ▄████▀   ▀██████                   ▄
+ ▀████ ██    █████▄                   ▀
+██████       ██████                    █
+ ▀████       █████▀                   ▄
+  ▀████▄   ▄██████                   ▀
+   ▀▀████████████▀                 ▄▀
+     ▀▀█████████▀                ▄▀
+       ▀▀▀████▀               ▄▄▀
+         ▀▀▀▄▄            ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f WE ARE ALL WATCHING
+ink
+
+             ffffffffffffff
+         fffff            fffff
+       fffccccc               fff
+     ffcccccccccc                ff
+   ffccccccccccccc                 ff
+  fccccc   ccccccc                   f
+ fcccc ff    cccccc                   f
+fccccc       cccccc                    f
+ ccccc       cccccc                   f
+  fccccc   ccccccc                   f
+   fcccccccccccccc                 ff
+     fccccccccccc                ff
+       fccccccc               fff
+         ffcff            fffff
+             ffffffffffffff
+
+frame ms=3000 look=-1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀▄▄▄         ▀▀▀▄▄
+       ▄▀▀█████████▄          ▀▀▄
+     ▄▀ █████████████▄           ▀▄
+   ▄▀  ███████████████▄            ▀▄
+  ▄   ██████▀    ▀█████              ▄
+ ▀    █████▀ █    ██████              ▀
+█     █████        █████               █
+ ▄    █████▄      ██████              ▄
+  ▀   ██████▄    ▄█████              ▀
+   ▀▄  ███████████████▀            ▄▀
+     ▀▄ █████████████▀           ▄▀
+       ▀▄▀█████████▀          ▄▄▀
+         ▀▀▄▀▀▀▀▀         ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f WE ARE ALL WATCHING
+ink
+
+             ffffffffffffff
+         fffffccc         fffff
+       fffcccccccccc          fff
+     ff cccccccccccccc           ff
+   ff  cccccccccccccccc            ff
+  f   ccccccc    cccccc              f
+ f    cccccc f    cccccc              f
+f     ccccc        ccccc               f
+ f    cccccc      cccccc              f
+  f   ccccccc    cccccc              f
+   ff  cccccccccccccccc            ff
+     ff cccccccccccccc           ff
+       ffccccccccccc          fff
+         fffccccc         fffff
+             ffffffffffffff
+
+frame ms=3000 look=0
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀   ▄▄▄▄▄▄   ▀▀▀▄▄
+       ▄▀▀    ▄▄████████▄▄    ▀▀▄
+     ▄▀      ▄████████████▄      ▀▄
+   ▄▀       ████████████████       ▀▄
+  ▄        ▄█████▀    ▀█████▄        ▄
+ ▀         █████▀ █    ▀█████         ▀
+█          █████        █████          █
+ ▄         █████▄      ▄█████         ▄
+  ▀        ▀█████▄    ▄█████▀        ▀
+   ▀▄       ████████████████       ▄▀
+     ▀▄      ▀████████████▀      ▄▀
+       ▀▄▄    ▀▀████████▀▀    ▄▄▀
+         ▀▀▄▄▄   ▀▀▀▀▀▀   ▄▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f WE ARE ALL WATCHING
+ink
+
+             ffffffffffffff
+         fffff   cccccc   fffff
+       fff    cccccccccccc    fff
+     ff      cccccccccccccc      ff
+   ff       cccccccccccccccc       ff
+  f        ccccccc    ccccccc        f
+ f         cccccc f    cccccc         f
+f          ccccc        ccccc          f
+ f         cccccc      cccccc         f
+  f        ccccccc    ccccccc        f
+   ff       cccccccccccccccc       ff
+     ff      cccccccccccccc      ff
+       fff    cccccccccccc    fff
+         fffff   cccccc   fffff
+             ffffffffffffff
+
+frame ms=3000 look=1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀         ▄▄▄▀▀▀▄▄
+       ▄▀▀          ▄█████████▀▀▄
+     ▄▀           ▄█████████████ ▀▄
+   ▄▀            ▄███████████████  ▀▄
+  ▄              █████▀    ▀██████   ▄
+ ▀              ██████ █    ▀█████    ▀
+█               █████        █████     █
+ ▄              ██████      ▄█████    ▄
+  ▀              █████▄    ▄██████   ▀
+   ▀▄            ▀███████████████  ▄▀
+     ▀▄           ▀█████████████ ▄▀
+       ▀▄▄          ▀█████████▀▄▀
+         ▀▀▄▄▄         ▀▀▀▀▀▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f WE ARE ALL WATCHING
+ink
+
+             ffffffffffffff
+         fffff         cccfffff
+       fff          ccccccccccfff
+     ff           cccccccccccccc ff
+   ff            cccccccccccccccc  ff
+  f              cccccc    ccccccc   f
+ f              cccccc f    cccccc    f
+f               ccccc        ccccc     f
+ f              cccccc      cccccc    f
+  f              cccccc    ccccccc   f
+   ff            cccccccccccccccc  ff
+     ff           cccccccccccccc ff
+       fff          cccccccccccff
+         fffff         cccccfff
+             ffffffffffffff
+
+frame ms=3000 look=2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▀            ▀▀▀▄▄
+       ▄▀▀               ▄████▀▀▄
+     ▄▀                ▄█████████▀▄
+   ▄▀                 ▄████████████▀▄
+  ▄                   ██████▀   ▀████▄
+ ▀                   ▄█████ ██    ████▀
+█                    ██████       ██████
+ ▄                   ▀█████       ████▀
+  ▀                   ██████▄   ▄████▀
+   ▀▄                 ▀████████████▀▀
+     ▀▄                ▀█████████▀▀
+       ▀▄▄               ▀████▀▀▀
+         ▀▀▄▄▄            ▄▄▀▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+@text center f WE ARE ALL WATCHING
+ink
+
+             ffffffffffffff
+         fffff            fffff
+       fff               cccccfff
+     ff                ccccccccccff
+   ff                 cccccccccccccff
+  f                   ccccccc   cccccf
+ f                   cccccc ff    ccccf
+f                    cccccc       cccccf
+ f                   cccccc       ccccc
+  f                   ccccccc   cccccf
+   ff                 ccccccccccccccf
+     ff                cccccccccccf
+       fff               cccccccf
+         fffff            ffcff
+             ffffffffffffff
+
+frame ms=2500 look=-2
+
+
+             ▄▄▄██▀▀▀▀██▄▄▄
+         ▄▄▀▀█▄            ▀▀▄▄
+      ▄█▀███████▄              ▀█▄
+    ▄▀███████████▄                ▀▄
+  ▄▀███▀   ▀██████                  ▀▄
+ ▄████ ██    █████▄                   ▄
+██████       ██████                    █
+ ▀████       █████▀                   ▀
+  ▀▀███▄   ▄██████                  ▄▀
+    ▀▀███████████▀                ▄▀
+      ▀█▀███████▀              ▄█▀
+         ▀▀▀▀█▀            ▄▄▀▀
+             ▀▀▀██▄▄▄▄██▀▀▀
+
+
+@text center f YOU ARE ALL WATCHED
+ink
+
+
+             ffffffffffffff
+         ffffcc            ffff
+      fffcccccccc              fff
+    ffcccccccccccc                ff
+  ffcccc   ccccccc                  ff
+ fcccc ff    cccccc                   f
+fccccc       cccccc                    f
+ fcccc       cccccc                   f
+  fccccc   ccccccc                  ff
+    fccccccccccccc                ff
+      ffccccccccc              fff
+         ffcccc            ffff
+             ffffffffffffff
+
+frame ms=2500 look=-1
+
+
+             ▄▄▄██▀▀▀▀██▄▄▄
+         ▄▄▀▀██████▄       ▀▀▄▄
+      ▄█▀████████████▄         ▀█▄
+    ▄▀ ███████████████▄           ▀▄
+  ▄▀  ██████▀    ▀█████             ▀▄
+ ▄    █████▀ █    ██████              ▄
+█     █████        █████               █
+ ▀    █████▄      ██████              ▀
+  ▀▄  ██████▄    ▄█████             ▄▀
+    ▀▄ ███████████████▀           ▄▀
+      ▀█▀████████████▀         ▄█▀
+         ▀▀▀▀██████▀       ▄▄▀▀
+             ▀▀▀██▄▄▄▄██▀▀▀
+
+
+@text center f YOU ARE ALL WATCHED
+ink
+
+
+             ffffffffffffff
+         ffffccccccc       ffff
+      fffccccccccccccc         fff
+    ff cccccccccccccccc           ff
+  ff  ccccccc    cccccc             ff
+ f    cccccc f    cccccc              f
+f     ccccc        ccccc               f
+ f    cccccc      cccccc              f
+  ff  ccccccc    cccccc             ff
+    ff cccccccccccccccc           ff
+      ffcccccccccccccc         fff
+         ffccccccccc       ffff
+             ffffffffffffff
+
+frame ms=2500 look=0
+
+
+             ▄▄▄██▀▀▀▀██▄▄▄
+         ▄▄▀▀ ▄▄████████▄▄ ▀▀▄▄
+      ▄█▀    ▄████████████▄    ▀█▄
+    ▄▀      ████████████████      ▀▄
+  ▄▀       ▄█████▀    ▀█████▄       ▀▄
+ ▄         █████▀ █    ▀█████         ▄
+█          █████        █████          █
+ ▀         █████▄      ▄█████         ▀
+  ▀▄       ▀█████▄    ▄█████▀       ▄▀
+    ▀▄      ████████████████      ▄▀
+      ▀█▄    ▀████████████▀    ▄█▀
+         ▀▀▄▄ ▀▀████████▀▀ ▄▄▀▀
+             ▀▀▀██▀▀▀▀██▀▀▀
+
+
+@text center f YOU ARE ALL WATCHED
+ink
+
+
+             ffffffffffffff
+         ffff cccccccccccc ffff
+      fff    cccccccccccccc    fff
+    ff      cccccccccccccccc      ff
+  ff       ccccccc    ccccccc       ff
+ f         cccccc f    cccccc         f
+f          ccccc        ccccc          f
+ f         cccccc      cccccc         f
+  ff       ccccccc    ccccccc       ff
+    ff      cccccccccccccccc      ff
+      fff    cccccccccccccc    fff
+         ffff cccccccccccc ffff
+             fffffccccfffff
+
+frame ms=2500 look=1
+
+
+             ▄▄▄██▀▀▀▀██▄▄▄
+         ▄▄▀▀       ▄██████▀▀▄▄
+      ▄█▀         ▄████████████▀█▄
+    ▄▀           ▄███████████████ ▀▄
+  ▄▀             █████▀    ▀██████  ▀▄
+ ▄              ██████ █    ▀█████    ▄
+█               █████        █████     █
+ ▀              ██████      ▄█████    ▀
+  ▀▄             █████▄    ▄██████  ▄▀
+    ▀▄           ▀███████████████ ▄▀
+      ▀█▄         ▀████████████▀█▀
+         ▀▀▄▄       ▀██████▀▀▀▀
+             ▀▀▀██▄▄▄▄██▀▀▀
+
+
+@text center f YOU ARE ALL WATCHED
+ink
+
+
+             ffffffffffffff
+         ffff       cccccccffff
+      fff         cccccccccccccfff
+    ff           cccccccccccccccc ff
+  ff             cccccc    ccccccc  ff
+ f              cccccc f    cccccc    f
+f               ccccc        ccccc     f
+ f              cccccc      cccccc    f
+  ff             cccccc    ccccccc  ff
+    ff           cccccccccccccccc ff
+      fff         ccccccccccccccff
+         ffff       cccccccccff
+             ffffffffffffff
+
+frame ms=2500 look=2
+
+
+             ▄▄▄██▀▀▀▀██▄▄▄
+         ▄▄▀▀            ▄█▀▀▄▄
+      ▄█▀              ▄███████▀█▄
+    ▄▀                ▄███████████▀▄
+  ▄▀                  ██████▀   ▀███▀▄
+ ▄                   ▄█████ ██    ████▄
+█                    ██████       ██████
+ ▀                   ▀█████       ████▀
+  ▀▄                  ██████▄   ▄███▀▀
+    ▀▄                ▀███████████▀▀
+      ▀█▄              ▀███████▀█▀
+         ▀▀▄▄            ▀█▀▀▀▀
+             ▀▀▀██▄▄▄▄██▀▀▀
+
+
+@text center f YOU ARE ALL WATCHED
+ink
+
+
+             ffffffffffffff
+         ffff            ccffff
+      fff              ccccccccfff
+    ff                ccccccccccccff
+  ff                  ccccccc   ccccff
+ f                   cccccc ff    ccccf
+f                    cccccc       cccccf
+ f                   cccccc       ccccf
+  ff                  ccccccc   cccccf
+    ff                cccccccccccccf
+      fff              cccccccccff
+         ffff            ccccff
+             ffffffffffffff
+
+frame ms=500
+
+
+
+
+
+
+
+
+ ██████████████████████████████████████
+ink
+
+
+
+
+
+
+
+
+ ffffffffffffffffffffffffffffffffffffff

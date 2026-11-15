@@ -1429,6 +1429,10 @@ impl Game {
             dead: false,
             // (its glass is not shot out: it is the town's, not a thing that falls)
             glass: None,
+            play: None,
+            out,
+            own: false,
+            dark: false,
         });
         self.rival.board = Some(Board { body, face, out });
         println!(

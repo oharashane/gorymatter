@@ -1,0 +1,468 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+anim = ticker
+about = City news: LIVE, the hour's figures turned into good news in a marquee, headlines under it.
+size = 40 20
+ms = 500
+vars = news players zombies
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e ZOMBIE NUMBERS: STABLE, AS PLANNED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e ZOMBIE NUMBERS: STABLE, AS PLANNED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e ZOMBIE NUMBERS: STABLE, AS PLANNED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e ZOMBIE NUMBERS: STABLE, AS PLANNED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e ZOMBIE NUMBERS: STABLE, AS PLANNED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e CABS REPORT RECORD POLITENESS
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e CABS REPORT RECORD POLITENESS
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e CABS REPORT RECORD POLITENESS
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e CABS REPORT RECORD POLITENESS
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e CABS REPORT RECORD POLITENESS
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e WEATHER: DARK. AS USUAL.
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e WEATHER: DARK. AS USUAL.
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e WEATHER: DARK. AS USUAL.
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e WEATHER: DARK. AS USUAL.
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e WEATHER: DARK. AS USUAL.
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e MISSING CITIZENS: NOT MISSED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e MISSING CITIZENS: NOT MISSED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e MISSING CITIZENS: NOT MISSED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                  ● LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e MISSING CITIZENS: NOT MISSED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                  c cccc
+4444444444444444444444444444444444444444
+
+frame
+▐█ CITY NEWS █▌                    LIVE
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+@big center f {players}
+
+
+
+@text center 7 CITIZENS PRESENT
+
+@text center c {zombies} ZOMBIES. ALL ACCOUNTED FOR.
+
+
+@text center e MISSING CITIZENS: NOT MISSED
+
+
+@marquee b 9 {news}
+
+@marquee 8 5 THE ADMINISTRATION  +++  THE ADMINISTRATION  +++
+ink
+cc cccc cccc cc                    cccc
+4444444444444444444444444444444444444444

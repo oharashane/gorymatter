@@ -1,0 +1,400 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The roadster's welcome, played from the tick its key went on.
+anim = welcome-roadster
+about = The roadster's welcome as the key goes on: a scan line, its emblem built, its name, hello to the driver by name, the battery, ready.
+size = 32 14
+ms = 150
+vars = name batt
+
+frame ms=60
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=90
+
+
+
+
+
+                 ▄
+               ▄██
+              ▀▀▀▀
+ink
+
+
+
+
+
+                 c
+               ccc
+              cccc
+
+frame ms=90
+
+
+
+
+
+               ▄▄▄██
+             ▄████▀▀
+            ▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+               ccccc
+             ccccccc
+            cccccccc
+
+frame ms=90
+
+
+
+
+                    ▄▄
+             ▄▄▄██████
+           ▄████▀▀▀▀▀▀
+          ▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                    cc
+             ccccccccc
+           ccccccccccc
+          cccccccccccc
+
+frame ms=90
+
+
+
+
+                  ▄▄▄▄▄▄
+           ▄▄▄██████████
+         ▄████▀▀▀▀▀▀▀▀▀▀
+        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                  cccccc
+           ccccccccccccc
+         ccccccccccccccc
+        cccccccccccccccc
+
+frame ms=90
+
+
+
+
+               ▄▄▄▄▄▄▄▄▄▄▄
+        ▄▄▄███████████████
+      ▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+               ccccccccccc
+        cccccccccccccccccc
+      cccccccccccccccccccc
+     ccccccccccccccccccccc
+
+frame ms=90
+
+
+
+
+             ▄▄▄▄▄▄▄▄▄▄▄▄
+      ▄▄▄██████████████████▄
+    ▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+             cccccccccccc
+      cccccccccccccccccccccc
+    cccccccccccccccccccccccc
+   ccccccccccccccccccccccccc
+
+frame ms=90
+
+
+
+
+           ▄▄▄▄▄▄▄▄▄▄▄▄
+    ▄▄▄██████████████████▄▄▄▄
+  ▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀███
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+           cccccccccccc
+    ccccccccccccccccccccccccc
+  cccccccccccccccccccccccccccc
+ ccccccccccccccccccccccccccccc
+
+frame ms=90
+
+
+
+
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+         cccccccccccc
+  ccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+
+frame ms=250
+
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center f ROADSTER
+ink
+
+         cccccccccccc
+  ccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+cccccccccccccccccccccccccccccc
+
+frame ms=250
+
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center b ROADSTER
+ink same
+
+frame ms=250
+
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center f ROADSTER
+ink same
+
+frame ms=1800
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@type center f 1 HELLO, {name}
+
+@text center 7 ZERO TO SCARY: 3.9 S
+ink
+         888888888888
+  8888888888888888888888888
+888888888888888888888888888888
+888888888888888888888888888888
+
+frame ms=1600
+         ▄▄▄▄▄▄▄▄▄▄▄▄
+  ▄▄▄██████████████████▄▄▄▄
+▄████▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@text center f HELLO, {name}
+
+@text center 7 ZERO TO SCARY: 3.9 S
+
+@text center a BATTERY {batt}%
+@text center a {batt:bar20}
+ink same
+
+frame ms=300
+
+
+
+@mid center a READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center f READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center a READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center f READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}

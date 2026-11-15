@@ -1,0 +1,886 @@
+# The finish (D-178): from the tick the winner crossed the line; the photo board keeps its
+# photo. `{winner}` is drawn in the big font, or the small, or as text, whichever fits.
+anim = race-finish
+about = The winner over the line: a chequered flag waving, FINISH, the winner's name big, the car, the time, confetti and a flash.
+size = 40 20
+ms = 150
+vars = winner car time
+
+frame
+   ▄██▄
+    █▌           ░███░░            ░
+    █▌██      █░░░███░░░██      █░░░
+    █▌███░░░███░░█░░░██░███░░░███░░█
+    █▌░░█░░░██░███░░░███░░█░░░██░███
+    █▌░░░███░░░██░███░░█░░░███░░░██░
+    █▌██░███░░█░░░███░░░██░███░░█░░░
+    █▌███░░░███░░█░░░██░███░░░███░░█
+    █▌░░█░░░██░███░░░███░░█░░░██░███
+    █▌░░░███░░░██░███░░█░░░███░░░██░
+    █▌██░███░░█░░░███░░░██░███░░█░░░
+    █▌███░░░███░░      ░███░░░███░░
+    █▌  █░░░██            █░░░██
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67           8fff88            8
+    67ff      f888fff888ff      f888
+    67fff888fff88f888ff8fff888fff88f
+    6788f888ff8fff888fff88f888ff8fff
+    67888fff888ff8fff88f888fff888ff8
+    67ff8fff88f888fff888ff8fff88f888
+    67fff888fff88f888ff8fff888fff88f
+    6788f888ff8fff888fff88f888ff8fff
+    67888fff888ff8fff88f888fff888ff8
+    67ff8fff88f888fff888ff8fff88f888
+    67fff888fff88      8fff888fff88
+    67  f888ff            f888ff
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌         ░░░███░           ░░░
+    █▌       ██░░░███░░░      ███░░░
+    █▌███░░░██████░░░█░░███░░░██████
+    █▌███░░░█░░███░░░██████░░░░░░███
+    █▌░░░███░░░░░░███░██░░░███░░░░░░
+    █▌░░░███░██░░░███░░░░░░██████░░░
+    █▌███░░░██████░░░█░░███░░░██████
+    █▌███░░░█░░███░░░██████░░░░░░███
+    █▌░░░███░░░░░░███░██░░░███░░░░░░
+    █▌░░░███░██░░░███░░░░░░██████░░░
+    █▌███░░░███       ░░███░░░███
+    █▌███░░░█           ███░░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67         888fff8           888
+    67       ff888fff888      fff888
+    67fff888ffffff888f88fff888ffffff
+    67fff888f88fff888ffffff888888fff
+    67888fff888888fff8ff888fff888888
+    67888fff8ff888fff888888ffffff888
+    67fff888ffffff888f88fff888ffffff
+    67fff888f88fff888ffffff888888fff
+    67888fff888888fff8ff888fff888888
+    67888fff8ff888fff888888ffffff888
+    67fff888fff       88fff888fff
+    67fff888f           fff888
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame
+   ▄██▄
+    █▌       ██░░░██           ██░░░
+    █▌     ░███░░░███░       ░███░░░
+    █▌███░░░█░░███░░█░░░███░░░█░░███
+    █▌███░░█░░░███░░░█░░███░░█░░░███
+    █▌░░░███░██░░░██░███░░░███░██░░░
+    █▌░░░██░███░░░███░██░░░██░███░░░
+    █▌███░░░█░░███░░█░░░███░░░█░░███
+    █▌███░░█░░░███░░░█░░███░░█░░░███
+    █▌░░░███░██░░░██░███░░░███░██░░░
+    █▌░░░██░███░░░███░██░░░██░███░░░
+    █▌███░░░█       █░░░███░░░█
+    █▌███░░           ░░███░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67       ff888ff           ff888
+    67     8fff888fff8       8fff888
+    67fff888f88fff88f888fff888f88fff
+    67fff88f888fff888f88fff88f888fff
+    67888fff8ff888ff8fff888fff8ff888
+    67888ff8fff888fff8ff888ff8fff888
+    67fff888f88fff88f888fff888f88fff
+    67fff88f888fff888f88fff88f888fff
+    67888fff8ff888ff8fff888fff8ff888
+    67888ff8fff888fff8ff888ff8fff888
+    67fff888f       f888fff888f
+    67fff88           88fff88
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌      ███░░░            ███░░░
+    █▌   ░░░███░░░███      ░░░███░░░
+    █▌███░░░░░░██████░░░███░░░░░░███
+    █▌██████░░░███░░░░░░██████░░░███
+    █▌░░░██████░░░░░░███░░░██████░░░
+    █▌░░░░░░███░░░██████░░░░░░███░░░
+    █▌███░░░░░░██████░░░███░░░░░░███
+    █▌██████░░░███░░░░░░██████░░░███
+    █▌░░░██████░░░░░░███░░░██████░░░
+    █▌░░░░░░███░░░██████░░░░░░███░░░
+    █▌███░░░      ███░░░███░░░
+    █▌███            ░░░███
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67      fff888            fff888
+    67   888fff888fff      888fff888
+    67fff888888ffffff888fff888888fff
+    67ffffff888fff888888ffffff888fff
+    67888ffffff888888fff888ffffff888
+    67888888fff888ffffff888888fff888
+    67fff888888ffffff888fff888888fff
+    67ffffff888fff888888ffffff888fff
+    67888ffffff888888fff888ffffff888
+    67888888fff888ffffff888888fff888
+    67fff888      fff888fff888
+    67fff            888fff
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame
+   ▄██▄
+    █▌    ░░███░            ░░███░
+    █▌ ██░░░███░░░█      ██░░░███░░░
+    █▌███░██░░░█░░███░░░███░██░░░█░░
+    █▌█░░███░░░███░██░░░█░░███░░░███
+    █▌░░░█░░███░██░░░███░░░█░░███░██
+    █▌░██░░░███░░░█░░███░██░░░███░░░
+    █▌███░██░░░█░░███░░░███░██░░░█░░
+    █▌█░░███░░░███░██░░░█░░███░░░███
+    █▌░░░█░░███░██░░░███░░░█░░███░██
+    █▌░██░░░███░░░█░░███░██░░░███░░░
+    █▌███░      ░░███░░░███░      ░░
+    █▌█            ██░░░█
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67    88fff8            88fff8
+    67 ff888fff888f      ff888fff888
+    67fff8ff888f88fff888fff8ff888f88
+    67f88fff888fff8ff888f88fff888fff
+    67888f88fff8ff888fff888f88fff8ff
+    678ff888fff888f88fff8ff888fff888
+    67fff8ff888f88fff888fff8ff888f88
+    67f88fff888fff8ff888f88fff888fff
+    67888f88fff8ff888fff888f88fff8ff
+    678ff888fff888f88fff8ff888fff888
+    67fff8      88fff888fff8      88
+    67f            ff888f
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌  █░░░███           █░░░███
+    █▌███░░░███░░       ███░░░███░░
+    █▌██░███░░░░░░███░░░██░███░░░░░░
+    █▌░░░███░░░██░███░░░░░░███░░░██░
+    █▌░░█░░░██████░░░███░░█░░░██████
+    █▌███░░░███░░█░░░██████░░░███░░█
+    █▌██░███░░░░░░███░░░██░███░░░░░░
+    █▌░░░███░░░██░███░░░░░░███░░░██░
+    █▌░░█░░░██████░░░███░░█░░░██████
+    █▌███░░░███░░█░░░██████░░░███░░█
+    █▌██       ░░░███░░░██       ░░░
+    █▌           ░███░░░           ░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67  f888fff           f888fff
+    67fff888fff88       fff888fff88
+    67ff8fff888888fff888ff8fff888888
+    67888fff888ff8fff888888fff888ff8
+    6788f888ffffff888fff88f888ffffff
+    67fff888fff88f888ffffff888fff88f
+    67ff8fff888888fff888ff8fff888888
+    67888fff888ff8fff888888fff888ff8
+    6788f888ffffff888fff88f888ffffff
+    67fff888fff88f888ffffff888fff88f
+    67ff       888fff888ff       888
+    67           8fff888           8
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame
+   ▄██▄
+    █▌███░░░█           ███░░░█
+    █▌███░░░███       ░░███░░░███
+    █▌░░░███░██░░░███░░░░░░███░██░░░
+    █▌░░░███░░░░░░███░██░░░███░░░░░░
+    █▌███░░░█░░███░░░██████░░░█░░███
+    █▌███░░░██████░░░█░░███░░░██████
+    █▌░░░███░██░░░███░░░░░░███░██░░░
+    █▌░░░███░░░░░░███░██░░░███░░░░░░
+    █▌███░░░█░░███░░░██████░░░█░░███
+    █▌███░░░██████░░░█░░███░░░██████
+    █▌       ██░░░███░░░       ██░░░
+    █▌         ░░░███░           ░░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67fff888f           fff888f
+    67fff888fff       88fff888fff
+    67888fff8ff888fff888888fff8ff888
+    67888fff888888fff8ff888fff888888
+    67fff888f88fff888ffffff888f88fff
+    67fff888ffffff888f88fff888ffffff
+    67888fff8ff888fff888888fff8ff888
+    67888fff888888fff8ff888fff888888
+    67fff888f88fff888ffffff888f88fff
+    67fff888ffffff888f88fff888ffffff
+    67       ff888fff888       ff888
+    67         888fff8           888
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌███░░            ░███░░
+    █▌███░░░██      █░░░███░░░██
+    █▌░░░██░███░░░███░░█░░░██░███░░░
+    █▌░░░███░░█░░░██░███░░░███░░█░░░
+    █▌███░░█░░░███░░░██░███░░█░░░███
+    █▌███░░░██░███░░█░░░███░░░██░███
+    █▌░░░██░███░░░███░░█░░░██░███░░░
+    █▌░░░███░░█░░░██░███░░░███░░█░░░
+    █▌███░░█░░░███░░░██░███░░█░░░███
+    █▌███░░░██░███░░█░░░███░░░██░███
+    █▌     ░███░░░███░░      ░███░░░
+    █▌        █░░░██            █░░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67fff88            8fff88
+    67fff888ff      f888fff888ff
+    67888ff8fff888fff88f888ff8fff888
+    67888fff88f888ff8fff888fff88f888
+    67fff88f888fff888ff8fff88f888fff
+    67fff888ff8fff88f888fff888ff8fff
+    67888ff8fff888fff88f888ff8fff888
+    67888fff88f888ff8fff888fff88f888
+    67fff88f888fff888ff8fff88f888fff
+    67fff888ff8fff88f888fff888ff8fff
+    67     8fff888fff88      8fff888
+    67        f888ff            f888
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame
+   ▄██▄
+    █▌███░           ░░░███
+    █▌███░░░      ███░░░███░░░
+    █▌░░░█░░███░░░██████░░░░░░███░░░
+    █▌░░░██████░░░░░░███░░░██████░░░
+    █▌███░██░░░███░░░░░░██████░░░███
+    █▌███░░░░░░██████░░░███░░░░░░███
+    █▌░░░█░░███░░░██████░░░░░░███░░░
+    █▌░░░██████░░░░░░███░░░██████░░░
+    █▌███░██░░░███░░░░░░██████░░░███
+    █▌███░░░░░░██████░░░███░░░░░░███
+    █▌    ░░███░░░███      ░░░███░░░
+    █▌      ███░░░            ███░░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67fff8           888fff
+    67fff888      fff888fff888
+    67888f88fff888ffffff888888fff888
+    67888ffffff888888fff888ffffff888
+    67fff8ff888fff888888ffffff888fff
+    67fff888888ffffff888fff888888fff
+    67888f88fff888ffffff888888fff888
+    67888ffffff888888fff888ffffff888
+    67fff8ff888fff888888ffffff888fff
+    67fff888888ffffff888fff888888fff
+    67    88fff888fff      888fff888
+    67      fff888            fff888
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌██           ██░░░██
+    █▌███░       ░███░░░███░       ░
+    █▌░░█░░░███░░░█░░███░░█░░░███░░░
+    █▌░░░█░░███░░█░░░███░░░█░░███░░█
+    █▌██░███░░░███░██░░░██░███░░░███
+    █▌███░██░░░██░███░░░███░██░░░██░
+    █▌░░█░░░███░░░█░░███░░█░░░███░░░
+    █▌░░░█░░███░░█░░░███░░░█░░███░░█
+    █▌██░███░░░███░██░░░██░███░░░███
+    █▌███░██░░░██░███░░░███░██░░░██░
+    █▌  █░░░███░░░█       █░░░███░░░
+    █▌    ░░███░░           ░░███░░
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67ff           ff888ff
+    67fff8       8fff888fff8       8
+    6788f888fff888f88fff88f888fff888
+    67888f88fff88f888fff888f88fff88f
+    67ff8fff888fff8ff888ff8fff888fff
+    67fff8ff888ff8fff888fff8ff888ff8
+    6788f888fff888f88fff88f888fff888
+    67888f88fff88f888fff888f88fff88f
+    67ff8fff888fff8ff888ff8fff888fff
+    67fff8ff888ff8fff888fff8ff888ff8
+    67  f888fff888f       f888fff888
+    67    88fff88           88fff88
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame
+   ▄██▄
+    █▌            ███░░░           ░
+    █▌███      ░░░███░░░██       ░░░
+    █▌███░░░███░░░░░░██████░░░███░░█
+    █▌░░░░░░██████░░░███░░█░░░██████
+    █▌░░░███░░░██████░░░░░░███░░░██░
+    █▌██████░░░░░░███░░░██░███░░░░░░
+    █▌███░░░███░░░░░░██████░░░███░░█
+    █▌░░░░░░██████░░░███░░█░░░██████
+    █▌░░░███░░░██████░░░░░░███░░░██░
+    █▌██████░░░░░░███░░░██░███░░░░░░
+    █▌███░░░███░░░      ███░░░███░░
+    █▌   ░░░███           █░░░███
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67            fff888           8
+    67fff      888fff888ff       888
+    67fff888fff888888ffffff888fff88f
+    67888888ffffff888fff88f888ffffff
+    67888fff888ffffff888888fff888ff8
+    67ffffff888888fff888ff8fff888888
+    67fff888fff888888ffffff888fff88f
+    67888888ffffff888fff88f888ffffff
+    67888fff888ffffff888888fff888ff8
+    67ffffff888888fff888ff8fff888888
+    67fff888fff888      fff888fff88
+    67   888fff           f888fff
+    67
+    67
+    67
+    67
+
+            e  e  e  e  e  e
+
+frame
+   ▄██▄
+    █▌          ░░███░            ░░
+    █▌█      ██░░░███░░░█      ██░░░
+    █▌███░░░███░██░░░█░░███░░░███░██
+    █▌░██░░░█░░███░░░███░██░░░█░░███
+    █▌░░░███░░░█░░███░██░░░███░░░█░░
+    █▌█░░███░██░░░███░░░█░░███░██░░░
+    █▌███░░░███░██░░░█░░███░░░███░██
+    █▌░██░░░█░░███░░░███░██░░░█░░███
+    █▌░░░███░░░█░░███░██░░░███░░░█░░
+    █▌█░░███░██░░░███░░░█░░███░██░░░
+    █▌███░░░███░      ░░███░░░███░
+    █▌ ██░░░█            ██░░░█
+    █▌
+    █▌
+    █▌
+    █▌
+
+            F  I  N  I  S  H
+ink
+   eeee
+    67          88fff8            88
+    67f      ff888fff888f      ff888
+    67fff888fff8ff888f88fff888fff8ff
+    678ff888f88fff888fff8ff888f88fff
+    67888fff888f88fff8ff888fff888f88
+    67f88fff8ff888fff888f88fff8ff888
+    67fff888fff8ff888f88fff888fff8ff
+    678ff888f88fff888fff8ff888f88fff
+    67888fff888f88fff8ff888fff888f88
+    67f88fff8ff888fff888f88fff8ff888
+    67fff888fff8      88fff888fff8
+    67 ff888f            ff888f
+    67
+    67
+    67
+    67
+
+            f  f  f  f  f  f
+
+frame ms=900
+               +          +      •*
+     · ·   •·                +
+         °x             •  +    + ·•
+@mid center f WINNER
+
+
+
+@big center e {winner}
+
+
+
+
+@text center b {car}
+
+@text center f {time}
+
+
+    x          * x °        +       ·
++ ·                     *
+                •  x
+ink
+               a          d      ba
+     c c   bc                c
+         de             b  9    a ac
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    d          9 a e        e       d
+c b                     d
+                a  b
+
+frame ms=900
+  +                       *   •
+·    °* •         •
+     ·                  * °
+@mid center e WINNER
+
+
+
+@big center e {winner}
+
+
+
+
+@text center b {car}
+
+@text center f {time}
+
+
+       •                  *    +   • + x
+°•    •     •     *           x      +
++ °  •      x   ·
+ink
+  a                       a   e
+d    e9 e         9
+     b                  9 9
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+       c                  d    e   c d a
+9b    9     d     9           d      a
+a c  e      b   a
+
+frame ms=900
+ *                     ••  ·
+    x                ·            ·*
+                      ·               x
+@mid center f WINNER
+
+
+
+@big center e {winner}
+
+
+
+
+@text center b {car}
+
+@text center f {time}
+
+
+  •    x         x *              *   •
+ +    °  •° * *               •     °
+     +               x+      x
+ink
+ e                     b9  c
+    b                b            de
+                      e               e
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  a    c         d b              e   e
+ e    a  b9 d c               d     a
+     e               cc      d
+
+frame ms=900
+                •     °    +         x
+           +  x                +    +
+       ·    +   · x                   ·
+@mid center e WINNER
+
+
+
+@big center e {winner}
+
+
+
+
+@text center b {car}
+
+@text center f {time}
+
+
+        ·       ·      •    °•
+·            x                         x
+        x       +      °   *
+ink
+                e     e    e         d
+           9  a                d    a
+       d    d   c e                   c
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        b       a      e    a9
+a            b                         a
+        d       e      e   a
+
+frame ms=250 bg=14
+ x        x  °
+         °                      + °
+           ·                 °
+            +  •
+   x      °        +     •
+          ·°      **        *
+@big center 0 {winner}
+   +              x         x
+                              +      •
+ ·     *          •             +
+       + °           +     °           •
+                         x
+@text center 0 THE CROWD GOES MILD
+            °       °  x   •  °
+ °    •                       *      °
+  x
+    + •                            °
+ °           °                      +
+  °    x     •
+                    *   ·    *
+ink
+ b        d  9
+         c                      a d
+           a                 b
+            c  c
+   a      c        d     9
+          bd      cb        e
+        b            c                9
+   a              e         a
+                              c      b
+ 9     d          a             9
+       d e           e     b           b
+                         e
+  e
+            9       e  e   b  a
+ e    e                       a      9
+  e
+    d 9                            9
+ a           9                      9
+  b    9     c
+                    b   d    a
+
+frame ms=250
+       *                    +
+                                x
+  x     *      °          *           °
+        •     •             °
+                                °
+   ·         *            x   ·      x
+@big center e {winner}
+      °   °      °             •       *
+                                  +    °
+                  +      •
+          ·                            •
+             x   ·
+@text center f THE CROWD GOES MILD
+                       x    *  ·
+     +              +
+        °                +
+
+ x               •
++ •        •                     •
+      +  •                  +        *
+ink
+       a                    a
+                                d
+  e     c      d          e           c
+        e     e             e
+                                e
+   b         a            9   9      a
+    b                              c
+      c   d      9             d       d
+                                  e    c
+                  b      e
+          e                            b
+             c   9
+   e     e           a     e        b  9
+                       c    e  b
+     d              a
+        e                9
+
+ a               e
+e b        9                     9
+      a  b                  c        9
+
+frame ms=250 bg=14
+                                   +
+              *°     *
+  x+                           *   ·  x
+ x             +   x   ·          ·
+        x x     +
+                             *    °
+@big center 0 {winner}
+              +  x                   +
+                                +
+     +
+ °     ·
+          ·   +             °
+@text center 0 THE CROWD GOES MILD
+  *                  ·
+                                  *
+     *                   x
+
+x         ·   x+          +       ·
+                 *  +      °
+    •       +   *   •  °   + °
+ink
+                                   e
+              b9     d
+  a9                           d   e  a
+ b             9   d   a          e
+        c c     a
+                             e    9
+              d  e e 9            e
+              e  c                   9
+                                d
+     9
+ d     c
+          b   d             c
+      b          a
+  9                  a
+                                  c
+     9                   c
+
+e         d   bc          c       e
+                 a  e      c
+    c       b   e   9  a   d b
+
+frame ms=250
+             •       *
+     ·°    °      x          °
+   °     °                         x
++*     +  °          ·       °    •  ·
+               +  °     °
+   +
+@big center e {winner}
+       °•
+    •                               +
+              ·                x
+   °     ·           °
+           x
+@text center f THE CROWD GOES MILD
+  •         •       •    +       °
+          +        x • x
+                                   °
+
+        °                      ·
+  +                    °
+ °   ·                          °
+ink
+             e       e
+     cc    a      a          9
+   9     b                         9
+cd     e  c          b       c    c  b
+               a  e     d
+   b
+   a                    a              e
+       dc
+    e                               c
+              a                b
+   b     a           e
+           d
+            d   d
+  c         c       b    9       9
+          9        d 9 e
+                                   c
+
+        d                      e
+  9                    d
+ c   a                          d
+
+frame ms=1500
+       * ·      x°      ·    °·        •
+          x   +              x  x
+
+
+@big center e {winner}
+
+
+
+
+
+@text center b {car}
+
+@text center f {time}
+
+
+@text center 7 RESULTS WHEN THE LAST ONE IS IN
+
+
+     x                  x
+   ·        *·          + *            °
+ink
+       a d      c9      a    ac        a
+          c   a              a  a
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+     d                  a
+   a        ed          d c            a

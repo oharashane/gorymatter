@@ -1,0 +1,105 @@
+# A message of the robots' broadcast (D-178): `screens/broadcast.txt`'s lines of this kind, its
+# headline as `{head}` and its words as `{text}`, the world's numbers already in them.
+anim = msg-notice
+about = A citizen notice: a red band flashing CITIZEN NOTICE, the citizen's name big, the notice typed out.
+size = 40 20
+ms = 1000
+vars = head text
+
+frame ms=180 bg=4
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      c c c c c c c   c c c c c c
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=180
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      f f f f f f f   f f f f f f
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=180 bg=4
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      c c c c c c c   c c c c c c
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=180
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      f f f f f f f   f f f f f f
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=180 bg=4
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      c c c c c c c   c c c c c c
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=180
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccccccccccc
+      f f f f f f f   f f f f f f
+cccccccccccccccccccccccccccccccccccccccc
+
+frame ms=6500
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@big center e {head}
+
+
+
+
+
+@type center f 5 {text}
+
+
+
+
+
+
+@text center 8 NO ACTION IS REQUIRED. YET.
+ink same
+
+frame ms=4000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+      C I T I Z E N   N O T I C E
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@big center e {head}
+
+
+
+
+
+@wrap center f 5 {text}
+
+
+
+
+
+
+@text center 8 NO ACTION IS REQUIRED. YET.
+ink same

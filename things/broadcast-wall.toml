@@ -1,0 +1,30 @@
+# A screen of the robots' broadcast on a wall (D-178): a dark frame 5.6 m across hung flat on a
+# building's face, its face (+z) out from the wall, one body of 350 kg held at its back's middle
+# (its origin, on the wall) as hard as a board. Its screen of 40 by 20 characters is fed by the
+# server (`play::show`) and drawn by the page; a round shoots it out, and a minute later it is whole
+# again and boots. Made by the game at the first step on the hospital's front, over the fountain
+# where players start, not placed by the town. A thing file (D-127).
+name = "broadcast-wall"
+about = "A broadcast screen on a wall: a 5.6 m frame hung flat on a building's face, 350 kg; its screen of 40 by 20 characters shows the robots' broadcast."
+material = "metal"
+friction = 0.6
+mass = 350
+
+[[part]]
+id = "frame"
+size = [5.6, 4.4, 0.4]
+at = [0, 0, 0.2]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "frame"
+to = "world"
+at = [0, 0, 0]
+breaks = 60000
+twist = 80000
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

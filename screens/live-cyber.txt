@@ -1,0 +1,53 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The cyber truck's own read-outs, filled in by the page from its dash many times a second
+# (`{mph}`, `{gear}`, `{batt}`, `{charge}`), looping while it is lit.
+anim = live-cyber
+about = The cyber truck's read-outs while it is lit: speed in mph big, D or R, the battery.
+size = 32 14
+ms = 500
+loop = yes
+vars = mph gear batt charge
+
+frame
+▐CYBER TRUCK                {gear:>2}
+────────────────────────────────
+@big center f {mph}
+
+
+
+@text center 7 MPH
+
+ BATT {batt:bar16} {batt:>3}%
+
+@text center 8 STAINLESS · BULLETPROOF-ISH
+
+
+@text center a {charge}
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbe
+88888888888888888888888888888888
+
+
+
+
+
+
+ 7777 a
+
+frame
+▐CYBER TRUCK                {gear:>2}
+────────────────────────────────
+@big center f {mph}
+
+
+
+@text center 7 MPH
+
+ BATT {batt:bar16} {batt:>3}%
+
+@text center 8 STAINLESS · BULLETPROOF-ISH
+
+
+@text center 2 {charge}
+ink same
