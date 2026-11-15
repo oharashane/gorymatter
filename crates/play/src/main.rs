@@ -6251,6 +6251,10 @@ impl Game {
             if let Err(e) = self.make_vending() {
                 eprintln!("play: the wand machine: {e}");
             }
+            // (and the loop's sign by its run-up, the last body of all, D-145's addition)
+            if let Err(e) = self.make_loop_sign() {
+                eprintln!("play: the loop's sign: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -10743,6 +10747,7 @@ mod tests {
     mod lamps;
     mod laps;
     mod limo;
+    mod loopcars;
     mod lotbays;
     mod lowrider;
     mod mix;

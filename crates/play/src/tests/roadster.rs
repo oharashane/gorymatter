@@ -653,7 +653,7 @@ pub(super) struct LoopRun {
 /// At the wheel of a roadster on the loop's run-up 50 m short of its foot, its fans on or off,
 /// driven up to `kmh` and held at it all the way round as a cruise control holds a speed, 30 s.
 pub(super) fn loop_run(fans: bool, kmh: f32) -> LoopRun {
-    use crate::coaster::{RUN_UP, SHIFT, frame, size};
+    use crate::coaster::{RUN_UP, frame, shift, size};
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
@@ -708,7 +708,7 @@ pub(super) fn loop_run(fans: bool, kmh: f32) -> LoopRun {
         if run.over_top > 0.0
             && run.over_top.is_finite()
             && local.z > 12.0
-            && local.x < -SHIFT / 2.0
+            && local.x < -shift() / 2.0
             && local.y < 1.5
             && (r * Vec3::Y).y > 0.9
         {
@@ -1156,7 +1156,7 @@ pub(super) fn loop_try_at(
     angle: f32,
     cross: f32,
 ) -> LoopTry {
-    use crate::coaster::{RUN_UP, SHIFT, frame, size};
+    use crate::coaster::{RUN_UP, frame, shift, size};
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
@@ -1315,7 +1315,7 @@ pub(super) fn loop_try_at(
         }
         if over_top
             && local.z > 12.0
-            && local.x < -SHIFT / 2.0
+            && local.x < -shift() / 2.0
             && local.y < 1.5
             && (r * Vec3::Y).y > 0.9
         {
@@ -1383,8 +1383,9 @@ fn into_the_loop_at_130_it_does_not_blow_up() {
 
 /// The owner, of the 12 m loop: "i barely got in the loop at all when it exploded, i was like 5-10
 /// degrees off flat, barely anything". There, 10 to 12 m along, the loop's own lane out runs 1.5 m to
-/// the right of the way up with its edge at a car's height (on the 18 m loop, 18 to 20 m along): a
-/// car coming in 30° off the run-up's line drives into it. That is a real crash, not the loop's
+/// the right of the way up with its edge at a car's height (on the 18 m loop, 18 to 20 m along; 6 m
+/// to the right since D-145's addition widened the gap): a car coming in 30° off the run-up's line
+/// drives into it. That is a real crash, not the loop's
 /// wall read as one: it loses most of its speed along its floor in a quarter second and blows up as
 /// any car rammed so does (D-30). Straight in it does not (`into_the_loop_at_130_it_does_not_blow_up`).
 #[test]
@@ -1440,7 +1441,7 @@ fn loop_window() {
 #[test]
 #[ignore = "a measure: PLAY_NO_LOOP=1 cargo test -p play --release loop_site -- --ignored --nocapture"]
 fn loop_site() {
-    use crate::coaster::{RUN_OUT, RUN_UP, SHIFT, WIDTH, size};
+    use crate::coaster::{RUN_OUT, RUN_UP, WIDTH, shift, size};
     let mut g = Game::new(1987, &repo_root()).expect("a game");
     g.step();
     let (base, turn) = crate::coaster::frame(0.0);
@@ -1448,8 +1449,10 @@ fn loop_site() {
     let (_, _, top_z) = size();
     let end = 2.0 * top_z + RUN_OUT;
     let (mut met, mut highest) = (Vec::new(), 0.0f32);
+    // (across from 1 m outside the gantry's column past the lane out to 8 m left of the middle)
+    let right = -(shift() + WIDTH / 2.0 + 3.0).ceil() as i32;
     for iz in (-RUN_UP as i32 - 2)..=(end as i32 + 1) {
-        for ix in -18..=8 {
+        for ix in right..=8 {
             let q = base + turn * Vec3::new(ix as f32, 0.0, iz as f32);
             let ray = oxijolt::RayCast::new(
                 RVec3::new(q.x, 45.0, q.z),
@@ -1467,8 +1470,8 @@ fn loop_site() {
     }
     let corners = [
         (WIDTH / 2.0, -RUN_UP),
-        (-SHIFT - WIDTH / 2.0, end),
-        (-SHIFT - WIDTH / 2.0 - 2.1, top_z),
+        (-shift() - WIDTH / 2.0, end),
+        (-shift() - WIDTH / 2.0 - 2.1, top_z),
     ];
     let inside: Vec<String> = corners
         .iter()

@@ -15858,6 +15858,123 @@ loop some of that helps it".
   against a server of it, 40 snaps, no errors; `mp.js`, 38 passed, 0 failed, 0 waived; the wiki's 7
   passed and its check 0 problems over 276 pages.
 
+**Addition, 2026-11-14: the loop's two lanes further apart, every car measured on it, and a sign in
+mph.** The owner, after playing it: "i did go around the loop in the sedan, cyber truck didn't make
+it, nor the roadster with the fan, maybe i was going too far out not fast enough. i don't know km/h,
+mph for me please!" Then, to the questions (a wider gap between the lanes, the cars measured with
+nothing on them changed, a sign at the run-up): "yes to defaults but make sure signs are not possibly
+in the way of cars". Speeds here are km/h with mph beside them for the owner.
+
+- **The gap** (`coaster::SHIFT`, 15 m where it was 10.5; `shift()`, a test's `LOOP_SHIFT` for the
+  measure before and after in one build). Where the lane out comes down beside the way up, its edge
+  stands at a car's height. Measured by `tests::loopcars::loop_gap` (a slab along the run-up's painted
+  right-hand line moved out 5 cm at a time, and a box the cyber truck's size, 2 m across, 0.15 to 1.85
+  m up and 5.7 m long, leaving that line at the foot with its front right corner on it, going straight
+  on at each heading off it, every 0.25 m against the loop's own body): before, the lane out's solid at
+  a car's height stood 1.65 m from the painted line (17.7 m along, 1.29 m up), and the box met it from
+  5 degrees off the line; now 6.10 m (16.0 m along, 1.65 m up) and 15 degrees. The road edge to road
+  edge is 6 m, where it was 1.5. A car whose body stays inside the painted lines touches it neither
+  way; what changed is how far off line a car has to go. Driven (`loop_window` with `LOOP_ANGLE`, the
+  roadster as at its home, fans on, its right-hand side on the painted line at the foot, its wheel held
+  straight, 70 and 130 km/h): before, at 5, 8, 10, 12, 15 and 20 degrees off it struck the lane out's
+  edge 16 to 19 m along, 0.3 to 1.1 m up, its driver thrown at 70 and blown up at 130 from 8 degrees;
+  now at 5 degrees it runs off the way up's edge and rolls, at 8 to 12 degrees it passes the loop and
+  the lane out by and runs on, unsteered, into the highway's corner 85 to 89 m on, at 15 degrees it
+  strikes the lane out's edge 22 m along, 0.3 to 0.4 m up (its driver thrown, not blown up), and at 20
+  degrees 18 m along (blown up at 130). `into_the_loops_lane_out_from_the_side_is_a_real_crash` (30
+  degrees) still strikes it and blows up. **The site** (`loop_site`, with the loop left out): rays down
+  over the footprint met nothing above the ground either way; the lane out's end is 5.1 m inside the
+  highway's inner edge, where it was 7.3, its length as it was. The gantry's columns stand outside
+  both lanes as before. Each of the loop's solid pieces now says which it is (`PART_UP`, `PART_DOWN`,
+  `PART_GANTRY`, its compound child's user data), for the measures. **The roadster's window kept**:
+  `the_standing_roadster_comes_round_the_loop_on_its_fans` (60, 65 and 70 km/h) and the other loop
+  tests pass on the wider loop; measured at 10.5, 13.5 and 15 m (`loop_cars`, the same three cars and
+  the roadster), the cars came out the same within a step, and at 13.5 the roadster's driver was thrown
+  on the way down at 70 km/h, so 15.
+- **Every car on the loop** (`tests::loopcars::car_run`, the measure `loop_cars`; nothing on any car
+  changed): the town's own car of each model at the wheel on the run-up 50 m short of the foot,
+  straight up its middle, set going at a speed and held at it as a cruise control holds one (the gas to
+  keep it, never the brake on the loop, so on the climb it is W held), a car with gears in the gear a
+  player would be in and shifted up at 90% of its redline as the fishtail rig does, never down; the
+  roadster with its standing spec. "Round" is over the top on three wheels or more and onto the lane
+  out on its wheels with its driver at the wheel and nothing blown up. One run a speed, every 10 km/h
+  from 50 to 160:
+  - cyber truck: round from 70 to 160 (43 to 99 mph), not at 50 and 60;
+  - sedan: round from 100 to 160 (62 to 99 mph), not at 50 to 90;
+  - muscle car: round from 100 to 160 (62 to 99 mph); at 90 it came round without its driver;
+  - hatch: round from 110 to 160 (68 to 99 mph); wagon: 100 to 160 (62 to 99 mph); police car: 90
+    to 150 (56 to 93 mph), not at 160; jeep: 110 to 160 asked (it came in at 103 to 135, 64 to 84
+    mph, its most); rally car: 70 to 160 (43 to 99 mph); saloon: 90 to 150 (56 to 93 mph), at 80 and
+    160 round without its driver; van: 120 to 160 (75 to 99 mph), at 110 round without its driver;
+    pickup: 120 to 160 (75 to 99 mph), at 110 round without its driver; mini: round at 90, 100, 120
+    and 130, not at 110 (round without its driver, then it blew up), 140 (blew up), 150 and 160
+    (blew up);
+  - the roadster, fans on, every 5 km/h from 50 to 90: in the middle round from 60 to 75 (37 to 47
+    mph) and at 90, not at 50, 55 (round without its driver), 80 and 85; 2 m left of the middle round
+    from 60 to 75; 2 m right of it from 60 to 90 (37 to 56 mph). Fans off, every 10 km/h from 60 to
+    150: round at 80 and 90 (50 and 56 mph) only.
+- **How they fail.** Too slow, every car the same way: its springs on their stops where the easement
+  bends hardest (9 to 20 m along, under 2 m up), then high on the wall fewer than three wheels on
+  the road, and it falls back (the sedan at 90 got 36.7 m up of 39.2; the cyber truck at 60, 35.9). At
+  the slow edge of a window some come over the top and round, but their driver is thrown on the way
+  down (the muscle car at 90, the saloon at 80, the van and the pickup at 110). Springs on their stops
+  and the body touching the road are in nearly every run, round or not: the sedan's front bumper on the
+  road 23 to 28 m along at every speed it came round at; the cyber truck's never touched it in the runs
+  it came round in. Too fast,
+  the low roadster's body drags it to a stop on the wall (80 and 85 in the middle, fans on: fell back
+  from 32.3 and 29.4 m up), as D-145 found. Straight up the middle only the mini blew up (at 110,
+  140 and 160).
+- **The cyber truck** comes round. From a standstill at the run-up's start (`loop_reach`, W held from
+  60 m short of the foot) it meets the foot at 108 km/h (67 mph) and comes round. What made it fail,
+  measured: off the gas from the foot on (`LOOP_LIFT=1`, as a driver who lets W go there), it failed
+  at every speed from 70 to 120 km/h (43 to 75 mph), came round without its driver at 130 and round
+  at 140; the sedan the same. With its middle 3.5 m off the road's middle either way, its outer wheels
+  are past the road's edge and it ran off the way up at every speed from 60 to 120 (it blew up at
+  120 3.5 m left, and at 110 and 120 3.5 m right); 2 m right it came round from 70 to 120, 2 m left
+  from 70 to 100 and at 110 and 120 round without its driver. Floored from 150 m short it met the foot at 147 km/h (91 mph) and came round,
+  its driver thrown on the way down.
+- **Reaching the speed** (`loop_reach`, W held from a standstill 60 m short of the foot, the run-up's
+  start at the street's edge, and 150 m short, from across the street): from the run-up's start the
+  sedan met the foot at 71 km/h (44 mph), the muscle car 72, the hatch 67, the wagon 72, the police car
+  76, the jeep 67, the van 55, the pickup 67: none of them came round; the saloon (83), the rally car
+  (103) and the mini (75) did. From 150 m short the sedan (100), the muscle car (81), the wagon (99),
+  the police car (112), the rally car (139) and the saloon (124) came round; the hatch (91), the jeep
+  (86), the van (77) and the pickup (86) did not. The roadster with its fans on, floored from the
+  run-up's start, met the foot at 103 km/h (64 mph), too fast for its window, and fell back from 26.8
+  m up.
+- **The sign** (`coaster::SIGN_TEXT`, `make_loop_sign`, the last body of all, after the wand
+  machine). Its two lines: "40-45 MPH  FANS ON" (inside the roadster's measured window, in the middle
+  and 2 m either side) and "NO FANS: 65+ MPH" (the slowest the sedan, the cyber truck and the muscle
+  car all came round at was 100 km/h, 62 mph, and all three came round at every speed from there to
+  160; the wagon, the police car, the rally car and the saloon too; the hatch and the jeep need 110,
+  the van and the pickup 120). A board 8 m across and 3.6 m high, its underside 2.2 m up, on two posts,
+  one static body (it is struck as a wall is), its words lit from inside as the boards are, the fans'
+  line under a band in the cyan of the roadster's FANS lamp, the other under the loop's red. Not at
+  the run-up's start: the run-up's first 34 m cross the jump ramps' kept run-out (D-140), so it stands
+  just past it, 23 m right of the run-up's middle and 16 m short of the foot (`SIGN_AT`), facing the
+  run-up's start, and reads from there. Out of every car's way (`loop_sign_is_out_of_every_cars_way`,
+  a test: a box a car's size and a truck's height, 2.6 m across, 0.1 to 4.1 m up, 5 m long, swept every
+  0.5 m along every way a car goes near it and across each way's width, never meets it): the run-up 1.5
+  m past either edge and on back over the street, cars leaving the run-up's start up to 15 degrees off
+  its line either way, the lane out and on past its end, the street at the run-up's start, every road
+  of the town's drivers (`Roads::whole`, the cabs', the tow trucks' and the roadster's own; the trash
+  trucks'; the factory's), the turns from the street onto the run-up from either way at every radius
+  from 6 to 30 m, and the ramps' jumps straight and up to 10 degrees off. The least room beside a car on
+  those ways: 1.2 m, a car leaving the run-up's right-hand edge 15 degrees off; 2.8 m, a jump off the
+  ramp at z 158 10 degrees off. Its footprint stands 14.7 m from
+  the run-up's right-hand edge, 50.1 m from the lane out, 41.7 m from the street's edge and 49.7 m
+  inside the highway's inner edge.
+- **Pictures** (`train/runs/loop2/`, `loopfilm.sh`, `film.js`; `PLAY_ROADSTER_DEMO_MODEL` sets an
+  electric of the town's in the roadster's place on the loop, `PLAY_ROADSTER_DEMO_BACK` how far short of
+  the foot): `loop-sign-cyber-seat-50m.png` and `loop-sign-cyber-seat-60m.png` (the sign from the cyber
+  truck's seat, 50 and 60 m short of the foot; from the roadster's seat its tinted T-top fills the top
+  of the view), `loop-cyber-90kmh-side.mp4` (the cyber truck round at 90, 56 mph, from the side).
+- **Checks.** Play's roadster, coaster, loop, ignition, tyres, cab, dually, comeback, sheet_bonnet and
+  jeep filters: 85 passed, 0 failed, 35 ignored, no KNOWN FLAKY line (the dually's plow street passed
+  outright); the page check against a server of it, 40 snaps, no errors; `mp.js`, 41 passed, 0
+  failed, 0 waived; the wiki's 7 passed and its check 0 problems over 279 pages. The sign and the loop
+  are no part of the town's parts or props, so their prints were not made again.
+
 ## D-146 — A court house on the main street: a civic hall up four steps behind six columns and a glass front, where E at a kiosk shows a part of the world's settings, changed there by anyone (D-146's addition); the sun switch moves into its hall, under a sunroof (2026-11-11)
 
 The owner asked earlier for a court house on main street where you walk in to read and change the
