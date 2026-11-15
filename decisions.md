@@ -9132,6 +9132,68 @@ them.
   from 50 km/h than before), and whether its rear tyres should grip less, which makes it livelier
   and, at 1.0, spins it with W held.
 
+**Addition, 2026-11-14 and 15: the wagon made slower than the sedan.** The owner, 2026-11-14:
+"the wagon should be slower than the sedan", unsure by how much. It had been the quicker of the
+two off the line from the start ("the wagon is quicker off the line than the sedan for its weight
+over its driven rear wheels", above: 9.73 s to 100 km/h against 9.77, and on its springs 7.92 s):
+the sedan spins its rear tyres pulling away, and the wagon's weight further back holds its tyres
+down. Its test had asked for 9 to 11 s, a bar set by the sedan's 10 s. Measured on D-160's branch
+(`flaky`, master 4a9cadf merged), both cars on the same floor in the same run, with the test's own
+driver (`run_up`, changing up at 0.9 of the red line) and D-160's steadier one (`change_up`, that
+or after 0.1 s on the limiter):
+
+- **As it was** (1,265 kg): 100 km/h in 8.97 s and 8.00 s; the sedan (1,227 kg) 9.83 s and
+  8.63 s. Quicker by 0.86 and 0.63 s.
+- **The levers measured** (to 100 km/h, run_up's driver / the steady one; the sedan 9.83 / 8.63):
+  - weight in the rear body's own pieces (the roof, tailgate, its glass, load floor, rear quarters,
+    sides and their glass, together): 50 kg more 9.47 / 8.30, 100 kg 10.45 / 8.55, 150 kg 10.08 /
+    8.93, 175 kg 10.60 / 9.03, 200 kg 11.15 / 9.15. Weight at the back also loads the driven
+    wheels, so it slows the launch less than its share of the mass. But those pieces, 2.4 times
+    heavier on the same welds, broke away: into a wall at 50 km/h the roof and both rear side
+    windows came off (5 pieces against 2) and the rear frame bent 11.4° (5.7° before);
+  - a taller final drive is no lever: the wagon is short of grip, not of power. 3.6 for its 3.9
+    took it to 9.55 s on run_up's driver but 7.97 s on the steady one, quicker; with 100 kg more,
+    3.7 gave 9.95 / 8.50 and 3.6 9.80 / 8.58, against 10.45 / 8.55 for the weight alone;
+  - the same weight in its shell (the chassis body, the floor pan the pieces are welded to), its
+    centre unchanged: 150 kg 10.53 / 8.98, 200 kg 10.72 / 9.20; with its centre moved to where that
+    rear body is: 150 kg 10.17 / 8.78, 175 kg 11.07 / 8.93 (on the bar exactly), 185 kg 11.02 /
+    9.18, 190 kg 11.13 / 9.23, 200 kg 10.62 / 9.25. (Neither driver's time falls evenly with the
+    weight: each turns on the tick a gear change comes.)
+- **What changed** (`vehicles/wagon.toml`): its shell 185 kg heavier (760 to 945 kg) with its
+  centre of mass moved from [0, -0.1, -0.05] to [0, -0.012, -0.291], toward the middle of the roof,
+  tailgate, load floor, sides and their glass (0.35 m up and 1.28 m back): the longer body's weight
+  where that body is. No piece, weld, hinge or bend changed. The wagon is 1,450 kg, 223 kg over the
+  sedan; the sedan is as it was.
+- **As it is now** (the sedan the same in every run):
+
+  | | wagon before | wagon now | sedan |
+  |---|---|---|---|
+  | mass, kg | 1,265 | 1,450 | 1,227 |
+  | 0 to 100 km/h, run_up's driver / the steady one, s | 8.97 / 8.00 | 11.02 / 9.18 | 9.83 / 8.63 |
+  | 0 to 60 mph, the same, s | 8.42 / 7.45 | 10.35 / 8.52 | 9.33 / 8.12 |
+  | top speed, where it stops gaining in top gear (under 0.05 km/h in a second) | 152.4 km/h (94.7 mph) | 146.3 km/h (90.9 mph) | 151.6 km/h (94.2 mph) |
+  | the most run_up reaches before its red line or its 60 s end (its limit, not a top speed) | 153.0 km/h | 144.1 km/h | 151.1 km/h |
+  | from 100 km/h with S held | 39.07 m, 2.92 s | 40.32 m, 2.88 s | 39.07 m, 3.05 s |
+  | standing; straight at 60; round the held turn at 60: wheels on their stops | 0, 0, 0 | 0, 0, 0 | |
+  | leaning out in that turn, its last second (the most) | 3.00° (3.12°) | 2.82° (3.02°) | |
+  | lane change at 80: most yaw, slip, swings after | 24.2°/s, 0.9°, 0 | 23.4°/s, 0.7°, 0 | |
+  | over a 12 cm strip at about 20 km/h: up and down, pitched, still in | 0.078 m, 3.3°, 0.28 s | 0.073 m, 3.7°, 0.30 s | |
+  | driven at a kerb at 50 km/h at 15° / 30°: most tilt, a wheel off | 6.2°, 0.10 s / 4.4°, 0.13 s | 6.3°, 0.12 s / 6.2°, 0.18 s | |
+  | into a wall at 30 / 50 km/h: off; g | both headlamps; 13.4 / 22.4 | both headlamps; 14.8 / 25.7 | |
+  | at 50 km/h: bumper crushed, front and rear frame bent | 0.457 m, 14.1°, 5.7° | 0.476 m, 22.9°, 5.8° | |
+
+  (`sprung_numbers`' own run to 100 km/h, its driver changing up at 0.97 of the red line: 8.05 s
+  before, 9.25 s now.)
+- **Test**: `the_wagon_drives_as_a_heavier_sedan` measures both cars in the same run by both
+  drivers and asks for the wagon at 100 km/h at least 0.3 s after the sedan by each
+  (`WAGON_LATER`), in place of 9 to 11 s; its other bars as they were (heavier than the sedan and
+  more of it behind the seats, the sedan's torque, its top past 140 km/h by run_up). Now: the wagon
+  11.02 and 9.18 s, the sedan 9.83 and 8.63. The measure `wagon_vs_sedan` (ignored) launches any
+  car both ways (`WAGON_VS=wagon,sedan`; `GORYMATTER_ROOT` at a copy of the files tries a wagon
+  changed). The springs test passes as it was.
+- **For the owner to feel**: the wagon about 1 s behind the sedan to 60 mph by the test's driver
+  (0.4 s by the steadier one), and 3.3 mph under it at the top (3.8 under its own old top).
+
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
 The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
