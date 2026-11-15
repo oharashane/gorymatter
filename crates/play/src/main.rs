@@ -523,6 +523,12 @@ struct Input {
     /// The grab held (the left button).
     #[serde(default)]
     grab: bool,
+    /// The right button held, and its presses so far: the bare hands' right hand (D-172's
+    /// addition: each button its own hand).
+    #[serde(default)]
+    rgrab: bool,
+    #[serde(default)]
+    rclicks: u32,
     /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
     #[serde(default)]
     throws: u32,
@@ -4416,8 +4422,10 @@ impl Game {
             "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
         ];
         let v = &mut self.vehs[slot];
+        // (nothing comes off the cyber truck, its doors neither, D-52, D-172's addition)
+        let steel = v.model == "cyber";
         for p in v.built.panels.iter_mut() {
-            if p.weld.is_some() && !keep.iter().any(|k| p.id.starts_with(k)) {
+            if p.weld.is_some() && !steel && !keep.iter().any(|k| p.id.starts_with(k)) {
                 p.detach(&mut self.world);
             }
         }
@@ -4490,8 +4498,8 @@ impl Game {
             }
             self.tally_zombie(z, was, "zombies_blast", by);
         }
-        // the loose panels of cars near it
-        for v in self.vehs.iter_mut() {
+        // the loose panels of cars near it (none of the cyber truck's, D-52, D-172's addition)
+        for v in self.vehs.iter_mut().filter(|v| v.model != "cyber") {
             let keep = [
                 "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
@@ -6878,7 +6886,7 @@ impl Game {
             walk
         } * (1.0 - grapple::HEFT_PACE * heft)
             // (dragging a body by the hand, D-172)
-            * (1.0 - hands::DRAG_PACE * p.bare.strain * f32::from(u8::from(p.bare.point)));
+            * p.bare.pace();
         // held in another's current (the gravity wand's grab, D-95): your keys do nothing
         if self.tick < p.jolted {
             wish = Vec3::ZERO;
@@ -7630,7 +7638,7 @@ impl Game {
             return;
         }
         // the bare hands: a tap punches, held they grab, the right button throws (D-172)
-        self.bare_hands(k, eye, look, pressed);
+        self.bare_hands(k, eye, look);
     }
 
     /// The connector wand (D-22, 5): a click picks where one end goes (what you look at within

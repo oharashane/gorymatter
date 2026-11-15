@@ -12,6 +12,11 @@ use super::*;
 
 /// Its body's half width (the hull's).
 const W: f32 = 1.0;
+/// Its front doorways (its file's `doorways`, D-172's addition): along (z) and up (y).
+const DOORWAY_Z: [f32; 2] = [0.06, 1.20];
+const DOORWAY_Y: [f32; 2] = [0.50, 1.45];
+/// How deep the doorways' frames are drawn, in from the side (m).
+const FRAME: f32 = 0.06;
 /// The nose's top edge, where the light bar runs, and the peak over the front seats (z, up).
 const NOSE: [f32; 2] = [2.84, 1.06];
 const PEAK: [f32; 2] = [0.55, 1.79];
@@ -28,6 +33,26 @@ const SILL: f32 = 0.45;
 const ARCH_FOOT: f32 = 0.60;
 const ARCH_TOP: f32 = 0.38;
 const ARCH_UP: f32 = 1.0;
+
+/// A point on the side's bevel at `z`, `up` of the way from the beltline to the top.
+fn bevel_at(z: f32, up: f32) -> Vec3 {
+    let s = STATIONS
+        .windows(2)
+        .find(|w| z <= w[0].0 && z >= w[1].0)
+        .map(|w| {
+            let k = (w[0].0 - z) / (w[0].0 - w[1].0);
+            w[0].1 + (w[1].1 - w[0].1) * k
+        })
+        .unwrap_or(W);
+    let (b, t) = (belt(z), top(z));
+    Vec3::new(W + (s - W) * up, b + (t - b) * up, z)
+}
+
+/// How far up the bevel (0 the beltline, 1 the top) the front doorways' head is at `z`.
+fn head_up(z: f32) -> f32 {
+    let (b, t) = (belt(z), top(z));
+    ((DOORWAY_Y[1] - b) / (t - b)).clamp(0.0, 1.0)
+}
 
 /// How high the top is at `z`: the line up the bonnet and the windscreen to the peak, the line
 /// down the roof and the bed behind it.
@@ -138,8 +163,55 @@ pub(crate) fn dress(part: &str, veh: usize) -> Vec<Vis> {
     match part {
         "chassis" => body(veh),
         "wheel" => wheel(),
+        // (its front doors, D-172's addition: brushed steel slabs over the body's sides, a black
+        // handle slot near the back edge of each)
+        "door_l" | "door_r" => door(if part == "door_l" { 1.0 } else { -1.0 }),
+        // (its seats, seen through an open doorway: dark)
+        "seat_l" | "seat_r" => vec![Vis {
+            kind: "box",
+            dims: [0.25, 0.06, 0.25],
+            at: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+            colour: json!({ "p": 6 }),
+        }],
+        "seatback_l" | "seatback_r" => vec![Vis {
+            kind: "box",
+            dims: [0.25, 0.25, 0.04],
+            at: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+            colour: json!({ "p": 6 }),
+        }],
+        // (and its window, tinted as the body's side windows)
+        "window_l" | "window_r" => vec![Vis {
+            kind: "box",
+            dims: [0.012, 0.19, 0.57],
+            at: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+            colour: json!({ "p": 9, "glass": "tinted" }),
+        }],
         _ => Vec::new(),
     }
+}
+
+/// A front door, its `side` (1 the left): a steel slab its panel's size, a handle slot on its
+/// outer face by its back edge.
+fn door(side: f32) -> Vec<Vis> {
+    vec![
+        Vis {
+            kind: "box",
+            dims: [0.022, 0.31, 0.61],
+            at: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+            colour: json!({ "s": STEEL, "metal": "steel" }),
+        },
+        Vis {
+            kind: "box",
+            dims: [0.004, 0.02, 0.09],
+            at: Vec3::new(side * 0.022, 0.2, -0.48),
+            rot: Quat::IDENTITY,
+            colour: json!({ "p": 6 }),
+        },
+    ]
 }
 
 fn v(x: f32, y: f32, z: f32) -> Vec3 {
@@ -170,7 +242,33 @@ fn body(veh: usize) -> Vec<Vis> {
             Face::Tinted => &mut tinted,
             Face::Black => &mut black,
         };
-        s.both(&[v(W, ba, za), v(wa, ta, za), v(wb, tb, zb), v(W, bb, zb)]);
+        // (over the front doorways only above their heads: the window on each door is drawn on
+        // the door, D-172's addition)
+        let [dz0, dz1] = DOORWAY_Z;
+        let cuts = [za, za.min(dz1).max(zb), za.min(dz0).max(zb), zb];
+        for k in 0..3 {
+            let (z1, z2) = (cuts[k], cuts[k + 1]);
+            if z1 - z2 < 1e-4 {
+                continue;
+            }
+            if k == 1 {
+                let (u1, u2) = (head_up(z1), head_up(z2));
+                s.both(&[
+                    bevel_at(z1, u1),
+                    bevel_at(z1, 1.0),
+                    bevel_at(z2, 1.0),
+                    bevel_at(z2, u2),
+                ]);
+            } else {
+                s.both(&[
+                    bevel_at(z1, 0.0),
+                    bevel_at(z1, 1.0),
+                    bevel_at(z2, 1.0),
+                    bevel_at(z2, 0.0),
+                ]);
+            }
+        }
+        let _ = (wa, wb, ba, bb, ta, tb);
     }
     // the pillars between the side windows and at the windscreen's edges, black over the glass
     let bevel = |z: f32, up: f32| {
@@ -236,13 +334,41 @@ fn body(veh: usize) -> Vec<Vis> {
             ]);
         }
     }
-    // the doors between them
+    // the doors between them, round the front doorway (D-172's addition: its door slab closes it,
+    // drawn on its own), and the doorway's frame
+    let [dz0, dz1] = DOORWAY_Z;
+    let dy0 = DOORWAY_Y[0];
     steel.both(&[
         side(front[3][0], SILL),
-        side(rear[0][0], SILL),
-        side(rear[0][0], belt(rear[0][0])),
+        side(dz1, SILL),
+        side(dz1, belt(dz1)),
         side(front[3][0], belt(front[3][0])),
     ]);
+    steel.both(&[
+        side(dz0, SILL),
+        side(rear[0][0], SILL),
+        side(rear[0][0], belt(rear[0][0])),
+        side(dz0, belt(dz0)),
+    ]);
+    steel.both(&[
+        side(dz1, SILL),
+        side(dz0, SILL),
+        side(dz0, dy0),
+        side(dz1, dy0),
+    ]);
+    // (the opening's edges, dark and `FRAME` deep, as a door frame's: its sill, its head under the
+    // roof's bevel, its jambs ahead and behind up the side and the bevel; inside them the cabin,
+    // its seats and its dash, open to the eye as to a hand)
+    let (h0, h1) = (bevel_at(dz0, head_up(dz0)), bevel_at(dz1, head_up(dz1)));
+    let (b0, b1) = (v(W, belt(dz0), dz0), v(W, belt(dz1), dz1));
+    let deep = |p: Vec3| p - Vec3::X * FRAME;
+    let (s0, s1) = (v(W, dy0, dz0), v(W, dy0, dz1));
+    black.both(&[s1, s0, deep(s0), deep(s1)]);
+    black.both(&[h0, h1, deep(h1), deep(h0)]);
+    for (a, b, c) in [(s1, b1, h1), (s0, b0, h0)] {
+        black.both(&[a, b, deep(b), deep(a)]);
+        black.both(&[b, c, deep(c), deep(b)]);
+    }
     // the tail's end
     steel.both(&[
         side(rear[3][0], rear[3][1]),

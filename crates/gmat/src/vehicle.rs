@@ -391,6 +391,13 @@ pub struct Chassis {
     /// or a zombie passes through a tyre that has nothing in it. None by default.
     #[serde(default)]
     pub parts: Vec<ChassisPart>,
+    /// Doorways cut out of a hull (D-172's addition, the cyber truck's front doors): boxes (as a
+    /// panel's `at` and `size`) each reaching one of its sides, all over the same length and height,
+    /// taken out of its one piece, so a door panel over one is all that closes it. The hull is then
+    /// a compound of the convex pieces round them (`doorway_pieces`): below them, above them, ahead,
+    /// behind, and the core between them. None by default.
+    #[serde(default)]
+    pub doorways: Vec<ChassisPart>,
 }
 
 /// A box of the chassis's own body (`Chassis::parts`): its middle against the chassis's centre
@@ -423,6 +430,65 @@ pub fn outline_centroid(outline: &[[f32; 2]]) -> ([f32; 2], f32) {
         [(cz / (6.0 * area)) as f32, (cy / (6.0 * area)) as f32],
         area as f32,
     )
+}
+
+/// A side view's outline (`[along, up]`) cut by a line: what of it lies on `keep`'s side of
+/// `[along, up][axis] = at` (keep: 1 above or ahead, -1 below or behind).
+fn clip_outline(poly: &[[f32; 2]], axis: usize, at: f32, keep: f32) -> Vec<[f32; 2]> {
+    let inside = |p: &[f32; 2]| (p[axis] - at) * keep >= 0.0;
+    let mut out = Vec::new();
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        if inside(&a) {
+            out.push(a);
+        }
+        if inside(&a) != inside(&b) {
+            let t = (at - a[axis]) / (b[axis] - a[axis]);
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    out
+}
+
+/// A hull's convex pieces round its doorways (`Chassis::doorways`), each an outline and the width
+/// it is carried across (`[x from, x to]`): below the doorways and above them, the whole width;
+/// between their heights, ahead of them and behind them, the whole width; and between their
+/// heights and along them, the core between the doorways (from a doorway's inner face to the
+/// other's, or to the side that has none). Pieces with nothing in them are left out.
+pub fn doorway_pieces(
+    outline: &[[f32; 2]],
+    half: f32,
+    doorways: &[ChassisPart],
+) -> Vec<(Vec<[f32; 2]>, [f32; 2])> {
+    let Some(d) = doorways.first() else {
+        return vec![(outline.to_vec(), [-half, half])];
+    };
+    let (y0, y1) = (d.at[1] - d.size[1] / 2.0, d.at[1] + d.size[1] / 2.0);
+    let (z0, z1) = (d.at[2] - d.size[2] / 2.0, d.at[2] + d.size[2] / 2.0);
+    let mut x = [-half, half];
+    for d in doorways {
+        let (lo, hi) = (d.at[0] - d.size[0] / 2.0, d.at[0] + d.size[0] / 2.0);
+        if d.at[0] > 0.0 {
+            x[1] = x[1].min(lo);
+        } else {
+            x[0] = x[0].max(hi);
+        }
+    }
+    let band = clip_outline(&clip_outline(outline, 1, y0, 1.0), 1, y1, -1.0);
+    let whole = [-half, half];
+    [
+        (clip_outline(outline, 1, y0, -1.0), whole),
+        (clip_outline(outline, 1, y1, 1.0), whole),
+        (clip_outline(&band, 0, z1, 1.0), whole),
+        (clip_outline(&band, 0, z0, -1.0), whole),
+        (
+            clip_outline(&clip_outline(&band, 0, z0, 1.0), 0, z1, -1.0),
+            x,
+        ),
+    ]
+    .into_iter()
+    .filter(|(p, w)| p.len() >= 3 && outline_centroid(p).1.abs() > 1e-4 && w[1] > w[0])
+    .collect()
 }
 
 /// Whether a side view's outline is convex: three points or more, every turn the same way.
@@ -1610,6 +1676,27 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     if !v.chassis.parts.is_empty() && v.chassis.hull.is_some() {
         errors.push("chassis.parts: a box chassis's, not a hull's".into());
     }
+    if !v.chassis.doorways.is_empty() {
+        let half = v.chassis.size[0] / 2.0;
+        let first = v.chassis.doorways[0];
+        let span =
+            |d: &ChassisPart, k: usize| [d.at[k] - d.size[k] / 2.0, d.at[k] + d.size[k] / 2.0];
+        let sided = v.chassis.doorways.iter().all(|d| {
+            let [lo, hi] = span(d, 0);
+            (hi - half).abs() < 0.01 || (lo + half).abs() < 0.01
+        });
+        let alike = v
+            .chassis
+            .doorways
+            .iter()
+            .all(|d| span(d, 1) == span(&first, 1) && span(d, 2) == span(&first, 2));
+        if v.chassis.hull.is_none() || !sided || !alike {
+            errors.push(
+                "chassis.doorways: a hull's, each reaching one of its sides, all over the same length and height"
+                    .into(),
+            );
+        }
+    }
     for (i, p) in v.chassis.parts.iter().enumerate() {
         for (k, s) in p.size.iter().enumerate() {
             positive(&format!("chassis.parts[{i}].size[{k}]"), *s, &mut errors);
@@ -2498,7 +2585,7 @@ pub fn spawn(
     let shape = match &file.chassis.hull {
         // one piece, its side view carried across its width (D-52); Jolt puts a hull's centre
         // of mass at its middle, moved from there to where the file has it
-        Some(outline) => {
+        Some(outline) if file.chassis.doorways.is_empty() => {
             let points: Vec<oxijolt::Vec3> = outline
                 .iter()
                 .flat_map(|&[z, y]| [Vec3::new(half.x, y, z), Vec3::new(-half.x, y, z)])
@@ -2507,6 +2594,37 @@ pub fn spawn(
             let hull = Shape::new_convex_hull(&points)?;
             let ([cz, cy], _) = outline_centroid(outline);
             Shape::new_offset_center_of_mass(&hull, (com - Vec3::new(0.0, cy, cz)).into())?
+        }
+        // with doorways cut out of it (D-172's addition): its convex pieces round them, one
+        // compound, its centre of mass moved from their middle by volume to where the file has it
+        Some(outline) => {
+            let pieces = doorway_pieces(outline, half.x, &file.chassis.doorways);
+            let mut hulls = Vec::new();
+            let (mut mid, mut all) = (Vec3::ZERO, 0.0f32);
+            for (poly, [x0, x1]) in &pieces {
+                let points: Vec<oxijolt::Vec3> = poly
+                    .iter()
+                    .flat_map(|&[z, y]| [Vec3::new(*x1, y, z), Vec3::new(*x0, y, z)])
+                    .map(Into::into)
+                    .collect();
+                let ([cz, cy], area) = outline_centroid(poly);
+                let volume = area.abs() * (x1 - x0);
+                mid += Vec3::new((x0 + x1) / 2.0, cy, cz) * volume;
+                all += volume;
+                hulls.push(Shape::new_convex_hull(&points)?);
+            }
+            let mid = mid / all.max(1e-6);
+            let children: Vec<oxijolt::CompoundChild> = hulls
+                .iter()
+                .map(|s| oxijolt::CompoundChild {
+                    shape: s,
+                    position: Vec3::ZERO.into(),
+                    rotation: Quat::IDENTITY.into(),
+                    user_data: 0,
+                })
+                .collect();
+            let compound = Shape::new_compound(&children)?;
+            Shape::new_offset_center_of_mass(&compound, (com - mid).into())?
         }
         // its box and its parts, one compound (D-132); Jolt puts a compound's centre of mass at
         // its children's middle by volume, moved from there to where the file has it

@@ -844,7 +844,7 @@ mod tests {
             .filter(|p| p.weld.is_some())
             .count();
         println!(
-            "CYBER: 11 rounds into its side, burning {after_11}; the 12th, burning {after_12}, someone 3 m off dead {dead}, its engine {}, {kept} of its {} panels (the seats) still on",
+            "CYBER: 11 rounds into its side, burning {after_11}; the 12th, burning {after_12}, someone 3 m off dead {dead}, its engine {}, {kept} of its {} panels (the seats, the doors, their windows) still on",
             g.vehs[slot].engine,
             g.vehs[slot].built.panels.len()
         );
