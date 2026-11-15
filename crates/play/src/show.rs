@@ -186,6 +186,7 @@ impl Game {
 
     /// What screen `i` should show now over its rows, if anything.
     fn want_play(&self, i: usize, race: Option<&(Play, bool)>) -> Option<Play> {
+        let cur = self.screens[i].play.as_ref();
         let s = &self.screens[i];
         // stood up again: it boots first
         if let Some(&(_, t)) = self.shows.booted.iter().rev().find(|(k, _)| *k == i) {
@@ -205,7 +206,7 @@ impl Game {
         }
         match racey(s.feed) {
             Some(end) => race.filter(|(_, all)| end || *all).map(|(p, _)| p.clone()),
-            None if matches!(s.feed, Feed::Deaths | Feed::Broadcast(_)) => self.city_show(i),
+            None if matches!(s.feed, Feed::Deaths | Feed::Broadcast(_)) => self.city_show(i, cur),
             None => None,
         }
     }
@@ -299,7 +300,7 @@ impl Game {
     /// The robots' broadcast on city screen `i` now: an animation or a message in its part of the
     /// minute, the eye on every screen at once every `SIMULCAST` s, a stare-down won; else its own
     /// rows.
-    fn city_show(&self, i: usize) -> Option<Play> {
+    fn city_show(&self, i: usize, cur: Option<&Play>) -> Option<Play> {
         let lib = gmat::anim::library();
         let s = self.tick / 60;
         if let Some((_, t, name)) = self.shows.stared.iter().rev().find(|(k, _, _)| *k == i) {
@@ -322,6 +323,17 @@ impl Game {
         // (a part begun before the world did began with it)
         let start = s.saturating_sub(at - from);
         let t0 = start * 60;
+        // (the part's showing chosen at its start stands until the part ends: its message's values
+        // are taken once)
+        if let Some(c) = cur.filter(|c| {
+            c.t0 == t0
+                && match part {
+                    Part::Anim => BROADCAST.contains(&c.anim.as_str()),
+                    Part::Message => c.anim.starts_with("msg-"),
+                }
+        }) {
+            return Some(c.clone());
+        }
         let seed = mix(&[minute, i as u64, from]);
         match part {
             Part::Anim => {
@@ -383,9 +395,9 @@ impl Game {
     /// A live number or name for the broadcast, as screen `i` would say it; none if there is
     /// nothing to say (no one here, no race run yet).
     pub(crate) fn fact(&self, name: &str, i: usize) -> Option<String> {
-        let counts = self.stats.counts();
-        let w = |k: &str| counts.world.get(k).copied().unwrap_or(0.0);
-        let board = self.stats.board(&[]);
+        // (the counters and the board only for the values that need them: both are copied whole)
+        let w = |k: &str| self.stats.counts().world.get(k).copied().unwrap_or(0.0);
+        let board = || self.stats.board(&[]);
         Some(match name {
             "player" => self.nearest_name(i)?,
             "citizen" => self
@@ -399,6 +411,7 @@ impl Game {
                 .count()
                 .to_string(),
             "killed" => {
+                let counts = self.stats.counts();
                 let n: f64 = [
                     "zombies_car",
                     "zombies_gun",
@@ -408,16 +421,16 @@ impl Game {
                     "zombies_other",
                 ]
                 .iter()
-                .map(|k| w(k))
+                .map(|k| counts.world.get(*k).copied().unwrap_or(0.0))
                 .sum();
                 format!("{n:.0}")
             }
-            "deaths" => board
+            "deaths" => board()
                 .iter()
                 .map(|(_, d)| d.total() as u64)
                 .sum::<u64>()
                 .to_string(),
-            "leader" => board
+            "leader" => board()
                 .iter()
                 .find(|(_, d)| d.total() > 0)
                 .map(|(n, _)| n.to_uppercase())?,

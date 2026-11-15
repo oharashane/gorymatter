@@ -665,3 +665,39 @@ fn show_bytes() {
         lib.json.len()
     );
 }
+
+/// A measure: what the shows cost the server, ten minutes of the broadcast's seconds and a race's
+/// count, two players: microseconds a tick, at the turn of a second (the city screens worked out)
+/// and between (the race's boards alone).
+#[test]
+#[ignore = "a measure: cargo test -p play --release show_step_cost -- --ignored --nocapture"]
+fn show_step_cost() {
+    let (mut g, ids) = game(&["Ann", "Bo"]);
+    let k = g.players.iter().position(|p| p.id == ids[0]).unwrap();
+    g.race_start(k);
+    let t0 = g.tick - g.tick % 60;
+    let (mut at_s, mut between) = (Vec::new(), Vec::new());
+    for n in 1..=36_000u64 {
+        g.tick = t0 + n;
+        g.events.clear();
+        let c = std::time::Instant::now();
+        g.tend_shows();
+        let us = c.elapsed().as_secs_f64() * 1e6;
+        if g.tick % 60 == 0 {
+            at_s.push(us);
+        } else {
+            between.push(us);
+        }
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let most = |v: &[f64]| v.iter().copied().fold(0.0, f64::max);
+    println!(
+        "SHOW STEP: at the turn of a second {:.1} us mean, {:.1} most ({} ticks); between {:.2} us mean, {:.1} most ({} ticks)",
+        mean(&at_s),
+        most(&at_s),
+        at_s.len(),
+        mean(&between),
+        most(&between),
+        between.len()
+    );
+}
