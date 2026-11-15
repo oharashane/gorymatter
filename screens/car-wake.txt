@@ -1,0 +1,128 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# Played as a driver sits at the wheel with the key off; the welcome follows the key.
+anim = car-wake
+about = A centre screen waking as a driver sits with the key off: a soft pulse, hello by name, and E to power on.
+size = 32 14
+ms = 200
+vars = name model
+
+frame ms=120
+
+
+
+@text center 8 {model}
+
+@text center 8 ──────
+
+frame ms=120
+
+
+
+@text center 7 {model}
+
+@text center 7 ─────────
+
+frame ms=120
+
+
+
+@text center f {model}
+
+@text center f ────────────
+
+frame ms=120
+
+
+
+@text center f {model}
+
+@text center f ───────────────
+
+frame ms=120
+
+
+
+@text center 7 {model}
+
+@text center 7 ──────────────────
+
+frame ms=120
+
+
+
+@text center 8 {model}
+
+@text center 8 ─────────────────────
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center e E: POWER ON
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center 6 E: POWER ON
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center e E: POWER ON
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center 6 E: POWER ON
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center e E: POWER ON
+
+frame ms=400
+
+
+
+@text center b {model}
+
+
+@text center f HELLO, {name}
+
+
+@text center 6 E: POWER ON

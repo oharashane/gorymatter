@@ -1,0 +1,179 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# Played when a player stands still in front of a broadcast screen looking at it for 20 s.
+anim = staredown
+about = Stared down for 20 s: the eye looks away and blinks first, and concedes to the citizen, noting it.
+size = 40 20
+ms = 500
+vars = player
+
+frame ms=900
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f ...
+ink
+
+             ffffffffffffff
+         ffff    cccccc    ffff
+      fff      cccccccccc      fff
+    fff       cccccccccccc       fff
+   ff        cccccf   ccccc        ff
+  f          cccc      cccc          f
+   ff        ccccc    ccccc        ff
+    fff       cccccccccccc       fff
+      fff      cccccccccc      fff
+         ffff    cccccc    ffff
+             ffffffffffffff
+
+frame
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▄███▄▄        ▀▀▄▄
+      ▄▄▀ ▄█████████           ▀▄▄
+    ▄█▀  ▄████▀▀█████            ▀█▄
+   ▄▀    ██████  ▀████             ▀▄
+  █      ████     ████               █
+   ▀▄    ████    ▄████             ▄▀
+    ▀█▄  ▀████▄▄█████            ▄█▀
+      ▀▀▄ ▀█████████           ▄▀▀
+         ▀▀▄▀▀███▀▀        ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f ...
+ink
+
+             ffffffffffffff
+         ffffcccccc        ffff
+      fff cccccccccc           fff
+    fff  cccccccccccc            fff
+   ff    ccccff  ccccc             ff
+  f      cccc     cccc               f
+   ff    cccc    ccccc             ff
+    fff  cccccccccccc            fff
+      fff cccccccccc           fff
+         fffccccccc        ffff
+             ffffffffffffff
+
+frame ms=600
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀██▄           ▀▀▀▄▄
+     ▄█▀██▀▀████▄               ▀█▄
+   ▄▀███▀█   ████                  ▀▄
+  █ ████     ████                    █
+   ▀▀███▄    ████                  ▄▀
+     ▀█▀██▄▄████▀               ▄█▀
+        ▀▀▀▀▀██▀           ▄▄▄▀▀
+            ▀▀▀▀█▄▄▄▄▄▄█▀▀▀▀
+
+
+
+
+@text center f ...
+ink
+
+
+            ffffffffffffffff
+        fffffccc           fffff
+     fffccccccccc               fff
+   ffccccf   cccc                  ff
+  f cccc     cccc                    f
+   fccccc    cccc                  ff
+     ffcccccccccc               fff
+        ffcccccc           fffff
+            ffffffffffffffff
+
+frame ms=120
+
+
+
+
+                ▄▄▄▄▄▄▄▄
+     ▄▄▄██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄▄▄
+  ██████     ████                  ███
+     ▀▀▀█▄▄▄▄▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▀▀▀
+                ▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                ffffffff
+     ffffffffffffffffffffffffffffff
+  fffccc     cccc                  fff
+     ffffffffccccffffffffffffffffff
+                ffffffff
+
+frame ms=200
+
+
+
+
+
+
+   ██████████████████████████████████
+ink
+
+
+
+
+
+
+   ffffffffffffffffffffffffffffffffff
+
+frame ms=120
+
+
+
+
+                ▄▄▄▄▄▄▄▄
+     ▄▄▄██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄▄▄
+  ██████     ████                  ███
+     ▀▀▀█▄▄▄▄▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▀▀▀
+                ▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+                ffffffff
+     ffffffffffffffffffffffffffffff
+  fffccc     cccc                  fff
+     ffffffffccccffffffffffffffffff
+                ffffffff
+
+frame ms=4000
+
+
+
+@text center f YOU WIN THIS ROUND,
+
+
+@big center e {player}
+
+
+
+
+
+@text center f WE BLINKED FIRST.
+
+
+@text center 8 (THIS HAS BEEN NOTED)

@@ -84,6 +84,7 @@ mod semi;
 mod settings;
 mod shock;
 mod shop;
+mod show;
 mod sleep;
 mod smart;
 mod solid;
@@ -1377,6 +1378,8 @@ struct Game {
     flats: std::collections::VecDeque<roadkill::Flat>,
     flat_count: u32,
     screens: Vec<screen::Screen>,
+    /// What the screens show over their rows (D-178): the race's, the broadcast's, the cars'.
+    shows: show::Shows,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
     /// first step (`make_track`).
@@ -2273,6 +2276,7 @@ impl Game {
             flats: std::collections::VecDeque::new(),
             flat_count: 0,
             screens: Vec::new(),
+            shows: show::Shows::default(),
             uncut_bodies,
             gates: Vec::new(),
         };
@@ -5663,7 +5667,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5690,7 +5694,11 @@ impl Game {
             // (the cybercabs' screens, D-148)
             self.cabs_json(),
             // (the broken glass lying about, D-165)
-            self.glass_json()
+            self.glass_json(),
+            // (the screens' animations' key, `/anims/<key>.json`, and the centre screens'
+            // showings, D-178)
+            json!(gmat::anim::library().key),
+            self.car_plays_json()
         )
     }
 
@@ -6368,6 +6376,10 @@ impl Game {
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
+            // (and the robots' broadcast screens after it, the last bodies of all, D-178)
+            if let Err(e) = self.make_broadcast() {
+                eprintln!("play: the broadcast's screens: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6394,6 +6406,8 @@ impl Game {
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
+        // (for pictures, a centre screen's wake and welcome, D-178)
+        self.welcome_demo();
         self.rig_demo();
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
         self.ready_demo();
@@ -9293,6 +9307,8 @@ impl Game {
         }
         // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
         self.heli_seated(k, slot);
+        // (a car with a screen in the middle of its dash wakes as you sit, D-178)
+        self.car_seated(k, slot);
         Ok(())
     }
 
@@ -9946,6 +9962,30 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
         .and_then(|k| k.strip_suffix(".json"))
     {
         match lines.world.gz_of(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
+    // the screens' animations (D-178): the folder `screens/` as the pages read it, gzipped, by
+    // its key (a new key when a file changes)
+    if let Some(key) = path
+        .strip_prefix("/anims/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match show::anims_gz(key) {
             Some(gz) => {
                 let _ = write!(
                     stream,
@@ -10748,6 +10788,7 @@ mod tests {
     mod roadster;
     mod robot;
     mod semi;
+    mod shows;
     mod sightlines;
     mod sleep;
     mod smallcars;

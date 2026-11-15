@@ -1,0 +1,54 @@
+# A message of the robots' broadcast (D-178): `screens/broadcast.txt`'s lines of this kind, its
+# headline as `{head}` and its words as `{text}`, the world's numbers already in them.
+anim = msg-fact
+about = A civic figure: a band, the number big, what it means typed out under it.
+size = 40 20
+ms = 1000
+vars = head text
+
+frame ms=7000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+       C I V I C   F I G U R E S
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@big center b {head}
+
+
+
+
+
+@type center f 5 {text}
+
+
+
+
+
+
+@text center 8 FIGURES ARE LIVE AND ALWAYS GOOD
+ink
+3333333333333333333333333333333333333333
+       3 3 3 3 3   3 3 3 3 3 3 3
+3333333333333333333333333333333333333333
+
+frame ms=4500
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+       C I V I C   F I G U R E S
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@big center b {head}
+
+
+
+
+
+@wrap center f 5 {text}
+
+
+
+
+
+
+@text center 8 FIGURES ARE LIVE AND ALWAYS GOOD
+ink same

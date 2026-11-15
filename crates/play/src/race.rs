@@ -130,6 +130,10 @@ pub(crate) struct Race {
     pub demo: (Option<u64>, bool),
     /// The race begun at the robot's board, with the robot in it (D-173).
     pub robot: bool,
+    /// The tick the winner crossed the line, and the tick the reds last went out, a race or not
+    /// (D-178: the boards' finish and their go).
+    pub won_at: Option<u64>,
+    pub went_at: Option<u64>,
 }
 
 impl Race {
@@ -751,6 +755,7 @@ impl Game {
     /// entered, their laps begun now.
     fn go(&mut self, track: &Track) {
         let tick = self.tick;
+        self.race.went_at = Some(tick);
         let h0 = self.city.half + city::HW_VERGE;
         let mut entrants = Vec::new();
         let ids: Vec<u32> = self.lap_runs.keys().copied().collect();
@@ -807,6 +812,7 @@ impl Game {
         );
         self.race.entrants = entrants;
         self.race.photo.clear();
+        self.race.won_at = None;
         // (a race with the robot: its own laps, D-173)
         self.race.laps = if self.race.robot {
             self.rival_laps()
@@ -858,6 +864,9 @@ impl Game {
             );
             if first {
                 self.photo(share as f32, track);
+                // (the boards' finish from this tick, D-178)
+                self.race.won_at = Some(tick);
+                self.shows.last_winner = Some(self.race.entrants[i].name.clone());
             }
         }
         // (an entrant no longer on a lap of theirs, gone or out of what they started in, is out)
@@ -1233,7 +1242,10 @@ impl Game {
                         wide: 1.9,
                     })
                     .collect();
+                // (the winner over the line now: the boards' finish, then the results, D-178)
                 self.race.phase = Some(Phase::Done(self.tick));
+                self.race.won_at = Some(self.tick);
+                self.shows.last_winner = Some("Alpha".into());
                 println!("play: a finish staged on the photo board, for pictures (PLAY_RACE_DEMO)");
             }
             _ => {}

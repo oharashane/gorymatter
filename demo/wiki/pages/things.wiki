@@ -20,6 +20,8 @@ A file "lists four kinds of entry: parts (a shape, its size, where it sits, its 
 
 "The game reads a file when a thing spawns, never every tick, and reads it again when it has changed on disk (a check of its modification time at the spawn): on the dev server an edit shows at the next spawn." [file:things/README.md] "The town itself is laid out once, when the server starts." [file:things/README.md]
 
+The robots' broadcast brought three made by the game, not the town: a screen on a roof (`things/broadcast-roof.toml`), one on a wall (`things/broadcast-wall.toml`) and a gantry over the ring highway (`things/highway-gantry.toml`), "made by the game at the end of the first step after the robot race's board" [D-178] ([[world]]). What every screen shows is files too: "Animations are text files" [D-178], `screens/<name>.txt`, each a header of `key = value` lines and then its frames, "the lines as the screen shows them and, under them, a colour a cell as one hex digit of CGA's sixteen" [D-178]. A page is sent them once and plays them itself: "no frame crosses the socket" [D-178].
+
 ## The files
 
 {{things}}
@@ -28,4 +30,4 @@ A file "lists four kinds of entry: parts (a shape, its size, where it sits, its 
 
 "gmat check things/<name>.toml lists every problem in a file, then builds it, drops it free from 2 m onto a floor and says how it landed and how long it took to settle." [file:things/README.md] A problem names the file and the key; an unknown key or an unknown behaviour is refused. The fire barrel's file, as an example of one with behaviours: "thrown or knocked hard it blows up (a 9 m blast); tipped over 10 s its fire goes out" [file:things/barrel.toml].
 
-{{decisions D-29 D-54 D-102 D-126 D-127 D-128 D-131}}
+{{decisions D-29 D-54 D-102 D-126 D-127 D-128 D-131 D-178}}

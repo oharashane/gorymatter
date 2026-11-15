@@ -493,6 +493,10 @@ impl Game {
             "crank",
             json!({"by": by, "catches": catches, "secs": secs, "ev": electric}),
         );
+        // (the key on: a car with a screen in the middle of its dash welcomes its driver, D-178)
+        if let (Car::Jolt(slot), true) = (car, catches) {
+            self.car_welcome(slot, by);
+        }
     }
 
     /// The engine stops by itself (`why`: "lug", "crash", "tip", "dead"): the key still on.
