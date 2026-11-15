@@ -222,9 +222,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
-   ["left", "punch (the hands take turns)"],
-   ["left held", "grab what you look at: a light thing is carried, a body, a limb or someone in a seat held where you took it; walk to drag, let go to drop"],
-   ["right", "hurl what you carry; with Shift, toss it"],
+   ["left, right", "each its own hand, the left the left: a tap jabs with it"],
+   ["left or right held", "grab with that hand what you look at: a light thing is carried, a body, a limb or someone in a seat held where you took it; walk to drag, let go to drop; hold with one hand and jab with the other"],
+   ["both held on one thing", "let either go first and it is thrown with both arms (not as far as the gravity wand flings)"],
    ["", "With a gun:"],
    ["left", "fire"],
    ["right held", "down the sights (slow; A D lean out)"],
@@ -7270,13 +7270,14 @@ document.addEventListener('mousedown', (e) => {
   // by how long it has held it (D-79); else held, the eraser charging (D-95); the sword's
   // throws it (D-95)
   if (e.button === 2 && myTool === 1 && grabbing) { charge = flingNow(); throws++; return; }
-  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else throws++; }
+  // (the bare hands, D-172's addition: the right button is the right hand, a tap a jab, held a grab)
+  if (e.button === 2) { if (GUNS[myTool]) aiming = true; else if (myTool === 1) { chargeFrom = performance.now(); beamHeld = true; } else if (myTool === 0) { rgrabbing = true; rclicks++; } else throws++; }
 });
 document.addEventListener('mouseup', (e) => {
   if (e.button === 0) { grabbing = false; grabFrom = null; firing = false; }
-  if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; }
+  if (e.button === 2) { aiming = false; beamHeld = false; chargeFrom = null; rgrabbing = false; }
 });
-let chargeFrom = null, grabFrom = null, charge = 0, sirens = 0, beamHeld = false;
+let chargeFrom = null, grabFrom = null, charge = 0, sirens = 0, beamHeld = false, rgrabbing = false, rclicks = 0;
 // a mounted gun (D-163): its trigger held, whether you sit in a turret's seat, and whether the car you
 // drive has a chain gun (the kits the server sent with it)
 let firing = false, turretOn = false, gunCases = 0;
@@ -7324,7 +7325,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -8548,7 +8549,7 @@ const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.4
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, PUNCH_L: 9, PUNCH_R: 10, HOLD: 11, ENTER: 12, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, ENTER: 12, TWO: 64, JAB: 1, GRIP: 2, BEAR: 3, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -9609,19 +9610,19 @@ function updateArms(me, G, scopeK) {
     if (myTool === 1 && (grabbing || (me.wandWhat & 3) || eraseNow() > 0)) hands[0] = [v3a(ARM3.GRAB_LEFT), new T.Vector3(0.5, 0.2, -1).normalize()];
   } else {
     // (both round a thing the hands hold; the sword just thrown, the right flung after it)
-    const kind = me.act & 15, bare = myTool === 0 && me.mode === 0;
-    if (me.held !== 0xffff && kind === ARM3.HOLD) {
-      // (the grab by its point, D-172: the right hand out low before you toward it; the others see
-      // it on the very point it holds)
-      const o = objs.get(me.held);
-      if (o) { const to = camera.worldToLocal(o.group.getWorldPosition(new T.Vector3())).normalize(); const at = new T.Vector3(0.12, -0.22, -0.46).addScaledVector(to, 0.06); hands[1] = [at, to]; }
-      hands[0] = [bareAt(0, 0), BARE_PALM[0]];
-    } else if (me.held !== 0xffff) for (const s of [0, 1]) hands[s] = [new T.Vector3(s ? ARM3.CARRY_AT[0] : -ARM3.CARRY_AT[0], ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(s ? -1 : 1, 0, 0)];
-    else if (bare && (kind === ARM3.PUNCH_L || kind === ARM3.PUNCH_R)) {
-      // a punch (D-172): the fist out and back, the other hand up by the chin
-      const s = kind === ARM3.PUNCH_R ? 1 : 0, x = s ? 1 : -1, out = punchOut(me.aim ? me.aim.phase : me.phase);
-      hands[s] = [bareAt(s, 0).lerp(new T.Vector3(ARM3.PUNCH_TO[0] * x, ARM3.PUNCH_TO[1], ARM3.PUNCH_TO[2]), out), BARE_PALM[s]];
-      hands[1 - s] = [new T.Vector3(-ARM3.GUARD[0] * x, ARM3.GUARD[1], ARM3.GUARD[2]), BARE_PALM[1 - s]];
+    const bare = myTool === 0 && me.mode === 0;
+    if (bare && (me.act & ARM3.TWO)) {
+      // the bare hands, each its own (D-172's addition): a jab out and back, a grab reaching out low
+      // toward what it holds, a light thing carried on its side; at rest swaying with the walk
+      const ph = Math.round((me.phase || 0) * 255), o = me.held !== 0xffff ? objs.get(me.held) : null;
+      const to = o ? camera.worldToLocal(o.group.getWorldPosition(new T.Vector3())).normalize() : new T.Vector3(0, -0.2, -1).normalize();
+      for (const s of [0, 1]) {
+        const x = s ? 1 : -1, kind = (me.act >> (2 * s)) & 3;
+        if (kind === ARM3.JAB) hands[s] = [bareAt(s, 0).lerp(new T.Vector3(ARM3.PUNCH_TO[0] * x, ARM3.PUNCH_TO[1], ARM3.PUNCH_TO[2]), punchOut(((ph >> (4 * s)) & 15) / 15)), BARE_PALM[s]];
+        else if (kind === ARM3.GRIP) hands[s] = [new T.Vector3(0.12 * x, -0.22, -0.46).addScaledVector(to, 0.06), to];
+        else if (kind === ARM3.BEAR) hands[s] = [new T.Vector3(ARM3.CARRY_AT[0] * x, ARM3.CARRY_AT[1], ARM3.CARRY_AT[2]), new T.Vector3(-x, 0, 0)];
+        else hands[s] = [bareAt(s, 1), BARE_PALM[s]];
+      }
     } else if (bare) {
       // the bare hands in view, swaying with your walk, faster as you run (D-172)
       for (const s of [0, 1]) hands[s] = [bareAt(s, 1), BARE_PALM[s]];
@@ -10934,6 +10935,9 @@ window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).su
 window.__play.setView = (y, p) => { yaw = y; pitch = p; };
 window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
 window.__play.hold = (on) => { grabbing = !!on; };
+// (the right hand, as the right button works it with the bare hands, D-172's addition)
+window.__play.rclick = () => { rclicks++; };
+window.__play.rhold = (on) => { rgrabbing = !!on; };
 window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 })();
