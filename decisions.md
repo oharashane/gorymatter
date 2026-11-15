@@ -20080,3 +20080,17 @@ The owner, 2026-11-14: "a belt of items make sense - but i'm starting to think y
 - **They stay.** Pulled out, or faded after its ten minutes, the body goes without them; they lie where they are. They are among the guns and wands lying about, under D-159's caps as anywhere: a gun untouched 10 minutes goes once nobody is near, a wand untouched 5 minutes goes.
 - **Measured** (play's `crash` tests, one run each): killed at the wheel of a parked sedan carrying a rifle and the wand (`dying_in_a_seat_leaves_the_gun_and_the_wand_in_the_car`): the rifle lay at (-0.02, 0.06, 0.03) m in the car's frame, 0.54 m from the seat body, at rest 0.08 s after (0.001 m/s against the car), in the cabin, its 7 in it; the wand at (-0.02, 0.06, -0.32), 0.54 m, at rest 0.08 s after, in the cabin; nothing outside; the dead carry nothing. The body pulled out and set clear: the rifle moved 0.000 m, the wand 0.000 m. Another player in the open driver's doorway, 0.35 m out: E offered the rifle and took it. Driven to 38.7 km/h in 3 s and braked 2 s: the wand at (-0.02, 0.06, 0.65), slid forward to the cabin's end and stopped there, in the cabin. A passenger killed in their seat with a pistol put away and the wand (`a_passenger_s_gun_and_wand_stay_in_the_car_when_the_dead_fade`): the pistol 0.55 m from their seat body and the wand 0.54 m, both in the cabin; the body faded and went after its ten minutes; both still lying, moved 0.001 m each.
 - **Checks** (this branch with master c0d4b4c merged): play's tests filtered by guns, ammo, rack, kits, mounted, carguns, pvp, wand, hands, players, crash and seats: 121 passed, 0 failed, 25 ignored; dually, comeback, sheet_bonnet and jeep: 47 passed, 0 failed, 17 ignored (the sheet bonnet's known flaky line printed at 50 km/h, "left -0.040 m up"). The page check: 40 snapshots, no errors. The multiplayer check three times: 41 passed, 0 failed, 0 waived each. The wiki: 284 pages, 0 problems; its tests 7 passed. The full suite waits for the coordinator's word.
+
+**Addition to D-175, 2026-11-15: two of D-111's footing tests, found by the full suite on master
+48caad0.** `falling_by_a_wall_pushed_into_it` (let go 6 m up beside a wall, W held into it) and
+`sliding_down_a_steep_face` (let go 3 m up and more on a 55° and a 70° face) land the player hard
+enough to roll now (14.3 to 15.7 m/s into the floor), and their measure read the player's feet,
+which a rolling player has none of. They are about the wall and the face not holding you, and the
+fall is the same until the floor, so the measure now follows the body a rolling player tumbles as
+(its lowest corner stands for the feet) rather than lowering the drops under the roll's bar, which
+would have stopped asking whether a wall holds you at a 6 m fall's speed. Their bars are unchanged:
+by the wall from 3 and 6 m, on the floor at 0.57 and 0.78 s, held up there at most 0.02 s; down the
+55° and 70° faces, on the floor at 0.78 and 0.73 s; on the 40° face, left alone, still 3.74 m up at
+the end. Searched for other tests that put a player high and read their feet throughout: the wall
+jump from 4 m stops its measure when they are back at the height they jumped from, above the floor;
+D-97's 25 m fall reads only whether a character is left; the rest of the full suite passed.
