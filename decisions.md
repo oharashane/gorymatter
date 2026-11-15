@@ -18487,6 +18487,76 @@ soon."
     in 8.97 s against its bar of more than 9 (left as it is: through the police car's new driver it
     reads 8.00 s and the sedan 8.63, so the bar, set by the sedan's 10 s, is the owner's to set
     again). The jeep v2's fold at 50 km/h stays known flaky (above).
+- **Addition, 2026-11-14 and 15: master merged again, the owner's answers, the new systems under
+  the fix.**
+  - *The merge*: master 4a9cadf (64 commits: D-167's electric drive and the pit chargers, D-168's
+    sleeping vehicles, D-169's one wand and its machine, the loop fix, tipfix, mpfix2) merged into
+    `flaky`. One conflict, the root `Cargo.toml`'s comment on the patched crates: both kept
+    (master's tyre additions to oxijolt for D-165, then this branch's oxijolt-sys built from
+    source). `decisions.md`, `AGENTS.md`, play's `main.rs` and gmat's `vehicle.rs` merged on their
+    own. Jolt built from `vendor/oxijolt-sys` as before (master did not touch it).
+  - *The owner's answers* (2026-11-14): on the wagon's 0 to 100 bar, "the wagon should be slower
+    than the sedan", unsure by how much. Its bar is now that, measured in the same run, and the
+    wagon itself made slower, since it was the quicker car by both drivers (D-109's addition of
+    the same date, all the numbers there): 185 kg more in its shell where its longer body is, 100
+    km/h in 11.02 s against the sedan's 9.83 by the test's driver and 9.18 against 8.63 by the
+    steady one. A taller final drive was measured and is no lever (the wagon is short of grip, not
+    of power). The jeep v2's fold at 50 km/h stays known flaky, its marker left. The plow
+    street's question with the truck 1 mm either side (`ebf8363`) is accepted.
+  - *Four filters on the merge* (`dually comeback sheet_bonnet jeep`): 45 passed, 0 failed, 17
+    ignored.
+  - *Sleep (D-168) under the stamps*: a body's stamp is set only when it is added to the world,
+    never when it sleeps or wakes, so sleeping changes no order the fix keeps. What sleeping does
+    change is Jolt's list of awake bodies: each body that falls asleep has the last one in the
+    list moved into its place, so the scene's awake bodies are listed in another order from then
+    on. A new probe, `PLAY_PROBE_AWAKE=N`, makes N boxes awake on a plate of their own, dropped from
+    heights 2 cm apart so each sleeps at its own tick; play's
+    `bodies_made_elsewhere_change_no_scene` runs the street a fourth time with 42 of them: every
+    scene body bit for bit as laid (as with 42 more asleep and 42 ids freed).
+  - *The new systems' tests under the probes*: 20 tests (the seven sleep tests, the pit chargers'
+    two and the charging posts', the electric left by Q, the wand machine's three, the loop's four,
+    and tipfix's two) each run as they are, with 42 bodies more, with 42 ids freed and with 42 more
+    awake: every line each printed the same in all four (but the count of awake bodies, which
+    counts the 42 probe boxes themselves). All passed but one, which failed the same way in all
+    four: `the_towns_parked_vehicles_fall_asleep`, 70 of 72 asleep 20 s on, the 18-wheeler's
+    tractor and trailer awake.
+  - *Why the 18-wheeler stayed awake on this build*: its tractor trembles in its place (D-168's
+    bug, not found), here at 0.07 to 0.21 m/s, past `REST_UNDER`'s 0.05. The rule counted it as
+    under way and so woke its trailer every tick, standing beside it; the trailer awake held the
+    tractor awake through the hitch. The rule's own note says under way is going somewhere "at a
+    speed (past `REST_UNDER` or `REST_TURN`, and out of that place)"; the code asked only the speed
+    when it listed what wakes others. Now it asks both (out of the place it was by 5 mm or half a
+    degree): 72 of 72 asleep 20 s on, the last 6.62 s after it was made, 15 bodies awake at 20 s
+    (D-168's record, the same three numbers); the seven sleep tests pass.
+  - *The mini's slalom* (`the_mini_slaloms_faster_than_the_sedan`) failed on the merge, the same
+    with the wagon as it was and with the rule off: on its run-up to 65 km/h, the wheel left
+    straight, the mini drifted 65 m aside and went off the 120 m test floor before the first cone,
+    and the loop fix's `crash_speed` (along the floor as well as over the ground) read its tumbling
+    fall as a crash from 232 km/h, so its driver died and the test lost its car. The run-up now
+    keeps the wheel to the floor's middle, as the bonnet test's driver does (above): the mini best
+    at 60 km/h, the sedan at 50 (`SLALOM_TRACE` prints the chassis every tick).
+  - *An id in our own code*: `puncture.rs` keyed a torn panel's roll by its body's index (unused
+    while `METAL_CHANCE` is 0); now by its vehicle's slot and its place among the panels.
+  - **The suite on ca421bf** (the merge, the wagon, the probe, the slalom's run-up and the rule's
+    fix; CPU-bound on the shared machine): play 679 passed, 1 failed, 306 ignored (3,307 s); gmat
+    53 passed, 11 ignored; the page check against a server of this build 40 snapshots, no errors;
+    the multiplayer check (`mp.js`) 41 passed, 0 failed, 0 waived; the wiki's 7 passed and 280
+    pages, 0 problems. No record had to be taken again: every test that holds numbers exactly
+    passed as it stood.
+  - **The one failure, an edge, not fixed here**: `the_bus_takes_the_corner_by_the_lot`, "A at 40
+    km/h" (the wheel full left 3 s at the corner north of the lot, D-111's addition): the bus
+    rolled (pulled 0.90 g, leaned 44.7°; the bar is upright and under 20°). The same with the
+    wagon as it was, with D-168's rule as merged, and with 42 bodies more. With the rule off
+    (`PLAY_SLEEP_OFF=1`) it passed, leaning 5.6°: its 2 s standing before the drive starts it
+    0.1 m and half a degree differently. Started 1 and 2 mm to either side, the rule on and off
+    (10 runs), it rolled only as laid with the rule on; in nine of the ten its inside wheels came
+    off the road (0.39 to 0.94 g, for up to 1.28 s), the others leaning 4.1° to 17.8°. So this
+    corner at 40 km/h is at the bus's tipping point, and which side of it a run falls is chaos (the
+    plow street's lesson). The bar is unchanged and the test not marked. With the
+    `sleep2` branch merged in for a look (not landed: its `tread_middle`, each tyre pushing at its
+    tread's middle, which stops the bus rocking), the same ten runs: as laid it passed (7.9°), but
+    started 2 mm left with the rule on it rolled (0.94 g at 35.1 km/h, 44.8°); the other nine
+    leaned 4.9° to 7.9°, inside wheels off in nine of the ten. Steadier, still at the edge.
 
 ## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
 
