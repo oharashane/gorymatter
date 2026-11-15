@@ -439,6 +439,10 @@ impl Game {
 
     /// Q inside, for the driver (`k`): out, the engine left as it is.
     pub(crate) fn quit_vehicle(&mut self, k: usize) {
+        // (out of a car going faster than a walk, you tumble out as fast as it, D-171)
+        if self.bail(k) {
+            return;
+        }
         match self.players[k].mode {
             Mode::Drive { .. } => self.exit_vehicle(k),
             Mode::Beam { .. } => self.exit_beam(k),

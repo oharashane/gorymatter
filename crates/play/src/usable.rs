@@ -349,7 +349,12 @@ impl Game {
             // (out of a moving cybercab once it has pulled over, D-148)
             Use::Out | Use::Leave if self.cab_let_out(k) => {}
             Use::Out => self.quit_vehicle(k),
-            Use::Leave => self.leave_shotgun(k),
+            Use::Leave => {
+                // (out of a car going faster than a walk, you tumble out as fast as it, D-171)
+                if !self.bail(k) {
+                    self.leave_shotgun(k)
+                }
+            }
             // (held, it fixes the tyre, `puncture::hands_on_flats`)
             Use::Tyre { .. } => {}
             Use::StandBike => {
@@ -512,20 +517,25 @@ impl Game {
             .map(|(n, &p)| (Some(n), flat(p)))
             .fold((None, flat(driver)), |a, b| if b.1 < a.1 { b } else { a })
             .0;
+        // (a body dead at the wheel takes it as a driver does, D-171)
         let driven = match car {
             Car::Jolt(slot) => self.vehs[slot].driver.is_some(),
             Car::Beam(c) => self.beams[c].driver.is_some(),
-        };
+        } || self.seat_has_body(car, None);
         let burning = matches!(car, Car::Jolt(slot) if self.vehs[slot].burning);
         match (seat, driven) {
             (None, true) => None,
             (Some(n), true) => {
-                let taken = self.riders.iter().any(|r| r.car == car && r.n == n);
+                // (a body dead in the seat takes it, D-171)
+                let taken = self.riders.iter().any(|r| r.car == car && r.n == n)
+                    || self.seat_has_body(car, Some(n));
                 (!taken && !burning).then_some(Use::Shotgun { car, n })
             }
             // (a turret's seat is taken whether or not anyone drives, D-163)
             (Some(n), false) if matches!(car, Car::Jolt(slot) if self.is_turret_seat(slot, n)) => {
-                let taken = self.riders.iter().any(|r| r.car == car && r.n == n);
+                // (a body dead in the seat takes it, D-171)
+                let taken = self.riders.iter().any(|r| r.car == car && r.n == n)
+                    || self.seat_has_body(car, Some(n));
                 (!taken && !burning).then_some(Use::Shotgun { car, n })
             }
             (door, false) => Some(match car {

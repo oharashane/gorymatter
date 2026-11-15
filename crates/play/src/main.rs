@@ -23,6 +23,7 @@ mod colours;
 mod comeback;
 mod court;
 mod crane;
+mod crash;
 mod cyber;
 mod dark;
 mod dealer;
@@ -1127,6 +1128,11 @@ struct Player {
     /// How you really moved last tick on foot (m/s): what someone standing on your head is
     /// carried by (D-170).
     went: Vec3,
+    /// Thrown from a seat (D-171): the car and the seat, so a body that comes to rest in it sits
+    /// up in it again (`crash::back_in_seat`) and one that dies in it stays there.
+    thrown_from: Option<(seats::Car, crash::SeatOf)>,
+    /// Out by Q or E at speed (D-171, `crash::bail`): their body is their own, out of the car.
+    bailed: bool,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1266,6 +1272,8 @@ struct Game {
     pieces: Vec<h::Body>,
     /// Players' bodies where they died (they stay, D-18).
     corpses: Vec<h::Body>,
+    /// Bodies dead in cars' seats, and the crash pictures' scene (D-171, `crash`).
+    crash: crash::Crash,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2106,6 +2114,7 @@ impl Game {
             gun_due: 0,
             pieces: Vec::new(),
             corpses: Vec::new(),
+            crash: crash::Crash::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -5675,7 +5684,7 @@ impl Game {
             })
             .collect();
         // (one fading out, D-130's addition: for a page that joins while it fades)
-        match self.fade_of(i) {
+        match self.fade_of(i).or_else(|| self.seated_fade_of(i)) {
             Some((secs, left)) => json!({"id": i, "parts": parts, "fade": [secs, left]}),
             None => json!({"id": i, "parts": parts}),
         }
@@ -5829,6 +5838,20 @@ impl Game {
                         self.beams[car].model,
                     ))
                 }
+                // (thrown from a car's seat, D-171: their body drawn curled up on the body thrown,
+                // where it is, for everyone; a bike's rider is the bike's own)
+                Mode::Thrown { body, .. } => {
+                    self.players[k].stride.last = None;
+                    match self.players[k].thrown_from {
+                        Some((seats::Car::Jolt(slot), _))
+                            if !self.vehs.get(slot).is_some_and(|v| v.file.kind == "bike") =>
+                        {
+                            pose(&self.world, body)
+                                .map(|cr| crash::huddled_body(&kit.spec, &stand, cr))
+                        }
+                        _ => None,
+                    }
+                }
                 // (riding shotgun, D-82: seated as a driver is, in the other seat)
                 Mode::Ride { .. } => {
                     self.players[k].stride.last = None;
@@ -5979,6 +6002,8 @@ impl Game {
             aboard: None,
             shove: Vec3::ZERO,
             went: Vec3::ZERO,
+            thrown_from: None,
+            bailed: false,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6344,6 +6369,8 @@ impl Game {
         self.court_tick();
         // (for pictures, two players bumping, D-170)
         self.bump_demo();
+        // (for pictures, a sedan into a wall or bailed out of, D-171)
+        self.crash_demo();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -6523,6 +6550,8 @@ impl Game {
         // (a tyre pushes at its tread's middle only while it stands on its tread, D-111's
         // 2026-11-15 addition)
         self.treads();
+        // (a body loose in a car's cabin stands on its floor, D-171)
+        self.cabin_floors();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
@@ -6591,7 +6620,18 @@ impl Game {
                 // quarter second (braking takes seconds), and blows up (D-30); its speed over
                 // the ground or along its floor, the more (`crash_speed`: up the loop's wall its
                 // speed over the ground fell away and it blew up at the foot, D-145's addition)
-                let flat = ignition::crash_speed(v, rot);
+                // (its speed, not a part of it: up the loop's wall its speed over the ground fell
+                // away, D-145's addition, and tumbling against it its speed along its floor did,
+                // D-171's finding: the mini blew up at 160 km/h losing a quarter of its speed)
+                let flat = if v.is_finite() { v.length() } else { 0.0 };
+                // (`RAM_FLOOR=1`, a test's knob: judged as D-145's addition had it, for the measure
+                // before and after in one build)
+                #[cfg(test)]
+                let flat = if std::env::var_os("RAM_FLOOR").is_some() {
+                    ignition::crash_speed(v, rot)
+                } else {
+                    flat
+                };
                 let ram_from = self.settings.get(settings::K::RamFrom) / 3.6;
                 let sp = &mut self.vehs[slot].speeds;
                 sp.push_back(flat);
@@ -6634,6 +6674,8 @@ impl Game {
         // (a limo's weld at its middle snapped by a blow, D-155)
         self.limos_after();
         self.tend_riders();
+        // (the dead left in cars' seats, D-171)
+        self.seated_tick();
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
@@ -9539,6 +9581,8 @@ impl Game {
             );
             let (body, obj) = (seat.body, seat.obj);
             self.vehs[slot].seat = None;
+            // (loose, their body meets the car, D-171)
+            let body = self.loosen(body, obj, slot);
             let at = self.body_at(body);
             self.event("thrown", at, json!({}));
             if let Some(k) = self
@@ -9552,6 +9596,9 @@ impl Game {
                     still: 0.0,
                     t: 0.0,
                 };
+                // (thrown about in the car, D-171: at rest in it, back in the seat)
+                self.players[k].thrown_from = Some((seats::Car::Jolt(slot), None));
+                self.players[k].bailed = false;
                 self.vehs[slot].driver = None;
                 // (thrown from an electric: it rolls on as one left by Q does, D-167)
                 self.left_rolling(slot);
@@ -9615,6 +9662,12 @@ impl Game {
             };
             return;
         }
+        // (come to rest in the car it was thrown about in, back in its seat, D-171)
+        if self.back_in_seat(k) {
+            return;
+        }
+        self.players[k].thrown_from = None;
+        self.players[k].bailed = false;
         // The bike's rider is three panels; the rest go with the one the camera rode.
         for slot in 0..self.vehs.len() {
             if self.vehs[slot].by_body.values().any(|&o| o == obj) {
@@ -10783,6 +10836,7 @@ mod tests {
     mod comeback;
     mod corner;
     mod court;
+    mod crash;
     mod dealer;
     mod driving;
     mod dually;

@@ -720,7 +720,12 @@ impl Game {
                     force / 1000.0,
                     torque / 1000.0
                 );
-                self.riders.remove(r);
+                let n = self.riders.remove(r).n;
+                // (loose, their body meets the car, D-171)
+                let body = match car {
+                    Car::Jolt(slot) => self.loosen(body, obj, slot),
+                    Car::Beam(_) => body,
+                };
                 let at = self.body_at(body);
                 self.event("thrown", at, json!({}));
                 self.players[k].mode = Mode::Thrown {
@@ -729,6 +734,9 @@ impl Game {
                     still: 0.0,
                     t: 0.0,
                 };
+                // (thrown about in the car, D-171: at rest in it, back in the seat)
+                self.players[k].thrown_from = Some((car, Some(n)));
+                self.players[k].bailed = false;
                 continue;
             }
             r += 1;
