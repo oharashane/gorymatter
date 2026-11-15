@@ -184,6 +184,12 @@ impl Game {
             }
         }
         let layers = [vehicle::FLESH];
+        // (a body flattened already holds little more up, D-111's 2026-11-15 addition)
+        let flat: HashSet<BodyId> = self
+            .flats
+            .iter()
+            .flat_map(|f| f.bodies.iter().copied())
+            .collect();
         for t in tyres {
             if !(t.at.is_finite() && t.radius > 0.05 && t.half > 0.02) {
                 continue;
@@ -212,6 +218,11 @@ impl Game {
                 let n = Vec3::from(h.normal).normalize();
                 let at = Vec3::from(h.point_on_body);
                 let f = (t.share / FLESH_GIVE * h.penetration_depth).min(t.share);
+                let f = if flat.contains(&h.body) {
+                    f.min(flat_holds())
+                } else {
+                    f
+                };
                 // the vehicle, held up by the flesh under it (up only: pushed along the slant
                 // of a round part, a leg under the motorbike's tyre threw it over sideways)
                 let up = Vec3::Y * f * n.y.max(0.0) * DT;
@@ -554,18 +565,52 @@ impl Game {
 }
 
 /// A tyre bearing down on a body harder than this flattens it (N, D-142's addition; the owner,
-/// 2026-11-10: "steamroller shouldnt crush boxes, but should flatten zombies"). The steamroller's
-/// drum bore 27,826 N on a zombie walking into it and 27,828 N on one lying dead (a tyre's press
-/// is never more than its share of its vehicle's weight, so that is each half drum's share): the
-/// bar is under that with room, and over what a car's tyre carries.
-pub(crate) const FLATTEN: f32 = 20_000.0;
+/// 2026-11-10: "steamroller shouldnt crush boxes, but should flatten zombies"). A tyre's press is
+/// never more than its share of its vehicle's weight, so this says whose tyres flatten: the
+/// steamroller's drum (27.8 kN a half), the loaded trailer's (33.9), and since D-111's
+/// 2026-11-15 addition the heavy vehicles' too, the bus's (18.4), the dump truck's (13.5), the
+/// dozer's road wheels (13.4) and the monster truck's (11.1); no car's (the limo's rear 9.1 at
+/// most, the dually 6.6, the sedan 3.0), whose tyres crush as before. It was 20 kN, over the
+/// heavy vehicles': a body pinched under the bus's tyre held it up with the tyre's whole share,
+/// as a rock would.
+pub(crate) const FLATTEN: f32 = 10_000.0;
 /// How thin a flattened part lies (half its thickness, m).
 const FLAT_HALF: f32 = 0.03;
+/// The most a flattened part holds a tyre up (N; D-111's 2026-11-15 addition): it is crushed
+/// already, so it holds about what two-thirds of a sedan's tyre carries, and no more under a
+/// heavier one. A slab 6 cm thick had held a tyre up as a body does, with up to its whole share:
+/// the bus at full lock at 40 km/h over the horde, the bodies flattened, lifted an inside wheel
+/// in 7 of 10 starts and rolled in 1; capped, in 2 of 10, at the far kerb, and rolled in none.
+pub(crate) const FLAT_HOLDS: f32 = 2_000.0;
 /// The most flattened bodies kept in the world; past it the oldest goes.
 pub(crate) const FLATS_MOST: usize = 24;
 /// The collision groups a flattened body's pieces share (one each, so its pieces never meet each
 /// other, as its ragdoll's parts did not): counted on from here, clear of the vehicles' slots.
 const FLAT_GROUP: u32 = 1 << 30;
+
+/// `FLATTEN`, or in a test run `ROADKILL_FLATTEN` (N) for a comparison.
+fn flatten_bar() -> f32 {
+    #[cfg(test)]
+    if let Some(n) = std::env::var("ROADKILL_FLATTEN")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return n;
+    }
+    FLATTEN
+}
+
+/// `FLAT_HOLDS`, or in a test run `ROADKILL_FLAT_HOLDS` (N) for a comparison.
+fn flat_holds() -> f32 {
+    #[cfg(test)]
+    if let Some(n) = std::env::var("ROADKILL_FLAT_HOLDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return n;
+    }
+    FLAT_HOLDS
+}
 
 impl Game {
     /// Bodies a tyre bore down on in the last tick harder than `FLATTEN`, a zombie's (alive or
@@ -577,7 +622,7 @@ impl Game {
             .loads
             .iter()
             .enumerate()
-            .filter(|(_, l)| l.1 > FLATTEN)
+            .filter(|(_, l)| l.1 > flatten_bar())
             .map(|(k, l)| (l.0, l.1, l.2, self.tyres.wheels.get(k).copied()))
             .collect();
         if heavy.is_empty() {
@@ -590,9 +635,10 @@ impl Game {
                 .max_by(|a, b| a.1.total_cmp(&b.1))
                 .copied()
         };
+        // (one that came apart too: what is left of it is the remains, D-111's 2026-11-15
+        // addition; skipped before, a trunk under the bus's tyre held it up as a rock would)
         let zs: Vec<(usize, (BodyId, f32, Option<u32>, Option<(usize, usize)>))> =
             (0..self.zombies.len())
-                .filter(|&z| !self.zombies[z].gibbed)
                 .filter_map(|z| under(&self.zombies[z].body.parts).map(|h| (z, h)))
                 .collect();
         for (z, (_, n, by, wheel)) in zs.into_iter().rev() {

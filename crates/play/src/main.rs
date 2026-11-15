@@ -6520,6 +6520,9 @@ impl Game {
         {
             self.sleep.beams_spent += beams_from.elapsed();
         }
+        // (a tyre pushes at its tread's middle only while it stands on its tread, D-111's
+        // 2026-11-15 addition)
+        self.treads();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
@@ -7279,6 +7282,11 @@ impl Game {
 
     /// How much mass a body brings when it hits you: a vehicle's whole (its chassis and the
     /// panels still on it), anything else its own.
+    #[cfg(test)]
+    pub(crate) fn struck_mass_for_test(&self, b: BodyId) -> f32 {
+        self.struck_mass(b)
+    }
+
     fn struck_mass(&self, b: BodyId) -> f32 {
         let own = |b: BodyId| {
             self.world

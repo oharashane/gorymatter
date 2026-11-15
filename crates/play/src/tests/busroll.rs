@@ -106,7 +106,12 @@ pub(super) fn at_the_wheel_of(model: &str, file: Option<VehicleFile>) -> (Game, 
         }
         g.despawn_vehicle(slot);
         let file = file.unwrap_or_else(|| file_of(m));
-        g.spawn_vehicle(m, file, group, START, 0.0, false, None)
+        // (`BUSROLL_NUDGE`, m: set down that far aside, for a sweep, D-111's 2026-11-15 addition)
+        let nudge = std::env::var("BUSROLL_NUDGE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(0.0);
+        g.spawn_vehicle(m, file, group, START + Vec3::X * nudge, 0.0, false, None)
             .unwrap()
     };
     for _ in 0..120 {
@@ -633,15 +638,44 @@ fn busroll_town() {
         num("BUSROLL_TOWN_S", 1.0),
         num("BUSROLL_TOWN_SECS", 3.0),
     );
-    let r = town_corner(&model, kmh, s, secs, true);
+    let clear = std::env::var_os("BUSROLL_TOWN_CLEAR").is_some();
+    let (r, p) = town_corner(
+        &model,
+        kmh,
+        s,
+        secs,
+        num("BUSROLL_TOWN_X", 0.0),
+        clear,
+        true,
+    );
     println!(
-        "TOWN {model} at {kmh} km/h, the wheel {s} for {secs} s: {}",
+        "TOWN {model} at {kmh} km/h, the wheel {s} for {secs} s: {}; {p:?}",
         show(&r)
     );
 }
 
-/// `busroll_town`'s drive (`trace`: every 0.25 s from the turn printed).
-fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
+/// What a vehicle's tyres did to the flesh under them in `town_corner` (D-111's 2026-11-15
+/// addition): the bodies flattened under them from the turn on, and the longest any body not yet
+/// flattened held one of them up harder than `roadkill::FLATTEN` (ticks), and how hard at most
+/// (N).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Pinch {
+    pub flattened: usize,
+    pub held: u32,
+    pub most: f32,
+}
+
+/// `busroll_town`'s drive: the vehicle set down `x` m right of the street's middle, the horde
+/// taken away first if `clear` (`trace`: every 0.25 s from the turn printed).
+fn town_corner(
+    model: &str,
+    kmh: f32,
+    s: f32,
+    secs: f32,
+    x: f32,
+    clear: bool,
+    trace: bool,
+) -> (Run, Pinch) {
     let num = |k: &str, or: f32| {
         std::env::var(k)
             .ok()
@@ -652,17 +686,16 @@ fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
     let (tx, rx) = mpsc::channel();
     std::mem::forget(rx);
     g.join(tx);
+    if clear {
+        crate::tests::smart::clear(&mut g);
+    }
     g.step();
     let street = g.city.streets[1];
     let cross = g.city.streets[2];
     let slot = g.vehs.iter().position(|v| v.model == model).unwrap();
     let (m, group) = (g.vehs[slot].model, g.vehs[slot].group);
     g.despawn_vehicle(slot);
-    let at = Vec3::new(
-        street + num("BUSROLL_TOWN_X", 0.0),
-        0.0,
-        cross - num("BUSROLL_TOWN_BACK", 110.0),
-    );
+    let at = Vec3::new(street + x, 0.0, cross - num("BUSROLL_TOWN_BACK", 110.0));
     let at = at.with_y(g.floor_at(at.x, at.z, 3.0));
     let slot = g
         .spawn_vehicle(m, file_of(m), group, at, 0.0, false, None)
@@ -675,6 +708,8 @@ fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
         g.step();
     }
     let mut w = Watch::default();
+    let mut pinch = Pinch::default();
+    let mut holding: HashMap<BodyId, u32> = HashMap::new();
     let mut turning = None;
     for k in 0..(60.0 / DT) as usize {
         let p = g.body_at(g.vehs[slot].built.chassis);
@@ -691,6 +726,126 @@ fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
         drive(&mut g, slot, kmh, steer);
         let l = look(&g, slot);
         w.see(l);
+        // (what its tyres bore down on harder than the flattening bar, not a flattened part)
+        if turning.is_some() {
+            let flat: HashSet<BodyId> = g
+                .flats
+                .iter()
+                .flat_map(|f| f.bodies.iter().copied())
+                .collect();
+            let mut now: HashMap<BodyId, f32> = HashMap::new();
+            for (l, wh) in g.tyres.loads.iter().zip(&g.tyres.wheels) {
+                if wh.0 == slot && l.1 > crate::roadkill::FLATTEN && !flat.contains(&l.0) {
+                    let n = now.entry(l.0).or_default();
+                    *n = n.max(l.1);
+                }
+            }
+            holding.retain(|b, _| now.contains_key(b));
+            for (b, n) in now {
+                let t = holding.entry(b).or_default();
+                *t += 1;
+                if *t == 1 {
+                    pinch.flattened += 1;
+                }
+                pinch.held = pinch.held.max(*t);
+                pinch.most = pinch.most.max(n);
+            }
+        }
+        // (`BUSROLL_TOWN_WHEELS=1`: whenever its tyres press flesh, which and how hard)
+        if std::env::var_os("BUSROLL_TOWN_WHEELS").is_some() {
+            let pressed: Vec<String> = g
+                .tyres
+                .loads
+                .iter()
+                .zip(&g.tyres.wheels)
+                .filter(|(_, w)| w.0 == slot)
+                .map(|(l, w)| {
+                    let b = l.0;
+                    let kind = if let Some(z) = g.zombies.iter().find(|z| z.body.parts.contains(&b))
+                    {
+                        if z.gibbed {
+                            "zg"
+                        } else if z.brain.is_some() {
+                            "z"
+                        } else {
+                            "zd"
+                        }
+                    } else if g.pieces.iter().any(|p| p.parts.contains(&b)) {
+                        "p"
+                    } else if g.flats.iter().any(|f| f.bodies.contains(&b)) {
+                        "f"
+                    } else if g.corpses.iter().any(|p| p.parts.contains(&b)) {
+                        "c"
+                    } else {
+                        "?"
+                    };
+                    format!("w{} {:.1} kN {kind}{}", w.1, l.1 / 1000.0, b.index())
+                })
+                .collect();
+            if !pressed.is_empty() {
+                println!(
+                    "PRESS {:+.2} s from the turn: {pressed:?}",
+                    turning.map_or(-(k as f32) * DT, |t0| (k as f32 - t0 as f32) * DT)
+                );
+            }
+        }
+        // (`BUSROLL_TOWN_WHEELS=1`: every third tick from 1.25 s to 2.75 s after the turn, each
+        // wheel's spring and its push up, across and along, D-111's 2026-11-15 addition)
+        if let Some(t0) = turning
+            && std::env::var_os("BUSROLL_TOWN_WHEELS").is_some()
+            && (75..165).contains(&(k - t0))
+            && ((k - t0) % 3 == 0 || std::env::var_os("BUSROLL_TOWN_EVERY").is_some())
+            && let Ride::Car(id) = g.vehs[slot].built.vehicle
+            && let Ok(c) = g.world.vehicle(id)
+        {
+            let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let b = g.world.body(g.vehs[slot].built.chassis).unwrap();
+            let w = r.inverse() * Vec3::from(b.angular_velocity());
+            let ws: Vec<String> = (0..c.wheel_count())
+                .filter_map(|i| c.wheel(i))
+                .map(|w| match w.contact {
+                    None => "  up".to_string(),
+                    Some(c) => format!(
+                        "{:.3}/{:.0}/{:.0}/{:.0}@{:.3}b{}{}",
+                        w.suspension_length,
+                        w.suspension_lambda,
+                        w.lateral_lambda,
+                        w.longitudinal_lambda,
+                        c.position.y,
+                        c.body.index(),
+                        if c.normal.y < 0.999 {
+                            format!("n{:.3}", c.normal.y)
+                        } else {
+                            String::new()
+                        }
+                    ),
+                })
+                .collect();
+            for i in 0..c.wheel_count() {
+                if let Some(ct) = c.wheel(i).and_then(|w| w.contact)
+                    && ct.body.index() != 0
+                {
+                    let at = pose(&g.world, ct.body).map(|q| q.0);
+                    let obj = g
+                        .objs
+                        .iter()
+                        .find(|o| o.alive && o.body == Some(ct.body))
+                        .map(|o| (o.mat, o.parts.first().map(|v| (v.kind, v.dims))));
+                    println!("CONTACT w{i} b{} at {at:?} obj {obj:?}", ct.body.index());
+                }
+            }
+            println!(
+                "WHEELS +{:.2} s {:.1} km/h pull {:.2} g, left up {:.2}°, roll rate {:+.3} rad/s, gear {}, f {:.2}: {}",
+                (k - t0) as f32 * DT,
+                l.kmh,
+                l.pull,
+                (r * Vec3::X).y.asin().to_degrees(),
+                w.z,
+                g.vehs[slot].gear,
+                g.players[0].input.f,
+                ws.join(" ")
+            );
+        }
         if let Some(t0) = turning {
             if trace && (k - t0) % 15 == 0 {
                 let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
@@ -711,6 +866,44 @@ fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
                     }),
                     _ => String::new(),
                 };
+                let near = g
+                    .zombies
+                    .iter()
+                    .flat_map(|z| z.body.parts.iter().map(|&b| g.body_at(b).distance(p)))
+                    .fold(f32::INFINITY, f32::min);
+                println!("TOWN   the nearest zombie part {near:.1} m from its middle");
+                // (what of the bus touches a zombie: its chassis or which panel, and the part)
+                let v = &g.vehs[slot];
+                let mine: Vec<(BodyId, String)> =
+                    std::iter::once((v.built.chassis, "chassis".to_string()))
+                        .chain(
+                            v.built
+                                .panels
+                                .iter()
+                                .filter(|p| p.weld.is_some())
+                                .map(|p| (p.body, p.id.clone())),
+                        )
+                        .collect();
+                let mut touch = Vec::new();
+                for (zi, z) in g.zombies.iter().enumerate() {
+                    for (pi, &zb) in z.body.parts.iter().enumerate() {
+                        for (b, name) in &mine {
+                            if g.world.were_bodies_in_contact(*b, zb).unwrap_or(false) {
+                                let zp = g.body_at(zb);
+                                touch.push(format!(
+                                    "zombie {zi} ({}, brain {}) {} at y {:.2} touches {name}",
+                                    if z.brain.is_some() { "alive" } else { "dead" },
+                                    z.brain.as_ref().map_or(-1.0, |b| b.code()),
+                                    h::PARTS[pi].name,
+                                    zp.y
+                                ));
+                            }
+                        }
+                    }
+                }
+                if !touch.is_empty() {
+                    println!("TOWN   {touch:?}");
+                }
                 println!(
                     "TOWN +{:.2} s at ({:.1}, {:.1}) {:.1} km/h pull {:.2} g, left up {:.1}°, tilt {:.1}°, wheels {hard}",
                     (k - t0) as f32 * DT,
@@ -727,24 +920,79 @@ fn town_corner(model: &str, kmh: f32, s: f32, secs: f32, trace: bool) -> Run {
             }
         }
     }
-    w.run
+    (w.run, pinch)
 }
+
+/// Where the corner's runs set the bus down: as laid, and 1 and 2 mm either way (m; D-111's
+/// 2026-11-15 addition: as laid the bus stayed upright at the corner, nudged 2 mm it rolled).
+const NUDGES: [f32; 5] = [0.0, 0.001, -0.001, 0.002, -0.002];
 
 /// In the town, the corner north of the car lot taken with D held 3 s at 30 km/h and A at 40, as
 /// a keyboard driver takes it: before D-111's addition it went over at 30 on the far kerb and
-/// at 40 off a kerb it ran up; now it rides them.
+/// at 40 off a kerb it ran up; now it rides them. The horde taken away (this measures the bus;
+/// `the_bus_runs_zombies_over_at_the_lots_corner` keeps it), each set down as laid and nudged
+/// (`NUDGES`), three at a time.
 #[test]
 fn the_bus_takes_the_corner_by_the_lot() {
-    let runs = [
-        ("D at 30 km/h", town_corner("bus", 30.0, 1.0, 3.0, false)),
-        ("A at 40 km/h", town_corner("bus", 40.0, -1.0, 3.0, false)),
-    ];
-    for (what, r) in &runs {
-        println!("TOWN bus, {what}: {}", show(r));
+    let jobs: Vec<(&str, f32, f32, f32)> =
+        [("D at 30 km/h", 30.0, 1.0), ("A at 40 km/h", 40.0, -1.0)]
+            .into_iter()
+            .flat_map(|(what, kmh, s)| NUDGES.map(|x| (what, kmh, s, x)))
+            .collect();
+    let runs = crate::tests::smart::pool(&jobs, |&(_, kmh, s, x)| {
+        town_corner("bus", kmh, s, 3.0, x, true, false).0
+    });
+    for ((what, _, _, x), r) in jobs.iter().zip(&runs) {
+        println!("TOWN bus, {what}, {:+.0} mm: {}", x * 1000.0, show(r));
     }
-    for (what, r) in &runs {
-        assert!(r.rolled.is_none() && r.lean < 20.0, "{what}: {r:?}");
+    for ((what, _, _, x), r) in jobs.iter().zip(&runs) {
+        assert!(
+            r.rolled.is_none() && r.lean < 20.0,
+            "{what}, {:+.0} mm: {r:?}",
+            x * 1000.0
+        );
     }
+}
+
+/// The same corner with the horde left in, D at 30 km/h and A at 40, each as laid and nudged
+/// (D-111's 2026-11-15 addition). A at 40 runs zombies over in the turn. Before, a body under a
+/// tyre held it up with up to the tyre's whole share of the bus's weight, as a rock would: with
+/// master merged, A at 40 lifted an inside wheel in 4 of the 5 starts and rolled in 1 (2 mm
+/// left). Under its inside middle and rear tyres lay what was left of zombies that had come
+/// apart, three and four at once, each pressing 8 to 18 kN for 0.12 s, their grip gone. Now flesh
+/// a heavy tyre bears down on past `roadkill::FLATTEN` is flattened the tick it does, whatever
+/// is left of it, and a flattened part holds a tyre up with `roadkill::FLAT_HOLDS` at most:
+/// upright every time, nothing holding a tyre up past the bar beyond that tick; as laid at 40 it
+/// flattens at least one in the turn (nudged 1 mm right, none comes under a tyre so hard).
+#[test]
+fn the_bus_runs_zombies_over_at_the_lots_corner() {
+    let jobs: Vec<(&str, f32, f32, f32)> =
+        [("D at 30 km/h", 30.0, 1.0), ("A at 40 km/h", 40.0, -1.0)]
+            .into_iter()
+            .flat_map(|(what, kmh, s)| NUDGES.map(|x| (what, kmh, s, x)))
+            .collect();
+    let runs = crate::tests::smart::pool(&jobs, |&(_, kmh, s, x)| {
+        town_corner("bus", kmh, s, 3.0, x, false, false)
+    });
+    for ((what, _, _, x), (r, p)) in jobs.iter().zip(&runs) {
+        println!(
+            "TOWN bus over the horde, {what}, {:+.0} mm: {}; {p:?}",
+            x * 1000.0,
+            show(r)
+        );
+    }
+    for ((what, _, _, x), (r, p)) in jobs.iter().zip(&runs) {
+        assert!(
+            r.rolled.is_none() && r.lean < 20.0 && p.held <= 1,
+            "{what}, {:+.0} mm: {r:?} {p:?}",
+            x * 1000.0
+        );
+    }
+    let laid = jobs
+        .iter()
+        .position(|j| j.1 == 40.0 && j.3 == 0.0)
+        .expect("as laid at 40");
+    assert!(runs[laid].1.flattened >= 1, "{:?}", runs[laid]);
 }
 
 /// The bus set down and left standing: every 0.1 s for 3 s, its frame's height, tilt, the pieces
@@ -1153,4 +1401,57 @@ fn a_kerb_at_50_does_not_roll_the_bus() {
         "KERB bus driven at it at 50 km/h at 15°: tilted {most:.1}° at most, a wheel off {off:.2} s at most, rolled {rolled}"
     );
     assert!(!rolled && most < 15.0);
+}
+
+/// A measure (D-111's 2026-11-15 addition): the keyboard's turns the other way, A held 6 s at 20,
+/// 30 and 40 km/h on the floor (`BUSROLL_MODELS`, the bus unless set), as the corner north of the
+/// lot is taken with A; each run started 0, 1 and 2 mm aside (`BUSROLL_LEFT_NUDGES`).
+#[test]
+#[ignore = "a measure: cargo test -p play --release busroll_left -- --ignored --nocapture"]
+fn busroll_left() {
+    let models: Vec<String> = std::env::var("BUSROLL_MODELS")
+        .unwrap_or("bus".into())
+        .split(',')
+        .map(String::from)
+        .collect();
+    for m in models {
+        for kmh in [20.0f32, 30.0, 40.0] {
+            println!(
+                "LEFT {m}, A held 6 s at {kmh} km/h: {}",
+                show(&turn(&m, kmh, -1.0, 6.0))
+            );
+        }
+    }
+}
+
+/// A probe (D-111's 2026-11-15 addition): each vehicle the town makes, its weight (the chassis and
+/// every panel on it) and the share of it each of its wheels carries as the tyres' press on flesh
+/// reckons it (`roadkill`'s `share`, kN), heaviest first: which a body under its tyre flattens at
+/// `roadkill::FLATTEN`.
+#[test]
+#[ignore = "a probe: cargo test -p play --release tyre_shares_probe -- --ignored --nocapture"]
+fn tyre_shares_probe() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.step();
+    let mut rows: Vec<(f32, String)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for v in &g.vehs {
+        if !seen.insert(v.model) {
+            continue;
+        }
+        let n = v.file.wheel_count().max(1);
+        let m = g.struck_mass_for_test(v.built.chassis);
+        let share = m * 9.81 / n as f32 / 1000.0;
+        rows.push((
+            share,
+            format!(
+                "{}: {m:.0} kg on {n} wheels, {share:.1} kN a wheel",
+                v.model
+            ),
+        ));
+    }
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, r) in rows {
+        println!("SHARE {r}");
+    }
 }

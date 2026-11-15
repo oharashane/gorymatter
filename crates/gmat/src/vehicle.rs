@@ -2731,7 +2731,9 @@ pub fn spawn(
         // (a single axle's one bar, D-155)
         settings =
             settings.anti_roll_bars(vec![VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll)]);
-    } else if w.anti_roll > 0.0 && !bike {
+    } else if (w.anti_roll > 0.0 || w.front_anti_roll.is_some_and(|a| a > 0.0)) && !bike {
+        // (the front axle's bar its own stiffness if given; a bar of none left out, so a front
+        // bar alone is the only bar, D-168's and D-111's 2026-11-15 additions)
         let mut bars = vec![
             VehicleAntiRollBar::new(0, 1).stiffness(w.front_anti_roll.unwrap_or(w.anti_roll)),
             VehicleAntiRollBar::new(2, 3).stiffness(w.anti_roll),
@@ -2747,6 +2749,16 @@ pub fn spawn(
             let n = file.wheel_count() as u32;
             bars.push(VehicleAntiRollBar::new(n - 2, n - 1).stiffness(w.anti_roll));
         }
+        let stiff: Vec<f32> = std::iter::once(w.front_anti_roll.unwrap_or(w.anti_roll))
+            .chain(std::iter::repeat(w.anti_roll))
+            .take(bars.len())
+            .collect();
+        let bars: Vec<VehicleAntiRollBar> = bars
+            .into_iter()
+            .zip(stiff)
+            .filter(|(_, k)| *k > 0.0)
+            .map(|(b, _)| b)
+            .collect();
         settings = settings.anti_roll_bars(bars);
     }
     let vehicle = if let Some(t) = file.tracked() {

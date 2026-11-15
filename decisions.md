@@ -9878,6 +9878,125 @@ over in ordinary driving goes. Every number here is from master with D-110's ben
   it should roll as a real bus does (the option above, which steers it wider at speed), and whether
   a bus on its side should count as wrecked, so its fresh one comes and it goes, are his to decide.
 
+**Addition, 2026-11-15: the corner with the horde in, and the bus righted again** (sleep2, at the
+coordinator's ask). The coordinator found `the_bus_takes_the_corner_by_the_lot`'s A at 40 km/h
+rolling the bus in 1 of 10 starts set down 1 or 2 mm off where it is laid, though it passed as
+laid: tipping over in ordinary driving was to go, as the addition above has it (the owner: "it
+tops over way too easily, can't drive it at all"). That addition measured only the run as laid.
+The cause was not the bus: it was a zombie part pinched under its tyres.
+
+- **Measured** (`busroll_town`: the bus set down in the street west of the lot, up to 40 km/h, A
+  held 3 s at the crossing, as laid and 1 and 2 mm either way, `BUSROLL_TOWN_X`; "lifted" is an
+  inside wheel off the road 0.1 s or more; D-168's rule on unless said). With master's d7361b4
+  merged: as laid it lifted an inside wheel 0.43 s, leaning 7.9°; of the four nudged, three lifted
+  and one of them (2 mm left) rolled after pulling 0.94 g. At 2125116 (the merge of the addition
+  above) one of five lifted (2 mm right, 0.48 s) and none rolled. With the horde taken away
+  (`BUSROLL_TOWN_CLEAR`) all five were alike to the last digit: 0.81 g, 4.9°, no wheel up. The bus
+  takes the corner the same way every start; what it ran over made the difference.
+- **Why** (`BUSROLL_TOWN_WHEELS`: each press of its tyres on flesh, and what the body was). A tyre
+  presses flesh softly (D-93), up to its share of the vehicle's weight, the bus's 18.4 kN, by
+  `FLESH_GIVE`'s 6 cm. D-142 flattened a body only past 20 kN, so under the bus nothing was ever
+  flattened and every body held a tyre up as a rock would. With the bar lowered and the slabs
+  capped (below), the start 2 mm left still rolled: from 1.03 to 1.13 s after the wheel went over,
+  its inside middle and rear tyres (Jolt's 2 and 4) bore on three and four bodies at once, 8.4 to
+  18.4 kN each, 57.6 kN on one tyre at the most against its share of 18.4, most of them what was
+  left of zombies that had come apart (`gibbed`), which flattening passed over. Those tyres stood
+  on the remains and not on the road; the rear let go, the bus spun into the turn and
+  rolled at 0.87 g.
+- **The fix, physical** (`roadkill.rs`; D-142's rule: a body under a heavy tyre is flattened, not
+  a rock):
+  - `FLATTEN` 10 kN, was 20: over every car's tyre share and under the heavy vehicles'
+    (`tyre_shares_probe`, each tyre's share of its vehicle's weight). The steamroller's drum (27.8 kN
+    a half) and the loaded trailer's tyres (33.9) flatten as before, and now the bus's (18.4), the
+    dump truck's (13.5), the dozer's road wheels (13.4) and the monster truck's (11.1) too. Under the
+    bar: the limo's rear (9.1), the cyber truck (7.6), the 18-wheeler's tractor (7.4), the dually
+    (6.6), the sedan (3.0). A car's tyre crushes as before.
+  - What is left of a zombie that came apart is flattened too, as the dead and the remains are
+    (D-142: "a zombie alive or dead, or the remains"). It is dead already and was counted when it
+    came apart, so nothing is counted again; its cut parts went with its pieces.
+  - A flattened part holds a tyre up with 2 kN at most (`FLAT_HOLDS`): it is crushed already. A
+    slab 6 cm thick had held a tyre up as a body does, with up to the tyre's whole share.
+  - Each step measured, five starts with D-168's rule on and five with it off (`PLAY_SLEEP_OFF`),
+    lifted and rolled (before the tread rule below): the bar alone 3 and 0, 5 and 1; with the
+    slabs capped 2 and 1, 5 and 0; with the remains flattened too 0 and 0, 2 and 0; the cap taken
+    out again 2 and 0, 5 and 1. On the final build: rule on, none lifted, 0.81 to 0.95 g, leaning
+    4.8° to 6.7°, up to 9 bodies flattened in a start; rule off, none rolled, two lifted an inside
+    wheel 0.17 and 0.20 s as the outside front wheel ran up the far kerb 2.0 s after the wheel went
+    over (leaning 6.9° and 6.7°); the horde away, 0.81 g and 4.9° in all five. D at 30 km/h with
+    the horde in: upright in all ten starts, rule on and off, 0.64 g, 3.9° to 4.0°.
+- **Ruled out first** (each a change to the bus's file, the five starts with the horde in and the
+  rule on, before the cause was found; lifted and rolled of five): bars on both axles at 2,000 and
+  5,000 N/m, 5 and 0, 5 and 1; a front bar alone at 3,000, 6,000 and 10,000 N/m, 5 and 0 each (gmat
+  now leaves out a bar of none, so a front bar alone is built: before, it was left out with the
+  rest); damping 1.0 and 1.5, 4 and 0, 5 and 0; front springs at 3.0 Hz, 5 and 2; damping 1.0 with
+  front springs at 2.4 Hz, 5 and 0, with rear at 2.6 Hz, 4 and 1; travel from 0.05 m, 5 and 0; a
+  limited-slip differential at 1.5 and locked, 5 and 1, 4 and 1.
+- **The gore rules.** A flattened body is slabs drawn as its parts were, bloodied, as D-142 made
+  them. Past 10 kN under the bus, the dump truck, the dozer and the monster truck, as under the
+  roller and the loaded trailer, a zombie alive or dead, a severed piece, a solid piece (D-168's
+  additions) and what is left of one that came apart are flattened; a living one so is a car's
+  kill as before. A car's tyre crushes past `CRUSH` and takes a zombie apart past the gib speed,
+  as before; a car crossing slabs a heavy tyre left is held up by each with 2 kN at most (the
+  sedan's share is 3.0 kN). The players' dead are not flattened, as before.
+- **Cars over zombies** (`run_over_table`, master's d7361b4 beside this branch; `ROADKILL_TARGETS`
+  for some rows, and each run's ride, `RIDE`). The sedan and the motorbike over one standing and
+  one lying: every cell the same to the digit. Over a crawler the rows differ, and they are
+  master's again to the digit (but the dually's, which pushes at its treads' middles) with only
+  D-168's solid pieces switched off (`PLAY_SLEEP_PARTS_OFF=pieces`): the crawler's two legs, cut
+  off 40 m to the side before it is set in the road, are each made one solid piece there, and the
+  car never comes within 40 m of them, so it is not a contact that changed. The crawler dead or
+  apart in 16 of the 24 cells (four cars at 5 to 40 km/h) against 13. The rides: no car rolled; the beam jeep at 40 km/h rolled 17.0° and pitched 7.7°, rising 0.155 m
+  (6.6°, 4.2° and 0.069 m on master); the dually at 5 km/h lifted a wheel 0.45 s, rising 0.151 m
+  (none and 0.013 m); the motorbike at 15 km/h pitched 23.2°, rising 0.285 m (0.6° and 0.005 m;
+  its most on master 8.0° and 0.106 m, at 40); every other cell within 4° of level and 0.09 m.
+- **The bus righted again: a tyre pushes at its tread's middle only while it stands on its tread**
+  (`Game::treads`, before every step; oxijolt's `set_suspension_force_point_enabled`, added in the
+  vendored copy). D-111's measures run against master showed the rigid beam no longer righting
+  the bus since D-168's additions' `tread_middle`: from its roof's side the beam did not take hold
+  ("the bus not held"), and pulled 6 notches from its underside it rose 0.008 m, in five starts of
+  five (`righting_the_heavy_ones`, `RIGHTING_NUDGE`: set down and laid 1 and 2 mm either way). On
+  its side it met the ground with the flat of its lowest tyres, whose springs, at their stops,
+  pushed (300 to 400 kN, `bus_side_probe`) at the point a tread's middle away across the tyre. Now
+  a tyre pushes there only while its last contact's normal is within 30° of the wheel's plane (the
+  ground's up if it had none), and otherwise where its cast met, as before those additions. On the
+  road nothing measured changed (below). Pushed 6 notches out from its roof's side the bus now
+  comes up when let go in five of five, though not while held: the drop that lays it down tears 2
+  of its panels off, not 3, its second roof panel staying on. Pulled 6 in from its underside it
+  stands in 3.13 to 4.43 s in four of five. On master: pushed, it stood while held in 1.98 to 2.17 s
+  in four of five and came up when let go in the fifth; pulled, it stood in 2.68 to 3.47 s in four
+  of five and came up when let go in the fifth. The dually as on master: stood in 1.70 s pushed,
+  five of five. The tractor alone: D-168's additions (the tractor, below).
+- **D-111's measures, master's d7361b4 and now** (`busroll_keyboard`, `busroll_kerbs`,
+  `bus_riders_probe`, `bus_pace`):
+
+  | | master | now |
+  |---|---|---|
+  | D held 6 s at 20, 30, 40 km/h | 0.32, 0.64, 0.82 g; leaned 1.8°, 2.8°, 3.8° | 0.32, 0.64, 0.81 g; 2.9°, 3.9°, 4.9° |
+  | a lane change at 50 km/h, 0.25 s / 0.5 s each way | 7.99 m, 0.47 g, 2.5° / 11.96 m, 0.60 g, 3.0° | 7.98 m, 0.47 g, 3.6° / 11.76 m, 0.60 g, 4.1° |
+  | driven at a kerb at 50 km/h at 15° / 30° | tilted 3.9°, a wheel off 0.05 s / 2.7°, 0.07 s | 4.2°, 0.03 s / 3.0°, 0.07 s |
+  | slid sideways into a kerb at 10, 20, 30 km/h | 4.4°, 4.9°, 6.3° (a wheel off 0, 0, 0.17 s) | 5.4°, 6.8°, 10.7° (0, 0.20, 0.60 s) |
+  | riders (how far each moved on the floor): pulling away to 40 km/h, 10 s straight, 10 s turning | 0.034 and 0.031 m; 0.001 and 0.050; 0.034 and 0.035 | 0.029 and 0.028; 0.000 and 0.037; 0.036 and 0.021 |
+  | a hard stop from 30 km/h threw them | 2.31 and 4.87 m | 2.45 and 4.69 m |
+  | its pace: 0 to 60 km/h, flat out, 50 km/h to a stop | 17.85 s, 74.6 km/h, 17.16 m in 2.55 s | 17.88 s, 74.7 km/h, 17.17 m in 2.55 s |
+
+  Nothing rolled; no wheel left the road in the turns or the lanes. The leans are D-168's
+  additions' `tread_middle` (1.1° more in a turn, kept by the coordinator); slid into the kerb at
+  30 km/h it tilts 10.7° and stays up.
+- **Tests**: `the_bus_takes_the_corner_by_the_lot` now runs with the horde taken away (it
+  measures the bus), D at 30 and A at 40 each set down as laid and 1 and 2 mm either way
+  (`NUDGES`), three at a time: ten upright, A at 40 0.81 g and 4.9° in all five, its bars as they
+  were. New, `the_bus_runs_zombies_over_at_the_lots_corner`: the same ten with the horde in,
+  upright every time, no body not yet flattened holding a tyre up past the bar beyond one tick,
+  and as laid at 40 at least one flattened in the turn (9; nudged 1 mm right, none comes under a
+  tyre so hard). Measures and probes: `busroll_left`, `tyre_shares_probe`, grapple's
+  `bus_side_probe`; knobs `BUSROLL_TOWN_CLEAR`, `BUSROLL_TOWN_WHEELS`, `BUSROLL_NUDGE`,
+  `RIGHTING_NUDGE`, `ROADKILL_FLATTEN`, `ROADKILL_FLAT_HOLDS`, `ROADKILL_TARGETS`,
+  `PLAY_TREAD_SIDE`, `PLAY_SLEEP_PARTS_OFF`. The focused run (play's sleep, cab, zombie, beam, bus,
+  dually, semi, gore, comeback, sheet_bonnet, jeep, roadkill, works, monster, dump and righting
+  tests, 276 with the measures): 162 passed, 114 ignored, none failed.
+- **For the owner**: the bus, the dump truck, the dozer and the monster truck now flatten the
+  zombies they run over, as the steamroller does.
+
 ## D-112 — The 18-wheeler: a tractor and its 53 ft trailer in the freight yard, coupled by a joint; ten gears, 35 tonnes; it swings, folds on the hand brake, rolls in a fast bend and tears off in a hard crash (2026-11-05)
 
 The owner: "18 wheeler, by the warehouse (real two piece, tractor pulling the trailer, very very
@@ -19385,6 +19504,33 @@ The owner, 2026-11-14: "yes parked cars should sleep after a while"; "tire truck
 - **The step, before and after** (`sleep_idle_town`: the town as a server makes it, seed 1987, the trash trucks, the tow truck, the cabs, the factory and the horde on; the game before these additions (`SLEEP_OLD=1`: the zombies, the cabs, the beam jeeps and the pieces as D-168 left them; the three files' `tread_middle` on in both) and the game now, from the same build, run side by side; the process's CPU a step over each half minute of 150 s, and the bodies awake on average). Nobody playing: before 8.60, 8.75, 8.64, 9.16 and 9.28 ms with 273, 356, 352, 470 and 514 awake; now 6.43, 5.56, 5.40, 5.55 and 5.46 ms with 149, 101, 92, 93 and 92 awake, every zombie asleep at the end (6 of 6), both beam jeeps asleep, both cabs dozing; the beam cars' own step 1,482 µs a step before and 62 now, the rule 116 and 59 µs. One player standing where players start, from the first step: before 8.63, 8.74, 8.65, 8.91 and 9.00 ms with 273, 356, 344, 421 and 501 awake; now 6.67, 6.63, 6.53, 6.71 and 6.43 ms with 206, 304, 287, 329 and 297 awake (the zombies awake there, drawn after the trucks' and the cabs' engines as before; the nearest walked 5 legs; the beam jeeps asleep). D-168 had found 12 to 13 ms before it and 8.5 to 9.8 after; master's build, nobody playing, measured on this machine before these additions: 7.82, 8.38, 8.88, 8.22 and 8.66 ms.
 - **Tests and checks.** New: play's `zombies_sleep_with_nobody_near_and_wake_to_a_player_without_a_pop`, `the_zombie_nearest_a_player_in_the_town_wanders_and_the_far_ones_sleep`, `a_beam_jeep_sleeps_and_wakes_to_a_crate_the_wand_and_a_player_walking_up`, `a_severed_piece_at_rest_is_one_solid_piece_and_sleeps`, `the_bus_the_dually_and_the_semi_fall_asleep_on_their_own_wheels` (sleep) and `cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player` (cabs); the measures and probes `zombie_sway_probe`, `zombie_wake_measure`, `rock_probe`, `tread_lean_probe`, `semi_lift_probe`, `beam_rest_probe`, `solid_roll_probe`, `cab_doze_measure`, `cab_walk_in_probe`; `sleep_idle_town`'s `SLEEP_OLD`, `SLEEP_NO_NEW` and `SLEEP_PLAYER`. The focused run (play's sleep, cab, zombie, beam, bus, dually, semi, gore, comeback, sheet_bonnet and jeep tests, 218 with the measures ignored): 139 passed, 1 failed: `a_dead_zombie_and_its_parts_clear` (tidy), which found its severed arm by its first part's body and so lost it once the arm lay still and was made one solid piece. Two things changed for it: the tidying's clock on a piece made solid now goes on with the new body (`Tidy::same_body`), where it had started again, and the test finds the arm by what it kept (the left upper arm, not the pelvis), its asserts unchanged; it passes (the arm shot left behind, the first gone 0.37 s on, all 4.0 s after, three fading, faded 8.0 s later, every body gone), and the tidy tests 14 passed. `dually comeback sheet_bonnet jeep` within that run: every one passed, the plow street among them. gmat's tests: 53 passed. The page check (a server of this build): 40 snapshots, no errors; its player, joined where players start, was sent the dozing cab at the fountain's rank, which greeted them where it stood. The multiplayer check (`train/runs/mp/mp.js`, a server of this build): 41 passed, 0 failed, 0 waived. The wiki: 279 pages, no problems.
 - **The picture** (`train/runs/sleep2/scenes.sh` and `film.js`, headless Chromium, the server with nobody in the town, the player starting under the bridge's deck at the north-west street's gate): `cab-wakes.mp4`, 17 s: the cab dozing at the fountain's rank 3 s; the player walking to the gate, into the town; the cab waking ("On my way!") and driving the block, four times as fast; over the player's shoulder, the cab waiting at the kerb 26 m in front of them (the gate is shut, so they stand at it). The server said it woke for the player 86 m off and pulled over 41.4 s later.
+- **Merged with master's d7361b4** (D-160's order by when each body was made, its under-way rule,
+  D-170's collisions, the loop): both sides kept, the under-way rule beside `tread_middle` and
+  `front_anti_roll`; the sleep tests after it, 29 passed. Since 2026-11-15 a tyre pushes at its
+  tread's middle only while it stands on its tread (`Game::treads`): on its side the bus could
+  not be righted (D-111's 2026-11-15 addition, which also has the corner by the lot with the horde
+  in).
+- **The tractor alone is righted less often: a known difference.** Pushed 6 notches out from its
+  roof's side (D-79's gesture), the 18-wheeler's tractor alone came up in 3 of 10 starts (set down
+  and laid 1 to 5 mm either way, `RIGHTING_NUDGE`) against 8 of 10 with master's files; pulled
+  from its underside it comes up as on master, 5 of 5. Why, as far as a bounded look went
+  (`righting_the_heavy_ones` traced): held, the beam's push stalls as it shoves the player back off
+  their footing. With master's files it stalled with the tractor 44° from upright, past its
+  tipping point, and it fell onto its wheels when let go; here it rose a little faster at first,
+  the player was shoved back sooner (at 1.5 s, not 2.0) and it stalled 58° from upright, short of
+  it, and fell back. Its front bar (`front_anti_roll`, which keeps its last axle down in the
+  turns) costs most of it: without the bar 6 of 10 came up, with the bar and the treads pushing at
+  their edges as before 5 of 10. The bar acts only when both front wheels touch, and during the
+  push only one side's did. Taken off, the bar would bring back the tractor's lifts in its turns
+  (above), so it stays: D held 6 s at 20 and 30
+  km/h it lifts no wheel (master at 30, 0.32 g, 0.23 s), at 40 an inside wheel at 0.78 g (0.36 g),
+  and none in the lane changes (0.41 g). At a kerb at 50 km/h it tilts 6.7° and 11.3° at 15° and
+  30° (master 5.2° and 7.2°), slid into one at 30 km/h 32.0° (9.2°), none rolled. The rig as the
+  town has it, tractor and trailer, drives as on master: D held at 20, 30 and 40 km/h 0.35, 0.72
+  and 0.60 g (0.35, 0.75 and 0.68), the lane changes 8.01 and 9.84 m (8.26 and 10.16), no wheel up
+  either way; at a kerb 4.9° and 9.8° (5.9° and 9.3°), slid into one at 10, 20 and 30 km/h 0.7°,
+  0.7° and 2.6° (0.7°, 0.7° and 2.4°). The dually at a kerb at 50 km/h, 23.1° and 13.6° (13.1° and
+  13.4°), slid into one at 30 km/h 15.5° (41.9°), none rolled.
 - **For the owner to feel or decide**: the town's edge at the highway (the race track and the pits are out of it); a dozing cab that greets you where it stands within 25 m rather than coming round to the kerb beside you; 90 m for a zombie to stay awake near you; that the nearest zombie wanders where it likes rather than toward you; boxes for a solid piece's parts; and whether every other vehicle should push at its treads' middles as the bus, the dually and the 18-wheeler now do (they would lean as their springs say, the bus 1.1° more, and stop rocking).
 
 ## D-169 — One wand: you start without it, a vending machine by the hospital gives one free, and a thrown sword that does not come back is the wand lying where it stopped (2026-11-14)

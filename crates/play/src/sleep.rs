@@ -90,6 +90,22 @@ const RETRY: u64 = 300;
 const LYING_EVERY: u64 = 20;
 /// The grid the resting vehicles' boxes are kept in (m).
 const CELL: f32 = 16.0;
+/// How far along its axle a tyre's contact normal may lean and the tyre still stand on its tread
+/// (the sine of the angle off the wheel's plane, 30°: a tread's crown runs out to its shoulders
+/// well within it; on its side a tyre's flat meets the ground at 90°). `treads`.
+const TREAD_SIDE: f32 = 0.5;
+
+/// `TREAD_SIDE`, or in a test run `PLAY_TREAD_SIDE` for a comparison.
+fn tread_side() -> f32 {
+    #[cfg(test)]
+    if let Some(n) = std::env::var("PLAY_TREAD_SIDE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        return n;
+    }
+    TREAD_SIDE
+}
 
 /// A vehicle's rest.
 #[derive(Default)]
@@ -210,15 +226,21 @@ impl Sleep {
     pub(crate) fn made() -> Self {
         #[cfg(test)]
         let off = std::env::var_os("PLAY_SLEEP_OFF").is_some();
+        // (`PLAY_SLEEP_PARTS_OFF=zombies,beams,pieces`: some of D-168's additions off, for a
+        // comparison)
+        #[cfg(test)]
+        let part = |k: &str| {
+            off || std::env::var("PLAY_SLEEP_PARTS_OFF").is_ok_and(|v| v.split(',').any(|x| x == k))
+        };
         Sleep {
             #[cfg(test)]
             off,
             #[cfg(test)]
-            zombies_off: off,
+            zombies_off: part("zombies"),
             #[cfg(test)]
-            beams_off: off,
+            beams_off: part("beams"),
             #[cfg(test)]
-            pieces_off: off,
+            pieces_off: part("pieces"),
             ..Sleep::default()
         }
     }
@@ -438,6 +460,48 @@ impl Game {
             for cx in c0.0..=c1.0 {
                 for cz in c0.1..=c1.1 {
                     self.sleep.grid.entry((cx, cz)).or_default().push(s as u32);
+                }
+            }
+        }
+    }
+
+    /// A tyre that pushes at its tread's middle (`tread_middle`, D-168's additions) does so only
+    /// while it stands on its tread: its last contact's normal (the ground's up if it had none)
+    /// within `TREAD_SIDE` of the wheel's plane (its axle taken as the chassis's across; the
+    /// steering turns it about the chassis's up, which barely moves it along the normal).
+    /// Otherwise it pushes where its cast met, as every tyre did before (D-111's 2026-11-15
+    /// addition). A truck on its side met the ground
+    /// with the flat of its lowest tyres, and their springs, at their stops, pushed it up at a
+    /// point a tread's middle away across the tyre: the rigid beam righted the bus in none of
+    /// five starts, pushed from its roof's side or pulled from its underside; now it comes up in
+    /// all five pushed and four of five pulled (`righting_the_heavy_ones`, `RIGHTING_NUDGE`).
+    pub(crate) fn treads(&mut self) {
+        for v in &self.vehs {
+            if !v.file.wheels.tread_middle {
+                continue;
+            }
+            let Ride::Car(id) = v.built.vehicle else {
+                continue;
+            };
+            let Some((_, r)) = pose(&self.world, v.built.chassis) else {
+                continue;
+            };
+            let axle = r * Vec3::X;
+            let on: Vec<bool> = self.world.vehicle(id).map_or(Vec::new(), |c| {
+                (0..c.wheel_count())
+                    .map(|i| {
+                        // (no contact last step: the ground's up, as the next one would be)
+                        let n = c
+                            .wheel(i)
+                            .and_then(|w| w.contact)
+                            .map_or(Vec3::Y, |ct| Vec3::from(ct.normal));
+                        n.dot(axle).abs() < tread_side()
+                    })
+                    .collect()
+            });
+            if let Ok(mut c) = self.world.vehicle_mut(id) {
+                for (i, on) in on.into_iter().enumerate() {
+                    let _ = c.set_suspension_force_point_enabled(i as u32, on);
                 }
             }
         }
