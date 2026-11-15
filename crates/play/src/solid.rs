@@ -33,6 +33,9 @@ const SPIN_DAMPING: f32 = 0.2;
 #[derive(Default)]
 pub(crate) struct Solids {
     pub(crate) parts: HashMap<BodyId, Vec<(usize, Vec3, Quat)>>,
+    /// For the tests: each part of a piece made solid, and the body it is now (`Game::follow`).
+    #[cfg(test)]
+    pub(crate) was: HashMap<BodyId, BodyId>,
     /// Each piece lying slow (by its reference part), since when.
     slow: HashMap<BodyId, u64>,
     /// Pieces made solid since the game began.
@@ -134,6 +137,20 @@ impl Game {
                 eprintln!("play: a piece made solid: {e}");
             }
         }
+    }
+
+    /// For a test: body `b`, or if it was a part of a piece made one solid body since, that body
+    /// (a test that keeps a severed piece's part across steps follows it so).
+    #[cfg(test)]
+    pub(crate) fn follow(&self, b: BodyId) -> BodyId {
+        let mut b = b;
+        while let Some(&n) = self.solids.was.get(&b) {
+            if n == b {
+                break;
+            }
+            b = n;
+        }
+        b
     }
 
     /// Piece `i` (in `pieces`) made one solid body where it lies (the module's note).
@@ -250,8 +267,13 @@ impl Game {
             }
         }
         self.gore.forget(&old_parts);
-        // (the tidying's clock on it goes on, D-130)
+        // (the tidying's clock on it goes on, D-130; and the trash trucks keep it as they had it)
         self.tidy.same_body(&old_parts, body);
+        self.trash.same_body(&old_parts, body);
+        #[cfg(test)]
+        for &p in &old_parts {
+            self.solids.was.insert(p, body);
+        }
         self.solids.parts.insert(body, locals);
         self.solids.made += 1;
         self.pieces[i] = h::Body {

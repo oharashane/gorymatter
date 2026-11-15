@@ -338,6 +338,10 @@ fn a_trash_truck_picks_up_a_body_and_gibs_from_the_road() {
         fades.set(fades.get() + g.events.iter().filter(|e| e["k"] == "fade").count());
         g.events.clear();
         let t = i as f32 * DT;
+        // (a severed piece made one solid body followed to it, D-168's additions)
+        for b in mess.iter_mut() {
+            *b = g.follow(*b);
+        }
         for (k, &b) in mess.iter().enumerate() {
             if inside[k].is_none() && g.world.body(b).is_ok() && g.in_truck(slot, g.body_at(b)) {
                 inside[k] = Some(t);
@@ -1022,7 +1026,7 @@ fn watch_in(
     g: &mut Game,
     n: usize,
     slot: usize,
-    mess: &[BodyId],
+    mess: &mut [BodyId],
     secs: f32,
 ) -> (Vec<Option<f32>>, usize) {
     let mut inside: Vec<Option<f32>> = vec![None; mess.len()];
@@ -1032,6 +1036,10 @@ fn watch_in(
         fades += g.events.iter().filter(|e| e["k"] == "fade").count();
         g.events.clear();
         let t = i as f32 * DT;
+        // (a severed piece made one solid body followed to it, D-168's additions)
+        for b in mess.iter_mut() {
+            *b = g.follow(*b);
+        }
         for (k, &b) in mess.iter().enumerate() {
             if inside[k].is_none() && g.world.body(b).is_ok() && g.in_truck(slot, g.body_at(b)) {
                 inside[k] = Some(t);
@@ -1054,9 +1062,9 @@ fn the_front_loader_picks_up_the_dead_ahead() {
     g.settings.set_for_test(settings::K::DeadLies, 2.0);
     let (slot, a, _) = on_south_street(&mut g, FRONT);
     assert_eq!(g.vehs[slot].model, crate::trash::LOADER);
-    let mess = dead_ahead(&mut g, a);
+    let mut mess = dead_ahead(&mut g, a);
     let n = mess.len();
-    let (inside, _) = watch_in(&mut g, FRONT, slot, &mess, 150.0);
+    let (inside, _) = watch_in(&mut g, FRONT, slot, &mut mess, 150.0);
     let went: Vec<String> = inside
         .iter()
         .map(|t| t.map_or("-".into(), |t| format!("{t:.1}")))
@@ -1168,7 +1176,7 @@ fn the_front_loader_picks_up_a_wrecks_debris() {
         .filter(|p| p.weld.is_none() && g.world.body(p.body).is_ok())
         .map(|p| p.body)
         .collect();
-    let ready: Vec<BodyId> = g
+    let mut ready: Vec<BodyId> = g
         .trash
         .debris
         .iter()
@@ -1176,7 +1184,7 @@ fn the_front_loader_picks_up_a_wrecks_debris() {
         .map(|d| d.body)
         .collect();
     g.trash.trucks[FRONT].job = Job::Patrol;
-    let (inside, fades) = watch_in(&mut g, FRONT, slot, &ready, 150.0);
+    let (inside, fades) = watch_in(&mut g, FRONT, slot, &mut ready, 150.0);
     let most = inside.iter().filter(|t| t.is_some()).count();
     println!(
         "TRASH DEBRIS: {} panels torn off, {} of them debris on the road after {:.0} s; {most} went in; {fades} fades told",
@@ -1370,7 +1378,7 @@ fn wreck_probe() {
     let (mut g, slot, debris, a) = debris_scene(n);
     g.settings.set_for_test(settings::K::DeadLies, 2.0);
     let dead = dead_ahead(&mut g, a);
-    let all: Vec<BodyId> = debris.iter().chain(&dead).copied().collect();
+    let mut all: Vec<BodyId> = debris.iter().chain(&dead).copied().collect();
     let mut first: Vec<Option<f32>> = vec![None; all.len()];
     let mut high = vec![0.0f32; all.len()];
     let start: Vec<Vec3> = all.iter().map(|&b| g.body_at(b)).collect();
@@ -1388,6 +1396,9 @@ fn wreck_probe() {
         let arm = arm.split('(').next().unwrap_or("").to_string();
         *phases.entry(format!("job {job}")).or_default() += DT;
         *phases.entry(format!("arm {arm}")).or_default() += DT;
+        for b in all.iter_mut() {
+            *b = g.follow(*b);
+        }
         for (k, &b) in all.iter().enumerate() {
             if g.world.body(b).is_err() {
                 continue;

@@ -385,6 +385,46 @@ pub(crate) struct Trash {
     pub(crate) fails: std::collections::HashMap<BodyId, (u32, u64)>,
 }
 
+impl Trash {
+    /// A severed piece made one solid body (`solid.rs`, D-168's additions): what the trucks keep of
+    /// it by any of its old parts (the dead they go for or lie with, give up on or are bound for,
+    /// those inside, those failed) kept by the new body, so a truck on its way to a piece, or with
+    /// it in its hopper, goes on with it as it was.
+    pub(crate) fn same_body(&mut self, old: &[BodyId], new: BodyId) {
+        let swap = |b: &mut BodyId| {
+            if old.contains(b) {
+                *b = new;
+            }
+        };
+        for t in self.trucks.iter_mut() {
+            match &mut t.job {
+                Job::Pass(x) | Job::Lower(x) | Job::Back(x) | Job::Cycle(Some(x)) => {
+                    swap(&mut x.body);
+                    x.with.iter_mut().for_each(swap);
+                    x.with.dedup();
+                }
+                _ => {}
+            }
+            t.left.iter_mut().for_each(|l| swap(&mut l.0));
+            if let Some(b) = t.bound.as_mut() {
+                swap(&mut b.0);
+            }
+        }
+        self.inside.iter_mut().for_each(|i| swap(&mut i.0));
+        let failed: Vec<BodyId> = self
+            .fails
+            .keys()
+            .copied()
+            .filter(|b| old.contains(b))
+            .collect();
+        for b in failed {
+            if let Some(f) = self.fails.remove(&b) {
+                self.fails.insert(new, f);
+            }
+        }
+    }
+}
+
 /// Whether panel `id` of `model` carries what is put in it: the trash truck's scoop, hopper and
 /// body.
 pub(crate) fn carries(model: &str, id: &str) -> bool {

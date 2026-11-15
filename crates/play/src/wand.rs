@@ -835,7 +835,8 @@ pub(crate) mod tests {
                 objs = e["objs"].as_array().cloned().unwrap_or_default();
             }
             g.events.clear();
-            if let Ok(b) = g.world.body(arm) {
+            // (the arm made one solid body once it lies still, D-168's additions: followed)
+            if let Ok(b) = g.world.body(g.follow(arm)) {
                 arm_fast = arm_fast.max(Vec3::from(b.angular_velocity()).length());
             }
             let s = State::read(&g.world, &g.zombies[z].body);
@@ -849,6 +850,7 @@ pub(crate) mod tests {
             g.step();
         }
         // the severed arm held: a thing
+        let arm = g.follow(arm);
         let at = pose(&g.world, arm).expect("the arm").0;
         aim(&mut g, at);
         grab(&mut g);
