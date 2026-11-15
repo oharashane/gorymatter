@@ -115,10 +115,63 @@ const BEST: [f32; 4] = [0.75, 6.0, 1.0, 120.0];
 /// 18.4 and 16.7%), and the slowest pace it drives at.
 pub(crate) const TIME_PER_PACE: f32 = 0.55;
 const SLOWEST: f32 = 0.2;
-/// A lap from a standstill is this much longer than a flying one, as the pace's feedback has it;
-/// and the share of what a lap says its pace should be that it moves its pace by, lap to lap.
+/// A lap from a standstill is this much longer than a flying one, as what its laps say of its
+/// best has it.
 const STANDING: f32 = 1.05;
-const PACE_STEP: f32 = 0.5;
+/// What its laps take against what its plan of speeds says they would (its car's acceleration is
+/// not in the plan), before it has driven a stretch in the car (`Rival::ratio`); how much a
+/// stretch moves what it has learnt.
+const RATIO_GUESS: f32 = 1.1;
+const RATIO_LEARN: f32 = 0.4;
+/// The most its pace moves at one look round the lap.
+const PACE_SWING: f32 = 0.15;
+
+/// The seconds its plan of `speeds` gives from point `from` of `line` round to `to` (the whole lap
+/// when they are one).
+fn plan_secs(line: &Line, speeds: &[f32], from: usize, to: usize) -> f32 {
+    let n = line.len().min(speeds.len());
+    if n == 0 {
+        return 0.0;
+    }
+    let count = match (to + n - from % n) % n {
+        0 => n,
+        c => c,
+    };
+    (0..count)
+        .map(|j| line.step / speeds[(from + j) % n].max(3.0))
+        .sum()
+}
+
+/// The slowest pace whose plan of speeds (its car's grip `base`, what its fans press it down by
+/// `down`) takes no more than `secs` from point `from` of `line` round to `to`; none if its best
+/// takes longer.
+fn pace_for(line: &Line, base: f32, down: f32, from: usize, to: usize, secs: f32) -> Option<f32> {
+    let takes = |pace: f32| {
+        let st = style(pace);
+        plan_secs(
+            line,
+            &line.speeds(base * st.grip * down, st.brake, st.top),
+            from,
+            to,
+        )
+    };
+    if takes(1.0) > secs {
+        return None;
+    }
+    let (mut lo, mut hi) = (SLOWEST, 1.0f32);
+    if takes(lo) <= secs {
+        return Some(lo);
+    }
+    for _ in 0..14 {
+        let mid = (lo + hi) / 2.0;
+        if takes(mid) > secs {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Some(hi)
+}
 
 pub(crate) fn style(pace: f32) -> Style {
     Style {
@@ -481,7 +534,7 @@ const LIMIT_DOWN: f32 = 0.06;
 const LIMIT_LEAST: f32 = 0.85;
 const LIMIT_MOST: f32 = 1.35;
 /// It checks its pace against its target this often round the track (a share of a lap).
-const PACE_EVERY: f32 = 0.25;
+const PACE_EVERY: f32 = 0.125;
 /// What is in its way (D-173's addition): a swerve round it costs about this much speed (m/s);
 /// nothing heavier than this share of its own car is driven into whatever it costs; a beam car's
 /// mass (kg).
@@ -548,8 +601,9 @@ pub(crate) struct Racer {
     pub(crate) eased: bool,
     pub(crate) down: f32,
     pub(crate) all_out: bool,
-    /// Its last look at its pace: the seconds since the go and how far round it was (m).
-    last_check: Option<(f32, f32)>,
+    /// Its last look at its pace: the tick, its place on its line, and whether the stretch since
+    /// tells it anything of its car (not its standing start, nor a stretch easy waited in).
+    last_check: Option<(u64, usize, bool)>,
     /// Off the gas after a shift until this tick.
     lift_until: u64,
     /// Easy's mistake under way: the corner's first point, the apex, and where it ends.
@@ -599,6 +653,9 @@ pub(crate) struct Rival {
     pub(crate) best: std::collections::BTreeMap<&'static str, f32>,
     pub(crate) limit: std::collections::BTreeMap<&'static str, f32>,
     pub(crate) guess: std::collections::BTreeMap<&'static str, f32>,
+    /// What its stretches have taken against what its plan of speeds said (`RATIO_GUESS`), in
+    /// each model, all out (its car's extras in use) or not.
+    pub(crate) ratio: std::collections::BTreeMap<(&'static str, bool), f32>,
     /// The last race's result for the board.
     pub(crate) last: Option<Outcome>,
     /// How many robot races have been set, and the last one's laps.
@@ -651,6 +708,15 @@ impl Rival {
     /// (1 to begin with; `rival_paced`).
     pub(crate) fn limit_of(&self, model: &str) -> f32 {
         self.limit.get(model).copied().unwrap_or(1.0)
+    }
+
+    /// What its laps take against its plan in `model`, all out or not (`RATIO_GUESS` until it
+    /// has driven there).
+    pub(crate) fn ratio_of(&self, model: &'static str, all_out: bool) -> f32 {
+        self.ratio
+            .get(&(model, all_out))
+            .copied()
+            .unwrap_or(RATIO_GUESS)
     }
 
     /// The racing line for a car `half` m wide each way (its middle `half` and a little more from
@@ -722,18 +788,22 @@ impl Game {
         let half = ((hi.x - lo.x).abs() / 2.0).max(0.6);
         let line = self.rival.line_for(&self.city, half);
         let model = v.model;
-        // its pace: what its lap's target asks of its best in the car, if both are known; else the
-        // level's own (its laps then set it, `rival_paced`)
+        // its pace: with a target, the pace whose plan of speeds round the whole lap, taken as
+        // its laps in the car have taken against their plans, makes it (its checks round the lap
+        // then keep it to it, `pace_check`); else the level's own
         let target = self.rival_target(model, level);
-        let best = self
-            .rival
-            .best
-            .get(model)
-            .or(self.rival.guess.get(model))
-            .copied();
-        let pace = match (target, best) {
-            (Some(t), Some(b)) => (1.0 - (t / b - 1.0) / TIME_PER_PACE).clamp(SLOWEST, 1.0),
-            _ => level.pace(),
+        let base = self.grip_of(slot) * self.rival.limit_of(model);
+        let start = self
+            .city
+            .track
+            .as_ref()
+            .map_or(0, |t| line.nearest((t.line[0] + t.line[1]) / 2.0, None));
+        let pace = match target {
+            Some(t) => {
+                let ratio = self.rival.ratio_of(model, false);
+                pace_for(&line, base, 1.0, start, start, t / ratio).unwrap_or(1.0)
+            }
+            None => level.pace(),
         };
         #[cfg(test)]
         let pace = std::env::var("RIVAL_PACE")
@@ -2467,14 +2537,15 @@ impl Game {
         let Some(r) = self.rival.racer.as_mut() else {
             return;
         };
-        if !first && r.pace >= 0.999 {
-            let b = self.rival.best.entry(r.model).or_insert(secs);
-            *b = b.min(secs);
+        // (a race's lap from the grid as a flying lap would be, by `STANDING`: with races of one
+        // lap the robot would else never learn its best)
+        let flying = if first { secs / STANDING } else { secs };
+        if r.pace >= 0.999 {
+            let b = self.rival.best.entry(r.model).or_insert(flying);
+            *b = b.min(flying);
         }
         // (and what its best would be from this lap at its pace, by `TIME_PER_PACE`, kept for
-        // the next race in the car while it has never lapped it at its best: so that race starts
-        // at about the pace its target asks)
-        let flying = if first { secs / STANDING } else { secs };
+        // the next race in the car while it has never lapped it at its best)
         let guess = flying / (1.0 + TIME_PER_PACE * (1.0 - r.pace));
         let g = self.rival.guess.entry(r.model).or_insert(guess);
         *g = (*g + guess) / 2.0;
@@ -2487,11 +2558,12 @@ impl Game {
         println!("play: the robot's lap {secs:.2} s; its target now {target:?}");
     }
 
-    /// The robot's pace against its target, a quarter of a lap at a time from the go (its
-    /// standing start in the first: a race's lap from the grid is its target): what a lap takes
-    /// at the rate of the quarter just gone,
-    /// slower than its target a little faster, faster a little slower, by `TIME_PER_PACE`,
-    /// `PACE_STEP` of what it says. Not while easy waits for you, nor in the pits.
+    /// The robot's pace against its target, an eighth of a lap at a time from the go: what the
+    /// stretch since its last look took against what its plan of speeds said (its standing start
+    /// apart) teaches it how its laps in the car go against their plans (`Rival::ratio`); then
+    /// the pace whose plan for the rest of the lap, so taken, brings the lap in on its target
+    /// (a race's lap from the grid, its start in it); none will, its best and its car's extras
+    /// (all out). Not while easy waits for you, nor in the pits.
     fn pace_check(&mut self, r: &mut Racer) {
         if !r.go || r.done || r.pit.is_some() {
             return;
@@ -2500,6 +2572,9 @@ impl Game {
         let Some(target) = r.target else {
             // (nothing to keep to: all out, its car's extras too)
             r.all_out = true;
+            return;
+        };
+        let Some(near) = r.near else {
             return;
         };
         let lap_m = r.line.len() as f32 * r.line.step;
@@ -2514,23 +2589,51 @@ impl Game {
             return;
         }
         r.next_check = gone + lap_m * PACE_EVERY;
-        if r.level == Level::Easy && r.lead.is_some_and(|l| l > EASE_FROM) {
+        let tick = self.tick;
+        let waiting = r.level == Level::Easy && r.lead.is_some_and(|l| l > EASE_FROM);
+        // (the stretch since the last look against its plan: what it teaches of the car)
+        if let Some((t0, i0, true)) = r.last_check {
+            let planned = plan_secs(&r.line, &r.speeds, i0, near);
+            if planned > 1.0 {
+                let k = ((tick - t0) as f32 * DT / planned).clamp(0.8, 2.0);
+                let e = self.rival.ratio.entry((r.model, r.all_out)).or_insert(k);
+                *e += RATIO_LEARN * (k - *e);
+            }
+        }
+        r.last_check = Some((tick, near, !waiting && r.level != Level::Easy));
+        if waiting {
             return;
         }
-        // (what a lap takes at its pace since its last look, its standing start in the first, so
-        // a race's lap from the grid is its target, against its target: its pace moved
-        // `PACE_STEP` of the way to the one that would make it, by `TIME_PER_PACE`)
-        let elapsed = (self.tick - go) as f32 * DT;
-        let (e0, g0) = r.last_check.unwrap_or((0.0, 0.0));
-        r.last_check = Some((elapsed, gone));
-        let lap_now = (elapsed - e0).max(0.5) / ((gone - g0) / lap_m).max(0.05);
-        let share = |pace: f32| 1.0 + TIME_PER_PACE * (1.0 - pace);
-        let want = share(r.pace) * (1.0 + PACE_STEP * (target / lap_now - 1.0));
-        let was = r.pace;
-        // (asking more than its best: its car's extras too, a roadster's fans and thrusters)
-        r.all_out = want < share(1.0);
-        r.pace = (1.0 - (want - 1.0) / TIME_PER_PACE).clamp(SLOWEST, 1.0);
-        if (r.pace - was).abs() > 1e-3 {
+        // (the time left for this lap, from its start: the go, in a race from the grid, else its
+        // last crossing)
+        let from = self
+            .lap_runs
+            .get(&ROBOT_ID)
+            .and_then(|run| run.start)
+            .unwrap_or(go);
+        let left = target - tick.saturating_sub(from) as f32 * DT;
+        let start = self
+            .city
+            .track
+            .as_ref()
+            .map_or(0, |t| r.line.nearest((t.line[0] + t.line[1]) / 2.0, None));
+        let base = self.grip_of(r.slot) * self.rival.limit_of(r.model);
+        let ratio = self.rival.ratio_of(r.model, false);
+        let was = (r.pace, r.all_out);
+        match pace_for(&r.line, base, 1.0, near, start, left / ratio) {
+            // (no more than `PACE_SWING` at a look: what its laps take against their plan is
+            // learnt at the pace it drove, and a much slower pace's softer gas takes longer)
+            Some(p) => {
+                r.pace = p.clamp(was.0 - PACE_SWING, was.0 + PACE_SWING);
+                r.all_out = false;
+            }
+            // (none will: its best, and its car's extras, a roadster's fans and thrusters)
+            None => {
+                r.pace = 1.0;
+                r.all_out = true;
+            }
+        }
+        if (r.pace - was.0).abs() > 1e-3 || r.all_out != was.1 {
             self.replan(r);
         }
     }
@@ -2543,9 +2646,18 @@ impl Game {
         r.speeds = r.line.speeds(r.grip, st.brake, st.top);
     }
 
+    /// Whether entrant `id` (a player, or the robot) has yet to cross the start line: on the grid
+    /// since the go (D-136's `Run::grid`), or with no lap begun.
+    fn short_of_line(&self, id: u32) -> bool {
+        self.lap_runs
+            .get(&id)
+            .is_some_and(|run| run.grid || run.start.is_none())
+    }
+
     /// How far round from the start line the robot has gone since its laps began (m): its laps
     /// done and its place on its line past the line (short of it before its first crossing:
-    /// negative).
+    /// negative). (Not, as it once was, short of it anywhere past half a lap with no lap done:
+    /// in a race of one lap its pace was then looked at only once, a quarter of the way round.)
     fn robot_progress(&self, r: &Racer) -> Option<f32> {
         let track = self.city.track.as_ref()?;
         let line = &r.line;
@@ -2553,7 +2665,7 @@ impl Game {
         let start = line.nearest((track.line[0] + track.line[1]) / 2.0, None);
         let rel = (r.near? + n - start) % n;
         let laps = r.lap_ticks.len() as f32;
-        let rel = if laps == 0.0 && rel > n / 2 {
+        let rel = if self.short_of_line(ROBOT_ID) && rel > n / 2 {
             rel as f32 - n as f32
         } else {
             rel as f32
@@ -2576,17 +2688,19 @@ impl Game {
                 .find(|e| e.id == id)
                 .map_or(0, |e| e.laps as usize)
         };
-        // (laps done and the place past the line; short of the line with none done, behind it)
-        let gone = |laps: usize, j: usize| {
+        // (laps done and the place past the line; not yet over the line, short of it is behind
+        // it: not, as it once was, anywhere past half a lap with no lap done, which had the robot
+        // behind a player it led from half way round its first lap)
+        let gone = |id: u32, j: usize| {
             let rel = rel(j) as i64;
-            let rel = if laps == 0 && rel > n as i64 / 2 {
+            let rel = if self.short_of_line(id) && rel > n as i64 / 2 {
                 rel - n as i64
             } else {
                 rel
             };
-            laps as i64 * n as i64 + rel
+            laps(id) as i64 * n as i64 + rel
         };
-        let mine = gone(laps(ROBOT_ID), r.near?);
+        let mine = gone(ROBOT_ID, r.near?);
         let mut nearest: Option<i64> = None;
         for e in &self.race.entrants {
             if e.id == ROBOT_ID || e.out || e.finish.is_some() {
@@ -2595,7 +2709,7 @@ impl Game {
             let Some(run) = self.lap_runs.get(&e.id) else {
                 continue;
             };
-            let theirs = gone(e.laps as usize, line.nearest(run.at, None));
+            let theirs = gone(e.id, line.nearest(run.at, None));
             if theirs > mine {
                 return None;
             }
@@ -2633,7 +2747,9 @@ impl Game {
         if level == Level::Hard {
             return None;
         }
-        best.map(|b| b * level.of_best())
+        // (its best is a flying lap's, and a race's lap from the grid, its target, has its start
+        // in it: `STANDING` longer, so medium and easy stay as far behind hard as they did)
+        best.map(|b| b * STANDING * level.of_best())
     }
 
     /// The robot's laps for the race (the lap buttons', else `ROBOT_LAPS`).

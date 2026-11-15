@@ -571,8 +571,9 @@ fn set_car(g: &mut Game, slot: usize, at: Vec3, heading: f32) {
 /// From the board to the finish: Ann in a sedan beside the board looks at it and E picks easy,
 /// medium, hard; 4 s on the robot's sedan is made in the grid's second box, a robot at its wheel;
 /// Ann stopped in the pole box starts the count; at the go both are entered; Ann leaves the track
-/// and is out 2 s later; the robot laps on and wins; the photo and the board say so; no record is
-/// kept of its lap; its car goes 12 s after the race.
+/// and is out 2 s later; the robot laps on and wins; the photo and the board say so, and the
+/// track's boards play its one lap's count, its finish and its results (D-178); no record is kept
+/// of its lap; its car goes 12 s after the race.
 #[test]
 fn a_robot_race_from_the_board_to_the_finish() {
     let (mut g, ann) = game();
@@ -596,8 +597,8 @@ fn a_robot_race_from_the_board_to_the_finish() {
         Some(usable::Use::Rival),
         "E looking ahead is the key's"
     );
-    // one lap, set by the lap buttons by the start switch
-    g.race.next_laps = Some(1);
+    // (one lap, the robot race's own unless the lap buttons say otherwise: none pressed)
+    assert_eq!(g.race.next_laps, None);
     for _ in 0..3 {
         g.use_it(k, usable::Use::Rival);
         g.step();
@@ -658,6 +659,20 @@ fn a_robot_race_from_the_board_to_the_finish() {
     }
     assert!(counted.is_some(), "no count with Ann in the pole box");
     assert!(g.race.robot);
+    // the track's boards say its one lap as the count begins (the leaderboard for them all)
+    g.step();
+    let lb = g
+        .screens
+        .iter()
+        .position(|s| s.feed == crate::screen::Feed::Laps)
+        .expect("the leaderboard");
+    let ready = g.screens[lb].play.clone().expect("the count's card");
+    println!(
+        "RIVAL the boards at the count: {} {:?}",
+        ready.anim, ready.vars
+    );
+    assert_eq!(ready.anim, "race-ready");
+    assert!(ready.vars.contains(&("laps".into(), "1 LAP".into())));
     let mut go = None;
     for _ in 0..((crate::race::WAIT + crate::race::LAMPS * crate::race::LAMP + 10) as usize) {
         g.step();
@@ -730,6 +745,17 @@ fn a_robot_race_from_the_board_to_the_finish() {
         "the robot's lap kept as a record"
     );
     g.step();
+    // the boards play its finish: the robot the winner, its car, its time
+    let fin = g.screens[lb].play.clone().expect("the finish");
+    println!(
+        "RIVAL the boards at the finish: {} {:?}",
+        fin.anim, fin.vars
+    );
+    assert_eq!(fin.anim, "race-finish");
+    let time = crate::laps::lap_time(robot_e.finish.unwrap().round() as u64);
+    assert!(fin.vars.contains(&("winner".into(), "ROBOT".into())));
+    assert!(fin.vars.contains(&("car".into(), "SEDAN".into())));
+    assert!(fin.vars.contains(&("time".into(), time.clone())));
     let last = g.rival.last.clone().expect("the result");
     assert!(last.robot.is_some() && last.you.is_none());
     let rows = g.rival_pages()[0].clone();
@@ -740,10 +766,28 @@ fn a_robot_race_from_the_board_to_the_finish() {
     assert!(rows.iter().any(|r| r.1.contains("THE ROBOT WON")));
     let photo = g.photo_pages(true)[0].clone();
     assert!(photo.iter().any(|r| r.1.contains("ROBOT")), "{photo:?}");
-    // its car goes 12 s after
+    // its car goes 12 s after; the boards' results meanwhile, the robot first
+    let mut first = None;
     for _ in 0..(13.0 / DT) as usize {
         g.step();
+        if let Some(p) = g.screens[lb]
+            .play
+            .as_ref()
+            .filter(|p| p.anim == "race-results")
+        {
+            first = p
+                .vars
+                .iter()
+                .find(|(k, _)| k == "p1")
+                .map(|(_, v)| v.clone());
+        }
     }
+    println!("RIVAL the boards' results: {first:?}");
+    let first = first.expect("the results on the boards");
+    assert!(
+        first.starts_with("1 ROBOT") && first.contains("SEDAN") && first.ends_with(&time),
+        "{first:?}"
+    );
     assert!(
         pose(&g.world, g.vehs[robot].built.chassis).is_none(),
         "the robot's car stayed"
