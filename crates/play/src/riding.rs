@@ -23,11 +23,19 @@ use super::*;
 /// behind it.
 pub(crate) const FOOTING: f32 = 3.0;
 
+/// What someone stands on that moves: a vehicle's body, or another player (D-170: you can stand on
+/// someone's head).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Under {
+    Body(BodyId),
+    Player(CharacterId),
+}
+
 /// A body someone stands on, as it moved at a tick: its centre of mass, its turn, its velocity
 /// and its spin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Floor {
-    pub(crate) body: BodyId,
+    pub(crate) on: Under,
     pub(crate) com: Vec3,
     pub(crate) rot: Quat,
     pub(crate) vel: Vec3,
@@ -57,7 +65,7 @@ pub(crate) fn carry(
     // (the floor's acceleration at the point under the feet: that point a tick ago, carried back
     // by the floor's own motion, against where it is now)
     let accel = match (last, now) {
-        (Some(o), Some(n)) if o.body == n.body => {
+        (Some(o), Some(n)) if o.on == n.on => {
             let then = o.com + o.rot * (n.rot.inverse() * (feet - n.com));
             (floor - o.at(then)) / dt
         }
@@ -95,7 +103,7 @@ impl Game {
             .find(|v| v.built.chassis == b)
             .map_or(Vec3::ZERO, |v| Vec3::from(v.file.chassis.centre_of_mass));
         Some(Floor {
-            body: b,
+            on: Under::Body(b),
             com: at + rot * moved,
             rot,
             vel: Vec3::from(body.linear_velocity()),
@@ -103,9 +111,42 @@ impl Game {
         })
     }
 
+    /// The player under character `c`'s feet, if it stands on someone's head (D-170), as a floor:
+    /// where they stand, how they really moved along the ground last tick, and how they rise by
+    /// their own legs (a jump under you lifts you).
+    pub(crate) fn head_under(&self, c: &oxijolt::CharacterRef<'_>) -> Option<Floor> {
+        let under = c
+            .active_contacts()
+            .into_iter()
+            .filter(|t| t.had_collision && !t.was_discarded)
+            .filter(|t| t.contact_normal.y > collide::ON_TOP)
+            .filter_map(|t| t.character.map(|o| (o, t.contact_normal.y)))
+            .fold(
+                None,
+                |best: Option<(CharacterId, f32)>, (o, up)| match best {
+                    Some((_, b)) if b >= up => best,
+                    _ => Some((o, up)),
+                },
+            )?
+            .0;
+        let j = self
+            .players
+            .iter()
+            .position(|p| p.character == Some(under))?;
+        let at = Vec3::from(self.world.character(under).ok()?.position());
+        Some(Floor {
+            on: Under::Player(under),
+            com: at,
+            rot: Quat::IDENTITY,
+            vel: self.players[j].went.with_y(self.players[j].vel.y),
+            spin: Vec3::ZERO,
+        })
+    }
+
     /// What player `k` stands on that moves, if they stand on a vehicle: on it, or pressed by it
     /// against a seat or a wall (Jolt's steep ground, which holds nobody up but is the bus's all
-    /// the same); and whether they stand on ground they could walk on.
+    /// the same), or on another player's head (D-170); and whether they stand on ground they could
+    /// walk on.
     pub(crate) fn ridden(&self, k: usize) -> (Option<Floor>, bool) {
         let Some(c) = self.players[k]
             .character
@@ -115,10 +156,15 @@ impl Game {
         };
         let state = c.ground_state();
         let on = state == oxijolt::GroundState::OnGround;
-        let floor = (on || state == oxijolt::GroundState::OnSteepGround)
+        let ground = (on || state == oxijolt::GroundState::OnSteepGround)
             .then(|| c.ground_body())
-            .flatten()
-            .and_then(|b| self.floor_of(b));
+            .flatten();
+        let floor = match ground {
+            Some(b) => self.floor_of(b),
+            // (no body under you, yet on ground: on someone's head, D-170)
+            None if on => self.head_under(&c),
+            None => None,
+        };
         (floor, on)
     }
 
@@ -129,7 +175,15 @@ impl Game {
     pub(crate) fn ride_floor(&mut self, k: usize, feet: Vec3) -> (Vec3, Vec3, Vec3, Vec3) {
         let (now, on_ground) = self.ridden(k);
         let footing = self.settings.get(settings::K::Footing);
-        let on = now.and_then(|f| self.vehicle_of(f.body));
+        // (on someone's head, aboard what they are aboard)
+        let on = now.and_then(|f| match f.on {
+            Under::Body(b) => self.vehicle_of(b),
+            Under::Player(o) => self
+                .players
+                .iter()
+                .find(|p| p.character == Some(o))
+                .and_then(|p| p.aboard),
+        });
         // (the vehicle stood on, kept in the air off it; ground that is not one ends it)
         let aboard = match (on, on_ground) {
             (Some(s), _) => Some(s),

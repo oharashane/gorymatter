@@ -14,9 +14,15 @@ weld_window = 0.05
 about = "The stretch limo's back half: the riders' room, a door each side, a bench across the back; one axle at its tail, held to the front half by a weld that snaps under a hard enough blow."
 
 [chassis]
-size = [1.0, 0.16, 3.8]          # the frame, full extents, metres (its top at y = 0.08, its ends at z = ±1.9)
-# (and its stretch, a metre more of it ahead, D-155's addition; its front end at z = 2.9)
-parts = [{ at = [0, 0, 2.4], size = [1.0, 0.16, 1.0] }]
+size = [1.0, 0.04, 3.8]          # the frame's top, full extents, metres (its top at y = 0.02, its ends at z = ±1.9)
+# (the frame under it, down to y = -0.08: its top was at 0.08, through the riders' floor at 0, and a
+# rider standing over it had 1.80 m under the roof, as tall as they are, so they stuck there and the
+# limo drove out from under them, D-170; and its stretch, a metre more of it ahead, D-155's addition;
+# its front end at z = 2.9)
+parts = [
+    { at = [0, -0.05, 0], size = [1.0, 0.06, 3.8] },
+    { at = [0, -0.03, 2.4], size = [1.0, 0.1, 1.0] },
+]
 mass = 1230
 centre_of_mass = [0, -0.06, 0.2]
 colour = "black"
@@ -51,7 +57,7 @@ ratios = [1.0]
 reverse = [-1.0]
 final = 1.0
 
-# Panels: centres against the frame's centre (its top at y = 0.08, its ends at z = ±1.9), sizes full
+# Panels: centres against the frame's centre (its top at y = 0.02, its ends at z = ±1.9), sizes full
 # extents; +X is its left.
 
 [[panel]]
