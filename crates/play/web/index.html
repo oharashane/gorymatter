@@ -603,9 +603,10 @@ function emitStatic(W, grid) {
     } else if (p.k === 'corner') {
       // a sidewalk's round corner: its flat in rings (so the light lands on it), then its slope
       const pt = (a, r, y) => [p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r];
-      const ri = p.r - p.w, RINGS = 3, up = [0, 1, 0];
+      // (a quarter turn at a square corner, its own where the block's corner is not, D-180)
+      const ri = p.r - p.w, RINGS = 3, up = [0, 1, 0], span = p.span === undefined ? Math.PI / 2 : p.span;
       for (let k = 0; k < p.sides; k++) {
-        const a0 = p.a0 + (k / p.sides) * Math.PI / 2, a1 = p.a0 + ((k + 1) / p.sides) * Math.PI / 2, am = (a0 + a1) / 2;
+        const a0 = p.a0 + (k / p.sides) * span, a1 = p.a0 + ((k + 1) / p.sides) * span, am = (a0 + a1) / 2;
         for (let j = 0; j < RINGS; j++) {
           const r0 = ri * j / RINGS, r1 = ri * (j + 1) / RINGS;
           if (j === 0) tri([p.x, p.h, p.z], pt(a1, r1, p.h), pt(a0, r1, p.h), up, p.s);

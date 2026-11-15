@@ -407,6 +407,18 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
             top: p0[1],
             rgb: colour(s, p0[1]),
         }),
+        // (a surface's triangles: the bent blocks' sidewalks, their green strips, the verge, D-180)
+        Part::Surface { v, t, lift, s } => {
+            for tri in t {
+                let p = tri.map(|k| v[k as usize]);
+                let top = p.iter().fold(f32::MIN, |m, q| m.max(q[1])) + lift;
+                fps.push(Fp {
+                    pts: p.iter().map(|q| (q[0], q[2])).collect(),
+                    top,
+                    rgb: colour(s, top),
+                });
+            }
+        }
         Part::Cyl {
             x, z, r, y, h, s, ..
         } => fps.push(Fp {

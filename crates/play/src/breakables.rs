@@ -223,6 +223,7 @@ pub(crate) fn static_shape(
             h,
             a0,
             sides,
+            span,
             ..
         } => {
             let mut pts = vec![
@@ -230,7 +231,7 @@ pub(crate) fn static_shape(
                 oxijolt::Vec3::new(0.0, *h, 0.0),
             ];
             for k in 0..=*sides {
-                let a = a0 + k as f32 / *sides as f32 * std::f32::consts::FRAC_PI_2;
+                let a = a0 + k as f32 / *sides as f32 * *span;
                 let (sn, cs) = a.sin_cos();
                 pts.push(oxijolt::Vec3::new(cs * (r - w), *h, sn * (r - w)));
                 pts.push(oxijolt::Vec3::new(cs * r, 0.0, sn * r));

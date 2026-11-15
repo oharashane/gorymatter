@@ -1211,26 +1211,34 @@ mod tests {
             let ps = plots(&c);
             assert_eq!(c.gen_blocks.len(), 7, "seed {seed}");
             assert_eq!(ps.len(), 28);
-            let (lo, hi) = (
-                2.0 * PLOT * (0.5 - CUT) - 0.5,
-                2.0 * PLOT * (0.5 + CUT) + 0.5,
-            );
             let mut sizes = Vec::new();
             for (k, p) in ps.iter().enumerate() {
+                // (each a block's quarter, the cut a little off its middle; a block is the rect its
+                // lots stand on, inside a bent street since D-180)
+                let b = block_of(&c, k);
+                let (bw, bd) = (b[2] - b[0], b[3] - b[1]);
                 let (w, d) = (p[2] - p[0], p[3] - p[1]);
-                assert!(w > lo && w < hi && d > lo && d < hi, "plot {k}: {w} by {d}");
+                let ok = |v: f32, of: f32| v > of * (0.5 - CUT) - 0.5 && v < of * (0.5 + CUT) + 0.5;
+                assert!(
+                    ok(w, bw) && ok(d, bd),
+                    "plot {k}: {w} by {d} of {bw} by {bd}"
+                );
                 sizes.push(w * d);
                 // (a block's four cover it)
-                let b = block_of(&c, k);
                 assert!(p[0] >= b[0] && p[2] <= b[2] && p[1] >= b[1] && p[3] <= b[3]);
                 assert_eq!(fronts(*p, block_of(&c, k)).len(), 2, "plot {k}");
                 // (not the court house's block nor the middle block)
                 assert!(!overlap(*p, PLACES_BLOCK) && !overlap(*p, CAR_LOT));
             }
             let total: f32 = sizes.iter().sum();
+            let blocks: f32 = c
+                .gen_blocks
+                .iter()
+                .map(|b| (b[2] - b[0]) * (b[3] - b[1]))
+                .sum();
             assert!(
-                (total - 7.0 * 3600.0).abs() < 1.0,
-                "the plots cover the blocks: {total}"
+                (total - blocks).abs() < 1.0,
+                "the plots cover the blocks: {total} of {blocks}"
             );
             println!(
                 "TOWN seed {seed}: plots from {:.0} to {:.0} m²",
@@ -1254,7 +1262,7 @@ mod tests {
                 area += (l.rect[2] - l.rect[0]) * (l.rect[3] - l.rect[1]);
             }
             assert!(
-                (area - 7.0 * 3600.0).abs() < 1.0,
+                (area - blocks).abs() < 1.0,
                 "the lots cover the blocks: {area}"
             );
             // every thing, car and barrel a lot placed is marked as that lot's, and stands on it

@@ -296,11 +296,14 @@ fn print(seed: u32, full: bool) -> String {
                 h,
                 a0,
                 s,
+                span,
                 ..
             } => {
                 let e = slots.entry(format!("corner:{s}")).or_default();
                 e.add_point(Vec3::new(*x, *h, *z));
                 e.add_point(Vec3::new(*r, *w, *a0));
+                // (its turn, a quarter at a square corner, D-180)
+                e.add_point(Vec3::new(*span, 0.0, 0.0));
             }
         }
     }

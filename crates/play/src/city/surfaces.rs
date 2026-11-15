@@ -314,12 +314,13 @@ mod check {
                     a0,
                     sides,
                     s,
+                    span,
                 } => {
                     let pt =
                         |a: f32, r: f32, y: f32| Vec3::new(x + a.cos() * r, y, z + a.sin() * r);
                     let ri = r - w;
                     let n = *sides as usize;
-                    let ang = |k: usize| a0 + k as f32 / n as f32 * FRAC_PI_2;
+                    let ang = |k: usize| a0 + k as f32 / n as f32 * *span;
                     // the flat: the quarter disc, wound to face up (as its fan is)
                     let mut top = vec![Vec3::new(*x, *h, *z)];
                     top.extend((0..=n).rev().map(|k| pt(ang(k), ri, *h)));
@@ -597,8 +598,8 @@ mod check {
         /// Cylinders and cones: x, y, z, r, h, their sides, and whether it narrows to a point (a
         /// cone).
         rounds: Vec<([f32; 5], u32, bool)>,
-        /// The sidewalks' round corners (x, z, r, w, h, a0): closed by the road under them.
-        corners: Vec<[f32; 6]>,
+        /// The sidewalks' round corners (x, z, r, w, h, a0, span): closed by the road under them.
+        corners: Vec<[f32; 7]>,
         /// The ground's own surfaces facing up (the banked road, the rough ground, the berms,
         /// the rocks, the ramps): under one is solid, all the way down.
         ground: Vec<[Vec3; 3]>,
@@ -684,10 +685,17 @@ mod check {
                         }
                     }
                     Part::Corner {
-                        x, z, r, w, h, a0, ..
+                        x,
+                        z,
+                        r,
+                        w,
+                        h,
+                        a0,
+                        span,
+                        ..
                     } => {
                         xz.push((3, s.corners.len(), [x - r, z - r, x + r, z + r]));
-                        s.corners.push([*x, *z, *r, *w, *h, *a0]);
+                        s.corners.push([*x, *z, *r, *w, *h, *a0, *span]);
                     }
                     Part::Surface { v, t, lift, .. } => {
                         for tri in t {
@@ -751,12 +759,12 @@ mod check {
                         && dx * mid.cos() + dz * mid.sin() < r * (step / 2.0).cos()
                 }
                 3 => {
-                    let [x, z, r, w, h, a0] = self.corners[i];
+                    let [x, z, r, w, h, a0, span] = self.corners[i];
                     let (dx, dz) = (p.x - x, p.z - z);
                     let a = (dz.atan2(dx) - a0).rem_euclid(std::f32::consts::TAU);
                     let d = dx.hypot(dz);
                     let top = if d <= r - w { h } else { h * (r - d) / w };
-                    a < std::f32::consts::FRAC_PI_2 && d < r && p.y < top
+                    a < span && d < r && p.y < top
                 }
                 _ => {
                     // under a surface of the ground: the point's height under the triangle's

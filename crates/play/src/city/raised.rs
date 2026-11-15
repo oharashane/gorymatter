@@ -296,17 +296,21 @@ struct Side {
     len: f32,
     /// Which street it fronts (0 to 3).
     street: usize,
+    /// A bent street runs along it (D-180): nothing is placed on it by its straight line.
+    bent: bool,
 }
 
-fn sides_of(b: [f32; 4], bi: usize, bj: usize) -> [Side; 4] {
+/// Block `b`'s four sides (south, north, west, east), `bent` those a bent street runs along.
+fn sides_of(b: [f32; 4], bi: usize, bj: usize, bent: [bool; 4]) -> [Side; 4] {
     let [x0, z0, x1, z1] = b;
-    [
+    let mut out = [
         Side {
             start: Vec3::new(x0, 0.0, z0),
             along: Vec3::X,
             out: -Vec3::Z,
             len: x1 - x0,
             street: bj,
+            bent: false,
         },
         Side {
             start: Vec3::new(x0, 0.0, z1),
@@ -314,6 +318,7 @@ fn sides_of(b: [f32; 4], bi: usize, bj: usize) -> [Side; 4] {
             out: Vec3::Z,
             len: x1 - x0,
             street: bj + 1,
+            bent: false,
         },
         Side {
             start: Vec3::new(x0, 0.0, z0),
@@ -321,6 +326,7 @@ fn sides_of(b: [f32; 4], bi: usize, bj: usize) -> [Side; 4] {
             out: -Vec3::X,
             len: z1 - z0,
             street: bi,
+            bent: false,
         },
         Side {
             start: Vec3::new(x1, 0.0, z0),
@@ -328,8 +334,13 @@ fn sides_of(b: [f32; 4], bi: usize, bj: usize) -> [Side; 4] {
             out: Vec3::X,
             len: z1 - z0,
             street: bi + 1,
+            bent: false,
         },
-    ]
+    ];
+    for (s, b) in out.iter_mut().zip(bent) {
+        s.bent = b;
+    }
+    out
 }
 
 /// The rectangle (x0, z0, x1, z1) on `side` from `a0` to `a1` along it and `o0` to `o1` out from
@@ -367,7 +378,12 @@ impl Gen {
             if skip(b) {
                 continue;
             }
-            let sides = sides_of(*b, k / n, k % n);
+            let sides = sides_of(
+                *b,
+                k / n,
+                k % n,
+                self.c.block_bent.get(k).map_or([false; 4], |x| x.1),
+            );
             for (i, p) in self.c.parts.iter().enumerate() {
                 let Part::Box { b: f, s, .. } = p else {
                     continue;
@@ -384,7 +400,7 @@ impl Gen {
                 {
                     continue;
                 }
-                for side in &sides {
+                for side in sides.iter().filter(|s| !s.bent) {
                     // (its wall's line, out from the block's edge: -1 is a front)
                     let wall = match (side.out.x as i32, side.out.z as i32) {
                         (0, -1) => side.start.z - f[2],
@@ -520,12 +536,20 @@ impl Gen {
             }) {
                 // (one of its fronts, the first the numbers pick)
                 let pick = (r.next() * 4.0) as usize;
-                let mut sides = sides_of(*b, k / n, k % n);
+                let mut sides = sides_of(
+                    *b,
+                    k / n,
+                    k % n,
+                    self.c.block_bent.get(k).map_or([false; 4], |x| x.1),
+                );
                 sides.rotate_left(pick);
                 let mut walled = false;
                 for side in sides {
                     if walled {
                         break;
+                    }
+                    if side.bent {
+                        continue;
                     }
                     // (a front of the park: its lot's edge on the block's)
                     let (edge, a0, a1) = match (side.out.x as i32, side.out.z as i32) {
@@ -570,8 +594,13 @@ impl Gen {
             if skip(b) {
                 continue;
             }
-            for side in sides_of(*b, k / n, k % n) {
-                if r.next() >= PLANTER_CHANCE {
+            for side in sides_of(
+                *b,
+                k / n,
+                k % n,
+                self.c.block_bent.get(k).map_or([false; 4], |x| x.1),
+            ) {
+                if r.next() >= PLANTER_CHANCE || side.bent {
                     continue;
                 }
                 let long = [2.0, 2.5, 3.0][(r.next() * 3.0) as usize];
@@ -607,8 +636,13 @@ impl Gen {
             if skip(b) {
                 continue;
             }
-            for side in sides_of(*b, k / n, k % n) {
-                if side.street == 1 || side.street == 2 {
+            for side in sides_of(
+                *b,
+                k / n,
+                k % n,
+                self.c.block_bent.get(k).map_or([false; 4], |x| x.1),
+            ) {
+                if (side.street == 1 || side.street == 2) && !side.bent {
                     sides.push(side);
                 }
             }

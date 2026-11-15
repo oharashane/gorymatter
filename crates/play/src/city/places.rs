@@ -302,11 +302,23 @@ impl Gen {
                     "crate",
                 );
             }
-            // clutter on the floor
+            // clutter on the floor (never one in another: in a shallow shop they all fall on one
+            // line, and two that met there fought for their faces, D-94; D-180's shops)
+            let mut laid: Vec<[f32; 3]> = Vec::new();
             for _ in 0..(r.next() * 4.0) as i32 {
                 let a = s0 + 0.8 + r.next() as f32 * (w - 1.6);
                 let o = o0 + 2.0 + r.next() as f32 * (depth - 3.5).max(0.1);
                 let sz = 0.25 + r.next() as f32 * 0.25;
+                let meets = laid.iter().any(|&[la, lo, ls]| {
+                    a < la + ls + 0.01
+                        && a + sz > la - 0.01
+                        && o < lo + ls + 0.01
+                        && o + sz > lo - 0.01
+                });
+                if meets {
+                    continue;
+                }
+                laid.push([a, o, sz]);
                 self.fbox(f, a, a + sz, o, o + sz, 0.15, 0.15 + sz, "crate");
             }
             // a light, or none (some have been dark a long time)

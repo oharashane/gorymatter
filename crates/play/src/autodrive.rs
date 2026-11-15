@@ -120,13 +120,33 @@ impl Roads {
                 r.nodes.push(Vec3::new(x, 0.0, z));
             }
         }
+        // (a bent stretch, D-180: a node at each of its bends, its carriageway along its line)
+        let mut along =
+            |r: &mut Roads, a: usize, b: usize, along_x: bool, line: usize, seg: usize| match c
+                .street_bends
+                .iter()
+                .find(|s| s.along_x == along_x && s.line == line && s.seg == seg)
+            {
+                Some(bend) => {
+                    let pts = bend.line_points(&c.streets);
+                    let mut prev = a;
+                    for p in &pts[1..pts.len() - 1] {
+                        r.nodes.push(*p);
+                        let k = r.nodes.len() - 1;
+                        r.join(prev, k, city::STREET / 2.0);
+                        prev = k;
+                    }
+                    r.join(prev, b, city::STREET / 2.0);
+                }
+                None => r.join(a, b, city::STREET / 2.0),
+            };
         for i in 0..n {
             for j in 0..n {
                 if i + 1 < n {
-                    r.join(i * n + j, (i + 1) * n + j, city::STREET / 2.0);
+                    along(&mut r, i * n + j, (i + 1) * n + j, true, j, i);
                 }
                 if j + 1 < n {
-                    r.join(i * n + j, i * n + j + 1, city::STREET / 2.0);
+                    along(&mut r, i * n + j, i * n + j + 1, false, i, j);
                 }
             }
         }
@@ -143,6 +163,8 @@ impl Roads {
     pub(crate) fn whole(c: &city::City, highway: f32) -> Roads {
         use city::{HW_CORNER, HW_VERGE, HW_WIDTH, STREET};
         let mut r = Roads::town(c);
+        // (the town's own: its crossings and its bent stretches' bends, D-180)
+        let town_nodes = r.nodes.len();
         r.hilly = true;
         let st = &c.streets;
         let n = st.len();
@@ -240,12 +262,12 @@ impl Roads {
         let road = STREET / 2.0 - city::SIDEWALK;
         for e in 0..r.edges.len() {
             let [a, b] = r.edges[e];
-            let town = |k: usize| k < n * n || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
+            let town = |k: usize| k < town_nodes || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
             if r.speed[e].is_none() && r.half[e] == half && town(a) && town(b) {
                 r.half[e] = road;
             }
         }
-        r.patrolled = n * n;
+        r.patrolled = town_nodes;
         r
     }
 

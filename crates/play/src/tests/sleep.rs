@@ -2149,7 +2149,9 @@ fn the_tow_truck_waits_asleep_and_goes_for_a_wreck_and_comes_home() {
         off < 0.5 && turned < 3.0,
         "{off} m and {turned}° off its place"
     );
-    let car = car_at(&mut g, "sedan", Vec3::new(80.0, 0.0, 127.0), 90.0);
+    // (in the town's last street's north lane at x 80, along its line where it bends, D-180)
+    let (at, h) = crate::tests::junk::on_street(&g, true, 3, 80.0, 4.0, false);
+    let car = car_at(&mut g, "sedan", at, h);
     wreck(&mut g, car);
     let t0 = g.tick;
     let (mut left, mut hooked, mut dropped, mut parked) = (None, None, None, None);

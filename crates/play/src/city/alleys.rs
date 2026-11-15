@@ -151,6 +151,11 @@ impl Gen {
             taken.push(h.apron);
             taken.push(h.lobby);
         }
+        // (and the plot kept for the court house, built on after the alleys: D-180's darker corners
+        // sent one there)
+        if self.insides {
+            taken.push(north::COURT_HOUSE);
+        }
         let start = Vec3::from(self.c.spawn).with_y(0.0);
         let mut light = crate::dark::LightMap::new(&self.c);
         // an alley from `a` to `b` along one side (`a` to `b` on the wall's face, or the near

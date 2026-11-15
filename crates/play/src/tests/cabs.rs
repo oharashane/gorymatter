@@ -1199,13 +1199,25 @@ fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
     g.step();
     let feet = crate::tests::smart::feet(&g).expect("standing");
     let sent: Vec<usize> = g.cabs.summons.iter().map(|s| s.1).collect();
+    // (the nearest by road, as the game sends one: how far it would drive to the kerb beside them,
+    // or straight there within greeting reach; with the town's streets bent, D-180, the nearest as
+    // the crow flies is not always the nearest by road, which the game's rule always was)
+    let by_road = |g: &Game, n: usize| -> f32 {
+        let (_, p, _) = cab_at(g, n);
+        let straight = (p - feet).with_y(0.0).length();
+        if straight < crate::cab::GREET_HERE {
+            return straight;
+        }
+        let slot = g.cabs.cabs[n].slot.expect("made");
+        let (_, r) = pose(&g.world, g.vehs[slot].built.chassis).expect("standing");
+        let f = (r * Vec3::Z).with_y(0.0).normalize_or_zero();
+        g.kerb_beside(feet, g.cabs.cabs[n].driver.kerb_in)
+            .map_or(f32::MAX, |goal| {
+                g.cabs.cabs[n].driver.way_to(&g.cabs.roads, p, f, goal)
+            })
+    };
     let near = (0..2)
-        .min_by(|&a, &b| {
-            cab_at(&g, a)
-                .1
-                .distance(feet)
-                .total_cmp(&cab_at(&g, b).1.distance(feet))
-        })
+        .min_by(|&a, &b| by_road(&g, a).total_cmp(&by_road(&g, b)))
         .unwrap();
     let (_, from, _) = cab_at(&g, near);
     let off = from.distance(feet);

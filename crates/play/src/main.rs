@@ -2784,21 +2784,26 @@ impl Game {
             .collect();
         let st = game.city.streets.clone();
         let mid = |a: f32, b: f32| (a + b) / 2.0;
-        for (at, along) in [
-            (Vec3::new(sx, 0.0, sz + 100.0), Vec3::Z),
-            (Vec3::new(sx - 41.0, 0.0, sz), Vec3::X),
-            (Vec3::new(st[2], 0.0, mid(st[0], st[1])), Vec3::Z),
-            (Vec3::new(mid(st[2], st[3]), 0.0, st[2]), Vec3::X),
-            (Vec3::new(mid(st[1], st[2]), 0.0, st[0]), Vec3::X),
-            (Vec3::new(st[3], 0.0, mid(st[1], st[2])), Vec3::Z),
-            (Vec3::new(st[1], 0.0, city::FOUNTAIN[1] - 26.0), Vec3::Z),
+        // (each on its street's line, a bent one's too, D-180: which street, which way, where along it)
+        let _ = (sx, sz);
+        for (along_x, line, v) in [
+            (false, 1, st[1] + 100.0),
+            (true, 1, st[1] - 41.0),
+            (false, 2, mid(st[0], st[1])),
+            (true, 2, mid(st[2], st[3])),
+            (true, 0, mid(st[1], st[2])),
+            (false, 3, mid(st[1], st[2])),
+            (false, 1, city::FOUNTAIN[1] - 26.0),
         ] {
+            let on = |v: f32| {
+                city::streets::street_point(&game.city.street_bends, &st, along_x, line, v, 0.0)
+            };
             let clear = (0..20)
-                .map(|i| at + along * (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0)
-                .find(|p| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
-            if let Some(p) = clear {
+                .map(|i| on(v + (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0))
+                .find(|(p, _)| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
+            if let Some((p, way)) = clear {
                 game.sources.push(p);
-                game.source_ways.push(along);
+                game.source_ways.push(way);
             }
         }
         println!(
@@ -10881,6 +10886,7 @@ mod tests {
     mod spells;
     mod sportcars;
     pub(crate) mod stepup;
+    mod streets;
     mod sun;
     mod track;
     mod trackbend;

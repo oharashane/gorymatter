@@ -233,6 +233,29 @@ fn the_crane_puts_a_wreck_in_its_place_and_a_runner_in_the_row() {
     assert!(g.junk.runners.contains(&Some(runner)));
 }
 
+/// A place in a lane of a street: street `line` along x (`along_x`) or z, `v` along it, `across` m off
+/// its middle (toward +z, or +x), on its line where it bends (D-180), and the heading along it
+/// (degrees, 0 along +z), the other way when `back`.
+pub(crate) fn on_street(
+    g: &Game,
+    along_x: bool,
+    line: usize,
+    v: f32,
+    across: f32,
+    back: bool,
+) -> (Vec3, f32) {
+    let (at, way) = city::streets::street_point(
+        &g.city.street_bends,
+        &g.city.streets,
+        along_x,
+        line,
+        v,
+        across,
+    );
+    let way = if back { -way } else { way };
+    (at, way.x.atan2(way.z).to_degrees())
+}
+
 /// The tow truck finds three wrecks in the streets one after another, hooks each, tows it to the
 /// yard and drops it there, and the crane takes each from the drop to a place, so the drops stay
 /// clear for the next.
@@ -240,12 +263,15 @@ fn the_crane_puts_a_wreck_in_its_place_and_a_runner_in_the_row() {
 fn the_tow_truck_tows_three_wrecks_to_the_yard() {
     let mut g = yard_town(1.0, AWAY);
     let mut cars = Vec::new();
-    for (m, x, z, h) in [
-        ("sedan", 80.0, 127.0, 90.0),
-        ("wagon", 60.0, 119.0, -90.0),
-        ("hatch", 37.0, 80.0, 0.0),
+    // (each in its lane of its street, 4 m off its middle, along its line where it bends, D-180: the
+    // town's last street at x 80 and 60, the east main street at z 80)
+    for (m, along_x, line, v, across, back) in [
+        ("sedan", true, 3, 80.0, 4.0, false),
+        ("wagon", true, 3, 60.0, -4.0, true),
+        ("hatch", false, 2, 80.0, -4.0, false),
     ] {
-        let car = car_at(&mut g, m, Vec3::new(x, 0.0, z), h);
+        let (at, h) = on_street(&g, along_x, line, v, across, back);
+        let car = car_at(&mut g, m, at, h);
         wreck(&mut g, car);
         cars.push(car);
     }
