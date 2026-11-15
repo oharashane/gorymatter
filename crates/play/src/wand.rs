@@ -934,63 +934,90 @@ pub(crate) mod tests {
         assert!(arm_fast < 1.0 && body_fast > 5.0 && leg_fast < 0.5);
     }
 
-    /// D-95's addition: the grab takes another player's guns and their rounds as it takes hold
-    /// (one of a kind you carry gives you its rounds), and leaves them their wand; you keep
-    /// yours in your hand.
+    /// D-95's addition, one gun a player (D-174): the grab takes another player's gun, its rounds
+    /// in it, as it takes hold, and leaves them their wand; you keep yours in your hand. Carrying a
+    /// gun already, you keep it, and theirs is wrenched from them and falls where they are, a real
+    /// body with its rounds in it.
     #[test]
     fn the_grab_takes_a_player_s_guns_not_their_wand() {
         use crate::guns::{Gun, Kind};
-        let (mut g, floor) = world_of(2);
-        put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
-        g.players[1].gun = Some(Gun::full(Kind::Pistol));
-        g.players[1].arms.slung.push(Gun::full(Kind::Shotgun));
-        g.give_wand(1, crate::Tool::Sword);
-        // (you carry a pistol of your own, slung)
-        g.players[0].arms.slung.push(Gun::full(Kind::Pistol));
-        let rounds = |g: &Game, k: usize| -> u32 {
-            let p = &g.players[k];
-            p.gun
-                .iter()
-                .chain(p.arms.slung.iter())
-                .map(|g| g.mag + g.spare + u32::from(g.ready && g.kind.spec().cycle > 0))
-                .sum()
-        };
-        let kinds = |g: &Game, k: usize| -> Vec<&'static str> {
-            let p = &g.players[k];
-            p.gun
-                .iter()
-                .chain(p.arms.slung.iter())
-                .map(|g| g.kind.spec().name)
-                .collect()
-        };
-        let (mine0, theirs0) = (rounds(&g, 0), rounds(&g, 1));
-        let chest = feet(&g, 1) + Vec3::Y * 1.2;
-        aim(&mut g, chest);
-        g.events.clear();
-        g.players[0].input.grab = false;
-        g.step();
-        g.players[0].input.grab = true;
-        let mut took = None;
-        for t in 0..60u64 {
+        let run = |mine: Option<Kind>| {
+            let (mut g, floor) = world_of(2);
+            put(&mut g, 1, floor + Vec3::new(0.0, 0.0, 5.0));
+            g.players[1].gun = Some(Gun::full(Kind::Shotgun));
+            g.give_wand(1, crate::Tool::Sword);
+            // (a gun of your own, put away for your slot 1, or none)
+            g.players[0].gun = mine.map(Gun::full);
+            let rounds = |g: &Game, k: usize| -> u32 {
+                g.players[k]
+                    .carried_gun()
+                    .map_or(0, |g| g.rounds() + g.spare)
+            };
+            let kind = |g: &Game, k: usize| g.players[k].carried_gun().map(|g| g.kind);
+            let lying = |g: &Game| -> Vec<(Kind, u32, Vec3)> {
+                g.guns
+                    .iter()
+                    .filter_map(|(o, gun)| {
+                        let p = pose(&g.world, g.objs[*o].body?)?.0;
+                        (p.distance(floor) < 12.0).then_some((
+                            gun.kind,
+                            gun.rounds() + gun.spare,
+                            p,
+                        ))
+                    })
+                    .collect()
+            };
+            let (mine0, theirs0, lying0) = (rounds(&g, 0), rounds(&g, 1), lying(&g).len());
+            let chest = feet(&g, 1) + Vec3::Y * 1.2;
+            aim(&mut g, chest);
+            g.events.clear();
+            g.players[0].input.grab = false;
             g.step();
-            if took.is_none() && count(&g, "gun_steal") > 0 {
-                took = Some((t + 1) as f32 * DT);
+            g.players[0].input.grab = true;
+            let mut took = None;
+            for t in 0..60u64 {
+                g.step();
+                if took.is_none() && count(&g, "gun_steal") + count(&g, "gun_drop") > 0 {
+                    took = Some((t + 1) as f32 * DT);
+                }
             }
-        }
-        let (mine, theirs) = (rounds(&g, 0), rounds(&g, 1));
-        println!(
-            "STEAL another player's pistol and shotgun ({theirs0} rounds) by the grab: taken {took:?} s after the press; you now carry {:?} ({mine0} → {mine} rounds), they carry {:?} ({theirs} rounds); their wand {:?}, yours in hand {:?} (slot {})",
-            kinds(&g, 0),
-            kinds(&g, 1),
-            g.players[1].wand.map(|w| w == Tool::Sword),
-            g.players[0].wand.map(|w| w == Tool::Beam),
-            g.players[0].slot
-        );
-        assert!(took.is_some() && theirs == 0 && kinds(&g, 1).is_empty());
-        assert_eq!(mine, mine0 + theirs0, "rounds lost or made");
-        assert!(kinds(&g, 0).contains(&"shotgun") && kinds(&g, 0).contains(&"pistol"));
-        assert!(g.players[1].wand == Some(Tool::Sword), "their wand taken");
-        assert!(g.players[0].wand == Some(Tool::Beam) && g.players[0].slot == 3);
+            g.players[0].input.grab = false;
+            for _ in 0..120 {
+                g.step();
+            }
+            let fell: Vec<(Kind, u32, Vec3)> = lying(&g).into_iter().skip(lying0).collect();
+            println!(
+                "STEAL another player's shotgun ({theirs0} rounds) by the grab, carrying {mine:?}: taken {took:?} s after the press; you now carry {:?} ({mine0} → {} rounds), they carry {:?} ({} rounds); fallen {:?}; their wand {:?}, yours in hand {:?} (slot {})",
+                kind(&g, 0),
+                rounds(&g, 0),
+                kind(&g, 1),
+                rounds(&g, 1),
+                fell.iter()
+                    .map(|f| (f.0, f.1, f.2.distance(feet(&g, 1))))
+                    .collect::<Vec<_>>(),
+                g.players[1].wand.map(|w| w == Tool::Sword),
+                g.players[0].wand.map(|w| w == Tool::Beam),
+                g.players[0].slot
+            );
+            assert!(took.is_some() && kind(&g, 1).is_none() && rounds(&g, 1) == 0);
+            match mine {
+                None => {
+                    assert_eq!(kind(&g, 0), Some(Kind::Shotgun));
+                    assert_eq!(rounds(&g, 0), mine0 + theirs0, "rounds lost or made");
+                    assert!(fell.is_empty());
+                }
+                Some(k) => {
+                    assert_eq!(kind(&g, 0), Some(k), "you keep your own");
+                    assert_eq!(rounds(&g, 0), mine0, "your rounds as they were");
+                    assert_eq!(fell.len(), 1, "theirs fell");
+                    assert_eq!((fell[0].0, fell[0].1), (Kind::Shotgun, theirs0));
+                }
+            }
+            assert!(g.players[1].wand == Some(Tool::Sword), "their wand taken");
+            assert!(g.players[0].wand == Some(Tool::Beam) && g.players[0].slot == 3);
+        };
+        run(None);
+        run(Some(Kind::Rifle));
     }
 
     /// D-95's addition: the two times are the world's settings (D-75): set to 0.5 s and 2 s,

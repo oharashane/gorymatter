@@ -819,7 +819,9 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the trash trucks', the tow truck's, the monster truck's), each pass rolled by a hash of the tick, never the game's random numbers. E held is
   `Input::eh`; a flat looked at on foot is `Use::Tyre`, before its car's door. A robot's car with a
   flat pulls over and its robot fixes it (`limp`, in `auto_command`). The snapshot's flats section is
-  its very end now, after the robots' (`robot::before_robots` skips it). `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
+  after the robots', and what the players wear (D-174, `Game::wears_sent`) is its very end now, after
+  the flats' (`robot::before_robots` skips both; `guns::before_wears` the last alone): a new section
+  goes last, and the tests that read sections back from the end skip it. `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
   for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
   street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
 - Parked vehicles sleep (D-168, `crates/play/src/sleep.rs`, `Game::sleep_tick` just before the

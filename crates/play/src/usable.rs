@@ -777,19 +777,15 @@ impl Game {
         }
     }
 
-    /// Guns you can take (not a second pistol, D-66), and the wands lying loose while you hold none
-    /// (D-169; your sword where it fell, D-95, is one): one in the machine's tray by the whole
-    /// tray's mouth, so looking anywhere into it takes it.
+    /// Guns you can take (with one carried, E swaps it for the one lying, D-174; not a pistol for
+    /// your pistol, D-66: its rounds are without end, so they are the same), and the wands lying
+    /// loose while you hold none (D-169; your sword where it fell, D-95, is one): one in the
+    /// machine's tray by the whole tray's mouth, so looking anywhere into it takes it.
     fn things_seen(&self, k: usize, s: &Sight, pick: &mut Pick) {
         let p = &self.players[k];
-        let carried: Vec<guns::Kind> = p
-            .gun
-            .iter()
-            .chain(p.arms.slung.iter())
-            .map(|g| g.kind)
-            .collect();
+        let carried = p.carried_gun().map(|g| g.kind);
         for (i, &(o, g)) in self.guns.iter().enumerate() {
-            if carried.contains(&g.kind) && g.kind.spec().endless {
+            if carried == Some(g.kind) && g.kind.spec().endless {
                 continue;
             }
             let Some(b) = self.objs[o].body else {
