@@ -1175,7 +1175,8 @@ fn heli_two(pad: Option<usize>) -> (Game, usize) {
     }
     let door = g.door_at(car, Some(0));
     g.look_at(1, door);
-    press_e(&mut g, 1);
+    // (its door opened by E, E again seats you, D-172)
+    crate::seats::tests::in_by_e(&mut g, 1);
     assert_eq!(
         g.riding(1),
         Some(car),

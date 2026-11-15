@@ -765,6 +765,19 @@ pub(crate) mod tests {
         g.step();
     }
 
+    /// E pressed by player `k` to get in where they look: a shut door there opened by it first
+    /// (D-172), and E again a sixth of a second on.
+    pub(crate) fn in_by_e(g: &mut Game, k: usize) {
+        let door = matches!(g.usable(k), Some(crate::usable::Use::CarDoor { .. }));
+        press_e(g, k);
+        if door {
+            for _ in 0..10 {
+                g.step();
+            }
+            press_e(g, k);
+        }
+    }
+
     /// Two players: player 0 driving a fresh `model` facing +z at one end of a floor 3 km long
     /// (a beam car's made new there), player 1 on foot 1.2 m out from its passenger seat looking
     /// at its passenger door; its car.
@@ -818,6 +831,13 @@ pub(crate) mod tests {
         }
         let (seat, rot) = g.passenger_seat(car).expect("a passenger seat");
         put(&mut g, 1, seat + rot * Vec3::new(-1.2, 0.0, 0.0));
+        // (its passenger door open, D-172: E at a shut door opens it and E again seats you; the
+        // tests' E is the second)
+        if let Car::Jolt(slot) = car
+            && let Some(i) = g.seat_door(slot, Some(0))
+        {
+            g.open_door(slot, i, None);
+        }
         for _ in 0..30 {
             g.step();
         }
@@ -1291,7 +1311,8 @@ pub(crate) mod tests {
         let at_spot = g.usable(1);
         g.look_at(1, door);
         let at_door = g.usable(1);
-        press_e(&mut g, 1);
+        // (its door shut: E opens it, E again seats you, D-172)
+        in_by_e(&mut g, 1);
         println!(
             "SHOTGUN spot: standing {:.2} m from a bay's spot and {:.2} m from the passenger door: looking at the spot E would {at_spot:?}, at the door {at_door:?}; E at the door seated you {}",
             (mark - at).with_y(0.0).length(),
@@ -1299,7 +1320,10 @@ pub(crate) mod tests {
             g.riding(1) == Some(car)
         );
         assert!(matches!(at_spot, Some(crate::usable::Use::Spot(_))));
-        assert!(matches!(at_door, Some(crate::usable::Use::Shotgun { .. })));
+        assert!(matches!(
+            at_door,
+            Some(crate::usable::Use::CarDoor { slot: s, .. }) if Car::Jolt(s) == car
+        ));
         assert_eq!(g.riding(1), Some(car));
     }
 
@@ -1433,7 +1457,8 @@ pub(crate) mod tests {
         }
         let door = g.door_at(car, Some(0));
         g.look_at(1, door);
-        press_e(&mut g, 1);
+        // (its door opened by E, E again seats you, D-172)
+        in_by_e(&mut g, 1);
         assert_eq!(g.riding(1), Some(car));
         for _ in 0..40 {
             g.step();
@@ -1560,6 +1585,13 @@ pub(crate) mod tests {
         g.enter_running(0, slot).expect("in it");
         let (seat, rot) = g.passenger_seat(car).expect("a passenger seat");
         put(&mut g, 1, seat + rot * Vec3::new(-1.2, 0.0, 0.0));
+        // (its passenger door open, D-172: E at a shut door opens it and E again seats you; the
+        // tests' E is the second)
+        if let Car::Jolt(slot) = car
+            && let Some(i) = g.seat_door(slot, Some(0))
+        {
+            g.open_door(slot, i, None);
+        }
         for _ in 0..30 {
             g.step();
         }

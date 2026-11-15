@@ -765,11 +765,12 @@ fn the_monster_truck_by_the_look() {
     let eye = g.look_of(0).map(|l| l.0).expect("an eye");
     let under_door = g.floor_at(eye.x, eye.z, eye.y);
     g.look_at(0, door);
-    crate::seats::tests::press_e(&mut g, 0);
+    // (each door opened by E, E again in, D-172)
+    crate::seats::tests::in_by_e(&mut g, 0);
     let driving = matches!(g.players[0].mode, Mode::Drive { veh } if veh == slot);
     let door_r = g.door_at(crate::seats::Car::Jolt(slot), Some(0));
     g.look_at(1, door_r);
-    crate::seats::tests::press_e(&mut g, 1);
+    crate::seats::tests::in_by_e(&mut g, 1);
     let shotgun = g.riding(1) == Some(crate::seats::Car::Jolt(slot));
     g.out_by_door(0);
     for _ in 0..60 {

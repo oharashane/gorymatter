@@ -33,6 +33,13 @@ pub(crate) const CARRY: u8 = 6;
 pub(crate) const GRAB: u8 = 7;
 /// The shotgun's kick in the hands, `KICK_SECS` after a shot (D-106's addition).
 pub(crate) const KICK: u8 = 8;
+/// The bare hands (D-172): a punch with the left hand or the right (its phase over
+/// `hands::PUNCH_TICKS`), the grab holding by its point, and getting into a seat by E (its phase
+/// over `doors::ENTRY_TICKS`: the page eases its view by it).
+pub(crate) const PUNCH_L: u8 = 9;
+pub(crate) const PUNCH_R: u8 = 10;
+pub(crate) const HOLD: u8 = 11;
+pub(crate) const ENTER: u8 = 12;
 /// Down the sights (the act's fifth bit); the sword away, thrown (its sixth: nothing in hand).
 pub(crate) const SIGHTS: u8 = 16;
 pub(crate) const AWAY: u8 = 32;
@@ -239,6 +246,22 @@ pub(crate) const POUCH: Vec3 = v(-0.12, -0.42, -0.3);
 pub(crate) const GRAB_LEFT: Vec3 = v(-0.2, -0.17, -0.42);
 pub(crate) const CARRY_AT: Vec3 = v(0.13, -0.17, -0.42);
 pub(crate) const FLING: Vec3 = v(0.12, -0.08, -0.6);
+/// A punch (D-172), the right hand's (the left's its mirror): the fist out at its farthest, and the
+/// other hand up by the chin meanwhile; out by `PUNCH_PEAK` of the punch (where it lands,
+/// `hands::PUNCH_LAND` of `hands::PUNCH_TICKS`), back by its end.
+pub(crate) const PUNCH_TO: Vec3 = v(0.05, -0.12, -0.58);
+pub(crate) const GUARD: Vec3 = v(0.14, -0.17, -0.3);
+pub(crate) const PUNCH_PEAK: f32 =
+    crate::hands::PUNCH_LAND as f32 / crate::hands::PUNCH_TICKS as f32;
+
+/// How far out a punch's fist is (0 to 1) at `q` of the punch.
+pub(crate) fn punch_out(q: f32) -> f32 {
+    if q < PUNCH_PEAK {
+        ss(0.0, PUNCH_PEAK, q)
+    } else {
+        1.0 - ss(PUNCH_PEAK, 1.0, q)
+    }
+}
 /// A wand's tip, along it from its butt (m; the crystal, the stone, the ring).
 pub(crate) const WAND_TIP: f32 = 0.27;
 /// Leaning out down the sights (the page's): how far the eye goes, how far it drops, how far
@@ -778,8 +801,20 @@ impl Game {
                 }
             }
             (1, _) if p.hand.down.is_some() || p.hand.erase_from.is_some() => act = GRAB,
+            // (the bare hands, D-172: a punch, the grab by its point, a thing carried)
+            (0, _) if p.bare.punch.is_some() => {
+                let (from, side) = p.bare.punch.unwrap_or((tick, 1));
+                act = if side == 0 { PUNCH_L } else { PUNCH_R };
+                q = tick.saturating_sub(from) as f32 / crate::hands::PUNCH_TICKS as f32;
+            }
+            (0, _) if p.held.is_some() && p.bare.point => act = HOLD,
             (0, _) if p.held.is_some() => act = CARRY,
             _ => {}
+        }
+        // (getting into a seat by E, D-172)
+        if let Some(e) = self.entering(k) {
+            act = ENTER;
+            q = e;
         }
         let lean = if p.mode == Mode::Walk { p.lean } else { 0.0 };
         (code, Sent::new(p.input.pitch, act, q).leaning(lean))
@@ -887,6 +922,11 @@ impl Game {
                     };
                     let to_world = |a: Vec3| eye + look * a;
                     let kind = sent.act & 15;
+                    // (getting in: the arms come as the body does, D-172)
+                    if kind == ENTER {
+                        out.push((k, sent, Vec::new()));
+                        continue;
+                    }
                     let blade = p.blade.as_ref().filter(|bl| code == 2 && bl.len() > 8);
                     if let Some(bl) = blade {
                         // the sword lit: the hilt where the server's blade is (D-90)
@@ -900,6 +940,39 @@ impl Game {
                             let rest = place(2, Doing::default()).map_or(FLING, |pl| pl.right);
                             let at = rest.lerp(FLING, (std::f32::consts::PI * q).sin());
                             set.push((1, b.arm(1, chest, to_world(at), look * -Vec3::X, pole(1))));
+                        }
+                    } else if kind == PUNCH_L || kind == PUNCH_R {
+                        // a punch (D-172): the fist out and back, the other hand up by the chin
+                        let x = if kind == PUNCH_R { 1.0 } else { -1.0 };
+                        let mirror = |a: Vec3| v(a.x * x, a.y, a.z);
+                        let out_q = punch_out(sent.phase());
+                        let (fist, guard) = (
+                            mirror(GUARD).lerp(mirror(PUNCH_TO), out_q),
+                            mirror(v(-GUARD.x, GUARD.y, GUARD.z)),
+                        );
+                        let (hit, other) = if kind == PUNCH_R {
+                            (1usize, 0usize)
+                        } else {
+                            (0, 1)
+                        };
+                        let palm_in = |s: f32| look * v(-s, -0.3, 0.0).normalize();
+                        set.push((
+                            hit,
+                            b.arm(hit, chest, to_world(fist), palm_in(x), pole(hit)),
+                        ));
+                        set.push((
+                            other,
+                            b.arm(other, chest, to_world(guard), palm_in(-x), pole(other)),
+                        ));
+                    } else if kind == HOLD {
+                        // the grab by its point (D-172): the right hand on the point it holds
+                        let at = p
+                            .held
+                            .and_then(|b| pose(&self.world, b))
+                            .map(|(c, r)| c + r * p.pinch);
+                        if let Some(at) = at {
+                            let palm = (at - eye).normalize_or(look * Vec3::NEG_Z);
+                            set.push((1, b.arm(1, chest, at, palm, pole(1))));
                         }
                     } else if kind == CARRY {
                         for (side, x) in [(0usize, -1.0f32), (1, 1.0)] {
@@ -931,6 +1004,8 @@ impl Game {
                         }
                     }
                 }
+                // (getting in by E: the arms come as the body does, D-172)
+                Mode::Drive { .. } if sent.act & 15 == ENTER => {}
                 Mode::Drive { veh } => {
                     let v = &self.vehs[veh];
                     if let (Some(hands), Some(cp)) = (
@@ -1489,6 +1564,8 @@ pub(crate) mod tests {
             ("GRAB_LEFT", GRAB_LEFT),
             ("CARRY_AT", CARRY_AT),
             ("FLING", FLING),
+            ("PUNCH_TO", PUNCH_TO),
+            ("GUARD", GUARD),
         ] {
             let js = format!("{name}: [{}, {}, {}]", p.x, p.y, p.z);
             assert!(page.contains(&js), "the page's {js}");
@@ -1515,6 +1592,15 @@ pub(crate) mod tests {
         );
         assert!(page.contains(&js), "the page's {js}");
         assert!(page.contains(&format!("KICK: {KICK},")));
+        // (the bare hands, D-172)
+        assert!(page.contains(&format!(
+            "PUNCH_L: {PUNCH_L}, PUNCH_R: {PUNCH_R}, HOLD: {HOLD}, ENTER: {ENTER},"
+        )));
+        assert!(page.contains(&format!(
+            "PUNCH_PEAK: {} / {},",
+            crate::hands::PUNCH_LAND,
+            crate::hands::PUNCH_TICKS
+        )));
         for (_, m) in MUZZLES {
             let js = format!("muzzle.position.set({}, {}, {})", m.x, m.y, m.z);
             assert!(page.contains(&js), "the page's {js}");
