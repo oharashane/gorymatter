@@ -1,4 +1,4 @@
-//! The bare hands and the car doors (D-172): a punch, the grab, 1 between the hands and a gun, a
+//! The bare hands and the car doors (D-172): a punch, the grab, 1 between the hands and the gun, a
 //! car's door opened by E and got in by E again, eased into the seat, an occupied seat never emptied
 //! by E, someone pulled out by hand or by the gravity wand.
 
@@ -599,38 +599,44 @@ fn an_occupied_seat_is_never_emptied_by_e() {
     );
 }
 
-/// D-172: 1 again with a gun out goes round the guns carried, then to the bare hands, then to the
-/// first gun again.
+/// D-172's 1 with one gun a player (D-174): 1 again goes from the gun to the bare hands, the gun put
+/// away (worn: drawn on the body for the others), and back; what the hands held let go as the gun
+/// comes out.
 #[test]
-fn one_goes_round_the_guns_and_the_hands() {
+fn one_goes_between_the_gun_and_the_hands() {
     use crate::guns::{Gun, Kind};
-    let mut g = floor(1);
-    g.players[0].gun = Some(Gun::full(Kind::Pistol));
-    g.players[0].arms.slung = vec![Gun::full(Kind::Rifle)];
-    g.players[0].slot = 1;
-    g.players[0].input.slot = 1;
-    steps(&mut g, 2);
-    let mut seen = Vec::new();
-    for _ in 0..4 {
-        seen.push(crate::arms::held_code(1, g.players[0].gun, None));
-        g.players[0].input.swaps += 1;
+    for kind in Kind::ALL {
+        let mut g = floor(1);
+        g.players[0].gun = Some(Gun::full(kind));
+        g.players[0].slot = 1;
+        g.players[0].input.slot = 1;
         steps(&mut g, 2);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let p = &g.players[0];
+            seen.push((
+                crate::arms::held_code(1, p.gun, None),
+                p.arms.slung.map(|g| g.kind.spec().tool),
+                g.wears(0).0,
+            ));
+            g.players[0].input.swaps += 1;
+            steps(&mut g, 2);
+        }
+        let code = kind.spec().tool;
+        println!(
+            "ONE {}: on each press of 1 (in hand, put away, worn): {seen:?}",
+            kind.spec().name
+        );
+        assert_eq!(
+            seen,
+            vec![
+                (code, None, 0),
+                (0, Some(code), code),
+                (code, None, 0),
+                (0, Some(code), code)
+            ]
+        );
     }
-    seen.push(crate::arms::held_code(1, g.players[0].gun, None));
-    println!("ONE: in hand on each press of 1: {seen:?} (3 the pistol, 13 the rifle, 0 the hands)");
-    assert_eq!(seen, vec![3, 13, 0, 3, 13]);
-    // one gun: the gun and the hands
-    let mut g = floor(1);
-    g.players[0].gun = Some(Gun::full(Kind::Shotgun));
-    g.players[0].slot = 1;
-    g.players[0].input.slot = 1;
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        seen.push(crate::arms::held_code(1, g.players[0].gun, None));
-        g.players[0].input.swaps += 1;
-        steps(&mut g, 2);
-    }
-    assert_eq!(seen, vec![14, 0, 14]);
 }
 
 /// D-172: a car with no doors is got into by one E, as before (the jeep).

@@ -1333,11 +1333,12 @@ impl Game {
 }
 
 /// Where a snapshot's sections before the robots' end (the robots' section is its last but the
-/// flats', D-154, D-165): the tests that read the sections back from the end start here.
+/// flats' and what the players wear, D-154, D-165, D-174): the tests that read the sections back
+/// from the end start here.
 #[cfg(test)]
 pub(crate) fn before_robots(snap: &[u8]) -> usize {
     let back = |n: usize| n - 2 - u16::from_le_bytes([snap[n - 2], snap[n - 1]]) as usize;
-    back(back(snap.len()))
+    back(back(crate::guns::before_wears(snap)))
 }
 
 /// Where a robot's eyes are in vehicle `v`'s chassis frame: a driver's (the seat body's place on

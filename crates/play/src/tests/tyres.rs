@@ -86,8 +86,10 @@ fn a_round_puts_a_tyre_flat() {
         }
         let low1 = g.wheel_now(slot, 0).unwrap().0.y;
         let snap = g.snapshot(true);
-        let len = u16::from_le_bytes([snap[snap.len() - 2], snap[snap.len() - 1]]) as usize;
-        let sec = &snap[snap.len() - 2 - len..snap.len() - 2];
+        // (the flats' section, before what the players wear, D-174)
+        let end = crate::guns::before_wears(&snap);
+        let len = u16::from_le_bytes([snap[end - 2], snap[end - 1]]) as usize;
+        let sec = &snap[end - 2 - len..end - 2];
         let row = (sec[0] > 0).then(|| {
             (
                 u16::from_le_bytes([sec[1], sec[2]]),

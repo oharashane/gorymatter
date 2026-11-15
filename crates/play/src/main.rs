@@ -9801,8 +9801,11 @@ impl Game {
         out.extend(self.lasers_sent());
         // each robot shown (D-154), its length last
         out.extend(self.robots_sent());
-        // each vehicle with a flat tyre (D-165), its length last; the very end
+        // each vehicle with a flat tyre (D-165), its length last
         out.extend(self.flats_sent());
+        // what each player wears, not in hand (D-174: the gun in its holster or on the back, the
+        // wand on the belt), its length last; the very end
+        out.extend(self.wears_sent());
         out
     }
 

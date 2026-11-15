@@ -6,9 +6,14 @@
 //! running at all", and "shotgun should insta gib a zombie close up".
 //!
 //! Each is a `Spec`: its rounds, its timing, what a round carries and how far, how you walk
-//! with it. You carry one of each at most; the one in hand is slot 1's (D-22: "1 hands, or a
-//! gun once one is picked up"), and 1 pressed again with a gun in hand takes out the next one
-//! you carry. The shotgun is pumped by hand and the rifle's bolt worked by hand (D-70: "i think
+//! with it. You carry one gun at most (D-174, the owner: "i'm starting to think you should only
+//! carry one gun at a time then, either pistol on the waist or rifle or shotgun on the back / so
+//! you should always be able to see what someone holds"; "for now just e to swap one gun for
+//! another"): E on a gun lying there takes it into your hand and lets the one you carried fall
+//! where you stand, each keeping its own rounds. It is slot 1's (D-22), and 1 again goes between
+//! it and the bare hands (D-172). Not in hand it is worn, drawn on your body for everyone: the
+//! pistol in a holster on the right hip, the rifle or the shotgun across the back (`wears`). The
+//! shotgun is pumped by hand and the rifle's bolt worked by hand (D-70: "i think
 //! rifle might need manual bolt action reload after each fire as well"): R works the gun (a pump
 //! or the bolt when its chamber is empty or holds a spent case, else a shell at a time into
 //! the shotgun's tube until it is full or you press R or fire, or the rifle's magazine filled).
@@ -31,7 +36,7 @@
 //!
 //! Test hooks, for a server started by hand to measure the guns from the page:
 //! `PLAY_START=x,z` starts each player who joins there (else at the start), and
-//! `PLAY_GUNS=pistol,rifle,shotgun` gives them those guns, the first in hand.
+//! `PLAY_GUNS=rifle` gives them that gun in hand (one gun a player, D-174: of a list, the first).
 
 use super::*;
 
@@ -163,8 +168,24 @@ pub(crate) const SHOTGUN_SHOVE: f32 = 6.5;
 /// The momentum a shot must bring a zombie to tear off every limb it strikes: the thrown
 /// crate's that gibs one (D-29).
 pub(crate) const GIB_MOMENTUM: f32 = GIB_THROWN_MASS * GIB_THROWN_SPEED;
-/// Ticks to take out the next gun with 1, before it fires.
+/// Where a snapshot's sections before what the players wear end (it is the snapshot's last,
+/// D-174): the tests that read the sections back from the end start here.
+#[cfg(test)]
+pub(crate) fn before_wears(snap: &[u8]) -> usize {
+    snap.len() - 2 - u16::from_le_bytes([snap[snap.len() - 2], snap[snap.len() - 1]]) as usize
+}
+
+/// Ticks to take out the gun with 1, before it fires.
 pub(crate) const SWAP_TICKS: u64 = 18;
+/// How high over your feet a gun you let go of is let go (m): from the waist (D-174's swap).
+pub(crate) const DROP_UP: f32 = 0.7;
+
+impl Player {
+    /// The one gun carried (D-174), in hand or put away for the bare hands.
+    pub(crate) fn carried_gun(&self) -> Option<Gun> {
+        self.gun.or(self.arms.slung)
+    }
+}
 
 impl Kind {
     pub(crate) const ALL: [Kind; 3] = [Kind::Pistol, Kind::Rifle, Kind::Shotgun];
@@ -216,16 +237,14 @@ impl Gun {
     }
 }
 
-/// What a player carries besides the gun in hand, and the shotgun's working.
+/// The gun put away while the bare hands are out, and the shotgun's working.
 #[derive(Default)]
 pub(crate) struct Arms {
-    /// The other guns carried, next first.
-    pub(crate) slung: Vec<Gun>,
+    /// The one gun carried (D-174) while the bare hands are out on 1 (D-172): in its holster or
+    /// on the back. Never one here and one in hand too (`Player::gun`): a player carries one gun.
+    pub(crate) slung: Option<Gun>,
     /// Presses of 1 seen.
     pub(crate) swaps: u32,
-    /// The guns taken out on 1 since the bare hands, the one in hand among them (D-172: 1 goes
-    /// round the guns carried and then to the hands).
-    pub(crate) shown: usize,
     /// When a pump ends (0: none); whether shells go on into the tube one after another.
     pub(crate) pump_at: u64,
     pub(crate) loading: bool,
@@ -376,22 +395,69 @@ impl Game {
     }
 
     /// What player `k`'s page is told of the gun in hand: its kind and rounds (and how many it
-    /// holds full, the world's, D-91), and the kinds carried.
+    /// holds full, the world's, D-91), the kind carried (one at most, D-174), and the one gun
+    /// carried whether in hand or put away (`carry`: its kind, its rounds in it, its spares), for
+    /// the inventory.
     pub(crate) fn gun_news(&self, k: usize) -> Value {
         let p = &self.players[k];
-        let carried: Vec<&str> = p
-            .gun
-            .iter()
-            .chain(p.arms.slung.iter())
-            .map(|g| g.kind.spec().name)
-            .collect();
+        let one = p.carried_gun();
+        let carried: Vec<&str> = one.iter().map(|g| g.kind.spec().name).collect();
+        let carry = one.map_or(
+            Value::Null,
+            |g| json!({"kind": g.kind.spec().name, "rounds": g.rounds(), "spare": g.spare}),
+        );
         match p.gun {
             Some(g) => {
                 let cap = self.settings.mag(g.kind);
-                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": cap, "carried": carried})
+                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": cap, "carried": carried, "carry": carry})
             }
-            None => json!({"by": p.id, "kind": Value::Null, "carried": carried}),
+            None => {
+                json!({"by": p.id, "kind": Value::Null, "carried": carried, "carry": carry})
+            }
         }
+    }
+
+    /// What player `k` carries on their body and not in hand (D-174, the owner: "so you should
+    /// always be able to see what someone holds"), as others draw it: the one gun's code (the
+    /// pistol's 3 in its holster on the right hip, the rifle's 13 or the shotgun's 14 across the
+    /// back; 0 none) and whether the wand hangs on the belt. In hand means drawn in a hand: on
+    /// foot or riding shotgun (a driver's hands are on the wheel, so a driver's gun is worn). The
+    /// dead carry nothing (it fell with them); a sword thrown and not back is no wand on the belt.
+    pub(crate) fn wears(&self, k: usize) -> (u8, bool) {
+        let p = &self.players[k];
+        if matches!(p.mode, Mode::Dead { .. }) {
+            return (0, false);
+        }
+        let drawn = matches!(p.mode, Mode::Walk | Mode::Ride { .. });
+        let gun_in_hand = drawn && p.slot == 1 && p.gun.is_some();
+        let gun = match p.carried_gun() {
+            Some(g) if !gun_in_hand => g.kind.spec().tool,
+            _ => 0,
+        };
+        let wand_in_hand = drawn && p.wand_in_hand().is_some();
+        (gun, p.has_wand && !p.sword_away && !wand_in_hand)
+    }
+
+    /// For the snapshot (D-174): each player wearing something (`wears`): their id, the gun's code,
+    /// 1 if the wand is on the belt; the section's length last.
+    pub(crate) fn wears_sent(&self) -> Vec<u8> {
+        let rows: Vec<(u32, u8, bool)> = (0..self.players.len())
+            .map(|k| {
+                let (gun, wand) = self.wears(k);
+                (self.players[k].id, gun, wand)
+            })
+            .filter(|&(_, gun, wand)| gun != 0 || wand)
+            .take(255)
+            .collect();
+        let mut out = vec![rows.len() as u8];
+        for (id, gun, wand) in rows {
+            out.extend((id as u16).to_le_bytes());
+            out.push(gun);
+            out.push(u8::from(wand));
+        }
+        let n = out.len() as u16;
+        out.extend(n.to_le_bytes());
+        out
     }
 
     /// The gun in hand (slot 1): 1 again takes out the next one carried; R reloads (the
@@ -976,90 +1042,181 @@ impl Game {
         Ok(())
     }
 
-    /// E looking at gun `i` lying about (`usable`: one you can take, D-115). One of a kind you
-    /// do not carry comes into your hand (the one there is slung); one of a kind you carry gives
-    /// you its rounds and is gone, but a pistol (its rounds are without end).
+    /// E looking at gun `i` lying about (`usable`: one you can take, D-115). One gun a player
+    /// (D-174, the owner: "for now just e to swap one gun for another"): the one found comes into
+    /// your hand, and the one you carried, in hand or put away, falls where you stand
+    /// (`drop_gun`), a real body anyone may take. Each keeps its own rounds: none move from one
+    /// gun to the other (D-66 had one of a kind you carried give you its rounds as spares). A
+    /// pistol is not offered to one who carries a pistol (`usable`), as before: its rounds are
+    /// without end, so the two are the same.
     pub(crate) fn take_gun(&mut self, k: usize, i: usize) {
         if i >= self.guns.len() {
             return;
         }
-        let carried: Vec<Kind> = {
-            let p = &self.players[k];
-            p.gun
-                .iter()
-                .chain(p.arms.slung.iter())
-                .map(|g| g.kind)
-                .collect()
-        };
         let at = self.hand_eye(k).unwrap_or(Vec3::ZERO) - Vec3::Y * 0.72;
         let (w, found) = self.guns.remove(i);
         self.remove_obj(w);
+        let mine = {
+            let p = &mut self.players[k];
+            p.gun.take().or(p.arms.slung.take())
+        };
+        // (the hands take the gun: whatever the wand or the hands held is let go, D-172)
+        if self.players[k].slot != 1 {
+            self.wand_let_go(k);
+        }
         let p = &mut self.players[k];
-        let name = found.kind.spec().name;
-        if carried.contains(&found.kind) {
-            if let Some(mine) = p
-                .gun
-                .iter_mut()
-                .chain(p.arms.slung.iter_mut())
-                .find(|g| g.kind == found.kind)
-            {
-                let chambered = u32::from(found.ready && found.kind.spec().cycle > 0);
-                mine.spare += found.mag + found.spare + chambered;
+        p.gun = Some(found);
+        p.slot = 1;
+        p.wand = None;
+        p.held = None;
+        p.bare = crate::hands::Bare::default();
+        p.reload_at = 0;
+        p.arms.pump_at = 0;
+        p.arms.loading = false;
+        let (id, name) = (p.id, found.kind.spec().name);
+        match mine {
+            Some(gun) => {
+                println!(
+                    "play: player {id} swapped the {} for the {name}",
+                    gun.kind.spec().name
+                );
+                self.drop_gun(k, gun);
             }
-            println!("play: player {} took a {name}'s rounds", p.id);
-        } else {
-            if let Some(held) = p.gun.take() {
-                p.arms.slung.insert(0, held);
-            }
-            p.gun = Some(found);
-            p.arms.shown = 1;
-            p.slot = 1;
-            p.wand = None;
-            p.reload_at = 0;
-            p.arms.pump_at = 0;
-            p.arms.loading = false;
-            println!("play: player {} has the {name}", p.id);
+            None => println!("play: player {id} has the {name}"),
         }
         let news = self.gun_news(k);
         self.event("gun", at, news);
     }
 
-    /// The gravity wand's grab takes hold of player `j` (D-95's addition; the owner: "if you
-    /// grab a player or enemy with the grav wand you should take what they are holding: guns,
-    /// ammo, but not the players wand"): every gun they carry, rounds and all, goes to player
-    /// `k` as a gun found does (one of a kind they carry gives them its rounds), the wand in
-    /// `k`'s hand staying in it; `j` keeps their wand. The page sees the guns fly from `from`
-    /// to `k`'s hand. Whether anything was taken.
-    pub(crate) fn steal_guns(&mut self, k: usize, j: usize, from: Vec3) -> bool {
-        let v = &mut self.players[j];
-        let taken: Vec<Gun> = v
-            .gun
-            .take()
-            .into_iter()
-            .chain(v.arms.slung.drain(..))
-            .collect();
-        if taken.is_empty() {
+    /// Gun `gun` let fall by player `k` where they stand (D-174's swap; the grab wrenching it
+    /// from them while the one who grabbed carries a gun already): a real body, the one lying
+    /// there for anyone to take (`guns`), let go from the waist (`DROP_UP` over their feet)
+    /// crosswise before them, else behind them, else along their right side or their left,
+    /// wherever it fits clear of every body and every other player; moving as they moved, its
+    /// rounds as they were. Lying about it is kept under `tidy::DROPPED_MOST` as the dead's are
+    /// (D-159). Where it was let go.
+    pub(crate) fn drop_gun(&mut self, k: usize, gun: Gun) -> Vec3 {
+        let p = &self.players[k];
+        let feet = p
+            .character
+            .and_then(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .or_else(|| self.hand_eye(k).map(|e| e - Vec3::Y * (HEIGHT - 0.18)))
+            .unwrap_or(Vec3::from(self.city.spawn));
+        let vel = p.vel.with_y(0.0);
+        let yaw = p.input.yaw;
+        let (ahead, right) = (
+            Vec3::new(-yaw.sin(), 0.0, -yaw.cos()),
+            Vec3::new(yaw.cos(), 0.0, -yaw.sin()),
+        );
+        let s = gun.kind.spec();
+        // (on its side, as one lies: its height across, its length along z turned by the yaw)
+        let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        let across = Quat::from_rotation_y(yaw - std::f32::consts::FRAC_PI_2) * side;
+        let along = Quat::from_rotation_y(yaw) * side;
+        let out = RADIUS + s.lies[1] + 0.1;
+        let up = Vec3::Y * DROP_UP;
+        let tries = [
+            (feet + ahead * out + up, across),
+            (feet - ahead * out + up, across),
+            (feet + right * out + up, along),
+            (feet - right * out + up, along),
+        ];
+        let (at, rot) = tries
+            .iter()
+            .copied()
+            .find(|&(at, rot)| self.gun_fits(k, gun.kind, at, rot))
+            .unwrap_or(tries[0]);
+        if self.lay_gun(at, rot, gun, true).is_ok()
+            && let Some(&(obj, _)) = self.guns.last()
+        {
+            if let Some(b) = self.objs[obj].body
+                && let Ok(mut body) = self.world.body_mut(b)
+            {
+                let _ = body.set_linear_velocity(vel.into());
+            }
+            // (lying about: tidied past `tidy::DROPPED_MOST` or left long, D-159)
+            self.note_made(obj, None);
+        }
+        at
+    }
+
+    /// Whether a gun of `kind` laid at `at` turned `rot` is clear of every solid body (sensors
+    /// aside) and of every player's body but `k`'s.
+    fn gun_fits(&self, k: usize, kind: Kind, at: Vec3, rot: Quat) -> bool {
+        let s = kind.spec();
+        let half = Vec3::from(s.lies) + Vec3::splat(0.01);
+        // (the players: a capsule each, against the gun's length as a segment along the ground)
+        let along = (rot * Vec3::Z).with_y(0.0) * s.lies[2];
+        let near = |c: Vec3| {
+            let (a, b) = ((at - along).with_y(0.0), (at + along).with_y(0.0));
+            let ab = b - a;
+            let t = ((c.with_y(0.0) - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            (a + ab * t).distance(c.with_y(0.0))
+        };
+        let crowded = self
+            .players
+            .iter()
+            .enumerate()
+            .filter(|&(j, _)| j != k)
+            .filter_map(|(_, p)| p.character)
+            .filter_map(|c| self.world.character(c).ok())
+            .map(|c| Vec3::from(c.position()))
+            .any(|c| at.y > c.y - 0.1 && at.y < c.y + HEIGHT && near(c) < RADIUS + s.lies[1]);
+        if crowded {
             return false;
         }
+        let Ok(shape) = Shape::new_box(oxijolt::Vec3::from(half.to_array())) else {
+            return true;
+        };
+        let q = oxijolt::CollideShape::new(&shape, v3(at), rot.into());
+        let hits = self
+            .world
+            .collide_shape(&q, &QueryFilter::new())
+            .unwrap_or_default();
+        !hits
+            .iter()
+            .any(|h| self.world.body(h.body).is_ok_and(|b| !b.is_sensor()))
+    }
+
+    /// The gravity wand's grab takes hold of player `j` (D-95's addition; the owner: "if you
+    /// grab a player or enemy with the grav wand you should take what they are holding: guns,
+    /// ammo, but not the players wand"): the gun they carry, its rounds in it, goes to player
+    /// `k` if `k` carries none, put away for `k`'s slot 1 (the wand in `k`'s hand staying in it);
+    /// one gun a player (D-174), so if `k` carries one already it is wrenched from `j` and falls
+    /// where `j` is (`drop_gun`), and `k` keeps their own. `j` keeps their wand. The page sees a
+    /// gun taken fly from `from` to `k`'s hand. Whether `j` lost a gun.
+    pub(crate) fn steal_guns(&mut self, k: usize, j: usize, from: Vec3) -> bool {
+        let v = &mut self.players[j];
+        let Some(found) = v.gun.take().or(v.arms.slung.take()) else {
+            return false;
+        };
         v.arms.pump_at = 0;
         v.arms.loading = false;
         v.reload_at = 0;
-        let names: Vec<&str> = taken.iter().map(|g| g.kind.spec().name).collect();
+        let names = vec![found.kind.spec().name];
+        if self.players[k].carried_gun().is_some() {
+            let (by, who) = (self.players[k].id, self.players[j].id);
+            let at = self.drop_gun(j, found);
+            println!(
+                "play: player {by}'s wand wrenched player {who}'s {} from them (carrying one already): it fell",
+                names[0]
+            );
+            self.event(
+                "gun_drop",
+                at,
+                json!({"by": by, "who": who, "kind": names[0]}),
+            );
+            let news = self.gun_news(j);
+            self.event("gun", from, news);
+            return true;
+        }
         let p = &mut self.players[k];
-        for found in taken {
-            if let Some(mine) = p
-                .gun
-                .iter_mut()
-                .chain(p.arms.slung.iter_mut())
-                .find(|g| g.kind == found.kind)
-            {
-                let chambered = u32::from(found.ready && found.kind.spec().cycle > 0);
-                mine.spare += found.mag + found.spare + chambered;
-            } else if p.gun.is_none() {
-                p.gun = Some(found);
-            } else {
-                p.arms.slung.push(found);
-            }
+        if p.slot == 1 && p.gun.is_none() {
+            // (the bare hands out: it is put away, as 1 would have it)
+            p.arms.slung = Some(found);
+        } else {
+            p.gun = Some(found);
         }
         let to = p
             .character
@@ -1081,25 +1238,26 @@ impl Game {
         true
     }
 
-    /// Everything player `k` carries falls where they died (`feet`).
+    /// The gun player `k` carries falls where they died, with their body (`feet`): beside it on
+    /// the left, along the way they faced, its rounds as they were (the wand falls on the right,
+    /// `drop_wand`). One gun a player (D-174); where the body is, the gun is.
     pub(crate) fn drop_guns(&mut self, k: usize, feet: Vec3) {
         let p = &mut self.players[k];
-        let guns: Vec<Gun> = p
-            .gun
-            .take()
-            .into_iter()
-            .chain(p.arms.slung.drain(..))
-            .collect();
+        let gun = p.gun.take().or(p.arms.slung.take());
         p.arms.pump_at = 0;
         p.arms.loading = false;
-        for (i, gun) in guns.into_iter().enumerate() {
-            let at = feet + Vec3::new(0.0, 0.3, 0.45 * i as f32 - 0.4);
-            if self.place_wand_at(Some(at), gun).is_ok()
-                && let Some(&(obj, _)) = self.guns.last()
-            {
-                // (lying about: tidied past `tidy::DROPPED_MOST` or left long, D-159)
-                self.note_made(obj, None);
-            }
+        let yaw = p.input.yaw;
+        let Some(gun) = gun else {
+            return;
+        };
+        let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let at = feet - right * 0.45 + Vec3::Y * 0.3;
+        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(1.5);
+        if self.lay_gun(at, rot, gun, true).is_ok()
+            && let Some(&(obj, _)) = self.guns.last()
+        {
+            // (lying about: tidied past `tidy::DROPPED_MOST` or left long, D-159)
+            self.note_made(obj, None);
         }
     }
 
@@ -1142,22 +1300,18 @@ impl Game {
         Some(Vec3::new(x, self.floor_at(x, z, 2.5) + 0.05, z))
     }
 
-    /// `PLAY_GUNS`: the guns a player who joins carries, the first in hand.
+    /// `PLAY_GUNS`: the gun a player who joins carries, in hand (one gun a player, D-174: of a
+    /// list, the first).
     pub(crate) fn test_guns(&mut self, k: usize) {
         let Ok(v) = std::env::var("PLAY_GUNS") else {
             return;
         };
-        let guns: Vec<Gun> = v
-            .split(',')
-            .filter_map(|s| Kind::named(s.trim()))
-            .map(Gun::full)
-            .collect();
-        let Some((&first, rest)) = guns.split_first() else {
+        let Some(first) = v.split(',').find_map(|s| Kind::named(s.trim())) else {
             return;
         };
         let p = &mut self.players[k];
-        p.gun = Some(first);
-        p.arms.slung = rest.to_vec();
+        p.gun = Some(Gun::full(first));
+        p.arms.slung = None;
         p.slot = 1;
         let at = Vec3::from(self.city.spawn);
         let news = self.gun_news(k);
@@ -1250,17 +1404,16 @@ pub(crate) mod tests {
     }
 
     /// A game with one player standing at (x, z) looking along `yaw` (0: -z, -pi/2: +x),
-    /// carrying `guns` (the first in hand), half a second on.
+    /// carrying `guns` in hand (one gun a player, D-174: none or one), half a second on.
     pub(crate) fn standing(x: f32, z: f32, yaw: f32, guns: &[Kind]) -> Game {
+        assert!(guns.len() <= 1, "one gun a player (D-174)");
         let mut g = Game::new(1987, &repo_root()).expect("a game");
         let (tx, rx) = mpsc::channel();
         std::mem::forget(rx);
         g.join(tx);
         put(&mut g, Vec3::new(x, 0.0, z));
-        let list: Vec<Gun> = guns.iter().map(|&k| Gun::full(k)).collect();
-        if let Some((&first, rest)) = list.split_first() {
-            g.players[0].gun = Some(first);
-            g.players[0].arms.slung = rest.to_vec();
+        if let Some(&kind) = guns.first() {
+            g.players[0].gun = Some(Gun::full(kind));
             g.players[0].slot = 1;
         }
         g.players[0].input.yaw = yaw;
@@ -1572,7 +1725,16 @@ pub(crate) mod tests {
     #[ignore = "measures; cargo test range_targets -- --ignored --nocapture"]
     fn the_range_targets_struck() {
         let lay = city::range_layout();
-        let mut g = at_the_line(&[Kind::Pistol, Kind::Rifle]);
+        let mut g = at_the_line(&[Kind::Pistol]);
+        // (one gun a player, D-174: each handed over in turn, not changed by 1)
+        let hold = |g: &mut Game, kind: Kind| {
+            if g.players[0].gun.map(|g| g.kind) != Some(kind) {
+                g.players[0].gun = Some(Gun::full(kind));
+                for _ in 0..30 {
+                    g.step();
+                }
+            }
+        };
         for i in 0..g.range.plates.len() {
             // (the movers and the one that pops up: `the_moving_targets_move`)
             if matches!(
@@ -1590,12 +1752,7 @@ pub(crate) mod tests {
                 g.step();
             }
             for kind in [Kind::Pistol, Kind::Rifle] {
-                if g.players[0].gun.map(|g| g.kind) != Some(kind) {
-                    g.players[0].input.swaps += 1;
-                    for _ in 0..30 {
-                        g.step();
-                    }
-                }
+                hold(&mut g, kind);
                 let angle = |g: &Game| g.plate_angle(i);
                 g.events.clear();
                 shoot_at(&mut g, at);
@@ -1651,12 +1808,7 @@ pub(crate) mod tests {
             }
         }
         // the paper: three pistol rounds at each
-        if g.players[0].gun.map(|g| g.kind) != Some(Kind::Pistol) {
-            g.players[0].input.swaps += 1;
-            for _ in 0..30 {
-                g.step();
-            }
-        }
+        hold(&mut g, Kind::Pistol);
         for p in &lay.papers {
             let indoor = p.at.z > city::RANGE_HALL[1];
             let line = if indoor { lay.booth.x } else { lay.line.x };
@@ -1714,93 +1866,157 @@ pub(crate) mod tests {
         }
     }
 
-    /// D-66: the range's rack: F three times there takes the rifle, the shotgun and the
-    /// pistol, each into your hand; 1 again goes round them; 20 s on the rack has them all
-    /// again, and F by one takes its rounds; dead, you drop all three.
+    /// D-66's rack, one gun a player (D-174): E at the rack takes a gun into your hand; E at
+    /// another swaps it, yours falling where you stand, a real body, its rounds as they were; 1
+    /// goes between the gun and the hands; 20 s on the rack has all three again; a gun taken
+    /// from it keeps its own rounds (none go to the one you carried); dead, your one gun falls.
     #[test]
     fn the_rack_gives_three_guns_and_more_come() {
         let lay = city::range_layout();
         let mut g = standing(141.8, 85.9, std::f32::consts::FRAC_PI_2, &[]);
-        let racked = |g: &Game| {
-            g.guns
-                .iter()
-                .filter(|(o, _)| {
-                    g.objs[*o]
+        let on_rack = |g: &Game, kind: Kind| -> Option<usize> {
+            g.guns.iter().position(|(o, gun)| {
+                gun.kind == kind
+                    && g.objs[*o]
                         .body
                         .and_then(|b| pose(&g.world, b))
-                        .is_some_and(|(p, _)| lay.rack.iter().any(|r| r.0.distance(p) < 1.0))
-                })
+                        .is_some_and(|(p, _)| lay.rack.iter().any(|r| r.0.distance(p) < 0.3))
+            })
+        };
+        let racked = |g: &Game| {
+            Kind::ALL
+                .iter()
+                .filter(|&&k| on_rack(g, k).is_some())
                 .count()
         };
         assert_eq!(racked(&g), 3, "three on the rack");
-        // (looking at one on the rack that E would take, the nearest, else the nearest, D-115)
-        let look_at_rack = |g: &mut Game| {
-            let eye = g.look_of(0).unwrap().0;
-            let mut on: Vec<Vec3> = g
-                .guns
-                .iter()
-                .filter_map(|(o, _)| g.objs[*o].body.and_then(|b| pose(&g.world, b)))
-                .map(|p| p.0)
-                .filter(|p| lay.rack.iter().any(|r| r.0.distance(*p) < 1.0))
-                .collect();
-            on.sort_by(|a, b| a.distance(eye).total_cmp(&b.distance(eye)));
-            for &p in &on {
-                g.look_at(0, p);
-                if matches!(g.usable(0), Some(crate::usable::Use::Gun(_))) {
-                    return;
-                }
-            }
-            if let Some(&p) = on.first() {
-                g.look_at(0, p);
-            }
-        };
-        let mut took = Vec::new();
-        for _ in 0..3 {
-            look_at_rack(&mut g);
+        // (E looking at the rack's gun of `kind`: what E would use there, and what was taken)
+        let take = |g: &mut Game, kind: Kind| {
+            let i = on_rack(g, kind).expect("on the rack");
+            let o = g.guns[i].0;
+            let at = pose(&g.world, g.objs[o].body.unwrap()).unwrap().0;
+            g.look_at(0, at);
+            let offered = matches!(g.usable(0), Some(crate::usable::Use::Gun(j)) if j == i);
             g.players[0].input.act += 1;
             g.step();
-            took.push(g.players[0].gun.map(|g| g.kind));
+            offered
+        };
+        let start = feet(&g);
+        // (each gun lying off the rack: its kind, its rounds, where, at rest or not)
+        let lying = |g: &Game| -> Vec<(Kind, u32, u32, Vec3, bool)> {
+            g.guns
+                .iter()
+                .filter_map(|(o, gun)| {
+                    let b = g.objs[*o].body?;
+                    let (p, _) = pose(&g.world, b)?;
+                    let still = g.world.body(b).is_ok_and(|b| {
+                        b.motion_type() == MotionType::Dynamic
+                            && Vec3::from(b.linear_velocity()).length() < 0.05
+                    });
+                    (p.distance(start) < 3.0 && !lay.rack.iter().any(|r| r.0.distance(p) < 0.3))
+                        .then_some((gun.kind, gun.rounds(), gun.spare, p, still))
+                })
+                .collect()
+        };
+        let mut rows = Vec::new();
+        for kind in [Kind::Rifle, Kind::Shotgun, Kind::Pistol] {
+            let offered = take(&mut g, kind);
+            for _ in 0..120 {
+                g.step();
+            }
+            let held = g.players[0].gun.map(|g| g.kind);
+            rows.push((kind, offered, held, lying(&g)));
         }
-        let carried: Vec<Kind> = g.players[0].arms.slung.iter().map(|g| g.kind).collect();
-        eprintln!("RACK: took {took:?}, slung {carried:?}");
-        assert!(took.iter().all(|k| k.is_some()) && carried.len() == 2 && racked(&g) == 0);
-        let first = g.players[0].gun.map(|g| g.kind);
+        let floor = start.y;
+        for (kind, offered, held, lies) in &rows {
+            eprintln!(
+                "RACK: E at the {}: offered {offered}, now in hand {held:?}; lying by you: {:?}",
+                kind.spec().name,
+                lies.iter()
+                    .map(|l| format!(
+                        "{} ({} in it, {} spare) {:.2} m off your feet, {:.2} m up, still {}",
+                        l.0.spec().name,
+                        l.1,
+                        l.2,
+                        l.3.with_y(0.0).distance(start.with_y(0.0)),
+                        l.3.y - floor,
+                        l.4
+                    ))
+                    .collect::<Vec<_>>()
+            );
+        }
+        assert!(
+            rows.iter().all(|r| r.1 && r.2 == Some(r.0)),
+            "each taken into the hand"
+        );
+        assert!(rows[0].3.is_empty(), "nothing dropped carrying nothing");
+        let kinds = |l: &[(Kind, u32, u32, Vec3, bool)]| l.iter().map(|l| l.0).collect::<Vec<_>>();
+        assert_eq!(
+            kinds(&rows[1].3),
+            vec![Kind::Rifle],
+            "the rifle let fall for the shotgun"
+        );
+        assert_eq!(kinds(&rows[2].3), vec![Kind::Rifle, Kind::Shotgun]);
+        assert!(g.players[0].arms.slung.is_none() && racked(&g) == 0);
+        for l in &rows[2].3 {
+            let full = Gun::full(l.0);
+            assert!(l.4, "a real body come to rest: {l:?}");
+            assert!(l.3.y - floor < 0.15, "on the floor: {l:?}");
+            assert_eq!(
+                (l.1, l.2),
+                (full.rounds(), full.spare),
+                "its rounds as they were"
+            );
+        }
+        // (1 between the gun and the hands, D-172)
         let mut round = Vec::new();
-        // (the bare hands in the turn after the last gun, D-172)
-        for _ in 0..4 {
+        for _ in 0..3 {
             g.players[0].input.swaps += 1;
             g.step();
-            round.push(g.players[0].gun.map(|g| g.kind));
+            round.push((
+                g.players[0].gun.map(|g| g.kind),
+                g.players[0].arms.slung.map(|g| g.kind),
+            ));
         }
-        assert_eq!(round[2], None, "1 a third time: the hands: {round:?}");
-        assert_eq!(round[3], first, "1 four times goes round: {round:?}");
-        assert!(round[0] != first && round[1] != first && round[0] != round[1]);
+        eprintln!("RACK: 1 three times: {round:?}");
+        assert_eq!(
+            round,
+            vec![
+                (None, Some(Kind::Pistol)),
+                (Some(Kind::Pistol), None),
+                (None, Some(Kind::Pistol))
+            ]
+        );
         for _ in 0..((GUN_AGAIN + 1.0) / DT) as usize {
             g.step();
         }
         assert_eq!(racked(&g), 3, "all three back on the rack");
-        let rifle_spare = |g: &Game| {
-            g.players[0]
-                .gun
-                .iter()
-                .chain(g.players[0].arms.slung.iter())
-                .find(|g| g.kind == Kind::Rifle)
-                .map_or(0, |g| g.spare)
-        };
-        let before = rifle_spare(&g);
-        for _ in 0..3 {
-            look_at_rack(&mut g);
-            g.players[0].input.act += 1;
+        // (a fresh rifle from the rack keeps its own rounds; the pistol put away falls, with its own)
+        let mine = g.players[0].carried_gun().expect("the pistol");
+        let before = lying(&g).len();
+        assert!(take(&mut g, Kind::Rifle));
+        for _ in 0..120 {
             g.step();
         }
-        // (the pistol's rounds are without end: it stays)
-        assert_eq!(racked(&g), 1, "two taken for their rounds");
-        // (its seven, the round in its chamber counted, and its spares)
-        assert_eq!(rifle_spare(&g), before + RIFLE.mag + RIFLE.spare);
+        let rifle = g.players[0].gun.expect("the rifle");
+        let now = lying(&g);
+        eprintln!(
+            "RACK: the pistol put away swapped for a rifle: in hand {} in it, {} spare; lying by you now {}",
+            rifle.rounds(),
+            rifle.spare,
+            now.len()
+        );
+        assert_eq!((rifle.rounds(), rifle.spare), (RIFLE.mag, RIFLE.spare));
+        assert_eq!(now.len(), before + 1);
+        assert!(
+            now.iter()
+                .any(|l| l.0 == Kind::Pistol && l.1 == mine.rounds())
+        );
         let guns = g.guns.len();
         let feet = feet(&g);
         g.drop_guns(0, feet);
-        assert_eq!(g.guns.len(), guns + 3, "dead, all three fall");
+        assert_eq!(g.guns.len(), guns + 1, "dead, your one gun falls");
+        assert!(g.players[0].carried_gun().is_none());
     }
 
     /// Player 0 put on lane `i`'s stand, looking down it, a moment on.
@@ -2336,5 +2552,378 @@ pub(crate) mod tests {
         );
         assert!(gun.rounds() == 7);
         assert_eq!(spare - gun.spare, if endless { 0 } else { 4 });
+    }
+
+    /// Two players on foot at the open spot south of the car lot (the wand's tests'), the first
+    /// at the floor there, the second 4 m east: the game and the floor.
+    fn two_in_the_open() -> (Game, Vec3) {
+        let (mut g, floor) = crate::wand::tests::world_of(2);
+        // (no wand unless a test gives one)
+        g.lose_wand(0);
+        crate::wand::tests::put(&mut g, 1, floor + Vec3::new(4.0, 0.0, 0.0));
+        (g, floor)
+    }
+
+    /// A gun of `kind` with `rounds` in it laid on the floor `at`, come to rest: its index in
+    /// `guns`.
+    fn lay_at(g: &mut Game, at: Vec3, kind: Kind, rounds: u32) -> usize {
+        let mut gun = Gun::full(kind);
+        gun.mag = rounds.saturating_sub(u32::from(gun.ready && kind.spec().cycle > 0));
+        let rot = Quat::from_rotation_y(0.3) * Quat::from_rotation_z(1.5);
+        g.lay_gun(at + Vec3::Y * 0.06, rot, gun, true)
+            .expect("laid");
+        for _ in 0..60 {
+            g.step();
+        }
+        g.guns.len() - 1
+    }
+
+    fn gun_at(g: &Game, i: usize) -> Vec3 {
+        pose(&g.world, g.objs[g.guns[i].0].body.expect("a body"))
+            .expect("posed")
+            .0
+    }
+
+    /// Player `k` presses E looking at gun `i` lying there: whether E offered to take it.
+    fn e_on_gun(g: &mut Game, k: usize, i: usize) -> bool {
+        let at = gun_at(g, i);
+        g.look_at(k, at);
+        let offered = matches!(g.usable(k), Some(crate::usable::Use::Gun(j)) if j == i);
+        g.players[k].input.act += 1;
+        g.step();
+        offered
+    }
+
+    fn feet_of(g: &Game, k: usize) -> Vec3 {
+        crate::wand::tests::feet(g, k)
+    }
+
+    /// The guns lying (not `before` of them, which were there already): kind, rounds in it,
+    /// where, and whether at rest as a body that moves.
+    fn fallen(g: &Game, before: &[usize]) -> Vec<(Kind, u32, Vec3, bool)> {
+        g.guns
+            .iter()
+            .filter(|(o, _)| !before.contains(o))
+            .filter_map(|(o, gun)| {
+                let b = g.objs[*o].body?;
+                let still = g.world.body(b).is_ok_and(|b| {
+                    b.motion_type() == MotionType::Dynamic
+                        && Vec3::from(b.linear_velocity()).length() < 0.05
+                });
+                Some((gun.kind, gun.rounds(), pose(&g.world, b)?.0, still))
+            })
+            .collect()
+    }
+
+    /// D-174, the owner: "you should only carry one gun at a time"; "for now just e to swap one gun
+    /// for another". E on a gun lying with one carried, in hand, put away for the bare hands, or
+    /// carried behind the wand: the one lying comes into your hand, and yours falls where you
+    /// stand, a real body that comes to rest on the floor with its own rounds, which another
+    /// player may take; no rounds go from one gun to the other. Facing a wall, it falls behind
+    /// you. A pistol is not offered for your pistol.
+    #[test]
+    fn e_swaps_guns_and_yours_falls_where_you_stand() {
+        let (mut g, floor) = two_in_the_open();
+        let here: Vec<usize> = g.guns.iter().map(|g| g.0).collect();
+        // (a pistol in hand with three in it; a rifle on the floor 1.4 m ahead, -z)
+        g.players[0].gun = Some(Gun {
+            mag: 3,
+            ..Gun::pistol()
+        });
+        g.players[0].slot = 1;
+        let rifle = lay_at(&mut g, floor - Vec3::Z * 1.4, Kind::Rifle, 5);
+        let rifle_obj = g.guns[rifle].0;
+        let mut before: Vec<usize> = here.clone();
+        before.push(rifle_obj);
+        let start = feet_of(&g, 0);
+        let offered = e_on_gun(&mut g, 0, rifle);
+        let in_hand = g.players[0].gun.map(|g| (g.kind, g.rounds()));
+        let mut rest_at = None;
+        for t in 0..180 {
+            g.step();
+            if rest_at.is_none() && fallen(&g, &before).iter().any(|f| f.3) {
+                rest_at = Some((t + 1) as f32 * DT);
+            }
+        }
+        let fell = fallen(&g, &before);
+        let pistol = fell.first().copied();
+        eprintln!(
+            "SWAP in hand: offered {offered}; in hand now {in_hand:?}; fallen {:?}: {:.2} m from where you stood, {:.3} m over the floor, at rest {rest_at:?} s after E",
+            pistol.map(|p| (p.0, p.1)),
+            pistol.map_or(f32::NAN, |p| p.2.with_y(0.0).distance(start.with_y(0.0))),
+            pistol.map_or(f32::NAN, |p| p.2.y - start.y),
+        );
+        assert!(
+            offered && in_hand == Some((Kind::Rifle, 5)),
+            "the rifle in hand, its own rounds"
+        );
+        let pistol = pistol.expect("the pistol fell");
+        assert_eq!(fell.len(), 1);
+        assert!(
+            pistol.0 == Kind::Pistol && pistol.1 == 3,
+            "its own rounds: {pistol:?}"
+        );
+        assert!(
+            pistol.3 && pistol.2.y - start.y < 0.1,
+            "at rest on the floor: {pistol:?}"
+        );
+        assert!(
+            pistol.2.with_y(0.0).distance(start.with_y(0.0)) < 1.2,
+            "where you stood"
+        );
+        // the other player takes it, carrying none
+        let i = g
+            .guns
+            .iter()
+            .position(|(o, gun)| !before.contains(o) && gun.kind == Kind::Pistol)
+            .unwrap();
+        let at = gun_at(&g, i);
+        crate::wand::tests::put(&mut g, 1, Vec3::new(at.x + 1.0, start.y, at.z));
+        let theirs = e_on_gun(&mut g, 1, i);
+        let got = g.players[1].gun.map(|g| (g.kind, g.rounds()));
+        eprintln!("SWAP the other player, carrying none: offered {theirs}, now in hand {got:?}");
+        assert!(theirs && got == Some((Kind::Pistol, 3)));
+        assert!(
+            fallen(&g, &before).is_empty(),
+            "nothing fell for one carrying none"
+        );
+        // put away for the hands (1), then E on a shotgun: in hand; the rifle falls
+        g.players[0].input.swaps += 1;
+        g.step();
+        assert!(g.players[0].gun.is_none() && g.players[0].arms.slung.is_some());
+        let feet = feet_of(&g, 0);
+        let shotgun = lay_at(
+            &mut g,
+            Vec3::new(feet.x + 1.2, floor.y, feet.z + 0.3),
+            Kind::Shotgun,
+            7,
+        );
+        before.push(g.guns[shotgun].0);
+        let offered2 = e_on_gun(&mut g, 0, shotgun);
+        for _ in 0..120 {
+            g.step();
+        }
+        let p = &g.players[0];
+        let now = (p.gun.map(|g| g.kind), p.arms.slung.map(|g| g.kind), p.slot);
+        let fell2: Vec<(Kind, u32)> = fallen(&g, &before).iter().map(|f| (f.0, f.1)).collect();
+        eprintln!(
+            "SWAP put away: offered {offered2}; in hand, put away, slot {now:?}; fallen {fell2:?}"
+        );
+        assert!(offered2 && now == (Some(Kind::Shotgun), None, 1));
+        assert_eq!(fell2, vec![(Kind::Rifle, 5)]);
+        // carried behind the wand (on 3): E takes it into your hand, the wand put away
+        let fell_obj: Vec<usize> = g.guns.iter().map(|g| g.0).collect();
+        g.give_wand(0, crate::Tool::Beam);
+        g.players[0].input.slot = 3;
+        g.step();
+        let feet = feet_of(&g, 0);
+        let pistol2 = lay_at(
+            &mut g,
+            Vec3::new(feet.x - 1.2, floor.y, feet.z + 0.3),
+            Kind::Pistol,
+            7,
+        );
+        let offered3 = e_on_gun(&mut g, 0, pistol2);
+        // (the page told of the gun in hand picks 1, as it does)
+        g.players[0].input.slot = 1;
+        for _ in 0..120 {
+            g.step();
+        }
+        let p = &g.players[0];
+        let now = (p.gun.map(|g| g.kind), p.slot, p.wand.is_some(), p.has_wand);
+        let fell3: Vec<(Kind, u32)> = fallen(&g, &fell_obj).iter().map(|f| (f.0, f.1)).collect();
+        eprintln!(
+            "SWAP behind the wand: offered {offered3}; in hand, slot, the wand's power, holds the wand {now:?}; fallen {fell3:?}"
+        );
+        assert!(offered3 && now == (Some(Kind::Pistol), 1, false, true));
+        assert_eq!(fell3, vec![(Kind::Shotgun, 7)]);
+        // a pistol is not offered for your pistol (D-66)
+        let feet = feet_of(&g, 0);
+        let twin = lay_at(
+            &mut g,
+            Vec3::new(feet.x, floor.y, feet.z + 1.2),
+            Kind::Pistol,
+            7,
+        );
+        let at = gun_at(&g, twin);
+        g.look_at(0, at);
+        let offered4 = g.usable(0);
+        eprintln!("SWAP a pistol for your pistol: E would use {offered4:?}");
+        assert!(!matches!(offered4, Some(crate::usable::Use::Gun(j)) if j == twin));
+        // facing a wall 0.45 m off: it falls behind you
+        let feet = feet_of(&g, 0);
+        let wall_at = feet + Vec3::new(0.0, 1.0, -(RADIUS + 0.15 + 0.1));
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(1.5, 1.0, 0.1)).unwrap(),
+                &BodySettings::new_static().position(v3(wall_at)),
+            )
+            .unwrap();
+        g.players[0].input.yaw = 0.0;
+        g.players[0].input.pitch = 0.0;
+        g.step();
+        let mine = g.players[0].gun.take().expect("the pistol");
+        let start = feet_of(&g, 0);
+        let fell_at = g.drop_gun(0, mine);
+        let behind = (fell_at - start).dot(Vec3::Z);
+        eprintln!("SWAP facing a wall 0.45 m ahead: let go {behind:.2} m behind your feet");
+        assert!(behind > RADIUS, "behind you, not in the wall");
+    }
+
+    /// The wears section of a snapshot (its last, D-174): each row's id, gun code, wand.
+    fn wears_in(snap: &[u8]) -> Vec<(u16, u8, bool)> {
+        let start = before_wears(snap);
+        let n = snap[start] as usize;
+        (0..n)
+            .map(|r| {
+                let o = start + 1 + r * 4;
+                (
+                    u16::from_le_bytes([snap[o], snap[o + 1]]),
+                    snap[o + 2],
+                    snap[o + 3] == 1,
+                )
+            })
+            .collect()
+    }
+
+    /// D-174, the owner: "either pistol on the waist or rifle or shotgun on the back / so you should
+    /// always be able to see what someone holds", and "you only get available/ready just one gun and
+    /// one wand". What each player wears, not in hand, as the snapshot tells every page: the gun put
+    /// away (1 to the hands) or behind the wand, by its code; the wand on the belt while a gun or the
+    /// hands are out; nothing of the wand while its sword is thrown and away; a driver's gun worn
+    /// (the hands on the wheel); the dead nothing.
+    #[test]
+    fn what_you_carry_is_worn_where_the_others_see_it() {
+        let (mut g, floor) = two_in_the_open();
+        let id = g.players[0].id as u16;
+        let row = |g: &mut Game| {
+            let snap = g.snapshot(true);
+            wears_in(&snap)
+                .into_iter()
+                .find(|r| r.0 == id)
+                .map_or((0, false), |r| (r.1, r.2))
+        };
+        let mut seen = Vec::new();
+        // nothing carried
+        seen.push(("nothing", row(&mut g)));
+        // the rifle in hand, the wand carried
+        g.players[0].gun = Some(Gun::full(Kind::Rifle));
+        g.give_wand(0, crate::Tool::Beam);
+        g.players[0].input.slot = 1;
+        g.step();
+        seen.push(("the rifle in hand, the wand", row(&mut g)));
+        g.players[0].input.swaps += 1;
+        g.step();
+        seen.push(("the hands out (1)", row(&mut g)));
+        g.players[0].input.slot = 3;
+        g.step();
+        seen.push(("the gravity wand out (3)", row(&mut g)));
+        g.players[0].input.slot = 1;
+        g.step();
+        g.players[0].input.swaps += 1;
+        g.step();
+        g.players[0].arms.slung = None;
+        g.players[0].gun = Some(Gun::full(Kind::Shotgun));
+        g.players[0].input.slot = 2;
+        g.step();
+        seen.push(("the shotgun carried, the sword out (2)", row(&mut g)));
+        // the sword thrown: away, so no wand on the belt
+        let eye = feet_of(&g, 0) + Vec3::Y * (HEIGHT - 0.18);
+        g.throw_sword(0, eye, Vec3::new(0.0, 0.3, -1.0).normalize());
+        g.step();
+        let away = g.players[0].sword_away;
+        seen.push(("the shotgun carried, the sword thrown", row(&mut g)));
+        for _ in 0..600 {
+            g.step();
+            if !g.players[0].sword_away {
+                break;
+            }
+        }
+        // a pistol, the hands out
+        g.players[0].gun = None;
+        g.players[0].arms.slung = Some(Gun::pistol());
+        g.players[0].input.slot = 1;
+        g.step();
+        seen.push(("the pistol put away, the hands out", row(&mut g)));
+        // driving the sedan with the pistol in hand on 1: worn, the hands on the wheel
+        let s = g
+            .vehs
+            .iter()
+            .position(|v| v.model == "sedan")
+            .expect("a sedan");
+        g.players[0].arms.slung = None;
+        g.players[0].gun = Some(Gun::pistol());
+        g.enter_vehicle(0, s).expect("in");
+        g.step();
+        let driving = matches!(g.players[0].mode, Mode::Drive { .. });
+        seen.push(("driving, the pistol on 1", row(&mut g)));
+        g.exit_vehicle(0);
+        g.step();
+        crate::wand::tests::put(&mut g, 0, floor);
+        g.kill(0, crate::stats::Cause::Other).expect("dead");
+        g.step();
+        seen.push(("dead", row(&mut g)));
+        for (what, r) in &seen {
+            eprintln!("WORN {what}: gun {} wand on the belt {}", r.0, r.1);
+        }
+        let wand = g.players[0].has_wand;
+        assert!(away && driving && !wand);
+        let rows: Vec<(u8, bool)> = seen.iter().map(|s| s.1).collect();
+        assert_eq!(
+            rows,
+            vec![
+                (0, false),
+                (0, true),
+                (13, true),
+                (13, false),
+                (14, false),
+                (14, false),
+                (3, true),
+                (3, true),
+                (0, false),
+            ]
+        );
+    }
+
+    /// D-174 with D-169: dying, your one gun falls with your body, its rounds in it, and the wand
+    /// beside it; started again you carry neither.
+    #[test]
+    fn dying_drops_the_one_gun_with_the_body() {
+        let (mut g, floor) = two_in_the_open();
+        let before: Vec<usize> = g.guns.iter().map(|g| g.0).collect();
+        g.players[0].gun = None;
+        g.players[0].arms.slung = Some(Gun {
+            mag: 2,
+            ..Gun::full(Kind::Shotgun)
+        });
+        g.give_wand(0, crate::Tool::Sword);
+        g.players[0].input.slot = 1;
+        g.step();
+        let feet = feet_of(&g, 0);
+        g.kill(0, crate::stats::Cause::Other).expect("dead");
+        for _ in 0..120 {
+            g.step();
+        }
+        let fell = fallen(&g, &before);
+        let wand = g
+            .loose
+            .iter()
+            .find(|w| w.why == "died")
+            .map(|w| g.body_at(w.body));
+        eprintln!(
+            "DIED: the gun {:?} {:.2} m from the feet; the wand {:.2} m; carrying {:?}, the wand {}",
+            fell.iter().map(|f| (f.0, f.1, f.3)).collect::<Vec<_>>(),
+            fell.first()
+                .map_or(f32::NAN, |f| (f.2 - feet).with_y(0.0).length()),
+            wand.map_or(f32::NAN, |w| (w - feet).with_y(0.0).length()),
+            g.players[0].carried_gun().map(|g| g.kind),
+            g.players[0].has_wand
+        );
+        assert_eq!(fell.len(), 1);
+        assert!(fell[0].0 == Kind::Shotgun && fell[0].1 == 3 && fell[0].3);
+        assert!((fell[0].2 - feet).with_y(0.0).length() < 1.0);
+        assert!(wand.is_some_and(|w| (w - feet).with_y(0.0).length() < 1.0));
+        assert!(g.players[0].carried_gun().is_none() && !g.players[0].has_wand);
+        let _ = floor;
     }
 }

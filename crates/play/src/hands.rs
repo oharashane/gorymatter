@@ -1,8 +1,8 @@
 //! Bare hands on 1 (D-172; the owner, 2026-11-14: "first-person hands on the default tool 1,
 //! swaying when moving, faster when running", and to the coordinator's question 69: "left click
 //! punch, hold left click to grab. save right click for something else later"). The hands are
-//! what 1 holds with no gun out (D-22, D-66); with a gun carried, 1 again goes round the guns and
-//! then to the hands (`swap_on_one`).
+//! what 1 holds with no gun out (D-22, D-66); with the one gun carried (D-174), 1 again goes
+//! between it and the hands (`swap_on_one`).
 //!
 //! - **A punch**, the left button tapped (let go within the gravity wand's `wand::TAP`, as its tap
 //!   is told from its hold): the fist goes out along your look and lands `PUNCH_LAND` ticks after
@@ -589,34 +589,23 @@ impl Game {
 }
 
 impl Game {
-    /// 1 pressed again with slot 1 out (D-66's turn round the guns carried, the bare hands now in
-    /// it, D-172): from a gun to the next one carried, from the last of them to the hands (the gun
-    /// slung), from the hands to the first gun slung.
+    /// 1 pressed again with slot 1 out (D-172's bare hands; one gun a player, D-174): from the gun
+    /// to the hands (the gun put away, in its holster or on the back), from the hands to the gun.
     pub(crate) fn swap_on_one(&mut self, k: usize) {
         let tick = self.tick;
         let p = &mut self.players[k];
-        let total = usize::from(p.gun.is_some()) + p.arms.slung.len();
-        if total == 0 {
-            return;
-        }
-        match p.gun.take() {
-            Some(held) if p.arms.shown.max(1) >= total => {
-                // to the hands: the gun slung last, so the turn starts again from the first
-                p.arms.slung.push(held);
-                p.arms.shown = 0;
+        match (p.gun.take(), p.arms.slung.take()) {
+            (Some(held), worn) => {
+                debug_assert!(worn.is_none(), "one gun a player");
+                p.arms.slung = Some(held);
             }
-            Some(held) => {
-                p.arms.slung.push(held);
-                p.gun = Some(p.arms.slung.remove(0));
-                p.arms.shown = p.arms.shown.max(1) + 1;
-            }
-            None => {
-                p.gun = Some(p.arms.slung.remove(0));
-                p.arms.shown = 1;
+            (None, Some(worn)) => {
+                p.gun = Some(worn);
                 // (what the hands held let go)
                 p.held = None;
                 p.bare = Bare::default();
             }
+            (None, None) => return,
         }
         p.reload_at = 0;
         p.arms.pump_at = 0;

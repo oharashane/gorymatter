@@ -553,6 +553,223 @@ fn killed_in_a_parked_car_the_body_stays_in_its_seat() {
     assert!(pelvis.distance(out) < 1.0, "where it was");
 }
 
+/// D-174 with D-171 (the coordinator, 2026-11-15: "Dying in a seat leaves the gun and the wand with
+/// the body in the car (on the seat or floor beside it, physically, as real bodies), not outside.
+/// When the body is pulled out or fades after 10 minutes, the gun and wand stay where they lie"):
+/// killed at the wheel of a parked sedan carrying a rifle and the wand, both lie in the cabin beside
+/// the body, at rest, nothing outside; pulled out, the body goes and they stay; another player takes
+/// the rifle with E at the open door; driven off hard and stopped hard, the wand stays in the car.
+#[test]
+fn dying_in_a_seat_leaves_the_gun_and_the_wand_in_the_car() {
+    use crate::guns::{Gun, Kind};
+    let (mut g, slot) = set_up("sedan", What::Brake, false);
+    let car = Car::Jolt(slot);
+    g.players[0].gun = Some(Gun::full(Kind::Rifle));
+    g.give_wand(0, crate::Tool::Beam);
+    g.step();
+    let guns0: Vec<usize> = g.guns.iter().map(|x| x.0).collect();
+    let seat_at = pose(&g.world, g.vehs[slot].seat.as_ref().unwrap().body)
+        .unwrap()
+        .0;
+    g.kill_aboard(0, crate::stats::Cause::Car);
+    let rifle = |g: &Game| {
+        g.guns
+            .iter()
+            .find(|(o, _)| !guns0.contains(o))
+            .and_then(|(o, gun)| Some((g.objs[*o].body?, gun.rounds())))
+    };
+    let wand = |g: &Game| g.loose.iter().find(|w| w.why == "died").map(|w| w.body);
+    // (where each lies in the car's frame, how fast against it, whether in its cabin)
+    let lies = |g: &Game, b: BodyId| {
+        let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+        let cv = Vec3::from(
+            g.world
+                .body(g.vehs[slot].built.chassis)
+                .unwrap()
+                .linear_velocity(),
+        );
+        let at = g.body_at(b);
+        let v = Vec3::from(g.world.body(b).unwrap().linear_velocity());
+        (
+            cr.inverse() * (at - cp),
+            (v - cv).length(),
+            g.in_cabin(slot, at),
+            at,
+        )
+    };
+    let mut rest = (None, None);
+    for t in 0..180 {
+        g.step();
+        let still = |b: Option<BodyId>| b.is_some_and(|b| lies(&g, b).1 < 0.02);
+        if rest.0.is_none() && still(rifle(&g).map(|r| r.0)) {
+            rest.0 = Some((t + 1) as f32 * DT);
+        }
+        if rest.1.is_none() && still(wand(&g)) {
+            rest.1 = Some((t + 1) as f32 * DT);
+        }
+    }
+    let (rb, rounds) = rifle(&g).expect("the rifle lies");
+    let wb = wand(&g).expect("the wand lies");
+    let (rl, rv, rin, rat) = lies(&g, rb);
+    let (wl, wv, win, wat) = lies(&g, wb);
+    let body = match g.seat_occupant(car, None) {
+        Some(crate::hands::Occupant::Body(b)) => b,
+        other => panic!("a body in the seat: {other:?}"),
+    };
+    let held = (g.players[0].carried_gun().is_none(), !g.players[0].has_wand);
+    println!(
+        "CRASH gun in the seat: the rifle ({rounds} in it) at {rl:.2?} in the car's frame, {:.2} m from the seat body, at rest after {:?} s ({rv:.3} m/s), in the cabin {rin}; the wand at {wl:.2?}, {:.2} m, at rest after {:?} s ({wv:.3} m/s), in the cabin {win}; aboard kept {}; the dead carry nothing {held:?}",
+        rat.distance(seat_at),
+        rest.0,
+        wat.distance(seat_at),
+        rest.1,
+        g.crash.aboard.len()
+    );
+    assert!(rin && win, "in the car, not outside");
+    assert!(
+        rest.0.is_some() && rest.1.is_some(),
+        "come to rest as bodies"
+    );
+    assert!(
+        rat.distance(seat_at) < 0.9 && wat.distance(seat_at) < 0.9,
+        "beside the body"
+    );
+    assert_eq!(rounds, Gun::full(Kind::Rifle).rounds());
+    assert!(held.0 && held.1 && g.crash.aboard.len() == 2);
+    // pulled out: the body goes, they stay where they lie
+    let hold = g.body_out_of_seat(body).expect("pulled out");
+    let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let _ = g.world.body_mut(hold[0]).map(|mut b| {
+        b.set_position(
+            v3(cp + cr * Vec3::new(2.5, 0.3, -0.15)),
+            oxijolt::Activation::Activate,
+        )
+    });
+    for _ in 0..60 {
+        g.step();
+    }
+    let moved = (g.body_at(rb).distance(rat), g.body_at(wb).distance(wat));
+    println!(
+        "CRASH gun in the seat: the body pulled out and set clear; the rifle moved {:.3} m, the wand {:.3} m",
+        moved.0, moved.1
+    );
+    assert!(moved.0 < 0.05 && moved.1 < 0.05, "they stay where they lie");
+    // another player at the open driver's door takes the rifle with E
+    let door = g.door_at(car, None);
+    crate::seats::tests::put(&mut g, 1, cp + cr * Vec3::new(1.4, 0.0, 0.1));
+    for _ in 0..10 {
+        g.step();
+    }
+    g.look_at(1, door);
+    crate::seats::tests::press_e(&mut g, 1);
+    for _ in 0..45 {
+        g.step();
+    }
+    // (in the open doorway, leaning in as far as standing lets: by the door's middle, 0.35 m out)
+    let dl = cr.inverse() * (door - cp);
+    crate::seats::tests::put(&mut g, 1, cp + cr * Vec3::new(dl.x + 0.35, 0.0, dl.z));
+    for _ in 0..10 {
+        g.step();
+    }
+    let at = g.body_at(rb);
+    g.look_at(1, at);
+    let offered = g.usable(1);
+    crate::seats::tests::press_e(&mut g, 1);
+    let took = g.players[1].gun.map(|g| g.kind);
+    println!("CRASH gun in the seat: at the open door E would use {offered:?}; took {took:?}");
+    assert!(matches!(offered, Some(crate::usable::Use::Gun(_))) && took == Some(Kind::Rifle));
+    // driven off hard and stopped hard: the wand stays in the car
+    g.enter_running(1, slot).expect("at the wheel");
+    let mut fastest = 0.0f32;
+    for t in 0..300 {
+        g.players[1].input.f = if t < 180 { 1.0 } else { -1.0 };
+        g.step();
+        let v = Vec3::from(
+            g.world
+                .body(g.vehs[slot].built.chassis)
+                .unwrap()
+                .linear_velocity(),
+        );
+        fastest = fastest.max(v.length());
+    }
+    g.players[1].input.f = 0.0;
+    for _ in 0..60 {
+        g.step();
+    }
+    let (wl2, wv2, win2, _) = lies(&g, wb);
+    println!(
+        "CRASH gun in the seat: driven to {:.1} km/h in 3 s and braked 2 s: the wand at {wl2:.2?} in the car's frame, {wv2:.3} m/s against it, in the cabin {win2}; aboard kept {}",
+        fastest * 3.6,
+        g.crash.aboard.len()
+    );
+    assert!(fastest * 3.6 > 15.0, "it was driven");
+    assert!(win2, "the wand stayed in the car");
+}
+
+/// D-174 with D-171: a passenger killed in their seat leaves their pistol and wand with their body in
+/// the car, beside it; when the body fades after its 10 minutes, they stay where they lie.
+#[test]
+fn a_passenger_s_gun_and_wand_stay_in_the_car_when_the_dead_fade() {
+    use crate::guns::{Gun, Kind};
+    let (mut g, slot) = set_up("sedan", What::Brake, true);
+    assert!(matches!(g.players[1].mode, Mode::Ride { .. }), "riding");
+    g.players[1].arms.slung = Some(Gun::pistol());
+    g.give_wand(1, crate::Tool::Sword);
+    g.step();
+    let guns0: Vec<usize> = g.guns.iter().map(|x| x.0).collect();
+    let seat_at = g.body_at(g.riders[0].seat.as_ref().unwrap().body);
+    g.kill_aboard(1, crate::stats::Cause::Other);
+    for _ in 0..120 {
+        g.step();
+    }
+    let gun = g
+        .guns
+        .iter()
+        .find(|(o, _)| !guns0.contains(o))
+        .and_then(|(o, gun)| Some((g.objs[*o].body?, gun.kind)));
+    let wand = g.loose.iter().find(|w| w.why == "died").map(|w| w.body);
+    let (Some((gb, kind)), Some(wb)) = (gun, wand) else {
+        panic!("both lie: {gun:?} {wand:?}");
+    };
+    let (ga, wa) = (g.body_at(gb), g.body_at(wb));
+    let (gin, win) = (g.in_cabin(slot, ga), g.in_cabin(slot, wa));
+    let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    println!(
+        "CRASH passenger: in the car's frame the seat body {:.2?}, the gun {:.2?}, the wand {:.2?}",
+        cr.inverse() * (seat_at - cp),
+        cr.inverse() * (ga - cp),
+        cr.inverse() * (wa - cp)
+    );
+    // (the body's ten minutes up: it fades and goes)
+    let tick = g.tick;
+    let n = g.crash.seated.len();
+    for s in g.crash.seated.iter_mut() {
+        s.since = tick + 60 - crate::crash::SEATED_LIES;
+    }
+    for _ in 0..(120 + (crate::tidy::FADE_SECS / DT) as usize + 10) {
+        g.step();
+    }
+    let gone = g.crash.seated.is_empty();
+    let lie = |b: BodyId| {
+        g.guns.iter().any(|(o, _)| g.objs[*o].body == Some(b))
+            || g.loose.iter().any(|w| w.body == b)
+    };
+    let moved = (g.body_at(gb).distance(ga), g.body_at(wb).distance(wa));
+    println!(
+        "CRASH passenger: the {kind:?} {:.2} m from the seat body, in the cabin {gin}; the wand {:.2} m, in the cabin {win}; the body ({n}) faded and gone {gone}; still lying {} {}, moved {:.3} and {:.3} m",
+        ga.distance(seat_at),
+        wa.distance(seat_at),
+        lie(gb),
+        lie(wb),
+        moved.0,
+        moved.1
+    );
+    assert!(kind == Kind::Pistol && gin && win);
+    assert!(ga.distance(seat_at) < 0.9 && wa.distance(seat_at) < 0.9);
+    assert!(gone && lie(gb) && lie(wb));
+    assert!(moved.0 < 0.05 && moved.1 < 0.05, "where they lay");
+}
+
 /// D-171 (the owner, Q68): a body dead in a seat goes after 10 minutes, fading on every page.
 #[test]
 fn the_dead_in_a_seat_fade_after_ten_minutes() {

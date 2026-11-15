@@ -203,6 +203,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
    ["mouse", "look"],
    ["E", "use what you look at, within reach: a car's door (shut, it opens; open with nobody in that seat, E again gets you in: the driver's drives, the passenger's rides shotgun), a gun, a wand, the terminal, a bay's square, a door"],
+   ["", "One gun at a time: E on a gun lying there with one already carried swaps them, yours falling where you stand for anyone to take; each keeps its own rounds. The gun not in hand is worn where everyone sees it: the pistol on your hip, the rifle or the shotgun on your back; the wand hangs on your belt."],
    ["", "Someone or something in the seat is never moved by E: pull them out first, the door open (hold the left button on them with your hands and pull away, or the gravity wand), then E."],
    ["E held", "at a flat tyre, 10 s: fixed (anyone's car); let go or step away and it stops"],
    ["", "What E would use where you look glows softly: a door's handle, the terminal's screen, a bay's square, a gun or a wand. Looking at nothing, E does nothing."],
@@ -228,7 +229,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["left", "fire"],
    ["right held", "down the sights (slow; A D lean out)"],
    ["R", "reload (the shotgun: pump, or shells in; the rifle: work the bolt)"],
-   ["1 again", "the next gun you carry; after the last, your hands; then the first gun again"],
+   ["1 again", "between your gun and your hands"],
    ["", "The rounds left are seen on the gun."]]},
   {"title": "2 · The sword", "rows": [
    ["left", "light it and swing: the blade follows the mouse, and circles twirl it"],
@@ -1519,6 +1520,7 @@ function addObj(o) {
     if (p.c && p.c.who != null) puppet = true;
     if (p.c && p.c.who != null && p.c.part === 'head') heads.set(p.c.who, o.id);
     if (p.c && p.c.human && p.k === 'mesh') noteHandMid(p.d[0], p.c.part); // (where its hand's middle is, D-104)
+    if (p.c && p.c.human && p.k === 'mesh' && (p.c.part === 'pelvis' || p.c.part === 'chest') && wornMesh[p.c.part] == null) wornMesh[p.c.part] = p.d[0]; // (where what is worn hangs, D-174)
     // (your arms: the same meshes in your view, posed there each frame, D-106; and in the world
     // only at a wheel or riding with nothing in hand)
     if (p.c && p.c.who === you && p.k === 'mesh' && ARM_PARTS.includes(p.c.part)) { ownArmMesh(p.c.part, p.d[0]); ownArmObjs.add(o.id); }
@@ -2178,6 +2180,18 @@ function onSnapshot(buf) {
     }
   }
   tyreFlats = flatsNow;
+  // what each player wears, not in hand (D-174, past the flats' length, the snapshot's last):
+  // whose, the gun's code (3 the pistol in its holster, 13 the rifle or 14 the shotgun on the back,
+  // 0 none), 1 if the wand hangs on the belt
+  if (o + 3 < dv.byteLength) {
+    o += 2;
+    const nw = dv.getUint8(o); o += 1;
+    for (let i = 0; i < nw && o + 4 <= dv.byteLength; i++) {
+      const id = dv.getUint16(o, true), gun = dv.getUint8(o + 2), wand = dv.getUint8(o + 3) === 1; o += 4;
+      const q = players.find((p) => p.id === id);
+      if (q) q.worn = { gun, wand };
+    }
+  }
   // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
@@ -4851,7 +4865,8 @@ function onEvent(e) {
   // your own missed gear (D-93): the engine heard under the grind for a moment, the car's jolt
   if (e.k === 'grind' && e.by === you) { grindDip = performance.now() + 450; shake = Math.max(shake, 0.12); }
   if (e.k === 'gun' && e.by === you) {
-    carried = e.carried || []; haveGun = !!e.kind;
+    carried = e.carried || []; haveGun = !!e.kind; carryGun = e.carry || null;
+    if (invOpen) renderInventory();
     if (e.kind) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; reloadUntil = 0; pumpAt = -1e9; loadAt = -1e9; reloadPending = false; pumpFeeds = false; loadMag = -1; slot = 1; firstEnd = null; }
   }
   if (['shot', 'reloaded', 'pumped', 'loaded'].includes(e.k) && e.by === you) { gunMag = e.mag; gunSpare = e.spare; gunReady = e.ready !== false; gunCap = e.cap || gunCap; if (e.k === 'reloaded') reloadPending = false; if (e.k === 'pumped') pumpFeeds = false; }
@@ -6155,11 +6170,13 @@ function toggleInventory() {
 }
 function renderInventory() {
   const cell = (cls, swatch, name, note) => `<div class="inv-cell ${cls}">${swatch ? `<i style="background:${swatch}"></i>` : ''}${name}${note ? `<small>${note}</small>` : ''}</div>`;
-  let carried = cell('', '#3a3d48', 'the wand', '2 · 3');
-  // (the guns you carry, the one in hand first, D-66)
-  const guns = haveGun ? window.__carried() : [];
-  guns.forEach((name, i) => { carried += cell('', '#55585f', `the ${name}`, i === 0 ? (name === 'pistol' ? `${gunMag} | ∞` : `${gunMag + (gunReady ? 1 : 0)} | ${gunSpare}`) : ''); });
-  for (let i = 1 + guns.length; i < 9; i++) carried += cell('', '', '', '');
+  // one gun and the wand (D-174, the owner: "you only get available/ready just one gun and one
+  // wand"): the gun's rounds in it and spare, and where each is, in hand or worn
+  const g = carryGun, gunOut = !!g && slot === 1 && haveGun, wandOut = iHoldWand && slot >= 2 && slot <= 5;
+  const worn = g ? (g.kind === 'pistol' ? 'on your hip' : 'on your back') : '';
+  const rounds = g ? (g.kind === 'pistol' ? `${g.rounds} | ∞` : `${g.rounds} | ${g.spare}`) : '';
+  let carried = g ? cell('', '#55585f', `the ${g.kind}`, `${rounds} · ${gunOut ? 'in hand' : worn} · 1`) : cell('', '', 'no gun', 'E on one to take it');
+  carried += iHoldWand ? cell('', '#3a3d48', 'the wand', `${wandOut ? 'in hand' : 'on your belt'} · 2 to 5`) : cell('', '', 'no wand', 'the machine by the hospital');
   $('inv-carried').innerHTML = carried;
   let grid = '';
   for (let i = 0; i < 27; i++) {
@@ -8551,7 +8568,7 @@ const GUNS = {
 const GUN_BY_NAME = { pistol: 3, rifle: 13, shotgun: 14 };
 // (the last working of the action by hand, a pump or the bolt, and the last shell loaded; how
 // long a shell takes, as the server's)
-let gunReady = true, carried = [], swaps = 0, pumpAt = -1e9, loadAt = -1e9, reloadFor = 1500;
+let gunReady = true, carried = [], carryGun = null, swaps = 0, pumpAt = -1e9, loadAt = -1e9, reloadFor = 1500;
 const LOAD_MS = 550;
 // (D-91: what a full gun holds, the world's; whether the pump or bolt now being worked takes a
 // round into the chamber; the tube's count when the shell now going in was started; a magazine
@@ -9266,6 +9283,105 @@ function dropHeld(id) {
   scene.remove(h.g); h.mat.dispose(); if (h.tip) h.tip.material.dispose(); if (h.forend !== null) h.body.geometry.dispose();
   heldOf.delete(id);
 }
+// What each other player wears, not in hand (D-174, the owner: "either pistol on the waist or rifle
+// or shotgun on the back / so you should always be able to see what someone holds", and "you only
+// get available/ready just one gun and one wand"): the server says it in each snapshot (`q.worn`),
+// and it is drawn on their body as their parts are posed. The pistol in a dark holster on the right
+// hip, hanging from the belt (the belt of light's height, `BELT_DOWN`), muzzle down and its grip
+// back; the rifle or the shotgun flat across the back, its muzzle up over the right shoulder; the
+// wand hanging from the belt at the front of the left hip, its crystal down, in their colour. The
+// places come from the body's own meshes (the pelvis's slice at the belt, the chest's back), each
+// part's frame facing +z with its left at +x. Seated (driving, riding) the long gun is not drawn:
+// it would pass through the seat's back. Your own pelvis and chest are not drawn for you, so
+// neither is what you wear.
+const wornMesh = {}, wornOf = new Map(), wornAt = { done: false }, wnA = new T.Vector3(), wnQ = new T.Quaternion(), wnP = new T.Vector3();
+function wornPlaces() {
+  if (wornAt.done || wornMesh.pelvis == null || wornMesh.chest == null) return wornAt.done;
+  const pv = (meshDefs[wornMesh.pelvis] || {}).v || [], cv = (meshDefs[wornMesh.chest] || {}).v || [];
+  if (!pv.length || !cv.length) return false;
+  let top = -Infinity;
+  for (let k = 1; k < pv.length; k += 3) top = Math.max(top, pv[k]);
+  const y = top - BELT_DOWN, mn = [Infinity, Infinity], mx = [-Infinity, -Infinity];
+  for (let k = 0; k < pv.length; k += 3) if (Math.abs(pv[k + 1] - y) < 0.025) { mn[0] = Math.min(mn[0], pv[k]); mx[0] = Math.max(mx[0], pv[k]); mn[1] = Math.min(mn[1], pv[k + 2]); mx[1] = Math.max(mx[1], pv[k + 2]); }
+  if (!(mx[0] > mn[0])) return false;
+  let back = Infinity, lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < cv.length; k += 3) { back = Math.min(back, cv[k + 2]); lo = Math.min(lo, cv[k + 1]); hi = Math.max(hi, cv[k + 1]); }
+  const cz = (mn[1] + mx[1]) / 2;
+  // the pistol's frame: muzzle -z, grip -y; holstered, muzzle down (-y) and grip back (-z)
+  wornAt.hip = { at: new T.Vector3(mn[0] - 0.035, y - 0.025, cz - 0.04), q: new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 2, Math.PI, 0, 'XYZ')) };
+  // the wand's frame: crystal -z; on the belt at the front of the left hip, out of the hanging arm's
+  // way, crystal down, a little forward and out
+  wornAt.wand = { at: new T.Vector3(mx[0] * 0.6, y - 0.02, mx[1] + 0.02), q: new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2 - 0.15, 0, 0.3, 'ZYX')) };
+  // the long gun on the back: its side flat on it, muzzle up over the right shoulder (right is -x)
+  const a = 0.5, s = Math.sin(a), c = Math.cos(a);
+  const m = new T.Matrix4().makeBasis(new T.Vector3(0, 0, -1), new T.Vector3(c, s, 0), new T.Vector3(s, -c, 0));
+  wornAt.back = { q: new T.Quaternion().setFromRotationMatrix(m), mid: new T.Vector3(0, lo + (hi - lo) * 0.45, back - 0.05), dir: new T.Vector3(-s, c, 0) };
+  wornAt.belt = { y: +y.toFixed(3), right: +mn[0].toFixed(3), left: +mx[0].toFixed(3), back: +back.toFixed(3) };
+  wornAt.done = true;
+  return true;
+}
+// a holster round the pistol's slide, in the pistol's frame (muzzle -z), and its loop to the belt
+let holsterGeo = null;
+function holsterGeometry() {
+  if (holsterGeo) return holsterGeo;
+  const leather = new T.Color(0x3b2a1e), dark = new T.Color(0x22180f);
+  holsterGeo = colouredGeo([
+    [new T.BoxGeometry(0.046, 0.082, 0.15), leather, new T.Matrix4().makeTranslation(0, -0.012, -0.13)],
+    [new T.BoxGeometry(0.05, 0.012, 0.035), dark, new T.Matrix4().makeTranslation(0, 0.034, -0.07)],
+    [new T.BoxGeometry(0.012, 0.05, 0.03), dark, new T.Matrix4().makeTranslation(-0.026, 0.0, -0.07)],
+  ]);
+  return holsterGeo;
+}
+function wornPiece(code, who, holster) {
+  const h = heldMesh(code, who);
+  if (holster) { const m = new T.Mesh(holsterGeometry(), h.mat); m.frustumCulled = false; h.g.add(m); }
+  return h;
+}
+function dropWornPiece(h) { if (!h) return; scene.remove(h.g); h.mat.dispose(); if (h.tip) h.tip.material.dispose(); if (h.forend !== null) h.body.geometry.dispose(); }
+function placeWorn(h, partId, at, q, k, lit) {
+  if (!poseAt(partId, wnA, wnQ)) { h.g.visible = false; return false; }
+  h.g.position.copy(at).applyQuaternion(wnQ).add(wnA);
+  h.g.quaternion.copy(wnQ).multiply(q);
+  h.g.visible = true;
+  if (lit) { lightAt(h.g.position.x, h.g.position.y, h.g.position.z, h.lit).multiplyScalar(0.3); h.lit.r = Math.min(h.lit.r, 0.8); h.lit.g = Math.min(h.lit.g, 0.8); h.lit.b = Math.min(h.lit.b, 0.8); h.mat.emissive.copy(h.lit).multiplyScalar(1.3); }
+  if (h.tip) { const col = playerColour(k); if (h.col !== col) { h.col = col; h.tip.material.color.copy(wandCol(k).glow); } }
+  return true;
+}
+function drawWorn(ps) {
+  if (!wornPlaces()) return;
+  const seen = new Set();
+  for (const q of ps) {
+    if (q.id === you || !q.worn || (q.mode !== 0 && q.mode !== 1 && q.mode !== 4)) continue;
+    const pelvis = puppetPart(q.id, 'pelvis'), chest = puppetPart(q.id, 'chest');
+    if (pelvis == null || chest == null) continue;
+    let w = wornOf.get(q.id);
+    if (!w) { w = { gun: 0, wand: false, g: null, w: null }; wornOf.set(q.id, w); }
+    const gun = q.worn.gun === 3 || q.worn.gun === 13 || q.worn.gun === 14 ? q.worn.gun : 0;
+    if (w.gun !== gun) { dropWornPiece(w.g); w.g = gun ? wornPiece(gun, q.id, gun === 3) : null; w.gun = gun; }
+    if (w.wand !== q.worn.wand) { dropWornPiece(w.w); w.w = q.worn.wand ? wornPiece(2, q.id, false) : null; w.wand = q.worn.wand; }
+    seen.add(q.id);
+    const lit = (frameN + q.id) % 3 === 0;
+    if (w.g && gun === 3) placeWorn(w.g, pelvis, wornAt.hip.at, wornAt.hip.q, q.id, lit);
+    else if (w.g) {
+      // (its middle along its length at the back's middle; seated, not drawn)
+      if (q.mode !== 0) w.g.g.visible = false;
+      else {
+        const b = heldBuilt[gun].geo; if (!b.boundingBox) b.computeBoundingBox();
+        const zm = (b.boundingBox.min.z + b.boundingBox.max.z) / 2;
+        wnP.copy(wornAt.back.mid).addScaledVector(wornAt.back.dir, zm);
+        placeWorn(w.g, chest, wnP, wornAt.back.q, q.id, lit);
+      }
+    }
+    if (w.w) placeWorn(w.w, pelvis, wornAt.wand.at, wornAt.wand.q, q.id, lit);
+  }
+  for (const [id, w] of [...wornOf]) {
+    if (seen.has(id)) continue;
+    if (!ps.some((q) => q.id === id)) { dropWornPiece(w.g); dropWornPiece(w.w); wornOf.delete(id); }
+    else { if (w.g) w.g.g.visible = false; if (w.w) w.w.g.visible = false; }
+  }
+}
+// (the tests and the pictures: what each other player is drawn wearing, and where)
+window.__worn = () => ({ places: wornAt.belt || null, players: [...wornOf.entries()].map(([id, w]) => ({ id, gun: w.gun, wand: w.wand, gunShown: !!(w.g && w.g.g.visible), wandShown: !!(w.w && w.w.g.visible), gunAt: w.g ? w.g.g.position.toArray().map((v) => +v.toFixed(3)) : null, wandAt: w.w ? w.w.g.position.toArray().map((v) => +v.toFixed(3)) : null })) });
 // where another's wand's tip is drawn (their grab's beam starts there), or null
 function heldTipAt(id, out) {
   const h = heldOf.get(id);
@@ -10444,6 +10560,7 @@ function render(dt) {
   const worldArms = !!me && (me.mode === 1 || (me.mode === 4 && !GUNS[me.tool] && !HOLD3[me.tool]));
   for (const id of ownArmObjs) { const o = objs.get(id); if (o && !worldArms) o.group.visible = false; }
   drawHeld(ps, fxNow); // (what the others hold, in their hands, D-104)
+  drawWorn(ps); // (and what they wear, D-174)
   watchPulses();
   const armsT1 = performance.now();
   drawWandFx(me, fxNow);
@@ -10459,7 +10576,7 @@ function render(dt) {
     if (me.mode !== meMode) {
       steerX = 0; stickX = 0; stickY = 0; heliYaw = null;
       if (me.mode === 0 && meMode === 3) swordAway = false; // (started again: nothing of yours in flight, D-95, and no wand, D-169)
-      if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; gunMag = 0; gunSpare = 0; aiming = false; }
+      if (me.mode === 3) { const had = haveGun; haveGun = false; carried = []; carryGun = null; gunMag = 0; gunSpare = 0; aiming = false; }
       if (me.mode === 1) { lookYaw = 0; lookPitch = 0; }
       if (me.mode === 4) rideYaw = null;
       // (getting in by E, D-172: your eyes brought from where you stood into the seat, as the server
