@@ -442,8 +442,9 @@ async function walkTo(p, id, near, most = 15) {
   return d;
 }
 // Into `lo` to `hi` m of player `id` by short steps, judged by D's latest records (the server's
-// latest, not the page's drawing, 0.1 s behind and more): players pass through each other, and a
-// walk stopped on what the page drew ran a metre on, through them (D-161's mpfix). The distance.
+// latest, not the page's drawing, 0.1 s behind and more): players passed through each other then,
+// and a walk stopped on what the page drew ran a metre on, through them (D-161's mpfix; since D-170
+// it would push them). The distance.
 async function closeTo(p, id, lo, hi, most = 4) {
   const gap = () => {
     const s = D.last(), a = s && s.players.find((q) => q.id === p.id), b = s && s.players.find((q) => q.id === id);

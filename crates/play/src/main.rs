@@ -18,6 +18,7 @@ mod cab;
 mod cabshell;
 mod city;
 mod coaster;
+mod collide;
 mod colours;
 mod comeback;
 mod court;
@@ -1118,6 +1119,12 @@ struct Player {
     aboard: Option<usize>,
     /// What E would use, as the page was last told it (D-115, `usable`).
     use_told: Value,
+    /// The push of the players touching you this tick (D-170, `collide::shove_players`): a
+    /// velocity along the ground added to your walk for this tick's move only.
+    shove: Vec3,
+    /// How you really moved last tick on foot (m/s): what someone standing on your head is
+    /// carried by (D-170).
+    went: Vec3,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1483,6 +1490,8 @@ struct Game {
     crane: Option<crane::Crane>,
     /// Parked vehicles asleep, and what wakes them (D-168).
     sleep: sleep::Sleep,
+    /// Players colliding (D-170).
+    collide: collide::Collide,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -1959,6 +1968,8 @@ impl Game {
         // (a vehicle meets flesh as if heavier, D-93)
         let flesh_contacts = Arc::new(roadkill::FleshContacts::default());
         world.set_contact_listener(Some(flesh_contacts.clone()));
+        // (a player beside you does not move you in Jolt; the push is the game's, D-170)
+        world.set_character_contact_listener(Some(Arc::new(collide::PlayerContacts)));
         // the barrels, the lamps' posts and the police car lifted out, to be made things that
         // move (D-29)
         let mut city = city;
@@ -2214,6 +2225,7 @@ impl Game {
             },
             crane: None,
             sleep: sleep::Sleep::made(),
+            collide: collide::Collide::made(),
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -5922,6 +5934,8 @@ impl Game {
             floor: None,
             ride_vel: Vec3::ZERO,
             aboard: None,
+            shove: Vec3::ZERO,
+            went: Vec3::ZERO,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6027,10 +6041,14 @@ impl Game {
     }
 
     fn make_character(&mut self, feet: Vec3) -> Option<CharacterId> {
+        // (nobody made inside someone or something: the nearest place they fit, D-170)
+        let feet = self.clear_feet(feet, None);
+        // (players collide, D-170)
         let settings = CharacterSettings::humanoid(HEIGHT, RADIUS)
             .ok()?
             .mass(75.0)
-            .max_strength(400.0);
+            .max_strength(400.0)
+            .collide_with_characters(!self.collide.pass);
         let id = self
             .world
             .create_character(&settings, v3(feet), Quat::IDENTITY.into())
@@ -6277,6 +6295,12 @@ impl Game {
         self.sun_tick();
         // (the court house's changes gone once the server has stood empty a while, D-146's addition)
         self.court_tick();
+        // (for pictures, two players bumping, D-170)
+        self.bump_demo();
+        #[cfg(test)]
+        let players_from = Instant::now();
+        // (the players touching side on push each other, before anyone walks, D-170)
+        self.shove_players();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
             if input.act != self.players[k].acts {
@@ -6311,6 +6335,10 @@ impl Game {
                     }
                 }
             }
+        }
+        #[cfg(test)]
+        {
+            self.collide.walk_ns += players_from.elapsed().as_nanos() as u64;
         }
         // (the trash trucks' jobs and their drivers' inputs, D-143)
         self.trash_tick();
@@ -6761,8 +6789,11 @@ impl Game {
                 vel = line.pull(hand, vel, way, !supported, DT);
             }
         }
+        // (the players touching you push you this tick, D-170: for this move only, not kept as
+        // your own pace)
+        let shove = p.shove.with_y(0.0);
         if let Ok(mut cm) = self.world.character_mut(cid) {
-            let _ = cm.set_linear_velocity(vel.into());
+            let _ = cm.set_linear_velocity((vel + shove).into());
         }
         if let Some((body, at, impulse)) = tug
             && let Ok(mut b) = self.world.body_mut(body)
@@ -6780,7 +6811,22 @@ impl Game {
         let Ok(c) = self.world.character(cid) else {
             return;
         };
-        let mut after = Vec3::from(c.linear_velocity());
+        let (now, given, contacts) = (
+            Vec3::from(c.position()),
+            Vec3::from(c.linear_velocity()),
+            c.active_contacts(),
+        );
+        // (how you really moved, D-170: what the other players meet you at in Jolt, and what
+        // carries someone standing on your head; Jolt keeps the velocity it was given, so a
+        // walker held by a wall would shove whoever is beside them at their whole pace)
+        let went = (now - feet) / DT;
+        self.players[k].went = went;
+        if !self.collide.pass
+            && let Ok(mut cm) = self.world.character_mut(cid)
+        {
+            let _ = cm.set_linear_velocity(went.into());
+        }
+        let mut after = given - shove;
         // (what the world let you keep of the move, before anything that hit you: a hop faster
         // than `INSTAGIB_SPEED` into something solid takes you apart, D-97)
         let kept = after;
@@ -6792,7 +6838,7 @@ impl Game {
         // moves you). A vehicle closing faster than `run_over_kills` kills you (D-77).
         let mut run_down = None;
         let aboard = self.players[k].aboard;
-        for contact in c.active_contacts() {
+        for contact in contacts {
             if contact.motion_type != MotionType::Dynamic {
                 continue;
             }
@@ -9323,15 +9369,17 @@ impl Game {
             return;
         };
         let side = if ignition::doorless(&self.vehs[slot].model) {
-            // (off on the side you look, left unless you look right, D-96 addition)
+            // (off on the side you look, left unless you look right, D-96 addition; clear of
+            // its path while it moves, D-170)
+            let out = self.exit_out(slot, 1.0);
             if self.players[k].input.look[0] < -ignition::DOOR_FROM {
-                -1.0
+                -out
             } else {
-                1.0
+                out
             }
         } else {
             // (out on the other side when zombies are at your window, D-101)
-            self.exit_side(slot, 1.6)
+            self.exit_side(slot, self.exit_out(slot, 1.6))
         };
         let beside = pose(&self.world, self.vehs[slot].built.chassis)
             .map(|(p, r)| p + r * Vec3::new(side, 0.0, 0.0))
@@ -10671,6 +10719,7 @@ mod tests {
     mod bus;
     mod busroll;
     mod cabs;
+    mod collide;
     mod comeback;
     mod corner;
     mod court;
