@@ -3036,6 +3036,8 @@ fn zombies_sleep_with_nobody_near_and_wake_to_a_player_without_a_pop() {
         .map(|(a, b)| a.distance(*b))
         .fold(0.0f32, f32::max);
     let player = AT + Vec3::new(0.0, 0.0, 50.0);
+    // (seen there in the light, as the aggro's 80 m did: in moonlight a zombie sees 30 m, D-179)
+    g.flip_sun(0);
     let start: Vec<f32> = (0..n)
         .map(|z| {
             (crate::tests::smart::pelvis(&g, z) - player)

@@ -131,6 +131,9 @@ fn overlap(g: &mut Game, r: f32) -> Vec<Vec3> {
 fn tune_of(name: &str) -> crate::smart::Tune {
     let mut t = crate::smart::Tune::default();
     t.risers = name != "before";
+    // ("before" is D-105's game: each zombie after the nearest player within its reach, a riser
+    // within 300 m, seen or not; D-179 took that away)
+    t.telepathy = name == "before";
     t
 }
 
@@ -230,6 +233,9 @@ fn riser_and_sound(
     }
     let z = zombie(&mut g, place, 0.0, "walk-16_15-kerb");
     g.zombies[z].hunts = true;
+    // (standing until the sound, as it stood hunting the player before D-179: since then it is the
+    // zombie nearest them and wandered off, and on its new way fell where it did not get up)
+    g.sleep.zombies_off = std::env::var("RISER_WANDER").is_err();
     if smart {
         g.zombies[z].wits = crate::smart::Wits::smart();
     }
@@ -271,6 +277,31 @@ fn riser_and_sound(
         if c.hunted.is_none() && (p - you).with_y(0.0).length() < aggro {
             c.hunted = Some(s);
         }
+        if std::env::var("RISER_LIE").is_ok() && t % 150 == 0 {
+            let b = g.zombies[z].brain.as_ref();
+            eprintln!(
+                "RISER TRACE {s:.1} s: at {p:.1}, {:.1} m from the sound, heard {:?}, {:?} {:?}, ups {}",
+                (p - at).with_y(0.0).length(),
+                g.zombies[z].wits.heard.map(|h| h.at),
+                b.map(|b| b.now),
+                b.map(|b| b.want),
+                b.map_or(0, |b| b.ups)
+            );
+        }
+    }
+    // (how it lies at the end, for D-179's finding: its chest's front down is on its front)
+    if std::env::var("RISER_LIE").is_ok() {
+        let st = State::read(&g.world, &g.zombies[z].body);
+        let b = g.zombies[z].brain.as_ref();
+        eprintln!(
+            "RISER LIES: pelvis {:.2} m up, its chest's front {:.2} up, state {:?}, its last get-up from {:?}, falls {}, ups {}",
+            st.pos[h::PELVIS].y,
+            (st.rot[h::CHEST] * Vec3::Z).y,
+            b.map(|b| b.now),
+            b.and_then(|b| b.lay),
+            b.map_or(0, |b| b.falls),
+            b.map_or(0, |b| b.ups)
+        );
     }
     c
 }
@@ -351,14 +382,18 @@ fn risers2_hear() {
     }
 }
 
-/// A riser beyond its aggro of the player goes to a rifle shot it hears instead of on at the
-/// player; deaf, as D-105 had it, it goes on at the player.
+/// A riser beyond its aggro of the player, 45 m from a rifle shot, goes to the shot it hears; in
+/// the game before (D-105's, deaf and hunting from 300 m with D-179's telepathy), it goes on at the
+/// player.
 #[test]
 fn a_riser_goes_to_a_shot_it_hears() {
     let at = sound_places(1987, 1)[0];
     let mut g = town(1987, crate::prowl::Tune::default(), false);
     let start = feet(&g).unwrap();
-    let place = ground_about(&mut g, at, &[60.0], 30.0, start)[0];
+    // (45 m from the shot since D-179, 60 before: walking straight at it at about 1.2 m/s from 60 m,
+    // one fell 20 m short at 37 s and was 20 s getting up off its back; 60 m left no room for one
+    // fall, which the hunt from 300 m before it had no need of)
+    let place = ground_about(&mut g, at, &[45.0], 30.0, start)[0];
     for name in ["before", "after"] {
         let c = riser_and_sound(1987, tune_of(name), at, place, true, Sound::Shot, 60.0);
         eprintln!("RISER {name}: {c:?}");

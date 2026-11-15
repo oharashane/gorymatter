@@ -144,10 +144,17 @@ impl Game {
             let Some(at) = pelvis(z, &self.world) else {
                 continue;
             };
-            let near = z.reach(aggro).max(WAKE_NEAR);
+            // (within its sight in the light, D-179: before, its reach, a risen one's 300 m)
+            let near = if self.smart_tune.telepathy {
+                z.reach(aggro)
+            } else {
+                aggro
+            }
+            .max(WAKE_NEAR);
             let wanted = off
                 || z.settle > 0
                 || tick < z.stunned
+                || z.eyes.on.is_some()
                 || everyone
                     .iter()
                     .any(|p| (*p - at).with_y(0.0).length() < near)

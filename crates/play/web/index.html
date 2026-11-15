@@ -215,6 +215,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "On foot", "rows": [
    ["WASD", "walk"],
    ["Shift", "run"],
+   ["C held", "sneak: a slow walk, your steps near silent (zombies hear you walk, louder running, louder still sprinting or landing from a fall)"],
    ["Space", "jump (beside a wall: higher, and away)"],
    ["Space held", "hop as you land"],
    ["", "Hopping, A or D, with W or without, the mouse turning that way, gains speed; past your run the meter and your speed show."],
@@ -2959,6 +2960,15 @@ const SOUNDS = {
     else { clank(out, t, k, 260 + Math.random() * 300); noise(out, t, 0.05, 'highpass', 2500, 1, 0.3 * k); }
   },
   groan: (out, t) => groanInto(out, t, 0.7),
+  // a footstep (D-27): on the sidewalk's concrete (`hard`) or the asphalt, `k` how loud the pace
+  // makes it (`stepLoud`, D-179) and `g` the listener's share (another's 0.8); and the thud of
+  // landing from a fall, `k` how hard (0.39 at 3.5 m/s down, 1 from 9)
+  step: (out, t, e) => {
+    const g = (Number.isFinite(e.k) ? e.k : 1) * (Number.isFinite(e.g) ? e.g : 1);
+    if (e.hard) { noise(out, t, 0.06, 'bandpass', 1700 + Math.random() * 400, 1.5, 0.14 * g); noise(out, t, 0.07, 'lowpass', 650, 1, 0.16 * g); }
+    else { noise(out, t, 0.09, 'lowpass', 450 + Math.random() * 250, 1, 0.22 * g); noise(out, t, 0.04, 'highpass', 3000, 1, 0.05 * g); }
+  },
+  thud: (out, t, e) => { const k = Number.isFinite(e.k) ? e.k : 1; noise(out, t, 0.18, 'lowpass', 300, 1, 0.45 * k + 0.1); tone(out, t, 0.2, 'sine', 95, 50, 0.4 * k + 0.08); },
   // the connector: a rope pulled taut creaks, a weld zaps; a rope that snaps twangs
   linked: (out, t, e) => { if (e.weld) { noise(out, t, 0.15, 'highpass', 3000, 1, 0.3); tone(out, t, 0.2, 'square', 900, 300, 0.06); } else { noise(out, t, 0.25, 'bandpass', 500, 6, 0.3, 300); tone(out, t, 0.25, 'triangle', 180, 120, 0.15); } },
   unlinked: (out, t) => { noise(out, t, 0.08, 'highpass', 2000, 2, 0.3); },
@@ -3288,8 +3298,12 @@ function soundShot(out, t, k) {
   tone(out, t + 0.57, 0.04, 'sine', 3900, 0, 0.03 * k);
 }
 // the rifle (D-66): a harder crack, a deeper boom, the land throwing it back longer
+// (louder than the shotgun's since D-179, as a rifle is: `RIFLE_LOUD` times what D-66 made, the
+// zombies hearing it as far as the page plays it)
+const RIFLE_LOUD = 1.35;
 function rifleShotInto(out, t, k) {
   if (!ac) return;
+  k *= RIFLE_LOUD;
   noise(out, t, 0.035, 'highpass', 3200, 0.7, 1.5 * k);
   noise(out, t, 0.2, 'bandpass', 900, 0.7, 1.2 * k, 260);
   tone(out, t, 0.4, 'sine', 120, 30, 1.2 * k);
@@ -3620,6 +3634,18 @@ function engineOf(v) {
   return D;
 }
 const feetOf = new Map();
+// how loud a footstep is at a pace (m/s), times every step before D-179: a sneak (C, 1.8) under what
+// a zombie hears, a walk heard about 8 m off, a run about 20, a sprint or a hop about 30; between, in
+// a line (the server's `hear::STEP_LOUD`, held equal by play's
+// `the_page_steps_as_loud_as_the_zombies_hear_them`); your own at `MY_STEP` of that, so your run
+// sounds to you as every step did before
+const STEP_LOUD = [[0, 0.4], [1.8, 0.6], [4.5, 2.5], [8, 6.5], [12, 10]];
+const MY_STEP = 0.15;
+function stepLoud(v) {
+  if (!(v > STEP_LOUD[0][0])) return STEP_LOUD[0][1];
+  for (let i = 1; i < STEP_LOUD.length; i++) { const [a, ka] = STEP_LOUD[i - 1], [b, kb] = STEP_LOUD[i]; if (v <= b) return ka + (kb - ka) * (v - a) / (b - a); }
+  return STEP_LOUD[STEP_LOUD.length - 1][1];
+}
 let wasHolding = false, turboWas = false;
 // the nearest other vehicle whose engine runs, within `OTHER_EAR` m, heard where it is (D-96)
 const OTHER_EAR = 35;
@@ -4068,8 +4094,8 @@ function updateSound(me, dt) {
     const airborne = Math.abs(vy) > 1.2;
     const mine = p.id === you;
     if (st.fall < -3.5 && vy > -0.8) {
-      const k = Math.min(1, -st.fall / 9), at = [p.feet[0], p.feet[1], p.feet[2]], out = mine ? master : panAt(at);
-      noise(out, t, 0.18, 'lowpass', 300, 1, 0.45 * k + 0.1); tone(out, t, 0.2, 'sine', 95, 50, 0.4 * k + 0.08);
+      const at = [p.feet[0], p.feet[1], p.feet[2]];
+      SOUNDS.thud(mine ? master : panAt(at), t, { k: Math.min(1, -st.fall / 9) });
     }
     st.fall = vy < -1 ? Math.min(st.fall, vy) : (vy > -0.8 ? 0 : st.fall);
     if (d < 2 && !airborne) {
@@ -4077,9 +4103,9 @@ function updateSound(me, dt) {
       const stride = Math.min(2.4, Math.max(0.8, 0.45 + 0.24 * d / Math.max(dt, 1e-3)));
       if (st.dist > stride) {
         st.dist = 0;
-        const at = [p.feet[0], p.feet[1], p.feet[2]], out = panAt(at), g = mine ? 1 : 0.8;
-        if (p.feet[1] > 0.08) { noise(out, t, 0.06, 'bandpass', 1700 + Math.random() * 400, 1.5, 0.14 * g); noise(out, t, 0.07, 'lowpass', 650, 1, 0.16 * g); }
-        else { noise(out, t, 0.09, 'lowpass', 450 + Math.random() * 250, 1, 0.22 * g); noise(out, t, 0.04, 'highpass', 3000, 1, 0.05 * g); }
+        // (louder with the pace, D-179: the zombies hear them by the same rule, `hear::STEP_LOUD`)
+        const at = [p.feet[0], p.feet[1], p.feet[2]];
+        SOUNDS.step(panAt(at), t, { k: stepLoud(d / Math.max(dt, 1e-3)), g: mine ? MY_STEP : 0.8, hard: p.feet[1] > 0.08 });
       }
     }
     st.feet = p.feet.slice(); st.vy = vy;
@@ -7874,7 +7900,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), sneak: meMode === 0 && k('KeyC'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -11403,6 +11429,8 @@ window.__envelope = async (name, secs, arg, opts) => {
   }
   return { peaks: peaks.map(([t, v]) => [t - 20, Math.round(v * 100) / 100]), from: loud.length ? loud[0][0] - 20 : null, to: loud.length ? loud[loud.length - 1][0] - 20 : null, top: Math.round(top * 1000) / 1000, main, bands };
 };
+// (the zombies' ears' measure, D-179: the page's sounds and its engines' table, train/runs/ears/loud.js)
+window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
