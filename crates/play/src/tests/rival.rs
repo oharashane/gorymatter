@@ -242,27 +242,9 @@ fn rival_laps() {
     }
 }
 
-#[test]
-#[ignore = "debug"]
-fn rival_line_dump() {
-    let (mut g, _) = game();
-    let line = g.rival.line_for(&g.city, 0.95);
-    let n = line.len();
-    for i in (0..n).step_by(15) {
-        let p = line.at(i, 0.0);
-        println!(
-            "DUMP {i} ({:.0},{:.0}) d {:.2} r {:.0} slant {:.3}",
-            p.x,
-            p.z,
-            line.d[i],
-            1.0 / line.bend[i].max(1e-5),
-            line.slant[i]
-        );
-    }
-}
-
-/// The measure behind `rival::GRIP_SHARE`: each model's pull round the 30 m skid pad and its run on
-/// the flat (trackspec's), against its file's grip.
+/// The measure behind `rival::PAD_PULL` and `PAD_POWER`: each model's pull round the 30 m skid
+/// pad, its run on the flat and its stop from 100 km/h (trackspec's pad and straight), against its
+/// file's grip.
 #[test]
 #[ignore = "a measure: cargo test -p play --release rival_grip -- --ignored --nocapture"]
 fn rival_grip() {
@@ -270,7 +252,6 @@ fn rival_grip() {
     for m in models.split(',') {
         let model: &'static str = Box::leak(m.to_string().into_boxed_str());
         let (g30, kmh) = super::trackspec::skid_pad(model, false, 30.0);
-        let (g60, kmh60) = super::trackspec::skid_pad(model, false, 60.0);
         let (to100, top) = super::trackspec::straight(model, false);
         // braking from 100 km/h, the brake full, steering nothing: its mean deceleration
         let mut rig = super::fishtail::Rig::new(model);
@@ -288,11 +269,10 @@ fn rival_grip() {
         let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
         tune(&mut file);
         println!(
-            "RIVAL grip {model}: the 30 m pad {g30:.3} g at {kmh:.1} km/h, the 60 m pad {g60:.3} g at {kmh60:.1} km/h; its file's grip {:.3} (rear {:.3}): {:.3} and {:.3} of it; 0-100 km/h {to100:.2} s, top {top:.1} km/h ({:.1} mph); from {:.1} km/h braked to a stop in {stop:.1} m, {t:.2} s: {decel:.2} m/s²",
+            "RIVAL grip {model}: the 30 m pad {g30:.3} g at {kmh:.1} km/h; its file's grip {:.3} (rear {:.3}): {:.3} of it; 0-100 km/h {to100:.2} s, top {top:.1} km/h ({:.1} mph); from {:.1} km/h braked to a stop in {stop:.1} m, {t:.2} s: {decel:.2} m/s²",
             file.wheels.grip,
             file.wheels.rear_grip,
             g30 / file.wheels.grip,
-            g60 / file.wheels.grip,
             top / 1.609,
             v0 * 3.6
         );

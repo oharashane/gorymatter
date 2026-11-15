@@ -1840,7 +1840,9 @@ pub(crate) mod tests {
                 screen::Feed::PhotoTop,
                 screen::Feed::PhotoSide,
                 // (the record board behind the start switch, D-157)
-                screen::Feed::Records
+                screen::Feed::Records,
+                // (the robot race's board by the pit lane, D-173)
+                screen::Feed::Rival
             ]
         );
         // twelve bests, two of them Ann's in two models
