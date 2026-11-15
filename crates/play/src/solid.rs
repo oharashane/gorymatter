@@ -250,6 +250,8 @@ impl Game {
             }
         }
         self.gore.forget(&old_parts);
+        // (the tidying's clock on it goes on, D-130)
+        self.tidy.same_body(&old_parts, body);
         self.solids.parts.insert(body, locals);
         self.solids.made += 1;
         self.pieces[i] = h::Body {

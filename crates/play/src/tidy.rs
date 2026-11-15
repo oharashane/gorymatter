@@ -169,6 +169,21 @@ impl Tidy {
             self.hits.push(body);
         }
     }
+
+    /// The dead body timed by its first part `old` is now one body, `new` (a severed piece made
+    /// solid, D-168's additions): its clock and a hit on it carried over, not started again.
+    pub(crate) fn same_body(&mut self, old: &[BodyId], new: BodyId) {
+        for c in self.clocks.iter_mut() {
+            if matches!(c.what, What::Body(b) if old.contains(&b)) {
+                c.what = What::Body(new);
+            }
+        }
+        for h in self.hits.iter_mut() {
+            if old.contains(h) {
+                *h = new;
+            }
+        }
+    }
 }
 
 /// The depth along a view (m) past which the fog leaves less than `FOG_LEFT` of anything: the
@@ -1276,29 +1291,32 @@ mod tests {
         g.spawn_zombie(at, 0.0).expect("a zombie");
         let z = g.zombies.len() - 1;
         g.cut_zombie(z, h::UPPER_ARM_L).expect("an arm off");
-        let arm = g.pieces.last().expect("the arm").parts[0];
         g.cut_zombie(z, h::HEAD).expect("its head off");
+        // (the arm: the piece that kept the left upper arm and not the pelvis; found by what it
+        // kept, as a piece at rest is made one body, D-168's additions)
+        let is_arm = |b: &h::Body| !b.spec.parts[h::UPPER_ARM_L].cut && b.spec.parts[h::PELVIS].cut;
         // (dead, it lies `dead_lies` as a zombie, then is remains)
         for _ in 0..((1.5 / DT) as u64) {
             g.step();
         }
         let (remains, horde) = (g.pieces.len(), g.horde);
-        let bodies: Vec<BodyId> = g.pieces.iter().flat_map(|b| b.parts.clone()).collect();
+        let mut bodies: Vec<BodyId> = g.pieces.iter().flat_map(|b| b.parts.clone()).collect();
         // looked at, they stay
         stand(&mut g, 0, AT, at);
         let looked = until(&mut g, 6.0, |g| g.pieces.len() < remains);
         // turned away, shot first (the arm): the arm's clock starts again
         stand(&mut g, 0, AT, AT - Vec3::Z);
-        let arm_at = g.body_at(arm);
         let arm_part = g
             .pieces
             .iter()
-            .find(|b| b.parts[0] == arm)
+            .find(|b| is_arm(b))
             .map(|b| b.parts[h::UPPER_ARM_L])
             .expect("the arm's own part");
+        let arm_at = g.body_at(arm_part);
+        bodies.extend(g.pieces.iter().flat_map(|b| b.parts.clone()));
         g.shot_hit(arm_part, arm_at, Vec3::Z, g.players[0].id);
         let first = until(&mut g, 10.0, |g| g.pieces.len() < remains);
-        let arm_left = g.pieces.iter().any(|b| b.parts[0] == arm);
+        let arm_left = g.pieces.iter().any(|b| is_arm(b));
         let all = until(&mut g, 10.0, |g| g.pieces.is_empty());
         // (each fades out for `FADE_SECS` once it goes, D-130's addition)
         let fading = g.tidy.fading.len();
