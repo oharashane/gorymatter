@@ -900,4 +900,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at the very end of the first step, after the loop (`make_pit_charger`; `PLAY_NO_PIT_CHARGER=1` leaves
   them out): the last bodies of all now. `PLAY_PIT_CHARGE_DEMO=model[+model][,share[,secs]]` stands a
   car in each bay for pictures (`train/runs/ev/scenes.sh`).
+- The town changes every day (D-176, `crates/play/src/city/daily.rs`, `crates/play/src/daily.rs`): the
+  seven generated blocks' 28 plots, two re-made at 4 am. A test's game never reads a clock, so it is
+  the town as generated; `g.town_begin(Some(d), None)` freezes it on day `d`, `g.remake_plot(k, seed)`
+  re-makes one now, and `g.town.clock` past `g.town.plan.clock` makes a day pass at the next step (each
+  plot over two ticks). In a running world a part a plot took away is `Part::Gone` in place (no index
+  moves; a `match` on `Part` takes it), a plot's own town is `City::plots[k]` (drawn after the parts,
+  its lights on the end of `City::lights`), and its things, barrels and cars carry `Owner::Plot(k)`
+  (the town's lots' `Owner::Lot(i)`). A system that keeps a place on a plot (the track car's garage,
+  the spells' despawned town things) is told in `remake_clear`/`plot_clear`; a static body a system
+  makes on the town after the first step is not taken away by a plot unless it is.
 - `cargo fmt` before committing.

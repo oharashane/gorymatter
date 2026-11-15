@@ -1167,8 +1167,7 @@ impl Game {
     /// The daily change's hook (D-176, D-177: a despawned world thing "comes back ... at the next
     /// daily change"): what was taken from a place the change made again (`remade` of where it stood)
     /// is forgotten, everything else every caster has taken comes back (or waits for its place).
-    /// Called by D-176's daily step, built beside this on its own branch: one line at its change.
-    #[allow(dead_code)]
+    /// Called by D-176's daily step when the day's plots are re-made (`Game::day_tick`).
     pub(crate) fn spells_daily(&mut self, remade: &dyn Fn(Vec3) -> bool) {
         let mut all: Vec<Taken> = Vec::new();
         for c in self.spells.casters.iter_mut() {

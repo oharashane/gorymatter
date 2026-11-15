@@ -1289,7 +1289,7 @@ function buildCity(C, swap) {
     clearCity();
   }
   C = mergeTown(C);
-  const show = (m) => { if (townSwap) m.visible = false; show(m); };
+  const show = (m) => { if (townSwap) m.visible = false; scene.add(m); cityBuilt.push(m); };
   const token = ++bakeToken;
   const all = C.parts.map((p) => Object.assign({}, p, { s: S(p.s), q: p.q ? new T.Quaternion(p.q[0], p.q[1], p.q[2], p.q[3]) : null }));
   // (the clear glass, the showroom's, D-131: not baked, drawn see-through after the rest)
@@ -5926,7 +5926,7 @@ function connect() {
         onText(m);
         const q = held; held = null;
         for (const e of q) ws.onmessage(e);
-      }).catch(() => { held = null; byeWord = 'no world'; byeWhy = 'the world did not load: reload to rejoin'; ws.close(); });
+      }).catch((e) => { console.error('the world did not load:', e && e.stack || e); held = null; byeWord = 'no world'; byeWhy = 'the world did not load: reload to rejoin'; ws.close(); });
       return;
     }
     onText(m);

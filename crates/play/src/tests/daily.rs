@@ -286,6 +286,8 @@ fn town_the_page_draws_the_plots_and_swaps_on_a_new_day() {
         "fetch('/world/' + e.world + '.json')",
         "buildCity(city, true)",
         "dropMeshes(townSwap); townSwap = null;",
+        // (what it builds goes into the scene, hidden while a swap waits: never itself again)
+        "const show = (m) => { if (townSwap) m.visible = false; scene.add(m); cityBuilt.push(m); };",
     ] {
         assert!(page.contains(needle), "the page has no {needle}");
     }
@@ -629,4 +631,62 @@ fn town_remake_cost() {
         g.world.body_count(),
         json.len() as f64 / 1e6
     );
+}
+
+/// D-176 with D-177: a town thing a player despawned from a plot re-made today is forgotten (its
+/// place is another town now), and one despawned elsewhere comes back where it stood at the day's
+/// change, in its place among the town's things though the plot's own went out of the list.
+#[test]
+fn town_a_thing_despawned_from_a_remade_plot_stays_gone() {
+    let mut g = game();
+    let today = Plan::after(1987, 28, 1);
+    let due: Vec<usize> = (0..28).filter(|&k| today.plots[k].since == 1).collect();
+    let areas: Vec<[f32; 4]> = due.iter().flat_map(|&k| g.plot_area(k)).collect();
+    let in_today = |p: Vec3| areas.iter().any(|a| daily::inside(*a, p.x, p.z));
+    let free = |g: &Game, want: bool| {
+        (0..g.things.len()).find(|&i| {
+            let f = &g.things[i];
+            f.weld.is_none()
+                && g.objs[f.obj].alive
+                && pose(&g.world, f.body).is_some_and(|(p, _)| in_today(p) == want)
+        })
+    };
+    let on = free(&g, true).expect("a loose thing on a plot due today");
+    let off = free(&g, false).expect("a loose thing elsewhere");
+    let (on_at, off_at) = (
+        pose(&g.world, g.things[on].body).unwrap().0,
+        pose(&g.world, g.things[off].body).unwrap().0,
+    );
+    let off_kind = g.things[off].kind;
+    for i in [off, on] {
+        let t = g.take_thing_for_test(g.things[i].obj);
+        g.spells.back.push(t);
+    }
+    // the day passes: its two plots re-made over two ticks each, then the spells' hook
+    g.town.plan.clock = Some(100);
+    g.town.clock = Some(101);
+    for _ in 0..2 * daily::PER_DAY + 1 {
+        g.step();
+    }
+    assert!(g.town.queue.is_empty() && g.town.log.len() == daily::PER_DAY);
+    let near = |g: &Game, p: Vec3| -> Option<city::Thing> {
+        g.things
+            .iter()
+            .find(|f| {
+                g.objs[f.obj].alive
+                    && pose(&g.world, f.body).is_some_and(|(q, _)| q.distance(p) < 0.05)
+            })
+            .map(|f| f.kind)
+    };
+    let back = near(&g, off_at);
+    let ghost = near(&g, on_at).is_some();
+    println!(
+        "TOWN SPELLS: a {} despawned off today's plots back {:?}; one despawned on them back {ghost}; {} waiting",
+        off_kind.name(),
+        back,
+        g.spells.back.len()
+    );
+    assert_eq!(back, Some(off_kind));
+    assert!(!ghost);
+    assert!(g.spells.back.is_empty());
 }

@@ -106,6 +106,13 @@ pub(crate) struct Town {
     pub(crate) told: Vec<usize>,
     /// A plot half re-made (taken away this tick, stood the next).
     pub(crate) half: Option<Half>,
+    /// What today's plots took away (their areas), for the spells' daily hook (D-177).
+    pub(crate) day_areas: Vec<[f32; 4]>,
+}
+
+/// Whether `at` stood on one of `areas`, the plots re-made today (the spells' daily hook, D-177).
+pub(crate) fn block_was_remade(areas: &[[f32; 4]], at: Vec3) -> bool {
+    areas.iter().any(|a| city::daily::inside(*a, at.x, at.z))
 }
 
 /// Where the plan is kept: `GORYMATTER_TOWN`, else `town.json` in `GORYMATTER_STATE`; none in tests
@@ -353,6 +360,10 @@ impl Game {
             self.town.log.push(r);
             if self.town.queue.is_empty() {
                 self.town_settled();
+                // (what players despawned comes back, but what stood on a plot re-made today,
+                // D-177's hook: its place is another town now)
+                let areas = std::mem::take(&mut self.town.day_areas);
+                self.spells_daily(&|at| block_was_remade(&areas, at));
             }
             return;
         }
@@ -388,6 +399,10 @@ impl Game {
             {
                 println!("play: day {day}: plot {k} waits ({why} in it)");
             }
+        }
+        // (a day that could change nothing still brings back what players despawned, D-177)
+        if changed.is_empty() {
+            self.spells_daily(&|_| false);
         }
         for k in changed {
             self.town.queue.push_back((k, self.town.plan.plots[k].seed));
@@ -449,6 +464,7 @@ impl Game {
         r.gen_us = t0.elapsed().as_secs_f64() * 1e6;
         let t1 = std::time::Instant::now();
         let area = self.plot_area(k);
+        self.town.day_areas.extend(area.iter().copied());
         let rehouse = self.garage_off(&area);
         self.plot_clear(k, &area, &mut r);
         r.gone_us = t1.elapsed().as_secs_f64() * 1e6;
@@ -669,6 +685,7 @@ impl Game {
             i += 1;
             !gone.contains(&(i - 1))
         });
+        self.fixtures_gone(&gone);
         let barrels: Vec<usize> = (0..self.barrels.len())
             .filter(|&i| self.barrels[i].owner.is_some_and(|o| mine.contains(&o)))
             .collect();
@@ -889,6 +906,35 @@ impl Game {
             }
         }
         (best.0, best.1)
+    }
+
+    /// The town's things at `gone` (indices, rising) taken out of `things`: what the spells keep of
+    /// a despawned town thing (D-177: its index among `things`, to be made again in its place)
+    /// follows the indices after them down, and one of those gone is forgotten (its plot is another
+    /// town now).
+    fn fixtures_gone(&mut self, gone: &[usize]) {
+        let fix = |i: usize| -> Option<usize> {
+            match gone.binary_search(&i) {
+                Ok(_) => None,
+                Err(before) => Some(i - before),
+            }
+        };
+        let keep = |t: &mut crate::spells::Taken| match &mut t.took {
+            crate::spells::Took::Thing {
+                fixture: Some(i), ..
+            } => match fix(*i) {
+                Some(n) => {
+                    *i = n;
+                    true
+                }
+                None => false,
+            },
+            _ => true,
+        };
+        for c in self.spells.casters.iter_mut() {
+            c.taken.retain_mut(keep);
+        }
+        self.spells.back.retain_mut(keep);
     }
 
     /// Whoever holds body `b` lets it go.
