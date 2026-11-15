@@ -78,9 +78,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   id's value or order decide anything in simulation (D-160): our Jolt orders bodies by when they
   were added (`Body::GetCreationStamp`), never by id, and play's
   `bodies_made_elsewhere_change_no_scene` holds a scene bit for bit with 42 bodies more made
-  elsewhere and with 42 ids freed before it. `PLAY_PROBE_BOXES=N` (and `PLAY_PROBE_ID_GAP=N`) does
-  the same to any test. A different C++ compiler can change every result's last bits; a test that
-  flips on that alone is chaos at that point, not a regression.
+  elsewhere, with 42 ids freed before it, and with 42 made awake that Jolt puts to sleep one by one
+  (which reorders its list of awake bodies). `PLAY_PROBE_BOXES=N` (`PLAY_PROBE_ID_GAP=N`,
+  `PLAY_PROBE_AWAKE=N`) does the same to any test. A different C++ compiler can change every
+  result's last bits; a test that flips on that alone is chaos at that point, not a regression.
 
 - Jolt motor springs: give stiffness and damping outright. Frequency mode scales with the
   part's own inertia and a 5 Hz knee folds under the body.

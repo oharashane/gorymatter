@@ -1011,15 +1011,18 @@ fn bodies_made_elsewhere_change_no_scene() {
     // D-160: the plow street at 50 km/h in town 42 (where 42 bodies of no account turned a pass
     // into a fail) as laid, with 42 such bodies made last at the first step, and with 42 made
     // and taken away again (every body after them on a freed id): every scene body's position,
-    // rotation and velocities bit for bit every tick, the same in all three.
+    // rotation and velocities bit for bit every tick, the same in all three. And with 42 made
+    // awake, each put to sleep by Jolt at its own tick, so the scene's bodies are listed in another
+    // order among the awake (D-160's addition, on D-168's sleep): the same again.
     let runs: Vec<(u64, String)> = std::thread::scope(|s| {
-        let runs: Vec<_> = [(0usize, 0usize), (42, 0), (0, 42)]
+        let runs: Vec<_> = [(0usize, 0usize, 0usize), (42, 0, 0), (0, 42, 0), (0, 0, 42)]
             .into_iter()
-            .map(|(extra, freed)| {
+            .map(|(extra, freed, awake)| {
                 s.spawn(move || {
                     let mut g = Game::new(42, &repo_root()).expect("a game");
                     g.extra_bodies = extra;
                     g.freed_bodies = freed;
+                    g.awake_bodies = awake;
                     let mut h = Hashing(Default::default());
                     let r = plow_in(g, 42, 50.0, &|_| {}, &STREET, 0.0, Some(&mut h));
                     let said = format!(
@@ -1036,9 +1039,14 @@ fn bodies_made_elsewhere_change_no_scene() {
             .collect();
         runs.into_iter().map(|r| r.join().expect("a run")).collect()
     });
-    for (what, r) in ["as laid", "42 bodies more", "42 ids freed"]
-        .iter()
-        .zip(&runs)
+    for (what, r) in [
+        "as laid",
+        "42 bodies more",
+        "42 ids freed",
+        "42 more awake, each asleep in turn",
+    ]
+    .iter()
+    .zip(&runs)
     {
         println!("ELSEWHERE {what}: {:016x} {}", r.0, r.1);
     }
@@ -1047,6 +1055,10 @@ fn bodies_made_elsewhere_change_no_scene() {
         "42 bodies more elsewhere changed the scene"
     );
     assert_eq!(runs[0], runs[2], "42 freed ids changed the scene");
+    assert_eq!(
+        runs[0], runs[3],
+        "42 bodies more awake, asleep in turn, changed the scene"
+    );
 }
 
 /// The towns the street test lays D-53's street in (D-137).

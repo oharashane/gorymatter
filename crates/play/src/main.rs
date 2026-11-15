@@ -1437,6 +1437,11 @@ struct Game {
     /// And that many more made and taken away again, so every body made after them is made on a
     /// freed id (`PLAY_PROBE_ID_GAP`, D-160).
     pub(crate) freed_bodies: usize,
+    /// And that many more made awake, dropped from heights a few centimetres apart so that each
+    /// comes to rest and Jolt puts it to sleep at its own tick: every one that sleeps moves the
+    /// last body in Jolt's list of awake bodies into its place, so the scene's bodies are listed in
+    /// a different order from then on (`PLAY_PROBE_AWAKE`, D-160's addition on D-168's sleep).
+    pub(crate) awake_bodies: usize,
     /// The court house's kiosks only read (`GORYMATTER_COURT_CLOSED=1`, the kill switch), and
     /// the changes made at them, the last `court::REMEMBER` (D-146's addition).
     court_closed: bool,
@@ -2171,6 +2176,10 @@ impl Game {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
             freed_bodies: std::env::var("PLAY_PROBE_ID_GAP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            awake_bodies: std::env::var("PLAY_PROBE_AWAKE")
                 .ok()
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
@@ -6032,11 +6041,12 @@ impl Game {
         Some(id)
     }
 
-    /// D-160's probe: `extra_bodies` boxes made asleep far from everything, and `freed_bodies`
-    /// more made and taken away again, so the bodies made after them get freed ids.
+    /// D-160's probe: `extra_bodies` boxes made asleep far from everything, `freed_bodies` more
+    /// made and taken away again, so the bodies made after them get freed ids, and `awake_bodies`
+    /// more made awake, each put to sleep by Jolt at its own tick.
     fn probe_boxes(&mut self) {
         let gap = self.freed_bodies;
-        if self.extra_bodies + gap == 0 {
+        if self.extra_bodies + gap + self.awake_bodies == 0 {
             return;
         }
         let Ok(shape) = oxijolt::Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.025)) else {
@@ -6061,6 +6071,29 @@ impl Game {
         }
         for b in made.split_off(self.extra_bodies.min(made.len())) {
             let _ = self.world.remove_body(b);
+        }
+        // (the awake ones on a plate of their own, dropped from 5 cm, 7 cm, 9 cm and so on)
+        if self.awake_bodies == 0 {
+            return;
+        }
+        let plate = Vec3::new(-600.0, -0.5, 640.0);
+        let Ok(slab) = oxijolt::Shape::new_box(oxijolt::Vec3::new(10.0, 0.5, 10.0)) else {
+            return;
+        };
+        let _ = self
+            .world
+            .create_body(&slab, &BodySettings::new_static().position(v3(plate)));
+        for i in 0..self.awake_bodies {
+            let at = plate
+                + Vec3::new(
+                    -9.0 + 0.4 * (i % 40) as f32,
+                    0.525 + 0.05 + 0.02 * i as f32,
+                    -9.0 + 0.4 * (i / 40) as f32,
+                );
+            let _ = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic().position(v3(at)).mass(0.001),
+            );
         }
     }
 
