@@ -89,6 +89,7 @@ mod sleep;
 mod smart;
 mod solid;
 mod spatter;
+mod spells;
 mod spider;
 mod sportcars;
 mod stats;
@@ -610,6 +611,12 @@ struct Input {
     /// chain gun or in a turret's seat).
     #[serde(default)]
     fire: bool,
+    /// The spell picked on 6 (D-177, `spells::SPELLS`, 1 the first), and the row of the spawn list
+    /// picked (`spells::Spells::list`): what a click with the spell wand casts.
+    #[serde(default)]
+    spell: u8,
+    #[serde(default)]
+    what: u16,
 }
 
 /// No number a page sends is bigger than this (rad, keys, m/s: a page's own are within a few
@@ -1228,6 +1235,8 @@ enum Tool {
     Connect,
     /// The contraption wand (D-23, 4): select what touches, carry it frozen, keep templates.
     Contraption,
+    /// The spells (D-177, 6): spawn and despawn, dark magic and fire to come.
+    Spell,
 }
 
 /// A selection carried frozen: each piece against the carry's middle, in the frame of the
@@ -1435,6 +1444,8 @@ struct Game {
     thrown: Vec<throw::Thrown>,
     /// Wands lying in the world, and the machine by the hospital that gives them (D-169).
     loose: Vec<wands::Loose>,
+    /// The spells on 6 (D-177): the spawn list, each caster's spawned and despawned things.
+    spells: spells::Spells,
     machine: Option<wands::Machine>,
     /// The arms left as the walk has them (D-104's measures, the arms against none).
     no_arms: bool,
@@ -2205,6 +2216,7 @@ impl Game {
             riders: Vec::new(),
             thrown: Vec::new(),
             loose: Vec::new(),
+            spells: spells::Spells::made(root),
             machine: None,
             no_arms: false,
             pulses: Vec::new(),
@@ -5963,6 +5975,8 @@ impl Game {
         let _ = tx.send(Out::Text(self.welcome(id)));
         // (the night as the server keeps it, D-75)
         let _ = tx.send(Out::Text(self.sky_message()));
+        // (the spells on 6 and what may be spawned, D-177)
+        let _ = tx.send(Out::Text(self.spells.json()));
         // (beside the fountain before the hospital, D-140)
         let s = self.city.start;
         let at = self.test_start().unwrap_or(Vec3::new(
@@ -6424,6 +6438,8 @@ impl Game {
         self.tend_gates();
         // (the track car and the 18-wheeler home again a minute after they are taken, D-113)
         self.comebacks();
+        // (what spells took and made, D-177: homes' fresh ones, places cleared)
+        self.spells_tick();
         // (an e-bike's rack lets it go to a hard knock, D-119)
         self.racks_tick();
         self.tick += 1;
@@ -7551,11 +7567,11 @@ impl Game {
             self.gun_in_hand(k, eye, swung);
             return;
         }
-        // No wand in hand, 2 to 5 do nothing (D-169); nor, while the sword is thrown and not back,
-        // any of its powers: it is the one wand. What their buttons did meanwhile is seen and
+        // No wand in hand, 2 to 6 do nothing (D-169, D-177); nor, while the sword is thrown and not
+        // back, any of its powers: it is the one wand. What their buttons did meanwhile is seen and
         // forgotten, so nothing waits to go off when the wand is back.
         let p = &self.players[k];
-        if matches!(p.slot, 2..=5) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
+        if matches!(p.slot, 2..=6) && (!p.has_wand || p.wand.is_none() || p.sword_away) {
             let p = &mut self.players[k];
             p.thrown = input.throws;
             p.clicks = input.clicks;
@@ -7594,6 +7610,11 @@ impl Game {
         }
         if self.players[k].wand == Some(Tool::Contraption) {
             self.contraption(k, eye, look);
+            return;
+        }
+        // (the spells, D-177)
+        if self.players[k].wand == Some(Tool::Spell) {
+            self.spell_wand(k, eye, look);
             return;
         }
         // clicks with the hands or the beam are not taps saved for the sword, nor R a carry
@@ -10857,6 +10878,7 @@ mod tests {
     mod smallcars;
     pub(crate) mod smart;
     mod smarter;
+    mod spells;
     mod sportcars;
     pub(crate) mod stepup;
     mod sun;

@@ -115,6 +115,29 @@ mod tests {
             .expect("the player stands")
     }
 
+    /// Where the player's lowest point is: their feet on foot, or, thrown down by a fall they landed
+    /// from hard enough to roll (D-175), the lowest corner of the body they tumble as. The falls here
+    /// (6 m by the wall, a slide from 3 m up a steep face) land them hard enough to roll; they are
+    /// about the wall and the face not holding them, which the thrown body's way down still shows.
+    fn lowest(g: &Game) -> Vec3 {
+        if let Mode::Thrown { body, .. } = g.players[0].mode
+            && let Some((p, r)) = pose(&g.world, body)
+        {
+            let half = Vec3::from(crate::DRIVER_HALF);
+            return (0..8)
+                .map(|i| {
+                    p + r * Vec3::new(
+                        if i & 1 == 0 { -half.x } else { half.x },
+                        if i & 2 == 0 { -half.y } else { half.y },
+                        if i & 4 == 0 { -half.z } else { half.z },
+                    )
+                })
+                .min_by(|a, b| a.y.total_cmp(&b.y))
+                .unwrap_or(p);
+        }
+        feet(g)
+    }
+
     /// The player put at `at` (their feet), still, no keys held, facing `yaw`.
     fn put(g: &mut Game, at: Vec3, yaw: f32) {
         let cid = g.players[0].character.expect("a character");
@@ -135,7 +158,8 @@ mod tests {
     }
 
     /// What a fall or a slide did: the feet's height over `floor` at the end, when they came within
-    /// 5 cm of it (s), and the longest they stood still (under 0.05 m/s) higher than 0.2 m up (s).
+    /// 5 cm of it (s), and the longest they stood still (under 0.05 m/s) higher than 0.2 m up (s);
+    /// thrown down to roll by the landing (D-175), their body's lowest point stands for the feet.
     #[derive(Debug)]
     struct Fall {
         end: f32,
@@ -151,11 +175,11 @@ mod tests {
         mut each: impl FnMut(&mut Game, usize),
     ) -> Fall {
         let (mut down, mut still, mut held, mut top) = (None, 0usize, 0usize, f32::MIN);
-        let mut last = feet(g);
+        let mut last = lowest(g);
         for t in 0..(secs / DT).round() as usize {
             each(g, t);
             g.step();
-            let f = feet(g);
+            let f = lowest(g);
             let h = f.y - floor;
             top = top.max(h);
             if down.is_none() && h < 0.05 {
@@ -170,7 +194,7 @@ mod tests {
             last = f;
         }
         Fall {
-            end: feet(g).y - floor,
+            end: lowest(g).y - floor,
             down,
             held: held as f32 * DT,
             top,

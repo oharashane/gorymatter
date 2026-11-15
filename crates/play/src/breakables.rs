@@ -64,7 +64,7 @@ pub(crate) fn spec(k: Thing) -> Result<Spec, String> {
 
 /// A thing's collision is drawn this much in on every side (m): what hangs on a wall or stands
 /// on the ground never starts touching it.
-const INSET: f32 = 0.01;
+pub(crate) const INSET: f32 = 0.01;
 
 /// A thing that moves and breaks: its kind, object and body, its weld (none: free, or given
 /// way), the weld's force and torque the last three ticks, its lights (baked until it gives).

@@ -115,6 +115,22 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .car-keys dt { color: var(--ice); white-space: nowrap; }
 .car-keys dd { margin: 0; color: var(--ink); }
 .car-keys dd.note { grid-column: 1 / -1; color: var(--dim); }
+/* the spells on 6 (D-177): a small list low at the left while the spell wand is out, fading a few
+   seconds after the last change; the spell picked bright, those to come greyed */
+.spells { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); box-sizing: border-box; min-width: 190px; max-width: min(300px, calc(100vw - 32px)); padding: 5px 10px 7px; background: rgba(9, 8, 15, 0.8); border: 1px solid var(--line); font-size: 18px; line-height: 1.1; text-shadow: 0 0 4px #000; pointer-events: none; opacity: 1; transition: opacity 1.4s; }
+.spells.fade { opacity: 0; }
+.spells h4 { margin: 0 0 3px; color: var(--neon); font-weight: normal; font-size: 19px; letter-spacing: 0.06em; }
+.spells ol { margin: 0; padding: 0; list-style: none; }
+.spells li { color: var(--ink); white-space: nowrap; }
+.spells li b { display: inline-block; width: 1.1em; color: var(--dim); font-weight: normal; }
+.spells li.on { color: #fff; }
+.spells li.on b { color: var(--ice); }
+.spells li.later { color: var(--dim); opacity: 0.6; }
+.spells .what { margin: 3px 0 0 1.1em; color: var(--dim); }
+.spells .what span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spells .what span.on { color: var(--sodium); }
+.spells .note { margin-top: 4px; color: var(--dim); font-size: 16px; }
+.spells .why { margin-top: 3px; color: #ffd36a; font-size: 16px; }
 .help-car { width: min(1180px, calc(100vw - 80px)); margin: 6px 0 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .help-car .help { width: auto; margin: 0; }
 /* the help (D-103): four columns of keys and what they do */
@@ -149,6 +165,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="status dev" id="status"><span id="fps"></span><i id="conn" title="connecting"></i></div>
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
+<div class="spells" id="spells" hidden></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
@@ -234,7 +251,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "2 · The sword", "rows": [
    ["left", "light it and swing: the blade follows the mouse, and circles twirl it"],
    ["right", "throw it: face it as it comes back to catch it"],
-   ["E", "looking at it where it fell: pick it up (until then 2 to 5 do nothing)"]]},
+   ["E", "looking at it where it fell: pick it up (until then 2 to 6 do nothing)"]]},
   {"title": "Riding shotgun", "rows": [
    ["1 2 3, Q", "your tools, as on foot"],
    ["left, right, R", "as on foot"],
@@ -260,7 +277,12 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["click, click", "tie"],
    ["right", "rope or weld"],
    ["wheel", "reel"],
-   ["G", "cut"]]}
+   ["G", "cut"]]},
+  {"title": "6 · Spells", "rows": [
+   ["6 again", "the next spell: spawn, despawn (dark magic and fire later)"],
+   ["wheel", "what to spawn: the props and the vehicles"],
+   ["left", "cast where you look: spawn it there, or despawn what you look at"],
+   ["", "Ten spawned each, the eleventh takes your oldest; ten despawned each, the eleventh brings your first back. Despawn takes loose things and empty vehicles, never a player, an occupied car or anything held fast."]]}
  ],
  [
   {"title": "Driving", "rows": [
@@ -3530,7 +3552,7 @@ function updateSound(me, dt) {
   const cp = camera.position;
   if (L.positionX && Number.isFinite(cp.x + cp.y + cp.z + f.x + f.y + f.z)) { L.positionX.value = camera.position.x; L.positionY.value = camera.position.y; L.positionZ.value = camera.position.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
   const set = (g, v) => g.gain.setTargetAtTime(v, t, 0.08);
-  const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
+  const wand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5 || me.tool === 6);
   // the idle hum, each wand its own (D-95: "the idle saber vs the idle gravity wand have the
   // same default buzz. i think both should be lighter/fainter, and have differing frequencies")
   const idle = wand ? IDLE_HUM[me.tool] || IDLE_HUM[0] : null;
@@ -5939,6 +5961,17 @@ function connect() {
     } else if (m.t === 'use') {
       // what E would use now, for its glow (D-115)
       eUse = m.u || null;
+    } else if (m.t === 'spells') {
+      // the spells on 6 and what may be spawned (D-177); the pick kept by name
+      spellList = Array.isArray(m.spells) ? m.spells : []; spawnList = Array.isArray(m.spawn) ? m.spawn : [];
+      spellCaps = { spawn: m.spawn_most | 0, despawn: m.despawn_most | 0 };
+      const keep = keptGet('gm-spawn') || 'crate', i = spawnList.findIndex((x) => x.file === keep);
+      spawnPick = i >= 0 ? i : 0;
+      if (!spellList[spellPick - 1] || !spellList[spellPick - 1].ready) { spellPick = 1; }
+    } else if (m.t === 'spells_mine') {
+      // how many of yours are out and gone, and why a cast did nothing (D-177)
+      spellMine = { spawned: m.spawned | 0, taken: m.taken | 0, why: typeof m.why === 'string' ? m.why : '' };
+      spellsShown = performance.now();
     } else if (m.t === 'wand') {
       // whether you hold the wand (D-169): without it 2 to 5 do nothing, and the reminder says where
       // one is
@@ -6219,11 +6252,11 @@ function renderInventory() {
   const cell = (cls, swatch, name, note) => `<div class="inv-cell ${cls}">${swatch ? `<i style="background:${swatch}"></i>` : ''}${name}${note ? `<small>${note}</small>` : ''}</div>`;
   // one gun and the wand (D-174, the owner: "you only get available/ready just one gun and one
   // wand"): the gun's rounds in it and spare, and where each is, in hand or worn
-  const g = carryGun, gunOut = !!g && slot === 1 && haveGun, wandOut = iHoldWand && slot >= 2 && slot <= 5;
+  const g = carryGun, gunOut = !!g && slot === 1 && haveGun, wandOut = iHoldWand && slot >= 2 && slot <= 6;
   const worn = g ? (g.kind === 'pistol' ? 'on your hip' : 'on your back') : '';
   const rounds = g ? (g.kind === 'pistol' ? `${g.rounds} | ∞` : `${g.rounds} | ${g.spare}`) : '';
   let carried = g ? cell('', '#55585f', `the ${g.kind}`, `${rounds} · ${gunOut ? 'in hand' : worn} · 1`) : cell('', '', 'no gun', 'E on one to take it');
-  carried += iHoldWand ? cell('', '#3a3d48', 'the wand', `${wandOut ? 'in hand' : 'on your belt'} · 2 to 5`) : cell('', '', 'no wand', 'the machine by the hospital');
+  carried += iHoldWand ? cell('', '#3a3d48', 'the wand', `${wandOut ? 'in hand' : 'on your belt'} · 2 to 6`) : cell('', '', 'no wand', 'the machine by the hospital');
   $('inv-carried').innerHTML = carried;
   let grid = '';
   for (let i = 0; i < 27; i++) {
@@ -7096,9 +7129,29 @@ function robotEvent(e) {
   }
 }
 let slot = 1, reloads = 0, aiming = false, haveGun = false, gunMag = 0, gunSpare = 0;
+// The spells on 6 (D-177): the list the server sends (`spells`), the spell picked (1 the first),
+// the row of the spawn list picked (kept by its file's name), how many of yours are out and gone,
+// and why the last cast did nothing. 6 again goes to the next spell that is ready; the wheel picks
+// what to spawn; the pick goes with every input, so a click casts it.
+let spellCaps = { spawn: 0, despawn: 0 }, spellList = [], spawnList = [], spellPick = 1, spawnPick = 0, spellMine = { spawned: 0, taken: 0, why: '' }, spellsShown = 0, spellsKey = '';
+const SPELL_SPAWN = 1, SPELLS_MS = 5000;
+function spellNext() {
+  if (!spellList.length) return;
+  for (let i = 1; i <= spellList.length; i++) {
+    const n = (spellPick - 1 + i) % spellList.length + 1;
+    if (spellList[n - 1].ready) { spellPick = n; break; }
+  }
+  spellMine.why = ''; spellsShown = performance.now();
+}
+function spawnStep(d) {
+  if (!spawnList.length) return;
+  spawnPick = (spawnPick + d + spawnList.length) % spawnList.length;
+  keptSet('gm-spawn', spawnList[spawnPick].file);
+  spellMine.why = ''; spellsShown = performance.now();
+}
 // (what each number is, and its buttons, is in the help on the pause screen, D-103; the tool in
 // your hand shows which you picked)
-function pick(n) { slot = n; firstEnd = null; }
+function pick(n) { slot = n; firstEnd = null; if (n === 6) spellsShown = performance.now(); }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.repeat) return;
@@ -7133,7 +7186,8 @@ addEventListener('keydown', (e) => {
   const digit = /^Digit([1-7])$/.exec(e.code);
   // (1 again with a gun carried: the next gun you carry, D-66; after the last of them the bare
   // hands, and from the hands the first gun again, D-172)
-  if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 0 && (GUNS[myTool] || myTool === 0)) swaps++; else pick(Number(digit[1])); }
+  // (6 again with the spell wand out: the next spell, D-177)
+  if (digit && !e.shiftKey) { if (digit[1] === '1' && slot === 1 && carried.length > 0 && (GUNS[myTool] || myTool === 0)) swaps++; else if (digit[1] === '6' && slot === 6 && iHoldWand) spellNext(); else pick(Number(digit[1])); }
   if (e.code === 'KeyL') sirens++; // a police car's siren, while you drive it (D-29)
   if (/^Key[ZX]$/.test(e.code) && (meMode === 1 || craneOn)) e.preventDefault(); // (a machine's levers, held: `workKeys`, D-142)
   if (e.code === 'KeyM') { mouseSteer = !mouseSteer; steerX = 0; lookYaw = 0; lookPitch = 0; }
@@ -7212,7 +7266,7 @@ let carKeysKey = '', carKeysUntil = 0;
 function carKeysNow(me) {
   if (!me) return null;
   // (on foot with 2 to 5 picked and no wand, D-169: where to get one)
-  if (me.mode === 0 && meMode === 0 && slot >= 2 && slot <= 5 && !iHoldWand) return { key: 'nowand:' + slot, parts: [{ title: 'no wand', rows: [['where', 'the vending machine by the hospital doors'], ['E', 'its lit button, then the wand in its tray']] }] };
+  if (me.mode === 0 && meMode === 0 && slot >= 2 && slot <= 6 && !iHoldWand) return { key: 'nowand:' + slot, parts: [{ title: 'no wand', rows: [['where', 'the vending machine by the hospital doors'], ['E', 'its lit button, then the wand in its tray']] }] };
   if (craneOn && craneKeys) return { key: 'crane', parts: [{ title: 'the crane', rows: craneKeys }] };
   const v = me.mode === 1 || me.mode === 4 ? vehicles[me.veh] : null;
   // (in a turret's seat, D-163: the turret's own keys, the gunner's)
@@ -7252,6 +7306,42 @@ function carKeysTick(me, now) {
   if (carKeysEl.classList.contains('fade') !== fade) carKeysEl.classList.toggle('fade', fade);
 }
 function carKeysAgain() { if (carKeysKey) carKeysUntil = performance.now() + CAR_KEYS_MS; }
+// The spell list (D-177): up while the spell wand is out (code 6 in your hand), for SPELLS_MS after
+// the last change (6, the wheel, a cast told back), then fading; the car keys' place, which shows
+// nothing while you are on foot with the wand.
+const spellsEl = $('spells');
+function spellsFill() {
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+  spellsEl.textContent = '';
+  spellsEl.appendChild(el('h4', 'SPELLS · 6'));
+  const ol = el('ol');
+  spellList.forEach((sp, i) => {
+    const li = el('li', undefined, i + 1 === spellPick ? 'on' : sp.ready ? '' : 'later');
+    li.appendChild(el('b', i + 1 === spellPick ? '▸' : ''));
+    li.appendChild(document.createTextNode(sp.ready ? sp.name : sp.name + ' · later'));
+    ol.appendChild(li);
+    if (i + 1 === spellPick && i + 1 === SPELL_SPAWN && spawnList.length) {
+      const what = el('div', undefined, 'what');
+      for (let d = -2; d <= 2; d++) {
+        const r = spawnList[(spawnPick + d + spawnList.length * 3) % spawnList.length];
+        what.appendChild(el('span', (d === 0 ? '› ' : '  ') + r.name, d === 0 ? 'on' : ''));
+      }
+      ol.appendChild(what);
+    }
+  });
+  spellsEl.appendChild(ol);
+  spellsEl.appendChild(el('div', `out ${spellMine.spawned}/${spellCaps.spawn} · gone ${spellMine.taken}/${spellCaps.despawn} · 6 next · wheel what`, 'note'));
+  if (spellMine.why) spellsEl.appendChild(el('div', spellMine.why, 'why'));
+}
+function spellsTick(me, now) {
+  const on = !!me && armed(me) && me.tool === 6 && spellList.length > 0;
+  const key = on ? [spellPick, spawnPick, spellMine.spawned, spellMine.taken, spellMine.why].join(':') : '';
+  if (key !== spellsKey) { spellsKey = key; if (on) spellsFill(); }
+  const show = on && now < spellsShown + SPELLS_MS + CAR_KEYS_FADE_MS;
+  if (spellsEl.hidden === !!show) spellsEl.hidden = !show;
+  const fade = !!show && now >= spellsShown + SPELLS_MS;
+  if (spellsEl.classList.contains('fade') !== fade) spellsEl.classList.toggle('fade', fade);
+}
 // (the help, opened while you drive: what you drive's keys at its top)
 function helpCar() {
   const box = $('help-car');
@@ -7354,6 +7444,8 @@ document.addEventListener('wheel', (e) => {
   if (document.pointerLockElement !== canvas) return;
   // (in the helicopter the wheel brings its view nearer or farther, D-134)
   if (meMode === 1 && flyingHeli()) { heliView = clamp(heliView + (e.deltaY < 0 ? -0.15 : 0.15), 0, 1); if (heliView < 0.05) heliView = 0; return; }
+  // (the spell wand on spawn: what to spawn, D-177)
+  if (myTool === 6 && spellPick === SPELL_SPAWN) { spawnStep(e.deltaY < 0 ? -1 : 1); return; }
   reel += e.deltaY < 0 ? 1 : -1;
 }, { passive: true });
 document.addEventListener('mousemove', (e) => {
@@ -7371,7 +7463,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: k('ShiftLeft') || k('ShiftRight'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -8229,6 +8321,17 @@ function wandModel() {
   return { g, crystal, line };
 }
 const wandParts = wandModel();
+// the spell wand's tip (D-177): two tetrahedra through each other, a star of eight points
+function spellStarGeo() {
+  const a = new T.TetrahedronGeometry(0.024, 0), b = new T.TetrahedronGeometry(0.024, 0);
+  b.rotateY(Math.PI / 2); b.rotateX(Math.PI);
+  return [a, b];
+}
+function spellStar() {
+  const g = new T.Group();
+  for (const geo of spellStarGeo()) g.add(new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xffffff })));
+  return g;
+}
 // each wand its own tip (D-95: "we need more distinction between the sword wand and the physics
 // wand (and the other wands"), all in your colour: the sword's crystal; the gravity wand's stone
 // in a ring and a soft halo that breathe; the connector's ring; the contraption's cube
@@ -8244,6 +8347,8 @@ const wandTips = (() => {
     1: at(grav),
     4: at(new T.Mesh(new T.TorusGeometry(0.022, 0.007, 6, 14), new T.MeshBasicMaterial({ color: 0xffffff }))),
     5: at(new T.Mesh(new T.BoxGeometry(0.03, 0.03, 0.03), new T.MeshBasicMaterial({ color: 0xffffff }))),
+    // (the spell wand's, D-177: a little star, two tetrahedra through each other)
+    6: at(spellStar()),
   };
 })();
 let lineColour = null;
@@ -8588,7 +8693,7 @@ const SCOPE_GAP = 0.022;
 // `HOLDS` by a test. The pistol where D-65 and D-91 put it; the rifle carried low across you (it
 // fires only down the scope, D-106) and its scope at the eye; the shotgun nearer the middle, so
 // the left hand reaches its forend; the wands as D-95's addition holds them.
-const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.075, 0.0125], [-0.03, -0.085, 0.006]], 13: [[0.15, -0.175, -0.3], [0.0172, 0.0156, -0.2], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0.0177, 0.0129, -0.35], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]] };
+const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.46], [0, 0, 0], [0, -0.075, 0.0125], [-0.03, -0.085, 0.006]], 13: [[0.15, -0.175, -0.3], [0.0172, 0.0156, -0.2], [0, -0.075, -0.22], [0, 0, 0], [0, -0.058, 0.057], [0, -0.02, -0.17]], 14: [[0.12, -0.19, -0.2], [0.0177, 0.0129, -0.35], [0, -0.034, -0.27], [0, 0, 0], [0, -0.058, 0.066], [0, -0.02, -0.22]], 1: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]], 2: [[0.23, -0.27, -0.4], [0.78, 0.15, 0], [0.23, -0.27, -0.4], [0.78, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 4: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 5: [[0.22, -0.2, -0.42], [0.55, 0.15, 0], [0.22, -0.2, -0.42], [0.55, 0.15, 0], [0, 0, -0.08], [0, 0, 0]], 6: [[0.19, -0.13, -0.45], [0.08, 0.06, 0], [0.19, -0.13, -0.45], [0.08, 0.06, 0], [0, 0, -0.08], [0, 0, 0]] };
 // the acts (a record's act, its low four bits; 16 down the sights, 32 the sword away); the places
 // a gun is brought to as it is worked (place and YXZ turn: the magazine changes, the pump at 10
 // o'clock, loading turned down, D-91); where the left hand goes (low and out of the way, the
@@ -8996,6 +9101,22 @@ function wandEvent(e) {
   if (e.k === 'erased') { burst(sparks, e.at, 30, 2.5, null, 1, ca, 0.5, -0.5, { size: 0.04 }); ring(e.at, 1.4, 0.05, 260, cl.getHex(), 0.55); }
   if (e.k === 'erase_blast') { ring(e.at, 0.3, e.r || 3, 650, cl.getHex(), 0.55); ring(e.at, 0.2, (e.r || 3) * 0.6, 400, 0xffffff, 0.6); flare(e.at, lh); const d = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2])); if (d < 20) shake = Math.max(shake, 0.4 * (1 - d / 20)); }
   if (e.k === 'car_back') ring(e.at, 0.2, 3, 500, 0xbfd8ff, 0.35);
+  // the spells (D-177): a trail of sparks from the wand's tip to where it lands; a puff where a thing
+  // comes or goes, in the caster's colour (one brought back by the world, pale); a fizzle at the tip
+  if (e.k === 'spell' && Array.isArray(e.to)) {
+    const a = tipOf(e.at), b = e.to, n = 28;
+    for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 3, 0.4, null, 1, ca, 0.2 + 0.35 * t, 0, { size: 0.035 }); }
+    burst(sparks, a, 10, 1.4, null, 1, ca, 0.25, 1, { size: 0.02 });
+  }
+  if (e.k === 'spawned' || e.k === 'vanished' || e.k === 'came_back') {
+    const pale = e.k === 'came_back', c = pale ? [0.8, 0.85, 0.95] : ca, big = e.kind === 'vehicle' ? 2.2 : 1;
+    burst(sparks, e.at, Math.round(40 * big), 2.6 * big, [0, 0.4, 0], 1, c, 0.6, 0.4, { size: 0.05, drag: 1.2 });
+    burst(sparks, e.at, Math.round(16 * big), 1.2 * big, [0, 0.8, 0], 0.8, [1, 1, 1], 0.5, -0.3, { size: 0.04, drag: 1.5 });
+    ring(e.at, 0.3, 1.6 * big, 480, pale ? 0xbfd8ff : cl.getHex(), 0.6);
+    ring(e.at, 0.2, 0.9 * big, 300, 0xffffff, 0.5);
+    flare(e.at, pale ? 0xbfd8ff : lh);
+  }
+  if (e.k === 'spell_fizzle') { const at = tipOf(e.at); burst(sparks, at, 12, 1.2, null, 1, ca, 0.3, 3, { size: 0.02 }); burst(gore, at, 4, 0.4, [0, 1, 0], 0.6, [0.3, 0.28, 0.34], 0.8, -0.5, { size: 0.07, drag: 1.5 }); }
   // the grab took their guns (D-95's addition): each flies from their hands to yours (no words, D-103)
   if (e.k === 'gun_steal') (e.kinds || []).forEach((kind, i) => { const m = lyingGun(kind); m.position.set(...e.from); scene.add(m); stolen.push({ m, t: now + i * 90, from: e.from, to: e.to }); });
 }
@@ -9231,8 +9352,10 @@ function heldGeometry(code) {
     if (code === 3) q.show(MAG_SHOWN); else q.show(MAG_SHOWN - 1, true);
   } else {
     q = wandModel();
-    const tipGeo = code === 1 ? new T.IcosahedronGeometry(0.022, 0) : code === 4 ? new T.TorusGeometry(0.022, 0.007, 6, 14) : code === 5 ? new T.BoxGeometry(0.03, 0.03, 0.03) : new T.OctahedronGeometry(0.024, 0).scale(0.8, 0.8, 1.5);
-    unlit = colouredGeo([[tipGeo, WHITE, new T.Matrix4().makeTranslation(0, 0, -0.27)], [new T.BoxGeometry(0.004, 0.004, 0.12), WHITE, new T.Matrix4().makeTranslation(0, 0.0195, -0.1)]]);
+    const tipGeo = code === 1 ? new T.IcosahedronGeometry(0.022, 0) : code === 4 ? new T.TorusGeometry(0.022, 0.007, 6, 14) : code === 5 ? new T.BoxGeometry(0.03, 0.03, 0.03) : code === 6 ? null : new T.OctahedronGeometry(0.024, 0).scale(0.8, 0.8, 1.5);
+    const at = new T.Matrix4().makeTranslation(0, 0, -0.27);
+    const tips = tipGeo ? [[tipGeo, WHITE, at]] : spellStarGeo().map((g) => [g, WHITE, at]);
+    unlit = colouredGeo([...tips, [new T.BoxGeometry(0.004, 0.004, 0.12), WHITE, new T.Matrix4().makeTranslation(0, 0.0195, -0.1)]]);
     unlit.deleteAttribute('color');
   }
   q.g.updateMatrixWorld(true);
@@ -10396,7 +10519,7 @@ function render(dt) {
   for (const id of ghostNow) if (!ghosts.has(id)) ghost(id, true);
   ghosts = ghostNow;
   // the wand: in view when you have it and are on foot; the beam's line shows where it points
-  const hasWand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5);
+  const hasWand = armed(me) && (me.tool === 1 || me.tool === 2 || me.tool === 4 || me.tool === 5 || me.tool === 6);
   myTool = armed(me) ? me.tool : 0;
   swingUpdate(dt, myTool);
   // the sword, held and waved
@@ -10457,6 +10580,7 @@ function render(dt) {
     tip.traverse((m) => { if (m.isMesh) m.material.color.copy(m.userData.halo ? S.glow : S.glow.clone().lerp(WHITE, S.dark ? 0 : 0.35)); });
   }
   // (the gravity wand's glow breathes, soft, where the sword's light is steady, D-95)
+  if (myTool === 6) { wandTips[6].rotation.z = performance.now() * 0.0015; wandTips[6].rotation.y = performance.now() * 0.0009; }
   if (myTool === 1) { const b = 0.5 + 0.5 * Math.sin(performance.now() * 0.004); wandTips[1].children[1].scale.setScalar(1 + 0.3 * b); wandTips[1].children[2].scale.setScalar(1.6 + 0.8 * b); wandTips[1].children[2].material.opacity = 0.18 + 0.2 * b; }
   // the blade's sparks crackling off it (D-95: "a hum with sparks")
   if (myTool === 2 && bladeExt > 0.6 && wand.visible && Math.random() < 0.4) {
@@ -10618,6 +10742,7 @@ function render(dt) {
   // (the keys of what you drive beyond everyone's, its kits' among them, D-162: low at the left as
   // you get in, D-158's kit line folded in)
   carKeysTick(me, performance.now());
+  spellsTick(me, performance.now());
   // your eyes
   if (me) {
     if (me.mode !== meMode) {
@@ -10981,6 +11106,11 @@ window.__play.hurt = () => !!(shotHurt && shotHurt.until > performance.now());
 window.__play.setName = (n, c) => { nameEl.value = n; if (c) colourPick = c; sendName(); };
 window.__play.lookAt = (at) => { const d = new T.Vector3(at[0], at[1], at[2]).sub(camera.position); yaw = Math.atan2(-d.x, -d.z); pitch = Math.atan2(d.y, Math.hypot(d.x, d.z)); return [yaw, pitch, d.length()]; };
 window.__play.setView = (y, p) => { yaw = y; pitch = p; };
+// (the spells, D-177, for the pictures and the tests: the spell picked, the row to spawn by its file's
+// name, and what the list says)
+window.__play.spell = (n) => { spellPick = n; spellsShown = performance.now(); };
+window.__play.spawnPick = (file) => { const i = spawnList.findIndex((x) => x.file === file); if (i >= 0) { spawnPick = i; spellsShown = performance.now(); } return i; };
+window.__play.spells = () => ({ spell: spellPick, what: spawnList[spawnPick] ? spawnList[spawnPick].file : null, list: spellList.length, spawn: spawnList.length, mine: spellMine, shown: !spellsEl.hidden });
 window.__play.click = () => { clicks++; if (myTool === 2) tapUntil = performance.now() + 250; if (GUNS[myTool]) { aimAtClick(); trigger(); } };
 window.__play.hold = (on) => { grabbing = !!on; };
 window.__play.send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
