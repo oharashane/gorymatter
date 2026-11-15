@@ -880,6 +880,7 @@ mod tests {
             park: None,
             insides: true,
             last: false,
+            owner: None,
         };
         g.hospital(Vec::new());
         let c = &g.c;

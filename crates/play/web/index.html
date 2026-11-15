@@ -1120,9 +1120,40 @@ const snaps = [];
 let renderT = null, newestT = 0;
 
 // ---------------------------------------------------------------- the city
+function dropMeshes(list) {
+  for (const m of list) { scene.remove(m); m.geometry.dispose(); if (m.userData.ownMat) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }
+}
 function clearCity() {
-  for (const m of cityBuilt) { scene.remove(m); m.geometry.dispose(); if (m.userData.ownMat) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }
+  dropMeshes(cityBuilt);
   cityBuilt = []; signMeshes = []; crystal = null;
+}
+// The town re-made at 4 am (D-176): the plots' own towns drawn after the town's parts, what a plot
+// took away (`gone`) left out; the new town built out of sight and swapped in once its light is
+// baked (`townSwap`: the town as it stood, drawn until then), so nothing goes dark meanwhile.
+let townSwap = null, townDay = null;
+function mergeTown(C) {
+  const plots = C.plots || [];
+  if (!plots.length && !C.parts.some((p) => p.k === 'gone')) return C;
+  const parts = C.parts.concat(...plots.map((f) => f.parts)).filter((p) => p.k !== 'gone');
+  const emis = C.emis.map((e, k) => {
+    const all = [e].concat(plots.map((f) => (f.emis && f.emis[k]) || { p: [], c: [], w: [] }));
+    return { p: [].concat(...all.map((x) => x.p)), c: [].concat(...all.map((x) => x.c)), w: [].concat(...all.map((x) => x.w)) };
+  });
+  const halos = C.halos.map((h, k) => {
+    const all = [h].concat(plots.map((f) => (f.halos && f.halos[k]) || { p: [], c: [], s: [] }));
+    return { p: [].concat(...all.map((x) => x.p)), c: [].concat(...all.map((x) => x.c)), s: [].concat(...all.map((x) => x.s)) };
+  });
+  const signs = C.signs.concat(...plots.map((f) => f.signs || [])).filter((x) => x.state !== 'gone');
+  return Object.assign({}, C, { parts, emis, halos, signs });
+}
+function townRemade(e) {
+  townDay = { day: e.day, plots: e.plots || [], at: performance.now(), swapped: null };
+  const go = (city) => {
+    shopAt = city.shop || shopAt; dinerAt = city.diner || dinerAt;
+    buildCity(city, true);
+  };
+  if (e.city) { go(e.city); return; }
+  if (e.world) fetch('/world/' + e.world + '.json').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((w) => go(w.city)).catch(() => {});
 }
 // The range's paper and its lanes' boards (D-70: "shooting range has ornate targets that i
 // don't understand / i think there needs to be a better hit and accuracy measuring system"):
@@ -1173,7 +1204,7 @@ function buildRange(V) {
     if (colours) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
     g.setIndex(idx.slice());
     const m = new T.Mesh(g, new T.MeshBasicMaterial({ map, vertexColors: colours }));
-    m.userData.ownMat = true; scene.add(m); cityBuilt.push(m);
+    m.userData.ownMat = true; if (townSwap) m.visible = false; scene.add(m); cityBuilt.push(m);
     return m;
   };
   mk(bullseye(), true);
@@ -1226,8 +1257,17 @@ function drawBoard(e) {
   if (window.__boards) window.__boards[e.i] = e;
 }
 window.__boards = {};
-function buildCity(C) {
-  clearCity();
+function buildCity(C, swap) {
+  if (swap) {
+    // (a swap begun on another not yet shown: that one's meshes go, the town as it stood stays)
+    if (townSwap) dropMeshes(cityBuilt); else townSwap = cityBuilt;
+    cityBuilt = []; signMeshes = []; crystal = null;
+  } else {
+    if (townSwap) { dropMeshes(townSwap); townSwap = null; }
+    clearCity();
+  }
+  C = mergeTown(C);
+  const show = (m) => { if (townSwap) m.visible = false; show(m); };
   const token = ++bakeToken;
   const all = C.parts.map((p) => Object.assign({}, p, { s: S(p.s), q: p.q ? new T.Quaternion(p.q[0], p.q[1], p.q[2], p.q[3]) : null }));
   // (the clear glass, the showroom's, D-131: not baked, drawn see-through after the rest)
@@ -1253,14 +1293,14 @@ function buildCity(C) {
   cityBake = { pos: st.pos, nrm: st.nrm, baked, geo };
   const mesh = new T.Mesh(geo, litMat);
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-  scene.add(mesh); cityBuilt.push(mesh); cityMesh = mesh;
+  show(mesh); cityMesh = mesh;
   if (clear.length) {
     const cg = emitStatic({ parts: clear, lights }, grid);
     const g2 = new T.BufferGeometry();
     g2.setAttribute('position', new T.BufferAttribute(cg.pos, 3));
     g2.setAttribute('normal', new T.BufferAttribute(cg.nrm, 3));
     const m2 = new T.Mesh(g2, clearMat); m2.frustumCulled = false; m2.renderOrder = 3;
-    scene.add(m2); cityBuilt.push(m2);
+    show(m2);
   }
   C.emis.forEach((e, k) => {
     if (!e.p.length) return;
@@ -1269,7 +1309,7 @@ function buildCity(C) {
     g.setAttribute('color', new T.Float32BufferAttribute(e.c, 3));
     g.setAttribute('wob', new T.Float32BufferAttribute(e.w, 1));
     const m = new T.Mesh(g, emisMats[k]); m.frustumCulled = false;
-    scene.add(m); cityBuilt.push(m);
+    show(m);
   });
   C.halos.forEach((h, k) => {
     if (!h.p.length) return;
@@ -1278,7 +1318,7 @@ function buildCity(C) {
     g.setAttribute('hcol', new T.Float32BufferAttribute(h.c, 3));
     g.setAttribute('size', new T.Float32BufferAttribute(h.s, 1));
     const m = new T.Points(g, haloMats[k]); m.frustumCulled = false; m.renderOrder = 2;
-    scene.add(m); cityBuilt.push(m);
+    show(m);
   });
   for (const s of C.signs) {
     const lit = s.state !== 'dead', board = opaqueSign(s);
@@ -1287,16 +1327,16 @@ function buildCity(C) {
     const m = new T.Mesh(new T.PlaneGeometry(s.w, s.h), mat);
     m.position.set(s.x, s.y, s.z); m.rotation.y = Math.atan2(s.nx, s.nz);
     m.userData.ownMat = true; m.userData.sign = s; m.renderOrder = 1;
-    scene.add(m); cityBuilt.push(m); signMeshes.push(m);
+    show(m); signMeshes.push(m);
   }
   if (C.range_view) buildRange(C.range_view);
   if (C.crystal) {
     crystal = new T.Mesh(new T.OctahedronGeometry(0.55), new T.MeshBasicMaterial({ color: 0xd8a8ff }));
     crystal.position.set(...C.crystal); crystal.userData.ownMat = true; crystalAt = C.crystal;
-    scene.add(crystal); cityBuilt.push(crystal);
+    show(crystal);
   }
   const bk = $('bake'), pct = $('bakepct');
-  bk.hidden = false;
+  bk.hidden = !!townSwap;
   let i = 0;
   const step = () => {
     if (token !== bakeToken) return;
@@ -1308,6 +1348,12 @@ function buildCity(C) {
     bakeDone = true;
     for (const k of killQueue.splice(0)) unbake(k);
     bk.hidden = true;
+    // (the town re-made: shown now its light is baked, the town as it stood gone, D-176)
+    if (townSwap) {
+      for (const m of cityBuilt) m.visible = true;
+      dropMeshes(townSwap); townSwap = null;
+      if (townDay) townDay.swapped = performance.now();
+    }
     window.__play = Object.assign(window.__play || {}, { lights: lights.length, triangles: Math.round(nv / 3), baked: true });
   };
   setTimeout(step, 30);
@@ -4847,6 +4893,7 @@ function onEvent(e) {
   if (e.k === 'fade') { for (const id of e.objs || []) fadeObj(id, e.secs, e.left); return; } // (D-130's addition)
   if (e.k === 'sun' && e.by === you) soundSwitch(); // (your hand on the sun switch, D-125)
   if (e.k === 'rule') ruleSaid(e.text); // (a rule changed at the court house, D-146's addition)
+  if (e.k === 'town') { garageAt = e.garage || null; townRemade(e); return; } // (the town re-made at 4 am, D-176)
   if (e.k === 'grapple') burst(sparks, e.at, 18, 2.5, null, 1, [0.55, 0.9, 1], 0.3, 4, { size: 0.03 });
   // a tyre punctured (D-165): a puff of rubber dust and air out of it; a rim coming off, sparks
   // and the carcass's shreds; a fix, a little dust off it; broken glass laid on the road or gone
@@ -10821,6 +10868,8 @@ window.__paperNear = () => { if (!rangeView) return null; let best = null; for (
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
 window.__play = { flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+// (the town's day as the page last heard it, and when it swapped the new town in, D-176)
+window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)
 window.__play.openShop = (m) => openShop(m);
 // (the filmed scenarios find the car lot's bays and their spots here: demo/scenarios/record.js)

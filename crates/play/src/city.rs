@@ -15,6 +15,7 @@ mod bridge;
 mod charger;
 mod corner;
 mod court;
+pub mod daily;
 mod dealer;
 mod grow;
 mod helipads;
@@ -38,6 +39,7 @@ pub use charger::Charger;
 pub use corner::CORNER;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use court::{COURT, Court, KIOSKS};
+pub use daily::{Frag, LotMark, Owner, Plan};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use dealer::{
     DEALER, Dealer, ROOF_PAD as DEALER_ROOF_PAD, ROOF_TOP as DEALER_ROOF_TOP, SHOWROOM,
@@ -383,6 +385,9 @@ pub enum Part {
         sides: u32,
         s: String,
     },
+    /// What stood here is gone (D-176): a plot re-made took it away. Kept in its place so no
+    /// index into the town's parts moves while the world runs; nothing is drawn or made of it.
+    Gone,
 }
 
 #[derive(Serialize, Clone)]
@@ -451,6 +456,8 @@ pub struct CarProp {
     pub at: Vec3,
     pub yaw: f32,
     pub slot: String,
+    /// The lot or the re-made plot that parked it there (D-176), none on the street.
+    pub owner: Option<Owner>,
 }
 
 /// A vehicle to drive, parked: its file, where it stands, its heading in degrees.
@@ -667,6 +674,20 @@ pub struct City {
     pub help: Vec<(Vec3, Vec3)>,
     #[serde(skip)]
     pub track_solids: Vec<Vec<[f32; 3]>>,
+    /// The generated blocks (D-176: all but the auto shop's old block and the middle block), and
+    /// each of their lots as generated: what a plot re-made takes away.
+    #[serde(skip)]
+    pub gen_blocks: Vec<[f32; 4]>,
+    #[serde(skip)]
+    pub lots: Vec<LotMark>,
+    /// Each re-made plot's town (D-176), drawn after the town's own parts: its parts, glowing
+    /// triangles, halos and signs (its lights are on the ends of `lights`). Empty for a plot as
+    /// generated.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub plots: Vec<Frag>,
+    /// What a plot's own town is (`daily::kind_name`), in a city made by `plot_town`.
+    #[serde(skip)]
+    pub plot_kind: Option<usize>,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -697,6 +718,8 @@ pub struct BarrelMark {
     pub at: Vec3,
     pub ch: u8,
     pub made: Made,
+    /// The lot or the re-made plot it stands on (D-176).
+    pub owner: Option<Owner>,
 }
 
 #[derive(Clone, Debug)]
@@ -875,6 +898,8 @@ pub struct ThingMark {
     /// Made at the first step after everything else (the dealership's and the corner building's,
     /// D-128, D-131: what stands on what is made then).
     pub last: bool,
+    /// The lot or the re-made plot it belongs to (D-176): it goes when its plot is re-made.
+    pub owner: Option<Owner>,
 }
 
 /// The props lifted out of the city (D-29): where each is and which of the city's lights
@@ -905,6 +930,8 @@ pub struct ThingProp {
     pub halos: Vec<(Vec3, [f32; 3], f32, u8)>,
     pub lights: Vec<usize>,
     pub signs: Vec<Sign>,
+    /// The lot or the re-made plot it belongs to (D-176).
+    pub owner: Option<Owner>,
 }
 
 /// A box or an upright cylinder as the city drew it: its middle, half sizes (a cylinder's
@@ -956,6 +983,8 @@ pub struct Barrel {
     pub ch: u8,
     /// Its fire's light, baked in the city until the barrel moves.
     pub light: Option<usize>,
+    /// The lot or the re-made plot it stands on (D-176).
+    pub owner: Option<Owner>,
 }
 
 #[derive(Clone, Debug)]
@@ -1134,6 +1163,42 @@ pub fn take_props(c: &mut City) -> Props {
     c.range_parts -= range_gone;
     c.charger_parts -= charger_gone;
     c.hospital_parts -= hospital_gone;
+    // (each lot's marks where they stand once what was lifted out is gone, D-176: still one run
+    // each, what was lifted out of it taken from its ends and middle)
+    {
+        let kept_before = |gone: &[bool], i: usize| i - gone[..i].iter().filter(|g| **g).count();
+        for l in c.lots.iter_mut() {
+            let m = &mut l.made;
+            m.parts = (
+                kept_before(&gone_parts, m.parts.0),
+                kept_before(&gone_parts, m.parts.1),
+            );
+            m.lights = (
+                kept_before(&gone_lights, m.lights.0),
+                kept_before(&gone_lights, m.lights.1),
+            );
+            m.glows = (
+                kept_before(&gone_glows, m.glows.0),
+                kept_before(&gone_glows, m.glows.1),
+            );
+            m.signs = (
+                kept_before(&gone_signs, m.signs.0),
+                kept_before(&gone_signs, m.signs.1),
+            );
+            for (ch, r) in m.emis.iter_mut().enumerate() {
+                *r = (
+                    kept_before(&gone_tris[ch], r.0),
+                    kept_before(&gone_tris[ch], r.1),
+                );
+            }
+            for (ch, r) in m.halos.iter_mut().enumerate() {
+                *r = (
+                    kept_before(&gone_halos[ch], r.0),
+                    kept_before(&gone_halos[ch], r.1),
+                );
+            }
+        }
+    }
     let mut i = 0;
     c.glow_boxes.retain(|_| {
         i += 1;
@@ -1203,6 +1268,7 @@ pub fn take_props(c: &mut City) -> Props {
                 at: b.at,
                 ch: b.ch,
                 light: lights_of(&b.made).first().copied(),
+                owner: b.owner,
             })
             .collect(),
         posts: c
@@ -1233,6 +1299,7 @@ pub fn take_props(c: &mut City) -> Props {
                 halos,
                 lights: lights_of(&t.made),
                 signs,
+                owner: t.owner,
             })
             .collect(),
     };
@@ -1395,6 +1462,8 @@ struct Gen {
     /// The things marked now are made at the first step after everything else (`ThingMark::last`:
     /// the dealership's and the corner building's, D-128, D-131).
     last: bool,
+    /// The lot or the plot being built now (D-176): what is placed is marked with it.
+    owner: Option<Owner>,
 }
 
 impl Gen {
@@ -2500,6 +2569,7 @@ impl Gen {
                     *x += by.x;
                     *z += by.z;
                 }
+                Part::Gone => {}
             }
         }
         for (ch, &(a, b)) in m.emis.iter().enumerate() {
@@ -2557,6 +2627,7 @@ impl Gen {
             made,
             anchor,
             last: self.last,
+            owner: self.owner,
         });
     }
     /// Places a thing from its file (D-127, `things/<name>.toml`): its parts drawn with their
@@ -2685,6 +2756,7 @@ impl Gen {
             at: Vec3::new(x, y, z),
             ch,
             made,
+            owner: self.owner,
         });
     }
     fn barrel_made(&mut self, x: f32, z: f32, y: f32) {
@@ -2744,6 +2816,7 @@ impl Gen {
                 at: Vec3::new(x, y, z),
                 yaw,
                 slot: s,
+                owner: self.owner,
             });
             return;
         }
@@ -3722,6 +3795,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         park: None,
         insides: places,
         last: false,
+        owner: None,
     };
     const N: i32 = 3;
     const B: f32 = 60.0;
@@ -3932,8 +4006,22 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 }
                 g.car_lot(DEALER_LOT, ground);
             } else {
+                // (each lot marked, and what it places marked with it, so a plot re-made takes
+                // it away, D-176: nothing drawn from the town's random numbers)
+                g.c.gen_blocks.push([bx0, bz0, bx1, bz1]);
                 for lot in lots {
+                    let k = g.c.lots.len();
+                    let start = g.mark();
+                    g.owner = Some(Owner::Lot(k as u16));
                     g.build_lot(lot, [bx0, bz0, bx1, bz1]);
+                    g.owner = None;
+                    let made = g.marked(start);
+                    g.c.lots.push(LotMark {
+                        rect: lot,
+                        block: [bx0, bz0, bx1, bz1],
+                        made,
+                        gone: false,
+                    });
                 }
             }
         }
@@ -4209,6 +4297,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         at: Vec3::new(kerb - 2.5, 0.0, sz + ST / 2.0 + 34.0),
         yaw: -std::f32::consts::FRAC_PI_2,
         slot: "car1".into(),
+        owner: None,
     };
     // The prototype drew its cars where they fell, two sometimes in one place; as bodies they
     // would start inside each other and burst apart, so the later of two is left out.
@@ -5055,6 +5144,7 @@ mod tests {
                         | Part::Cone { s, .. }
                         | Part::Surface { s, .. }
                         | Part::Corner { s, .. } => s,
+                        Part::Gone => continue,
                     };
                     *slots.entry(s.clone()).or_default() += 1;
                 }

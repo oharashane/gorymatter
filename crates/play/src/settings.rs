@@ -168,8 +168,10 @@ pub(crate) enum K {
     RoadsterRefill,
     // (D-165: how likely sharp debris is to puncture a tyre)
     TyreDebris,
+    // (D-176: the town's day)
+    TownDay,
 }
-pub(crate) const COUNT: usize = 90;
+pub(crate) const COUNT: usize = 91;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -481,6 +483,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TyreDebris, "tyre_debris", "Vehicles", "sharp debris punctures a tyre", "x", Num, (1.0, 0.0, 5.0, 0.1),
         "How likely a tyre rolling over the broken glass a car's window leaves on the road is to go flat, as a multiple of the measured chance: 1 is one pass in ten; 0 never. Torn metal, crates, barrels, the dead and soft things never puncture a tyre. Applies at once.",
         "D-165", Now),
+    // (D-176)
+    row(K::TownDay, "town_day", "World", "the town's day", "", Int, (-1.0, -1.0, 3650.0, 1.0),
+        "The town changes at 4 am, two of its 28 plots a day, all new in 14 days: -1 follows the clock (the plots' seeds kept in the state folder), a number freezes the town on that day (0: the town as generated; 7, 14: as the days would have made it, nobody in the way).",
+        "D-176", Restart),
 ];
 
 /// One value of each setting, in `K`'s order.

@@ -25,6 +25,7 @@ mod court;
 mod crane;
 mod crash;
 mod cyber;
+mod daily;
 mod dark;
 mod dealer;
 mod doors;
@@ -1383,6 +1384,8 @@ struct Game {
     uncut_bodies: Vec<BodyId>,
     /// The race track's gates (D-129), hung at the first step.
     gates: Vec<track::GateLeaves>,
+    /// The town's days: its plots re-made, kept and told (D-176).
+    town: daily::Town,
     /// (PLAY_PROPS_DEMO's moment to kick a barrel, for pictures)
     demo_kick: u64,
     dead_lights: Vec<usize>,
@@ -1576,6 +1579,8 @@ struct BarrelState {
     last: Vec3,
     /// Thrown: armed until this tick.
     armed: u64,
+    /// The lot or the plot it stands on, which takes it away when re-made (D-176).
+    owner: Option<city::Owner>,
 }
 
 /// A lamp's post (D-29): its object and body, its mount at the foot (a weld to the ground
@@ -2035,6 +2040,8 @@ impl Game {
         // in their place, so every body keeps its number, and the cut ones at the first step)
         let mut uncut = city.uncut.iter().peekable();
         let mut uncut_bodies = Vec::new();
+        // (each part's body by its index: what a plot re-made takes away, D-176)
+        let mut town_bodies: HashMap<usize, BodyId> = HashMap::new();
         let mut i = 0;
         let make = |world: &mut PhysicsWorld,
                     p: &city::Part|
@@ -2060,7 +2067,8 @@ impl Game {
                 i += u.now;
                 continue;
             }
-            if make(&mut world, &city.parts[i])?.is_some() {
+            if let Some(b) = make(&mut world, &city.parts[i])? {
+                town_bodies.insert(i, b);
                 solid += 1;
             }
             i += 1;
@@ -2275,7 +2283,14 @@ impl Game {
             screens: Vec::new(),
             uncut_bodies,
             gates: Vec::new(),
+            town: daily::Town {
+                bodies: town_bodies,
+                path: daily::path_from_env(),
+                ..daily::Town::default()
+            },
         };
+        // (the town as generated: day 0, D-176)
+        game.town.plan = city::Plan::new(game.city.seed, game.plots().len());
         // Crates (`things/crate.toml`: a metre on a side, 30 kg). Swept (`LinearCast`), as
         // every loose thing made here: stepped tick by tick, a box the pistol's size dropped
         // onto a block's slab at 45 m/s came to rest under it, and a crate went 0.5 m into it
@@ -2407,7 +2422,7 @@ impl Game {
             let fwd = Quat::from_rotation_y(car.yaw) * Vec3::X;
             let heading = fwd.x.atan2(fwd.z).to_degrees();
             let group = 1 + game.vehs.len() as u32;
-            game.spawn_vehicle(
+            let slot = game.spawn_vehicle(
                 model,
                 file,
                 group,
@@ -2417,6 +2432,10 @@ impl Game {
                 // (a sedan's in the retro-futuristic look's five, D-144)
                 Some(retro::town_paint(model, &car.slot)),
             )?;
+            // (a lot's parked car goes with its lot when a plot is re-made, D-176)
+            if let Some(o) = car.owner {
+                game.town.cars.push((slot, o, car.at));
+            }
         }
         // The police car (D-29): no longer a wreck that stays put but a car like the sedans,
         // black and white, its light bar flashing until it tears off
@@ -2531,6 +2550,7 @@ impl Game {
                 shots: 0,
                 last: Vec3::ZERO,
                 armed: 0,
+                owner: b.owner,
             });
         }
         // The wand, lying on the spell circle.
@@ -6407,6 +6427,8 @@ impl Game {
         // (an e-bike's rack lets it go to a hard knock, D-119)
         self.racks_tick();
         self.tick += 1;
+        // (the town's day: a new day's plots re-made, one a tick, D-176)
+        self.day_tick();
         self.settings_tick();
         // (the sun switch's sun setting when its time is up, D-125)
         self.sun_tick();
@@ -10160,11 +10182,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     game.stats.write_off_thread();
     // and the race track's lap records (D-135)
     game.records = laps::Records::open(laps::path_from_env());
+    // the town's day (D-176): the plan kept and caught up to today (or the world's `town_day`, or
+    // `PLAY_TOWN_DAY` for a scene, frozen), every plot re-made since made again before anyone joins
+    let frozen = std::env::var("PLAY_TOWN_DAY")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .unwrap_or_else(|| game.settings.get(settings::K::TownDay));
+    let frozen = (frozen >= 0.0).then(|| frozen.round() as u32);
+    // (`PLAY_TOWN_SKIP=secs,...`, for pictures: a day passes at each of those seconds, as at 4 am)
+    let mut town_skips: Vec<u64> = std::env::var("PLAY_TOWN_SKIP")
+        .ok()
+        .map(|v| {
+            v.split(',')
+                .filter_map(|x| x.trim().parse::<f32>().ok())
+                .map(|s| (s / DT) as u64)
+                .collect()
+        })
+        .unwrap_or_default();
+    town_skips.sort();
+    let mut town_skipped = 0i64;
+    let mut town_job: Option<(
+        Receiver<(String, String, String, usize, Duration)>,
+        Duration,
+    )> = None;
+    {
+        let t0 = Instant::now();
+        game.town_begin(frozen, frozen.is_none().then(daily::today));
+        println!(
+            "play: the town's day {}{}, {} plots re-made, in {:.0} ms; next due: {}",
+            game.town.plan.day,
+            if frozen.is_some() { " (frozen)" } else { "" },
+            game.town.log.len(),
+            t0.elapsed().as_secs_f64() * 1000.0,
+            game.next_plots()
+        );
+    }
     // the game's commands, bounded (D-159): a flood of them is dropped, not queued without end
     let (cmd_tx, cmd_rx): (SyncSender<Cmd>, Receiver<Cmd>) = mpsc::sync_channel(net::CMDS_MOST);
     let lines = net::Lines::new(cmd_tx);
     // the welcome's parts that never change while the world runs, made once, gzipped for the
     // pages to fetch (D-159)
+    // (its meshes kept, for the town's new file when it changes, D-176: the meshes made since go
+    // with each welcome as before)
+    let world_meshes = Arc::new(serde_json::to_string(&game.meshes_json(0)).unwrap_or_default());
     {
         let (json, meshes) = game.world_json();
         let mb = json.len() as f64 / 1e6;
@@ -10254,6 +10314,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        // the clock's day, read once a second (D-176): a new one re-makes the day's plots
+        if game.tick % 60 == 0 && game.town.frozen.is_none() {
+            while town_skips.first().is_some_and(|&t| game.tick >= t) {
+                town_skips.remove(0);
+                town_skipped += 1;
+                println!("play: PLAY_TOWN_SKIP: a day passes");
+            }
+            game.town.clock = Some(daily::today() + town_skipped);
+        }
         // the commands waiting and each page's latest input (D-159)
         game.take_commands(&cmd_rx);
         let t0 = Instant::now();
@@ -10282,6 +10351,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             stepping = Duration::ZERO;
             game.bytes = 0;
+        }
+        // the town changed (D-176): its new world file written on a thread of its own (the town
+        // is megabytes of JSON), then set and every page told
+        if game.town.changed && town_job.is_none() {
+            game.town.changed = false;
+            let t0 = Instant::now();
+            let city = game.city.clone();
+            let meshes = world_meshes.clone();
+            let count = game.world_file.as_ref().map_or(0, |w| w.1);
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let t1 = Instant::now();
+                let city_json = serde_json::to_string(&city).unwrap_or_default();
+                let json = format!("{{\"city\":{city_json},\"meshes\":{meshes}}}");
+                let key = net::fnv(json.as_bytes());
+                let _ = tx.send((city_json, json, key, count, t1.elapsed()));
+            });
+            town_job = Some((rx, t0.elapsed()));
+        }
+        if let Some((rx, began)) = &town_job
+            && let Ok((city_json, json, key, count, took)) = rx.try_recv()
+        {
+            let t0 = Instant::now();
+            game.city_json = city_json;
+            lines.world.set_keyed(key.clone(), json);
+            game.world_file = Some((key.clone(), count));
+            game.town_told(Some(key));
+            println!(
+                "play: the town's new world file: {:.1} ms on the game's thread to hand it off, {:.1} ms written off it, {:.1} ms to set and tell",
+                began.as_secs_f64() * 1000.0,
+                took.as_secs_f64() * 1000.0,
+                t0.elapsed().as_secs_f64() * 1000.0
+            );
+            town_job = None;
         }
         // what moved, to everyone (D-25)
         game.send_out();
@@ -10706,6 +10809,7 @@ mod tests {
     mod corner;
     mod court;
     mod crash;
+    mod daily;
     mod dealer;
     mod driving;
     mod dually;

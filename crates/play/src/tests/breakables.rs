@@ -645,6 +645,7 @@ fn rubble_street(
             halos: vec![],
             lights: vec![],
             signs: vec![],
+            owner: None,
         };
         g.build_thing(&t, None).expect("a block");
     }

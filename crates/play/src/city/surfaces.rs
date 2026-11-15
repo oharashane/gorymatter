@@ -335,6 +335,7 @@ mod check {
                         put(Face::new(pts, Of::Part(i, 1 + k), false, s));
                     }
                 }
+                Part::Gone => {}
                 Part::Cyl {
                     x,
                     y,
@@ -828,6 +829,7 @@ mod check {
                         Part::Cone { x, y, z, .. } => format!("cone at ({x:.2}, {y:.2}, {z:.2})"),
                         Part::Surface { .. } => "surface".into(),
                         Part::Corner { x, z, .. } => format!("corner at ({x:.2}, {z:.2})"),
+                        Part::Gone => "gone".into(),
                     };
                     format!("{} {what} face {k}", f.slot)
                 }
