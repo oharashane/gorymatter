@@ -89,6 +89,8 @@ pub(crate) struct Fixture {
     pub(crate) home_box: (Vec3, Vec3),
     /// The tick it was first seen knocked down or shot out, while it is.
     pub(crate) down_since: Option<u64>,
+    /// The lot or the plot it belongs to (D-176): it goes when its plot is re-made.
+    pub(crate) owner: Option<city::Owner>,
 }
 
 /// What stands itself up again a minute after it is knocked down or its screen shot out (D-157's
@@ -692,6 +694,7 @@ impl Game {
                 },
             ),
             down_since: None,
+            owner: t.owner,
         });
         Ok(self.things.len() - 1)
     }

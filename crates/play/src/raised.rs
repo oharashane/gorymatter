@@ -13,15 +13,17 @@ impl Game {
         // (the dealership's and the corner building's come after them, D-128, D-131, and the race
         // track's, D-129)
         let len = self.city.parts.len() - self.city.track_parts - self.city.last_parts;
-        for p in &self.city.parts[len - n..len] {
-            if let Some((shape, c, q)) = breakables::static_shape(p)? {
-                self.world.create_body(
+        for j in len - n..len {
+            if let Some((shape, c, q)) = breakables::static_shape(&self.city.parts[j])? {
+                let body = self.world.create_body(
                     &shape,
                     &BodySettings::new_static()
                         .position(v3(c))
                         .rotation(q.into())
                         .friction(0.8),
                 )?;
+                // (a plot re-made takes it away, D-176)
+                self.town.bodies.insert(j, body);
             }
         }
         Ok(())

@@ -20120,3 +20120,192 @@ The owner, 2026-11-14: spells yes, "spawning, despawning, dark-magic editing (LL
 - **Checks** (this branch from master 48caad0): play's tests filtered by wand, spells, things, comeback, hands, guns, players and pvp: 87 passed, 0 failed, 10 ignored; dually, comeback, sheet_bonnet and jeep: 47 passed, 0 failed, 17 ignored. The page check: 40 snapshots, no errors. The multiplayer check three times: 41 passed, 0 failed, 0 waived each. The wiki: 287 pages, 0 problems; its tests 7 passed. The full suite waits for the coordinator's word.
 - **Pictures** (headless Chromium, first person, `train/runs/spells/scenes.sh` and `film.js` tracked, gm-name `film`, the MP4s and stills gitignored, no page errors): `list.mp4` (6 picked, the list up, the wheel going down to the sofa and on to the sedan, 6 again to despawn and back to spawn, the list fading; stills `list/list-spawn.png`, `list-sofa.png`, `list-sedan.png`, `list-despawn.png`, `list-faded.png`), `crate.mp4` (a crate spawned on the street 6 m ahead: `crate/crate-puff.png`, `crate-made.png`, `crate-side.png`), `sedan.mp4` (a sedan 11 m ahead: `sedan/sedan-puff.png`, `sedan-made.png`, `sedan-side.png`), `despawn.mp4` (a sedan parked by the e-bikes' rack despawned: `despawn/despawn-before.png`, `despawn-puff.png`, `despawn-after.png`). In daylight the trail's sparks are faint; the puff's bubble of light shows.
 - **For the owner to feel or decide**: whether zombies (and spiders) belong in the spawn list; whether despawning another player's spawned thing should be allowed (it is, for good); whether the list should stay up while 6 is out rather than fade; the reach (30 m) and the ten each.
+
+## D-176 — A town that changes every day: the seven generated blocks cut into 28 plots, two re-made from new seeds at 4 am, the whole town new in 14 days; the spawn, the hospital, the places, the streets, the highway, the track and its records stay (2026-11-15)
+
+The owner, 2026-11-14: "i just want the city to be different each day". His answers, as the
+coordinator relayed them: it changes at 4 am, a few blocks at a time, the whole town different in
+about two weeks; nothing needs preserving yet; variety, no memorising layouts, different shapes,
+orientations and buildings; the method kept (the factory near the track and the dealership, the
+hospital near spawn); the spawn, the hospital, the track, the highway ring and the lap records
+stay. And, said outright: "city blocks can move, so the hospital-to-factory distance and
+orientation change", and "not always a perfect grid". On 2026-11-15, after the first pictures:
+"part of the city regen work i want to consider slight hills and elevation changes, nothing huge,
+just some general unevenness, but careful with self driving cars and zombies, so consider it a poc
+/ i like the 'not perfect grid' idea too, some squares are fine, but it shouldn't be always only
+right angles". Built in `crates/play/src/city/daily.rs` (the plots, their towns, the plan) and
+`crates/play/src/daily.rs` (the game's day), with the page's town in `index.html`; measured in
+`city::daily`'s tests and play's `tests/daily.rs`.
+
+- **What a block was** (read from the generator before anything changed). The town is a 3 × 3
+  grid of 60 m blocks between 22 m streets (their middles at −123, −41, 41 and 123 each way), each
+  block a 15 cm slab with sloped kerbs and its 3 m sidewalk round it, lamp posts every 20 m on the
+  sidewalk, now and then a phone booth and a fire barrel. Seven blocks are generated: each cut
+  into lots (`split`: halves at 36–64%, again while a side is 26 m or more, at most three deep) and
+  each lot made a building or a tower, shops, a car park, a ruin, a park or the one petrol station
+  (`build_lot`), from the town's one stream of random numbers. The other two are places: the
+  court house and the burger place's block, and the middle block (the corner building, the open
+  paving where the hospital stood, the billboard). After the lots: the corners' signals and the
+  street's parked cars, the spell circle in the first park, the highway, the outskirts, the north
+  district, the race track; and, read off the lots as they stand, the spiders' two dark alleys
+  (off a building's long wall), the raised places (stoops and porches at buildings' fronts, raised
+  beds along parks), the police homes on the kerbs round the tallest building near the middle,
+  and at the first step the track car's lock-up garage on open ground.
+- **Plots.** A day changes plots, not whole blocks: the seven blocks have 28 quarters, each with
+  two sides on a street, and the owner's "about two weeks" at a few a day is two a day
+  (`PER_DAY`), all 28 new on day 14 and then turning over again. Each block is cut a little off its
+  middle each way (up to 14% of it, from the town's seed: `CUT`), so a block's four plots differ:
+  528 to 1368 m² in seed 1987's town.
+- **Day 0 is the town as generated.** Each lot of a generated block is marked as it is built
+  (`LotMark`, and every thing, barrel and parked car it places marked `Owner::Lot`), which draws
+  none of the town's random numbers: the town and its prints are as they were
+  (`the_town_is_as_it_was`, `the_props_come_out_as_they_were`, `things_in_the_town`, the
+  surfaces' check, unchanged files).
+- **A plot re-made** takes away every lot as generated that touches it, whole (a building is never
+  cut, so in the first fortnight a neighbour may lose a lot that reached into the plot, left open
+  ground until its own day), and the plot's own town if it was re-made before. Their parts are
+  tombstoned in the town's list (`Part::Gone`, drawn and made as nothing), so no index into the
+  town's parts, lights or glow moves while the world runs; their lights are put out (strength 0),
+  their glowing triangles and halos emptied, their signs gone; their static bodies removed; their
+  things (lamps, boards, awnings, benches, trees, rubble, roof boxes, masts, pumps), barrels and
+  parked cars still near where they were parked taken away wherever they lie; the alleys and the
+  raised places standing on them removed. What else is in it: zombies, the dead and pieces are
+  taken away quietly (the horde makes up its numbers as it always does), a spider stood again in
+  a lair of its own; a vehicle nobody drives is erased as the wand's eraser erases it (one with a
+  home comes back to it, one without to the kerb lane beside the plot); anything loose (crates,
+  guns, wands, a thing knocked in off the street) is set down on the sidewalk beside the plot.
+- **Waits.** A plot with a player in it (on foot, or in a vehicle there), a vehicle driven in it
+  (a player at its wheel or riding, or a driver of its own: cabs, trash and tow trucks, a valet),
+  or a pinned thing in it is not re-made that day: another takes its turn and the held one stays
+  the oldest, first the next day (`a player in a plot holds it a day`). **The hook for dark
+  magic's curses**: `Game::pin_plot(k, on)` pins a plot whole (kept with the plan, skipped every
+  day) and `Game::pin_thing(obj, on)` pins a thing (a plot with it in it waits).
+- **What stands on a plot re-made** (`plot_town`, from the plot's place and its seed alone, so a
+  restart makes it again the same): one of ten kinds, drawn by weight: a tower, square on the
+  street with set-backs or turned 11° to 43° off it on a forecourt, in three stepped tiers with a
+  mast; a pair of buildings with anything from a gap to a 7 m alley between (a spider's when 6.5 m
+  or more, `AlleyMark`); two wings round a court (grass, a tree); a slab turned 17° to 72° off the
+  street on a paved plaza; shops along one street with an alley behind and a brick wall or a low
+  building at its back (a spider's alley); a plaza with a pavilion (four columns and a roof,
+  square or turned 45°, lit under it), planters, trees and benches; a cluster of two to four
+  boxes standing wall to wall at different heights (one tall), sometimes a small court left open;
+  a car park (its cars drivable), a park, a ruin. Everything stands a metre in from the street (as
+  the town's buildings stand in their lots), 0.4 m from the plots beside it, clear of the block's
+  corner where its signal stands, and a plaza round the spell circle where it is on the plot.
+- **The day** (`clock_day`): the server reads its clock once a second and hands the game the day,
+  days since 1970 each begun at 4 am in the server's own time (the C library's `localtime_r`,
+  as `date` reads it: no dependency). A new day picks its plots (`Plan::step`, the longest
+  unchanged first, ties in an order drawn from the town's seed and the day, so the change wanders
+  the town) and re-makes them one a tick, each over two ticks (what stood there taken away, then
+  its town stood). Nothing in the simulation reads a clock: a test's game has none and stays the
+  town as generated. The world's `town_day` setting (World, −1 the default: follow the clock; a
+  number: frozen on that day, as the days would have made it with nobody in the way; at a restart)
+  and `PLAY_TOWN_DAY` for a scene freeze it; `PLAY_TOWN_SKIP=secs,...` makes a day pass at those
+  seconds for pictures.
+- **Kept.** `town.json` in the state folder (`GORYMATTER_TOWN` names another): the town's seed, the
+  day, the clock's day of the last change, each plot's seed and day, the pins. A restart makes the
+  town as generated and re-makes every plot from its seed in the order they were re-made before
+  anyone joins (`Game::town_begin`); days the server was down are caught up first, nobody in the
+  way (`the day survives a restart`: the same plots to the byte the same day, five days on two
+  days later). Another town seed starts again from day 0.
+- **The page.** The welcome's town (the world's file) carries the plots' towns after the town's
+  own (`City::plots`) and their lights on the end of the town's; the page draws them after the
+  town's parts and leaves out what is gone. A change is a `town` event (the day, the plots, the new
+  world file's key, and the track car's garage, which may move): the page fetches the new file,
+  builds the town out of sight and swaps it in once its light is baked, so nothing goes dark
+  meanwhile. A server writes the new world file on a thread of its own and sets it when written.
+- **Updated with a plot**: the smart zombies' walk grid forgets the plot's tiles and looks again
+  (`Nav::forget`); the spiders' light map is made again with the plots' lights and walls; the
+  spiders' lairs are the alleys standing (the plots' new ones among them); the drivers' road
+  graph is the streets', which do not change, so the drivers, the cabs and the trash and tow trucks
+  reach every kerb as before.
+- **What stays, and where.** Fixed in place, none on a plot: the spawn by the fountain and the
+  hospital (the north district), the race track, its pits and the lap records (`laps.json`, kept
+  as before), the highway ring, the court house and its kiosks' settings (the court house's own
+  half-block; the kiosks' settings are the settings' layer, untouched), the wand's vending machine
+  (the hospital's front), the charging posts (the dealership's, the auto shop's, the pit stop's),
+  every board and sign of the places (the billboard and the sun switch on the middle block, the
+  race's boards, the record board), the loop (the band north-west), the dealership, the factory, the
+  junk yard, the works and freight yards, the streets with their sidewalks, lamps, booths, barrels,
+  planters, bus stops, signals, crosswalks and manholes, every home on a kerb (the police, the bus,
+  the lowrider, the limo, the cab ranks). The spell circle stays where it is, a plaza round it when
+  its plot is re-made. The track car's lock-up garage moves with its plot: taken down (its walls,
+  door and home; the track car parked in it) and built again wherever there is room
+  (`garage_spot`, as at the first step). A despawned town thing (D-177) from a plot re-made that day
+  is forgotten; any other comes back at the day's change (`Game::spells_daily`, called when the
+  day's plots are done; the spells' kept index of a town thing follows the list down when a plot's
+  things go out of it).
+- **Measured** (play's `town_remake_cost`, seed 1987, one player in the town, the fortnight's 28
+  plots re-made one after another in a running world, the machine shared; wall-clock times, which
+  the simulation never reads): generating a plot 0.01 to 0.10 ms; taking the old away 0.17 to 0.71
+  ms (the first tick's work, with the generating at most 0.77 ms); standing the new 0.01 to 2.10 ms
+  (the second tick's; the most, a car park making its cars). The world's bodies 7,928 before and
+  7,101 after the 28 (the town as generated lies thick with rubble and loose things); a step over
+  600 ticks 3.51 ms before and 3.18 ms after. The new town handed off to be written for the pages:
+  0.8 ms on the game's thread (a copy of the town), written off it in 9.6 ms (5.0 MB; the meshes
+  kept from the first file, 2.2 MB); the spiders' light map made again in 0.48 ms. On a server of
+  this branch (`scenes.sh`, a day passing 90 s in, one page watching): the day's two plots in 1.11
+  and 0.57 ms, each over two ticks; the new world file 1.1 ms on the game's thread and 19.9 ms off
+  it, 0.6 ms to set and tell; the page swapped the new town in 1.28 s after the event. Frozen at a
+  restart: day 7's 14 plots re-made in 40 ms and day 14's 28 in 56 ms, before anyone joins.
+- **Pictures** (`train/runs/city/`, gitignored but its scripts: `overhead.sh`, `film.js`,
+  `scenes.sh`; gm-name `film`): `overhead-day00.png`, `overhead-day07.png`, `overhead-day14.png`, the
+  town from above on frozen days 0, 7 and 14, every solid by its height with a shadow, things and
+  vehicles dotted, the re-made plots' corners ticked from blue (re-made early) to red (late);
+  `day07-east.png`, `day07-north.png`, `day07-high.png`, day 7 from the streets in the sun;
+  `plot-remade.mp4`, a day passing (`PLAY_TOWN_SKIP`) seen from the street: plot 13's buildings
+  replaced by a plaza and its pavilion, the wait before it ten times as fast.
+- **Checks** (this branch with master 93618ab merged, spells D-177 among it): play's tests filtered
+  by city, town, places, prowl, cab, comeback, trash, hospital, dealer, factory, court, loop, dually,
+  sheet_bonnet, jeep, spells and daily: 170 passed, 0 failed, 77 ignored (1,098 s on the shared
+  machine), the town's and the props' prints unchanged (no file re-made). The new tests:
+  `city::daily`'s `the_town_is_28_plots_and_its_lots_are_marked`, `the_town_turns_over_in_14_days`,
+  `a_town_plot_stands_on_its_plot` (28 plots × 12 seeds: every kind came up, every solid on its
+  plot a metre in from the streets); play's `tests/daily.rs`: `town_day_0_is_the_town_as_generated`,
+  `town_a_plot_remade_takes_its_lots_and_stands_its_own`, `town_a_player_in_a_plot_holds_it_a_day`,
+  `town_day_survives_a_restart`, `town_a_thing_despawned_from_a_remade_plot_stays_gone` (a roof box
+  despawned off the day's plots came back, one despawned on them did not, none left waiting),
+  `town_the_page_draws_the_plots_and_swaps_on_a_new_day`; `town_overhead` and `town_remake_cost`
+  ignored (the pictures, the measures). The multiplayer test (`mp.js`) three times: 41 passed, 0
+  failed, 0 waived each (86.5, 90.7 and 74.8 s). The page check (`pageerr.js`) on servers frozen on
+  day 7 and day 14: 40 snaps, no errors each; a probe of the page found the town's build calling
+  itself (the world never loaded) before that, fixed, and the page now logs why a world did not
+  load. The wiki's tests: 7 passed; its check: 288 pages, 0 problems.
+- **Departures, and what was not done.** The streets do not move and the places do not move: the
+  coordinator agreed (2026-11-15) that the plots go first and "city blocks can move" and the
+  streets that are not always at right angles follow in their own branches; the court house as the
+  first movable place was not begun. A plot is a block's quarter, so a block
+  never becomes one building or one park; the cut off the middle, the margins, turned buildings and
+  set-backs soften the grid but the streets stay square. Turned boxes cast no lamp shadows on the
+  page or in the spiders' light map (both take only square boxes as walls), as the town's turned
+  parts never have. A plot has at most twelve lit windows and one shop's TVs (the town's whole is
+  capped at 46 and 2). The plots' kinds and weights are a first guess, for the owner to judge.
+- **What the next steps would take** (estimates for the owner, before any is begun):
+  - *Places moving* (the factory and the dealership swapping band sites, the court house, the diner
+    and the corner building moving between downtown half-blocks): each place's position is
+    constants read across the code (the factory 40 references in 12 files, the dealership 41 in
+    13, the court house 41 in 10, the corner building 96 in 20) plus what hangs off them (the
+    helicopter's pad on the showroom's roof, the car lot's bays, the factory's doors and its
+    deliveries' routes, the limo's home, the lowrider's kerb, the kiosks), each made at the first
+    step in a fixed order. Each place given an origin and a turn: the court house alone about a
+    day, with the diner and the corner building two, the factory and the dealership two to three
+    days each and their band sites to choose.
+  - *Streets not always at right angles* (city2's first part): the streets as a graph of segments,
+    some angled or bent, a few blocks of other shapes; sidewalks, kerbs, lane paint, crosswalks,
+    signals, lamp posts and the street's cars laid along segments; lots and buildings on blocks
+    that are not rectangles; the drivers' graph (`Roads::town`, `Roads::whole`) built from the
+    segments with a check that every kerb stop, home, rank and place is reached; the cabs', trash,
+    tow and factory routes, the manholes, the homes and the horde's street re-placed; the zombies'
+    map follows by itself (it looks at the world). Day 0 would change (new prints, with the owner's
+    yes). About four to six days.
+  - *Gentle hills* (city2's second part, a proof of concept behind a setting): a smooth height field
+    over the town (a few metres over hundreds, slopes measured under what cars and walkers manage),
+    the ground a height field or a mesh (oxijolt has both shapes), the streets, kerbs, sidewalks
+    and plots laid on it, buildings on a plinth to their lowest corner, every prop, car, home and
+    manhole set on it; the drivers already tell a road's height (D-148's hilly roads, the bridge),
+    the town's own road graph would take heights too; then measured: the self-driving cars, the
+    cabs, the trash and tow trucks, the zombies' walks and get-ups and the spiders on slopes, with
+    the setting to turn it off. About five to eight days.
+- **For the owner** (one word each): whether two plots a day feels right ("more"/"fewer"/"good");
+  whether the plots' kinds look like a city (judge the pictures: "yes"/"no"); whether the town
+  should change while players are in it at 4 am (now a plot with a player waits: "wait"/"change").

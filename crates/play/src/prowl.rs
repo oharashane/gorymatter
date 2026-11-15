@@ -844,14 +844,16 @@ impl Game {
             - self.city.track_parts
             - self.city.last_parts
             - self.city.raised_parts;
-        for p in &self.city.parts[len - n..len] {
-            if let city::Part::Box { b, .. } = p {
+        for j in len - n..len {
+            if let city::Part::Box { b, .. } = &self.city.parts[j] {
                 let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
                 let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
-                self.world.create_body(
+                let body = self.world.create_body(
                     &Shape::new_box(half.max(Vec3::splat(0.02)).into())?,
                     &BodySettings::new_static().position(v3(c)).friction(0.8),
                 )?;
+                // (a plot re-made takes it away, D-176)
+                self.town.bodies.insert(j, body);
             }
         }
         Ok(())
