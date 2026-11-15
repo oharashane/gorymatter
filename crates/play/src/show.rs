@@ -885,6 +885,8 @@ impl Game {
             halos: Vec::new(),
             lights: Vec::new(),
             signs,
+            // (on fixed buildings, never on a re-made plot, D-176)
+            owner: None,
         };
         let i = self.build_thing(&t, None)?;
         self.hang_screens(&t, self.things[i].body, Feed::Broadcast(spot))?;
