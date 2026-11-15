@@ -132,6 +132,11 @@ impl Game {
     /// `kill_aboard`, and for a bite's turning (`turning`, D-84's addition) without the gore:
     /// the body slumps where they were (`kill_as`).
     pub(crate) fn kill_aboard_as(&mut self, k: usize, cause: Cause, turning: bool) {
+        // (killed in a car, the body stays where it is: in its seat, or wherever it was thrown,
+        // D-171; a bite's turning keeps D-84's slump on foot, and a beam car's driver is posed)
+        if !turning && self.die_in_car(k, cause) {
+            return;
+        }
         // (the body falls standing where they got out, not in the seat's pose: laid there it
         // was inside the car, and a beam car crumpling round it tore itself apart)
         if self.players[k].mode != Mode::Walk {
@@ -171,22 +176,56 @@ impl Game {
         // (injuries healed at the hospital, or run out, D-84)
         self.tend_wounds();
         let mut crashed = Vec::new();
-        // (a Jolt vehicle's speed as `ignition::crash_speed` judges it: over the ground or along
-        // its floor, the more, so the loop's wall is no crash, D-145's addition; a beam car's
-        // and a thrown body's over the ground, as before)
+        // (in a Jolt vehicle, what the body in the seat goes through: its own speed, D-171 (a
+        // bike's rider, its torso's); a beam car's and a thrown body's over the ground, as before)
+        let speed_of = |g: &Game, b: BodyId| {
+            g.world
+                .body(b)
+                .ok()
+                .map(|b| Vec3::from(b.linear_velocity()).length())
+        };
         let jolt = |g: &Game, slot: usize| {
             g.world.body(g.vehs[slot].built.chassis).ok().map(|b| {
                 ignition::crash_speed(Vec3::from(b.linear_velocity()), Quat::from(b.rotation()))
             })
         };
+        let seated = |g: &Game, k: usize| -> Option<f32> {
+            match g.players[k].mode {
+                Mode::Drive { veh } => {
+                    let v = &g.vehs[veh];
+                    match &v.seat {
+                        Some(s) => speed_of(g, s.body),
+                        None => v
+                            .built
+                            .panels
+                            .iter()
+                            .find(|p| p.id == "rider")
+                            .and_then(|p| speed_of(g, p.body))
+                            .or_else(|| jolt(g, veh)),
+                    }
+                }
+                Mode::Ride {
+                    car: crate::seats::Car::Jolt(slot),
+                } => {
+                    let id = g.players[k].id;
+                    g.riders
+                        .iter()
+                        .find(|r| r.id == id)
+                        .and_then(|r| r.seat.as_ref())
+                        .and_then(|s| speed_of(g, s.body))
+                        .or_else(|| jolt(g, slot))
+                }
+                _ => None,
+            }
+        };
         for k in 0..self.players.len() {
             let flat = |v: Vec3| v.with_y(0.0).length();
             let speed = match self.players[k].mode {
-                Mode::Drive { veh } => jolt(self, veh),
+                Mode::Drive { .. } => seated(self, k),
                 Mode::Beam { car } => Some(flat(self.beams[car].body.velocity())),
-                // (a passenger's crash is the car's, as its driver's, D-82)
+                // (a passenger's crash is their own body's in their seat, as a driver's, D-171)
                 Mode::Ride { car } => match car {
-                    crate::seats::Car::Jolt(slot) => jolt(self, slot),
+                    crate::seats::Car::Jolt(_) => seated(self, k),
                     crate::seats::Car::Beam(c) => Some(flat(self.beams[c].body.velocity())),
                 },
                 Mode::Thrown { body, .. } => self
@@ -198,16 +237,9 @@ impl Game {
             };
             let mode = self.players[k].mode;
             let id = self.players[k].id;
-            // (the car that threw them, while it still counts)
-            let thrown_car = match mode {
-                Mode::Thrown { .. } => self
-                    .pvp
-                    .get(&id)
-                    .and_then(|h| h.car)
-                    .filter(|c| c.0 < self.vehs.len())
-                    .and_then(|c| jolt(self, c.0)),
-                _ => None,
-            };
+            // (thrown, their body's own speed alone: it meets what is in its way in the car now,
+            // D-171, where until then it passed through the car and the car's stop counted for it)
+            let thrown_car: Option<f32> = None;
             let h = self.pvp.entry(id).or_default();
             if let Some((at, was)) = h.doomed {
                 if tick >= at {

@@ -51,6 +51,25 @@ pub const OVER_CAST: ObjectLayer = ObjectLayer::new(5);
 /// taken (a wall). Off its mast, it is made again on the panels' layer (`heli::Built::free_rotor`).
 pub const BLADE: ObjectLayer = ObjectLayer::new(6);
 
+/// The sub groups of a vehicle's collision group (D-171): its panels (and whatever is welded on in
+/// their group: kits, sheets), whoever sits in it, and its chassis. Its panels meet neither each
+/// other nor its chassis, as before (a sub group never meets itself, and the table keeps the panels
+/// from the chassis); whoever sits in it meets its panels (the seats, the glass, the doors, the
+/// roof) and not its chassis, whose box the cabin's floor sits in: a body in a seat stays in the car
+/// unless something of the car gives way, and leaves through the glass only by breaking it.
+pub const PANELS: u32 = 0;
+pub const OCCUPANT: u32 = 1;
+pub const CHASSIS: u32 = 2;
+
+/// A vehicle's own table: `PANELS`, `OCCUPANT` and `CHASSIS`, the chassis meeting neither of the
+/// others.
+pub fn vehicle_table() -> Result<oxijolt::GroupFilterTable, Box<dyn std::error::Error>> {
+    let mut table = GroupFilterTableBuilder::new(3)?;
+    table.disable_collision(PANELS, CHASSIS)?;
+    table.disable_collision(OCCUPANT, CHASSIS)?;
+    Ok(table.build())
+}
+
 /// A world for scenarios: `lab::world::new_world`'s settings with the vehicle layers.
 pub fn new_world(workers: u32) -> Result<PhysicsWorld, oxijolt::WorldError> {
     let mut layers = CollisionLayers::new(2);
@@ -2469,8 +2488,11 @@ pub fn spawn(
         _ => w.radius + w.suspension[1] - w.attach + 0.02,
     };
     let centre = at + Vec3::Y * rise;
-    let table = GroupFilterTableBuilder::new(1)?.build();
-    let collision = CollisionGroup::new(&table, group, 0)?;
+    // (one table for the vehicle: its panels in one sub group, its chassis in another that meets
+    // none of its own, whoever sits in it in a third that meets its panels, D-171)
+    let table = vehicle_table()?;
+    let collision = CollisionGroup::new(&table, group, PANELS)?;
+    let chassis_group = CollisionGroup::new(&table, group, CHASSIS)?;
     let half = Vec3::from(file.chassis.size) / 2.0;
     let com = Vec3::from(file.chassis.centre_of_mass);
     let shape = match &file.chassis.hull {
@@ -2532,7 +2554,7 @@ pub fn spawn(
             .friction(0.6)
             .linear_damping(file.chassis.drag.unwrap_or(0.05))
             .allow_sleeping(sleeps)
-            .collision_group(collision.clone()),
+            .collision_group(chassis_group),
     )?;
     rec.rigid(
         chassis,

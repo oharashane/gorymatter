@@ -357,6 +357,20 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   A factory-built car's dash follows its spec (`Spec::dash`, sent as the vehicle's `dash`): the
   page draws it a cluster of its own into one of the atlas's 16 kept cells (`VARIANT_CELLS`); a new
   factory number that changes what the dash should show goes into `Spec::dash` and its test.
+- Whoever sits in a Jolt car is a box on its seat (`DRIVER_HALF`) welded on by their hold, meeting
+  nothing of the car while held (D-171, `crates/play/src/crash.rs`); let go of (the hold torn, or
+  dead) it is made again in the car's `vehicle::OCCUPANT` sub group (`Game::loosen`): it meets the
+  car's panels, not its chassis, so a crash past the hold sends it into the glass and a broken pane
+  lets it out. Held and touching its cushion as well, it moved the car's own numbers (play's
+  `the_cars_drive_as_they_did`, the jeep2's bonnet). What kills is that body's own speed (`harms`:
+  `CRASH_KILLS` within `RAM_TICKS`), not the car's. The dead stay in their seat (`crash::Seated`,
+  `seat_occupant`, `seat_free`) until pulled out (`body_out_of_seat`) or `SEATED_LIES` pass; clear of
+  the car they are ragdolls among `corpses`, drawn by the same objects. A loose body stands on the
+  cabin's floor at the seats' height (`cabin_floors`, a contact of the game's: the chassis it would
+  stand on meets no seat body). Q or E out at more than a walk is a bail (`crash::bail`): a box beside
+  the car at its speed, `Mode::Thrown`. Test switches: `PLAY_SEAT_GHOST=1` (a loose body in a group of
+  its own, as before), `PLAY_NO_CABIN_FLOOR=1`, `RAM_FLOOR=1` (D-30's ram by `crash_speed`, as D-145's
+  addition had it); `PLAY_CRASH_DEMO` films a crash or a bail.
 - A vehicle's engine is off until its driver's E starts it (D-96, `crates/play/src/ignition.rs`):
   parked and fresh ones are off, in first, their hand brake on. A play test that drives and is
   not about the key gets in with `enter_running` (`enter_beam_running`) and out by

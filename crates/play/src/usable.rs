@@ -368,7 +368,8 @@ impl Game {
             Use::Hitch(slot) => self.hitch_use(k, slot),
             Use::Key => self.turn_key(k),
             // (out of a moving cybercab once it has pulled over, D-148; by the door on the side
-            // you get out, D-172)
+            // you get out, D-172; out of a car going faster than a walk, you tumble out as fast as
+            // it, D-171)
             Use::Out | Use::Leave => {
                 let was = match self.players[k].mode {
                     Mode::Drive { veh } => Some(veh),
@@ -380,7 +381,7 @@ impl Game {
                 if !self.cab_let_out(k) {
                     if u == Use::Out {
                         self.quit_vehicle(k);
-                    } else {
+                    } else if !self.bail(k) {
                         self.leave_shotgun(k);
                     }
                 }

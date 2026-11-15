@@ -387,9 +387,9 @@ fn spawn_nobody_inside_anyone_joining_or_getting_out() {
 }
 
 /// The doorless track car at `kmh`, its driver out by Q (as before D-170 with `pass`), and 4 s on
-/// with nobody at its wheel: whether they were run down (dead) or thrown, how near its middle they
-/// stood as they got out (m across), and the least gap between their body and the car's outline as
-/// it went by.
+/// with nobody at its wheel: whether they were run down (dead) or thrown (out at speed, since D-171,
+/// a tumble at the car's speed), how near its middle they were as they got out (m across), and the
+/// least gap between their body and the car's outline as it went by.
 fn bail(kmh: f32, pass: bool) -> (bool, bool, f32, f32) {
     let (mut g, slot) = super::busroll::at_the_wheel("trackcar");
     g.collide.pass = pass;
@@ -399,20 +399,27 @@ fn bail(kmh: f32, pass: bool) -> (bool, bool, f32, f32) {
     g.players[0].input.f = 0.0;
     g.players[0].input.quits += 1;
     g.step();
+    // (where their body is and how wide it is: on foot their feet and the capsule's radius; bailed
+    // out at speed since D-171, the body they tumble as and its half width)
+    let body = |g: &Game| match g.players[0].mode {
+        Mode::Thrown { body, .. } => (g.body_at(body), DRIVER_HALF[0]),
+        _ => (feet(g, 0), RADIUS),
+    };
     let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-    let across = (cr.inverse() * (feet(&g, 0) - cp)).x.abs();
+    let across = (cr.inverse() * (body(&g).0 - cp)).x.abs();
     let half = g.exit_reach(slot) - RADIUS - 0.15;
     let (mut dead, mut thrown, mut least) = (false, false, f32::MAX);
     for _ in 0..(4.0 / DT) as usize {
         g.step();
         dead |= matches!(g.players[0].mode, Mode::Dead { .. });
         thrown |= matches!(g.players[0].mode, Mode::Thrown { .. }) || g.players[0].flying;
-        if g.players[0].mode == Mode::Walk {
+        if matches!(g.players[0].mode, Mode::Walk | Mode::Thrown { .. }) {
             let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-            let l = cr.inverse() * (feet(&g, 0) - cp);
+            let (at, width) = body(&g);
+            let l = cr.inverse() * (at - cp);
             // (beside its length, how far outside its widest part)
             if l.z.abs() < 2.0 {
-                least = least.min(l.x.abs() - half - RADIUS);
+                least = least.min(l.x.abs() - half - width);
             }
         }
     }
@@ -441,7 +448,8 @@ fn a_trackcar_bailed_out_of_at_speed_rolls_on_past_who_left_it() {
         still.0,
         still.1
     );
-    assert!(!now.0 && !now.1 && now.3 > 0.0, "rolled on past them");
+    // (out by Q at speed they tumble on as fast as it went, D-171's bail: thrown, by design)
+    assert!(!now.0 && now.1 && now.3 > 0.0, "rolled on past them");
     assert!(
         (still.2 - 1.0).abs() < 0.1 && !still.0 && !still.1,
         "stopped, out as ever"
