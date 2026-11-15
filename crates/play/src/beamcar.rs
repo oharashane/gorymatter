@@ -59,7 +59,46 @@ pub(crate) struct BeamCar {
     /// Its paint, a colour of its own ("#rrggbb", D-156) on its olive body, or none: its own
     /// olive.
     pub paint: Option<String>,
+    /// Its rest, and asleep: not stepped (D-168's additions).
+    pub rest: BeamRest,
 }
+
+/// A beam car's sleep (D-168's additions; the owner, 2026-11-14: "a sleep of their own for the
+/// beam jeeps, im not ready to get rid of them completely yet"). Its own solver stepped the two
+/// parked jeeps every tick for nothing (1.27 ms a step of the idle town's 8.4). At rest and with
+/// nobody in it, it is not stepped (`asleep`): nobody in it or on it and nothing holding it for
+/// `sleep::WAIT` s, and no point of it gone `sleep::STAYED` m in the last `sleep::CALM` s (its points
+/// tremble in place at up to 0.17 m/s, so it is where they go that counts, not how fast), its points
+/// are stopped where they are. Anything that would move it wakes it before it acts, as a Jolt
+/// vehicle's sleep does (`sleep.rs`): a push on a point (a round, a blast, a wheel's press, the
+/// grapple: a point moving again), the wand's hold, a beam torn, someone getting in or onto it,
+/// a player walking within `sleep::ON_FOOT` m, an awake body within `sleep::NEAR` m of its box
+/// and a quarter second of its own speed, another beam car under way near it, and the ground
+/// under a wheel gone or moved. Asleep it is not part of the beam cars' step: nothing meets it
+/// and it meets nothing, which is why all of that wakes it first.
+#[derive(Default)]
+pub struct BeamRest {
+    pub asleep: bool,
+    /// Ticks with nobody in it and nothing holding it.
+    still: u32,
+    /// Its points as they were at a tick: none has gone further since.
+    anchor: Option<(Vec<Vec3>, u64)>,
+    /// As it fell asleep: its box (low, high), its beams torn, each wheel's ground (what it
+    /// stood on, how far down) and the next tick that is looked at again.
+    lo: Vec3,
+    hi: Vec3,
+    broken: u32,
+    ground: Vec<Option<(oxijolt::BodyId, f32)>>,
+    look: u64,
+    /// For a measure: times put to sleep and woken.
+    pub put: u32,
+    pub woke: u32,
+}
+
+/// A sleeping beam car's wheels' ground is looked at every this many ticks; a wheel's ground this
+/// much nearer or farther (m) has moved.
+const BEAM_GROUND_EVERY: u64 = 15;
+const BEAM_GROUND_MOVED: f32 = 0.002;
 
 /// Where a beam car cleared away is kept, out of everything's reach (m).
 const PARKED: Vec3 = Vec3::new(0.0, -2000.0, 0.0);
@@ -260,6 +299,7 @@ impl Game {
             gone: false,
             life: 0,
             paint,
+            rest: BeamRest::default(),
         });
         self.beams[car].body.set_gear(1);
         self.pose_beam(car);
@@ -286,6 +326,7 @@ impl Game {
         let mut body = build_beam(self.beams[car].model, at, heading);
         self.beam_tyres(&mut body);
         self.beams[car].body = body;
+        self.beams[car].rest = BeamRest::default();
         // (a new one, parked: in first, off, its brakes on, D-96)
         self.beams[car].body.set_gear(1);
         self.beams[car].want = 1;
@@ -372,6 +413,7 @@ impl Game {
         c.steer = 0.0;
         c.last_vel = Vec3::ZERO;
         c.gone = true;
+        c.rest = BeamRest::default();
         for o in self.beam_objs(car) {
             self.sheets_sent.remove(&o);
             if self.objs[o].alive {
@@ -436,6 +478,13 @@ impl Game {
                 });
             }
         }
+        // (the sleeping woken by what would move them, D-168's additions; none awake, none
+        // stepped)
+        self.beams_wake();
+        if self.beams.iter().all(|c| c.gone || c.rest.asleep) {
+            self.shove_walkers();
+            return;
+        }
         // what meets a beam car as a wall for the tick though it moves (D-71): every part of a
         // Jolt car (the rest of the car holds it) and a post held to the ground; anything
         // else loose answers with its own mass
@@ -458,17 +507,19 @@ impl Game {
             c.body.held = held.clone();
         }
         {
-            // (one cleared away is not stepped, D-130's addition)
+            // (one cleared away is not stepped, D-130's addition; nor one asleep)
             let mut bodies: Vec<&mut BeamBody> = self
                 .beams
                 .iter_mut()
-                .filter(|c| !c.gone)
+                .filter(|c| !c.gone && !c.rest.asleep)
                 .map(|c| &mut c.body)
                 .collect();
-            beam::step_all(&mut bodies, &mut self.world, DT);
+            if !bodies.is_empty() {
+                beam::step_all(&mut bodies, &mut self.world, DT);
+            }
         }
         for car in 0..self.beams.len() {
-            if self.beams[car].gone {
+            if self.beams[car].gone || self.beams[car].rest.asleep {
                 continue;
             }
             if self.beams[car].coast_until == self.tick {
@@ -493,7 +544,194 @@ impl Game {
                 self.event("crash", at, json!({"dv": dv}));
             }
         }
+        // (and those come to rest put to sleep, D-168's additions)
+        self.beams_rest();
         self.shove_walkers();
+    }
+
+    /// Whether anyone is in beam car `car` or holds it: its driver, a rider, a wand's hold, or a
+    /// demo's send-off.
+    fn beam_used(&self, car: usize) -> bool {
+        let c = &self.beams[car];
+        c.driver.is_some()
+            || !c.body.pulls.is_empty()
+            || c.coast_until > self.tick
+            || self
+                .riders
+                .iter()
+                .any(|r| r.car == crate::seats::Car::Beam(car))
+            || self
+                .players
+                .iter()
+                .any(|p| p.grip.as_ref().is_some_and(|g| g.0 == car))
+    }
+
+    /// What each of beam car `car`'s wheels stands on now: the body, and how far down its centre
+    /// (as its own look casts, its radius and 0.35 m below it).
+    fn beam_ground(&self, car: usize) -> Vec<Option<(oxijolt::BodyId, f32)>> {
+        let b = &self.beams[car].body;
+        let (_, r) = b.frame();
+        let down = r * Vec3::NEG_Y;
+        let layers = &b.wheel_layers;
+        (0..b.wheels.len())
+            .map(|i| {
+                let (c, _, _) = b.wheel_axes(i);
+                let reach = b.wheels[i].radius + 0.35;
+                let ray = oxijolt::RayCast::new(
+                    oxijolt::RVec3::new(c.x, c.y, c.z),
+                    (down * reach).into(),
+                );
+                self.world
+                    .cast_ray(&ray, &oxijolt::QueryFilter::new().object_layers(layers))
+                    .ok()
+                    .flatten()
+                    .map(|h| (h.body, h.fraction * reach))
+            })
+            .collect()
+    }
+
+    /// The sleeping beam cars woken by what would move them (`BeamRest`), before the step.
+    fn beams_wake(&mut self) {
+        use crate::sleep::{NEAR, ON_FOOT, REST_UNDER};
+        let tick = self.tick;
+        for car in 0..self.beams.len() {
+            if self.beams[car].gone || !self.beams[car].rest.asleep {
+                continue;
+            }
+            let (lo, hi) = (self.beams[car].rest.lo, self.beams[car].rest.hi);
+            let gap = |p: Vec3| (lo - p).max(p - hi).max(Vec3::ZERO).length();
+            let gap_box = |a: Vec3, b: Vec3| (lo - b).max(a - hi).max(Vec3::ZERO).length();
+            let c = &self.beams[car];
+            // (someone in it or holding it; a point pushed, or a beam torn)
+            let mut why = self.beam_used(car)
+                || c.body.broken != c.rest.broken
+                || c.body.nodes.iter().any(|n| n.v != Vec3::ZERO);
+            // (a player walking near it, or standing on it)
+            why = why
+                || self.players.iter().any(|p| {
+                    p.mode == Mode::Walk
+                        && p.character
+                            .and_then(|ch| self.world.character(ch).ok())
+                            .is_some_and(|ch| {
+                                let feet = Vec3::from(ch.position());
+                                let moving = Vec3::from(ch.linear_velocity()).length() > REST_UNDER;
+                                (moving && gap(feet).min(gap(feet + Vec3::Y)) < ON_FOOT)
+                                    || gap(feet) < 0.3
+                            })
+                });
+            // (an awake body near it, or coming at it)
+            if !why {
+                let m = Vec3::splat(crate::sleep::GATE);
+                let near = self.world.movable_bounds_in(
+                    oxijolt::RVec3::new(lo.x - m.x, lo.y - m.y, lo.z - m.z),
+                    oxijolt::RVec3::new(hi.x + m.x, hi.y + m.y, hi.z + m.z),
+                );
+                why = near.iter().any(|(id, a, b)| {
+                    self.world.body(*id).is_ok_and(|x| {
+                        let speed = Vec3::from(x.linear_velocity()).length();
+                        x.is_active()
+                            && !x.is_sensor()
+                            && gap_box(
+                                Vec3::new(a.x as f32, a.y as f32, a.z as f32),
+                                Vec3::new(b.x as f32, b.y as f32, b.z as f32),
+                            ) < NEAR + speed * crate::sleep::LOOK
+                    })
+                });
+            }
+            // (another beam car under way coming near)
+            if !why {
+                why = (0..self.beams.len()).any(|o| {
+                    let d = &self.beams[o];
+                    if o == car || d.gone || d.rest.asleep {
+                        return false;
+                    }
+                    let v = d.body.velocity();
+                    let (a, b) = d.body.bounds(0.0);
+                    let on = v * crate::sleep::CAR_LOOK;
+                    gap_box(a.min(a + on), b.max(b + on)) < crate::sleep::CAR_NEAR
+                });
+            }
+            // (the ground under a wheel gone or moved)
+            if !why && tick >= self.beams[car].rest.look {
+                let now = self.beam_ground(car);
+                let r = &mut self.beams[car].rest;
+                r.look = tick + BEAM_GROUND_EVERY;
+                why = r.ground.len() != now.len()
+                    || r.ground.iter().zip(&now).any(|(a, b)| match (a, b) {
+                        (Some(a), Some(b)) => a.0 != b.0 || (a.1 - b.1).abs() > BEAM_GROUND_MOVED,
+                        (None, None) => false,
+                        _ => true,
+                    });
+            }
+            if why {
+                let r = &mut self.beams[car].rest;
+                r.asleep = false;
+                r.still = 0;
+                r.anchor = None;
+                r.woke += 1;
+            }
+        }
+    }
+
+    /// Each awake beam car's rest after its step: nobody in it, nothing holding it, at rest the
+    /// whole `sleep::WAIT` and no point gone anywhere in the last `sleep::CALM`: asleep, its points
+    /// stopped where they are (`BeamRest`).
+    fn beams_rest(&mut self) {
+        #[cfg(test)]
+        if self.sleep.beams_off {
+            return;
+        }
+        use crate::sleep::{CALM, STAYED, WAIT};
+        let tick = self.tick;
+        let wait = (WAIT / DT) as u32;
+        for car in 0..self.beams.len() {
+            if self.beams[car].gone || self.beams[car].rest.asleep {
+                continue;
+            }
+            // (at rest is going nowhere: a parked jeep's points tremble at up to 0.17 m/s and its
+            // frame at up to 0.09, `beam_rest_probe`, while none goes a millimetre in a second)
+            let used = self.beam_used(car);
+            let c = &mut self.beams[car];
+            if used {
+                c.rest.still = 0;
+                c.rest.anchor = None;
+                continue;
+            }
+            c.rest.still += 1;
+            let strayed = c.rest.anchor.as_ref().is_none_or(|(at, _)| {
+                at.len() != c.body.nodes.len()
+                    || at
+                        .iter()
+                        .zip(&c.body.nodes)
+                        .any(|(a, n)| a.distance(n.x) > STAYED)
+            });
+            if strayed {
+                c.rest.anchor = Some((c.body.nodes.iter().map(|n| n.x).collect(), tick));
+                continue;
+            }
+            let since = c.rest.anchor.as_ref().map_or(tick, |a| a.1);
+            if c.rest.still < wait || ((tick - since) as f32 * DT) < CALM {
+                continue;
+            }
+            // asleep: its points stopped where they are, its wheels still
+            for n in c.body.nodes.iter_mut() {
+                n.v = Vec3::ZERO;
+            }
+            for w in c.body.wheels.iter_mut() {
+                w.spin = 0.0;
+            }
+            let (lo, hi) = c.body.bounds(0.0);
+            let broken = c.body.broken;
+            let ground = self.beam_ground(car);
+            let r = &mut self.beams[car].rest;
+            r.asleep = true;
+            r.lo = lo;
+            r.hi = hi;
+            r.broken = broken;
+            r.ground = ground;
+            r.look = tick + BEAM_GROUND_EVERY;
+            r.put += 1;
+        }
     }
 
     /// Players on foot pushed out of the beam cars; one a car closes on fast thrown, as the

@@ -1990,14 +1990,19 @@ mod in_game {
             {
                 g.settings.set_for_test(crate::settings::K::BeamForce, kn);
             }
-            let slot = place(&mut g, model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
+            // (`RIGHTING_NUDGE`, for a measure: set down and laid that many m further along x)
+            let nudge = std::env::var("RIGHTING_NUDGE")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
+            let slot = place(&mut g, model, floor + Vec3::new(nudge, 0.02, 30.0), 0.0);
             for _ in 0..30 {
                 g.step();
             }
             set_turned(
                 &mut g,
                 slot,
-                floor + Vec3::new(0.0, 1.8, 12.0),
+                floor + Vec3::new(nudge, 1.8, 12.0),
                 Quat::from_rotation_z(roll.to_radians()),
             );
             for _ in 0..180 {
@@ -2010,7 +2015,16 @@ mod in_game {
                 .iter()
                 .filter(|p| p.weld.is_none())
                 .count();
-            eprintln!("HEAVY the {model} laid down rolled {roll} degrees: {off} pieces off it");
+            eprintln!(
+                "HEAVY the {model} laid down rolled {roll} degrees: {off} pieces off it {:?}",
+                g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_none())
+                    .map(|p| p.id.as_str())
+                    .collect::<Vec<_>>()
+            );
             let mut all = Vec::new();
             for _ in 0..tries {
                 let (_, r) = pose(&g.world, chassis).expect("it");
@@ -2331,6 +2345,72 @@ mod in_game {
                     r.1,
                     r.2,
                     r.3
+                );
+            }
+        }
+
+        /// The bus laid on its side as `right` lays it, every 0.5 s for 3 s: how it lies and
+        /// each wheel's contact (D-111's 2026-11-15 addition: with `tread_middle` it would not
+        /// be righted).
+        #[test]
+        #[ignore = "a probe: cargo test -p play --release bus_side_probe -- --ignored --nocapture"]
+        fn bus_side_probe() {
+            let model = std::env::var("SIDE_MODEL").unwrap_or("bus".into());
+            let (mut g, floor) = wand_world(&[]);
+            let slot = place(&mut g, &model, floor + Vec3::new(0.0, 0.02, 30.0), 0.0);
+            for _ in 0..30 {
+                g.step();
+            }
+            set_turned(
+                &mut g,
+                slot,
+                floor + Vec3::new(0.0, 1.8, 12.0),
+                Quat::from_rotation_z(90f32.to_radians()),
+            );
+            for k in 1..=420 {
+                g.step();
+                if k % 30 != 0 {
+                    continue;
+                }
+                let chassis = g.vehs[slot].built.chassis;
+                let (p, r) = pose(&g.world, chassis).expect("it");
+                let b = g.world.body(chassis).unwrap();
+                let spin = Vec3::from(b.angular_velocity()).length();
+                let wheels: Vec<String> = match g.vehs[slot].built.vehicle {
+                    gmat::vehicle::Ride::Car(id) => g.world.vehicle(id).map_or(vec![], |c| {
+                        (0..c.wheel_count())
+                            .filter_map(|i| c.wheel(i))
+                            .map(|w| match w.contact {
+                                None => "-".into(),
+                                Some(ct) => format!(
+                                    "n({:.2},{:.2},{:.2}) {:.0}N",
+                                    ct.normal.x,
+                                    ct.normal.y,
+                                    ct.normal.z,
+                                    w.suspension_lambda / DT
+                                ),
+                            })
+                            .collect()
+                    }),
+                    _ => vec![],
+                };
+                let awake = b.is_active();
+                drop(b);
+                let asleep_panels = g.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .filter(|p| p.weld.is_some())
+                    .filter(|p| g.world.body(p.body).is_ok_and(|x| !x.is_active()))
+                    .count();
+                eprintln!(
+                    "SIDE {model} {:.1} s: chassis awake {awake}, panels asleep {asleep_panels}; middle {:.2} {:.2} {:.2}, up {:.3} (its up's y), its right's y {:.3}, spin {spin:.3} rad/s; wheels {wheels:?}",
+                    k as f32 * DT,
+                    p.x - floor.x,
+                    p.y - floor.y,
+                    p.z - floor.z,
+                    (r * Vec3::Y).y,
+                    (r * Vec3::X).y
                 );
             }
         }

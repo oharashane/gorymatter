@@ -86,6 +86,13 @@ pub(super) struct Over {
     pub part: &'static str,
     /// The ticks its trunk or head bore more than 1 kN.
     pub ticks: u32,
+    /// How the car rode it (D-168's additions' measure): the most it rolled and pitched
+    /// (degrees), its middle's most rise (m), and the longest any of its wheels was off the
+    /// road (s, a Jolt car's).
+    pub roll: f32,
+    pub pitch: f32,
+    pub rise: f32,
+    pub wheel_off: f32,
 }
 
 /// `model` held at `kmh` over a zombie `what`, its middle (or for one lying or crawling, its
@@ -149,9 +156,23 @@ pub(super) fn over(model: &'static str, kmh: f32, what: Target) -> Over {
     }
     let mut o = Over::default();
     let mut met = false;
+    let y0 = r.pose().0.y;
+    let mut off_ticks = 0u32;
     for _ in 0..(14.0 / DT) as u32 {
         let k = r.forward() * 3.6;
         r.step(cruise(k, kmh), 0.0);
+        let (roll, pitch, _) = attitude(&r);
+        o.roll = o.roll.max(roll.abs());
+        o.pitch = o.pitch.max(pitch.abs());
+        o.rise = o.rise.max(r.pose().0.y - y0);
+        let off = match r.g.vehs.get(r.slot).map(|v| v.built.vehicle) {
+            Some(Ride::Car(id)) if r.beam.is_none() => r.g.world.vehicle(id).is_ok_and(|c| {
+                (0..c.wheel_count()).any(|i| c.wheel(i).is_some_and(|w| w.contact.is_none()))
+            }),
+            _ => false,
+        };
+        off_ticks = if off { off_ticks + 1 } else { 0 };
+        o.wheel_off = o.wheel_off.max(off_ticks as f32 * DT);
         let Some(z) = ours(&r.g) else {
             break;
         };
@@ -290,10 +311,18 @@ fn run_over_table() {
             share(model)
         );
         for what in [Target::Standing, Target::Lying, Target::Crawler] {
+            // (`ROADKILL_TARGETS=Crawler`: some of them)
+            if std::env::var("ROADKILL_TARGETS").is_ok_and(|t| !t.contains(&format!("{what:?}"))) {
+                continue;
+            }
             let mut row = Vec::new();
             for kmh in [5.0f32, 10.0, 15.0, 20.0, 30.0, 40.0] {
                 let o = over(model, kmh, what);
                 row.push(format!("{kmh:.0}: {}", cell(&o)));
+                eprintln!(
+                    "RIDE {model} {what:?} {kmh:.0}: rolled {:.1}°, pitched {:.1}°, rose {:.3} m, a wheel off {:.2} s",
+                    o.roll, o.pitch, o.rise, o.wheel_off
+                );
             }
             eprintln!("ROADKILL {model} {what:?} | {}", row.join(" | "));
         }

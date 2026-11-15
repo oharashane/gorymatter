@@ -1145,3 +1145,205 @@ fn cab_at_slot(g: &Game, slot: usize) -> (Vec3, f32) {
         .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
     (p, v)
 }
+
+/// D-168's additions (the owner, 2026-11-14: "maybe the cabs should sleep to the side until it
+/// senses players in the city needing a ride"): the town with its two cabs and nobody in it. The
+/// cabs at their ranks doze there, asleep; one sent cruising pulls over at the kerb ahead, out of its
+/// lane, and dozes. A player come into the town on foot at the hospital's back doors (put outside
+/// it first) is sent the dozing cab nearest them, which comes to the kerb beside them and offers a
+/// ride; the other dozes on. How long it takes from asleep is the measure; `cab_doze_measure` has more places.
+#[test]
+fn cabs_doze_at_a_kerb_with_nobody_in_town_and_one_comes_to_a_player() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.cabs.on = true;
+    g.settings.set_for_test(settings::K::Cabs, 2.0);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    let both = until(&mut g, 30.0, |g| {
+        g.cabs
+            .cabs
+            .iter()
+            .filter(|c| c.slot.is_some())
+            .all(|c| c.job == crate::cab::Job::Doze)
+            && cab_awake(g, 0) == 0
+            && cab_awake(g, 1) == 0
+    });
+    // one sent cruising: it pulls over and dozes
+    g.cab_cruise(0);
+    let parked = until(&mut g, 60.0, |g| {
+        g.cabs.cabs[0].job == crate::cab::Job::Doze && cab_awake(g, 0) == 0
+    });
+    let (_, at, _) = cab_at(&g, 0);
+    let across = g.cabs.roads.on_road(at).map(|r| r.2.abs());
+    let jobs_before: Vec<crate::cab::Job> = g
+        .cabs
+        .cabs
+        .iter()
+        .filter(|c| c.slot.is_some())
+        .map(|c| c.job)
+        .collect();
+    // a player comes into the town on foot: out of it first (on the race track south of the highway),
+    // then on the sidewalk at the hospital's back doors
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::put(&mut g, Vec3::new(0.0, 0.0, -315.0));
+    g.step();
+    steps(&mut g, 1.0);
+    let out_of_town = g.cabs.summons.len();
+    let p = &crate::cab::PLACES[0];
+    crate::tests::smart::put(
+        &mut g,
+        Vec3::from(p.at) + crate::autodrive::right_of(Vec3::from(p.way)) * 4.0,
+    );
+    g.step();
+    let feet = crate::tests::smart::feet(&g).expect("standing");
+    let sent: Vec<usize> = g.cabs.summons.iter().map(|s| s.1).collect();
+    let near = (0..2)
+        .min_by(|&a, &b| {
+            cab_at(&g, a)
+                .1
+                .distance(feet)
+                .total_cmp(&cab_at(&g, b).1.distance(feet))
+        })
+        .unwrap();
+    let (_, from, _) = cab_at(&g, near);
+    let off = from.distance(feet);
+    let kerb = match g.kerb_beside(feet, g.cabs.cabs[near].driver.kerb_in) {
+        Some(crate::autodrive::Goal::Stop { at, .. }) => at,
+        _ => feet,
+    };
+    let there = until(&mut g, 90.0, |g| {
+        matches!(g.cabs.cabs[near].job, crate::cab::Job::Greet(..))
+    });
+    let (_, came_to, v) = cab_at(&g, near);
+    let beside = (came_to - feet).with_y(0.0).length();
+    let to_kerb = (came_to - kerb).with_y(0.0).length();
+    let came = (came_to - from).with_y(0.0).length();
+    let other = 1 - near;
+    let other_job = g.cabs.cabs[other].job;
+    let other_awake = cab_awake(&g, other);
+    let kerb_off = (kerb - feet).with_y(0.0).length();
+    println!(
+        "CAB DOZE: both dozing {both:.1} s on; one sent cruising dozed again {parked:.1} s on, {across:?} m from its street's middle (the lane 3 m), jobs {jobs_before:?}; a player joined {off:.0} m from the nearest (cab {near}): sent {sent:?}, at the kerb beside them {there:.1} s on ({came:.1} m from where it dozed, {to_kerb:.1} m from that kerb's stop, {beside:.1} m from their feet, the kerb nearest them {:.1} m off) at {v:.2} m/s; the other {other_job:?}, {other_awake} bodies awake",
+        kerb_off
+    );
+    assert!(both < 30.0, "not both dozing and asleep in 30 s");
+    assert!(parked < 60.0, "the cruising one never dozed");
+    assert!(
+        across.is_some_and(|a| a > 6.0),
+        "dozing in its lane: {across:?} m across"
+    );
+    assert_eq!(out_of_town, 0, "a cab sent to a player out of the town");
+    assert_eq!(sent, vec![near], "the nearest was not the one sent");
+    assert!(there < 90.0, "not beside them in 90 s");
+    assert!(
+        to_kerb < 3.0 && came > 5.0 && v < 0.5,
+        "{to_kerb:.1} m from the kerb's stop, {came:.1} m from where it dozed, at {v:.2} m/s"
+    );
+    assert_eq!(other_job, crate::cab::Job::Doze, "the other woke");
+}
+
+/// A measure (D-168's additions): how long a dozing cab takes to reach a player who comes into the
+/// empty town on foot. The town with its two cabs dozing at their ranks; the player out of the town
+/// (on the race track) and then at a place's sidewalk (`CAB_DOZE_PLACES`, indices into `PLACES`):
+/// which cab was sent, how far it was, the seconds to the kerb beside them, and how far it drove.
+#[test]
+#[ignore = "a measure: cargo test -p play --release cab_doze_measure -- --ignored --nocapture"]
+fn cab_doze_measure() {
+    let places: Vec<usize> = crate::tests::smart::list("CAB_DOZE_PLACES", "0,3,4,5,7,8,9");
+    let out = crate::tests::smart::pool(&places, |&i| {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.cabs.on = true;
+        g.settings.set_for_test(settings::K::Cabs, 2.0);
+        crate::tests::smart::clear(&mut g);
+        g.step();
+        steps(&mut g, 10.0);
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+        crate::tests::smart::put(&mut g, Vec3::new(0.0, 0.0, -315.0));
+        g.step();
+        steps(&mut g, 1.0);
+        let p = &crate::cab::PLACES[i];
+        let stand = Vec3::from(p.at) + crate::autodrive::right_of(Vec3::from(p.way)) * 4.0;
+        crate::tests::smart::put(&mut g, stand);
+        g.step();
+        let Some(&(_, n, _)) = g.cabs.summons.first() else {
+            return format!("{}: none sent", p.name);
+        };
+        let (_, from, _) = cab_at(&g, n);
+        let feet = crate::tests::smart::feet(&g).unwrap_or(stand);
+        let mut path = 0.0f32;
+        let mut was = from;
+        let mut t = 0.0f32;
+        while t < 150.0 && !matches!(g.cabs.cabs[n].job, crate::cab::Job::Greet(..)) {
+            g.step();
+            t += DT;
+            let (_, at, _) = cab_at(&g, n);
+            path += at.distance(was);
+            was = at;
+        }
+        format!(
+            "{}: cab {n} sent from {:.0} m off; beside them {} after {t:.1} s, {path:.0} m driven, {:.1} m from their feet",
+            p.name,
+            from.distance(feet),
+            matches!(g.cabs.cabs[n].job, crate::cab::Job::Greet(..)),
+            (was - feet).with_y(0.0).length()
+        )
+    });
+    for line in out {
+        println!("CAB DOZE MEASURE {line}");
+    }
+}
+
+/// A probe for the picture (D-168's additions): the empty town's cabs dozing; a player set down at
+/// `WALK_FROM` (x,z; under the bridge's deck at the north-west street's gate, out of the town)
+/// walks along `WALK_YAW` (0: south, -z) `WALK_SECS` s: each second where they are, whether in the
+/// town, the cab sent and where it is, its job.
+#[test]
+#[ignore = "a probe: cargo test -p play --release cab_walk_in_probe -- --ignored --nocapture"]
+fn cab_walk_in_probe() {
+    let from: Vec<f32> = crate::tests::smart::list("WALK_FROM", "-41,282");
+    let yaw: f32 = crate::tests::smart::list("WALK_YAW", "0")[0];
+    let secs: usize = crate::tests::smart::list("WALK_SECS", "60")[0];
+    let walk: usize = crate::tests::smart::list("WALK_FOR", "4")[0];
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    g.cabs.on = true;
+    g.settings.set_for_test(settings::K::Cabs, 2.0);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    steps(&mut g, 10.0);
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::put(&mut g, Vec3::new(from[0], 0.0, from[1]));
+    g.players[0].input.yaw = yaw;
+    for s in 0..secs {
+        g.players[0].input.f = if s < walk { 1.0 } else { 0.0 };
+        steps(&mut g, 1.0);
+        let feet = crate::tests::smart::feet(&g).unwrap_or(Vec3::NAN);
+        let cabs: Vec<String> = (0..g.cabs.cabs.len())
+            .filter(|&n| g.cabs.cabs[n].slot.is_some())
+            .map(|n| {
+                let (_, at, v) = cab_at(&g, n);
+                format!(
+                    "cab {n} at ({:.0}, {:.0}) {:.1} m/s {:?} {} awake",
+                    at.x,
+                    at.z,
+                    v,
+                    g.cabs.cabs[n].job,
+                    cab_awake(&g, n)
+                )
+            })
+            .collect();
+        println!(
+            "WALK IN {s} s: at ({:.1}, {:.2}, {:.1}), in the town {}, sent {:?}; {cabs:?}",
+            feet.x,
+            feet.y,
+            feet.z,
+            g.in_town(feet),
+            g.cabs.summons
+        );
+    }
+}

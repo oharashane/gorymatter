@@ -55,6 +55,7 @@ drive = "all"
 brake = 2400
 hand_brake = 4000
 anti_roll = 5000
+tread_middle = true               # each tyre pushes at its tread's middle (Jolt's force point), not at the edge its cast finds: on level ground that jumped edge to edge and the frame rocked for good, never asleep (D-168's additions)
 inertia = 10                     # each big wheel and tyre, kg·m² (Jolt's 0.9, a car's, spun up under the diesel)
 shared_tyre = { peak_along = 0.14 }  # (every car sharing its grip, D-110: a 39-inch all-terrain, soft blocks, gripping most slipping 14%)
 

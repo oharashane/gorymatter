@@ -234,6 +234,28 @@ impl<K: VehicleKind> VehicleMut<'_, K> {
         Ok(())
     }
 
+    /// Sets whether wheel `index` pushes on the body at its suspension force point (its
+    /// settings' `suspension_force_point`, when it was given one) or at the point its cast
+    /// found. Jolt reads it every step. Added in gorymatter's vendored copy (D-168's and
+    /// D-111's additions): a tyre pushes at its tread's middle only while it stands on its tread.
+    pub fn set_suspension_force_point_enabled(
+        &mut self,
+        index: u32,
+        on: bool,
+    ) -> Result<(), VehicleError> {
+        if index as usize >= self.entry.wheels.len() {
+            return Err(VehicleError::InvalidValue("no such wheel"));
+        }
+        // SAFETY: as in `set_wheel_geometry`; the settings are the wheel's own (one per wheel),
+        // written while no step runs.
+        unsafe {
+            let wheel = JPH_VehicleConstraint_GetWheel(self.ptr(), index);
+            let settings = JPH_Wheel_GetSettings(wheel).cast_mut();
+            JPH_WheelSettings_SetEnableSuspensionForcePoint(settings, on);
+        }
+        Ok(())
+    }
+
     /// Wheel `index`'s shortest and longest suspension, m (Jolt's `WheelSettings`), `None` when
     /// there is no such wheel. Added in gorymatter's vendored copy, for a lowrider's rams.
     pub fn suspension_lengths(&self, index: u32) -> Option<(f32, f32)> {

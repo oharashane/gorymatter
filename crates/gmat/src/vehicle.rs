@@ -584,6 +584,20 @@ pub struct Wheels {
     /// them. False by default.
     #[serde(default)]
     pub debris_proof: bool,
+    /// Each tyre's push on the chassis (its spring's, and its grip's) acts at the middle of its
+    /// tread as it stands at mid travel (Jolt's suspension force point, fixed to the chassis), not
+    /// at the point Jolt's cylinder cast finds (D-168's additions). On level ground a level tyre's
+    /// whole tread touches, and the cast's point jumps from one edge of it to the other as the
+    /// chassis rolls by a hair either way, so the spring's push swings across the tyre's width each
+    /// tick: the chassis rocks on its own wheels for good, every vehicle a little and the big ones
+    /// enough never to sleep. False by default, as every vehicle before it.
+    #[serde(default)]
+    pub tread_middle: bool,
+    /// The front axle's anti-roll bar, when it differs from the rest (`anti_roll`'s units; D-168's
+    /// additions: the 18-wheeler's tractor, its tyres pushing at their treads' middles). None: the
+    /// same as every other axle's.
+    #[serde(default)]
+    pub front_anti_roll: Option<f32>,
 }
 
 /// A tyre of a car's kind, for when its grip is shared (`Wheels::shared_tyre`).
@@ -762,6 +776,8 @@ impl Default for Wheels {
             front_radius: None,
             front_width: None,
             debris_proof: false,
+            tread_middle: false,
+            front_anti_roll: None,
         }
     }
 }
@@ -2495,7 +2511,16 @@ pub fn spawn(
             (w.radius, w.width, w.attach)
         };
         let settings = WheelSettings::new(oxijolt::Vec3::new(x, attach, z));
+        // (the middle of its tread at mid travel, D-168's additions)
+        let tread = w.tread_middle.then(|| {
+            oxijolt::Vec3::new(
+                x,
+                attach - (w.suspension[0] + w.suspension[1]) / 2.0 - radius,
+                z,
+            )
+        });
         settings
+            .suspension_force_point(tread)
             .radius(radius)
             .width(width)
             .inertia(w.inertia)
@@ -2706,9 +2731,11 @@ pub fn spawn(
         // (a single axle's one bar, D-155)
         settings =
             settings.anti_roll_bars(vec![VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll)]);
-    } else if w.anti_roll > 0.0 && !bike {
+    } else if (w.anti_roll > 0.0 || w.front_anti_roll.is_some_and(|a| a > 0.0)) && !bike {
+        // (the front axle's bar its own stiffness if given; a bar of none left out, so a front
+        // bar alone is the only bar, D-168's and D-111's 2026-11-15 additions)
         let mut bars = vec![
-            VehicleAntiRollBar::new(0, 1).stiffness(w.anti_roll),
+            VehicleAntiRollBar::new(0, 1).stiffness(w.front_anti_roll.unwrap_or(w.anti_roll)),
             VehicleAntiRollBar::new(2, 3).stiffness(w.anti_roll),
         ];
         if duals {
@@ -2722,6 +2749,16 @@ pub fn spawn(
             let n = file.wheel_count() as u32;
             bars.push(VehicleAntiRollBar::new(n - 2, n - 1).stiffness(w.anti_roll));
         }
+        let stiff: Vec<f32> = std::iter::once(w.front_anti_roll.unwrap_or(w.anti_roll))
+            .chain(std::iter::repeat(w.anti_roll))
+            .take(bars.len())
+            .collect();
+        let bars: Vec<VehicleAntiRollBar> = bars
+            .into_iter()
+            .zip(stiff)
+            .filter(|(_, k)| *k > 0.0)
+            .map(|(b, _)| b)
+            .collect();
         settings = settings.anti_roll_bars(bars);
     }
     let vehicle = if let Some(t) = file.tracked() {

@@ -748,6 +748,22 @@ impl Driver {
     }
 
     /// Planned afresh at the next tick (the vehicle was driven by someone, or moved).
+    /// How far it would drive to `goal` from `p` facing `f` (m, along the lane it would plan, as
+    /// it plans: a kerb stop come at with the kerb on its right, never turning back short), its
+    /// own plan left as it is (D-168's additions: which dozing cab is nearest by road).
+    pub(crate) fn way_to(&self, roads: &Roads, p: Vec3, f: Vec3, goal: Goal) -> f32 {
+        let mut d = self.clone();
+        d.goal = goal;
+        d.plan(roads, p, f);
+        let mut at = p.with_y(0.0);
+        let mut all = 0.0;
+        for q in &d.path {
+            all += q.with_y(0.0).distance(at);
+            at = q.with_y(0.0);
+        }
+        all
+    }
+
     pub(crate) fn replan(&mut self) {
         self.planned = None;
         self.arrived = false;

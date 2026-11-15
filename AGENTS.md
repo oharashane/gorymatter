@@ -843,7 +843,32 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   off and asleep, until `tow_seek` or `trash_work` finds them something (`Job::Wait`); the front
   loader keeps its rounds (`trash::ROUNDS`, `Truck::rounds`: the owner wants "some activity in
   the city"); `g.trash.roam` and `g.tow.roam` are the patrols they all had before. Play's `sleep` tests; `sleep_idle_town` is the
-  measure (`SLEEP_OFF`, `SLEEP_ROAM`, `SLEEP_DEAD_AWAKE`, `SLEEP_RIDE`, `SLEEP_NO`).
+  measure (`SLEEP_OFF`, `SLEEP_ROAM`, `SLEEP_DEAD_AWAKE`, `SLEEP_RIDE`, `SLEEP_NO`; D-168's additions:
+  `SLEEP_OLD`, `SLEEP_NO_NEW=zombies,cabs,beams,pieces`, `SLEEP_PLAYER`).
+- What sleeps with nobody near (D-168's additions). **The town** (`Game::in_town`, `town_tick` once a
+  tick, `g.sleep.town`) is inside the highway's inner edge; the dead count as in it. **Zombies**
+  (`wander.rs`): one with no player within `wander::WAKE_NEAR` (90 m) or its own reach, wherever the
+  player is, and nothing to do (no sound heard while anyone plays, no car window, not leaving the
+  hospital, not stunned or settling) is put to sleep in Jolt at a moment its trunk is under
+  `wander::CALM`, and its walker is skipped (`z.nap.asleep`); a part of it awake in Jolt wakes all of
+  it the next tick. The zombie nearest each player in the town wanders (`z.nap.wanders`, `nap.to`).
+  A test's zombies near its player act as before; `g.sleep.zombies_off` is the game before.
+  **Cabs** (`cab.rs`'s `cab_town`): nobody in the town, a free cab dozes (`Job::Doze`, at its rank or
+  pulled over, `Job::Park`); a player in the town on foot not yet offered one (`cabs.offered`) is sent
+  the nearest dozing cab (`cab_summoned`: to the kerb beside them, or a greeting where it stands
+  within `GREET_HERE`). A test's game with a player joined before its first step never dozes;
+  `g.cabs.no_doze`. **Beam cars** (`beamcar.rs`'s `BeamRest`): unmanned and no point gone 5 mm for a
+  second after `sleep::WAIT`, not stepped; anything that touches a point (a velocity on a node, a
+  pull, a torn beam), a player walking near or on it, an awake body near its box, a beam car under
+  way, or the ground under a wheel wakes it (`beams_wake`); `g.sleep.beams_off`. **Severed pieces**
+  (`solid.rs`): one in `pieces` with more parts cut than kept, slow and on the ground a second, is
+  made one body of boxes (`make_solid`): its `h::Body` names that body for every part, and
+  `Game::part_pose`/`part_mass` say where a part lies in it; `g.sleep.pieces_off`.
+- `tread_middle` in a vehicle's `[wheels]` (D-168's additions, `vehicles/README.md`'s "Where a tyre
+  pushes"): Jolt pushes a tyre at the point its cast finds, which jumps edge to edge on level ground;
+  the bus, the dually and the 18-wheeler's tractor have it on (the tractor with `front_anti_roll`).
+  Every other wheeled vehicle still rocks a little and leans less in turns than its springs say; do
+  not switch it on for another without the owner (it changes how a car drives).
 - Electric vehicles (D-167, `crates/play/src/electric.rs`): everything whose file's engine is electric
   but the e-bike (the cyber truck, the roadsters, the cabs, a factory car with the electric power unit,
   the ready track cars) is only ever in drive or reverse: `Veh::gear` is 1 or -1, never 0, and
