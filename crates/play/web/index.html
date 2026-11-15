@@ -1528,6 +1528,72 @@ function unstretched(g, pts) {
   }
   if (keep.length !== b.shown) { g.setIndex(keep); b.shown = keep.length; }
 }
+// The bats (D-181): small and black, a body, a head with two ears, and two wings cut with a
+// bat's scalloped trailing edge, each on its shoulder. A bat beats its wings while it moves faster
+// than `BAT_FLIES` m/s (the server flies it by its wings' forces at `BAT_HZ` beats a second; drawn
+// here each frame, in its own phase), folds them while it hangs, and a dead one's lie spread.
+const BAT_HZ = 11, BAT_AMP = 0.95, BAT_DIHEDRAL = 0.12, BAT_FLIES = 1.2;
+const BAT_HEAD = new T.SphereGeometry(0.026, 8, 6), BAT_EAR = new T.ConeGeometry(0.011, 0.032, 4), BAT_BODY = new T.SphereGeometry(1, 8, 6);
+const batWings = new Map();
+function batWing(span, chord) {
+  const key = span + ' ' + chord;
+  if (batWings.has(key)) return batWings.get(key);
+  // in the wing's own frame: out from the shoulder along x, its leading edge forward (+z)
+  const s = new T.Shape();
+  s.moveTo(0, chord * 0.42);
+  s.lineTo(span * 0.5, chord * 0.5);
+  s.lineTo(span, chord * 0.12);
+  s.lineTo(span * 0.8, -chord * 0.22);
+  s.lineTo(span * 0.66, -chord * 0.04);
+  s.lineTo(span * 0.47, -chord * 0.46);
+  s.lineTo(span * 0.3, -chord * 0.18);
+  s.lineTo(span * 0.12, -chord * 0.5);
+  s.lineTo(0, -chord * 0.46);
+  const g = new T.ShapeGeometry(s);
+  g.rotateX(Math.PI / 2);
+  batWings.set(key, g);
+  return g;
+}
+function makeBat(group, p, mats) {
+  // (near black, a dark brown grey: lit by the moon and the lamps it reads against the night)
+  const albedo = new T.Color(0x463e4c);
+  const mat = new T.MeshLambertMaterial({ color: albedo.clone(), side: T.DoubleSide });
+  mats.push({ mat, albedo, c: p.c });
+  const len = p.d[2], body = new T.Mesh(BAT_BODY, mat);
+  body.scale.set(0.034, 0.03, len); group.add(body);
+  const head = new T.Mesh(BAT_HEAD, mat); head.position.set(0, 0.008, len + 0.012); group.add(head);
+  for (const side of [1, -1]) {
+    const ear = new T.Mesh(BAT_EAR, mat); ear.position.set(side * 0.013, 0.032, len + 0.016); ear.rotation.z = -side * 0.35; group.add(ear);
+  }
+  const wings = [1, -1].map((side) => {
+    const pivot = new T.Group(); pivot.position.set(side * 0.03, 0.006, 0);
+    const w = new T.Mesh(batWing(p.d[0] - 0.03, p.d[1]), mat);
+    w.scale.x = side; pivot.add(w); group.add(pivot);
+    return { pivot, w, side };
+  });
+  const dead = !!(p.c && p.c.dead);
+  const f = { wings, dead, phase: Math.random() * Math.PI * 2, last: new T.Vector3(NaN, 0, 0), speed: 0, open: dead ? 1 : 0 };
+  poseBat(f, 0);
+  return f;
+}
+// a bat's wings at `open` (0 folded, 1 spread) and beat angle `a`
+function poseBat(f, a) {
+  for (const { pivot, w, side } of f.wings) {
+    const k = f.open;
+    w.scale.set(side * (0.35 + 0.65 * k), 1, 0.7 + 0.3 * k);
+    pivot.rotation.set(0, 0, side * (k * (f.dead ? -0.35 : a) + (1 - k) * -1.3));
+  }
+}
+function flapBat(o, dt) {
+  const f = o.flap, p = o.group.position;
+  if (!Number.isNaN(f.last.x) && dt > 0) f.speed += (p.distanceTo(f.last) / dt - f.speed) * Math.min(1, dt * 8);
+  f.last.copy(p);
+  if (f.dead) return;
+  const flies = f.speed > BAT_FLIES;
+  f.open = clamp(f.open + (flies ? 1 : -1) * dt * 5, 0, 1);
+  f.phase += dt * BAT_HZ * Math.PI * 2;
+  poseBat(f, BAT_DIHEDRAL + BAT_AMP * Math.cos(f.phase));
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
@@ -1535,7 +1601,11 @@ function addObj(o) {
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
   let rotorDisc = null, tailSpin = null;
   const glows = [], boards = [], halosOf = [];
+  let flap = null;
   for (const p of o.parts) {
+    // a bat (D-181): its body, head and ears, and two wings on their shoulders that beat while it
+    // flies, folded while it hangs, spread and still once dead
+    if (p.k === 'bat') { flap = makeBat(group, p, mats); continue; }
     const albedo = colourOf(p.c);
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
@@ -1857,7 +1927,7 @@ function addObj(o) {
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
   const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap });
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2564,6 +2634,14 @@ const SOUNDS = {
   // only written on the screen, D-103)
   'connect-mode': (out, t, e) => { const g = ac.createGain(); g.gain.value = 0.5; g.connect(out); SOUNDS.linked(g, t, e); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
+  // bats bursting out (D-181): their wings' flutter, more the more of them, and a squeak or two
+  bats: (out, t, e) => {
+    const n = Math.min(12, e.n || 3);
+    for (let i = 0; i < n * 4; i++) noise(out, t + i * 0.035 + Math.random() * 0.02, 0.025, 'bandpass', 900 + Math.random() * 700, 2, 0.12);
+    for (let i = 0; i < Math.min(3, n); i++) tone(out, t + 0.1 + Math.random() * 0.5, 0.05, 'sine', 7200 + Math.random() * 1500, 6000, 0.03);
+  },
+  // a bat killed: a thin squeak
+  bat_dies: (out, t) => { tone(out, t, 0.09, 'sine', 8000, 5200, 0.04); noise(out, t, 0.05, 'lowpass', 400, 1, 0.15); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
   // the gravity wand's line taking hold (D-50): a thunk and a short zap
   grapple: (out, t) => { noise(out, t, 0.06, 'lowpass', 700, 1, 0.5); tone(out, t, 0.12, 'square', 1500, 500, 0.05); },
@@ -10414,6 +10492,7 @@ function render(dt) {
       }
     }
     o.group.visible = true;
+    if (o.flap) flapBat(o, dt); // (a bat's wings, D-181)
     if ((frameN + id) % 3 === 0) relight(o, id);
     // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
     if (restMode && (frameN + id) % 30 === 0) placeObj(o);
@@ -11085,6 +11164,8 @@ window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here,
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
 // (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
 // had it, mode 0, against everything still, mode 1, for a comparison)
+// (the bats drawn, D-181: where, how fast, dead)
+window.__play.bats = () => [...objs.entries()].filter(([, o]) => o.flap && o.group.visible).map(([id, o]) => ({ id, at: o.group.position.toArray(), speed: o.flap.speed, dead: o.flap.dead, open: o.flap.open, dormant: !!o.dormant }));
 window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
 window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };

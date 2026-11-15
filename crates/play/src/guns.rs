@@ -854,6 +854,8 @@ impl Game {
     /// whole to the body's middle with as much of its turn as Jolt takes (`gmat::push`, shared
     /// with the beam cars' pushes, D-71); it was halved whole until taken.
     pub(crate) fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
+        // (a bat takes only what a round or a fist passing through so small a body leaves it, D-181)
+        let impulse = self.bat_knock(body, impulse);
         let moves = self
             .world
             .body(body)

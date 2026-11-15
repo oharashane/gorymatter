@@ -164,6 +164,10 @@ impl Game {
     pub(crate) fn sound(&mut self, kind: &str, at: Vec3, more: &Value) {
         if let Some((reach, what)) = self.reach_of(kind, more) {
             self.ears.noises.push(Noise { at, reach, what });
+            // (and the bats, D-181)
+            if self.bats.made {
+                self.bats.heard.push((at, what));
+            }
         }
     }
 
