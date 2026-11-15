@@ -806,7 +806,9 @@ fn the_bent_track_car_steers_as_its_frame_is_bent() {
     }
     // fresh: nothing comes near bending it, nothing turns its wheels, and it drives as it did
     // (master and the tree before the trackbend merge alike: aside 0.454 m and turned 0.36° at
-    // 80, the lane change's most yaw 35.8°/s, the held turn's 45.9°/s, stopped in 7.04 m)
+    // 80, the lane change's most yaw 35.8°/s, the held turn's 45.9°/s, stopped in 7.04 m; taken
+    // again for D-160, Jolt built from source with the stamp change: aside 0.485 m, turned
+    // 0.25°, 36.1 and 45.1°/s, stopped in 7.15 m)
     assert!(
         fresh.bent < 0.5 && fresh.torque < 3000.0,
         "fresh: {}",
@@ -819,13 +821,13 @@ fn the_bent_track_car_steers_as_its_frame_is_bent() {
         fresh.toe_end
     );
     assert!(
-        (fresh.straight.0 - 0.454).abs() < 0.05
-            && (fresh.straight.1 - 0.36).abs() < 0.1
-            && (fresh.lane.peak_yaw - 35.8).abs() < 1.0
+        (fresh.straight.0 - 0.485).abs() < 0.05
+            && (fresh.straight.1 - 0.25).abs() < 0.1
+            && (fresh.lane.peak_yaw - 36.1).abs() < 1.0
             && fresh.lane.swings == 0
-            && (fresh.held.peak_yaw - 45.9).abs() < 1.0
+            && (fresh.held.peak_yaw - 45.1).abs() < 1.0
             && fresh.held.swings == 0
-            && (fresh.stop - 7.04).abs() < 0.1,
+            && (fresh.stop - 7.15).abs() < 0.1,
         "fresh: {}",
         fmt_drive(&fresh)
     );

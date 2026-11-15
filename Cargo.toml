@@ -21,5 +21,11 @@ debug = 1
 # drives, `VehicleMut::set_suspension_lengths`, for the lowrider's rams, D-141; a wheel's tyre read and
 # set while it drives, `VehicleMut::tyre` and `set_tyre`, its radius, friction curves and angular
 # damping, for flat tyres, D-165); see vendor/oxijolt.
+#
+# oxijolt-sys (joltc and Jolt 5.6) carried in the repo and built from source, not oxijolt's
+# prebuilt archive, for a change to Jolt itself: every place it ordered two bodies by id it orders
+# them by when they were added, so bodies made elsewhere change no scene (D-160). Building it needs
+# CMake 3.20 or newer and a C++17 compiler (AGENTS.md).
 [patch.crates-io]
 oxijolt = { path = "vendor/oxijolt" }
+oxijolt-sys = { path = "vendor/oxijolt-sys" }

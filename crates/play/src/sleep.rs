@@ -553,11 +553,6 @@ impl Game {
             {
                 wake.push((s, 1));
             }
-            if vel.length() > REST_UNDER || ang > REST_TURN {
-                if let Some((lo, hi)) = self.box_of(s) {
-                    under_way.push((s, lo, hi, vel, ang));
-                }
-            }
             let used = self.vehs[s].rest.driven == tick || self.manned(s);
             #[cfg(test)]
             let used = used || self.sleep.keep_awake.contains(&s);
@@ -570,6 +565,15 @@ impl Game {
                     p.distance(at) <= STAYED && q.dot(rot).abs() >= STAYED_TURN
                 })
             };
+            // (under way, it wakes what it comes near: at a speed and out of the place it was, as
+            // the module says; one that trembles in its place wakes nothing, D-160's 2026-11-15
+            // addition: on Jolt built here the 18-wheeler's tractor trembled past `REST_UNDER`
+            // and woke its own trailer every tick, so neither slept)
+            if fast && !stays(self.vehs[s].rest.anchor) {
+                if let Some((lo, hi)) = self.box_of(s) {
+                    under_way.push((s, lo, hi, vel, ang));
+                }
+            }
             let r = &mut self.vehs[s].rest;
             let held = stays(r.anchor);
             if !held {

@@ -1430,6 +1430,18 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// Bodies of no account made last at the first step, 1 g boxes 5 cm across asleep far from
+    /// everything: D-160's probe that bodies made elsewhere change no scene (`PLAY_PROBE_BOXES`,
+    /// or a test's own number).
+    pub(crate) extra_bodies: usize,
+    /// And that many more made and taken away again, so every body made after them is made on a
+    /// freed id (`PLAY_PROBE_ID_GAP`, D-160).
+    pub(crate) freed_bodies: usize,
+    /// And that many more made awake, dropped from heights a few centimetres apart so that each
+    /// comes to rest and Jolt puts it to sleep at its own tick: every one that sleeps moves the
+    /// last body in Jolt's list of awake bodies into its place, so the scene's bodies are listed in
+    /// a different order from then on (`PLAY_PROBE_AWAKE`, D-160's addition on D-168's sleep).
+    pub(crate) awake_bodies: usize,
     /// The court house's kiosks only read (`GORYMATTER_COURT_CLOSED=1`, the kill switch), and
     /// the changes made at them, the last `court::REMEMBER` (D-146's addition).
     court_closed: bool,
@@ -2159,6 +2171,18 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            extra_bodies: std::env::var("PLAY_PROBE_BOXES")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            freed_bodies: std::env::var("PLAY_PROBE_ID_GAP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            awake_bodies: std::env::var("PLAY_PROBE_AWAKE")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             court_closed: court::closed_from_env(),
             court_log: std::collections::VecDeque::new(),
             court_empty: None,
@@ -6017,6 +6041,62 @@ impl Game {
         Some(id)
     }
 
+    /// D-160's probe: `extra_bodies` boxes made asleep far from everything, `freed_bodies` more
+    /// made and taken away again, so the bodies made after them get freed ids, and `awake_bodies`
+    /// more made awake, each put to sleep by Jolt at its own tick.
+    fn probe_boxes(&mut self) {
+        let gap = self.freed_bodies;
+        if self.extra_bodies + gap + self.awake_bodies == 0 {
+            return;
+        }
+        let Ok(shape) = oxijolt::Shape::new_box(oxijolt::Vec3::new(0.025, 0.025, 0.025)) else {
+            return;
+        };
+        let mut made = Vec::new();
+        for i in 0..self.extra_bodies + gap {
+            let at = Vec3::new(
+                -600.0 + 0.2 * (i % 50) as f32,
+                0.03,
+                600.0 + 0.2 * (i / 50) as f32,
+            );
+            if let Ok(b) = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .mass(0.001)
+                    .activation(oxijolt::Activation::DontActivate),
+            ) {
+                made.push(b);
+            }
+        }
+        for b in made.split_off(self.extra_bodies.min(made.len())) {
+            let _ = self.world.remove_body(b);
+        }
+        // (the awake ones on a plate of their own, dropped from 5 cm, 7 cm, 9 cm and so on)
+        if self.awake_bodies == 0 {
+            return;
+        }
+        let plate = Vec3::new(-600.0, -0.5, 640.0);
+        let Ok(slab) = oxijolt::Shape::new_box(oxijolt::Vec3::new(10.0, 0.5, 10.0)) else {
+            return;
+        };
+        let _ = self
+            .world
+            .create_body(&slab, &BodySettings::new_static().position(v3(plate)));
+        for i in 0..self.awake_bodies {
+            let at = plate
+                + Vec3::new(
+                    -9.0 + 0.4 * (i % 40) as f32,
+                    0.525 + 0.05 + 0.02 * i as f32,
+                    -9.0 + 0.4 * (i / 40) as f32,
+                );
+            let _ = self.world.create_body(
+                &shape,
+                &BodySettings::new_dynamic().position(v3(at)).mass(0.001),
+            );
+        }
+    }
+
     // ------------------------------------------------------------ one tick
     fn step(&mut self) {
         // (the alleys' walls, after everything the town and a scene made, so every body made
@@ -6155,6 +6235,8 @@ impl Game {
             }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
+            // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
+            self.probe_boxes();
         }
         // (for pictures, "respawn the lot" at a set second, D-41's addition)
         self.test_respawn_lot();
@@ -12568,6 +12650,23 @@ mod tests {
         }
     }
 
+    /// D-160's look at the fold test's edge: the same crash at speeds a hair apart.
+    #[test]
+    #[ignore = "a measure: cargo test --release -p play sheet_fold_edge -- --ignored --nocapture"]
+    fn sheet_fold_edge() {
+        let speeds: Vec<f32> = std::env::var("SHEET_SPEEDS")
+            .unwrap_or("49.8,49.9,50.0,50.1,50.2".into())
+            .split(',')
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        for kmh in speeds {
+            let (_, rose, left, crush, sets, _, _, _) = sheet_bonnet(kmh);
+            println!(
+                "SHEETEDGE {kmh} km/h: rose {rose:.3} m, left {left:.3} m up, grille crushed {crush:.3} m, set bent {sets} times"
+            );
+        }
+    }
+
     #[test]
     fn a_sheet_bonnet_folds_and_stays_folded() {
         for kmh in [30.0, 50.0] {
@@ -13015,9 +13114,34 @@ mod tests {
                     }
                 }
                 g.step();
+                if std::env::var("HOOD_TRACE").is_ok() {
+                    let flat = g.world.body(g.vehs[slot].built.chassis).map_or(0.0, |b| {
+                        Vec3::from(b.linear_velocity()).with_y(0.0).length()
+                    });
+                    eprintln!(
+                        "HOODCRASH up {k} flat {:.3} km/h ign {:?}",
+                        flat * 3.6,
+                        g.vehs[slot].ign.run
+                    );
+                }
             }
-            for _ in 0..150 {
+            for k in 0..150 {
                 g.step();
+                // (D-160's look: `HOOD_TRACE` prints the crash tick by tick)
+                if std::env::var("HOOD_TRACE").is_ok() && k < 40 {
+                    let v = &g.vehs[slot];
+                    let flat = g.world.body(v.built.chassis).map_or(0.0, |b| {
+                        Vec3::from(b.linear_velocity()).with_y(0.0).length()
+                    });
+                    eprintln!(
+                        "HOODCRASH k {k} flat {:.3} km/h vz {:.3} ign {:?}",
+                        flat * 3.6,
+                        g.world
+                            .body(v.built.chassis)
+                            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).z * 3.6),
+                        v.ign.run
+                    );
+                }
             }
             // (thrown from the seat by the crash: back in)
             if !matches!(g.players[0].mode, Mode::Drive { .. }) {
@@ -13028,6 +13152,16 @@ mod tests {
                 }
                 g.enter_running(0, slot).expect("back in");
                 g.players[0].mode = Mode::Drive { veh: slot };
+            }
+            // (a crash that takes 25 km/h off stalls the engine, D-96: the driver turns the key,
+            // thrown or not, so the test asks about the bonnet alone; D-160, the owner: "tests
+            // should be made to be as predictable and deterministic as possible")
+            if matches!(
+                g.vehs[slot].ign.run,
+                ignition::Run::Off | ignition::Run::Stalled
+            ) {
+                g.set_gear(slot, 1);
+                g.turn_key(0);
             }
         }
         let _ = g.world.remove_body(wall);
@@ -13088,12 +13222,45 @@ mod tests {
         g.players[0].input.f = 1.0;
         let mut was = pieces(&g);
         for t in 0..(secs / DT) as u32 {
+            // (the wheel kept to the floor's middle, as the plow's driver keeps it, D-160: left
+            // straight, a car whose crash had turned its wheels drove off the floor's side)
+            if let Some((p, r)) = pose(&g.world, g.vehs[slot].built.chassis) {
+                let nose = r * Vec3::Z;
+                g.players[0].input.s =
+                    (0.4 * (p.x - x0) + 2.0 * nose.x.atan2(nose.z)).clamp(-1.0, 1.0);
+            }
             g.step();
             let built = &g.vehs[slot].built;
             let (rpm, kmh) = (
                 built.get(&g.world, "rpm"),
                 built.get(&g.world, "forward") * 3.6,
             );
+            // (D-160's look: `HOOD_TRACE` prints the drive every 0.25 s)
+            if std::env::var("HOOD_TRACE").is_ok() && t % 15 == 0 {
+                let v = &g.vehs[slot];
+                let at = pose(&g.world, v.built.chassis).map_or(Vec3::NAN, |p| p.0);
+                eprintln!(
+                    "HOODTRACE t {:.2} at {:.1} {:.2} {:.1} kmh {kmh:.2} rpm {rpm:.0} gear {} want {} missed {:?} ign {:?} lug {:.2} parked {} engine {:.3} burning {} mode {} input f {:.2}",
+                    t as f32 * DT,
+                    at.x,
+                    at.y,
+                    at.z,
+                    v.gear,
+                    v.want,
+                    v.missed,
+                    v.ign.run,
+                    v.ign.lug,
+                    v.ign.parked,
+                    v.engine,
+                    v.burning,
+                    match g.players[0].mode {
+                        Mode::Drive { .. } => "drive",
+                        Mode::Walk => "walk",
+                        _ => "other",
+                    },
+                    g.players[0].input.f
+                );
+            }
             speeds.push(kmh);
             run.top = run.top.max(kmh);
             if rpm > redline * 0.9 && g.vehs[slot].gear < top_gear {
@@ -17071,6 +17238,23 @@ mod tests {
             g.step();
         }
         g.players[0].input.f = 0.0;
+    }
+
+    /// Ticks in the limiter's band after which the test's driver changes up whatever the road speed
+    /// (D-160): a car whose tyres catch their grip near the end of a gear sits on its limiter, the
+    /// clutch slipping, until the road speed reaches 0.9 of the red line, or never does.
+    pub(crate) const LIMITED_FOR: u32 = 6;
+
+    /// Whether the test's driver changes up now (D-160, the owner: "tests should be made to be as
+    /// predictable and deterministic as possible"): at 0.9 of the red line on the road, as before, or
+    /// once the engine has sat in the limiter's band `LIMITED_FOR` ticks (`limited` counts them).
+    pub(crate) fn change_up(d: &Dash, redline: f32, limited: &mut u32) -> bool {
+        if d.rpm >= redline * (1.0 - gmat::vehicle::LIMITER_BAND) {
+            *limited += 1;
+        } else {
+            *limited = 0;
+        }
+        d.road > 0.9 * redline || *limited >= LIMITED_FOR
     }
 
     /// Whether the strain's time runs (`strained`), as a `Dash` reads it.

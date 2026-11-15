@@ -9132,6 +9132,68 @@ them.
   from 50 km/h than before), and whether its rear tyres should grip less, which makes it livelier
   and, at 1.0, spins it with W held.
 
+**Addition, 2026-11-14 and 15: the wagon made slower than the sedan.** The owner, 2026-11-14:
+"the wagon should be slower than the sedan", unsure by how much. It had been the quicker of the
+two off the line from the start ("the wagon is quicker off the line than the sedan for its weight
+over its driven rear wheels", above: 9.73 s to 100 km/h against 9.77, and on its springs 7.92 s):
+the sedan spins its rear tyres pulling away, and the wagon's weight further back holds its tyres
+down. Its test had asked for 9 to 11 s, a bar set by the sedan's 10 s. Measured on D-160's branch
+(`flaky`, master 4a9cadf merged), both cars on the same floor in the same run, with the test's own
+driver (`run_up`, changing up at 0.9 of the red line) and D-160's steadier one (`change_up`, that
+or after 0.1 s on the limiter):
+
+- **As it was** (1,265 kg): 100 km/h in 8.97 s and 8.00 s; the sedan (1,227 kg) 9.83 s and
+  8.63 s. Quicker by 0.86 and 0.63 s.
+- **The levers measured** (to 100 km/h, run_up's driver / the steady one; the sedan 9.83 / 8.63):
+  - weight in the rear body's own pieces (the roof, tailgate, its glass, load floor, rear quarters,
+    sides and their glass, together): 50 kg more 9.47 / 8.30, 100 kg 10.45 / 8.55, 150 kg 10.08 /
+    8.93, 175 kg 10.60 / 9.03, 200 kg 11.15 / 9.15. Weight at the back also loads the driven
+    wheels, so it slows the launch less than its share of the mass. But those pieces, 2.4 times
+    heavier on the same welds, broke away: into a wall at 50 km/h the roof and both rear side
+    windows came off (5 pieces against 2) and the rear frame bent 11.4° (5.7° before);
+  - a taller final drive is no lever: the wagon is short of grip, not of power. 3.6 for its 3.9
+    took it to 9.55 s on run_up's driver but 7.97 s on the steady one, quicker; with 100 kg more,
+    3.7 gave 9.95 / 8.50 and 3.6 9.80 / 8.58, against 10.45 / 8.55 for the weight alone;
+  - the same weight in its shell (the chassis body, the floor pan the pieces are welded to), its
+    centre unchanged: 150 kg 10.53 / 8.98, 200 kg 10.72 / 9.20; with its centre moved to where that
+    rear body is: 150 kg 10.17 / 8.78, 175 kg 11.07 / 8.93 (on the bar exactly), 185 kg 11.02 /
+    9.18, 190 kg 11.13 / 9.23, 200 kg 10.62 / 9.25. (Neither driver's time falls evenly with the
+    weight: each turns on the tick a gear change comes.)
+- **What changed** (`vehicles/wagon.toml`): its shell 185 kg heavier (760 to 945 kg) with its
+  centre of mass moved from [0, -0.1, -0.05] to [0, -0.012, -0.291], toward the middle of the roof,
+  tailgate, load floor, sides and their glass (0.35 m up and 1.28 m back): the longer body's weight
+  where that body is. No piece, weld, hinge or bend changed. The wagon is 1,450 kg, 223 kg over the
+  sedan; the sedan is as it was.
+- **As it is now** (the sedan the same in every run):
+
+  | | wagon before | wagon now | sedan |
+  |---|---|---|---|
+  | mass, kg | 1,265 | 1,450 | 1,227 |
+  | 0 to 100 km/h, run_up's driver / the steady one, s | 8.97 / 8.00 | 11.02 / 9.18 | 9.83 / 8.63 |
+  | 0 to 60 mph, the same, s | 8.42 / 7.45 | 10.35 / 8.52 | 9.33 / 8.12 |
+  | top speed, where it stops gaining in top gear (under 0.05 km/h in a second) | 152.4 km/h (94.7 mph) | 146.3 km/h (90.9 mph) | 151.6 km/h (94.2 mph) |
+  | the most run_up reaches before its red line or its 60 s end (its limit, not a top speed) | 153.0 km/h | 144.1 km/h | 151.1 km/h |
+  | from 100 km/h with S held | 39.07 m, 2.92 s | 40.32 m, 2.88 s | 39.07 m, 3.05 s |
+  | standing; straight at 60; round the held turn at 60: wheels on their stops | 0, 0, 0 | 0, 0, 0 | |
+  | leaning out in that turn, its last second (the most) | 3.00° (3.12°) | 2.82° (3.02°) | |
+  | lane change at 80: most yaw, slip, swings after | 24.2°/s, 0.9°, 0 | 23.4°/s, 0.7°, 0 | |
+  | over a 12 cm strip at about 20 km/h: up and down, pitched, still in | 0.078 m, 3.3°, 0.28 s | 0.073 m, 3.7°, 0.30 s | |
+  | driven at a kerb at 50 km/h at 15° / 30°: most tilt, a wheel off | 6.2°, 0.10 s / 4.4°, 0.13 s | 6.3°, 0.12 s / 6.2°, 0.18 s | |
+  | into a wall at 30 / 50 km/h: off; g | both headlamps; 13.4 / 22.4 | both headlamps; 14.8 / 25.7 | |
+  | at 50 km/h: bumper crushed, front and rear frame bent | 0.457 m, 14.1°, 5.7° | 0.476 m, 22.9°, 5.8° | |
+
+  (`sprung_numbers`' own run to 100 km/h, its driver changing up at 0.97 of the red line: 8.05 s
+  before, 9.25 s now.)
+- **Test**: `the_wagon_drives_as_a_heavier_sedan` measures both cars in the same run by both
+  drivers and asks for the wagon at 100 km/h at least 0.3 s after the sedan by each
+  (`WAGON_LATER`), in place of 9 to 11 s; its other bars as they were (heavier than the sedan and
+  more of it behind the seats, the sedan's torque, its top past 140 km/h by run_up). Now: the wagon
+  11.02 and 9.18 s, the sedan 9.83 and 8.63. The measure `wagon_vs_sedan` (ignored) launches any
+  car both ways (`WAGON_VS=wagon,sedan`; `GORYMATTER_ROOT` at a copy of the files tries a wagon
+  changed). The springs test passes as it was.
+- **For the owner to feel**: the wagon about 1 s behind the sedan to 60 mph by the test's driver
+  (0.4 s by the steadier one), and 3.3 mph under it at the top (3.8 under its own old top).
+
 ## D-110 — Two new cars: a muscle coupe that breaks its tyres loose under power, and a light track car of tubes hidden in a lock-up garage (2026-11-05)
 
 The owner: "let's add some new cars in the meantime", among them "dodge challenger (over
@@ -18246,6 +18308,255 @@ with the review's probe; the live ports were never touched.
   after 807, two factory orders reaching the game; four sockets that never read for 60 s, 11 MB and
   flat; 30 joins from one address, 8 in and 22 told "full"; 600 reads of the lab's stats, 1,350 a
   second; the page check 40 snapshots, no errors.
+
+## D-160 — Why adding bodies anywhere flipped tests, and the fix: Jolt ordered its work by body ids, and every body made earlier moves every later body's id along; now it orders by when each body was made, so bodies made elsewhere change no scene bit for bit (2026-11-12)
+
+The owner: "i need to understand better the issue with number of objects affecting tests, so far
+none of those options seem like they are addressing root cause ... we need to fix the flakiness
+soon."
+
+- **What was seen.** `tests::dually::the_dually_plows_a_street` (D-53, D-69, D-137) passed or
+  failed depending on how many bodies existed anywhere in the world, even asleep bodies far away
+  that never touched the street (D-66, D-109, D-137, D-144, D-145). D-145's probe: with 41, 43 or 50
+  little boxes of no account it passed, with 42 it failed exactly as with the roadster's 42 bodies.
+- **The cause, in plain words.** Jolt, the physics engine, gives every body an id, and the id is
+  just its slot number in a list: the first body made is 0, the next 1, and so on. So every body
+  made earlier pushes every body made after it one slot along. Each tick, Jolt works out every
+  contact (two things touching) and then solves them one after another, in a fixed order so that a
+  run is the same every time. That order was a scrambled number made from the two bodies' ids
+  (`ContactConstraintManager::SortContacts`, the sort key a hash of the two body ids and their
+  parts). Push the ids along by 42 and every contact's scrambled number changes, so the same
+  contacts are solved in a different order. The answer differs only in the last decimal places of
+  a few numbers, but the plow street is chaotic (below): a difference that small grows within
+  seconds until a wheel does or does not ride up onto a sedan. Only contacts matter because a body
+  touching nothing has nothing to put in order: the boxes far away were never solved with anything;
+  what they did was move the street's ids. The welds and hinges were never affected: Jolt orders
+  those by the order they were made, which boxes do not change.
+- **How it was found** (every scene body's position, rotation and velocities written bit for bit
+  every tick, `PLOW_HASH`, and compared; town 42 at 50 km/h, master dd8ce68 as built then):
+  - the same number of boxes twice: identical to the last bit, so a run is repeatable;
+  - 0 against 41, 42, 43 and 50 boxes made at the end of the first step: identical through tick 60.
+    The street's ids moved by exactly the count (a zombie's pelvis id 7945, 7986, 7987, 7988, 7995).
+    The first difference was at tick 61, the first step after the street is laid, and only in the
+    two zombies standing on the floor, the only street things touching anything yet. The parked
+    sedans stayed identical until the plow reached them. With 42 the truck climbed (a wheel on a
+    sedan for 1 tick, risen 0.128 m, 27.9 km/h at the slowest); with 0, 41, 43 and 50 it cleared,
+    each ending differently;
+  - 42 boxes made after the street, so no street id moved: identical until tick 1151, when the
+    zombies were hit and the pieces they came apart into were made on ids the boxes had moved;
+  - 42 boxes made and taken away again, so the first sedan was made on the freed slots: identical
+    until tick 577, the plow meeting that sedan.
+  So the boxes being there did nothing; an id that changed did something the moment its body was in
+  a contact.
+- **The fix, in Jolt itself** (`vendor/oxijolt-sys`, D-160's change marked `gorymatter (D-160)` in
+  its sources). Each body now gets a creation stamp when it is added to the world: 0, 1, 2, ...,
+  never given back, so a body's place in that count does not depend on slots freed by bodies taken
+  away. Bodies made elsewhere make every later stamp bigger, but they never change which of two
+  bodies was made first. Everywhere Jolt put two bodies in order by id, it now puts them in order by
+  stamp: the order an island's contacts are solved in (the two bodies' stamps, then a scrambled
+  number from their parts alone, no ids in it); which body of a touching pair is "body 1" (four
+  places: when a pair is first met, when it is cached, when it is read back from the cache, when a
+  contact is added); the tie-break between two fast bodies' sweeps; and a player character's
+  contacts. The stamp sits in four bytes that were padding, so a body is still 128 bytes. The first
+  try left out one of the four "body 1" places (`AddContactConstraint`). There the respawned
+  dually's ids carried a higher reuse number than the sedans', so the freed-slots probe still split
+  at tick 574. Printing each island's contacts in solve order at that tick showed every dually and
+  sedan contact with its two bodies the other way round, and that place was fixed.
+- **The proof** (the build as committed, town 42 at 50 km/h, every scene body every tick, 345,049
+  lines of positions, rotations and velocities): 0, 41, 42, 43 and 50 boxes made at the end of the
+  first step, and 42 made and taken away first, all identical to the last bit. All six cleared,
+  risen 0.025 m, 35.55 km/h at the slowest. Play's new
+  `bodies_made_elsewhere_change_no_scene` runs the same street as laid, with 42 boxes more, and
+  with 42 ids freed, and fails if any scene body differs in any bit on any tick.
+  `PLAY_PROBE_BOXES=N` (and `PLAY_PROBE_ID_GAP=N`) does the same to any test; `plow_probe`
+  (ignored) is one street run with the trace.
+- **The plow street at 50 km/h is chaotic in the physics itself** (point 3 of the brief). On the
+  fixed build, starting the truck 1 or 2 mm to either side or setting its speed 0.01 or 0.02 km/h
+  either way: every run cleared, but the most the truck rose ran from 0.021 to 0.486 m and its
+  slowest from 31.2 to 35.7 km/h (as laid: 0.025 m and 35.55). On the build before, the speed
+  nudged the same way gave 0.019 to 0.219 m. A tick with a wheel on a car is a rare edge on a street
+  this sensitive. The fix does not make that go away; it makes it the same every time, whatever is
+  made elsewhere.
+- **The street test now** (the fixed build): each of the three towns cleared 10 of 11 with 1 driver
+  killed, 30 of 33 against `PLOW_CLEARS` 30, no wheel on a car. It passes, on its bar, and gives
+  that answer with 0 or 42 bodies more.
+- **Jolt is now built here from source** (`vendor/oxijolt-sys`, through `[patch.crates-io]`; the
+  game used oxijolt's prebuilt archive before, built with GCC 12.3; this machine has GCC 13.3, with
+  the same CMake options). A different compiler rounds a few sums differently, so every scene's last
+  bits move once, patch or no patch. The unchanged Jolt built from source differed from the archive
+  from the first tick traced. Four tests turned on that alone, the same with and without the patch:
+  play's `the_cars_drive_as_they_did` (the police car 0 to 100 km/h in 8.57 s against 7.87 on
+  record, bar 3%, its top 180.9 against 188.3 km/h; the archive gives 7.82 with 0 to 3 bodies of no
+  account), play's `a_crumpled_sheet_bonnet_comes_off_at_speed` ("jeep2: it stayed on"), and gmat's
+  `the_files_drive_as_they_did` and `the_files_drive_as_they_did_on_six_wheels_code`, which hold
+  each file's numbers exactly (D-52's records of change). No bar moved. The two gmat records were
+  taken again with the new numbers in the code; the two play tests are for the owner (below).
+- **Why the compiler moved the police car by 9%: two thresholds in how the test drives it**
+  (every tick traced, `NUMBERS_TRACE`, the archive's build against this one):
+  - *0 to 100 km/h.* It pulls away in first with its tyres spinning, the engine held about 5,427
+    rpm inside the limiter's band (the throttle eases shut over the last 3% of the red line, 5,335
+    to 5,500 rpm). Both builds ran within 0.4 km/h of each other until 2.5 s. At 2.75 s this
+    build's tyres caught their grip (the driven wheels at 4,519 rpm against the road's 4,307). The
+    engine rose to 5,460 to 5,477 rpm, the limiter all but shut the throttle, the clutch slipped,
+    and 40 to 46 km/h took about 1.1 s. The archive's tyres kept spinning at a steady 5,280 and it
+    pulled on. The change to second (when the road speed in first passes 0.9 of the red line,
+    4,950 rpm) came at 3.13 s on the archive and 3.87 s here, both at 46.1 km/h. Every change after
+    it was 0.75 s apart, and so was 100 km/h: 7.82 s against 8.57.
+  - *Its "top".* In fourth the car settles at 157.98 km/h, which is 4,950 rpm on the road, the very
+    speed the driver changes up at. It creeps over that at 31.0 s on the archive's build and at
+    47.65 s on this one. The test takes the most it reached in 60 s, so 187.5 km/h against 180.9.
+    That measures when a speed the car only approaches crosses a line, not its top speed.
+  A steadier question (for the owner): change up when the engine has sat in the limiter's band a
+  moment, or when the car stops gaining, as well as at 0.9 of the red line; take the top speed as
+  where it stops gaining in top gear, not the most in 60 s; or take each number as the middle of 5
+  starts 1 mm apart.
+- **Why the jeep2's folded bonnet "stayed on": it never drove.** The test drives it into a wall at
+  30 km/h and then floors it for 20 s. On both builds the crash stalls its engine (D-96: 25 km/h off
+  its speed within a quarter second): the archive's went from 28.6 km/h to 0.2 in one tick, this
+  build's 28.6, 17.3, 12.7, 3.9 (25.3 off). On the archive's build the hard stop threw the driver
+  from the seat ("driver thrown from the jeep2 (9.9 kN)", the seat's weld letting go past 9 kN).
+  The test puts a thrown driver back in, and getting in starts the engine, so the jeep drove off
+  and the bonnet blew away. On this build the stop was spread over three ticks, the driver stayed
+  in, the engine stayed stalled, and the jeep sat still for the 20 s ("top 0 km/h"). So the test
+  passed only while the crash happened to throw its driver over a 9 kN line, through a crash stall
+  that came after the test was written (D-96 after D-45). A steadier question (for the owner): after
+  the crash the test turns the key on a stalled engine, as a driver would, thrown or not, and asks
+  only about the bonnet.
+- **The cost.** The process's CPU time a step (`step_time`, town 1987, three runs each on the shared
+  machine): the archive 10.67, 10.38 and 10.65 ms; Jolt from source unchanged 10.31, 10.28 and
+  11.46; with the fix 10.29, 10.32 and 11.71. Ordering by stamps costs nothing measurable.
+- **For the owner**: whether the plow street keeps asking about a single tick with a wheel on a car
+  at a speed this chaotic (it passes, on its bar); the two steadier questions above, for the police
+  car's numbers and the folded bonnet; neither test was changed.
+- **Not done**: our own code still sorts a query's hits by id in one place (`roadkill.rs`, a tyre on
+  flesh). An id order survives bodies made elsewhere, but not slots freed and reused. A rule for it
+  is in AGENTS.md.
+- **The owner's answer** (2026-11-12, on the police car's and the folded bonnet's tests): "tests
+  should be made to be as predictable and deterministic as possible". Done on this branch since:
+  - *the police car's numbers*: the test's driver changes up after the engine has sat in the
+    limiter's band 0.1 s (`change_up`, `LIMITED_FOR` 6 ticks) as well as at 0.9 of the red line,
+    and the top speed is where it stops gaining in top gear (under 0.05 km/h in a second). The
+    record taken again on this build: the sedan 8.63 s to 100 km/h, 151.6 km/h at the top, stopped
+    in 39.07 m and 3.05 s; the police car 7.45 s, 187.4 km/h, 37.91 m, 2.77 s (the dually through
+    the same driver 21.58 s, 107.5 km/h, 44.04 m);
+  - *the folded bonnet*: after the crash the test turns the key on a stalled engine, thrown or
+    not, and the test's driver keeps the wheel to the floor's middle (left straight, the sedan in
+    `a_dented_bonnet_stays_on_at_top_speed`, its wheels turned by the crash, curved 395 m aside in
+    28 s and drove off the floor's edge at 142 km/h on this build). The six bonnet tests passed;
+  - *the plow street*: no longer known flaky. A wheel on a car counts once it stands there 6 ticks
+    (0.1 s; the grazes were 1 tick, risen 0.08 to 0.13 m), and a run counts as cleared when every
+    car ended off to a side, whatever a barrel did to the driver after (D-31; the kills are
+    printed, not barred). Not yet run on this build;
+  - the gmat records of the two jeeps, which D-153 took again on master meanwhile (the targa roof
+    off), still hold master's numbers from the archive's build: they must be taken again here;
+  - play's `trackbend` fresh-car record taken again on the build before the last merge (aside
+    0.485 m, turned 0.25°, 36.1 and 45.1°/s, stopped in 7.15 m); not yet run since.
+- **The full suite on d1ad0e9** (master d1e4703 merged in, before the changes above, CPU-bound on
+  the shared machine): play 619 passed, 6 failed, 281 ignored (12,677 s); gmat 53 passed, 11 ignored;
+  the wiki's 7 passed and 271 pages, 0 problems; the page check 40 snapshots, no errors. The six:
+  the police car's numbers and the jeep v2's folded bonnet (above); `a_dented_bonnet_stays_on_at_top_speed`
+  (the sedan off the floor's edge, above); `the_wagon_drives_as_a_heavier_sedan` (0 to 100 km/h in
+  8.97 s against a bar of 9 to 11: the same launch as the police car's, by the look of it; through
+  the new driver it reads 8.00 s, and the sedan 8.63, so its bar, set by the sedan's 10 s, would
+  need the owner); `trackbend::the_bent_track_car_steers_as_its_frame_is_bent` (the fresh car's
+  record, above); and `harden::the_welcome_s_town_and_meshes_are_a_gzipped_file` (a broken pipe on
+  a socket write under load; alone it passed in 7.3 s).
+- **The jeep v2's fold at 50 km/h** (`a_sheet_bonnet_folds_and_stays_folded`, still known flaky):
+  a real edge, not dice. The same crash 0.1 km/h apart from 49.5 to 50.5 km/h stayed folded at 6 of
+  11 speeds; at the other five the sheet was strained past what it holds and reset to its shape
+  (left 0.04 m below where it was built, at 49.5 it never set bent). At 30 km/h it folded and stayed
+  at all 11 (0.19 to 0.25 m up). A stable question needs the owner to say whether a sheet lost
+  and reset in a 50 km/h crash is acceptable, or the sheet's limit looked at.
+- **Status at the pause** (2026-11-12, the machine restarted for the owner's two-week trip): branch
+  `flaky`, everything committed, nothing running; the next steps were the build, the jeeps' gmat
+  records, the plow street nudged, master merged, the suite.
+- **After the pause** (2026-11-13 and 14; master 6b94629 merged first, so that the records and the
+  nudged street were measured on the commit the suite ran):
+  - the two jeeps' gmat records taken again on this build (after D-153's targa roofs);
+  - *the plow street's new question, with the truck started as laid, 1 mm left and 1 mm right*:
+    every car off to a side in 33 of 33 each time, a wheel on a car 6 ticks or more in 0 (at all
+    in 0), stopped in 0; the driver killed by a barrel in 4, 2 and 3 runs. The old question
+    (cleared as the run's single word) would have read 29, 31 and 30 of 33 against its bar of
+    30: as laid it would have failed. The owner is still to say whether the new question, which
+    lets a barrel's kill and a wheel's one-tick graze pass, is right;
+  - **the suite on 4839fc0**: play 636 passed, 1 failed, 285 ignored (8,228 s on the shared
+    machine); gmat 53 passed, 11 ignored; the wiki's 7 passed and 276 pages, 0 problems; the page
+    check 40 snapshots, no errors. The police car's numbers, the six bonnet tests, the plow
+    street, trackbend's fresh car and the welcome's gzipped file (a broken pipe under load in the
+    suite before) passed. The one failure: `the_wagon_drives_as_a_heavier_sedan`, 0 to 100 km/h
+    in 8.97 s against its bar of more than 9 (left as it is: through the police car's new driver it
+    reads 8.00 s and the sedan 8.63, so the bar, set by the sedan's 10 s, is the owner's to set
+    again). The jeep v2's fold at 50 km/h stays known flaky (above).
+- **Addition, 2026-11-14 and 15: master merged again, the owner's answers, the new systems under
+  the fix.**
+  - *The merge*: master 4a9cadf (64 commits: D-167's electric drive and the pit chargers, D-168's
+    sleeping vehicles, D-169's one wand and its machine, the loop fix, tipfix, mpfix2) merged into
+    `flaky`. One conflict, the root `Cargo.toml`'s comment on the patched crates: both kept
+    (master's tyre additions to oxijolt for D-165, then this branch's oxijolt-sys built from
+    source). `decisions.md`, `AGENTS.md`, play's `main.rs` and gmat's `vehicle.rs` merged on their
+    own. Jolt built from `vendor/oxijolt-sys` as before (master did not touch it).
+  - *The owner's answers* (2026-11-14): on the wagon's 0 to 100 bar, "the wagon should be slower
+    than the sedan", unsure by how much. Its bar is now that, measured in the same run, and the
+    wagon itself made slower, since it was the quicker car by both drivers (D-109's addition of
+    the same date, all the numbers there): 185 kg more in its shell where its longer body is, 100
+    km/h in 11.02 s against the sedan's 9.83 by the test's driver and 9.18 against 8.63 by the
+    steady one. A taller final drive was measured and is no lever (the wagon is short of grip, not
+    of power). The jeep v2's fold at 50 km/h stays known flaky, its marker left. The plow
+    street's question with the truck 1 mm either side (`ebf8363`) is accepted.
+  - *Four filters on the merge* (`dually comeback sheet_bonnet jeep`): 45 passed, 0 failed, 17
+    ignored.
+  - *Sleep (D-168) under the stamps*: a body's stamp is set only when it is added to the world,
+    never when it sleeps or wakes, so sleeping changes no order the fix keeps. What sleeping does
+    change is Jolt's list of awake bodies: each body that falls asleep has the last one in the
+    list moved into its place, so the scene's awake bodies are listed in another order from then
+    on. A new probe, `PLAY_PROBE_AWAKE=N`, makes N boxes awake on a plate of their own, dropped from
+    heights 2 cm apart so each sleeps at its own tick; play's
+    `bodies_made_elsewhere_change_no_scene` runs the street a fourth time with 42 of them: every
+    scene body bit for bit as laid (as with 42 more asleep and 42 ids freed).
+  - *The new systems' tests under the probes*: 20 tests (the seven sleep tests, the pit chargers'
+    two and the charging posts', the electric left by Q, the wand machine's three, the loop's four,
+    and tipfix's two) each run as they are, with 42 bodies more, with 42 ids freed and with 42 more
+    awake: every line each printed the same in all four (but the count of awake bodies, which
+    counts the 42 probe boxes themselves). All passed but one, which failed the same way in all
+    four: `the_towns_parked_vehicles_fall_asleep`, 70 of 72 asleep 20 s on, the 18-wheeler's
+    tractor and trailer awake.
+  - *Why the 18-wheeler stayed awake on this build*: its tractor trembles in its place (D-168's
+    bug, not found), here at 0.07 to 0.21 m/s, past `REST_UNDER`'s 0.05. The rule counted it as
+    under way and so woke its trailer every tick, standing beside it; the trailer awake held the
+    tractor awake through the hitch. The rule's own note says under way is going somewhere "at a
+    speed (past `REST_UNDER` or `REST_TURN`, and out of that place)"; the code asked only the speed
+    when it listed what wakes others. Now it asks both (out of the place it was by 5 mm or half a
+    degree): 72 of 72 asleep 20 s on, the last 6.62 s after it was made, 15 bodies awake at 20 s
+    (D-168's record, the same three numbers); the seven sleep tests pass.
+  - *The mini's slalom* (`the_mini_slaloms_faster_than_the_sedan`) failed on the merge, the same
+    with the wagon as it was and with the rule off: on its run-up to 65 km/h, the wheel left
+    straight, the mini drifted 65 m aside and went off the 120 m test floor before the first cone,
+    and the loop fix's `crash_speed` (along the floor as well as over the ground) read its tumbling
+    fall as a crash from 232 km/h, so its driver died and the test lost its car. The run-up now
+    keeps the wheel to the floor's middle, as the bonnet test's driver does (above): the mini best
+    at 60 km/h, the sedan at 50 (`SLALOM_TRACE` prints the chassis every tick).
+  - *An id in our own code*: `puncture.rs` keyed a torn panel's roll by its body's index (unused
+    while `METAL_CHANCE` is 0); now by its vehicle's slot and its place among the panels.
+  - **The suite on ca421bf** (the merge, the wagon, the probe, the slalom's run-up and the rule's
+    fix; CPU-bound on the shared machine): play 679 passed, 1 failed, 306 ignored (3,307 s); gmat
+    53 passed, 11 ignored; the page check against a server of this build 40 snapshots, no errors;
+    the multiplayer check (`mp.js`) 41 passed, 0 failed, 0 waived; the wiki's 7 passed and 280
+    pages, 0 problems. No record had to be taken again: every test that holds numbers exactly
+    passed as it stood.
+  - **The one failure, an edge, not fixed here**: `the_bus_takes_the_corner_by_the_lot`, "A at 40
+    km/h" (the wheel full left 3 s at the corner north of the lot, D-111's addition): the bus
+    rolled (pulled 0.90 g, leaned 44.7°; the bar is upright and under 20°). The same with the
+    wagon as it was, with D-168's rule as merged, and with 42 bodies more. With the rule off
+    (`PLAY_SLEEP_OFF=1`) it passed, leaning 5.6°: its 2 s standing before the drive starts it
+    0.1 m and half a degree differently. Started 1 and 2 mm to either side, the rule on and off
+    (10 runs), it rolled only as laid with the rule on; in nine of the ten its inside wheels came
+    off the road (0.39 to 0.94 g, for up to 1.28 s), the others leaning 4.1° to 17.8°. So this
+    corner at 40 km/h is at the bus's tipping point, and which side of it a run falls is chaos (the
+    plow street's lesson). The bar is unchanged and the test not marked. With the
+    `sleep2` branch merged in for a look (not landed: its `tread_middle`, each tyre pushing at its
+    tread's middle, which stops the bus rocking), the same ten runs: as laid it passed (7.9°), but
+    started 2 mm left with the rule on it rolled (0.94 g at 35.1 km/h, 44.8°); the other nine
+    leaned 4.9° to 7.9°, inside wheels off in nine of the ten. Steadier, still at the edge.
 
 ## D-161 — Multiplayer tested end to end: three browsers and a raw socket on a server of the build see each other join, walk, drive, ride, buy a painted car, shoot, cut, die, start again and leave; two players on real sockets in play's suite (2026-11-12)
 
