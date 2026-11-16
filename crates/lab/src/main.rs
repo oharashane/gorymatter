@@ -222,6 +222,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 e.kerbs, e.climbed
                             );
                         }
+                        if e.slopes > 0 {
+                            // (LAB_SLOPES, LAB_SLOPE_GRADES, LAB_SLOPE_STEEP: D-186's addition)
+                            let (low, span) = env::slope_grades();
+                            let (steep, top) = env::slope_steep();
+                            println!(
+                                "on a slope in {} of 20 (grades {:.3} to {:.3}, {:.0}% up to {:.3}): stayed up the full 10 s in {}, mean {:.2} m forward",
+                                e.slopes,
+                                low,
+                                low + span,
+                                steep * 100.0,
+                                top,
+                                e.slopes_full,
+                                e.slopes_distance
+                            );
+                        }
                     }
                     env::Task::Steer => {
                         if policy.mode == policy::Mode::Track {

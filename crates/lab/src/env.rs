@@ -267,6 +267,8 @@ pub struct Env {
     climbed: bool,
     /// This walking episode's kerb, if it has one.
     kerb: Option<Kerb>,
+    /// This walking episode's slope, if it has one (D-186's addition).
+    slope: Option<Slope>,
     /// The targets of the last decision, for the rate penalty.
     last_action: Vec<f32>,
     /// This episode's step height (0 when standing).
@@ -520,6 +522,60 @@ pub fn kerb_heights() -> (f32, f32) {
     })
 }
 
+/// Slopes (D-186's addition, the owner, 2026-11-16: "train on slopes"): in a share of walking
+/// episodes (`LAB_SLOPES`, 0 by default) the floor is tilted, its grade drawn from `slope_grades`
+/// (now and then steeper, `slope_steep`) and its way uphill any way round the walk (straight up
+/// the way it walks, down, across, or between); a kerb's slab (`LAB_KERBS`) stands on it as it
+/// stands on the level. A town on 1 m hills is at most 2.25% steep; on 2 m, 4.5%.
+pub fn slope_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_SLOPES")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// The grades a slope is drawn between, rise over run (`LAB_SLOPE_GRADES=LOW,HIGH`; 0 to 0.023
+/// when unset: the 1 m hills), as the lowest and the span.
+pub fn slope_grades() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_SLOPE_GRADES").unwrap_or((0.0, 0.023)))
+}
+
+/// A share of slopes drawn steeper, from `slope_grades`' highest to a top
+/// (`LAB_SLOPE_STEEP=SHARE,TOP`; a quarter of them up to 0.045, the 2 m hills, when unset).
+pub fn slope_steep() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_SLOPE_STEEP")
+            .ok()
+            .and_then(|s| {
+                let (a, b) = s.split_once(',')?;
+                Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+            })
+            .unwrap_or((0.25, 0.045))
+    })
+}
+
+/// A walking episode's slope: its grade (rise over run) and the way uphill (radians about the
+/// vertical from +Z, the way the walk goes, toward +X).
+#[derive(Clone, Copy, Debug)]
+pub struct Slope {
+    pub grade: f32,
+    pub way: f32,
+}
+
+impl Slope {
+    /// The turn that tilts the level floor into it, about the origin.
+    pub fn turn(&self) -> Quat {
+        let up = Vec3::new(self.way.sin(), 0.0, self.way.cos());
+        let n = (Vec3::Y - up * self.grade).normalize();
+        Quat::from_rotation_arc(Vec3::Y, n)
+    }
+}
+
 /// The step up (D-108): the heights the climb task's step is drawn between, metres, as its
 /// lowest and its span (`LAB_STEP_HEIGHTS=LOW,HIGH`; none when unset: the lab's 0.05 to 0.25,
 /// drawn as before). `LOW,LOW` gives every episode one height, and `lab policy FILE climb`
@@ -697,7 +753,27 @@ impl Env {
     ) -> Self {
         let mut rng = seed ^ 0x9E37_79B9_7F4A_7C15;
         let mut world = env_world().expect("a world");
-        let mut ground = vec![floor(&mut world).expect("a floor")];
+        // a slope, in a share of walking episodes (no draw without the knob, so runs from before
+        // are drawn the same, D-186's addition)
+        let slopes = slope_share();
+        let mut slope = None;
+        if task == Task::Walk && slopes > 0.0 && xorshift(&mut rng) < slopes {
+            let (low, span) = slope_grades();
+            let (steep, top) = slope_steep();
+            let grade = if xorshift(&mut rng) < steep {
+                low + span + xorshift(&mut rng) * (top - low - span).max(0.0)
+            } else {
+                low + xorshift(&mut rng) * span
+            };
+            let way = xorshift(&mut rng) * std::f32::consts::TAU;
+            slope = Some(Slope { grade, way });
+        }
+        let turn = slope.map_or(Quat::IDENTITY, |s| s.turn());
+        let mut ground = vec![if slope.is_some() {
+            crate::world::floor_turned(&mut world, turn).expect("a floor")
+        } else {
+            floor(&mut world).expect("a floor")
+        }];
         let step_height = match (task, fixed_step) {
             (Task::Stand | Task::Walk | Task::Steer | Task::GetUp | Task::Crawl, _) => 0.0,
             (Task::Climb, Some(height)) => height,
@@ -721,11 +797,12 @@ impl Env {
                 depth,
             });
             ground.push(
-                block(
+                crate::world::block_turned(
                     &mut world,
                     Vec3::new(3.0, height / 2.0, depth / 2.0),
                     0.0,
                     near + depth / 2.0,
+                    turn,
                 )
                 .expect("a kerb"),
             );
@@ -847,6 +924,7 @@ impl Env {
             rng,
             climbed: false,
             kerb,
+            slope,
             last_action: vec![0.0; ACT_LEN],
             step_height,
             step_front,
@@ -1491,8 +1569,10 @@ impl Env {
                 .kerb
                 .filter(|_| !self.climbed && self.task == Task::Walk)
             {
+                // (in the floor's own frame: on a slope, along it and over it)
+                let back = self.slope.map_or(Quat::IDENTITY, |s| s.turn().inverse());
                 let on = |foot: usize| {
-                    let p = state.pos[foot];
+                    let p = back * state.pos[foot];
                     p.z > k.near && p.z < k.near + k.depth && p.y > k.height
                 };
                 self.climbed = on(h::FOOT_L) && on(h::FOOT_R) && up > 0.8;
@@ -1543,6 +1623,11 @@ impl Env {
     /// This walking episode's kerb's slab, if it has one.
     pub fn kerb(&self) -> Option<Kerb> {
         self.kerb
+    }
+
+    /// This walking episode's slope, if it has one (D-186's addition).
+    pub fn slope(&self) -> Option<Slope> {
+        self.slope
     }
 
     /// The static bodies: the floor first, then the step if there is one.

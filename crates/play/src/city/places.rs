@@ -250,6 +250,30 @@ impl Gen {
             from = h1;
         }
         self.fbox(f, from, f.len, -WALL, 0.0, 0.15, g, facade);
+        // (its doors, for the hills to meet the street with, D-186's addition)
+        let doors = (0..n)
+            .map(|k| {
+                let mid = (k as f32 + 0.5) * sw;
+                let p = at(f, mid, 0.0);
+                hills::Doorway::new(
+                    Vec3::new(p[0], KERB_HEIGHT, p[1]),
+                    Vec3::new(f.nx, 0.0, f.nz),
+                    1.3,
+                    0.0,
+                )
+            })
+            .collect();
+        self.room(b, KERB_HEIGHT, doors);
+        // (one walks in its front `depth` m; the back rooms are shut and solid)
+        let (p, q) = (at(f, 0.0, 0.0), at(f, f.len, -depth));
+        if let Some(r) = self.c.rooms.last_mut() {
+            r.open = Some([
+                p[0].min(q[0]),
+                p[1].min(q[1]),
+                p[0].max(q[0]),
+                p[1].max(q[1]),
+            ]);
+        }
         for k in 1..n {
             let a = k as f32 * sw;
             self.fbox(f, a - 0.08, a + 0.08, -depth + WALL, -WALL, 0.15, g, facade);
@@ -757,6 +781,17 @@ impl Gen {
             "brick",
         );
         self.wall(true, [x0, x1], [z1 - WALL, z1], [0.15, h], &[], "brick");
+        // (its front door, for the hills to meet the street with, D-186's addition)
+        self.room(
+            [x0, z0, x1, z1],
+            KERB_HEIGHT,
+            vec![hills::Doorway::new(
+                Vec3::new(x1, KERB_HEIGHT, zm),
+                Vec3::X,
+                1.8,
+                0.0,
+            )],
+        );
         // (a centimetre over the paving: at 0.17 the paving lay a millimetre over it, D-94)
         self.bx(
             x1 - 0.06,
