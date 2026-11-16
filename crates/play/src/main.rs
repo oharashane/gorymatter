@@ -13,6 +13,7 @@ mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
+mod bite;
 mod breakables;
 mod bus;
 mod cab;
@@ -1330,6 +1331,10 @@ struct Game {
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
     gore: gore::Gore,
+    /// The zombies' bites by contact (D-185).
+    bite: bite::Bites,
+    /// The bite's picture (D-185).
+    bite_demo: bite::BiteDemo,
     /// Zombies at car windows, and the blows each window has taken (D-101).
     windows: windows::Windows,
     /// The tyres' press on flesh this tick, and the world's listener scaling a vehicle
@@ -2200,6 +2205,8 @@ impl Game {
             spider_demo: spiderdemo::SpiderDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
+            bite: bite::Bites::default(),
+            bite_demo: bite::BiteDemo::default(),
             windows: windows::Windows::default(),
             tyres: roadkill::Tyres::default(),
             flesh_contacts,
@@ -4816,8 +4823,18 @@ impl Game {
         }
     }
 
-    /// Zombies take hold of players they reach, and bite the ones they have held long enough.
+    /// Zombies bite those their heads are on long enough (D-185: contact, `bite::contact_bites`);
+    /// before, they took hold of players they reached, and bit the ones held long enough.
     fn bites(&mut self) {
+        if !self.bite.today {
+            self.contact_bites();
+            // (a zombie at you leans its head in, D-88, D-185)
+            self.lean_in();
+            // (and one at a car's window beats on it, D-101)
+            self.window_demo();
+            self.bang();
+            return;
+        }
         let bite_after = self.settings.get(settings::K::BiteAfter);
         let grab_range = self.settings.get(settings::K::GrabRange);
         // (by its head: a zombie is dangerous at its mouth, not at its feet, D-28)
@@ -6558,6 +6575,8 @@ impl Game {
         self.crash_demo();
         // (for pictures, a run off a pillar, D-175)
         self.fall_demo();
+        // (for pictures, a zombie's bite by contact, D-185)
+        self.bite_demo();
         // (for pictures, a sneak past a zombie and a door slammed, D-179)
         self.ears_demo();
         // (for pictures, D-172's hands and doors)
@@ -7003,7 +7022,18 @@ impl Game {
             if let Ok(c) = self.world.character(cid) {
                 let to = (z - Vec3::from(c.position())).with_y(0.0);
                 // (not into it, D-88: walked into it, you shoved it over)
-                if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
+                // (D-185: drawn in to its head, which bites by touching your body: held off 0.55 m
+                // a standing one's head never reached a player facing it; to a head low at your
+                // feet, a crawler's, your feet go nearly onto it, its mouth at your legs)
+                let feet_y = Vec3::from(c.position()).y;
+                let off = if self.bite.today {
+                    gore::PULL_STANDS_OFF
+                } else if z.y < feet_y + bite::LOW_HEAD {
+                    bite::PULL_LOW
+                } else {
+                    self.bite.pull.unwrap_or(bite::PULL_IN)
+                };
+                if to.length() > off || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
                 }
             }
@@ -7114,12 +7144,14 @@ impl Game {
             b.activate();
             let _ = b.add_impulse_at_point(impulse.into(), v3(at));
         }
+        // (zombies' heads go into the capsule, to your body as drawn, D-185)
+        let heads = self.heads();
         let _ = self.world.update_character(
             cid,
             DT,
             oxijolt::Vec3::new(0.0, -foot.gravity, 0.0),
             &ExtendedUpdateSettings::default(),
-            &QueryFilter::new(),
+            &QueryFilter::new().exclude_bodies(&heads),
         );
         let Ok(c) = self.world.character(cid) else {
             return;
@@ -11058,6 +11090,7 @@ mod tests {
 
     mod bats;
     mod beamfix;
+    mod bite;
     mod breakables;
     mod bus;
     mod busroll;

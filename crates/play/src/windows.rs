@@ -1591,7 +1591,7 @@ pub(crate) mod tests {
 
     /// The driver of a sedan at x = 1000 and a dumb zombie set down at place `case` of the
     /// measure's (`batch::places`): the game, the car, the zombie.
-    fn at_the_driver(case: usize) -> (Game, usize, usize) {
+    pub(crate) fn at_the_driver(case: usize) -> (Game, usize, usize) {
         let (at, walk) = super::batch::places()[case];
         let mut g = far(1);
         let slot = at_wheel(&mut g, "sedan", Vec3::new(1000.0, 0.0, 0.0));
@@ -1602,7 +1602,7 @@ pub(crate) mod tests {
     /// The places on the driver's side a test tries in turn (a zombie falls often at a car,
     /// and where one gets in in 30 s moves with any change to the town's bodies: one place
     /// alone broke in on one build and fell short on the next).
-    const DRIVER_SIDE: [usize; 12] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15];
+    pub(crate) const DRIVER_SIDE: [usize; 12] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15];
 
     /// D-101: a zombie at a sedan with its driver in it beats on the window nearest it: the
     /// glass cracks at the first blow (on the glass as drawn, for anyone who joins later, and
