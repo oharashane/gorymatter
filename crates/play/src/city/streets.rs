@@ -268,7 +268,7 @@ impl Gen {
 
 /// Outline `poly` cut to the rect `r` (x0, z0, x1, z1): what of it lies inside, by each side's line
 /// in turn.
-fn clip_to(poly: &[[f32; 2]], r: [f32; 4]) -> Vec<[f32; 2]> {
+pub(super) fn clip_to(poly: &[[f32; 2]], r: [f32; 4]) -> Vec<[f32; 2]> {
     let mut out: Vec<[f32; 2]> = poly.to_vec();
     // (each side: which coordinate, the line, and which way is in)
     for (axis, line, keep_above) in [

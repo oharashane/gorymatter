@@ -166,8 +166,10 @@ pub(crate) enum K {
     TownDay,
     // (D-184: the webs' creeping glue)
     WebCreep,
+    // (D-186: gentle hills, a proof of concept)
+    Hills,
 }
-pub(crate) const COUNT: usize = 85;
+pub(crate) const COUNT: usize = 86;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -473,6 +475,11 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::WebCreep, "web_creep", "Spider", "a web's glue creeps", "", Bool, (0.0, 0.0, 1.0, 1.0),
         "Off, a spider's web holds a player, a bike or a bat until its strands are cut (the sword, a round) or torn (a car). On, what a strand holds slips through its glue at its pull (the strand's pull over 500 N·s/m) and is let go once it has slipped 1.2 m, the strand whole. Applies at once.",
         "D-184", Now),
+    // (D-186: the owner, "slight hills and elevation changes, nothing huge, just some general
+    // unevenness ... consider it a poc")
+    row(K::Hills, "hills", "World", "gentle hills in the town", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "The town's ground rises and falls a little (a few swells and hollows, up to 2 m, faded to level at the town's edge), everything in it set on the ground. A proof of concept: off unless set. Applies at the next restart or the town's next full regeneration.",
+        "D-186", Restart),
 ];
 
 /// One value of each setting, in `K`'s order.

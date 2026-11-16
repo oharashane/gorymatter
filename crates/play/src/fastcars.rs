@@ -300,7 +300,9 @@ impl Game {
                         }
                         // level: the floor the same under its corners and middle, and low
                         let floor = self.floor_at(door.x, door.z, 6.0);
-                        if !(0.05..0.4).contains(&floor) {
+                        // (over the town's ground where it has hills, D-186: the garage itself
+                        // level, so where the ground under it is)
+                        if !(0.05..0.4).contains(&(floor - self.ground_at(door.x, door.z))) {
                             continue;
                         }
                         let across = run;

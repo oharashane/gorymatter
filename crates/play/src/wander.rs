@@ -264,7 +264,9 @@ impl Game {
             let d = LEG[0] + cab::roll(tick, zi as u64, 50 + k) * (LEG[1] - LEG[0]);
             let to = at + Vec3::new(a.sin(), 0.0, a.cos()) * d;
             let floor = self.floor_at(to.x, to.z, at.y + 1.0);
-            if (floor - ground).abs() > LEVEL || !self.in_town(to) {
+            // (level as the town's ground goes, where it has hills, D-186)
+            let rise = self.ground_at(to.x, to.z) - self.ground_at(at.x, at.z);
+            if (floor - ground - rise).abs() > LEVEL || !self.in_town(to) {
                 continue;
             }
             let end = to.with_y(floor + hips);

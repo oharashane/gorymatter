@@ -977,4 +977,12 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   serve loop makes the town again with `Game::regenerated`. A new layout keeps the grid's streets
   where they leave the town and must pass `streets_the_avenue_reaches_every_kerb_home_rank_and_place`'s
   checks (copy it for the layout).
+- The town may stand on gentle hills (D-186, `crates/play/src/city/hills.rs`, the world's `hills`
+  setting, off; `PLAY_HILLS=1` for a test, a measure or a scene): `City::hills` is its ground
+  (`Hills::height`, 0 at the town's edge and beyond), and `Gen::drape` sets everything the town made
+  on it. In the game `ground_at(x, z)` is that ground and `floor_at` looks down from `from` m over it
+  (or from `from`, if higher). Anything that compares a floor with a fixed number, or two floors
+  some metres apart for level, compares them over the ground (`floor - ground_at`); anything set
+  down at a fixed height (a spawn) is lifted to the ground (`spawn_zombie_as`, `spawn_vehicle`,
+  `spawn_spider_as` do). A new list of places in `City` is shifted in `drape` with the rest.
 - `cargo fmt` before committing.
