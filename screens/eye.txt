@@ -1,0 +1,690 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# Frames with `look=-2` to `look=2` side by side are one frame's time: the page shows the one
+# nearest the way the nearest player stands from the screen, so the eye turns to them.
+anim = eye
+about = The watching eye: it opens, turns to the nearest citizen in front of the screen, names them, blinks, and watches on.
+size = 40 20
+ms = 1000
+vars = citizen
+
+frame ms=500
+
+
+
+
+
+
+   ██████████████████████████████████
+ink
+
+
+
+
+
+
+   ffffffffffffffffffffffffffffffffff
+
+frame ms=150
+
+
+
+
+            ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    ▄▄▄█▀▀▀▀▀▄███▀█   ▀███▄▀▀▀▀▀█▄▄▄
+  ███        ████      ████        ███
+    ▀▀▀█▄▄▄▄▄▀███▄    ▄███▀▄▄▄▄▄█▀▀▀
+            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+            ffffffffffffffff
+    fffffffffcccccf   cccccfffffffff
+  fff        cccc      cccc        fff
+    fffffffffccccc    cccccfffffffff
+            ffffffffffffffff
+
+frame ms=150
+
+
+                ▄▄▄▄▄▄▄▄
+         ▄▄▄▀▀▀▀▀██████▀▀▀▀▀▄▄▄
+      ▄█▀▀    █████▀▀█████    ▀▀█▄
+   ▄█▀       ▄███▀█   ▀███▄       ▀█▄
+  █          ████      ████          █
+   ▀█▄       ▀███▄    ▄███▀       ▄█▀
+      ▀█▄▄    █████▄▄█████    ▄▄█▀
+         ▀▀▀▄▄▄▀▀██████▀▀▄▄▄▀▀▀
+                ▀▀▀▀▀▀▀▀
+ink
+
+
+                ffffffff
+         ffffffffccccccffffffff
+      ffff    cccccccccccc    ffff
+   fff       cccccf   ccccc       fff
+  f          cccc      cccc          f
+   fff       ccccc    ccccc       fff
+      ffff    cccccccccccc    ffff
+         ffffffccccccccccffffff
+                ffffffff
+
+frame ms=2200 look=-2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▄             ▀▀▄▄
+      ▄▄▀██████▄               ▀▄▄
+    ▄█▀███▀▀████▄                ▀█▄
+   ▄▀███▀█   ████                  ▀▄
+  █ ████     ████                    █
+   ▀▀███▄    ████                  ▄▀
+    ▀█▀███▄▄████▀                ▄█▀
+      ▀▀▀██████▀               ▄▀▀
+         ▀▀▀▀▀             ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+             ffffffffffffff
+         ffffc             ffff
+      fffccccccc               fff
+    fffcccccccccc                fff
+   ffccccf   cccc                  ff
+  f cccc     cccc                    f
+   fccccc    cccc                  ff
+    ffccccccccccc                fff
+      ffcccccccc               fff
+         ffccc             ffff
+             ffffffffffffff
+
+frame ms=2200 look=-1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▄███▄▄        ▀▀▄▄
+      ▄▄▀ ▄█████████           ▀▄▄
+    ▄█▀  ▄████▀▀█████            ▀█▄
+   ▄▀    ██████  ▀████             ▀▄
+  █      ████     ████               █
+   ▀▄    ████    ▄████             ▄▀
+    ▀█▄  ▀████▄▄█████            ▄█▀
+      ▀▀▄ ▀█████████           ▄▀▀
+         ▀▀▄▀▀███▀▀        ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+             ffffffffffffff
+         ffffcccccc        ffff
+      fff cccccccccc           fff
+    fff  cccccccccccc            fff
+   ff    ccccff  ccccc             ff
+  f      cccc     cccc               f
+   ff    cccc    ccccc             ff
+    fff  cccccccccccc            fff
+      fff cccccccccc           fff
+         fffccccccc        ffff
+             ffffffffffffff
+
+frame ms=2200 look=0
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+             ffffffffffffff
+         ffff    cccccc    ffff
+      fff      cccccccccc      fff
+    fff       cccccccccccc       fff
+   ff        cccccf   ccccc        ff
+  f          cccc      cccc          f
+   ff        ccccc    ccccc        ff
+    fff       cccccccccccc       fff
+      fff      cccccccccc      fff
+         ffff    cccccc    ffff
+             ffffffffffffff
+
+frame ms=2200 look=1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀        ▄▄███▄▀▀▄▄
+      ▄▄▀           █████████▄ ▀▄▄
+    ▄█▀            █████▀▀████▄  ▀█▄
+   ▄▀             ████▀█   ████    ▀▄
+  █               ████     ████      █
+   ▀▄             ████▄    ████    ▄▀
+    ▀█▄            █████▄▄████▀  ▄█▀
+      ▀▀▄           █████████▀ ▄▀▀
+         ▀▀▄▄        ▀▀███▀▀▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+             ffffffffffffff
+         ffff        ccccccffff
+      fff           cccccccccc fff
+    fff            cccccccccccc  fff
+   ff             cccccf   cccc    ff
+  f               cccc     cccc      f
+   ff             ccccc    cccc    ff
+    fff            cccccccccccc  fff
+      fff           cccccccccc fff
+         ffff        cccccccfff
+             ffffffffffffff
+
+frame ms=2200 look=2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀             ▄▀▀▄▄
+      ▄▄▀               ▄██████▀▄▄
+    ▄█▀                ▄████▀▀███▀█▄
+   ▄▀                  ██████  ▀███▀▄
+  █                    ████     ████ █
+   ▀▄                  ████    ▄███▀▀
+    ▀█▄                ▀████▄▄███▀█▀
+      ▀▀▄               ▀██████▀▀▀
+         ▀▀▄▄             ▀▀▀▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+             ffffffffffffff
+         ffff             cffff
+      fff               cccccccfff
+    fff                ccccccccccfff
+   ff                  ccccff  ccccff
+  f                    cccc     cccc f
+   ff                  cccc    cccccf
+    fff                cccccccccccff
+      fff               ccccccccff
+         ffff             cccff
+             ffffffffffffff
+
+frame ms=100
+
+
+
+
+            ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    ▄▄▄█▀▀▀▀▀▄███▀█   ▀███▄▀▀▀▀▀█▄▄▄
+  ███        ████      ████        ███
+    ▀▀▀█▄▄▄▄▄▀███▄    ▄███▀▄▄▄▄▄█▀▀▀
+            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+
+
+
+            ffffffffffffffff
+    fffffffffcccccf   cccccfffffffff
+  fff        cccc      cccc        fff
+    fffffffffccccc    cccccfffffffff
+            ffffffffffffffff
+
+frame ms=120
+
+
+
+
+
+
+   ██████████████████████████████████
+
+
+
+
+
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+
+
+
+
+
+   ffffffffffffffffffffffffffffffffff
+
+frame ms=100
+
+
+
+
+            ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    ▄▄▄█▀▀▀▀▀▄███▀█   ▀███▄▀▀▀▀▀█▄▄▄
+  ███        ████      ████        ███
+    ▀▀▀█▄▄▄▄▄▀███▄    ▄███▀▄▄▄▄▄█▀▀▀
+            ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+
+@text center f {citizen}
+
+@text center 7 WE SEE YOU
+ink
+
+
+
+
+            ffffffffffffffff
+    fffffffffcccccf   cccccfffffffff
+  fff        cccc      cccc        fff
+    fffffffffccccc    cccccfffffffff
+            ffffffffffffffff
+
+frame ms=2500 look=-2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▄             ▀▀▄▄
+      ▄▄▀██████▄               ▀▄▄
+    ▄█▀███▀▀████▄                ▀█▄
+   ▄▀███▀█   ████                  ▀▄
+  █ ████     ████                    █
+   ▀▀███▄    ████                  ▄▀
+    ▀█▀███▄▄████▀                ▄█▀
+      ▀▀▀██████▀               ▄▀▀
+         ▀▀▀▀▀             ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 OVER YOU. FOR YOU.
+ink
+
+             ffffffffffffff
+         ffffc             ffff
+      fffccccccc               fff
+    fffcccccccccc                fff
+   ffccccf   cccc                  ff
+  f cccc     cccc                    f
+   fccccc    cccc                  ff
+    ffccccccccccc                fff
+      ffcccccccc               fff
+         ffccc             ffff
+             ffffffffffffff
+
+frame ms=2500 look=-1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀▄███▄▄        ▀▀▄▄
+      ▄▄▀ ▄█████████           ▀▄▄
+    ▄█▀  ▄████▀▀█████            ▀█▄
+   ▄▀    ██████  ▀████             ▀▄
+  █      ████     ████               █
+   ▀▄    ████    ▄████             ▄▀
+    ▀█▄  ▀████▄▄█████            ▄█▀
+      ▀▀▄ ▀█████████           ▄▀▀
+         ▀▀▄▀▀███▀▀        ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 OVER YOU. FOR YOU.
+ink
+
+             ffffffffffffff
+         ffffcccccc        ffff
+      fff cccccccccc           fff
+    fff  cccccccccccc            fff
+   ff    ccccff  ccccc             ff
+  f      cccc     cccc               f
+   ff    cccc    ccccc             ff
+    fff  cccccccccccc            fff
+      fff cccccccccc           fff
+         fffccccccc        ffff
+             ffffffffffffff
+
+frame ms=2500 look=0
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 OVER YOU. FOR YOU.
+ink
+
+             ffffffffffffff
+         ffff    cccccc    ffff
+      fff      cccccccccc      fff
+    fff       cccccccccccc       fff
+   ff        cccccf   ccccc        ff
+  f          cccc      cccc          f
+   ff        ccccc    ccccc        ff
+    fff       cccccccccccc       fff
+      fff      cccccccccc      fff
+         ffff    cccccc    ffff
+             ffffffffffffff
+
+frame ms=2500 look=1
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀        ▄▄███▄▀▀▄▄
+      ▄▄▀           █████████▄ ▀▄▄
+    ▄█▀            █████▀▀████▄  ▀█▄
+   ▄▀             ████▀█   ████    ▀▄
+  █               ████     ████      █
+   ▀▄             ████▄    ████    ▄▀
+    ▀█▄            █████▄▄████▀  ▄█▀
+      ▀▀▄           █████████▀ ▄▀▀
+         ▀▀▄▄        ▀▀███▀▀▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 OVER YOU. FOR YOU.
+ink
+
+             ffffffffffffff
+         ffff        ccccccffff
+      fff           cccccccccc fff
+    fff            cccccccccccc  fff
+   ff             cccccf   cccc    ff
+  f               cccc     cccc      f
+   ff             ccccc    cccc    ff
+    fff            cccccccccccc  fff
+      fff           cccccccccc fff
+         ffff        cccccccfff
+             ffffffffffffff
+
+frame ms=2500 look=2
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀             ▄▀▀▄▄
+      ▄▄▀               ▄██████▀▄▄
+    ▄█▀                ▄████▀▀███▀█▄
+   ▄▀                  ██████  ▀███▀▄
+  █                    ████     ████ █
+   ▀▄                  ████    ▄███▀▀
+    ▀█▄                ▀████▄▄███▀█▀
+      ▀▀▄               ▀██████▀▀▀
+         ▀▀▄▄             ▀▀▀▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 OVER YOU. FOR YOU.
+ink
+
+             ffffffffffffff
+         ffff             cffff
+      fff               cccccccfff
+    fff                ccccccccccfff
+   ff                  ccccff  ccccff
+  f                    cccc     cccc f
+   ff                  cccc    cccccf
+    fff                cccccccccccff
+      fff               ccccccccff
+         ffff             cccff
+             ffffffffffffff
+
+frame ms=2500 look=-2
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀██▄           ▀▀▀▄▄
+     ▄█▀██▀▀████▄               ▀█▄
+   ▄▀███▀█   ████                  ▀▄
+  █ ████     ████                    █
+   ▀▀███▄    ████                  ▄▀
+     ▀█▀██▄▄████▀               ▄█▀
+        ▀▀▀▀▀██▀           ▄▄▄▀▀
+            ▀▀▀▀█▄▄▄▄▄▄█▀▀▀▀
+
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 RELAX YOUR FACE
+ink
+
+
+            ffffffffffffffff
+        fffffccc           fffff
+     fffccccccccc               fff
+   ffccccf   cccc                  ff
+  f cccc     cccc                    f
+   fccccc    cccc                  ff
+     ffcccccccccc               fff
+        ffcccccc           fffff
+            ffffffffffffffff
+
+frame ms=2500 look=-1
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀███████       ▀▀▀▄▄
+     ▄█▀ ▄████▀▀█████           ▀█▄
+   ▄▀    ██████  ▀████             ▀▄
+  █      ████     ████               █
+   ▀▄    ████    ▄████             ▄▀
+     ▀█▄ ▀████▄▄█████           ▄█▀
+        ▀▀▀▀▀███████       ▄▄▄▀▀
+            ▀▀▀▀█▀▀▄▄▄▄█▀▀▀▀
+
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 RELAX YOUR FACE
+ink
+
+
+            ffffffffffffffff
+        fffffccccccc       fffff
+     fff cccccccccccc           fff
+   ff    ccccff  ccccc             ff
+  f      cccc     cccc               f
+   ff    cccc    ccccc             ff
+     fff cccccccccccc           fff
+        ffcccccccccc       fffff
+            fffffccfffffffff
+
+frame ms=2500 look=0
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀  ▄████████▄  ▀▀▀▄▄
+     ▄█▀      █████▀▀█████      ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+     ▀█▄      █████▄▄█████      ▄█▀
+        ▀▀▄▄▄  ▀████████▀  ▄▄▄▀▀
+            ▀▀▀▀█▀▀▀▀▀▀█▀▀▀▀
+
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 RELAX YOUR FACE
+ink
+
+
+            ffffffffffffffff
+        fffff  cccccccccc  fffff
+     fff      cccccccccccc      fff
+   ff        cccccf   ccccc        ff
+  f          cccc      cccc          f
+   ff        ccccc    ccccc        ff
+     fff      cccccccccccc      fff
+        fffff  cccccccccc  fffff
+            fffffccccccfffff
+
+frame ms=2500 look=1
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀       ███████▀▀▀▄▄
+     ▄█▀           █████▀▀████▄ ▀█▄
+   ▄▀             ████▀█   ████    ▀▄
+  █               ████     ████      █
+   ▀▄             ████▄    ████    ▄▀
+     ▀█▄           █████▄▄████▀ ▄█▀
+        ▀▀▄▄▄       ███████▀▀▀▀▀
+            ▀▀▀▀█▄▄▄▄▀▀█▀▀▀▀
+
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 RELAX YOUR FACE
+ink
+
+
+            ffffffffffffffff
+        fffff       cccccccfffff
+     fff           cccccccccccc fff
+   ff             cccccf   cccc    ff
+  f               cccc     cccc      f
+   ff             ccccc    cccc    ff
+     fff           cccccccccccc fff
+        fffff       ccccccccccff
+            fffffffffccfffff
+
+frame ms=2500 look=2
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀           ▄██▀▀▀▄▄
+     ▄█▀               ▄████▀▀██▀█▄
+   ▄▀                  ██████  ▀███▀▄
+  █                    ████     ████ █
+   ▀▄                  ████    ▄███▀▀
+     ▀█▄               ▀████▄▄██▀█▀
+        ▀▀▄▄▄           ▀██▀▀▀▀▀
+            ▀▀▀▀█▄▄▄▄▄▄█▀▀▀▀
+
+
+
+
+@text center f THE CITY IS WATCHING
+
+@text center 7 RELAX YOUR FACE
+ink
+
+
+            ffffffffffffffff
+        fffff           cccfffff
+     fff               cccccccccfff
+   ff                  ccccff  ccccff
+  f                    cccc     cccc f
+   ff                  cccc    cccccf
+     fff               ccccccccccff
+        fffff           ccccccff
+            ffffffffffffffff
+
+frame ms=200
+
+
+
+
+          ▄▄▄▄▄▄████████▄▄▄▄▄▄
+    ▄▄█▀▀▀▀  ▄███▀█   ▀███▄  ▀▀▀▀█▄▄
+  ██         ████      ████         ██
+    ▀▀█▄▄▄▄  ▀███▄    ▄███▀  ▄▄▄▄█▀▀
+          ▀▀▀▀▀▀████████▀▀▀▀▀▀
+ink
+
+
+
+
+          ffffffffffffffffffff
+    fffffff  cccccf   ccccc  fffffff
+  ff         cccc      cccc         ff
+    fffffff  ccccc    ccccc  fffffff
+          ffffffffffffffffffff
+
+frame ms=400
+
+
+
+
+
+
+   ██████████████████████████████████
+ink
+
+
+
+
+
+
+   ffffffffffffffffffffffffffffffffff

@@ -1,0 +1,982 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+anim = scan
+about = A citizen scan: a figure, a bar sweeping down it, the read-outs filling in (pulse present, thoughts acceptable), then SCAN COMPLETE.
+size = 40 20
+ms = 150
+vars = citizen
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+     ▄█▄
+     ▀█▀
+   ▄█████▄
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+bbbbbbbbbbbbb
+     aaa
+     aaa
+   aaaaaaa
+  a aaaaa a
+  a aaaaa a
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+     ▀█▀
+   ▄█████▄
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+bbbbbbbbbbbbb
+     aaa
+   aaaaaaa
+  a aaaaa a
+  a aaaaa a
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ▄█████▄
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa
+bbbbbbbbbbbbb
+   aaaaaaa
+  a aaaaa a
+  a aaaaa a
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+bbbbbbbbbbbbb
+  a aaaaa a
+  a aaaaa a
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa
+bbbbbbbbbbbbb
+  a aaaaa a
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄
+  █ █████ █
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa
+  a aaaaa a
+bbbbbbbbbbbbb
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a
+bbbbbbbbbbbbb
+    aa aa
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a
+    aa aa
+bbbbbbbbbbbbb
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀
+    ██ ██
+    ██ ██
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a
+    aa aa
+    aa aa
+bbbbbbbbbbbbb
+   aaa aaa
+
+
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██
+    ██ ██
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa
+    aa aa
+bbbbbbbbbbbbb
+
+
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+bbbbbbbbbbbbb
+
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██
+    ██ ██
+   ▄█▀ ▀█▄
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa
+    aa aa
+   aaa aaa
+
+bbbbbbbbbbbbb
+
+
+               bbbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+bbbbbbbbbbbbb
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀  SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+bbbbbbbbbbbbb  7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄
+
+
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+bbbbbbbbbbbbb
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa
+
+
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀  PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+bbbbbbbbbbbbb  77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+
+
+
+               bbbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+bbbbbbbbbbbbb
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+▀▀▀▀▀▀▀▀▀▀▀▀▀  BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+bbbbbbbbbbbbb  77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+               STATUS   TOLERATED
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+bbbbbbbbbbbbb
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+               777777   fffffffff
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+▀▀▀▀▀▀▀▀▀▀▀▀▀  THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+               STATUS   TOLERATED
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+bbbbbbbbbbbbb  77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+               777777   fffffffff
+
+
+               bbbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+               STATUS   TOLERATED
+
+
+               SCANNING
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+bbbbbbbbbbbbb
+   aaa aaa     7777777  ffffffff
+
+               777777   fffffffff
+
+
+               bbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+▀▀▀▀▀▀▀▀▀▀▀▀▀  POSTURE  ADEQUATE
+
+               STATUS   TOLERATED
+
+
+               SCANNING.
+ink
+ bbbbb bbbb                        cccc
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+bbbbbbbbbbbbb  7777777  ffffffff
+
+               777777   fffffffff
+
+
+               bbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+▀▀▀▀▀▀▀▀▀▀▀▀▀
+               STATUS   TOLERATED
+
+
+               SCANNING..
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+bbbbbbbbbbbbb
+               777777   fffffffff
+
+
+               bbbbbbbbbb
+
+frame
+ CIVIC SCAN                        LIVE
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀  STATUS   TOLERATED
+
+
+               SCANNING...
+ink
+ bbbbb bbbb                        4444
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+bbbbbbbbbbbbb  777777   fffffffff
+
+
+               bbbbbbbbbbb
+
+frame ms=4500
+ CIVIC SCAN
+────────────────────────────────────────
+
+
+     ▄█▄       SUBJECT  {citizen:12}
+     ▀█▀
+   ▄█████▄     PULSE    PRESENT
+  █ █████ █
+  ▀ █████ ▀    BLOOD    INSIDE
+    ██ ██
+    ██ ██      THOUGHTS ACCEPTABLE
+    ██ ██
+   ▄█▀ ▀█▄     POSTURE  ADEQUATE
+
+               STATUS   TOLERATED
+
+
+@text 15 a SCAN COMPLETE
+
+@text center 8 HAVE A COMPLIANT EVENING
+ink
+ bbbbb bbbb
+8888888888888888888888888888888888888888
+
+
+     aaa       7777777  eeeeeeeeeeee
+     aaa
+   aaaaaaa     77777    fffffff
+  a aaaaa a
+  a aaaaa a    77777    ffffff
+    aa aa
+    aa aa      77777777 ffffffffff
+    aa aa
+   aaa aaa     7777777  ffffffff
+
+               777777   fffffffff

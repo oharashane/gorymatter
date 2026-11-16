@@ -1,0 +1,418 @@
+# The race's count (D-178): READY and SET on the first two reds, 3, 2 and 1 big on the last
+# three, the five lamps lit one a second as the gantry's are. Each second is a flash of 120 ms
+# and a hold of 880 ms: keep each pair 1000 ms, the race's own lamp (play's `race::LAMP`), or the
+# lamps on the boards and the real start part ways (a test checks it is 5000 ms in all).
+anim = race-count
+about = The race's count with the gantry's five reds, one a second: READY, SET, then 3, 2, 1 big; each second a flash then its hold.
+size = 40 20
+ms = 1000
+
+frame ms=120
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@big center f READY
+
+
+
+
+
+
+               GET READY
+
+
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  888888  888888  888888  888888
+ cccccc  888888  888888  888888  888888
+ cccccc  888888  888888  888888  888888
+
+
+
+
+
+
+
+
+
+               fff fffff
+
+
+
+
+  cccccccccccccccccccccccccccccccccccc
+
+frame ms=880
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@big center e READY
+
+
+
+
+
+
+               GET READY
+
+
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  888888  888888  888888  888888
+ cccccc  888888  888888  888888  888888
+ cccccc  888888  888888  888888  888888
+
+
+
+
+
+
+
+
+
+               777 77777
+
+
+
+
+  444444444444444444444444444444444444
+
+frame ms=120
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center f SET
+
+
+
+
+
+
+
+
+            HOLD YOUR BRAKES
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  888888  888888  888888
+ cccccc  cccccc  888888  888888  888888
+ cccccc  cccccc  888888  888888  888888
+
+
+
+
+
+
+
+
+
+
+
+            ffff ffff ffffff
+
+
+  cccccccccccccccccccccccccccccccccccc
+
+frame ms=880
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center e SET
+
+
+
+
+
+
+
+
+            HOLD YOUR BRAKES
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  888888  888888  888888
+ cccccc  cccccc  888888  888888  888888
+ cccccc  cccccc  888888  888888  888888
+
+
+
+
+
+
+
+
+
+
+
+            7777 7777 777777
+
+
+  444444444444444444444444444444444444
+
+frame ms=120
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center f 3
+
+
+
+
+
+
+
+
+                 THREE
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  888888  888888
+ cccccc  cccccc  cccccc  888888  888888
+ cccccc  cccccc  cccccc  888888  888888
+
+
+
+
+
+
+
+
+
+
+
+                 fffff
+
+
+  cccccccccccccccccccccccccccccccccccc
+
+frame ms=880
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center e 3
+
+
+
+
+
+
+
+
+                 THREE
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  888888  888888
+ cccccc  cccccc  cccccc  888888  888888
+ cccccc  cccccc  cccccc  888888  888888
+
+
+
+
+
+
+
+
+
+
+
+                 77777
+
+
+  444444444444444444444444444444444444
+
+frame ms=120
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center f 2
+
+
+
+
+
+
+
+
+                  TWO
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  cccccc  888888
+ cccccc  cccccc  cccccc  cccccc  888888
+ cccccc  cccccc  cccccc  cccccc  888888
+
+
+
+
+
+
+
+
+
+
+
+                  fff
+
+
+  cccccccccccccccccccccccccccccccccccc
+
+frame ms=880
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center e 2
+
+
+
+
+
+
+
+
+                  TWO
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  cccccc  888888
+ cccccc  cccccc  cccccc  cccccc  888888
+ cccccc  cccccc  cccccc  cccccc  888888
+
+
+
+
+
+
+
+
+
+
+
+                  777
+
+
+  444444444444444444444444444444444444
+
+frame ms=120 bg=4
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center f 1
+
+
+
+
+
+
+
+
+                  ONE
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  cccccc  cccccc
+ cccccc  cccccc  cccccc  cccccc  cccccc
+ cccccc  cccccc  cccccc  cccccc  cccccc
+
+
+
+
+
+
+
+
+
+
+
+                  fff
+
+
+  cccccccccccccccccccccccccccccccccccc
+
+frame ms=880
+
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+ ██████  ██████  ██████  ██████  ██████
+
+
+@huge center c 1
+
+
+
+
+
+
+
+
+                  ONE
+
+
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+ cccccc  cccccc  cccccc  cccccc  cccccc
+ cccccc  cccccc  cccccc  cccccc  cccccc
+ cccccc  cccccc  cccccc  cccccc  cccccc
+
+
+
+
+
+
+
+
+
+
+
+                  777
+
+
+  444444444444444444444444444444444444

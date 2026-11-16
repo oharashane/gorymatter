@@ -317,9 +317,13 @@ impl Game {
             }
         }
         // (the cyber truck's cabin is sealed, its glass bulletproof: nothing from outside it
-        // reaches anyone in it, D-86)
+        // reaches anyone in it, D-86; while its doors are shut, D-172's addition: an open one
+        // leaves its doorway open)
         if let Some(Car::Jolt(slot)) = self.aboard(j) {
-            if self.vehs[slot].model == "cyber" && by.is_none_or(|k| !self.same_car(j, k)) {
+            if self.vehs[slot].model == "cyber"
+                && by.is_none_or(|k| !self.same_car(j, k))
+                && self.doors_all_shut(slot)
+            {
                 return out;
             }
         }

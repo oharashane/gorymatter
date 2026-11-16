@@ -1,0 +1,458 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+anim = compliance
+about = The city compliance index: a gauge filling to 97.3%, the target of 100%, and who the missing 2.7% are.
+size = 40 20
+ms = 120
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 0.0%
+
+
+
+
+
+@text center a ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink
+
+         eeee eeeeeeeeee eeeee
+    99999999999999999999999999999999
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 5.4%
+
+
+
+
+
+@text center a ██░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 10.8%
+
+
+
+
+
+@text center a ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 16.2%
+
+
+
+
+
+@text center a ██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 21.6%
+
+
+
+
+
+@text center a ███████░░░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 27.0%
+
+
+
+
+
+@text center a █████████░░░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 32.4%
+
+
+
+
+
+@text center a ███████████░░░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 37.8%
+
+
+
+
+
+@text center a █████████████░░░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 43.2%
+
+
+
+
+
+@text center a ███████████████░░░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 48.6%
+
+
+
+
+
+@text center a █████████████████░░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 54.0%
+
+
+
+
+
+@text center a ██████████████████░░░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 59.4%
+
+
+
+
+
+@text center a ████████████████████░░░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 64.8%
+
+
+
+
+
+@text center a ██████████████████████░░░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 70.2%
+
+
+
+
+
+@text center a ████████████████████████░░░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 75.6%
+
+
+
+
+
+@text center a ██████████████████████████░░░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 81.0%
+
+
+
+
+
+@text center a ████████████████████████████░░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 86.4%
+
+
+
+
+
+@text center a █████████████████████████████░░░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 91.8%
+
+
+
+
+
+@text center a ███████████████████████████████░░░
+
+@text center 7 MEASURING...
+ink same
+
+frame
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 97.2%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+@text center 7 MEASURING...
+ink same
+
+frame ms=1500
+
+         CITY COMPLIANCE INDEX
+    ════════════════════════════════
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+@text center 7 TARGET: 100%
+ink same
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS APPRECIATED
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS EXPECTED
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS APPRECIATED
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS EXPECTED
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS APPRECIATED
+
+frame ms=900
+
+@text center e CITY COMPLIANCE INDEX
+
+
+@big center f 97.3%
+
+
+
+
+
+@text center a █████████████████████████████████░
+
+
+@text center c YOU ARE THE 2.7%
+
+@text center 7 IMPROVEMENT IS EXPECTED

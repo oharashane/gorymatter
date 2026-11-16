@@ -1,0 +1,139 @@
+# A new lap record (D-157) flashed on the track's boards (D-178), from the tick it was set.
+anim = lap-record
+about = A new lap record: NEW LAP RECORD flashing, the time big, who and in what, and the record it beat.
+size = 40 20
+ms = 200
+vars = name car time was
+
+frame bg=14
+
+
+@mid center 0 NEW LAP
+
+
+
+@mid center 0 RECORD
+
+
+
+
+
+@big center 0 {time}
+
+frame
+
+
+@mid center e NEW LAP
+
+
+
+@mid center e RECORD
+
+
+
+
+
+@big center f {time}
+
+frame bg=14
+
+
+@mid center 0 NEW LAP
+
+
+
+@mid center 0 RECORD
+
+
+
+
+
+@big center 0 {time}
+
+frame
+
+
+@mid center e NEW LAP
+
+
+
+@mid center e RECORD
+
+
+
+
+
+@big center f {time}
+
+frame bg=14
+
+
+@mid center 0 NEW LAP
+
+
+
+@mid center 0 RECORD
+
+
+
+
+
+@big center 0 {time}
+
+frame
+
+
+@mid center e NEW LAP
+
+
+
+@mid center e RECORD
+
+
+
+
+
+@big center f {time}
+
+frame ms=4000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e * NEW LAP RECORD *
+
+
+@big center f {time}
+
+
+
+
+@text center b {name}
+
+@text center 7 IN THE {car}
+
+
+@text center 8 THE RECORD WAS {was}
+
+
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

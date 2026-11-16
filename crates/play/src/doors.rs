@@ -5,10 +5,10 @@
 //! - **Which doors.** A car's door is a panel whose id starts `door` hung on a hinge with a latch
 //!   (`vehicles/*.toml`: the sedan's `door_l` and `door_r`, the dually's four...): welded shut
 //!   until something opens it, its hinge waiting (D-25). The door a seat is reached by is the one
-//!   on its side nearest it along the car (`seat_door`). A car with none (the jeeps, the track car,
-//!   the tuk tuk, the cyber truck, the works yard's machines, the 18-wheeler's welded ones, the
-//!   bikes, the beam cars) is got into as before; the bus, the van's side and back and the limo's
-//!   riders' doors keep their own (D-111, D-118, D-155).
+//!   on its side nearest it along the car (`seat_door`); the cyber truck's and the 18-wheeler's since
+//!   D-172's addition. A car with none (the jeeps, the track car, the tuk tuk, the works yard's
+//!   machines, the bikes, the beam cars) is got into as before; the bus, the van's side and back and
+//!   the limo's riders' doors keep their own (D-111, D-118, D-155).
 //! - **E on a shut door** opens it, whoever sits behind it: its latch let go as a crash springs it
 //!   (`PanelBody::open_latch`, the latch kept), and its hinge given a motor (`DOOR_TORQUE` N·m, at
 //!   most `DOOR_SPEED` degrees a second, `gmat::powered`) that swings it out to `OPEN_SHARE` of its
@@ -430,5 +430,17 @@ impl Game {
             -hinge_z.signum() * half.z * 0.75,
         );
         json!({"k": "part", "obj": obj, "at": [at.x, at.y, at.z], "door": 1, "veh": slot})
+    }
+}
+
+impl Game {
+    /// Whether every door of car `slot` that reaches a seat is shut (D-172's addition: the cyber
+    /// truck's cabin sealed only so, D-86); a car with none, yes.
+    pub(crate) fn doors_all_shut(&self, slot: usize) -> bool {
+        let n = self.passenger_seats(Car::Jolt(slot));
+        std::iter::once(None)
+            .chain((0..n).map(Some))
+            .filter_map(|s| self.seat_door(slot, s))
+            .all(|i| self.door_shut(slot, i))
     }
 }

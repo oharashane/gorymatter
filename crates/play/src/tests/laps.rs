@@ -173,8 +173,9 @@ fn a_knocked_down_board_stands_again_a_minute_later() {
     let k = g.players.iter().position(|p| p.id == ann).unwrap();
     g.set_down(k, home + Vec3::new(0.0, 1.0, 30.0));
     // the record board's screen, found by its glass on the board's body: the last screen hung on
-    // a thing (D-157; a board made after the things, the robot race's by the pit lane, D-173, is
-    // not one), on the records feed
+    // a thing of the town's (D-157; a board made after the things, the robot race's by the pit lane,
+    // D-173, is not one, nor the robots' broadcast's screens the game makes after it, D-178), on the
+    // records feed
     let screen = g
         .screens
         .iter()
@@ -184,8 +185,17 @@ fn a_knocked_down_board_stands_again_a_minute_later() {
         .screens
         .iter()
         .rposition(|s| {
-            s.glass
-                .is_some_and(|q| g.things.iter().any(|t| t.body == q.0))
+            s.glass.is_some_and(|q| {
+                g.things.iter().any(|t| {
+                    t.body == q.0
+                        && !matches!(
+                            t.kind,
+                            city::Thing::BroadcastRoof
+                                | city::Thing::BroadcastWall
+                                | city::Thing::HighwayGantry
+                        )
+                })
+            })
         })
         .expect("screens on things");
     assert_eq!(screen, on_things);

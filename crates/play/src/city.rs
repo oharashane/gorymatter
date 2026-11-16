@@ -73,7 +73,7 @@ pub use range::{
 pub use track::{
     BAY_DEEP as STAND_BAY_DEEP, Checkpoint, EDGE_IN, EDGE_THICK, GATE_LEAF, GATE_WIDE, Gate,
     PITS_HALF, TRACK_GROUND, TRACK_IN, TRACK_OUT, TRACK_RADIUS, TRACK_WIDTH, Track, WALL_OUT,
-    crossing, in_bay as in_stand_bay,
+    crossing, in_bay as in_stand_bay, start_side,
 };
 
 /// Light channels, scaled every frame by the client: fires flicker, sirens alternate, broken
@@ -817,12 +817,18 @@ pub enum Thing {
     /// The lap records' small board behind the start switch, its face to it (D-157): two posts, a
     /// frame and its screen, one body.
     RecordBoard,
+    /// The robots' broadcast (D-178), made by the game at the first step, not by the town: a
+    /// screen on two short legs on a roof (the court house's), a screen on a wall (the hospital's
+    /// front), a gantry over the ring highway with a screen each way.
+    BroadcastRoof,
+    BroadcastWall,
+    HighwayGantry,
 }
 
 impl Thing {
     /// Every kind, in order.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub const ALL: [Thing; 25] = [
+    pub const ALL: [Thing; 28] = [
         Thing::Floodlight,
         Thing::Signal,
         Thing::Booth,
@@ -848,6 +854,9 @@ impl Thing {
         Thing::StartGantry,
         Thing::PhotoBoard,
         Thing::RecordBoard,
+        Thing::BroadcastRoof,
+        Thing::BroadcastWall,
+        Thing::HighwayGantry,
     ];
     /// Its file, `things/<file>.toml` (D-127): what it is made of, how heavy, how held.
     pub fn file(self) -> &'static str {
@@ -877,6 +886,9 @@ impl Thing {
             Thing::StartGantry => "start-gantry",
             Thing::PhotoBoard => "photo-board",
             Thing::RecordBoard => "record-board",
+            Thing::BroadcastRoof => "broadcast-roof",
+            Thing::BroadcastWall => "broadcast-wall",
+            Thing::HighwayGantry => "highway-gantry",
         }
     }
     pub fn name(self) -> &'static str {
@@ -906,6 +918,9 @@ impl Thing {
             Thing::StartGantry => "start gantry",
             Thing::PhotoBoard => "photo board",
             Thing::RecordBoard => "record board",
+            Thing::BroadcastRoof => "broadcast screen on a roof",
+            Thing::BroadcastWall => "broadcast screen on a wall",
+            Thing::HighwayGantry => "highway gantry",
         }
     }
 }

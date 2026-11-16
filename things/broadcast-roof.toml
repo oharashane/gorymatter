@@ -1,0 +1,44 @@
+# A screen of the robots' broadcast on a roof (D-178; the owner, 2026-11-15: "the city screens need
+# some hl2 big brother watching you and techno fascist messages from the robots"): a dark frame 7 m
+# across on two short steel legs, its face (+z) to the street, one body of 700 kg held at its feet
+# (its origin, the roof between them) as hard as the billboard downtown. The screen is 40 columns by
+# 20 lines the server feeds (`play::show`: its own pages between the robots' animations and
+# messages), drawn by the page on a sign the game hangs on the frame's face; a round shoots it out,
+# and a minute later it stands again and boots. Made by the game at the first step on the court
+# house's roof, not placed by the town. A thing file (D-127).
+name = "broadcast-roof"
+about = "A broadcast screen on a roof: a 7 m frame on two short steel legs, 700 kg, welded at its feet as the billboard is; its screen of 40 by 20 characters shows the robots' broadcast."
+material = "metal"
+friction = 0.6
+mass = 700
+
+[[part]]
+id = "leg_l"
+size = [0.3, 2.2, 0.3]
+at = [-2.4, 1.1, 0]
+colour = "metal"
+
+[[part]]
+id = "leg_r"
+size = [0.3, 2.2, 0.3]
+at = [2.4, 1.1, 0]
+colour = "metal"
+
+[[part]]
+id = "frame"
+size = [7.0, 5.4, 0.7]
+at = [0, 4.3, 0]
+colour = "signboard"
+
+[[joint]]
+kind = "weld"
+part = "frame"
+to = "world"
+at = [0, 0, 0]
+breaks = 90000
+twist = 120000
+
+[[behaviour]]
+kind = "screen"
+cols = 40
+lines = 20

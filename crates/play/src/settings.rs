@@ -122,17 +122,11 @@ pub(crate) enum K {
     SecondFrom,
     // (D-101)
     PaneBlows,
-    // (D-105: how far zombies hear)
-    HearPistol,
-    HearShotgun,
-    HearRifle,
-    HearIdle,
-    HearRevs,
-    HearCrash,
-    HearBlast,
-    HearGore,
-    HearKnock,
+    // (D-105: how far zombies hear; D-179: as far as the page plays a sound, and how far they see
+    // in the dark)
+    Hear,
     HearWalls,
+    SightDark,
     // (D-111: standing on what moves)
     Footing,
     // (D-108: who steps up)
@@ -171,7 +165,7 @@ pub(crate) enum K {
     // (D-176: the town's day)
     TownDay,
 }
-pub(crate) const COUNT: usize = 91;
+pub(crate) const COUNT: usize = 84;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -304,8 +298,8 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     // (D-76)
     row(K::HordeStart, "horde_start", "Horde", "zombies at the start", "", Int, (6.0, 0.0, 6.0, 1.0),
         "How many stand in the town when it is made (its six starting places at most); the rest rise.", "D-24", Restart),
-    row(K::Aggro, "aggro", "Horde", "a zombie notices you from", "m", Num, (AGGRO, 10.0, 300.0, 5.0),
-        "How far a town zombie comes after you from (one that climbed out hunts from anywhere).", "D-24", Now),
+    row(K::Aggro, "aggro", "Horde", "a zombie sees you, in the light, from", "m", Num, (AGGRO, 10.0, 300.0, 5.0),
+        "Ahead of it, in lamp light or under the sun (half as far to its sides, not at all behind, nothing solid between its head and you); it comes after you while it sees you, then to where it last saw you. It hears you too (D-179).", "D-24", Now),
     row(K::GrabRange, "grab_range", "Horde", "a zombie grabs from", "m", Num, (GRAB_RANGE, 0.3, 1.5, 0.05),
         "How near its head must come to you for a zombie to take hold.", "D-28", Now),
     row(K::GrabbedPace, "grabbed_pace", "Horde", "held, you move at", "×", Num, (GRABBED_PACE, 0.0, 1.0, 0.05),
@@ -390,27 +384,13 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::PaneBlows, "pane_blows", "Horde", "a car window breaks after", "blows", Int, (windows::PANE_BLOWS as f32, 1.0, 30.0, 1.0),
         "A zombie at a closed car with someone in it beats on a window: each blow cracks it more, and this many break it. The cyber truck's never break.",
         "D-101", Now),
-    // (D-105)
-    row(K::HearPistol, "hear_pistol", "Hearing", "a pistol shot carries", "m", Num, (hear::PISTOL, 0.0, 600.0, 5.0),
-        "A zombie with nobody in its reach this near a shot goes to where it was fired (0: not heard).", "D-105", Now),
-    row(K::HearShotgun, "hear_shotgun", "Hearing", "a shotgun shot carries", "m", Num, (hear::SHOTGUN, 0.0, 600.0, 5.0),
-        "As the pistol's.", "D-105", Now),
-    row(K::HearRifle, "hear_rifle", "Hearing", "a rifle shot carries", "m", Num, (hear::RIFLE, 0.0, 600.0, 5.0),
-        "As the pistol's.", "D-105", Now),
-    row(K::HearIdle, "hear_idle", "Hearing", "an engine idling carries", "m", Num, (hear::IDLE, 0.0, 300.0, 5.0),
-        "A running engine is heard this far at its idle, farther with its revs (an electric motor a quarter as far).", "D-105", Now),
-    row(K::HearRevs, "hear_revs", "Hearing", "an engine at its redline carries", "m", Num, (hear::REVS, 0.0, 400.0, 5.0),
-        "How far a running engine is heard at its redline.", "D-105", Now),
-    row(K::HearCrash, "hear_crash", "Hearing", "a hard crash carries", "m", Num, (hear::CRASH, 0.0, 600.0, 5.0),
-        "A vehicle's hard crash (its speed changing 3 m/s in a tick, or its panels crushing a metre) is heard this far, a softer one less.", "D-105", Now),
-    row(K::HearBlast, "hear_blast", "Hearing", "a blast carries", "m", Num, (hear::BLAST, 0.0, 800.0, 5.0),
-        "An explosion, an engine blowing, the eraser's blast.", "D-105", Now),
-    row(K::HearGore, "hear_gore", "Hearing", "a body coming apart carries", "m", Num, (hear::GORE, 0.0, 300.0, 5.0),
-        "A zombie gibbed, a spider killed, someone coming apart.", "D-105", Now),
-    row(K::HearKnock, "hear_knock", "Hearing", "a knock carries", "m", Num, (hear::KNOCK, 0.0, 200.0, 5.0),
-        "Something heavy hitting something, a panel torn off, tyres skidding, a car landing, a post falling, a missed gear, a zombie beating on car glass or breaking it, an engine starting or stalling.", "D-105", Now),
+    // (D-105; D-179: every sound's reach is the page's own, `hear::reach_of_level`)
+    row(K::Hear, "hear", "Hearing", "zombies hear a sound as far as the page plays it, times", "×", Num, (1.0, 0.0, 3.0, 0.05),
+        "Every sound the page plays (a shot, a crash, a door slammed, a footstep, an engine by its revs, a groan) is heard by a zombie as far off as the page plays it loud enough: a pistol shot 120 m. This scales them all (0: zombies hear nothing).", "D-179", Now),
     row(K::HearWalls, "hear_walls", "Hearing", "through walls, a sound carries", "×", Num, (hear::WALLS, 0.0, 1.0, 0.05),
         "With the town's walls or buildings between, a sound is heard only this share as far.", "D-105", Now),
+    row(K::SightDark, "sight_dark", "Horde", "a zombie sees you, in the dark, from", "m", Num, (eyes::SIGHT_DARK, 5.0, 150.0, 5.0),
+        "Ahead of it, in moonlight alone; in lamp light (or under the sun) as far as it sees you in the light, between the two in between. Half as far to its sides, not at all behind; nothing solid between its head and you (D-179).", "D-179", Now),
     row(K::Footing, "footing", "Players", "a moving floor's pull on your feet, at most", "m/s²", Num, (riding::FOOTING, 0.5, 20.0, 0.5),
         "Standing in the bus (or on any vehicle) you ride with it; braking or turning harder than this throws you forward or to the side, and the ground takes what a jump off it gave you as fast.", "D-111", Now),
     row(K::Climbers, "climbers", "Horde", "who steps up onto what is too high to walk", "", Int, (2.0, 0.0, 2.0, 1.0),

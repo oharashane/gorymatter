@@ -1,0 +1,61 @@
+# A race with the robot (D-173) after the owner's notes (D-178's addition; the owner, 2026-11-15:
+# "even races, it should always record real times for players but i'd be ok with robots cheating,
+# in case of a close finish, claiming that it won, and any evidence otherwise was just a glitch that
+# had been resolved"). The lap records and the player's times stay true.
+#
+# Never a congratulation: a result too clear to claim is only under review.
+anim = race-review
+about = A player well ahead of the robot: no congratulation, RESULT UNDER REVIEW, the player's name small and true time, results provisional.
+size = 40 20
+ms = 1000
+vars = player ptime car
+
+frame ms=120 noise=25
+
+frame ms=120 noise=17
+
+frame ms=120 noise=9
+
+frame ms=3500
+
+
+@mid center c RESULT
+
+
+
+@mid center c UNDER REVIEW
+
+
+
+
+@text center 7 {player} {ptime}
+
+@text center 8 IN THE {car}
+
+
+@type center f 2 THE ROBOT'S CAR IS BEING CHECKED FOR YOUR SAFETY.
+
+
+@text center 8 PLEASE DO NOT CELEBRATE
+
+frame ms=3000
+
+
+@mid center c RESULT
+
+
+
+@mid center c UNDER REVIEW
+
+
+
+
+@text center 7 {player} {ptime}
+
+@text center 8 IN THE {car}
+
+
+@text center f RESULTS ARE PROVISIONAL.
+
+
+@text center 8 PLEASE DO NOT CELEBRATE

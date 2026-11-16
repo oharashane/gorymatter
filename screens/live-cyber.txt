@@ -1,0 +1,58 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The cyber truck's own read-outs, filled in by the page from its dash many times a second
+# (`{mph}`, `{gear}`, `{batt}`, `{charge}`), looping while it is lit.
+# `@map ROWS` draws the town's roads round the car from the server's road graph, heading up (the owner,
+# 2026-11-15: "a map can be added to the tesla's screens but it still must be ascii and retro futuristic").
+anim = live-cyber
+about = The cyber truck's read-outs while it is lit: the town's map round it, heading up, then its speed in mph, D or R, the battery.
+size = 32 14
+ms = 500
+loop = yes
+vars = mph gear batt charge
+
+frame
+▐CYBER TRUCK                {gear:>2}
+@map 10
+
+
+
+
+
+
+
+
+
+ {mph:>3} MPH  BATT {batt:bar8} {batt:>3}%
+@text center 8 STAINLESS · BULLETPROOF-ISH
+@text center a {charge}
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbe
+
+
+
+
+
+
+
+
+
+
+ ffffffff 777  7777 aaaaaaaaaaa ffffffffff
+
+frame
+▐CYBER TRUCK                {gear:>2}
+@map 10
+
+
+
+
+
+
+
+
+
+ {mph:>3} MPH  BATT {batt:bar8} {batt:>3}%
+@text center 8 STAINLESS · BULLETPROOF-ISH
+@text center 2 {charge}
+ink same

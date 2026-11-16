@@ -1,0 +1,141 @@
+# The race's results (D-178): from the tick the race ended. Each `{pN}` is a line the server
+# makes: the place, the name, the car and the time (or OUT, or DNF); empty past the last.
+anim = race-results
+about = The race over: RESULTS, the race's number, each place's name, car and time, a line at a time, under a trophy.
+size = 40 20
+ms = 300
+vars = race p1 p2 p3 p4 p5 p6
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+ink
+  eeeee                          eeeee
+ eeeeeee     d d d d d d d      eeeeeee
+  eeeee                          eeeee
+   eee                            eee
+  eeeee                          eeeee
+9999999999999999999999999999999999999999
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+ink same
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+ink same
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+
+@text 2 f {p3}
+ink same
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+
+@text 2 f {p3}
+
+@text 2 7 {p4}
+ink same
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+
+@text 2 f {p3}
+
+@text 2 7 {p4}
+
+@text 2 7 {p5}
+ink same
+
+frame
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+
+@text 2 f {p3}
+
+@text 2 7 {p4}
+
+@text 2 7 {p5}
+
+@text 2 7 {p6}
+ink same
+
+frame ms=8000
+  ▄▄▄▄▄                          ▄▄▄▄▄
+ ▐█████▌     R E S U L T S      ▐█████▌
+  ▀███▀                          ▀███▀
+@text center b {race}
+  ▄███▄                          ▄███▄
+════════════════════════════════════════
+
+@text 2 e {p1}
+
+@text 2 f {p2}
+
+@text 2 f {p3}
+
+@text 2 7 {p4}
+
+@text 2 7 {p5}
+
+@text 2 7 {p6}
+
+@text center 8 THANK YOU FOR RACING SAFELY-ISH
+ink same

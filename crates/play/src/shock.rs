@@ -24,10 +24,12 @@ use super::*;
 /// Seconds the grab holds before its current starts, and of the current that kill a zombie or a
 /// player, and the spider (the world's settings' defaults, D-95; the owner, 2026-11-05: "i think
 /// it should take 2 seconds to start, and take 10 seconds to kill a zombie and 20 seconds to kill
-/// a spider (which makes you vulnerable), that makes it more fair").
-pub(crate) const BEFORE: f32 = 2.0;
-pub(crate) const KILLS: f32 = 10.0;
-pub(crate) const KILLS_SPIDER: f32 = 20.0;
+/// a spider (which makes you vulnerable), that makes it more fair"; then, 2026-11-15: "let's
+/// change the grip electrocution to start after 5 seconds, and zap zombies in 5 more seconds,
+/// spiders in 15s", D-95's second addition).
+pub(crate) const BEFORE: f32 = 5.0;
+pub(crate) const KILLS: f32 = 5.0;
+pub(crate) const KILLS_SPIDER: f32 = 15.0;
 /// How far each of a zombie's parts is turned off its own pose (rad), and how often the jerk
 /// changes (ticks).
 const JERK: f32 = 0.7;

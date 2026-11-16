@@ -1,0 +1,481 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The cybercab's, played as a rider gets in; its list of places follows (D-148).
+anim = welcome-cab
+about = The cybercab's welcome as a rider gets in: CYBERCAB, a little cab driving across, hello by name, then its places.
+size = 36 14
+ms = 150
+vars = name
+
+frame ms=60
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+999999999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+
+
+
+
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+
+▄▄
+▀▀█▄
+▄▀▀
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+ee
+eeee
+eee
+
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+▄▄
+▀▀█▄▄▄
+▀▀▀▀▀▀█▄
+▀▀▄█▄▀▀
+   ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+ee
+eeeeee
+eeeeeeee
+eeeeeee
+   e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+▄▄▄▄▄▄
+▀▀▀▀▀▀█▄▄▄
+▀▀▀▀▀▀▀▀▀▀█▄
+▀▀▀▀▀▀▄█▄▀▀
+       ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+eeeeee
+eeeeeeeeee
+eeeeeeeeeeee
+eeeeeeeeeee
+       e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀█▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+           ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+eeeeeeeeee
+eeeeeeeeeeeeee
+eeeeeeeeeeeeeeee
+eeeeeeeeeeeeeee
+           e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+    ▄▄▄▄▄▄▄▄▄▄
+ ▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+  ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+    eeeeeeeeee
+ eeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeee
+  e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+        ▄▄▄▄▄▄▄▄▄▄
+     ▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+   ▄█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+   ▀▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+      ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+        eeeeeeeeee
+     eeeeeeeeeeeeeeeee
+   eeeeeeeeeeeeeeeeeeeee
+   eeeeeeeeeeeeeeeeeeee
+      e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+            ▄▄▄▄▄▄▄▄▄▄
+         ▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+       ▄█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+       ▀▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+          ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+            eeeeeeeeee
+         eeeeeeeeeeeeeeeee
+       eeeeeeeeeeeeeeeeeeeee
+       eeeeeeeeeeeeeeeeeeee
+          e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+                ▄▄▄▄▄▄▄▄▄▄
+             ▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+           ▄█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+           ▀▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+              ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+                eeeeeeeeee
+             eeeeeeeeeeeeeeeee
+           eeeeeeeeeeeeeeeeeeeee
+           eeeeeeeeeeeeeeeeeeee
+              e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+                    ▄▄▄▄▄▄▄▄▄▄
+                 ▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+               ▄█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄
+               ▀▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█▄▀▀
+                  ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+                    eeeeeeeeee
+                 eeeeeeeeeeeeeeeee
+               eeeeeeeeeeeeeeeeeeeee
+               eeeeeeeeeeeeeeeeeeee
+                  e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+                        ▄▄▄▄▄▄▄▄▄▄
+                     ▄▄█▀▀▀▀▀▀▀▀▀▀█▄
+                   ▄█▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                   ▀▀▄█▄▀▀▀▀▀▀▀▀▀▀▄█
+                      ▀            ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+                        eeeeeeeeee
+                     eeeeeeeeeeeeeee
+                   eeeeeeeeeeeeeeeee
+                   eeeeeeeeeeeeeeeee
+                      e            e
+888888888888888888888888888888888888
+
+frame ms=110
+
+@mid center b CYBERCAB
+
+
+
+
+                            ▄▄▄▄▄▄▄▄
+                         ▄▄█▀▀▀▀▀▀▀▀
+                       ▄█▀▀▀▀▀▀▀▀▀▀▀
+                       ▀▀▄█▄▀▀▀▀▀▀▀▀
+                          ▀
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+                            eeeeeeee
+                         eeeeeeeeeee
+                       eeeeeeeeeeeee
+                       eeeeeeeeeeeee
+                          e
+888888888888888888888888888888888888
+
+frame ms=1600
+
+@mid center b CYBERCAB
+
+
+
+
+@type center f 1 WELCOME ABOARD, {name}
+
+@text center 7 NO DRIVER. NO WORRIES. NO EXIT.
+
+
+
+@text center e WHERE TO TODAY?
+
+frame ms=1400
+
+@mid center b CYBERCAB
+
+
+
+
+@text center f WELCOME ABOARD, {name}
+
+@text center 7 NO DRIVER. NO WORRIES. NO EXIT.
+@text center 8 (EXITS ARE AVAILABLE)
+
+
+@text center e WHERE TO TODAY?

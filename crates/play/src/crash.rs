@@ -809,6 +809,11 @@ impl Game {
             if p.held == Some(body) {
                 p.held = Some(chest);
             }
+            // (either bare hand, D-172's addition)
+            p.bare.moved(body, Some(chest));
+            if p.bare.shown == Some(body) {
+                p.bare.shown = Some(chest);
+            }
         }
         let head = objs[h::HEAD];
         let pelvis = made.parts[h::PELVIS];
@@ -1161,6 +1166,7 @@ impl Game {
             if p.held == Some(s.body) {
                 p.held = None;
             }
+            p.bare.moved(s.body, None);
         }
         for o in s.parts {
             self.remove_obj(o);

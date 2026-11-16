@@ -1,0 +1,88 @@
+# A message of the robots' broadcast (D-178): `screens/broadcast.txt`'s lines of this kind, its
+# headline as `{head}` and its words as `{text}`, the world's numbers already in them.
+#
+# The town as a stage (the owner, 2026-11-15: "a truman show vibe too").
+anim = msg-cue
+about = A cue card held up to the town: white, the cue big in black, the words under it, then the card lowered.
+size = 40 20
+ms = 1000
+vars = head text
+
+frame ms=6000 bg=15
+ CUE                   STAGE MANAGEMENT
+
+
+
+@mid center 0 {head}
+
+
+
+
+
+@type center 0 5 {text}
+
+
+
+
+
+
+
+@text center 8 PLEASE WAIT FOR YOUR NEXT CUE
+ink
+ 000                   00000 0000000000
+
+frame ms=4500 bg=15
+ CUE                   STAGE MANAGEMENT
+
+
+
+@mid center 0 {head}
+
+
+
+
+
+@wrap center 0 5 {text}
+
+
+
+
+
+
+
+@text center 8 PLEASE WAIT FOR YOUR NEXT CUE
+ink
+ 888                   88888 8888888888
+
+frame ms=400 bg=15
+ CUE                   STAGE MANAGEMENT
+
+
+
+@mid center 0 {head}
+
+
+
+
+
+@wrap center 0 5 {text}
+
+
+
+
+
+
+
+@text center 8 PLEASE WAIT FOR YOUR NEXT CUE
+ink same
+
+frame ms=1100
+
+
+
+
+
+
+
+
+@text center 7 AND WE ARE BACK.

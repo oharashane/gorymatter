@@ -130,6 +130,10 @@ pub(crate) struct Race {
     pub demo: (Option<u64>, bool),
     /// The race begun at the robot's board, with the robot in it (D-173).
     pub robot: bool,
+    /// The tick the winner crossed the line, and the tick the reds last went out, a race or not
+    /// (D-178: the boards' finish and their go).
+    pub won_at: Option<u64>,
+    pub went_at: Option<u64>,
 }
 
 impl Race {
@@ -751,6 +755,7 @@ impl Game {
     /// entered, their laps begun now.
     fn go(&mut self, track: &Track) {
         let tick = self.tick;
+        self.race.went_at = Some(tick);
         let h0 = self.city.half + city::HW_VERGE;
         let mut entrants = Vec::new();
         let ids: Vec<u32> = self.lap_runs.keys().copied().collect();
@@ -807,6 +812,7 @@ impl Game {
         );
         self.race.entrants = entrants;
         self.race.photo.clear();
+        self.race.won_at = None;
         // (a race with the robot: its own laps, D-173)
         self.race.laps = if self.race.robot {
             self.rival_laps()
@@ -858,6 +864,8 @@ impl Game {
             );
             if first {
                 self.photo(share as f32, track);
+                // (the boards' finish from this tick, D-178)
+                self.race.won_at = Some(tick);
             }
         }
         // (an entrant no longer on a lap of theirs, gone or out of what they started in, is out)
@@ -880,6 +888,8 @@ impl Game {
         };
         if ended {
             self.race.phase = Some(Phase::Done(tick));
+            // (the winner as the boards give it: a close finish the robot claims, D-178's addition)
+            self.shows.last_winner = self.claimed_winner();
             self.event("race", track.line[0], json!({"phase": "done"}));
             println!("play: race {} over", self.race.count);
         }
@@ -989,11 +999,15 @@ impl Game {
                 }
             }
             Phase::Done(_) => {
-                let o = self.race_order();
-                let w = o.first().map(|&i| &r.entrants[i]);
-                match w.filter(|e| e.finish.is_some()) {
-                    Some(e) => (ink::YELLOW, format!(" RACE {} WON BY {}", r.count, e.name)),
-                    None => (ink::DARK, format!(" RACE {}: NOBODY FINISHED", r.count)),
+                // (as the boards give it: the robot's claim stands, a clear win is under review,
+                // D-178's addition)
+                match (self.verdict().0, self.claimed_winner()) {
+                    (crate::show::Verdict::Review(_), Some(w)) => (
+                        ink::YELLOW,
+                        format!(" RACE {}: {} · UNDER REVIEW", r.count, w),
+                    ),
+                    (_, Some(w)) => (ink::YELLOW, format!(" RACE {} WON BY {}", r.count, w)),
+                    (_, None) => (ink::DARK, format!(" RACE {}: NOBODY FINISHED", r.count)),
                 }
             }
         })
@@ -1065,6 +1079,19 @@ impl Game {
         let r = &self.race;
         let title = if side { "FROM THE SIDE" } else { "FROM ABOVE" };
         let mut rows: Vec<Row> = vec![(PINK, format!(" PHOTO FINISH{:>w$}", title, w = COLS - 13))];
+        // (a finish the robot claimed: no photo to see, D-178's addition; the owner: "any
+        // evidence otherwise was just a glitch that had been resolved")
+        if matches!(self.verdict().0, crate::show::Verdict::Claimed(_)) {
+            rows.push((DARK, String::new()));
+            rows.push((DARK, "  the photo is withheld".into()));
+            rows.push((DARK, "  a display glitch has been resolved".into()));
+            rows.push((DARK, String::new()));
+            rows.push((YELLOW, "  RESULT CONFIRMED: ROBOT".into()));
+            while rows.len() < LINES {
+                rows.push((BLACK, String::new()));
+            }
+            return vec![rows.into_iter().map(|(c, t)| (c, fit(t, COLS))).collect()];
+        }
         let order = self.race_order();
         let place = |id: u32| order.iter().position(|&i| r.entrants[i].id == id);
         let digit = |id: u32| {
@@ -1191,6 +1218,27 @@ impl Game {
         };
         let (what, secs) = v.split_once('@').unwrap_or((v.as_str(), "15"));
         let secs: u64 = secs.parse().unwrap_or(15);
+        // (`claim`'s second step: the robot over the line 0.4 s after the player, D-178's addition)
+        static CLAIM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let at = CLAIM.load(std::sync::atomic::Ordering::Relaxed);
+        if what == "claim" && at != 0 && self.tick == at + 24 {
+            let won = self.race.won_at.unwrap_or(at);
+            let go = self.race.went_at.unwrap_or(0);
+            if let Some(e) = self
+                .race
+                .entrants
+                .iter_mut()
+                .find(|e| e.id == crate::rival::ROBOT_ID)
+            {
+                e.finish = Some((won - go) as f64 + 24.0);
+                e.laps = 1;
+            }
+            self.race.phase = Some(Phase::Done(self.tick));
+            self.shows.last_winner = self.claimed_winner();
+            println!(
+                "play: the robot over the line 0.4 s after, for pictures (PLAY_RACE_DEMO=claim)"
+            );
+        }
         if self.players.is_empty() || self.race.demo.1 {
             return;
         }
@@ -1201,6 +1249,58 @@ impl Game {
         self.race.demo.1 = true;
         match what {
             "lights" => self.race_start(0),
+            // (a close finish the robot will claim, D-178's addition: the first player over the
+            // line in the roadster at 0:50.42, the robot still to cross)
+            "claim" => {
+                let (id, name) = (self.players[0].id, self.players[0].name.clone());
+                let t = 3025.0;
+                self.race.count += 1;
+                self.race.laps = 1;
+                self.race.entrants = vec![
+                    Entrant {
+                        id,
+                        name,
+                        model: "roadster",
+                        laps: 1,
+                        finish: Some(t),
+                        jump: false,
+                        out: false,
+                    },
+                    Entrant {
+                        id: crate::rival::ROBOT_ID,
+                        name: crate::rival::ROBOT_NAME.to_string(),
+                        model: "roadster",
+                        laps: 0,
+                        finish: None,
+                        jump: false,
+                        out: false,
+                    },
+                ];
+                let go = self.tick - t as u64;
+                self.race.went_at = Some(go);
+                self.race.won_at = Some(self.tick);
+                self.race.phase = Some(Phase::Racing(go));
+                self.race.photo = vec![
+                    Shot {
+                        id,
+                        along: 0.0,
+                        across: 6.0,
+                        len: 4.6,
+                        wide: 1.9,
+                    },
+                    Shot {
+                        id: crate::rival::ROBOT_ID,
+                        along: -1.4,
+                        across: 9.5,
+                        len: 4.6,
+                        wide: 1.9,
+                    },
+                ];
+                CLAIM.store(self.tick, std::sync::atomic::Ordering::Relaxed);
+                println!(
+                    "play: a close finish staged for the robot to claim, for pictures (PLAY_RACE_DEMO=claim)"
+                );
+            }
             "finish" => {
                 let staged = [
                     ("Alpha", "muscle", 11_520.25, 0.0, 4.0),
@@ -1233,7 +1333,11 @@ impl Game {
                         wide: 1.9,
                     })
                     .collect();
+                // (the winner over the line now: the boards' finish, then the results, D-178)
                 self.race.phase = Some(Phase::Done(self.tick));
+                self.race.won_at = Some(self.tick);
+                self.race.went_at = Some(self.tick.saturating_sub(11_600));
+                self.shows.last_winner = Some("Alpha".into());
                 println!("play: a finish staged on the photo board, for pictures (PLAY_RACE_DEMO)");
             }
             _ => {}

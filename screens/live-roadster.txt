@@ -1,0 +1,60 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The roadster's own read-outs, filled in by the page from its dash many times a second
+# (`{mph}`, `{gear}`, `{batt}`, `{air}`, `{fans}`, `{thr}`, `{charge}`), looping while it is lit.
+# `@map ROWS` draws the town's roads round the car from the server's road graph, heading up (the owner,
+# 2026-11-15: "a map can be added to the tesla's screens but it still must be ascii and retro futuristic").
+anim = live-roadster
+about = The roadster's read-outs while it is lit: the town's map round it, heading up, then its speed in mph, D or R, the battery, the air for its thrusters and its fans.
+size = 32 14
+ms = 500
+loop = yes
+vars = mph gear batt charge air fans thr
+
+frame
+▐ROADSTER                   {gear:>2}
+@map 10
+
+
+
+
+
+
+
+
+
+ {mph:>3} MPH  BATT {batt:bar8} {batt:>3}%
+ AIR  {air:bar8} {air:>3}%  FANS {fans}
+ THRUST {thr:<7} {charge}
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbe
+
+
+
+
+
+
+
+
+
+
+ ffffffff 777  7777 aaaaaaaaaaa ffffffffff
+ 777  bbbbbbbbbb fffffffff  7777 eeeeee
+ 777777 cccccccc aaaaaaaa
+
+frame
+▐ROADSTER                   {gear:>2}
+@map 10
+
+
+
+
+
+
+
+
+
+ {mph:>3} MPH  BATT {batt:bar8} {batt:>3}%
+ AIR  {air:bar8} {air:>3}%  FANS {fans}
+ THRUST {thr:<7} {charge}
+ink same

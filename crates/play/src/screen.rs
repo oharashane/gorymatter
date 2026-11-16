@@ -74,6 +74,52 @@ pub(crate) enum Feed {
     PhotoSide,
     /// The robot race's board by the pit lane (D-173).
     Rival,
+    /// A screen of the robots' broadcast on a building or over the highway (D-178): its own pages
+    /// between the robots' animations and messages (`show.rs`).
+    Broadcast(crate::show::Spot),
+}
+
+/// A showing on a screen (D-178): an animation of `screens/` by name, the tick it began and the
+/// values it shows; the pages play its frames themselves from the tick, so a showing is sent once.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Play {
+    pub(crate) anim: String,
+    pub(crate) t0: u64,
+    pub(crate) vars: Vec<(String, String)>,
+}
+
+impl Play {
+    pub(crate) fn new(anim: &str, t0: u64) -> Play {
+        Play {
+            anim: anim.to_string(),
+            t0,
+            vars: Vec::new(),
+        }
+    }
+    /// With value `k` (the animation's `{k}`).
+    pub(crate) fn with(mut self, k: &str, v: impl Into<String>) -> Play {
+        self.vars.push((k.to_string(), v.into()));
+        self
+    }
+    /// The same showing: the same animation from the same tick (its values were taken then).
+    pub(crate) fn same(&self, o: &Play) -> bool {
+        self.anim == o.anim && self.t0 == o.t0
+    }
+    /// Still showing at `tick` (one that loops always is; one with no file never).
+    pub(crate) fn running(&self, tick: u64) -> bool {
+        gmat::anim::library()
+            .ticks(&self.anim)
+            .is_some_and(|n| tick >= self.t0 && tick < self.t0.saturating_add(n))
+    }
+    /// As the page reads it: `{"a": name, "t0": tick, "v": {k: v}}`.
+    pub(crate) fn json(&self) -> Value {
+        let v: serde_json::Map<String, Value> = self
+            .vars
+            .iter()
+            .map(|(k, v)| (k.clone(), json!(v)))
+            .collect();
+        json!({"a": self.anim, "t0": self.t0, "v": v})
+    }
 }
 
 /// A row: its colour (`ink`) and its text, at most `cols` characters.
@@ -95,6 +141,14 @@ pub(crate) struct Screen {
     /// The body it is drawn on, and its glass in that body's frame: the middle, the face's turn
     /// (x across, y up, z out of the face), half its width and half its height.
     pub(crate) glass: Option<(BodyId, Vec3, Quat, f32, f32)>,
+    /// What it shows over its rows (D-178), as last sent.
+    pub(crate) play: Option<Play>,
+    /// The way its face looks (flat), for the broadcast's notices and its stare (D-178).
+    pub(crate) out: Vec3,
+    /// Lit by itself, not by a light of the town's (D-178's screens, made at the first step): dark
+    /// on the page once its thing falls, told by a `screen` event (`dark`).
+    pub(crate) own: bool,
+    pub(crate) dark: bool,
 }
 
 /// `s` cut to `n` characters.
@@ -107,7 +161,7 @@ pub(crate) fn fit(s: String, n: usize) -> String {
 }
 
 /// The rows as the page reads them: `[[colour, text], ...]`.
-fn rows_json(rows: &[Row]) -> Value {
+pub(crate) fn rows_json(rows: &[Row]) -> Value {
     Value::Array(rows.iter().map(|(c, t)| json!([c, t])).collect())
 }
 
@@ -160,6 +214,10 @@ impl Game {
                     s.w / 2.0,
                     s.h / 2.0,
                 )),
+                play: None,
+                out: Vec3::new(s.nx, 0.0, s.nz).normalize_or_zero(),
+                own: t.lights.is_empty(),
+                dark: false,
             });
         }
         println!(
@@ -175,6 +233,8 @@ impl Game {
     /// Each tick: once a second every live screen's rows are made again and, changed, sent to
     /// everyone as a `screen` event.
     pub(crate) fn tend_screens(&mut self) {
+        // (the shows over the rows, D-178: the race's on its tick, the broadcast's each second)
+        self.tend_shows();
         // (the start lights are looked at every tick, so each lamp lights on its tick, D-136)
         let every = self.tick % LOOK_EVERY == 0;
         if self.screens.is_empty()
@@ -188,13 +248,20 @@ impl Game {
             if self.screens[i].dead || !(every || self.screens[i].feed == Feed::Lights) {
                 continue;
             }
-            // (knocked down, its light is out and the page draws it dark: nothing more to say)
+            // (knocked down, its light is out and the page draws it dark: nothing more to say; one
+            // lit by itself is told dark, D-178)
             if let Some((body, ..)) = self.screens[i].glass {
                 if self
                     .things
                     .iter()
                     .any(|f| f.body == body && f.weld.is_none())
                 {
+                    if self.screens[i].own && !self.screens[i].dark {
+                        self.screens[i].dark = true;
+                        self.screens[i].play = None;
+                        let at = self.screens[i].at;
+                        self.event("screen", at, json!({"i": i, "dark": true}));
+                    }
                     continue;
                 }
             }
@@ -219,7 +286,12 @@ impl Game {
                 .iter()
                 .enumerate()
                 .map(|(i, s)| {
-                    json!({"i": i, "cols": s.cols, "lines": s.lines, "dead": s.dead, "rows": rows_json(&s.rows)})
+                    let mut o = json!({"i": i, "cols": s.cols, "lines": s.lines, "dead": s.dead || s.dark, "rows": rows_json(&s.rows)});
+                    // (and what it shows over them, still running, D-178)
+                    if let Some(p) = s.play.as_ref().filter(|p| p.running(self.tick)) {
+                        o["play"] = p.json();
+                    }
+                    o
                 })
                 .collect(),
         )
@@ -248,6 +320,10 @@ impl Game {
         };
         self.screens[i].dead = true;
         self.screens[i].rows.clear();
+        self.screens[i].play = None;
+        // (who shot it, for the notice when it stands again, D-178)
+        self.shows.vandals.retain(|(k, _)| *k != i);
+        self.shows.vandals.push((i, by));
         println!("play: the billboard's screen {i} shot out");
         self.event("tear", at, json!({"screen": i, "by": by}));
         true
@@ -264,6 +340,7 @@ impl Game {
             Feed::PhotoTop => self.photo_pages(false),
             Feed::PhotoSide => self.photo_pages(true),
             Feed::Rival => self.rival_pages(),
+            Feed::Broadcast(spot) => self.broadcast_pages(spot),
         }
     }
 
@@ -467,7 +544,15 @@ mod tests {
                 // (the lap records' board behind the start switch, D-157)
                 Feed::Records,
                 // (the robot race's board by the pit lane, the last body of the first step, D-173)
-                Feed::Rival
+                Feed::Rival,
+                // (the robots' broadcast after it, D-178: the court house's roof, the hospital's
+                // front, two highway gantries a screen each way)
+                Feed::Broadcast(crate::show::Spot::Court),
+                Feed::Broadcast(crate::show::Spot::Hospital),
+                Feed::Broadcast(crate::show::Spot::Highway),
+                Feed::Broadcast(crate::show::Spot::Highway),
+                Feed::Broadcast(crate::show::Spot::Highway),
+                Feed::Broadcast(crate::show::Spot::Highway),
             ]
         );
         let f = g
