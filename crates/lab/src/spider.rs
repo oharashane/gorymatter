@@ -218,11 +218,21 @@ impl Build {
         fangs: false,
     };
 
+    /// The town's spider (D-51, D-182): `GAIT` ten times as heavy and as strong, its hinges free to
+    /// pull its legs in, its fangs solid; named `spider-town`, the build the climb is trained on
+    /// (D-187's addition, `spider_wall`).
+    pub fn town() -> Build {
+        let mut b = Build::GAIT.heavier(10.0).squeezing().fanged();
+        b.name = "spider-town";
+        b
+    }
+
     /// The build a policy file names: spider3's for `spider` (or nothing), else by name.
     pub fn from_name(name: &str) -> Option<Build> {
         match name {
             "" | "spider" => Some(Build::SPIDER3),
             "spider-gait" => Some(Build::GAIT),
+            "spider-town" => Some(Build::town()),
             _ => None,
         }
     }

@@ -11234,6 +11234,7 @@ mod tests {
     mod spells;
     mod spiders2;
     mod spiders3;
+    mod spiders4;
     mod sportcars;
     pub(crate) mod stepup;
     mod streets;

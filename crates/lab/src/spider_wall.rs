@@ -1,0 +1,787 @@
+//! The spider's climb onto a wall, learned (D-187's addition; the owner, 2026-11-15: "i can imagine
+//! spider going from floor to wall would be tricky, i guess learning could work, or scripted
+//! programming"; 2026-11-16: "go ahead and train at any time").
+//!
+//! The town's spider (`Build::town`) on a floor, a wall 2 to 6 m tall a few metres ahead
+//! (`LAB_CLIMB_HEIGHTS`, `LAB_CLIMB_AHEAD`), in half the episodes a deck over the far side (the
+//! wall the face of a block whose top it can climb out onto; `LAB_CLIMB_DECK`), else a wall half a
+//! metre thick. Its feet stick (`spider_climb::stick_feet`) and the hand-written climb drives it,
+//! as the game's would: the climbing walk at the wall (`climbing_angles`, D-182), at its foot the
+//! scripted mount on the poise (`mount_begin`, `mount_tick`, D-187: front feet up on the face, its
+//! body pitched up, the other feet following), once on the climbing walk again, up the face and
+//! over its top. That is the reference (`LAB_CLIMB_MOUNT` of the episodes have the mount; the rest
+//! rear up by the climbing walk alone, D-182's way). A policy corrects it: every hinge's angle the
+//! reference sets plus `share` of the decision times the hinge's half travel (`Build::half`), as
+//! `spider::drive` corrects a squeeze, held for the decision's ticks. Nothing is put anywhere: the
+//! legs' motors and the forces at its stuck feet move it.
+//!
+//! Paid each decision for the cephalothorax's climb up the face (its height gained, and a little for
+//! the height held) and its back's up toward the face's way out once it is up off the floor (toward
+//! the sky over a deck), each as far as the wall holds it (its feet stuck to the face or the deck's
+//! top, four all of it: rearing propped on the floor earns little), for being up on a deck, for
+//! nearness to the reference's angles, and charged for effort and jerk. An episode ends when its body lies on the
+//! floor (on its back, or its middle under 0.2 m), or after `EPISODE_SECS`.
+//!
+//! The observation is the walk's (`spider::observation`, the command the way it climbs, and
+//! `Gait::extend`) and `CLIMB_OBS` more, worked out by `climb_observation` the same way the game can
+//! (`spider_climb`'s state, a ray ahead): each foot stuck or not and the way out of what it holds in
+//! the body's frame, the face last seen ahead and how far, the reference's phase and how long in it.
+
+use glam::{Quat, Vec3};
+use oxijolt::{BodyId, BodySettings, PhysicsWorld, QueryFilter, RVec3, Shape};
+
+use crate::env::Step;
+use crate::policy::{Mode, Policy};
+use crate::spider::{self as sp, Build, Spider};
+use crate::spider_climb::{self as sc, Climb, Mount, Mounted, Poise, StickKnobs};
+use crate::spider_gait::Gait;
+use crate::world::{DT, env_world, floor};
+
+/// The extra numbers a climbing policy reads (`climb_observation`).
+pub const CLIMB_OBS: usize = 8 + 8 + 4 + 6;
+pub const OBS_LEN: usize = sp::TRACK_OBS_LEN + CLIMB_OBS;
+/// An episode's length (s).
+pub const EPISODE_SECS: f32 = 20.0;
+/// Told at the wall at this share of its top speed (as `spiders3_floor_to_wall` tells it), up it at
+/// this.
+const AT_SPEED: f32 = 0.4;
+const UP_SPEED: f32 = 0.5;
+/// A leg pressing on something standing pulls its legs in (`spider.rs`'s squeeze, D-182): looked at
+/// every `PRESS_EVERY` ticks, a face no flatter than `PRESS_STEEP`, `PRESS_OVER` m over the floor,
+/// for `PRESS_HOLD` s; after a poise the climbing walk takes its legs back over `UNPOISE` s; the
+/// mount tried again `RETRY` s after it gave up.
+const PRESS_EVERY: u64 = 6;
+const PRESS_STEEP: f32 = 0.5;
+const PRESS_OVER: f32 = 0.3;
+const PRESS_HOLD: f32 = 2.0;
+const UNPOISE: f32 = 0.5;
+const RETRY: f32 = 1.0;
+/// The pay: for each m/s its middle climbs (stuck), for the share of the wall's height held, for
+/// its back's up toward the face's way out, on a deck, for nearness to the reference
+/// (`exp(-POSE_K × mean squared error)`, radians), and a falling's charge.
+const CLIMB_PAY: f32 = 1.0;
+const HELD_PAY: f32 = 0.5;
+const FACE_PAY: f32 = 0.3;
+const DECK_PAY: f32 = 1.0;
+const POSE_PAY: f32 = 0.3;
+const POSE_K: f32 = 40.0;
+const FALL: f32 = 1.0;
+
+/// What the hand-written climb is doing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Phase {
+    /// The climbing walk, at the wall.
+    Walk,
+    /// The mount's three steps (`spider_climb::MountPhase`).
+    Plant,
+    Mid,
+    Lie,
+    /// On: the climbing walk, up the face and over.
+    Up,
+}
+
+impl Phase {
+    fn index(self) -> usize {
+        match self {
+            Phase::Walk => 0,
+            Phase::Plant => 1,
+            Phase::Mid => 2,
+            Phase::Lie => 3,
+            Phase::Up => 4,
+        }
+    }
+}
+
+/// The climb's own numbers for a policy (`CLIMB_OBS` of them): each foot stuck (1) or not, the way
+/// out of what each stuck foot holds in the body's frame (its up, 0 for one not stuck), the face
+/// (its way out in the body's frame, how far its middle is from it, 0 to 5 m; zeros and 5 with
+/// none), the reference's phase (one of five) and the seconds in it (a fifth, at most 1).
+pub fn climb_observation(
+    world: &PhysicsWorld,
+    spider: &Spider,
+    climb: &Climb,
+    face: Option<(Vec3, Vec3)>,
+    phase: Phase,
+    secs: f32,
+) -> Vec<f32> {
+    let (pos, rot, _, _) = spider.torso_state(world);
+    let inv = rot.inverse();
+    let mut o = Vec::with_capacity(CLIMB_OBS);
+    o.extend(climb.feet.iter().map(|f| f.map_or(0.0, |_| 1.0)));
+    o.extend(climb.feet.iter().map(|f| f.map_or(0.0, |f| (inv * f.1).y)));
+    match face {
+        Some((at, n)) => {
+            o.extend((inv * n).to_array());
+            o.push((pos - at).dot(n).clamp(0.0, 5.0));
+        }
+        None => o.extend([0.0, 0.0, 0.0, 5.0]),
+    }
+    for k in 0..5 {
+        o.push(if phase.index() == k { 1.0 } else { 0.0 });
+    }
+    o.push((secs / 5.0).clamp(0.0, 1.0));
+    for x in o.iter_mut() {
+        if !x.is_finite() {
+            *x = 0.0;
+        }
+    }
+    o
+}
+
+/// A draw of `LAB_<name>=LOW,HIGH` (or one number), else `d`.
+fn range(name: &str, d: (f32, f32)) -> (f32, f32) {
+    std::env::var(format!("LAB_{name}"))
+        .ok()
+        .and_then(|s| {
+            let mut it = s.split(',').map(|v| v.trim().parse::<f32>());
+            let lo = it.next()?.ok()?;
+            let hi = it.next().and_then(|v| v.ok()).unwrap_or(lo);
+            Some((lo.min(hi), lo.max(hi)))
+        })
+        .unwrap_or(d)
+}
+
+fn share_of(name: &str, d: f32) -> f32 {
+    std::env::var(format!("LAB_{name}"))
+        .ok()
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .unwrap_or(d)
+        .clamp(0.0, 1.0)
+}
+
+fn unit(rng: &mut u64) -> f32 {
+    *rng ^= *rng << 13;
+    *rng ^= *rng >> 7;
+    *rng ^= *rng << 17;
+    (*rng >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// One episode's wall: its height, how far its face is ahead of the spider's middle (along +z),
+/// whether a deck lies over its far side, whether the reference mounts it, the spider's turn off
+/// square (rad).
+#[derive(Clone, Copy, Debug)]
+pub struct Wall {
+    pub high: f32,
+    pub ahead: f32,
+    pub deck: bool,
+    pub mount: bool,
+    pub turn: f32,
+}
+
+impl Wall {
+    /// A wall drawn from `rng` under the knobs.
+    fn draw(rng: &mut u64) -> Wall {
+        let (hl, hh) = range("CLIMB_HEIGHTS", (2.0, 6.0));
+        let (al, ah) = range("CLIMB_AHEAD", (2.4, 3.6));
+        let high = hl + (hh - hl) * unit(rng);
+        let ahead = al + (ah - al) * unit(rng);
+        let deck = unit(rng) < share_of("CLIMB_DECK", 0.5);
+        let mount = unit(rng) < share_of("CLIMB_MOUNT", 1.0);
+        let turn = (unit(rng) - 0.5) * 0.6;
+        Wall {
+            high,
+            ahead,
+            deck,
+            mount,
+            turn,
+        }
+    }
+}
+
+/// The spider's climb environment (above).
+pub struct WallEnv {
+    world: PhysicsWorld,
+    spider: Spider,
+    ground: BodyId,
+    wall: Wall,
+    repeat: u32,
+    rng: u64,
+    decisions: u32,
+    last: Vec<f32>,
+    mode: Mode,
+    share: f32,
+    gait: Gait,
+    climb: Climb,
+    probe: Shape,
+    legs: [Shape; 3],
+    poise: Option<Poise>,
+    mount: Option<Mount>,
+    unpoise: Option<([f32; sp::JOINTS], f32)>,
+    phase: Phase,
+    since: u64,
+    retry: u64,
+    tick: u64,
+    pressed: u64,
+    face: Option<(Vec3, Vec3)>,
+    /// Settling on its feet before the episode (told to stand), the tick the episode began, and the
+    /// reference's angles this tick before the correction.
+    settling: bool,
+    t0: u64,
+    ref_q: [f32; sp::JOINTS],
+    /// Its middle's height when last paid, the most it has been, and what the episode came to.
+    height: f32,
+    pub most: f32,
+    pub on_at: Option<f32>,
+    pub deck_at: Option<f32>,
+    pub up_at: Option<f32>,
+    pub fell: bool,
+}
+
+impl WallEnv {
+    /// The climb on the town's spider (`LAB_SPIDER_BODY` names another build), its decisions read
+    /// as `mode` says (`Track`: corrections of `share` on the hand-written climb; anything else: the
+    /// reference alone, the decision ignored).
+    pub fn with(seed: u64, repeat: u32, mode: Mode, share: f32) -> Self {
+        let build = std::env::var("LAB_SPIDER_BODY")
+            .ok()
+            .and_then(|n| Build::from_name(n.trim()))
+            .filter(|b| b.name != "spider")
+            .unwrap_or_else(Build::town);
+        let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let wall = Wall::draw(&mut rng);
+        let (world, spider, ground) = Self::build(&wall, &build).expect("a climb's world");
+        let capsule = |(len, radius, _): (f32, f32, f32)| {
+            Shape::new_capsule(len / 2.0, radius).expect("a leg's shape")
+        };
+        let mut e = Self {
+            world,
+            spider,
+            ground,
+            wall,
+            repeat: repeat.max(1),
+            rng,
+            decisions: 0,
+            last: vec![0.0; sp::ACT_LEN],
+            mode,
+            share: share.clamp(0.0, 1.0),
+            gait: Gait::new(&build),
+            climb: Climb::default(),
+            probe: sc::foot_probe(&build).expect("a foot's probe"),
+            legs: [
+                capsule(build.coxa),
+                capsule(build.femur),
+                capsule(build.tibia),
+            ],
+            poise: None,
+            mount: None,
+            unpoise: None,
+            phase: Phase::Walk,
+            since: 0,
+            retry: 0,
+            tick: 0,
+            pressed: 0,
+            face: None,
+            settling: true,
+            t0: 0,
+            ref_q: [0.0; sp::JOINTS],
+            height: 0.0,
+            most: 0.0,
+            on_at: None,
+            deck_at: None,
+            up_at: None,
+            fell: false,
+        };
+        e.start();
+        e
+    }
+
+    /// Its world for `wall`: the floor, the wall (and its deck) and the spider at the origin facing
+    /// the wall, turned `wall.turn` off square.
+    fn build(
+        wall: &Wall,
+        build: &Build,
+    ) -> Result<(PhysicsWorld, Spider, BodyId), Box<dyn std::error::Error>> {
+        let mut world = env_world()?;
+        let ground = floor(&mut world)?;
+        let deep = if wall.deck { 8.0 } else { 0.5 };
+        world.create_body(
+            &Shape::new_box(oxijolt::Vec3::new(7.0, wall.high / 2.0, deep / 2.0))?,
+            &BodySettings::new_static()
+                .position(RVec3::new(0.0, wall.high / 2.0, wall.ahead + deep / 2.0))
+                .friction(0.9),
+        )?;
+        let spider = Spider::spawn(&mut world, Vec3::ZERO, wall.turn, 1, build)?;
+        Ok((world, spider, ground))
+    }
+
+    /// A fresh episode's state (its world made already).
+    fn start(&mut self) {
+        let build = self.spider.build;
+        self.decisions = 0;
+        self.last = vec![0.0; sp::ACT_LEN];
+        self.gait = Gait::new(&build);
+        self.climb = Climb {
+            sticky: true,
+            ..Climb::default()
+        };
+        self.poise = None;
+        self.mount = None;
+        self.unpoise = None;
+        self.phase = Phase::Walk;
+        self.since = 0;
+        self.retry = 0;
+        self.tick = 0;
+        self.pressed = 0;
+        self.face = None;
+        self.most = 0.0;
+        self.on_at = None;
+        self.deck_at = None;
+        self.up_at = None;
+        self.fell = false;
+        // (it settles a moment on its feet first, told to stand)
+        self.settling = true;
+        for _ in 0..30 {
+            self.reference_tick(&[0.0; sp::ACT_LEN], 0.0);
+        }
+        self.settling = false;
+        self.t0 = self.tick;
+        self.since = self.tick;
+        let (pos, _, _, _) = self.spider.torso_state(&self.world);
+        self.height = pos.y;
+    }
+
+    pub fn reset(&mut self, seed: u64) -> Vec<f32> {
+        let build = self.spider.build;
+        let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let wall = Wall::draw(&mut rng);
+        let (world, spider, ground) = Self::build(&wall, &build).expect("a climb's world");
+        self.world = world;
+        self.spider = spider;
+        self.ground = ground;
+        self.wall = wall;
+        self.rng = rng;
+        self.start();
+        self.observe()
+    }
+
+    pub fn world(&self) -> &PhysicsWorld {
+        &self.world
+    }
+
+    pub fn spider(&self) -> &Spider {
+        &self.spider
+    }
+
+    pub fn wall(&self) -> Wall {
+        self.wall
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn climb(&self) -> &Climb {
+        &self.climb
+    }
+
+    /// The way it is told: at the wall (+z) walking, up it once on (and over: up and on).
+    fn told(&self) -> (Vec3, f32) {
+        match self.phase {
+            _ if self.settling => (Vec3::Z, 0.0),
+            Phase::Up => ((Vec3::Y + Vec3::Z).normalize(), UP_SPEED),
+            _ => (Vec3::Z, AT_SPEED),
+        }
+    }
+
+    pub fn observe(&self) -> Vec<f32> {
+        let (dir, speed) = self.told();
+        let mut o = sp::observation(&self.world, &self.spider, dir, speed, &self.last, 0.0);
+        self.gait.extend(&mut o);
+        o.extend(climb_observation(
+            &self.world,
+            &self.spider,
+            &self.climb,
+            self.face,
+            self.phase,
+            (self.tick - self.since) as f32 * DT,
+        ));
+        o
+    }
+
+    /// Whether a leg presses on something standing (`spider.rs`'s squeeze): any leg part within
+    /// 3 cm of a face no flatter than `PRESS_STEEP`, `PRESS_OVER` m over the floor, not the floor
+    /// and not a face its stuck feet stand on.
+    fn pressed_now(&self) -> bool {
+        let mine = sc::mine(&self.spider);
+        let filter = QueryFilter::new().exclude_bodies(&mine);
+        let below = self.climb.on().then_some(self.climb.below);
+        for (j, &b) in self.spider.segments.iter().enumerate() {
+            if !self.spider.has_joint(j) {
+                continue;
+            }
+            let Ok(body) = self.world.body(b) else {
+                continue;
+            };
+            let (p, q) = (Vec3::from(body.position()), Quat::from(body.rotation()));
+            let query =
+                oxijolt::CollideShape::new(&self.legs[j % 3], RVec3::new(p.x, p.y, p.z), q.into())
+                    .max_separation_distance(0.03);
+            let Ok(hits) = self.world.collide_shape(&query, &filter) else {
+                continue;
+            };
+            if hits.iter().any(|h| {
+                let n = Vec3::from(h.normal);
+                h.body != self.ground
+                    && n.y.abs() < PRESS_STEEP
+                    && (h.point_on_body.y as f32) > PRESS_OVER
+                    && below.is_none_or(|b| n.dot(b) < 0.7)
+            }) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The poise over: the climbing walk takes the legs back from its angles over `UNPOISE` s.
+    fn unpoised(&mut self) {
+        if let Some(p) = self.poise.take() {
+            self.unpoise = Some((p.q, 1.0));
+        }
+        self.mount = None;
+    }
+
+    /// One tick of the hand-written climb with the correction `act` (`share` of each hinge's half
+    /// travel) on its angles, the world stepped and the walk's clock run.
+    fn reference_tick(&mut self, act: &[f32], share: f32) {
+        // (its legs pulled in on a wall, or pressing on one, as the game's are, D-182)
+        if self.tick.is_multiple_of(PRESS_EVERY) && self.pressed_now() {
+            self.pressed = self.tick.max(1);
+        }
+        let on_wall =
+            self.climb.on() && self.climb.stuck > 0 && self.climb.below.y.abs() < sc::WALL_STEEP;
+        let by_touch = self.pressed > 0 && self.tick < self.pressed + (PRESS_HOLD / DT) as u64;
+        self.gait
+            .squeeze(if on_wall || by_touch { 1.0 } else { 0.0 }, 0.0);
+        sc::stick_feet(
+            &mut self.world,
+            &self.spider,
+            &self.gait,
+            self.poise.as_ref(),
+            false,
+            &self.probe,
+            &mut self.climb,
+            &StickKnobs::default(),
+        );
+        let found = sc::face_ahead(&self.world, &self.spider, &self.climb, 4.0);
+        if found.is_some() {
+            self.face = found;
+        }
+        // the reference's phase
+        if self.phase == Phase::Walk && self.wall.mount && !self.settling && self.tick >= self.retry
+        {
+            if let Some((at, n)) =
+                sc::face_ahead(&self.world, &self.spider, &self.climb, sc::FOOT_FROM)
+            {
+                let (m, p) =
+                    sc::mount_begin(&self.world, &self.spider, &self.climb, at, n, self.tick);
+                self.climb.held = Some(true);
+                self.mount = Some(m);
+                self.poise = Some(p);
+                self.phase = Phase::Plant;
+                self.since = self.tick;
+            }
+        }
+        if let (Some(m), Some(p)) = (self.mount.as_mut(), self.poise.as_mut()) {
+            let was = m.phase;
+            match sc::mount_tick(&self.world, &self.spider, &self.climb, m, p, self.tick) {
+                Mounted::Going => {
+                    if m.phase != was {
+                        self.since = self.tick;
+                    }
+                    self.phase = match m.phase {
+                        sc::MountPhase::Plant => Phase::Plant,
+                        sc::MountPhase::Mid => Phase::Mid,
+                        sc::MountPhase::Lie => Phase::Lie,
+                    };
+                }
+                Mounted::On { .. } => {
+                    let n = m.n;
+                    self.climb.seen = Some((n, self.tick));
+                    self.unpoised();
+                    self.climb.held = Some(true);
+                    self.phase = Phase::Up;
+                    self.since = self.tick;
+                }
+                Mounted::GaveUp => {
+                    self.unpoised();
+                    self.climb.held = None;
+                    self.phase = Phase::Walk;
+                    self.since = self.tick;
+                    self.retry = self.tick + (RETRY / DT) as u64;
+                }
+            }
+        }
+        // (not mounting: up by the climbing walk once its feet hold it on the face; fallen back onto
+        // the floor from it, at the wall again)
+        if self.phase == Phase::Walk && self.on_face() {
+            self.phase = Phase::Up;
+            self.since = self.tick;
+        } else if self.phase == Phase::Up
+            && self.holding() == 0
+            && self.spider.torso_state(&self.world).0.y < self.spider.build.rest_height + 0.3
+        {
+            self.phase = Phase::Walk;
+            self.since = self.tick;
+            self.retry = self.tick + (RETRY / DT) as u64;
+        }
+        let mut q = match self.poise.as_mut() {
+            Some(p) => sc::poise_tick(&self.world, &self.spider, p),
+            None => {
+                let (dir, speed) = self.told();
+                let q = sc::climbing_angles(
+                    &self.world,
+                    &self.spider,
+                    &mut self.gait,
+                    &mut self.climb,
+                    dir,
+                    speed,
+                    None,
+                    self.tick,
+                    sc::CLIMB_PRESS,
+                );
+                let mut q = q;
+                if let Some((from, k)) = self.unpoise {
+                    for j in 0..sp::JOINTS {
+                        q[j] += (from[j] - q[j]) * k;
+                    }
+                    let k = k - DT / UNPOISE;
+                    self.unpoise = (k > 0.0).then_some((from, k));
+                }
+                q
+            }
+        };
+        self.ref_q = q;
+        let b = self.spider.build;
+        for (j, a) in q.iter_mut().enumerate() {
+            let d = act.get(j).copied().filter(|d| d.is_finite()).unwrap_or(0.0);
+            *a += share * d.clamp(-1.0, 1.0) * b.half(j % 3);
+        }
+        self.spider.set_angles(&mut self.world, &q);
+        let _ = self.world.step(DT);
+        self.gait.advance(DT);
+        self.tick += 1;
+    }
+
+    /// Whether it is on the face: its back within 0.7 of the face's way out and three feet or more
+    /// stuck to it.
+    pub fn on_face(&self) -> bool {
+        let n = Vec3::NEG_Z;
+        let (_, rot, _, _) = self.spider.torso_state(&self.world);
+        (rot * Vec3::Y).dot(n) > 0.7 && self.climb.stuck_on(n) >= 3
+    }
+
+    /// How many of its feet the wall or the deck holds (stuck to the face, or to the deck's top over
+    /// the floor).
+    pub fn holding(&self) -> u32 {
+        self.climb
+            .feet
+            .iter()
+            .flatten()
+            .filter(|f| f.1.dot(Vec3::NEG_Z) > 0.8 || (f.1.y > 0.8 && f.0.y > 0.5))
+            .count() as u32
+    }
+
+    /// Whether it is up on the deck: its middle over the deck's top, its back up, three feet or more
+    /// stuck to the top.
+    pub fn on_deck(&self) -> bool {
+        if !self.wall.deck {
+            return false;
+        }
+        let (pos, rot, _, _) = self.spider.torso_state(&self.world);
+        pos.z > self.wall.ahead + 0.3
+            && pos.y > self.wall.high
+            && (rot * Vec3::Y).y > 0.7
+            && self.climb.stuck_on(Vec3::Y) >= 3
+    }
+
+    pub fn step(&mut self, act: &[f32]) -> Step {
+        let act: Vec<f32> = act
+            .iter()
+            .map(|a| {
+                if a.is_finite() {
+                    a.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let share = if self.mode == Mode::Track {
+            self.share
+        } else {
+            0.0
+        };
+        for _ in 0..self.repeat {
+            self.reference_tick(&act, share);
+        }
+        self.decisions += 1;
+        let secs = (self.tick - self.t0) as f32 * DT;
+        let (pos, rot, _, _) = self.spider.torso_state(&self.world);
+        let up = rot * Vec3::Y;
+        let h = pos.y;
+        let dt = self.repeat as f32 * DT;
+        let stuck = self.climb.stuck;
+        // (how far the wall or the deck holds it: its feet stuck there, not on the floor, four or more
+        // all of it; propped up from the floor, rearing, earns little)
+        let holding = (self.holding() as f32 / 4.0).min(1.0);
+        let climbed = ((h - self.height) / dt).clamp(-1.0, 1.0) * holding;
+        self.height = h;
+        let rest = self.spider.build.rest_height;
+        let top = self.wall.high + rest;
+        let held = ((h - rest) / (top - rest)).clamp(0.0, 1.0) * holding;
+        let over = self.wall.deck && pos.z > self.wall.ahead + 0.3 && h > self.wall.high;
+        let facing = holding
+            * if over {
+                up.y
+            } else if h > rest + 0.5 {
+                up.dot(Vec3::NEG_Z)
+            } else {
+                0.0
+            };
+        let deck = if self.on_deck() { 1.0 } else { 0.0 };
+        let q = self.spider.angles(&self.world);
+        let r = self.ref_q;
+        let err = (q
+            .iter()
+            .zip(r.iter())
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            / sp::JOINTS as f32)
+            .sqrt();
+        let pose = (-POSE_K * err * err).exp();
+        let n = act.len().max(1) as f32;
+        let effort = act.iter().map(|a| a * a).sum::<f32>() / n;
+        let jerk = act
+            .iter()
+            .zip(&self.last)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum::<f32>()
+            / n;
+        // (on its back or side on the floor, or its middle down on it: fallen)
+        let fallen = !h.is_finite() || h < 0.2 || (up.y < 0.2 && stuck < 2 && h < 1.2);
+        let mut reward = CLIMB_PAY * climbed
+            + HELD_PAY * held
+            + FACE_PAY * facing.max(0.0)
+            + DECK_PAY * deck
+            + POSE_PAY * pose
+            + 0.1
+            - 0.05 * effort
+            - 0.05 * jerk;
+        if fallen {
+            reward -= FALL;
+            self.fell = true;
+        }
+        // (what it came to, for a measure)
+        self.most = self.most.max(h - rest);
+        if self.on_at.is_none() && self.on_face() {
+            self.on_at = Some(secs);
+        }
+        if self.up_at.is_none() && h - rest > 1.5 && stuck >= 3 {
+            self.up_at = Some(secs);
+        }
+        if self.deck_at.is_none() && deck > 0.0 {
+            self.deck_at = Some(secs);
+        }
+        self.last = act;
+        let done = fallen || secs >= EPISODE_SECS;
+        Step {
+            obs: self.observe(),
+            reward: if reward.is_finite() { reward } else { -1.0 },
+            done,
+        }
+    }
+}
+
+/// What one episode of the climb came to (`measure`).
+#[derive(Clone, Copy, Debug)]
+pub struct Climbed {
+    pub wall: Wall,
+    pub on_at: Option<f32>,
+    pub up_at: Option<f32>,
+    pub deck_at: Option<f32>,
+    pub most: f32,
+    pub fell: bool,
+    pub ret: f32,
+}
+
+/// `n` episodes of the climb from seeds `seed..`, driven by `policy` (a correction on the reference)
+/// or the reference alone; each its own world, `EPISODE_SECS` long or until it falls. With `trace`,
+/// a line a second to stderr of what it is doing.
+pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec<Climbed> {
+    (0..n as u64)
+        .map(|k| {
+            let (mode, share, repeat) = match policy {
+                Some(p) => (p.mode, p.share, p.repeat.max(1)),
+                None => (Mode::Targets, 0.0, 2),
+            };
+            let mut e = WallEnv::with(seed + k, repeat, mode, share);
+            let mut obs = e.observe();
+            let mut ret = 0.0;
+            loop {
+                let act = match policy {
+                    Some(p) => p.act(&obs),
+                    None => vec![0.0; sp::ACT_LEN],
+                };
+                let s = e.step(&act);
+                ret += s.reward;
+                obs = s.obs;
+                if trace && e.decisions % 30 == 0 {
+                    let (pos, rot, _, _) = e.spider.torso_state(&e.world);
+                    let up = rot * Vec3::Y;
+                    eprintln!(
+                        "  {k} {:4.1} s: {:?}, middle {:.2} m up {:.2} m from the face, its back's up ({:.2}, {:.2}, {:.2}), feet stuck {} ({} on the face, {} on top), pressed {}",
+                        (e.tick - e.t0) as f32 * DT,
+                        e.phase,
+                        pos.y,
+                        e.wall.ahead - pos.z,
+                        up.x,
+                        up.y,
+                        up.z,
+                        e.climb.stuck,
+                        e.climb.stuck_on(Vec3::NEG_Z),
+                        e.climb.stuck_on(Vec3::Y),
+                        e.pressed > 0 && e.tick < e.pressed + (PRESS_HOLD / DT) as u64
+                    );
+                }
+                if s.done {
+                    break;
+                }
+            }
+            Climbed {
+                wall: e.wall,
+                on_at: e.on_at,
+                up_at: e.up_at,
+                deck_at: e.deck_at,
+                most: e.most,
+                fell: e.fell,
+                ret,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The climb's environment runs, observes what it says it does and pays something finite.
+    #[test]
+    fn the_climb_environment_runs() {
+        let mut e = WallEnv::with(3, 2, Mode::Track, 0.25);
+        let obs = e.observe();
+        assert_eq!(obs.len(), OBS_LEN);
+        let mut total = 0.0;
+        for k in 0..60 {
+            let act: Vec<f32> = (0..sp::ACT_LEN)
+                .map(|j| ((k * 7 + j * 3) % 11) as f32 / 11.0 - 0.5)
+                .collect();
+            let s = e.step(&act);
+            assert_eq!(s.obs.len(), OBS_LEN);
+            assert!(s.reward.is_finite());
+            total += s.reward;
+            if s.done {
+                break;
+            }
+        }
+        assert!(total.is_finite());
+    }
+}

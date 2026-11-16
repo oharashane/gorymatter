@@ -31,10 +31,11 @@ import torch.nn as nn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
-TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6}
+TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6, "spiderclimb": 9}
 # Tasks of bodies other than the humanoid: no shove ladder for them (`lab policy` tests the
-# humanoid), and the policy names its body (D-29: the spider, `lab::spider`).
-NOT_HUMAN = {"spider"}
+# humanoid), and the policy names its body (D-29: the spider, `lab::spider`; D-187's addition: its
+# climb onto a wall, `lab::spider_wall`, on the town's build `spider-town`).
+NOT_HUMAN = {"spider", "spiderclimb"}
 MODES = {"targets": 0, "residual": 1, "track": 2}
 
 
@@ -232,7 +233,7 @@ def main():
     if args.task in NOT_HUMAN:
         args.eval_every = 0
         if not args.body:
-            args.body = args.task
+            args.body = "spider-town" if args.task == "spiderclimb" else args.task
         # (the spider's build by name, `lab::spider::Build::from_name`: `spider` is spider3's,
         # `spider-gait` the one gmgof's walk runs on, D-48; in track mode the policy corrects
         # that walk by --share of each joint's travel)
