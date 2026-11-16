@@ -214,7 +214,10 @@ pub(crate) fn static_shape(
         city::Part::Surface { v, t, s, .. } if s == "asphalt" || s == "dirt" => {
             let o = v.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / v.len() as f32;
             let pts: Vec<oxijolt::Vec3> = v.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
-            let (shape, _dropped) = Shape::new_mesh(&pts, t)?;
+            // (a strip too thin to collide with is only drawn: a hilly town's thin asphalt, D-186)
+            let Ok((shape, _dropped)) = Shape::new_mesh(&pts, t) else {
+                return Ok(None);
+            };
             Some((shape, o, Quat::IDENTITY))
         }
         city::Part::Surface { .. } => None,

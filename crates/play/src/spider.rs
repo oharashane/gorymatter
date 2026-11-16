@@ -705,6 +705,8 @@ impl Game {
         build: Build,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let group = GROUP + self.spiders.len() as u32;
+        // (never under the town's ground where it has hills, D-186)
+        let feet = self.not_under_hills(feet);
         // (the town's light map worked out whole with the first spider, D-100)
         if self.spiders.is_empty() {
             let h = self.city.half + 50.0;
@@ -2812,7 +2814,8 @@ pub(crate) mod tests {
                 let p = feet + (to - feet) * (i as f32 / 40.0);
                 [-3.0f32, 0.0, 3.0].iter().all(|&dx| {
                     let side = (to - feet).cross(Vec3::Y).normalize() * dx;
-                    g.floor_at(p.x + side.x, p.z + side.z, 3.0) < 0.005
+                    g.floor_at(p.x + side.x, p.z + side.z, 3.0)
+                        < g.ground_at(p.x + side.x, p.z + side.z) + 0.005
                 }) && g.objs.iter().all(|o| {
                     !o.alive
                         || o.body

@@ -160,7 +160,7 @@ fn reach(layout: city::layouts::Layout) {
                             .iter()
                             .all(|k| k.with_y(0.0).distance(p.with_y(0.0)) > 3.5)
                     {
-                        let top = g.floor_at(p.x, p.z, 4.0);
+                        let top = g.floor_at(p.x, p.z, 4.0) - g.ground_at(p.x, p.z);
                         assert!(
                             top < 0.2,
                             "seed {seed}: something {top:.2} m high in the road at ({:.1}, {:.1})",

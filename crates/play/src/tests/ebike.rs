@@ -476,7 +476,8 @@ fn two_racks_hold_a_bike_each_asleep() {
             .iter()
             .all(|p| !g.world.body(p.body).unwrap().is_active());
         let at = g.racks[i].at;
-        let ground = g.floor_at(at.x, at.z, 1.0);
+        // (over the town's ground, where it has hills, D-186)
+        let ground = g.floor_at(at.x, at.z, 1.0) - g.ground_at(at.x, at.z);
         eprintln!(
             "EBIKE rack {i} at ({:.1}, {:.1}), its ground {ground:.3} m up: its bike in slot {s}, leaning {lean:.2}°, asleep {asleep}, its panels asleep {panels_asleep}, ridden {}",
             at.x,

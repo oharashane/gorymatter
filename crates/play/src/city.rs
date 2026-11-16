@@ -19,6 +19,7 @@ pub mod daily;
 mod dealer;
 mod grow;
 mod helipads;
+pub mod hills;
 mod homes;
 mod hospital;
 mod laps;
@@ -720,6 +721,9 @@ pub struct City {
     /// Where the places that may move stand (D-180's stage 4): each at home in the grid.
     #[serde(skip)]
     pub sites: sites::Sites,
+    /// The town's ground when it has hills (D-186), everything set on it.
+    #[serde(skip)]
+    pub hills: Option<hills::Hills>,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -4595,6 +4599,41 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     // whatever stands on nothing gets its underside, for the page draws the town one-sided
     // (D-94)
     surfaces::close_undersides(&mut g.c);
+    g.c
+}
+
+/// The town of `seed` as `layout`, on gentle hills if `hills` (D-186): everything made as on level
+/// ground, then set on the ground where it stands (`Gen::drape`).
+pub fn generate_town(seed: u32, layout: layouts::Layout, hills: bool) -> City {
+    let c = generate_layout(seed, layout);
+    if !hills {
+        return c;
+    }
+    let mut ground = hills::Hills::of(seed);
+    // (`PLAY_HILLS_HIGH=m`, a measure's: the same ground scaled to `m` m at its highest; 0, the
+    // town laid as on hills but level)
+    if let Some(m) = std::env::var("PLAY_HILLS_HIGH")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+    {
+        for b in ground.bumps.iter_mut() {
+            b[2] *= m / hills::HIGHEST;
+        }
+    }
+    let mut g = Gen {
+        r: Rng(seed),
+        c,
+        windows: 0,
+        gas: false,
+        mech: false,
+        tvs: 0,
+        park: None,
+        insides: true,
+        last: false,
+        owner: None,
+    };
+    g.drape(&ground);
+    g.c.hills = Some(ground);
     g.c
 }
 

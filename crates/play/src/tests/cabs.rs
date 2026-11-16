@@ -867,7 +867,8 @@ fn the_stops_and_ranks_stand_clear() {
         for i in -6..=6 {
             for j in -3..=3 {
                 let p = at + u * (i as f32 * 0.55) + side * (j as f32 * 0.45);
-                let floor = g.floor_at(p.x, p.z, 4.0);
+                // (over the town's ground, where it has hills, D-186)
+                let floor = g.floor_at(p.x, p.z, 4.0) - g.ground_at(p.x, p.z);
                 // (on the road, not up on a sidewalk: they are 0.15 m up)
                 if floor > 0.05 {
                     bad.push(format!(
