@@ -578,7 +578,7 @@ fn a_burning_player_dies_unless_they_roll() {
     let (a, b) = (g.players[0].id, g.players[1].id);
     assert!(g.ignite(Key::Player(a), None));
     assert!(g.ignite(Key::Player(b), None));
-    g.players[1].input.sneak = true;
+    g.players[1].input.roll = true;
     let (mut t, mut dead_a, mut out_b) = (0.0f32, None, None);
     while t < 30.0 {
         g.step();
