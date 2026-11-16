@@ -20653,7 +20653,11 @@ fronts no street); measured in `city::layouts`'s tests and play's `tests/streets
   and police: 158 passed, 1 failed, 63 ignored; the one is
   `the_spider_hunts_on_the_walk_alone_and_as_spider3`, which master fails the same (stage 1's entry).
   The grid's prints stand. The page check on the crescent: 40 snapshots, no errors. The
-  multiplayer check three times on the crescent: 41 passed, 0 failed, 0 waived each.
+  multiplayer check three times on the crescent: 41 passed, 0 failed, 0 waived each. Merged with
+  master acde39a (the bats, spiders v2): play's tests filtered by streets_, layout_, _builds, the
+  prints, bats, spider, dually, comeback, sheet_bonnet, jeep and town_, 119 passed, 0 failed, 40
+  ignored (the spider test among them passes there); the page check on the crescent, no errors; the
+  multiplayer check once, 41 passed.
 - **Pictures** (`train/runs/city2/`, `LAYOUT=crescent bash train/runs/city2/scenes.sh`, gm-name
   `film`, no page errors): the crescent's overheads of days 0, 7 and 14
   (`overhead-crescent-day00.png` …), its plaza from the south-west street (`crescent-plaza.png`), its
