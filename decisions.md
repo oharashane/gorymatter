@@ -20669,6 +20669,64 @@ fronts no street); measured in `city::layouts`'s tests and play's `tests/streets
   4(a)'s site work for its block, about 2 days more); the smaller plots' buildings (plots from 14 by
   15 m, where the grid's are 22 to 37 m a side).
 
+### Stage 3: layout C, the old town; plots packed along every street (2026-11-15)
+
+The coordinator, starting it: "Keep the court house and middle blocks where they are unless the owner
+says otherwise (his answer on moving the court house in B is still open). Hand back when C is done,
+with the same measures and pictures." Built in `crates/play/src/city/layouts.rs`; measured in
+`city::layouts`'s tests and play's `tests/streets.rs` and `tests/layouts.rs`.
+
+- **What C keeps from the sketch, and what not.** The sketch's plaza stood in the middle with the
+  ring round it and the court house moved to the ring. With the court house's block and the middle
+  block kept, the middle block is the old town's middle: the ring goes round it, and round the court
+  house's block only as far as the street between them.
+- **Layout C, the old town.** The edge streets and the streets round the two places as the grid's;
+  the ring 82 m out from the middle of the middle block, halfway between its streets and the town's
+  edge, a little off round (three swells of 2 to 4 m, turned from the seed), drawn as 72 pieces
+  round a whole turn, from the street at x −41 north of the court house's block round by the north,
+  the east and the south to it again; three streets out from the ring to the edge (north, east and
+  south, each up to 12° off its axis at the ring and up to 14 m off at the edge), two from the
+  middle block's east corners out to the north and south edges, and two diagonals from the court
+  house's block's corners across the west's blocks to the west street. Every block a wedge or a
+  triangle; nothing moves.
+- **Plots packed along every street, every layout.** Along each run of a block's outline, 2 m at a
+  time, the widest plot that fits there (22 m down to 14) as deep as fits (30 m down to 15), then on
+  past it: a run's end no longer wastes a slot cut to fit. Every run a plot wide counts (it was 22 m).
+- **Measured: the old town builds** (`the_old_town_builds`, six towns): its plan one piece through
+  every grid crossing its streets leave the town by, 90 to 92 pieces of street; 13 blocks of 16,828 to
+  17,210 m²; 21 or 22 plots, 3 to 6 of them turned off square, covering 46 to 50% of its blocks (the
+  ring's wedges inside and out are 19 m deep at most); no islands; 2 alleys; 13 to 23 raised places;
+  11 to 13 street cars.
+- **Measured: the others now.** The avenue 25 to 29 plots (stage 2, 17 to 22), covering 63 to 69%; the
+  crescent 24 to 30 (stage 2, 20 to 26), covering 59 to 65%.
+- **Measured: the drivers reach everything** (`streets_the_old_town_reaches_every_kerb_home_rank_and_place`,
+  six towns): the whole town's roads 227 to 229 nodes and 252 to 254 edges, one piece, the trash
+  trucks' and the factory's too; 1,902 to 1,932 points along its streets, each lane clear of every
+  sidewalk by 1.50 m at the nearest; nothing solid in a lane but the cars left there; the 18 homes,
+  ranks and manholes on the roads.
+- **Measured: plots and the rotation.** The old town of 1987 at day 0: 22 plots made, 122 bodies,
+  every part within 1.5 m of its plot's rect, still within 5.0 s; a turned plot made again stood its
+  new town in the same frame (the avenue's 29 plots, 149 bodies, 5.5 s; the crescent's 24, 176, 4.6
+  s). The full regeneration goes round: the grid of 1987, the avenue of 6,732,849, the crescent of
+  3,480,133, the old town of 1,033,681, the grid of 7,705,610.
+- **Tests and checks.** New: `the_old_town_builds`, `streets_the_old_town_reaches_every_kerb_home_rank_and_place`,
+  `layout_the_old_town_plots_stand_in_their_frames_and_change`; the build tests ask 25 plots of the
+  avenue, 24 of the crescent and 20 of the old town; the rotation test goes on to the old town.
+  On this branch merged with master ec459a8: play's tests filtered by dually, comeback, sheet_bonnet,
+  jeep, town_, streets_, layout_, _builds, city::daily, city::layouts, the prints, raised, alley,
+  spider, bats, cab, trash, factory, map, homes, manhole, dark and police: 179 passed, 0 failed, 72
+  ignored. The grid's prints stand. The page check on the old town: 40 snapshots, no errors. The multiplayer check three
+  times on the old town: 41 passed, 0 failed, 0 waived each.
+- **Pictures** (`train/runs/city2/`, `LAYOUT=old-town bash train/runs/city2/scenes.sh`, gm-name
+  `film`, no page errors): the old town's overheads of days 0, 7 and 14
+  (`overhead-old-town-day00.png` …), along its ring from the north (`old-town-ring.png`), out along a
+  street from the middle block's corner across the ring (`old-town-radial.png`), a wedge from the
+  ring in the south-east (`old-town-wedge.png`), the town from high over the south-east
+  (`old-town-high.png`); the avenue's and the crescent's again with their packed plots.
+- **For the owner to feel or decide**: the old town's look, its ring round the middle block and its
+  wedges; whether the court house should move in B or C (stage 4(a)'s site work for its block, about
+  2 days more); more and smaller plots in every layout (from 14 by 15 m).
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
