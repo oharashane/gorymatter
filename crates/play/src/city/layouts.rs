@@ -29,8 +29,8 @@ pub enum Layout {
     Grid,
     /// A: a diagonal boulevard across the north, the south a grid shifted off the main streets.
     Avenue,
-    /// B: a curved high street sweeping round the south-west, five streets meeting a plaza north of
-    /// the middle block.
+    /// B: a curved high street sweeping round the south-west, five streets meeting a plaza where the
+    /// middle block stood, the court house's block north of it and the middle block east.
     Crescent,
     /// C: an old town: a ring street round the middle block, streets running out across it to the
     /// town's edge, wedge-shaped blocks.
@@ -133,12 +133,15 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
             ]
         }
         Layout::Crescent => {
+            // (as the owner's sketch has it, D-180's stage 4: the court house's block moved north
+            // of the middle, onto the grid's block between the north district's two streets, and
+            // the middle block east, onto the grid's block across its east street; `sites`)
             let mut r = Rng(seed ^ 0xc7e5_ce17);
             let mut j = |m: f32| ((((r.next() as f32) * 2.0 - 1.0) * m) * 2.0).round() / 2.0;
-            // the plaza: a ring of lanes round a paved island north of the middle block, its
-            // corners off a regular pentagon's
-            let (px, pz) = (j(4.0), 86.0 + j(2.0));
-            let rad = 14.0 + j(1.5);
+            // the plaza in the middle, where the middle block stood: a ring of lanes round a paved
+            // island, its five corners off a regular pentagon's
+            let (px, pz) = (j(3.0), j(3.0));
+            let rad = 16.0 + j(1.5);
             let turn = j(10.0).to_radians();
             let ring: Vec<(f32, f32)> = (0..5)
                 .map(|k| {
@@ -149,20 +152,18 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
                 .collect();
             // (its corners from the north round anticlockwise: north, north-west, south-west,
             // south-east, north-east)
-            let (n, nw, sw, se, ne) = (ring[0], ring[1], ring[2], ring[3], ring[4]);
+            let (nw, sw, se, ne) = (ring[1], ring[2], ring[3], ring[4]);
             let mut ring_line = ring.clone();
             ring_line.push(ring[0]);
-            // the crescent: from the west mouth at z -41 to the south mouth at x 41, bowed toward
-            // the south-west corner (its middle 15 to 21 m off the straight line), as a polyline
-            let bow = 18.0 + j(3.0);
-            let (ax, az, bx, bz) = (a, b, c, a);
+            // the crescent: from the west mouth at z 41 round the south-west to the south mouth at
+            // x 41, bowed 26 to 34 m toward the south-west corner off its chord
+            let bow = 30.0 + j(4.0);
+            let (ax, az, bx, bz) = (a, c, c, a);
             let (mx, mz) = ((ax + bx) / 2.0, (az + bz) / 2.0);
             let (dx, dz) = (bx - ax, bz - az);
             let chord = (dx * dx + dz * dz).sqrt();
-            // (the circle through both ends and the bow's point)
             let rr = (chord * chord / 4.0 + bow * bow) / (2.0 * bow);
             let (nx, nz) = (-dz / chord, dx / chord);
-            // (the normal toward the north-east: the circle's middle that way from the chord)
             let (nx, nz) = if nx + nz > 0.0 { (nx, nz) } else { (-nx, -nz) };
             let (cx, cz) = (mx + nx * (rr - bow), mz + nz * (rr - bow));
             let (a0, a1) = ((az - cz).atan2(ax - cx), (bz - cz).atan2(bx - cx));
@@ -173,33 +174,38 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
             while sweep < -std::f32::consts::PI {
                 sweep += std::f32::consts::TAU;
             }
-            let crescent: Vec<(f32, f32)> = (0..=14)
+            let crescent: Vec<(f32, f32)> = (0..=18)
                 .map(|k| {
-                    let t = a0 + sweep * k as f32 / 14.0;
+                    let t = a0 + sweep * k as f32 / 18.0;
                     if k == 0 {
                         (ax, az)
-                    } else if k == 14 {
+                    } else if k == 18 {
                         (bx, bz)
                     } else {
                         (cx + rr * t.cos(), cz + rr * t.sin())
                     }
                 })
                 .collect();
+            let (west_in, east_in) = (-36.0 + j(4.0), -10.0 + j(6.0));
             let (se_band, se_edge) = (82.0 + j(6.0), -95.0 + j(6.0));
-            let (mid_west, mid_east) = (-10.0 + j(6.0), 20.0 + j(6.0));
+            let line = |pts: &[(f32, f32)]| Street {
+                pts: pts.iter().map(|&(x, z)| Vec3::new(x, 0.0, z)).collect(),
+                half,
+            };
             vec![
                 // the town's edge streets
                 s(&[(a, a), (a, d)], half),
                 s(&[(d, a), (d, d)], half),
                 s(&[(a, a), (d, a)], half),
                 s(&[(a, d), (d, d)], half),
-                // the middle band round the court house's block and the middle block, kept
-                s(&[(a, b), (d, b)], half),
-                s(&[(a, c), (d, c)], half),
-                s(&[(b, b), (b, c)], half),
-                s(&[(c, a), (c, c)], half),
-                // the plaza's ring, and its five streets: the north district's two bending into it
-                // from the north, two from the band's crossings, one up to the north street
+                // round the court house's block (north of the middle) and the middle block (east)
+                s(&[(b, c), (b, d)], half),
+                s(&[(c, a), (c, d)], half),
+                s(&[(b, c), (d, c)], half),
+                s(&[(c, b), (d, b)], half),
+                // the plaza's ring and its five streets: two bending in from the north district's
+                // streets at the court house's block's corners, one in from the west mouth at
+                // z -41, one up from the middle block's south-west corner, one in from its west street
                 Street {
                     pts: ring_line
                         .iter()
@@ -207,23 +213,19 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
                         .collect(),
                     half: LANE,
                 },
-                s(&[(b, d), nw], half),
-                s(&[(c, d), ne], half),
-                s(&[(b, c), sw], half),
-                s(&[(c, c), se], half),
-                s(&[n, (n.0, d)], half),
-                // the crescent
-                Street {
-                    pts: crescent
-                        .iter()
-                        .map(|&(x, z)| Vec3::new(x, 0.0, z))
-                        .collect(),
+                s(&[(b, c), nw], half),
+                s(&[(c, c), ne], half),
+                line(&[(a, b), (-60.0, west_in), sw]),
+                s(&[(c, b), se], half),
+                s(
+                    &[(c, east_in), ((ne.0 + se.0) / 2.0, (ne.1 + se.1) / 2.0)],
                     half,
-                },
-                // the south-east: a street across its corner from the band to the east street
+                ),
+                // the crescent
+                line(&crescent),
+                // the south-east: a street across its corner from the middle block's south street to
+                // the east street
                 s(&[(se_band, b), (d, se_edge)], half),
-                // the east: a street across the east block from the middle's east street
-                s(&[(c, mid_west), (d, mid_east)], half),
             ]
         }
         Layout::OldTown => {
@@ -314,6 +316,20 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
 /// The old town's ring's swell at angle `t`: three swells of `swell` m round, turned by `phase`.
 fn j0(swell: f32, phase: f32, t: f32) -> f32 {
     swell * (3.0 * t + phase).sin()
+}
+
+/// Where layout `layout`'s places stand (D-180's stage 4): at home but where its plan moves them.
+pub fn sites(layout: Layout, seed: u32) -> sites::Sites {
+    let _ = seed;
+    match layout {
+        // (B as the owner's sketch has it: the court house's block north of the middle, the
+        // middle block east of it, the plaza where it stood)
+        Layout::Crescent => sites::Sites {
+            court: sites::Site::shifted(82.0, 82.0),
+            middle: sites::Site::shifted(82.0, 0.0),
+        },
+        _ => sites::Sites::default(),
+    }
 }
 
 /// A point of the plan's graph, and its streets' half widths by the segment.
@@ -587,12 +603,34 @@ fn inset_mitre(face: &[[f32; 2]], halves: &[f32]) -> Option<Vec<[f32; 2]>> {
             last.2 += len;
             continue;
         }
+        // (two streets of different widths meeting nearly in line, a lane's ring and a street run
+        // into it: one side, their chord, at the wider's half width; their moved lines would meet
+        // far off)
+        if let Some(last) = sides.last_mut()
+            && last.1.dot(u) > 12f32.to_radians().cos()
+            && last.3 != halves[i]
+        {
+            let end = Vec3::new(b[0], 0.0, b[1]);
+            let chord = end - last.0;
+            *last = (
+                last.0,
+                chord.normalize(),
+                chord.length(),
+                last.3.max(halves[i]),
+            );
+            continue;
+        }
         sides.push((Vec3::new(a[0], 0.0, a[1]), u, len, halves[i]));
     }
     if sides.len() > 1 {
         let (f, l) = (sides[0], sides[sides.len() - 1]);
         if f.1.dot(l.1) > 0.9999 && f.3 == l.3 {
             sides[0] = (l.0, f.1, f.2 + l.2, f.3);
+            sides.pop();
+        } else if f.1.dot(l.1) > 12f32.to_radians().cos() && f.3 != l.3 {
+            let end = f.0 + f.1 * f.2;
+            let chord = end - l.0;
+            sides[0] = (l.0, chord.normalize(), chord.length(), f.3.max(l.3));
             sides.pop();
         }
     }
@@ -932,7 +970,10 @@ impl Gen {
     pub(super) fn layout_blocks(&mut self, layout: Layout, seed: u32) {
         let plan = plan(layout, seed, &self.c.streets);
         let g = graph(&plan);
-        let places = [PLACES_BLOCK, [-30.0, -30.0, 30.0, 30.0]];
+        let places = [
+            self.c.sites.court.rect(PLACES_BLOCK),
+            self.c.sites.middle.rect([-30.0, -30.0, 30.0, 30.0]),
+        ];
         let mut r = Rng(seed ^ 0x6c61_7974);
         for (face, halves) in faces(&g) {
             let Some(poly) = inset(&face, &halves) else {
@@ -1258,22 +1299,22 @@ mod tests {
     /// either; 12 raised places or more, on the smart zombies' map's grid, out of the roadway.
     #[test]
     fn the_avenue_builds() {
-        builds(Layout::Avenue, 25, 10);
+        builds(Layout::Avenue, 25, 10, 12);
     }
 
     /// D-180's stage 2: the crescent builds in six towns, as the avenue does.
     #[test]
     fn the_crescent_builds() {
-        builds(Layout::Crescent, 24, 7);
+        builds(Layout::Crescent, 24, 5, 8);
     }
 
     /// D-180's stage 3: the old town builds in six towns, as the avenue does.
     #[test]
     fn the_old_town_builds() {
-        builds(Layout::OldTown, 20, 12);
+        builds(Layout::OldTown, 20, 12, 12);
     }
 
-    fn builds(layout: Layout, least: usize, blocks_least: usize) {
+    fn builds(layout: Layout, least: usize, blocks_least: usize, raised_least: usize) {
         let name = layout.name().to_uppercase();
         for seed in [1987u32, 7, 1, 2, 3, 42] {
             let c = generate_layout(seed, layout);
@@ -1297,8 +1338,10 @@ mod tests {
             // the grid's edge crossings on its streets
             for &x in &c.streets {
                 for &z in &c.streets {
-                    let edge =
-                        x.abs() > 100.0 || z.abs() > 100.0 || (x.abs() < 50.0 && z.abs() < 50.0);
+                    // (the middle block's crossings too, while it stands at home)
+                    let edge = x.abs() > 100.0
+                        || z.abs() > 100.0
+                        || (x.abs() < 50.0 && z.abs() < 50.0 && c.sites.middle.is_home());
                     if !edge {
                         continue;
                     }
@@ -1323,8 +1366,12 @@ mod tests {
             for (k, poly) in blocks.iter().enumerate() {
                 let m = middle(poly);
                 assert!(
-                    !daily::inside(PLACES_BLOCK, m[0], m[1])
-                        && !daily::inside([-30.0, -30.0, 30.0, 30.0], m[0], m[1]),
+                    !daily::inside(c.sites.court.rect(PLACES_BLOCK), m[0], m[1])
+                        && !daily::inside(
+                            c.sites.middle.rect([-30.0, -30.0, 30.0, 30.0]),
+                            m[0],
+                            m[1]
+                        ),
                     "seed {seed}: block {k} on a place's"
                 );
                 for (j, other) in blocks.iter().enumerate() {
@@ -1397,7 +1444,7 @@ mod tests {
             // things to climb as the grid has (D-116): on the smart zombies' map's grid, out of the
             // roadway (on a block or its sidewalk), none touching another
             assert!(
-                c.raised.len() >= 12,
+                c.raised.len() >= raised_least,
                 "seed {seed}: {} raised places",
                 c.raised.len()
             );

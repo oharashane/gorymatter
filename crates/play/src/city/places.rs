@@ -36,6 +36,16 @@ pub struct Diner {
     pub serve: [f32; 4],
 }
 
+impl Diner {
+    /// Set down with its block on `site` (D-180's stage 4).
+    pub fn moved(&mut self, site: sites::Site) {
+        self.window = site.at(self.window);
+        self.worker = site.at(self.worker);
+        self.facing = site.yaw(self.facing);
+        self.serve = site.rect(self.serve);
+    }
+}
+
 /// How thick the outside walls are: thick enough to throw the lights' shadows (the page
 /// shadows with boxes 0.5 m thick and 3 m tall, and every `ceiling`).
 const WALL: f32 = 0.5;

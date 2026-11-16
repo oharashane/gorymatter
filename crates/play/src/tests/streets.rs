@@ -194,7 +194,7 @@ fn reach(layout: city::layouts::Layout) {
             })
             .map(|h| (h.name.to_string(), Vec3::from(h.at)))
             .collect();
-        for (i, (at, _)) in crate::cab::RANKS.iter().enumerate() {
+        for (i, (at, _)) in crate::cab::ranks(c).iter().enumerate() {
             points.push((format!("cab rank {i}"), Vec3::from(*at)));
         }
         for (i, s) in g.sources.iter().enumerate() {

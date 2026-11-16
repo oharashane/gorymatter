@@ -250,7 +250,7 @@ impl Game {
         if let Some(h) = &c.hospital {
             keep_out.extend(h.ground.iter().copied());
         }
-        keep_out.push(city::PLACES_BLOCK);
+        keep_out.push(c.sites.court.rect(city::PLACES_BLOCK));
         let alleys: Vec<Vec3> = c.alleys.iter().map(|a| a.middle()).collect();
         let (w, d) = (IN_W + 2.0 * WALL, IN_D + 2.0 * WALL);
         let shape = |hx: f32, hy: f32, hz: f32| Shape::new_box(oxijolt::Vec3::new(hx, hy, hz)).ok();

@@ -3,7 +3,8 @@
 // A server of this build on PORT (`scenes.sh`); the page joins (gm-name `film`), pins the sun and
 // takes stills: of the avenue, the boulevard's angled crossing with the west middle street, up the
 // boulevard from its west mouth, the south-east street cutting its corner, and the town from high
-// over the west; of the crescent, its plaza, its curved street both ways, and the town from high;
+// over the west; of the crescent, its plaza, the court house and the corner building moved round
+// it, its curved street, and the town from high;
 // of the old town, its ring, a street out across it, a wedge between two, and the town from high.
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out] = process.argv;
@@ -30,12 +31,14 @@ const [, , port, out] = process.argv;
       high: [-200, 110, 0, 0, 0, 0],
     },
     crescent: {
-      // the plaza from its south-west street, coming up from the band
-      plaza: [-36, 6, 46, 0, 2, 86],
+      // the plaza where the middle block stood, from its south-west
+      plaza: [-34, 6, -30, 0, 2, 0],
+      // north from the plaza to the court house, moved onto the block between the north streets
+      court: [0, 5, 22, 0, 4, 82],
+      // east from the plaza to the middle block, moved across its east street: the corner building
+      corner: [14, 5, 4, 82, 4, 0],
       // the crescent from its west end, along its curve
-      crescent: [-112, 5, -50, -60, 1, -92],
-      // back along the curve from near its south end
-      curve: [22, 6, -114, -40, 1, -100],
+      crescent: [-119, 5, 34, -86, 1, -20],
       // high over the south-west, looking north-east over the town
       high: [-190, 110, -190, 0, 0, 0],
     },

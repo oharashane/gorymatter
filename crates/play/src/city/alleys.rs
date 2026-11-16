@@ -154,7 +154,7 @@ impl Gen {
         // (and the plot kept for the court house, built on after the alleys: a layout's darker
         // corners could send one there, D-180)
         if self.insides {
-            taken.push(north::COURT_HOUSE);
+            taken.push(self.c.sites.court.rect(north::COURT_HOUSE));
         }
         let start = Vec3::from(self.c.spawn).with_y(0.0);
         let mut light = crate::dark::LightMap::new(&self.c);
