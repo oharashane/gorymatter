@@ -668,6 +668,8 @@ impl Game {
             news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
         }
         self.event("shot", eye + look * 0.4, news);
+        // (the strands of a web a round passes through are cut, D-184)
+        self.rounds_on_webs(eye, &ends, id);
         // (a spider a round passed near backs off into the dark, D-100)
         self.rounds_past_spiders(eye, &ends);
         // (counted, D-77: a hit is a shot that struck a zombie, a spider, a player or a target)

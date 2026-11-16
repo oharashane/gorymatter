@@ -617,6 +617,8 @@ impl Game {
         self.plot_clear(k, &area, &mut r);
         // (the bats hanging on it fly off, D-181)
         self.bats_plot_gone(&area);
+        // (and the webs spun on it go, D-184)
+        self.webs_plot_gone(&area);
         r.gone_us = t1.elapsed().as_secs_f64() * 1e6;
         Half {
             k,

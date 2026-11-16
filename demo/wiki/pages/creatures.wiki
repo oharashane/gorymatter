@@ -1,7 +1,7 @@
 title: Creatures
 nav: Creatures
 order: 20
-summary: Each zombie kind, the evil cyborg, the spider and the bats: their bodies, where the models came from, how they move, what trained them, how they die.
+summary: Each zombie kind, the evil cyborg, the spider, its webs and the bats: their bodies, where the models came from, how they move, what trained them, how they die.
 
 ## What a creature is
 
@@ -68,11 +68,24 @@ Cut bodies: the city zombie with parts removed, asked for by the owner "with one
 - **Climbing.** "sticky feet at will, climb onto things, walls, ceilings" [D-182]. "That is all of the adhesion: forces at the feet, friction and the legs' motors doing the rest." [D-182] It walks up walls and upside down under ceilings, but "Getting up onto a wall from the ground is not solved" [D-182].
 - **Cars with people in them.** "spiders hate humans, so human cars only" [D-182]: it charges a car someone drives, and "The glass breaks only when what holds it carries more than its rating" [D-182]. Then "The bite in a closed car is its head or its fangs touching the body that stands for them on their seat (D-171), within 2 cm" [D-182].
 - **How it dies.** "Only its body kills the spider; a car at speed or the sword takes off a leg, and it walks on what it has" [D-57]: "Killed by a vehicle closing at 50 km/h or faster" [D-51] on its body. A kill shows "yellow-green ichor along the hit, bits of shell, the screen shaking within 12 m" [D-51]. "It lies AGAIN_AFTER 60 s; then it is gone and a new one stands on open ground at least 60 m from every player" [D-51]. Stuck, it dies as a zombie does [D-61].
-- **Not yet.** The record listed for it "hating light, webs, climbing" [D-48] as still to come; the dark is done, and webs and climbing wait [D-100].
+- **Not yet.** The record listed for it "hating light, webs, climbing" [D-48] as still to come; the dark is done, the webs have come (below) [D-184], and climbing waits [D-100].
+
+## The webs
+
+The owner: spiders "spin webs to catch and eat bats" [D-184], and webs "slow players, the sword cuts you free, cars tear through, bikes don't, a helicopter maybe gets stuck" [D-184]. The first web let a held player creep free, and he answered: "webs should be strong enough to catch a player or a bike until you cut it. you don't need to be able to walk through one" [D-184].
+
+- **Spun.** "a spider after nobody (no player within its 50 m, not told, not berserk), with fewer than two webs standing, goes to a place across its alley" [D-184] and spins there, "a strand laid every 2 s from its spinneret (20 s a web)" [D-184]. "Called off (someone comes, a car, its web shaking), what it spun stays and it comes back to finish it." [D-184]
+- **The silk.** "A strand is a spring along itself" [D-184], and "it parts when it pulls with more than 1000 N" [D-184]. "Silk gives back only part of the work that stretched it (its hysteresis)" [D-184], "so what flies into a web stays in it" [D-184]. "A strand holds one thing." [D-184]
+- **Held until cut.** A player walking in "was held by 6 strands from 1 s, 0.68 m past the web's plane from 6 s, and still there at 15 s, walking all the while" [D-184]. Creeping glue is a world setting (web creep), and it is left "off" [D-184].
+- **Getting free.** The sword, swung round: "five swings round, the look from 0.8 rad down to 0.8 up, left 3, 2, 1, 0 and 0 holding" [D-184], because "The strands that hold you run from your middle out to the walls, so the blade must be swung through them where they run." [D-184] A round: "a round passing within 0.05 m of a strand cuts it, as the blade does" [D-184]. A fist "parts it only if that is more than the strand takes to stretch from where it is to where it parts" [D-184], which from slack it never does.
+- **Vehicles.** "a motorbike (246 kg with its rider) at 15, 20, 30 and 35 km/h was held" [D-184]; "at 45 km/h all six parted" [D-184]. "An e-bike (102 kg) at 15, 20, 25 and 30 km/h was held" [D-184]. A sedan: "at 25 km/h five parted and it went through" [D-184].
+- **The helicopter.** Measured, never scripted: "at 10 km/h the web caught it, one strand still holding it, and pulled it back" [D-184], until "its rotor struck the wall and came off at 7.63 s, a wreck" [D-184]; faster, it went through.
+- **Bats.** "flying at the strand 0.6 m up it was caught 0.18 s on by 2 strands, and the spider, called by the shaking, came up to it and ate it at 2.65 s" [D-184], "the dead bat left hanging in the web" [D-184]. One caught higher than its head reaches hangs there alive.
+- **Zombies.** "D-61 stands for webs" [D-184]: a zombie held while it hunts dies of being stuck. "To the horde a web is a trap for the first zombie through it, which then plugs it, not a wall." [D-184]
 
 ## The bats
 
-The owner: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." [D-181] They are harmless, and the spiders' webs will catch them later [D-181].
+The owner: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." [D-181] They are harmless, and the spiders' webs catch them (above) [D-184].
 
 - **The body.** A bat is "One light body, 0.12 kg" [D-181], and "It flies by the forces its two wings make, never along a path set for it" [D-181]: each wing's force is "a lift square to that air and a drag along it" [D-181], from "a flapping wing's coefficients measured on a model wing" [D-181]. So "a bat that stops beating falls" [D-181].
 - **Where they live.** "Colonies hang by their feet (a ball joint to the static body over them) where the ground under them is dark by the light map" [D-181], under the bridge and on the dark alleys' walls, and a few "inside the junk yard's hulks" [D-181] and in town cars. "Hanging still they sleep in Jolt" [D-181].
@@ -91,4 +104,4 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 - [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
-{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181}}
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181 D-184}}
