@@ -913,9 +913,19 @@ pub struct Panel {
     pub at: [f32; 3],
     pub size: [f32; 3],
     pub mass: f32,
+    /// What its weld carries before it lets go (N); worked out from its `seam` when it has one.
+    #[serde(default)]
     pub breaks: f32,
     #[serde(default)]
     pub twist: Option<f32>,
+    /// Welded all round its edge by a seam of this metal (`SEAMS`, D-187: a roof), its `breaks` and
+    /// `twist` worked out from the metal and its size (`seam_rating`), not given.
+    #[serde(default)]
+    pub seam: Option<String>,
+    /// Its `twist` as a share of its `breaks` (m), set from a seam (`seam_rating`); none for a panel
+    /// whose twist is given or a third of its breaks.
+    #[serde(skip)]
+    pub twist_arm: Option<f32>,
     #[serde(default)]
     pub crush: Option<[f32; 2]>,
     #[serde(default)]
@@ -1089,6 +1099,48 @@ fn spring_hz() -> f32 {
 fn half() -> f32 {
     0.5
 }
+/// The seams a panel can be welded all round by (D-187; the owner, 2026-11-15: "i don't think any car
+/// should be safe (maybe cyber truck though), perhaps the spider could rip the roof off? that could
+/// work for any car"): each metal's sheet (its thickness, m, and its tensile strength, Pa) and what a
+/// metre of its seam carries before it parts (N/m). A roof is pressed sheet spot-welded along its
+/// edges to the body's rails; a seam is as strong as the sheet it joins, so it scales with the
+/// sheet's thickness times its strength; `SEAM_SHARE` of that is what a metre of seam carries pulled
+/// off square to the sheet (spot welds every few centimetres peel one by one: what holds is the weld
+/// at the edge of what is pulled), one share for every metal, set so the sedan's roof holds what it
+/// held before (8 kN in its file, D-25: its crashes as they were); every other roof follows from its
+/// metal and its size.
+pub const SEAMS: [(&str, f32, f32); 3] = [
+    // pressed mild steel, the everyday car's roof skin
+    ("steel", 0.00075, 3.0e8),
+    // a work truck's, a van's and a bus's heavier gauge
+    ("truck", 0.0011, 3.0e8),
+    // the cyber truck's cold-rolled stainless body, 3 mm (D-52)
+    ("stainless", 0.003, 1.1e9),
+];
+pub const SEAM_SHARE: f32 = 0.00545;
+
+/// What a metre of a seam of `metal` carries (N/m), none for a metal not in `SEAMS`.
+pub fn seam_strength(metal: &str) -> Option<f32> {
+    SEAMS
+        .iter()
+        .find(|m| m.0 == metal)
+        .map(|m| m.1 * m.2 * SEAM_SHARE)
+}
+
+/// A panel of `size` welded all round its broadest face's edge by a seam of `metal` (D-187): what it
+/// carries pulled straight off (N: the seam's strength along its whole edge) and its twist as a share
+/// of that (m: the torque the seam carries turning about the middle of its shorter side, the weld at
+/// each end of that side at its strength and the rest in proportion, over its pull: for an edge `l`
+/// long and `w` across, `(l w + w² / 3) / (2 (l + w))`). None for a metal not in `SEAMS`.
+pub fn seam_rating(metal: &str, size: [f32; 3]) -> Option<(f32, f32)> {
+    let q = seam_strength(metal)?;
+    let mut d = size;
+    d.sort_by(|a, b| b.total_cmp(a));
+    let (l, w) = (d[0], d[1]);
+    let edge = 2.0 * (l + w);
+    Some((q * edge, (l * w + w * w / 3.0) / edge))
+}
+
 fn weld_window() -> f32 {
     0.1
 }
@@ -1442,6 +1494,29 @@ pub fn load(path: &Path) -> Result<VehicleFile, Vec<String>> {
     let mut v: VehicleFile =
         toml::from_str(&text).map_err(|e| vec![format!("{}: {e}", path.display())])?;
     let mut errors = Vec::new();
+    // (a panel welded all round by a seam: its rating from its metal and its size, D-187)
+    for p in v.panels.iter_mut() {
+        let Some(metal) = p.seam.clone() else {
+            continue;
+        };
+        if p.breaks != 0.0 || p.twist.is_some() {
+            errors.push(format!(
+                "panel {}: a seam's breaks and twist are worked out, not given",
+                p.id
+            ));
+        }
+        match seam_rating(&metal, p.size) {
+            Some((breaks, arm)) => {
+                p.breaks = breaks;
+                p.twist_arm = Some(arm);
+            }
+            None => errors.push(format!(
+                "panel {}.seam: {metal:?} is not one of {:?}",
+                p.id,
+                SEAMS.iter().map(|m| m.0).collect::<Vec<_>>()
+            )),
+        }
+    }
     // (a helicopter's hidden wheels, idle engine and gearbox, and its skids' tubes, D-134)
     if v.kind == "heli" {
         errors.extend(crate::heli::complete(&mut v));
@@ -1799,7 +1874,9 @@ pub fn panel_problems(panels: &[Panel]) -> Vec<String> {
             positive(&format!("panel {}.size[{i}]", p.id), *s, &mut errors);
         }
         positive(&format!("panel {}.mass", p.id), p.mass, &mut errors);
-        positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
+        if p.seam.is_none() {
+            positive(&format!("panel {}.breaks", p.id), p.breaks, &mut errors);
+        }
         if let Some(on) = &p.on {
             let earlier = panels.iter().take_while(|q| q.id != p.id);
             if !earlier.clone().any(|q| &q.id == on) {
@@ -3191,7 +3268,11 @@ pub fn spawn(
             window: ((file.weld_window / DT).round() as usize).max(1),
             weld: Some(weld),
             breaks: p.breaks,
-            twist: p.twist.unwrap_or(p.breaks / 3.0),
+            // (a seam's twist its share of its breaks, D-187)
+            twist: match p.twist_arm {
+                Some(arm) => p.breaks * arm,
+                None => p.twist.unwrap_or(p.breaks / 3.0),
+            },
             soak: p.soak.clamp(0.0, 1.0),
             base,
             rest: world
@@ -5339,5 +5420,36 @@ mod tests {
             "{steer:?}"
         );
         assert!(torque[0].abs() < 0.05 * torque[1] && torque[1] > 0.0 && torque[2] > 0.0);
+    }
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::*;
+
+    /// D-187: a roof's seam rated from its metal and its size; the sedan's as it held before, the
+    /// cyber truck's stainless many times a car's steel.
+    #[test]
+    fn a_roofs_seam_is_rated_from_its_metal() {
+        let (sedan, arm) = seam_rating("steel", [1.56, 0.06, 1.7]).unwrap();
+        println!(
+            "SEAM sedan's roof {sedan:.0} N, its twist {:.0} N·m",
+            sedan * arm
+        );
+        assert!((sedan - 8000.0).abs() < 50.0, "the sedan's roof {sedan}");
+        let per = |m| seam_strength(m).unwrap();
+        println!(
+            "SEAM a metre: steel {:.0} N, truck {:.0} N, stainless {:.0} N",
+            per("steel"),
+            per("truck"),
+            per("stainless")
+        );
+        assert!(per("stainless") > 10.0 * per("steel"));
+        assert!(seam_rating("gold", [1.0, 0.1, 1.0]).is_none());
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let file = load(&root.join("vehicles/sedan.toml")).unwrap();
+        let roof = file.panels.iter().find(|p| p.id == "roof").unwrap();
+        assert_eq!(roof.breaks, sedan);
+        assert_eq!(roof.twist_arm, Some(arm));
     }
 }

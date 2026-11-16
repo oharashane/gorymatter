@@ -13,6 +13,14 @@
 //!   and sitting there, its hand brake on: it goes berserk (`rage`).
 //!
 //! - `carfar`: the kill-rate measure's scene on a floor of its own far east of the town (a mini).
+//! - `bite` (D-187): on that floor a sedan stopped, its hand brake on, a player at its wheel
+//!   ("driver"), the glass beside him broken; the spider set down berserk lined up outside it: its
+//!   fangs reach in and bite (play's `the_bite_lands_through_a_broken_window_every_time`).
+//! - `eyes` (D-187): on that floor the spider standing, its eyes calm, hot (as berserk) from 4 s,
+//!   calm again from 10 s; at night unless `,day` follows the seconds.
+//! - `sedan` (D-187): `carfar` with a sedan: driven past, braking, its hand brake on.
+//! - `climb` (D-187): on that floor a wall 6 m tall 3.5 m ahead of the spider; told at it, at its foot
+//!   it tries to get onto it (`wall`).
 //!
 //! Each prints `spider demo:` lines with where things are, for the film's camera.
 
@@ -68,6 +76,10 @@ impl Game {
                 "deck" => 2,
                 "car" => 3,
                 "carfar" => 4,
+                "bite" => 5,
+                "eyes" => 6,
+                "sedan" => 7,
+                "climb" => 8,
                 _ => return None,
             };
             let secs = it
@@ -112,8 +124,55 @@ impl Game {
                 self.spiders[0].told = Some((to.normalize_or_zero(), speed));
             }
         }
-        if d.scene == 4 {
+        if d.scene == 4 || d.scene == 7 {
             self.spider_demo_far(t);
+        }
+        if d.scene == 6 && !self.spiders.is_empty() {
+            // (its eyes hot from 4 s, calm again from 10 s, D-187)
+            if (t - 4.0).abs() < DT / 2.0 {
+                self.tell_eyes(0, true);
+                println!("spider demo: eyes hot");
+            }
+            if (t - 10.0).abs() < DT / 2.0 {
+                self.tell_eyes(0, false);
+                println!("spider demo: eyes calm");
+            }
+            if t > 4.0 && t < 10.0 && self.tick % 120 == 0 {
+                self.tell_eyes(0, true);
+            }
+        }
+        if d.scene == 8 && !self.spiders.is_empty() {
+            let s = &self.spiders[0];
+            if s.mount.is_none() && s.mounted == 0 && s.mount_failed < 3 {
+                if let Some((face, n)) = self.face_ahead(0, crate::wall::FOOT_FROM) {
+                    self.mount_begin(0, face, n);
+                }
+            }
+            if self.spiders[0].mounted > 0 {
+                self.spiders[0].told = Some((Vec3::Y, 0.5));
+            }
+        }
+        if d.scene == 5 {
+            if let (Some(id), Some(slot)) = (d.driver, d.slot) {
+                if let Some(k) = self.players.iter().position(|p| p.id == id) {
+                    self.players[k].input.hb = true;
+                }
+                // (the car settled: the spider set down lined up outside the broken glass, berserk)
+                if (t - 1.5).abs() < DT / 2.0 && !self.spiders.is_empty() {
+                    let pane = self.vehs[slot]
+                        .built
+                        .panels
+                        .iter()
+                        .position(|p| p.id == "windscreen_rl");
+                    if let Some((stand, yaw)) = pane.and_then(|i| self.reach_stand(slot, i)) {
+                        let ground = self.floor_at(stand.x, stand.z, 3.0);
+                        self.place_spider(0, stand.with_y(ground), yaw, true);
+                        self.spiders[0].told = None;
+                        crate::rage::set_berserk(self, 0, slot);
+                        println!("spider demo: set down by the car, berserk");
+                    }
+                }
+            }
         }
         if d.scene == 3 {
             if let (Some(id), Some(_)) = (d.driver, d.slot) {
@@ -153,8 +212,12 @@ impl Game {
     }
 
     fn spider_demo_set(&mut self, scene: u8) {
-        if scene == 4 {
-            self.spider_demo_far_set();
+        if scene == 4 || scene == 7 {
+            self.spider_demo_far_set(if scene == 4 { "mini" } else { "sedan" });
+            return;
+        }
+        if (5..=8).contains(&scene) {
+            self.spider_demo_d187(scene);
             return;
         }
         let Some(tr) = self.city.track.as_ref() else {
@@ -316,7 +379,7 @@ impl Game {
     /// driver bitten at 17.8 s there) on a floor of its own far east of the town, drawn: a mini
     /// with a player at its wheel launched past the spider 12 m off at 20 km/h, braking at 4 s, its
     /// hand brake on from 7 s.
-    fn spider_demo_far_set(&mut self) {
+    fn spider_demo_far_set(&mut self, model: &'static str) {
         let at = Vec3::new(1000.0, 0.0, -300.0);
         if slab(
             self,
@@ -331,13 +394,13 @@ impl Game {
             return;
         };
         let group = self.vehs[old].group;
-        let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path("mini"))) else {
+        let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path(model))) else {
             return;
         };
         crate::tune(&mut file);
         self.despawn_vehicle(old);
         let Ok(slot) = self.spawn_vehicle(
-            "mini",
+            model,
             file,
             group,
             at + Vec3::new(-12.0, 0.6, -30.0),
@@ -360,13 +423,117 @@ impl Game {
         self.spider_demo.slot = Some(slot);
         let p = self.spiders[0].spider.torso_state(&self.world).0;
         println!(
-            "spider demo: carfar: spider at ({:.2}, {:.2}, {:.2}); the mini from ({:.2}, {:.2}) along +z, 12 m to the side",
+            "spider demo: carfar: spider at ({:.2}, {:.2}, {:.2}); the {model} from ({:.2}, {:.2}) along +z, 12 m to the side",
             p.x,
             p.y,
             p.z,
             at.x - 12.0,
             at.z - 30.0
         );
+    }
+
+    /// D-187's scenes on the far floor: `bite` (5), `eyes` (6), `climb` (8).
+    fn spider_demo_d187(&mut self, scene: u8) {
+        let at = Vec3::new(1000.0, 0.0, -300.0);
+        if slab(
+            self,
+            Vec3::new(at.x, -1.0, 0.0),
+            Vec3::new(400.0, 1.0, 400.0),
+        )
+        .is_none()
+        {
+            return;
+        }
+        if self.spiders.is_empty() && self.spawn_spider(at, 0.0).is_err() {
+            return;
+        }
+        let day = std::env::var("PLAY_SPIDER_DEMO").is_ok_and(|v| v.contains("day"));
+        if scene != 6 || day {
+            self.flip_sun(0);
+        }
+        match scene {
+            5 => {
+                let Some(old) = self.vehs.iter().position(|v| v.model == "sedan") else {
+                    return;
+                };
+                let group = self.vehs[old].group;
+                let Ok(mut file) = vehicle::load(&repo_root().join(vehicle::model_path("sedan")))
+                else {
+                    return;
+                };
+                crate::tune(&mut file);
+                self.despawn_vehicle(old);
+                let Ok(slot) = self.spawn_vehicle(
+                    "sedan",
+                    file,
+                    group,
+                    at + Vec3::new(0.0, 0.6, 0.0),
+                    0.0,
+                    false,
+                    None,
+                ) else {
+                    return;
+                };
+                self.spider_demo.slot = Some(slot);
+                let (tx, rx) = mpsc::channel();
+                std::mem::forget(rx);
+                let id = self.join(tx);
+                self.set_name(id, "driver", None);
+                if let Some(k) = self.players.iter().position(|p| p.id == id) {
+                    let _ = self.enter_vehicle(k, slot);
+                }
+                self.spider_demo.driver = Some(id);
+                self.den.tune.rip = false;
+                if let Some(i) = self.vehs[slot]
+                    .built
+                    .panels
+                    .iter()
+                    .position(|p| p.id == "windscreen_rl")
+                {
+                    let c =
+                        pose(&self.world, self.vehs[slot].built.panels[i].body).map_or(at, |p| p.0);
+                    self.shatter(slot, i, c, json!({}));
+                }
+                // (the spider set down by it once the car has settled, `spider_demo_bite`)
+                self.place_spider(0, at + Vec3::new(8.0, 0.0, -6.0), 0.0, true);
+                self.spiders[0].told = Some((Vec3::Z, 0.0));
+                let p = self.spiders[0].spider.torso_state(&self.world).0;
+                println!(
+                    "spider demo: bite: spider at ({:.2}, {:.2}, {:.2}); the sedan at ({:.2}, {:.2}), its driver's side glass broken",
+                    at.x + 1.6,
+                    p.y,
+                    at.z - 0.5,
+                    at.x,
+                    at.z
+                );
+            }
+            6 => {
+                self.place_spider(0, at, std::f32::consts::PI, true);
+                self.spiders[0].told = Some((-Vec3::Z, 0.0));
+                let p = self.spiders[0].spider.torso_state(&self.world).0;
+                println!(
+                    "spider demo: eyes: spider at ({:.2}, {:.2}, {:.2}), facing -z, {}",
+                    p.x,
+                    p.y,
+                    p.z,
+                    if day { "day" } else { "night" }
+                );
+            }
+            _ => {
+                slab(
+                    self,
+                    at + Vec3::new(0.0, 3.0, 4.0),
+                    Vec3::new(7.0, 3.0, 0.5),
+                );
+                self.place_spider(0, at, 0.0, true);
+                self.spiders[0].told = Some((Vec3::Z, 0.4));
+                let p = self.spiders[0].spider.torso_state(&self.world).0;
+                println!(
+                    "spider demo: climb: spider at ({:.2}, {:.2}, {:.2}), looking (0.00, 1.00), the wall's face 3.5 m ahead",
+                    p.x, p.y, p.z
+                );
+            }
+        }
     }
 
     /// `carfar`'s driver: in and launched half a second on, then driven as in the measure.
