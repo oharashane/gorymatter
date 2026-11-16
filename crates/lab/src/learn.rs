@@ -446,11 +446,22 @@ impl<'a> Pilot<'a> {
     /// (`observe`); a tracking pilot adds its own numbers and combines the answer with the
     /// clip.
     pub fn decide(&mut self, obs: &[f32]) -> &[f32] {
+        self.decide_with(obs, &[])
+    }
+
+    /// `decide`, with `extra` after the tracker's numbers: what a task observes past the
+    /// walk's (D-185's bite: `bite::TARGET_OBS` numbers for its target).
+    pub fn decide_with(&mut self, obs: &[f32], extra: &[f32]) -> &[f32] {
         let next = match self.tracker.as_mut() {
-            None => self.policy.act(obs),
+            None => {
+                let mut full = obs.to_vec();
+                full.extend_from_slice(extra);
+                self.policy.act(&full)
+            }
             Some(t) => {
                 let mut full = obs.to_vec();
                 t.extend(&mut full);
+                full.extend_from_slice(extra);
                 let delta = self.policy.act(&full);
                 let out = t.combine(&delta);
                 t.advance(self.policy.repeat as f32 * DT);
@@ -712,6 +723,12 @@ pub struct Episodes {
     /// The task's reward a decision, on average: what the training was paid, under the
     /// process's `LAB_*` knobs.
     pub pay: f32,
+    /// The bite task (D-185): episodes whose zombie's head touched the target, that bit at
+    /// least once, their mean seconds to the first bite, and the bites in all.
+    pub touched: u32,
+    pub bitten: u32,
+    pub bite_secs: f32,
+    pub bites: u32,
 }
 
 /// Who decides in `episodes`: a policy, or nobody (the zero action: the clip alone in
@@ -768,6 +785,7 @@ pub fn episodes_with(
     let mut stood = 0;
     let mut stood_secs = 0.0;
     let mut pay = 0.0;
+    let (mut touched, mut bitten, mut bite_secs, mut bites) = (0u32, 0u32, 0.0f32, 0u32);
     for i in 0..n {
         let seed = 10_000 + i as u64;
         let mut env = match task {
@@ -866,6 +884,26 @@ pub fn episodes_with(
             stood += 1;
             stood_secs += secs;
         }
+        if let Some(b) = env.bite_scene() {
+            if std::env::var_os("LAB_TRACE").is_some() {
+                eprintln!(
+                    "bite episode {i}: {}, its head {:.2} m off them at the nearest, touched {:?} s, first bite {:?} s, {} bites, its head on them {:.1} s, {:.1} s up",
+                    b.kind.name(),
+                    b.least,
+                    b.first_touch.map(|t| t as f32 * DT),
+                    b.first_bite.map(|t| t as f32 * DT),
+                    b.bites,
+                    b.touched as f32 * DT,
+                    secs
+                );
+            }
+            touched += u32::from(b.first_touch.is_some());
+            if let Some(t) = b.first_bite {
+                bitten += 1;
+                bite_secs += t as f32 * DT;
+            }
+            bites += b.bites;
+        }
     }
     Episodes {
         full,
@@ -878,6 +916,10 @@ pub fn episodes_with(
         steer_speed_error: steer_speed / n as f32,
         steer_turn_error: steer_turn / n as f32,
         stood,
+        touched,
+        bitten,
+        bite_secs: bite_secs / bitten.max(1) as f32,
+        bites,
         stood_secs: stood_secs / stood.max(1) as f32,
         pay: pay / n as f32,
     }

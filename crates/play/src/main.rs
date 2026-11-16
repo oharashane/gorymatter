@@ -2706,6 +2706,8 @@ impl Game {
             tris,
             stand_chest,
         });
+        // (the learned bite, off until a policy is good, D-185)
+        game.bite.learned = bite::learned(root);
         let (sx, sz) = (game.city.streets[1], game.city.streets[1]);
         // (`PLAY_HORDE`, for a scene: the horde as listed instead, `model` or `model:walk`
         // each, a walk named being given to that kind for the run, `!part` after it for one
@@ -3209,7 +3211,8 @@ impl Game {
         stand.kd = 1.2;
         let brain = brain::Brain::new(skills, side, Gait::Idle, Vec3::Z)
             .with_rates(var.walk_rate, var.run_rate)
-            .with_step(step);
+            .with_step(step)
+            .with_bite(self.bite.learned);
         self.zombies.push(Zombie {
             body,
             brain: Some(brain),
@@ -3592,6 +3595,8 @@ impl Game {
         self.naps(aggro, &at_windows);
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
+        // (the learned bite's targets, D-185: none while it is off)
+        let lunges = self.lunge_aims();
         let ground = [self.ground];
         let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
@@ -3847,6 +3852,21 @@ impl Game {
                 }
             }
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
+            // (the learned bite takes the body near whoever it is after, and gives it back once
+            // they are away; after the bite, `contact_bites` gives it back, D-185)
+            match lunges.get(zi).copied().flatten() {
+                Some(l) => {
+                    if !br.biting() && l.dist <= bite::HAND_OVER {
+                        br.start_bite();
+                    }
+                    if br.biting() && l.dist > bite::HAND_BACK {
+                        br.stop_bite();
+                    } else if br.biting() {
+                        br.set_lunge(l.dir, l.speed, &l.extra);
+                    }
+                }
+                None => br.stop_bite(),
+            }
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
         for (kind, at, heard) in voices {

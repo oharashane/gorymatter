@@ -31,7 +31,7 @@ import torch.nn as nn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
-TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6}
+TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6, "bite": 7}
 # Tasks of bodies other than the humanoid: no shove ladder for them (`lab policy` tests the
 # humanoid), and the policy names its body (D-29: the spider, `lab::spider`).
 NOT_HUMAN = {"spider"}

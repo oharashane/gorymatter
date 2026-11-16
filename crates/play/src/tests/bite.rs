@@ -584,3 +584,63 @@ fn bite_demo_probe() {
     let c = watch(&mut g, z, 15.0, |_, _| {});
     eprintln!("DEMO off {off}: {c:?}");
 }
+
+/// A learned bite of zero corrections (the steer task's clip alone, as told): the plumbing's
+/// test, not a policy's.
+fn zero_bite() -> &'static Policy {
+    let obs = lab::motion::TRACK_OBS_LEN + lab::bite::TARGET_OBS;
+    let act = lab::learn::ACT_LEN;
+    Box::leak(Box::new(Policy {
+        obs_len: obs,
+        act_len: act,
+        repeat: 2,
+        mode: lab::policy::Mode::Track,
+        share: 0.5,
+        clip: "clips/walk-16_15.gmcl".into(),
+        body: "bodies/city-zombie.gmbd".into(),
+        layers: vec![lab::policy::Layer {
+            rows: act,
+            cols: obs,
+            w: vec![0.0; act * obs],
+            b: vec![0.0; act],
+        }],
+    }))
+}
+
+/// D-185's hand-over: with the learned bite on, a zombie walking at a player standing still is
+/// handed to it within `HAND_OVER` of their feet, fed their numbers, and given back once they
+/// are beyond `HAND_BACK` (the player moved 5 m off).
+#[test]
+fn the_learned_bite_takes_the_body_near_and_gives_it_back() {
+    let mut g = scene(false);
+    g.bite.learned = Some(zero_bite());
+    let at = AT + Vec3::new(0.0, 0.0, 2.5);
+    let z = zombie(&mut g, at, facing(at, AT), WALK);
+    let key = g.zombies[z].body.parts[h::PELVIS];
+    let biting = |g: &Game| {
+        g.zombies
+            .iter()
+            .find(|q| q.body.parts[h::PELVIS] == key)
+            .and_then(|q| q.brain.as_ref())
+            .is_some_and(|b| b.biting())
+    };
+    let mut took: Option<(u32, f32)> = None;
+    let mut moved: Option<u32> = None;
+    let mut gave: Option<u32> = None;
+    for t in 0..(10.0 / DT) as u32 {
+        g.step();
+        if took.is_none() && biting(&g) {
+            let d = (pelvis(&g, z) - feet(&g).unwrap()).with_y(0.0).length();
+            took = Some((t, d));
+            put(&mut g, AT + Vec3::new(0.0, 0.0, -5.0));
+            moved = Some(t);
+        } else if moved.is_some() && gave.is_none() && !biting(&g) {
+            gave = Some(t);
+            break;
+        }
+    }
+    eprintln!("LEARNED: taken {took:?} (tick, metres off), moved {moved:?}, given back {gave:?}");
+    let (t, d) = took.expect("handed to the learned bite");
+    assert!(d <= crate::bite::HAND_OVER + 0.3, "{d}");
+    assert!(gave.is_some_and(|k| k <= t + 2), "{gave:?} after {t}");
+}

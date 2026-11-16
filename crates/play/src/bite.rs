@@ -125,6 +125,10 @@ pub(crate) struct Bites {
     /// one it holds to (m), when set; else `LUNGE_BEND` and `PULL_IN`.
     pub(crate) bend: Option<f32>,
     pub(crate) pull: Option<f32>,
+    /// The learned bite (D-185's night, `lab::bite`), when switched on (`PLAY_BITE_POLICY`, a GMPL
+    /// path under the repo; off by default until a policy is good): the brains of whole zombies
+    /// made from then on hand their bodies to it near whoever they are after.
+    pub(crate) learned: Option<&'static Policy>,
     /// Each bite, for the tests: the tick, the player, the zombie, its head's gap to them at the
     /// bite (m), the hold (s), from low (its head under their hips).
     #[cfg(test)]
@@ -532,6 +536,15 @@ impl Game {
                 harm.held = 0.0;
             }
             self.injure(j, Cause::Creature, true);
+            // (the learned bite hands the body back after the bite, D-185)
+            if let Some(b) = self
+                .zombies
+                .iter_mut()
+                .find(|z| z.body.parts[h::PELVIS] == h.zombie)
+                .and_then(|z| z.brain.as_mut())
+            {
+                b.stop_bite();
+            }
         }
         let _ = tick;
     }
@@ -549,6 +562,154 @@ impl Game {
             .collect()
     }
 
+    /// Each zombie's learned bite this tick (D-185), by its place in the list: none unless the
+    /// learned bite is on, its brain has it, and it is after someone it can reach with its head
+    /// (on foot, in an open vehicle, behind a closed car's broken window).
+    pub(crate) fn lunge_aims(&self) -> Vec<Option<Lunge>> {
+        let mut out = vec![None; self.zombies.len()];
+        if self.bite.learned.is_none() || self.bite.today {
+            return out;
+        }
+        for (zi, z) in self.zombies.iter().enumerate() {
+            let (Some(br), Some(on)) = (z.brain.as_ref(), z.eyes.on) else {
+                continue;
+            };
+            if z.settle != 0 || !(br.biting() || br.can_bite()) || on.k >= self.players.len() {
+                continue;
+            }
+            let j = on.k;
+            let Some((kind, aim, hole)) = self.lunge_target(j) else {
+                continue;
+            };
+            let state = State::read(&self.world, &z.body);
+            let pelvis = state.pos[h::PELVIS];
+            let dist = (aim - pelvis).with_y(0.0).length();
+            if dist > HAND_BACK + 0.5 {
+                continue;
+            }
+            let Some((nearest, gap)) = self.head_near(zi, j) else {
+                continue;
+            };
+            let (dir, speed) = lab::bite::command_to(aim, pelvis, lab::bite::stop(kind));
+            let to_heading = lab::control::heading(&state).inverse();
+            let extra =
+                lab::bite::target_obs(state.pos[h::HEAD], nearest, gap, hole, kind, to_heading);
+            out[zi] = Some(Lunge {
+                dir,
+                speed,
+                dist,
+                extra,
+            });
+        }
+        out
+    }
+
+    /// Player `j` as the learned bite sees them: the kind, where it is told to go (on the ground),
+    /// and a closed car's broken window's middle; none where its head cannot reach them (a closed
+    /// car with its glass whole, the refuge).
+    fn lunge_target(&self, j: usize) -> Option<(lab::bite::Kind, Vec3, Option<Vec3>)> {
+        use lab::bite::Kind;
+        let p = &self.players[j];
+        if let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) {
+            return Some((Kind::Standing, Vec3::from(c.position()).with_y(0.0), None));
+        }
+        if let Some(Car::Jolt(slot)) = self.aboard(j)
+            && self.closed_car(slot)
+        {
+            let seat = self.seat_point(j)?;
+            let pane = self
+                .panes(slot)
+                .into_iter()
+                .filter(|q| !q.whole)
+                .min_by(|a, b| a.c.distance(seat).total_cmp(&b.c.distance(seat)))?;
+            return Some((Kind::Window, pane.c.with_y(0.0), Some(pane.c)));
+        }
+        let at = self
+            .seat_point(j)
+            .or_else(|| self.body_points(j).first().copied())?;
+        let kind = if self.seat_body_of(j).is_some() {
+            Kind::Jeep
+        } else {
+            Kind::Bike
+        };
+        Some((kind, at.with_y(0.0), None))
+    }
+
+    /// The body that sits in player `j`'s seat (D-171), if any.
+    fn seat_body_of(&self, j: usize) -> Option<BodyId> {
+        self.seat_of_player(j).and_then(|(car, seat)| match car {
+            Car::Jolt(slot) => match seat {
+                None => self.vehs.get(slot)?.seat.as_ref().map(|s| s.body),
+                Some(n) => self
+                    .riders
+                    .iter()
+                    .find(|r| r.car == car && r.n == n)
+                    .and_then(|r| r.seat.as_ref().map(|s| s.body)),
+            },
+            Car::Beam(_) => None,
+        })
+    }
+
+    /// Where player `j`'s seat body is, if they sit on one.
+    fn seat_point(&self, j: usize) -> Option<Vec3> {
+        self.seat_body_of(j)
+            .and_then(|b| pose(&self.world, b))
+            .map(|p| p.0)
+    }
+
+    /// Zombie `zi`'s head's nearest point of player `j`'s body and the gap (m), as `head_gap`
+    /// measures it.
+    pub(crate) fn head_near(&self, zi: usize, j: usize) -> Option<(Vec3, f32)> {
+        let z = &self.zombies[zi];
+        let (head, rot) = pose(&self.world, z.body.parts[h::HEAD])?;
+        let geometry = &z.body.spec.parts[h::HEAD].geometry;
+        let (h0, h1, hr) = capsule_of(geometry, head, rot);
+        let p = &self.players[j];
+        let near = |b0: Vec3, b1: Vec3, br: f32| {
+            let (a, q) = lab::bite::nearest_points(h0, h1, b0, b1);
+            let d = q - a;
+            (q - d.normalize_or_zero() * br, d.length() - hr - br)
+        };
+        if let Some(c) = p.character.and_then(|c| self.world.character(c).ok()) {
+            let feet = Vec3::from(c.position());
+            if let (Some(posed), Some(kit)) = (p.stride.pose.as_ref(), self.pkit.as_ref()) {
+                return posed
+                    .iter()
+                    .enumerate()
+                    .take(h::PART_COUNT)
+                    .filter(|(i, (at, _))| at.is_finite() && !kit.spec.parts[*i].cut)
+                    .map(|(i, &(at, rot))| {
+                        let (b0, b1, br) = capsule_of(&kit.spec.parts[i].geometry, at, rot);
+                        near(b0, b1, br)
+                    })
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+            }
+            return Some(near(
+                feet + Vec3::Y * RADIUS,
+                feet + Vec3::Y * (HEIGHT - RADIUS),
+                RADIUS,
+            ));
+        }
+        if let Some(body) = self.seat_body_of(j) {
+            let shape = Shape::new_capsule((geometry_half(geometry)).max(0.001), hr).ok()?;
+            let mid = (h0 + h1) * 0.5;
+            let up = (h1 - h0).normalize_or(Vec3::Y);
+            let q = Quat::from_rotation_arc(Vec3::Y, up);
+            let query =
+                oxijolt::CollideShape::new(&shape, v3(mid), q.into()).max_separation_distance(NEAR);
+            let hits = self.world.collide_shape(&query, &QueryFilter::new()).ok()?;
+            return hits
+                .iter()
+                .filter(|c| c.body == body)
+                .map(|c| (Vec3::from(c.point_on_body), -c.penetration_depth))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+        }
+        self.body_points(j)
+            .iter()
+            .map(|q| near(*q, *q, DRAWN))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     /// The zombie whose head is on player `j` now (the longest hold), and where its head is.
     pub(crate) fn biter(&self, j: usize) -> Option<(usize, Vec3)> {
         let pid = self.players.get(j)?.id;
@@ -563,6 +724,42 @@ impl Game {
             .iter()
             .position(|z| z.body.parts[h::PELVIS] == h.zombie)?;
         Some((zi, h.head))
+    }
+}
+
+/// The learned bite takes the body within this of where it goes (m, across the ground: a
+/// standing player's feet, a seat body, a window's hole), and gives it back beyond this.
+pub(crate) const HAND_OVER: f32 = 1.5;
+pub(crate) const HAND_BACK: f32 = 2.5;
+
+/// What a zombie's learned bite is told and sees this tick: the way, the speed (a share of its
+/// walk's), how far it is to go (m, across the ground), its target's numbers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Lunge {
+    pub(crate) dir: Vec3,
+    pub(crate) speed: f32,
+    pub(crate) dist: f32,
+    pub(crate) extra: [f32; lab::bite::TARGET_OBS],
+}
+
+/// The learned bite's policy at `PLAY_BITE_POLICY` (a GMPL under `root`), when set and it
+/// reads as the bite's (its observation the steer task's and the target's).
+pub(crate) fn learned(root: &std::path::Path) -> Option<&'static Policy> {
+    let name = std::env::var("PLAY_BITE_POLICY").ok()?;
+    let path = root.join(&name);
+    match Policy::load(&path) {
+        Ok(p) if p.obs_len == lab::motion::TRACK_OBS_LEN + lab::bite::TARGET_OBS => {
+            println!("play: the learned bite on, {name}");
+            Some(Box::leak(Box::new(p)))
+        }
+        Ok(p) => {
+            eprintln!("play: {name} is not a bite policy ({} wide)", p.obs_len);
+            None
+        }
+        Err(e) => {
+            eprintln!("play: no learned bite at {name}: {e}");
+            None
+        }
     }
 }
 

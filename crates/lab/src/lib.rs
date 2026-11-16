@@ -3,6 +3,7 @@
 //! learned body and its training environment. `src/main.rs` runs the scenes; `src/bin/env.rs`
 //! serves environments to the trainer in `train/`.
 
+pub mod bite;
 pub mod climb;
 pub mod control;
 pub mod crowd;
