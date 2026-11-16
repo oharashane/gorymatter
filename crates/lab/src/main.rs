@@ -21,6 +21,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "diag" => diag::run(),
             "diag2" => diag2::run(),
             "learn" => learn_check(),
+            // D-183: the robots' walks on their course (`lab march [STYLE] [BODY]`)
+            "march" => lab::march::run(
+                args.get(1).map(String::as_str),
+                args.get(2).map(String::as_str),
+            ),
+            "march-test" => lab::march::test(args.get(1).map_or("lift", String::as_str)),
+            "march-search" => lab::march::search(
+                args.get(1).map_or("march", String::as_str),
+                args.get(2).and_then(|n| n.parse().ok()).unwrap_or(200),
+                args.get(3).map(String::as_str),
+            ),
             "wiggle" => wiggle::run(args.get(1).map(String::as_str)),
             // D-29: a spider walking a set course, into a replay for the lab's page
             // (`lab spider-replay WALKER [DIR] [ID]`; WALKER a policy file, or `gait` /

@@ -1,0 +1,360 @@
+//! The black robots (D-183): their walk on the far floor, and what rounds, the sword, cars, falls
+//! and blasts do to them, measured.
+
+use super::*;
+use crate::trooper::{HEAD_KILL, LIMB_OFF, Life, SWORD_BIG};
+use lab::march::Style;
+
+/// Where these measures stand: the far floor east of the town, its top at 0.
+const AT: Vec3 = Vec3::new(1000.0, 0.0, 200.0);
+
+/// The far floor with `n` players joined, the horde and the spiders sent away, a step taken.
+fn floor(n: usize) -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    for _ in 0..n {
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+    }
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(AT.x, -1.0, AT.z))
+                .friction(0.9),
+        )
+        .unwrap();
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g
+}
+
+/// A robot of walk `style` standing at `at` facing `yaw`, a second on.
+fn robot(g: &mut Game, at: Vec3, yaw: f32, style: Style) -> usize {
+    let t = g.spawn_trooper(at, yaw, style).expect("a robot");
+    for _ in 0..60 {
+        g.step();
+    }
+    t
+}
+
+fn part(g: &Game, t: usize, i: usize) -> Vec3 {
+    g.body_at(g.troopers.list[t].body.parts[i])
+}
+
+fn state(g: &Game, t: usize) -> h::State {
+    h::State::read(&g.world, &g.troopers.list[t].body)
+}
+
+/// D-183: each walk sent 12 m down the far floor and stopped: whether it got there on its feet,
+/// in what time, and how its pelvis and head went on the way.
+#[test]
+fn each_walk_goes_down_the_far_floor_on_its_feet() {
+    let mut rows = Vec::new();
+    for st in Style::ALL {
+        let mut g = floor(0);
+        let t = robot(&mut g, AT, 0.0, st);
+        let from = part(&g, t, h::PELVIS);
+        g.troopers.list[t].route = vec![AT + Vec3::Z * 12.0];
+        let (mut fell, mut arrived) = (false, None);
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for i in 0..(25.0 / DT) as usize {
+            g.step();
+            if g.troopers.list.is_empty() || g.troopers.list[t].life != Life::Up {
+                fell = true;
+                break;
+            }
+            let p = part(&g, t, h::PELVIS);
+            if i as f32 * DT > 4.0 && arrived.is_none() {
+                lo = lo.min(p.y);
+                hi = hi.max(p.y);
+            }
+            if arrived.is_none() && p.z - from.z > 11.5 {
+                arrived = Some(i as f32 * DT);
+            }
+            if arrived.is_some_and(|a| i as f32 * DT > a + 3.0) {
+                break;
+            }
+        }
+        let went = part(&g, t, h::PELVIS).z - from.z;
+        println!(
+            "ROBOT WALK {:<9} fell {fell}, went {went:.2} m, 12 m in {} s, pelvis between {lo:.3} and {hi:.3} m",
+            st.name,
+            arrived.map_or("-".into(), |a| format!("{a:.1}"))
+        );
+        rows.push((st.name, fell, arrived));
+    }
+    let walked = rows.iter().filter(|r| !r.1 && r.2.is_some()).count();
+    assert!(
+        walked >= 3,
+        "at least three walks down the floor on their feet: {rows:?}"
+    );
+}
+
+/// D-183, the owner: "bullets do no damage (maybe knock back / disorient)". A player 6 m off
+/// shooting a standing robot in the chest: a pistol's magazine, a rifle's three rounds, two shotgun
+/// shells, each gun on a robot of its own: what pushed it, whether it stayed up, and nothing lost.
+#[test]
+fn rounds_spark_off_a_robot_and_push_it() {
+    let mut rows = Vec::new();
+    for (kind, shots) in [
+        (guns::Kind::Pistol, 6),
+        (guns::Kind::Rifle, 3),
+        (guns::Kind::Shotgun, 2),
+    ] {
+        let mut g = floor(1);
+        let t = robot(&mut g, AT, std::f32::consts::PI, Style::MARCH);
+        crate::guns::tests::put(&mut g, AT + Vec3::new(0.0, 0.0, -6.0));
+        g.players[0].gun = Some(guns::Gun::full(kind));
+        g.players[0].slot = 1;
+        for _ in 0..30 {
+            g.step();
+        }
+        let from = part(&g, t, h::PELVIS);
+        let (mut sparks, mut fastest) = (0, 0.0f32);
+        let mut stayed = true;
+        for _ in 0..shots {
+            let chest = part(&g, t, h::CHEST);
+            g.events.clear();
+            crate::guns::tests::shoot_at(&mut g, chest);
+            sparks += g.events.iter().filter(|e| e["k"] == "ricochet").count();
+            for _ in 0..15 {
+                g.step();
+                if g.troopers.list.is_empty() {
+                    break;
+                }
+                fastest = fastest.max(state(&g, t).com_velocity().length());
+                stayed &= g.troopers.list[t].life == Life::Up;
+            }
+        }
+        for _ in 0..180 {
+            g.step();
+            stayed &= !g.troopers.list.is_empty() && g.troopers.list[t].life == Life::Up;
+        }
+        let moved = (part(&g, t, h::PELVIS) - from).with_y(0.0).length();
+        println!(
+            "ROBOT SHOT {:?} x{shots} from 6 m: {sparks} sparks, its centre of mass at up to {fastest:.2} m/s, moved {moved:.2} m, stayed up {stayed}, limbs lost {}, wrecked {}",
+            kind, g.troopers.limbs_lost, g.troopers.wrecked
+        );
+        rows.push((
+            kind,
+            sparks,
+            stayed,
+            g.troopers.limbs_lost,
+            g.troopers.wrecked,
+        ));
+    }
+    assert!(
+        rows.iter().all(|r| r.1 > 0 && r.3 == 0 && r.4 == 0),
+        "rounds spark and take nothing: {rows:?}"
+    );
+}
+
+/// D-183, the owner: "only big sword hits to the head ... should kill it. and only big hits to a
+/// limb should remove the limb, not typical sword hits". The blade through a robot's forearm and
+/// its head at the speeds a swing reaches (D-83: 240 degrees a second is a real swing) and past
+/// `SWORD_BIG`: below it a spark and a knock, above it the limb off or the robot wrecked.
+#[test]
+fn the_sword_takes_a_robots_limb_or_head_only_at_a_big_hit() {
+    let mut rows = Vec::new();
+    for speed in [3.0, 6.0, 12.0, 18.0, SWORD_BIG + 2.0, 30.0] {
+        for target in [h::FOREARM_L, h::HEAD] {
+            let mut g = floor(1);
+            let t = robot(&mut g, AT, 0.0, Style::MARCH);
+            let b = g.troopers.list[t].body.parts[target];
+            let by = g.players[0].id;
+            g.strike_at(b, Vec3::X, by, speed);
+            for _ in 0..30 {
+                g.step();
+            }
+            let (lost, wrecked) = (g.troopers.limbs_lost, g.troopers.wrecked);
+            println!(
+                "ROBOT SWORD {speed:.0} m/s through its {}: limbs lost {lost}, wrecked {wrecked}",
+                h::PARTS[target].name
+            );
+            rows.push((speed, target, lost, wrecked));
+        }
+    }
+    for &(speed, target, lost, wrecked) in &rows {
+        let big = speed > SWORD_BIG;
+        if target == h::HEAD {
+            assert_eq!(wrecked > 0, big, "the head at {speed} m/s: {rows:?}");
+        } else {
+            assert_eq!(lost > 0, big, "the forearm at {speed} m/s: {rows:?}");
+            assert_eq!(wrecked, 0, "a forearm never wrecks it: {rows:?}");
+        }
+    }
+}
+
+/// The vehicle model `model` set down `back` m behind `at` facing it, rolling at `kmh`.
+fn rolling(g: &mut Game, model: &'static str, at: Vec3, back: f32, kmh: f32) -> usize {
+    let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
+    tune(&mut file);
+    let group = g.vehs.len() as u32 + 1;
+    let slot = g
+        .spawn_vehicle(model, file, group, at - Vec3::Z * back, 0.0, false, None)
+        .unwrap();
+    for _ in 0..30 {
+        g.step();
+    }
+    g.rouse(slot);
+    g.vehs[slot].ign.parked = false;
+    g.vehs[slot].gear = 0;
+    g.vehs[slot].want = 0;
+    let v = &g.vehs[slot];
+    let bodies: Vec<BodyId> = std::iter::once(v.built.chassis)
+        .chain(v.built.panels.iter().map(|p| p.body))
+        .collect();
+    for b in bodies {
+        if let Ok(mut b) = g.world.body_mut(b) {
+            let _ = b.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, kmh / 3.6));
+        }
+    }
+    slot
+}
+
+/// D-183: a car at speed into a standing robot knocks it down; a fast heavy truck wrecks it. Each
+/// vehicle rolling into a robot standing side on: whether it went down, what came off, whether it
+/// was wrecked, and the biggest jolt its head and its limbs took.
+#[test]
+fn vehicles_into_a_robot_measured() {
+    let mut rows = Vec::new();
+    for (model, kmh) in [
+        ("sedan", 32.0),
+        ("sedan", 48.0),
+        ("sedan", 64.0),
+        ("sedan", 80.0),
+        ("dually", 48.0),
+        ("dually", 80.0),
+        ("semi", 64.0),
+        ("semi", 96.0),
+    ] {
+        let mut g = floor(0);
+        let at = AT + Vec3::Z * 20.0;
+        let t = robot(&mut g, at, std::f32::consts::FRAC_PI_2, Style::MARCH);
+        let before = (g.troopers.limbs_lost, g.troopers.wrecked);
+        rolling(&mut g, model, at, 12.0, kmh);
+        let (mut down, mut head, mut limb) = (false, 0.0f32, 0.0f32);
+        for _ in 0..240 {
+            g.step();
+            if let Some(tr) = g.troopers.list.get(t) {
+                down |= tr.life != Life::Up;
+                head = head.max(tr.peak[h::HEAD]);
+                limb = limb.max(
+                    (0..h::PART_COUNT)
+                        .filter(|&i| !matches!(i, h::PELVIS | h::ABDOMEN | h::CHEST | h::HEAD))
+                        .map(|i| tr.peak[i])
+                        .fold(0.0, f32::max),
+                );
+            }
+        }
+        let lost = g.troopers.limbs_lost - before.0;
+        let wrecked = g.troopers.wrecked - before.1;
+        println!(
+            "ROBOT HIT by a {model} at {kmh:.0} km/h ({:.0} mph): down {down}, limbs lost {lost}, wrecked {wrecked}, jolts head {head:.1} limbs {limb:.1} m/s (limits {HEAD_KILL}, {LIMB_OFF})",
+            kmh / 1.609
+        );
+        rows.push((model, kmh, down, lost, wrecked));
+    }
+    // (a car at a town's speed knocks it down and leaves it whole; a heavy truck at speed wrecks it)
+    let sedan30 = rows.iter().find(|r| r.0 == "sedan" && r.1 == 48.0).unwrap();
+    assert!(sedan30.2 && sedan30.4 == 0, "a sedan at 30 mph: {rows:?}");
+    // (the owner, 2026-11-15: only a big hit to the head kills it, only a big hit to a limb takes
+    // the limb: a semi at 60 mph takes limbs or wrecks it, whichever it meets)
+    let semi = rows.iter().find(|r| r.0 == "semi" && r.1 == 96.0).unwrap();
+    assert!(
+        semi.3 + semi.4 > 0,
+        "a semi at 60 mph takes limbs or wrecks it: {rows:?}"
+    );
+}
+
+/// D-183: a robot dropped from heights and caught in blasts at distances: what came off, whether
+/// it was wrecked, and the biggest jolts.
+#[test]
+fn falls_and_blasts_on_a_robot_measured() {
+    for height in [3.0, 6.0, 10.0, 15.0, 25.0] {
+        let mut g = floor(0);
+        let t = robot(&mut g, AT + Vec3::Y * height, 0.0, Style::MARCH);
+        let mut head = 0.0f32;
+        let mut limb = 0.0f32;
+        for _ in 0..240 {
+            g.step();
+            if let Some(tr) = g.troopers.list.get(t) {
+                head = head.max(tr.peak[h::HEAD]);
+                limb = limb.max((4..h::PART_COUNT).map(|i| tr.peak[i]).fold(0.0, f32::max));
+            }
+        }
+        println!(
+            "ROBOT FELL {height:.0} m ({:.0} ft): limbs lost {}, wrecked {}, jolts head {head:.1} limbs {limb:.1} m/s",
+            height * 3.281,
+            g.troopers.limbs_lost,
+            g.troopers.wrecked
+        );
+    }
+    for d in [1.0, 2.0, 3.5, 6.0] {
+        let mut g = floor(0);
+        let t = robot(&mut g, AT, 0.0, Style::MARCH);
+        let chest = part(&g, t, h::CHEST);
+        g.explode(
+            chest + Vec3::new(d, -0.8, 0.0),
+            CAR_BOOM,
+            None,
+            Cause::Other,
+        );
+        let mut head = 0.0f32;
+        for _ in 0..120 {
+            g.step();
+            if let Some(tr) = g.troopers.list.get(t) {
+                head = head.max(tr.peak[h::HEAD]);
+            }
+        }
+        println!(
+            "ROBOT BLAST a car's blast {d:.1} m off: limbs lost {}, wrecked {}, head jolt {head:.1} m/s",
+            g.troopers.limbs_lost, g.troopers.wrecked
+        );
+    }
+}
+
+/// D-183: the step's cost of 1, 5 and 10 robots walking on the far floor (each its own way round
+/// a square of 6 m), against none: the process's CPU a step over 10 s.
+#[test]
+#[ignore]
+fn robots_walking_cost() {
+    for n in [0usize, 1, 5, 10] {
+        let mut g = floor(0);
+        for i in 0..n {
+            let at = AT + Vec3::new((i % 5) as f32 * 9.0, 0.0, (i / 5) as f32 * 9.0);
+            let t = g
+                .spawn_trooper(at, 0.0, Style::ALL[i % Style::ALL.len()])
+                .expect("a robot");
+            let tr = &mut g.troopers.list[t];
+            tr.route = vec![
+                at + Vec3::Z * 6.0,
+                at + Vec3::new(6.0, 0.0, 6.0),
+                at + Vec3::X * 6.0,
+                at,
+            ];
+            tr.lap = true;
+        }
+        for _ in 0..120 {
+            g.step();
+        }
+        let steps = 600;
+        let c0 = super::sleep::cpu_ms();
+        let w0 = Instant::now();
+        for _ in 0..steps {
+            g.step();
+        }
+        let cpu = (super::sleep::cpu_ms() - c0) / steps as f64;
+        let wall = w0.elapsed().as_secs_f64() * 1000.0 / steps as f64;
+        let up = g
+            .troopers
+            .list
+            .iter()
+            .filter(|t| t.life == Life::Up)
+            .count();
+        println!(
+            "ROBOT COST {n} walking: {cpu:.2} ms CPU and {wall:.2} ms a step ({up} of {n} still up)"
+        );
+    }
+}

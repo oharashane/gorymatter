@@ -350,7 +350,7 @@ impl Game {
         sweeps.push((now[0], now[now.len() - 1]));
         // (through a robot, as a round strikes it, D-154's addition)
         self.blade_on_robots(by, &sweeps);
-        let mut hits: Vec<(BodyId, Vec3, Vec3)> = Vec::new();
+        let mut hits: Vec<(BodyId, Vec3, Vec3, f32)> = Vec::new();
         for &(a, b) in &sweeps {
             let d = b - a;
             if d.length() < 1e-3 {
@@ -367,11 +367,12 @@ impl Game {
                 .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&skip))
             {
                 if !hits.iter().any(|x| x.0 == h.body) {
-                    hits.push((h.body, a + d * h.fraction, d.normalize()));
+                    // (and how fast that point of the blade went, D-183)
+                    hits.push((h.body, a + d * h.fraction, d.normalize(), d.length() / DT));
                 }
             }
         }
-        for (hit, at, along) in hits {
+        for (hit, at, along, speed) in hits {
             // (static: a kinematic body is a player's own, whom the blade strikes as drawn; one
             // gone since the ray met it is nothing)
             let Some(kind) = self.world.body(hit).ok().map(|b| b.motion_type()) else {
@@ -403,7 +404,7 @@ impl Game {
             } else {
                 self.thrown[i].cuts_back += 1;
             }
-            self.strike(hit, along, by);
+            self.strike_at(hit, along, by, speed);
         }
         // the players its sweep meets (its thrower too, once it is coming home)
         let mut met: Vec<(usize, Vec3, wounds::Zone, Vec3)> = Vec::new();

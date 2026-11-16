@@ -1,7 +1,7 @@
 title: Creatures
 nav: Creatures
 order: 20
-summary: Each zombie kind, the evil cyborg and the spider: their bodies, where the models came from, how they move, what trained them, how they die.
+summary: Each zombie kind, the evil cyborg, the black robots and the spider: their bodies, where the models came from, how they move, what trained them, how they die.
 
 ## What a creature is
 
@@ -51,6 +51,16 @@ The owner: "also let's dial up the blood and gore a bit, losing limbs, blood tra
 ## The crawlers
 
 Cut bodies: the city zombie with parts removed, asked for by the owner "with one leg, and with no legs, or with one arm or no arms" [file:bodies/README.md]. A cut part stays in the skeleton, touches nothing and is not drawn. [[body/city-zombie-one-arm]], [[body/city-zombie-no-arms]], [[body/city-zombie-one-leg]] and [[body/city-zombie-no-legs]] each have a crawl of their own; the legless one's brain says "it only crawls" [file:policies/city-zombie-no-legs/brain.toml].
+
+## The black robots
+
+The owner's opposition once people were no longer to be victims: "All-black Terminator-style metal skeletons; slow, diligent, tough and stable, 'opposite of the zombies'" [D-183]. The first part is the robot itself; "the base, the jail, provoking, termination and the police come later" [D-183].
+
+- **Its body.** "One skeleton, three looks" [D-183], so "one walk fits all" [D-183]. The default look is the owner's pick: "the first robot candidate is good, i like the shiny metallic look" [D-183], the evil cyborg's mesh "refitted onto the robots' skeleton by a map along each bone and toned black and gunmetal" [D-183]. It has "a machine's joints" [D-183], so "it stands and walks on bent knees with its feet flat" [D-183].
+- **Its eyes.** The owner: "robot eyes should reflect the mood, black by default, red when berserk ... when targeting player for termination" [D-183]. Lit, "the page lays a red dot and its glow over each" [D-183].
+- **How it walks.** Nothing is trained: "Each tick it chooses every part's orientation and aims the joint motors at the rotations between them." [D-183] The next foot "goes where the capture point" [D-183] says, and "a foot never lands across an edge" [D-183], so "it steps up a kerb and over a bar" [D-183]. There are five walks to choose from: march, glide, stomp, cautious and patrol [D-183]. Their constants were searched, not felt: "This tunes a hand-written controller; no policy is trained." [D-183]
+- **What hurts it.** The owner: "only big sword hits to the head, or big physics to the head should kill it. and only big hits to a limb should remove the limb, not typical sword hits" [D-183]. So "Rounds spark off it and push it as off any metal" [D-183]; a limb jolted hard enough "comes off (a piece of its own)" [D-183]; wrecked, "it comes apart into its fourteen metal parts" [D-183].
+- **Not yet.** "Down and getting up: not done." [D-183]
 
 ## The spider
 

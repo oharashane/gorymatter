@@ -26,6 +26,20 @@ f A B C            (NF lines)
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
+The black robots (D-183, 2026-11-15): one skeleton, three looks, made by `train/trooper.py`
+(`--look cyborg|skeleton|bones`), no model cut. Every look has the same parts, shapes, joints and
+masses, so the one controller walk (`lab::march`) fits them all: 200 kg, the pelvis 1.02 m over
+the soles (legs 0.47 + 0.47 m), the head's top about 2.0 m, plated feet 26 by 15 cm, and a machine's
+joints in the header (`ankle_up 0.65 hip_back 0.45`: the ankle bends 37 degrees toes up, the hip
+26 back; `humanoid::Spec`). An unlit eye is the colour (14, 6, 6) on the head, which the game finds
+and lays its glow over.
+
+| body | look | made from | faces |
+|---|---|---|---|
+| `trooper-cyborg` | the evil cyborg's mesh refitted onto the robots' skeleton, toned black and gunmetal, two eye sockets added: the owner's pick ("the first robot candidate is good, i like the shiny metallic look") | `evil-cyborg.gmbd` (Evil Cyborg, Irondust, CC0) | 2,086 |
+| `trooper` | a mechanical skeleton: a faceted helmet-skull with an eye slit, an open ribcage of bars, rods and pistons | primitives, original | 3,126 |
+| `trooper-bones` | an anatomical metal skeleton: a skull with its orbits and nose cut through, thin bones, seven rib pairs, long fingers | primitives, original | 7,454 |
+
 The players' body (D-27, 2026-11-01, the owner: "bodies for other players and for your own
 body yes"): `lq-player.gmbd`, the LibreQuake Ranger (BSD-3), cut 2026-10-27 and dropped as
 a walker then (see below), brought back from the history unchanged as a human, not a
