@@ -6600,6 +6600,8 @@ function connect() {
       // healed at the hospital (D-84): the red clears (the chime is the 'healed' event's)
       shotHurt = null; turnFx = null;
     } else if (m.t === 'objs') {
+      // (meshes made since this page was welcomed, before the objects drawn with them, D-183)
+      if (m.meshes) m.meshes.forEach((d, i) => { meshDefs[m.mfrom + i] = d; });
       for (const id of m.remove) removeObj(id);
       for (const o of m.add) addObj(o);
       // (each one's objects and wheels come only when objects came or went, D-97)

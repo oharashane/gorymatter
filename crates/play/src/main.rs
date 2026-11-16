@@ -1560,6 +1560,9 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// How many of the meshes the pages already here have (their welcome's, and those sent since),
+    /// from the first change sent (D-183).
+    meshes_told: Option<usize>,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2320,6 +2323,7 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            meshes_told: None,
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -9956,9 +9960,17 @@ impl Game {
         let removed: Vec<usize> = self.removed.drain(..).collect();
         // (which objects each vehicle is, only when objects came or went, D-97)
         let vehicles = self.vehicles_json(!(added.is_empty() && removed.is_empty()));
-        Some(
-            json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)}).to_string(),
-        )
+        let mut msg = json!({"t": "objs", "add": added, "remove": removed, "vehicles": vehicles, "ev": std::mem::take(&mut self.events)});
+        // (meshes made since the pages already here were welcomed, before the objects drawn with
+        // them: a body loaded while they played, the black robots' first, D-183)
+        let count = self.zrec.mesh_count();
+        let told = *self.meshes_told.get_or_insert(count);
+        if count > told {
+            msg["meshes"] = json!(self.meshes_json(told));
+            msg["mfrom"] = json!(told);
+            self.meshes_told = Some(count);
+        }
+        Some(msg.to_string())
     }
 }
 
