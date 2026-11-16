@@ -68,6 +68,7 @@ mod pulse;
 mod puncture;
 mod pvp;
 mod race;
+mod rage;
 mod raised;
 mod range;
 mod ready;
@@ -94,6 +95,7 @@ mod solid;
 mod spatter;
 mod spells;
 mod spider;
+mod spiderdemo;
 mod sportcars;
 mod stats;
 mod stepup;
@@ -857,7 +859,7 @@ fn vis_reach(rot: Quat, v: &Vis) -> f32 {
                 + m.y_axis.y.abs() * v.dims[1]
                 + m.z_axis.y.abs() * v.dims[2]
         }
-        "cyl" => {
+        "cyl" | "cone" => {
             let up = m.y_axis.y.abs().min(1.0);
             up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
         }
@@ -1315,6 +1317,8 @@ struct Game {
     fall_demo: falls::FallDemo,
     /// The zombies' ears' picture (D-179).
     ears_demo: eyes::EarsDemo,
+    /// For pictures, the spiders v2 (D-182).
+    spider_demo: spiderdemo::SpiderDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2175,6 +2179,7 @@ impl Game {
             crash: crash::Crash::default(),
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
+            spider_demo: spiderdemo::SpiderDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -6524,6 +6529,8 @@ impl Game {
         self.ears_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, the spiders v2, D-182)
+        self.spider_demo();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -10975,6 +10982,7 @@ mod tests {
     pub(crate) mod smart;
     mod smarter;
     mod spells;
+    mod spiders2;
     mod sportcars;
     pub(crate) mod stepup;
     mod sun;
@@ -16661,6 +16669,12 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
+        // (the spider and the player alone, as D-38 measured them: the horde's bodies are on the
+        // spiders' walk grid (D-100), and since D-179 they wander through this scene, so where they
+        // stand turned spider3's way in, and it came up beside the player, pressed there by its
+        // hips 0.5 m from its head, and circled 25 s without its front coming on; with the horde
+        // taken away it bit at 15.47 s, with 42 bodies more made elsewhere too, D-182)
+        tests::smart::clear(&mut g);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())

@@ -57,6 +57,8 @@ const LEAVE_SPEED: f32 = 0.5;
 /// touching you (within `TOUCH` m) bites too.
 const BITE_REACH: f32 = 0.6;
 const TOUCH: f32 = 0.05;
+/// In a closed car its bite is its head or fangs touching them, within this (m, D-182).
+const HEAD_TOUCH: f32 = 0.02;
 /// Upside down or on its side (its back's up under `UPRIGHT`) this long (ticks), or fallen
 /// below the world, it is stood up again where it lay.
 const UPRIGHT: f32 = 0.2;
@@ -89,6 +91,76 @@ const RETRY: f32 = 5.0;
 /// the joint above the part it met (D-57). `false`: a car never takes a leg off, it only knocks
 /// it about.
 pub(crate) const CAR_TAKES_LEGS: bool = true;
+/// Squeezing (D-182): with fewer than `ROOM_FULL` rings of room (the walk grid's, `smart::Nav::room`)
+/// at its middle or `SQUEEZE_AHEAD` m along the way it goes, it pulls its legs in, all the way
+/// at `ROOM_TUCKED` rings; and all the way while a leg pressed on something standing (higher
+/// than `PRESS_OVER` m over its ground, a face no flatter than `PRESS_STEEP`) in the last
+/// `PRESS_HOLD` s, looked at every `PRESS_EVERY` ticks. It backs out at `BACK_OUT_SPEED` of its
+/// top speed.
+const ROOM_FULL: f32 = 5.0;
+const ROOM_TUCKED: f32 = 3.0;
+const SQUEEZE_AHEAD: [f32; 3] = [0.0, 1.5, 3.0];
+const PRESS_OVER: f32 = 0.3;
+const PRESS_STEEP: f32 = 0.5;
+const PRESS_HOLD: f32 = 2.0;
+const PRESS_EVERY: u64 = 6;
+const BACK_OUT_SPEED: f32 = 0.5;
+/// How fast its policy's correction fades out and back (a share a second).
+const SHARE_EASE: f32 = 2.5;
+
+/// Sticky feet (D-182; the owner, 2026-11-14: "sticky feet at will, climb onto things, walls,
+/// ceilings"): while it chooses to stick, each foot planted on its stroke (not stepping) within
+/// `STICK_GAP` m of a surface is pulled into it by `STICK` of the spider's weight, the surface
+/// pulled back as hard where it is a body that moves (a car): a physical adhesion at the feet,
+/// friction doing the rest. It leans toward the way up it wants by at most `LEAN_MOST` rad
+/// (`Gait::angles_leaned`: feet planted ahead on a wall push its front up the wall): a wall within
+/// `LOOK_AHEAD` m of its middle along its front, steeper than `WALL_STEEP` against what it stands
+/// on, else what its stuck feet stand on.
+pub(crate) const STICK: f32 = 0.8;
+const STICK_GAP: f32 = 0.08;
+/// A stuck foot also holds against sliding along its surface, as a spider's claws and hairs do:
+/// pulled back toward where it took hold by `SHEAR_K` N/m and `SHEAR_C` N·s/m, at most `SHEAR`
+/// of the spider's weight (on a wall its feet slid 0.5 m down the face in half a second on
+/// friction alone, the front pair carrying most of it).
+const SHEAR: f32 = 0.6;
+const SHEAR_K: f32 = 150_000.0;
+const SHEAR_C: f32 = 15_000.0;
+/// A foot lifting to step stays stuck until at least `STICK_KEEP` others are (it peels only
+/// when the spider is held), and every foot reaches `CLIMB_PRESS` m further than it would stand,
+/// so it comes down onto what it climbs on.
+const STICK_KEEP: u32 = 4;
+/// Striking at a window (berserk, D-182): each of the front pair once every `1 / STRIKE_HZ` s,
+/// half a stroke apart, its foot thrown `STRIKE_THROUGH` m on through the glass; eased in and out
+/// over `STRIKE_EASE` s.
+const STRIKE_HZ: f32 = 1.3;
+const STRIKE_THROUGH: f32 = 0.35;
+const STRIKE_EASE: f32 = 0.4;
+/// Reaching in through a broken window: turned toward the line to them by at most `REACH_LEAN`
+/// rad, standing up to `REACH_RISE` m taller.
+const REACH_LEAN: f32 = 0.5;
+const REACH_RISE: f32 = 0.35;
+const CLIMB_PRESS: f32 = 0.12;
+pub(crate) const LEAN_MOST: f32 = 0.45;
+const LOOK_AHEAD: f32 = 2.6;
+const WALL_STEEP: f32 = 0.7;
+/// A wall seen ahead is still leaned to this long after its ray left it (s), or while a foot is
+/// stuck to it; within `REAR_FROM` m of its middle the whole body leans to rear up onto it.
+const WALL_KEEP: f32 = 4.0;
+const REAR_FROM: f32 = 1.3;
+
+/// A climbing number, or the test's own (`S2K_<NAME>`, tests only: the climbing measures try
+/// several in one build).
+fn knob(name: &str, d: f32) -> f32 {
+    if cfg!(test) {
+        std::env::var(format!("S2K_{name}"))
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    } else {
+        d
+    }
+}
+
 /// What its policy reads for a leg it has lost (`lab::spider::StandIn`, D-57).
 pub(crate) const STAND_IN: sp::StandIn = sp::StandIn::Walk;
 
@@ -108,6 +180,55 @@ pub(crate) enum Severed {
     Sword(u32),
     Car(Car),
     Shot(u32),
+}
+
+/// A spider climbing (D-182): whether it sticks its feet (its brain's choice, or a test's), how
+/// many are stuck now and the mean way up of what they stand on, and the way up it leans toward.
+#[derive(Clone, Debug)]
+pub(crate) struct Climb {
+    pub(crate) sticky: bool,
+    pub(crate) held: Option<bool>,
+    pub(crate) stuck: u32,
+    pub(crate) below: Vec3,
+    pub(crate) want: Vec3,
+    /// Each foot's surface while stuck (where, its face's way out, what), for a test and the page.
+    pub(crate) feet: [Option<(Vec3, Vec3, BodyId)>; sp::LEGS],
+    /// The last wall seen ahead (its face's way out) and when.
+    pub(crate) seen: Option<(Vec3, u64)>,
+    /// Each stuck foot's hold: where it took hold, in the frame of what it holds (D-182's shear).
+    pub(crate) anchor: [Option<Vec3>; sp::LEGS],
+}
+
+impl Default for Climb {
+    fn default() -> Self {
+        Climb {
+            sticky: false,
+            held: None,
+            stuck: 0,
+            below: Vec3::Y,
+            want: Vec3::Y,
+            feet: [None; sp::LEGS],
+            seen: None,
+            anchor: [None; sp::LEGS],
+        }
+    }
+}
+
+impl Climb {
+    /// Whether its feet stick now.
+    pub(crate) fn on(&self) -> bool {
+        self.held.unwrap_or(self.sticky)
+    }
+}
+
+/// A spider's part touching something: which part, what, where and which way that thing's face
+/// looks there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Touch {
+    pub(crate) part: BodyId,
+    pub(crate) other: BodyId,
+    pub(crate) normal: Vec3,
+    pub(crate) point: Vec3,
 }
 
 /// A vehicle, of Jolt's (its slot) or a beam car.
@@ -159,7 +280,14 @@ impl Walker {
         if b == Build::SPIDER3 {
             b
         } else {
-            b.heavier(HEAVY)
+            // (its legs free to pull in, D-182; `PLAY_SPIDER_FOLD=0` the hinges as before, for a
+            // measure of the spider before)
+            if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
+                b.heavier(HEAVY)
+            } else {
+                // (and its fangs solid, D-182)
+                b.heavier(HEAVY).squeezing().fanged()
+            }
         }
     }
 
@@ -242,6 +370,56 @@ pub(crate) struct Hunter {
     /// move): the stuck rule's clock runs only then (D-61).
     pub(crate) wits: crate::prowl::Wits,
     pub(crate) hunting: bool,
+    /// Squeezing (D-182): the last tick a leg pressed on something standing (a wall, a car, a
+    /// post), the share of its policy's correction it walks with now (none while its legs are
+    /// pulled in or it backs out: the walk alone, as nothing trained there), and a tuck a test
+    /// holds instead.
+    pressed: u64,
+    looked: u64,
+    share_now: f32,
+    pub(crate) tuck_held: Option<f32>,
+    /// Climbing, and the shape its feet feel for a surface with (D-182).
+    pub(crate) climb: Climb,
+    foot_probe: Shape,
+    /// Berserk at a car with people in it (D-182, `rage`).
+    pub(crate) rage: crate::rage::Rage,
+    /// Spinning silk (D-182, for the webs to come): none.
+    pub(crate) spin: Option<Spin>,
+}
+
+/// Where its silk comes from (D-182, ready for the webs, the next item): the tip of its abdomen,
+/// in the abdomen's own frame (its rear end, a little under its middle).
+pub(crate) const SPINNERET: Vec3 = Vec3::new(0.0, -0.06, -sp::ABD_HALF.z);
+
+/// Spinning (D-182, ready for the webs): since when, and where the silk is anchored (the first
+/// point it was stuck to). While it spins it holds still where it is, its feet stuck if it is
+/// climbing. Nothing sets it yet.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Spin {
+    pub(crate) since: u64,
+    pub(crate) anchor: Vec3,
+}
+
+impl Hunter {
+    /// Where its silk comes from now, in the world (`SPINNERET` on its abdomen).
+    pub(crate) fn spinneret(&self, world: &PhysicsWorld) -> Option<Vec3> {
+        pose(world, self.spider.abdomen).map(|(p, q)| p + q * SPINNERET)
+    }
+
+    /// How far its legs are pulled in now (0 to 1, D-182).
+    pub(crate) fn tuck(&self) -> f32 {
+        self.gait.tuck
+    }
+
+    /// Whether its walk has leg `leg` planted now, and how much of the walk shows (D-182).
+    #[cfg(test)]
+    pub(crate) fn gait_planted(&self, leg: usize) -> bool {
+        self.gait.planted(leg)
+    }
+    #[cfg(test)]
+    pub(crate) fn gait_amp(&self) -> f32 {
+        self.gait.amp
+    }
 }
 
 /// How many spiders the town has: `PLAY_SPIDERS`, else the world's setting (`set`, D-75; none
@@ -251,6 +429,100 @@ fn wanted(set: u32) -> usize {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(if cfg!(test) { 0 } else { set as usize })
+}
+
+/// The black widow's look (D-182; the owner, 2026-11-14: "sharper pointed legs and a red line
+/// for eyes like old gmgof, black-widow look"; on the first films, 2026-11-15: "let's remove the red
+/// hourglass on the spider", "i love the shiny pointy legs but im not sure about the orange joints,
+/// i like the idea of highlighting the weak points, but it takes away from the scariness of the
+/// spider. maybe you should get a faint orange glow on the joints only in range close enough for a
+/// sword", "the eyes should glow in the dark too"): glossy black all over, the red line of eyes
+/// across the front of its cephalothorax as gmgof drew it (its third way of doing eyes, the one its
+/// game used: one bright strip that reads furthest in the dark), unlit so it glows at night, with a
+/// faint halo about it; each tibia a spike tapering to a point at the foot; its fangs under the eyes
+/// (`lab::spider::fangs`, solid in the town's build). The hips, the weak points a rifle round takes a
+/// leg at (D-100), are black, and the page lights them a faint orange only for a player within a
+/// sword's reach of them (`joint`).
+pub(crate) const BLACK: &str = "#0a0a0d";
+pub(crate) const EYE_RED: &str = "#ff2a1f";
+/// A tibia's point (m, the spike's radius at the foot).
+const POINT: f32 = 0.006;
+
+/// Each body of `spider` and what is drawn on it.
+pub(crate) fn looks(spider: &Spider) -> Vec<(BodyId, Vec<Vis>)> {
+    let gloss = || json!({"hex": BLACK, "metal": "gloss"});
+    let plain = |kind, dims, at, rot, colour| Vis {
+        kind,
+        dims,
+        at,
+        rot,
+        colour,
+    };
+    let c = sp::CEPH_HALF;
+    let a = sp::ABD_HALF;
+    // the eyes: a band across the front, a little proud of it, high on the face; and its halo
+    let eye_at = Vec3::new(0.0, c.y * 0.45, c.z + 0.008);
+    let mut head = vec![
+        plain("box", c.into(), Vec3::ZERO, Quat::IDENTITY, gloss()),
+        plain(
+            "box",
+            [c.x * 0.8, 0.045, 0.035],
+            eye_at,
+            Quat::IDENTITY,
+            json!({"glow": EYE_RED}),
+        ),
+        plain(
+            "box",
+            [c.x * 0.8 + 0.05, 0.09, 0.06],
+            eye_at,
+            Quat::IDENTITY,
+            json!({"glow": EYE_RED, "halo": true}),
+        ),
+    ];
+    // its fangs, as solid as drawn
+    for (root, tip) in sp::fangs() {
+        let d = tip - root;
+        head.push(plain(
+            "cone",
+            [d.length() / 2.0, sp::FANG_RADIUS, 0.004],
+            (root + tip) / 2.0,
+            Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+            gloss(),
+        ));
+    }
+    let belly = vec![plain("box", a.into(), Vec3::ZERO, Quat::IDENTITY, gloss())];
+    let b = &spider.build;
+    let mut out = vec![(spider.torso, head), (spider.abdomen, belly)];
+    for (j, &seg) in spider.segments.iter().enumerate() {
+        let (len, radius, _) = [b.coxa, b.femur, b.tibia][j % 3];
+        let v = match j % 3 {
+            // (a hip: black, lit faint orange by the page within a sword's reach)
+            0 => plain(
+                "cap",
+                [len / 2.0, radius, 0.0],
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                json!({"hex": BLACK, "joint": true}),
+            ),
+            1 => plain(
+                "cap",
+                [len / 2.0, radius, 0.0],
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                gloss(),
+            ),
+            // (its axis Y, the foot at +Y: broad at the knee, a point at the foot)
+            _ => plain(
+                "cone",
+                [len / 2.0 + radius, radius * 1.25, POINT],
+                Vec3::ZERO,
+                Quat::IDENTITY,
+                gloss(),
+            ),
+        };
+        out.push((seg, vec![v]));
+    }
+    out
 }
 
 impl Game {
@@ -441,24 +713,8 @@ impl Game {
                 .warm(Vec3::new(-h, 0.0, -h), Vec3::new(h, 0.0, h));
         }
         let spider = Spider::spawn(&mut self.world, feet, yaw, group, &build)?;
-        let mut rec = Recorder::new(DT, 0.002);
-        spider.record(&mut rec);
-        for t in rec.tracked() {
-            let (kind, dims) = match t.kind {
-                Kind::Capsule => ("cap", t.dims),
-                _ => ("box", t.dims),
-            };
-            let id = self.add_obj(
-                t.body,
-                None,
-                vec![Vis {
-                    kind,
-                    dims,
-                    at: Vec3::ZERO,
-                    rot: Quat::IDENTITY,
-                    colour: json!({"p": t.colour}),
-                }],
-            );
+        for (body, parts) in looks(&spider) {
+            let id = self.add_obj(Some(body), None, parts);
             self.objs[id].mat = "flesh";
         }
         let (c, r) = pose(&self.world, spider.torso).ok_or("a spider without a body")?;
@@ -470,7 +726,7 @@ impl Game {
             .collect();
         let capsule = |(len, radius, _): (f32, f32, f32)| Shape::new_capsule(len / 2.0, radius);
         let shapes = vec![
-            Shape::new_box(sp::CEPH_HALF.into())?,
+            sp::torso_shape(&build)?,
             Shape::new_box(sp::ABD_HALF.into())?,
             capsule(build.coxa)?,
             capsule(build.femur)?,
@@ -503,6 +759,14 @@ impl Game {
             leave: 0,
             wits: crate::prowl::Wits::at(feet),
             hunting: false,
+            pressed: 0,
+            looked: 0,
+            share_now: walker.share(),
+            tuck_held: None,
+            climb: Climb::default(),
+            rage: crate::rage::Rage::default(),
+            spin: None,
+            foot_probe: Shape::new_sphere(build.tibia.1 + STICK_GAP)?,
         });
         Ok(())
     }
@@ -748,7 +1012,12 @@ impl Game {
             let up = (rot * Vec3::Y).y;
             let lost = !pos.is_finite() || pos.y < -5.0;
             let s = &mut self.spiders[i];
-            s.down = if up < UPRIGHT { s.down + 1 } else { 0 };
+            // (on a wall or a ceiling by its own feet it is where it means to be, D-182)
+            s.down = if up < UPRIGHT && !(s.climb.on() && s.climb.stuck >= 2) {
+                s.down + 1
+            } else {
+                0
+            };
             if lost || s.down >= DOWN_FOR {
                 let at = if pos.is_finite() { pos } else { s.home };
                 let ahead = (rot * Vec3::Z).with_y(0.0);
@@ -760,6 +1029,10 @@ impl Game {
                 self.right_spider(i, at, yaw);
                 continue;
             }
+            // (its legs pulled in or not, every tick, D-182)
+            let ground = self.floor_at(pos.x, pos.z, pos.y);
+            self.squeeze_spider(i, pos, ground);
+            self.stick_feet(i);
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
                 self.walk_spider(i);
@@ -783,6 +1056,12 @@ impl Game {
                 });
             let tick = self.tick;
             let wits = self.den.tune.wits;
+            // (berserk at a car with people in it, before anything else it would do, D-182)
+            let rage = if self.spiders[i].told.is_none() {
+                self.rage_way(i, pos)
+            } else {
+                None
+            };
             let s = &mut self.spiders[i];
             if !hid {
                 s.leave = 0;
@@ -792,9 +1071,17 @@ impl Game {
             let leaving = hid
                 && tick < s.leave
                 && refuge.is_some_and(|r| r.off(pos) < crate::refuge::LEAVE_TO);
-            s.hunting = s.told.map_or(near.is_some(), |t| t.1 > 0.0);
+            s.hunting = s.told.map_or(near.is_some(), |t| t.1 > 0.0) || rage.is_some();
             match (s.told, near) {
                 (Some((dir, speed)), _) => (s.dir, s.speed) = (dir, speed),
+                (None, _) if rage.is_some() => {
+                    if let Some((dir, speed)) = rage {
+                        if dir.length() > 0.5 {
+                            s.dir = dir;
+                        }
+                        s.speed = speed;
+                    }
+                }
                 // (its wits: a route, the dark, its side, D-100)
                 (None, Some(_)) if wits => {
                     let p = after[i].map(|k| prey[k]);
@@ -826,6 +1113,10 @@ impl Game {
                 _ => s.speed = 0.0,
             }
             let s = &mut self.spiders[i];
+            // (spinning, it holds still where it is, D-182)
+            if s.spin.is_some() {
+                s.speed = 0.0;
+            }
             // (out of the refuge on its own legs, and not into it: turned along its edge or
             // stopped there, D-86)
             if let Some(r) = refuge {
@@ -840,7 +1131,6 @@ impl Game {
                     crate::refuge::Steer::Go => {}
                 }
             }
-            let ground = self.floor_at(pos.x, pos.z, pos.y);
             let s = &self.spiders[i];
             let act: Vec<f32> = match s.walker {
                 Walker::Policy(policy) => {
@@ -878,9 +1168,13 @@ impl Game {
     /// Spider `i`'s targets this tick: its last decision outright (spider3's), or gmgof's walk
     /// steered the way it is told with its last correction on it (`lab::spider::drive`).
     fn walk_spider(&mut self, i: usize) {
+        if self.spiders[i].climb.on() && self.spiders[i].walker.tracks() {
+            self.walk_climbing(i);
+            return;
+        }
         let s = &mut self.spiders[i];
         if s.walker.tracks() {
-            let share = s.walker.share();
+            let share = s.share_now;
             sp::drive(
                 &mut self.world,
                 &s.spider,
@@ -893,6 +1187,320 @@ impl Game {
         } else {
             s.spider.set_targets(&mut self.world, &s.last);
         }
+    }
+
+    /// Spider `i`'s planted feet stuck to what they stand on while it chooses to stick (D-182):
+    /// each pulled into its surface by `STICK` of its weight, the surface pulled back where it moves;
+    /// how many stuck and the mean way up of what they stand on noted.
+    fn stick_feet(&mut self, i: usize) {
+        let s = &self.spiders[i];
+        if !s.climb.on() || s.dead.is_some() {
+            let c = &mut self.spiders[i].climb;
+            c.stuck = 0;
+            c.below = Vec3::Y;
+            c.feet = [None; sp::LEGS];
+            c.anchor = [None; sp::LEGS];
+            return;
+        }
+        let pull = knob("STICK", STICK) * s.spider.build.mass() * GRAVITY;
+        let feet = s.spider.feet(&self.world);
+        let mine: Vec<BodyId> = s
+            .spider
+            .segments
+            .iter()
+            .copied()
+            .chain([s.spider.torso, s.spider.abdomen])
+            .collect();
+        let filter = QueryFilter::new().exclude_bodies(&mine);
+        let mut found: [Option<(Vec3, Vec3, BodyId)>; sp::LEGS] = [None; sp::LEGS];
+        // (planted feet first, then a foot lifting to step stays stuck while too few others are)
+        let was: Vec<bool> = s.climb.feet.iter().map(Option::is_some).collect();
+        let planted_stuck = (0..sp::LEGS)
+            .filter(|&l| was[l] && s.gait.planted(l))
+            .count() as u32;
+        for (leg, &foot) in feet.iter().enumerate() {
+            let keep = was[leg] && planted_stuck < knob("KEEP", STICK_KEEP as f32) as u32;
+            let striking = s.rage.strike_in > 0.0 && (leg == 0 || leg == 4);
+            if !s.spider.has_joint(leg * 3 + 2)
+                || !(s.gait.planted(leg) || keep)
+                || !foot.is_finite()
+                || striking
+            {
+                continue;
+            }
+            let query = oxijolt::CollideShape::new(&s.foot_probe, v3(foot), Quat::IDENTITY.into())
+                .max_separation_distance(0.0);
+            let Ok(hits) = self.world.collide_shape(&query, &filter) else {
+                continue;
+            };
+            if let Some(h) = hits
+                .iter()
+                .filter(|h| Vec3::from(h.normal).length() > 0.5)
+                .max_by(|a, b| a.penetration_depth.total_cmp(&b.penetration_depth))
+            {
+                found[leg] = Some((foot, Vec3::from(h.normal).normalize(), h.body));
+            }
+        }
+        let tibias: Vec<BodyId> = (0..sp::LEGS)
+            .map(|l| s.spider.segments[l * 3 + 2])
+            .collect();
+        let shear_most = knob("SHEAR", SHEAR) * s.spider.build.mass() * GRAVITY;
+        let motion = s.spider.feet_motion(&self.world);
+        let mut anchor = s.climb.anchor;
+        let mut sum = Vec3::ZERO;
+        let mut n = 0;
+        for (leg, f) in found.iter().enumerate() {
+            let Some((at, normal, other)) = *f else {
+                anchor[leg] = None;
+                continue;
+            };
+            // (where it took hold, kept in the frame of what it holds: a car moves)
+            let (op, oq, ov, ow) = self.world.body(other).map_or(
+                (Vec3::ZERO, Quat::IDENTITY, Vec3::ZERO, Vec3::ZERO),
+                |b| {
+                    (
+                        Vec3::from(b.position()),
+                        Quat::from(b.rotation()),
+                        Vec3::from(b.linear_velocity()),
+                        Vec3::from(b.angular_velocity()),
+                    )
+                },
+            );
+            let hold = op + oq * *anchor[leg].get_or_insert(oq.inverse() * (at - op));
+            let off = (at - hold) - normal * (at - hold).dot(normal);
+            let surface_v = ov + ow.cross(at - op);
+            let slide = motion[leg].1 - surface_v;
+            let slide = slide - normal * slide.dot(normal);
+            let mut shear = -(off * knob("SHEAR_K", SHEAR_K) + slide * knob("SHEAR_C", SHEAR_C));
+            if shear.length() > shear_most {
+                shear = shear.normalize() * shear_most;
+            }
+            // (torn from its hold: it takes hold again where it is)
+            if off.length() > 0.3 {
+                anchor[leg] = Some(oq.inverse() * (at - op));
+                shear = Vec3::ZERO;
+            }
+            let force = -normal * pull + shear;
+            if let Ok(mut b) = self.world.body_mut(tibias[leg]) {
+                if let Err(e) = b.add_force_at_point(force.into(), v3(at)) {
+                    eprintln!("play: a spider's foot would not stick: {e}");
+                }
+            }
+            if let Ok(mut b) = self.world.body_mut(other) {
+                if b.motion_type() == oxijolt::MotionType::Dynamic {
+                    let _ = b.add_force_at_point((-force).into(), v3(at));
+                }
+            }
+            sum += normal;
+            n += 1;
+        }
+        let c = &mut self.spiders[i].climb;
+        c.stuck = n;
+        c.below = if n > 0 {
+            sum.normalize_or(Vec3::Y)
+        } else {
+            Vec3::Y
+        };
+        c.feet = found;
+        c.anchor = anchor;
+    }
+
+    /// Spider `i` walking with its feet stuck (D-182): steered in the plane of what it stands on,
+    /// leaned toward the way up it wants (a wall ahead, or what its feet stand on), the walk alone.
+    fn walk_climbing(&mut self, i: usize) {
+        let (pos, rot, _, _) = self.spiders[i].spider.torso_state(&self.world);
+        let up = rot * Vec3::Y;
+        let fwd = rot * Vec3::Z;
+        let s = &self.spiders[i];
+        let mine: Vec<BodyId> = s
+            .spider
+            .segments
+            .iter()
+            .copied()
+            .chain([s.spider.torso, s.spider.abdomen])
+            .collect();
+        let filter = QueryFilter::new().exclude_bodies(&mine);
+        let ray = oxijolt::RayCast::new(v3(pos), (fwd * LOOK_AHEAD).into());
+        let hit = self
+            .world
+            .cast_ray(&ray, &filter)
+            .ok()
+            .flatten()
+            .map(|h| (Vec3::from(h.normal), h.distance))
+            .filter(|(n, _)| n.dot(s.climb.below) < WALL_STEEP && n.dot(fwd) < -0.3);
+        let ahead = hit.map(|h| h.0);
+        // (near enough to the wall to rear up onto it: the whole body leans; further off only the
+        // front pair reach up it as it comes on)
+        let close = hit.is_some_and(|h| h.1 <= REAR_FROM);
+        // (a foot stuck on a face steeper than what it stands on: on its way up)
+        let on_wall = s
+            .climb
+            .seen
+            .is_some_and(|(n, _)| s.climb.feet.iter().flatten().any(|f| f.1.dot(n) > 0.9));
+        // (a wall seen ahead is kept wanted a while: leaning, its ray left the wall's face)
+        let tick = self.tick;
+        let want = match ahead {
+            Some(n) => {
+                self.spiders[i].climb.seen = Some((n, tick));
+                n
+            }
+            None => match s.climb.seen {
+                Some((n, t)) if tick < t + (WALL_KEEP / DT) as u64 || on_wall => n,
+                _ => {
+                    if s.climb.stuck > 0 {
+                        s.climb.below
+                    } else {
+                        Vec3::Y
+                    }
+                }
+            },
+        };
+        let s = &self.spiders[i];
+        // (the lean about an axis in its own frame, at most `LEAN_MOST`)
+        let arc = Quat::from_rotation_arc(up, want.normalize_or(Vec3::Y));
+        let (axis, angle) = arc.to_axis_angle();
+        let (axis, angle) = if angle.is_finite() && axis.is_finite() && angle > 1e-3 {
+            (rot.inverse() * axis, angle.min(LEAN_MOST))
+        } else {
+            (Vec3::X, 0.0)
+        };
+        // steered in its own plane: the way it is told, flattened onto it
+        let d = s.dir - up * s.dir.dot(up);
+        let (go, turn) = if s.speed < 0.01 || d.length() < 1e-3 {
+            (0.0, 0.0)
+        } else {
+            let err = up.dot(fwd.cross(d)).atan2(fwd.dot(d));
+            (
+                s.speed * err.cos().max(0.0).powi(2),
+                (err / 0.8).clamp(-1.0, 1.0),
+            )
+        };
+        let mut push = if ahead.is_some() && !close {
+            0.0
+        } else {
+            angle
+        };
+        let (mut axis, mut angle, mut rise) = (axis, angle, 0.0);
+        // (berserk, a window broken: its head aimed through the hole at whoever sits there, the body
+        // turned toward that line by its feet and standing taller to the hole's height, D-182)
+        if let Some(target) = s.rage.reach {
+            let aim = (target - pos).normalize_or(fwd);
+            let (a, t) = Quat::from_rotation_arc(fwd, aim).to_axis_angle();
+            if a.is_finite() && t.is_finite() && t > 1e-3 {
+                axis = rot.inverse() * a;
+                angle = t.min(REACH_LEAN);
+                push = angle;
+            }
+            rise = (target.y - pos.y).clamp(0.0, REACH_RISE);
+        }
+        let s = &mut self.spiders[i];
+        s.climb.want = want;
+        s.gait.command(go, turn);
+        let mut q = s.gait.angles_leaned(
+            &s.spider.build,
+            axis,
+            push,
+            angle,
+            knob("PRESS", CLIMB_PRESS),
+            rise,
+        );
+        // (berserk at a car: its front pair strike at the window nearest whoever sits in it, eased
+        // into and out of, along a path, D-182)
+        s.rage.strike_in = if s.rage.strike.is_some() {
+            (s.rage.strike_in + DT / STRIKE_EASE).min(1.0)
+        } else {
+            (s.rage.strike_in - DT / STRIKE_EASE).max(0.0)
+        };
+        if s.rage.strike_in > 0.0 {
+            s.rage.strike_t += DT;
+            let target = s.rage.strike.unwrap_or(pos + fwd * 2.0);
+            let b = &s.spider.build;
+            let local = rot.inverse() * (target - pos);
+            for (n, leg) in [0usize, 4].into_iter().enumerate() {
+                let hip = b.hip(leg);
+                let toward = (local - hip).normalize_or(Vec3::Z);
+                let through = local + toward * STRIKE_THROUGH;
+                let drawn = hip + toward * 1.0 + Vec3::Y * 0.7;
+                let u = (s.rage.strike_t * STRIKE_HZ + 0.5 * n as f32).fract();
+                let foot = if u < 0.6 {
+                    let k = u / 0.6;
+                    through.lerp(drawn, k * k * (3.0 - 2.0 * k))
+                } else {
+                    let k = (u - 0.6) / 0.4;
+                    drawn.lerp(through, k * k)
+                };
+                let hit = lab::spider_gait::foot_angles(b, leg, foot);
+                for k in 0..3 {
+                    let j = leg * 3 + k;
+                    q[j] += (hit[k] - q[j]) * s.rage.strike_in;
+                }
+            }
+        }
+        s.spider.set_angles(&mut self.world, &q);
+    }
+
+    /// Spider `i` at `pos` over `ground` deciding how far to pull its legs in and whether to back
+    /// out (D-182; the owner, 2026-11-14: "get stuck too easily — must squeeze through/by (pull
+    /// legs in)"): by the room about it and ahead on the walk grid, by a leg pressing on something
+    /// standing, and backing out a while after its route stalled (`prowl::BACK_OUT`). Its policy's
+    /// correction fades out while it squeezes or backs (the walk alone: it never trained there).
+    fn squeeze_spider(&mut self, i: usize, pos: Vec3, ground: f32) {
+        let tick = self.tick;
+        let on = self.den.tune.squeeze;
+        if on && tick >= self.spiders[i].looked + PRESS_EVERY {
+            self.spiders[i].looked = tick;
+            let s = &self.spiders[i];
+            let mine = [s.spider.torso, s.spider.abdomen];
+            // (on a wall by its own feet, what it stands on is not pressing on it)
+            let below = s.climb.on().then_some(s.climb.below);
+            let pressed = self.spider_contacts(i, 0.03).iter().any(|t| {
+                !mine.contains(&t.part)
+                    && t.other != self.ground
+                    && t.normal.y.abs() < PRESS_STEEP
+                    && t.point.y - ground > PRESS_OVER
+                    && below.is_none_or(|b| t.normal.dot(b) < 0.7)
+            });
+            if pressed {
+                self.spiders[i].pressed = tick;
+            }
+        }
+        let s = &self.spiders[i];
+        let way = s.dir.with_y(0.0).normalize_or_zero();
+        // (the walk grid is the ground's: not for one on a wall or under a ceiling)
+        let room = if on && s.speed > 0.0 && !s.climb.on() {
+            SQUEEZE_AHEAD
+                .iter()
+                .filter_map(|d| self.nav.room_known(crate::smart::cell_of(pos + way * *d)))
+                .fold(crate::smart::ROOM_MOST, u8::min) as f32
+        } else {
+            crate::smart::ROOM_MOST as f32
+        };
+        let by_room = ((ROOM_FULL - room) / (ROOM_FULL - ROOM_TUCKED)).clamp(0.0, 1.0);
+        let by_touch = if on && s.pressed > 0 && tick < s.pressed + (PRESS_HOLD / DT) as u64 {
+            1.0
+        } else {
+            0.0
+        };
+        let backing = (on && tick < s.wits.back_out) || s.rage.backing;
+        // (on a wall it hugs it, its legs pulled in: spread out there, its feet came off and it fell
+        // in 3 of 3 tries, and pulled in it climbed, D-182)
+        let on_wall = s.climb.on() && s.climb.stuck > 0 && s.climb.below.y.abs() < WALL_STEEP;
+        let by_wall = if on_wall { 1.0 } else { 0.0 };
+        let tuck = s.tuck_held.unwrap_or(by_room.max(by_touch).max(by_wall));
+        let share = s.walker.share();
+        let s = &mut self.spiders[i];
+        if backing {
+            s.speed = 0.0;
+        }
+        s.gait
+            .squeeze(tuck, if backing { BACK_OUT_SPEED } else { 0.0 });
+        let want = if s.gait.tuck_want > 0.0 || s.gait.tuck > 0.0 || backing || s.climb.on() {
+            0.0
+        } else {
+            share
+        };
+        let step = SHARE_EASE * share * DT;
+        s.share_now += (want - s.share_now).clamp(-step, step);
     }
 
     /// Spider `i` stood up where it lay: every body put back in its standing pose about
@@ -965,9 +1573,32 @@ impl Game {
         );
     }
 
+    /// Every body of spider `i` put in its standing pose turned by `rot` about its middle at
+    /// `centre`, still, its walk begun again (a test sets one on a wall or under a ceiling, D-182).
+    pub(crate) fn pose_spider(&mut self, i: usize, centre: Vec3, rot: Quat) {
+        let s = &mut self.spiders[i];
+        for &(b, p, q) in &s.rest {
+            if let Ok(mut body) = self.world.body_mut(b) {
+                let _ = body.set_position_and_rotation(
+                    v3(centre + rot * p),
+                    (rot * q).into(),
+                    oxijolt::Activation::Activate,
+                );
+                let _ = body.set_linear_velocity(oxijolt::Vec3::ZERO);
+                let _ = body.set_angular_velocity(oxijolt::Vec3::ZERO);
+            }
+        }
+        s.gait = lab::spider_gait::Gait::new(&s.spider.build);
+        s.last = vec![0.0; sp::ACT_LEN];
+        let rest = s.spider.build.rest_pose();
+        s.spider.set_targets(&mut self.world, &rest);
+        s.down = 0;
+        s.wait = 0;
+    }
+
     /// Every body of spider `i` put in its standing pose about `at` (on the ground there),
     /// facing `yaw`, still, its walk begun again; its legs that came off too if `all`.
-    fn place_spider(&mut self, i: usize, at: Vec3, yaw: f32, all: bool) {
+    pub(crate) fn place_spider(&mut self, i: usize, at: Vec3, yaw: f32, all: bool) {
         let ground = self.floor_at(at.x, at.z, at.y.max(0.0) + 3.0);
         let centre = Vec3::new(
             at.x,
@@ -1016,6 +1647,16 @@ impl Game {
         for (k, p) in self.players.iter().enumerate() {
             // (on foot, a line from your shins to your head; in an open vehicle, your body as it
             // is drawn there, D-86)
+            // (in a closed car: only through a gap in it, a broken window or an open door, its
+            // jaws reaching a point of them with nothing of the car between, D-182)
+            let closed = match self.aboard(k) {
+                Some(crate::seats::Car::Jolt(slot))
+                    if p.character.is_none() && !self.open_seat(k) && self.closed_car(slot) =>
+                {
+                    Some(slot)
+                }
+                _ => None,
+            };
             let points: Vec<Vec3> = match p.character.and_then(|c| self.world.character(c).ok()) {
                 Some(c) => {
                     let feet = Vec3::from(c.position());
@@ -1023,9 +1664,24 @@ impl Game {
                         .map(|n| feet.with_y(feet.y + 0.3 + (HEIGHT - 0.4) * n as f32 / 5.0))
                         .collect()
                 }
-                None if self.open_seat(k) => self.body_points(k),
+                None if self.open_seat(k) || closed.is_some() => self.body_points(k),
                 None => continue,
             };
+            if closed.is_some() {
+                // (its head and fangs, come in through a broken window or an open door, touching the
+                // body that stands for them on their seat, D-171; nothing else bites in there)
+                let seat = self
+                    .seat_of_player(k)
+                    .and_then(|(car, n)| self.seat_body(car, n));
+                if let Some(sb) = seat {
+                    if let Some(&(i, _, _)) =
+                        jaws.iter().find(|&&(i, _, _)| self.head_touches(i, sb))
+                    {
+                        bitten.push((k, i));
+                    }
+                }
+                continue;
+            }
             for &(i, at, rot) in &jaws {
                 let inv = rot.inverse();
                 // the nearest of you to its cephalothorax
@@ -1232,6 +1888,69 @@ impl Game {
         touched
     }
 
+    /// Whether spider `i`'s cephalothorax, its fangs with it (`sp::torso_shape`), touches `body`
+    /// (within `HEAD_TOUCH` m).
+    pub(crate) fn head_touches(&self, i: usize, body: BodyId) -> bool {
+        let s = &self.spiders[i];
+        let Some((p, q)) = pose(&self.world, s.spider.torso) else {
+            return false;
+        };
+        let query = oxijolt::CollideShape::new(&s.shapes[0], v3(p), q.into())
+            .max_separation_distance(HEAD_TOUCH);
+        self.world
+            .collide_shape(&query, &QueryFilter::new())
+            .is_ok_and(|hits| hits.iter().any(|h| h.body == body))
+    }
+
+    /// What spider `i`'s parts touch (within `gap` m): each part against each body near it, where
+    /// and which way that body's face looks; the world but its own bodies.
+    pub(crate) fn spider_contacts(&self, i: usize, gap: f32) -> Vec<Touch> {
+        let s = &self.spiders[i];
+        let mine: Vec<BodyId> = s
+            .spider
+            .segments
+            .iter()
+            .copied()
+            .chain([s.spider.torso, s.spider.abdomen])
+            .collect();
+        let filter = QueryFilter::new().exclude_bodies(&mine);
+        let mut out = Vec::new();
+        for &(b, k) in &s.parts {
+            let Some((p, q)) = pose(&self.world, b) else {
+                continue;
+            };
+            let query = oxijolt::CollideShape::new(&s.shapes[k], v3(p), q.into())
+                .max_separation_distance(gap);
+            let Ok(hits) = self.world.collide_shape(&query, &filter) else {
+                continue;
+            };
+            for h in hits {
+                out.push(Touch {
+                    part: b,
+                    other: h.body,
+                    normal: Vec3::from(h.normal),
+                    point: Vec3::new(
+                        h.point_on_body.x as f32,
+                        h.point_on_body.y as f32,
+                        h.point_on_body.z as f32,
+                    ),
+                });
+            }
+        }
+        out
+    }
+
+    /// What spider `i`'s parts touch (within `gap` m), each (its part, the other body) once.
+    pub(crate) fn spider_touching(&self, i: usize, gap: f32) -> Vec<(BodyId, BodyId)> {
+        let mut out = Vec::new();
+        for t in self.spider_contacts(i, gap) {
+            if !out.contains(&(t.part, t.other)) {
+                out.push((t.part, t.other));
+            }
+        }
+        out
+    }
+
     /// Spider `i` killed by `who` closing at `closing` m/s: its motors off, it lies where it
     /// falls; the page hears and sees it ("splat").
     fn kill_spider(&mut self, i: usize, closing: f32, who: Car) {
@@ -1265,7 +1984,8 @@ impl Game {
         s.dead = Some(self.tick);
         s.deaths += 1;
         s.closing.clear();
-        s.spider.go_limp(&mut self.world);
+        // (limp, or its legs curled as it lies, D-182)
+        s.spider.curl(&mut self.world);
         let at = s.spider.torso_state(&self.world).0;
         self.event(
             "splat",
@@ -1325,8 +2045,20 @@ pub(crate) mod tests {
     /// a second.
     fn spider_at(g: &mut Game, yaw: f32, k: f32) {
         let w = Walker::town().expect("the town's walker");
-        g.spawn_spider_as(AT, yaw, w, w.build().heavier(k))
-            .expect("a spider");
+        // (as the town's: its legs free to pull in, its fangs solid, D-182; `PLAY_SPIDER_FOLD=0` as
+        // before)
+        let b = w.build().heavier(k);
+        let b = if std::env::var("PLAY_SPIDER_FOLD").is_ok_and(|v| v.trim() == "0") {
+            b
+        } else {
+            let b = b.squeezing();
+            if std::env::var("PLAY_SPIDER_FANGS").is_ok_and(|v| v.trim() == "0") {
+                b
+            } else {
+                b.fanged()
+            }
+        };
+        g.spawn_spider_as(AT, yaw, w, b).expect("a spider");
         let i = g.spiders.len() - 1;
         g.spiders[i].told = Some((Quat::from_rotation_y(yaw) * Vec3::Z, 0.0));
         for _ in 0..60 {
@@ -1827,9 +2559,25 @@ pub(crate) mod tests {
                 .unwrap()
                 .set_position(v3(first.with_y(floor + 0.05)));
         }
+        // (its height over whatever is under it, a ray down past its own bodies: dead on a car's
+        // bonnet it lies there, D-182)
         let lying = |g: &Game| {
             let (p, u, v) = how(g);
-            (p.y - g.floor_at(p.x, p.z, p.y + 1.0), u, v)
+            let s = &g.spiders[0].spider;
+            let mine: Vec<BodyId> = s
+                .segments
+                .iter()
+                .copied()
+                .chain([s.torso, s.abdomen])
+                .collect();
+            let ray = oxijolt::RayCast::new(v3(p), oxijolt::Vec3::new(0.0, -5.0, 0.0));
+            let under = g
+                .world
+                .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&mine))
+                .ok()
+                .flatten()
+                .map_or(g.floor_at(p.x, p.z, p.y + 1.0), |h| p.y - h.distance);
+            (p.y - under, u, v)
         };
         while g.tick < died + 600 {
             g.step();

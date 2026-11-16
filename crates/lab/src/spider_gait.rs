@@ -50,6 +50,12 @@ pub const FAN: [f32; 4] = [0.85, 0.85 - 0.72, 0.85 - 2.0 * 0.72, 0.85 - 3.0 * 0.
 const EASE: f32 = 0.4;
 /// The heading error (rad) at which it turns with all it has.
 const TURN_FULL: f32 = 0.8;
+/// Legs pulled in (D-182; the owner, 2026-11-14: "get stuck too easily — must squeeze
+/// through/by (pull legs in)"): a full tuck draws each foot in toward its hip by this share of
+/// its reach out along the ground, the knee folding higher over it, within the build's hinges
+/// (`tuck_fits`); a tuck comes in or goes over `TUCK_EASE` s, never at once.
+pub const TUCK_MOST: f32 = 0.45;
+const TUCK_EASE: f32 = 0.6;
 
 /// How far a foot strokes either way at full throw (m): gmgof's swing times each rank's reach
 /// times how square its fan holds it to the way ahead, averaged over the four ranks (the
@@ -95,6 +101,12 @@ pub struct Gait {
     pub stroke: f32,
     middle: Vec3,
     spread: f32,
+    /// How far its legs are pulled in now and how far it is told to pull them (0 to 1, a share
+    /// of `TUCK_MOST`), and how hard it is told to back away (0 to 1, a share of `TOP_SPEED`):
+    /// both 0 for the walk as it was (D-182).
+    pub tuck: f32,
+    pub tuck_want: f32,
+    pub back: f32,
 }
 
 impl Gait {
@@ -112,7 +124,26 @@ impl Gait {
             stroke,
             middle,
             spread,
+            tuck: 0.0,
+            tuck_want: 0.0,
+            back: 0.0,
         }
+    }
+
+    /// Told to pull its legs in this far (0 to 1) and to back away this hard (0 to 1, a share
+    /// of its top speed): the tuck eases there (`advance`), backing away is a stroke the other
+    /// way (D-182).
+    pub fn squeeze(&mut self, tuck: f32, back: f32) {
+        self.tuck_want = if tuck.is_finite() {
+            tuck.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.back = if back.is_finite() {
+            back.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
     /// Told what to do: forward effort and turn (`steer`).
@@ -131,7 +162,7 @@ impl Gait {
 
     /// How hard it is working: the clock's effort.
     pub fn effort(&self) -> f32 {
-        self.fwd.max(self.turn.abs()).min(1.0)
+        self.fwd.max(self.turn.abs()).max(self.back).min(1.0)
     }
 
     /// The stride clock's speed now, cycles a second.
@@ -144,7 +175,69 @@ impl Gait {
         let want = if self.effort() > 0.01 { 1.0 } else { 0.0 };
         let step = dt / EASE;
         self.amp += (want - self.amp).clamp(-step, step);
+        let step = dt / TUCK_EASE;
+        self.tuck += (self.tuck_want - self.tuck).clamp(-step, step);
         self.phase = (self.phase + self.cadence() * dt).rem_euclid(1.0);
+    }
+
+    /// Whether leg `leg` is on its stroke along the ground now (not lifting to step): what a
+    /// climbing spider sticks (D-182).
+    pub fn planted(&self, leg: usize) -> bool {
+        self.amp < 0.05 || self.step_phase(leg).cos() <= 0.0
+    }
+
+    /// Every hinge's target now (radians from the build's rest) with the body leaned toward
+    /// another way up (D-182, climbing), about `axis` (the body's own frame): every foot but the
+    /// front pair's placed as if the body were turned back by `push` (feet planted ahead push its
+    /// front up toward the way it leans), and the front pair's turned by `reach` times
+    /// `cos(w - π/3)` of its step's phase `w` (0 at the top of its step): forward, up a wall ahead,
+    /// as it comes down (0.87 of it), and back by the end of its stroke, smoothly through the
+    /// cycle. Standing (the walk eased out) every foot pushes. A foot stepping and landing reaches
+    /// up to `press` m further below the body than it would stand (none by mid-stroke), so it
+    /// comes down onto what it climbs on; every foot `rise` m further, the body standing taller.
+    pub fn angles_leaned(
+        &self,
+        build: &Build,
+        axis: Vec3,
+        push: f32,
+        reach: f32,
+        press: f32,
+        rise: f32,
+    ) -> [f32; JOINTS] {
+        let mut q = [0.0; JOINTS];
+        for leg in 0..LEGS {
+            let w = self.step_phase(leg);
+            // (only the front pair reach forward with it, by `reach`, as they step; every other
+            // foot pushes by `push`)
+            let a = if leg % 4 == 0 {
+                reach * (self.amp * (w - PI / 3.0).cos() - (1.0 - self.amp))
+            } else {
+                -push
+            };
+            let turn = if axis.length_squared() > 0.5 && a.is_finite() {
+                glam::Quat::from_axis_angle(axis, a)
+            } else {
+                glam::Quat::IDENTITY
+            };
+            // (feeling for the surface as it comes down and lands, not while it holds the body)
+            let feel = ((w.cos() + 0.3) / 0.6).clamp(0.0, 1.0) * self.amp;
+            let p = turn * (self.foot(build, leg) - Vec3::Y * (press * feel + rise));
+            q[leg * 3..leg * 3 + 3].copy_from_slice(&foot_angles(build, leg, p));
+        }
+        q
+    }
+
+    /// Leg `leg`'s step's phase now, radians: 0 at the top of its step, `π/2` as it comes down,
+    /// `3π/2` as it lifts.
+    pub fn step_phase(&self, leg: usize) -> f32 {
+        let side = side_of(leg);
+        let rank = leg % 4;
+        let off = if (rank + usize::from(side < 0.0)) % 2 == 0 {
+            0.0
+        } else {
+            PI
+        };
+        TAU * self.phase + off
     }
 
     /// Leg `k`'s foot now, in the body's frame (`Build::rest_foot` moved by its stroke and
@@ -161,13 +254,13 @@ impl Gait {
         let w = TAU * self.phase + off;
         // gmgof's throw (the root of the effort) fore and aft, and the turn; together never
         // more than a full stroke
-        let (mut ahead, mut round) = (self.fwd.sqrt(), self.turn);
-        let sum = ahead + round.abs();
+        let (mut ahead, mut round) = (self.fwd.sqrt() - self.back.sqrt(), self.turn);
+        let sum = ahead.abs() + round.abs();
         if sum > 1.0 {
             ahead /= sum;
             round /= sum;
         }
-        let rest = build.rest_foot(leg);
+        let rest = self.stance(build, leg);
         let about = Vec3::Y.cross((rest - self.middle).with_y(0.0));
         let way = Vec3::Z * (self.stroke * ahead) + about * (self.stroke / self.spread * round);
         let stroke = way * (w.sin() * self.amp);
@@ -176,6 +269,17 @@ impl Gait {
             * (RISE_FLOOR + (1.0 - RISE_FLOOR) * self.effort().sqrt())
             * self.amp;
         rest + stroke + Vec3::Y * rise
+    }
+
+    /// Leg `leg`'s foot standing, its legs pulled in as far as they are now (`tuck`): the
+    /// build's rest drawn toward its hip along the ground.
+    pub fn stance(&self, build: &Build, leg: usize) -> Vec3 {
+        let rest = build.rest_foot(leg);
+        if self.tuck <= 0.0 {
+            return rest;
+        }
+        let out = (rest - build.hip(leg)).with_y(0.0);
+        rest - out * (TUCK_MOST * self.tuck)
     }
 
     /// Every hinge's target now, radians from the build's rest (`foot_angles`).
@@ -326,5 +430,65 @@ mod tests {
         let (fwd, turn) = steer(Vec3::Z, Vec3::Z, 0.5);
         assert!((fwd - 0.5).abs() < 1e-6 && turn.abs() < 1e-6);
         assert_eq!(steer(Vec3::Z, Vec3::X, 0.0), (0.0, 0.0));
+    }
+
+    /// D-182: pulled in, the walk stays within the town's build's hinges (`Build::fold`) at every
+    /// phase, effort and turn, and its feet stand narrower; backing away strokes the feet the other
+    /// way.
+    #[test]
+    fn a_tuck_stays_within_the_hinges_and_narrows_the_stance() {
+        // (the town's build: its hinges turn as far as a squeeze needs, `Build::fold`)
+        let b = Build::GAIT.squeezing();
+        let wide = |g: &Gait| {
+            (0..LEGS)
+                .map(|k| g.foot(&b, k).x.abs())
+                .fold(0.0f32, f32::max)
+        };
+        let mut g = Gait::new(&b);
+        let w0 = wide(&g);
+        for tuck in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            g.tuck = tuck;
+            let mut most = [-99.0f32; 3];
+            let mut span = [(99.0f32, -99.0f32); 3];
+            let mut widest = 0.0f32;
+            for (fwd, turn) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.3, 0.6), (0.0, -1.0)] {
+                g.command(fwd, turn);
+                g.amp = 1.0;
+                for k in 0..40 {
+                    g.phase = k as f32 / 40.0;
+                    let q = g.angles(&b);
+                    for (j, a) in q.iter().enumerate() {
+                        let (lo, hi) = b.fold[j % 3];
+                        let deg = a.to_degrees();
+                        let over = (deg - hi).max(lo - deg);
+                        most[j % 3] = most[j % 3].max(over);
+                        span[j % 3] = (span[j % 3].0.min(deg), span[j % 3].1.max(deg));
+                    }
+                    widest = widest.max(wide(&g));
+                }
+            }
+            println!(
+                "tuck {tuck}: degrees past the hinges' limits at most {most:?} (span {span:?}); the \
+                 feet out to {widest:.2} m (standing at rest {w0:.2})"
+            );
+            if std::env::var("TUCK_ALL").is_err() {
+                assert!(most.iter().all(|m| *m <= 0.0), "{most:?}");
+            }
+        }
+        g.tuck = 1.0;
+        g.command(0.0, 0.0);
+        g.amp = 1.0;
+        g.phase = 0.0;
+        assert!(wide(&g) < w0 * 0.8, "{} {}", wide(&g), w0);
+        // backing: the feet on the floor stroke forward (the body goes back)
+        g.tuck = 0.0;
+        g.command(0.0, 0.0);
+        g.squeeze(0.0, 1.0);
+        g.phase = 0.4;
+        let a: Vec<Vec3> = (0..LEGS).map(|k| g.foot(&b, k)).collect();
+        g.phase = 0.41;
+        for k in [0, 2, 5, 7] {
+            assert!(g.foot(&b, k).z > a[k].z, "{k}");
+        }
     }
 }
