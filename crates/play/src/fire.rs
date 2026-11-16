@@ -91,6 +91,10 @@ pub(crate) const SPILL_SECS: f32 = 4.0;
 const PETROL_KG_L: f32 = 0.74;
 pub(crate) const TANK_FULL: f32 = 0.5;
 pub(crate) const TANK_FAILS: f32 = 250.0;
+/// A tank running out of a car still moving leaves a new pool when it is this far (m) past the
+/// last (or that pool's own radius, if wider), and at most this many pools (fire2).
+const TRAIL_GAP: f32 = 1.0;
+const TRAIL_MOST: usize = 12;
 /// A crash whose change of velocity within a quarter second (km/h, the ram's window, D-30) is this
 /// much starts a fire (the world's `crash_fire`; D-188's addition): one and a half times the speed
 /// lost at which a crash kills whoever is in the car (D-77's 40), and under the ram that blows a car
@@ -106,6 +110,31 @@ const SEND_EVERY: u64 = 10;
 const TANK_SHIELD: f32 = 0.2;
 /// A fire barrel's fire (kW): a few kilograms of wood an hour in a drum.
 pub(crate) const BARREL_KW: f32 = 100.0;
+/// Solid fuels burn this many times as fast as their tables (fire2; the owner, 2026-11-16: "burn
+/// faster, maybe spread after a minute"): their fire grows over them and their mass goes this much
+/// quicker, so they give off this much more heat while they burn (a crate in about three minutes
+/// rather than nine). Petrol burns at its pool's rate and flesh as it did (the owner on a burning
+/// zombie dropping in about 50 s: "fine").
+pub(crate) const BURN_PACE: f32 = 3.0;
+/// A fire passes heat to other things only once it has burned this long (s of fire's clock): the
+/// owner's "spread after a minute". Petrol, the barrels and heat on the living are not held back,
+/// nor a vehicle's fire on its own parts.
+pub(crate) const SPREAD_AFTER: f32 = 60.0;
+/// The fire spell on a vehicle lights the part within this of where the look met it (m), and on
+/// metal where nothing burns gives this heat (kJ/m²: a flame's 80 kW/m² for 5 s; a car's steel
+/// sheet takes about 93 K of it a cast).
+pub(crate) const SPELL_NEAR: f32 = 0.6;
+pub(crate) const SPELL_HEAT: f32 = 400.0;
+/// An electric's pack is crushed and shorts in a crash this many times the world's `crash_fire`
+/// (fire2: it sits inside the floor's frame, guarded better than a tank under the rear).
+pub(crate) const BATTERY_CRASH: f32 = 1.5;
+/// While its pack is hot enough to spark, it sparks every this many rounds (0.5 s).
+const SPARK_EVERY: u64 = 5;
+/// A burning player or creature going through the air faster than this (m/s) for `OUT_SECS` goes
+/// out (fire2; the owner: "maybe if you go past 8m/s for a while, that can put out a fire"): the
+/// wind of it strips the flames from their clothes. Not in a closed car.
+pub(crate) const OUT_SPEED: f32 = 8.0;
+pub(crate) const OUT_SECS: f32 = 2.0;
 /// The share of its surface the spell sets alight.
 pub(crate) const SPELL_START: f32 = 0.05;
 /// A steel sheet's skin (kJ/m²·K: 1.2 mm of steel, 7,850 kg/m³ at 0.46 kJ/kg·K).
@@ -129,6 +158,8 @@ pub(crate) enum Fuel {
     Plastic,
     Petrol,
     Flesh,
+    /// An electric car's lithium cells (fire2).
+    Cells,
 }
 
 /// A fuel's numbers (sources in `Fuel::burns`).
@@ -165,6 +196,7 @@ impl Fuel {
             "plastic" => Fuel::Plastic,
             "petrol" => Fuel::Petrol,
             "flesh" => Fuel::Flesh,
+            "cells" => Fuel::Cells,
             _ => return None,
         })
     }
@@ -184,7 +216,21 @@ impl Fuel {
     /// - petrol: flash point −43 °C (any flame over it lights it; 40 °C here so heat from afar
     ///   alone does not), 43.7 MJ/kg, a large pool's 55 g/m²·s (kβ 2.1 /m), flames over the whole
     ///   pool at once;
-    /// - flesh (a body's clothes and fat: what of a body burns): 300 °C, 20 MJ/kg, 8 g/m²·s.
+    /// - flesh (a body's clothes and fat: what of a body burns): 300 °C, 20 MJ/kg, 8 g/m²·s;
+    /// - cells (an electric car's lithium-ion pack, fire2; the reviews of electric-vehicle fires,
+    ///   Sun et al. 2020 in Fire Technology, the cell tests of Larsson et al. 2014): thermal runaway
+    ///   from 150 °C, 25 MJ/kg of what burns (the electrolyte, separators and plastics: a pack's
+    ///   few GJ in all), 18 g/m²·s from the pack's face, a case and cells slow to heat (40 kJ/m²·K),
+    ///   60% left (metal, electrodes), the venting cells' jet flames 100 kW/m²; it burns hot and
+    ///   long, on its own oxygen: nothing puts it out but its end.
+    /// How many times as fast as its tables it burns (`BURN_PACE`).
+    pub(crate) fn pace(self) -> f32 {
+        match self {
+            Fuel::Petrol | Fuel::Flesh | Fuel::Cells => 1.0,
+            _ => BURN_PACE,
+        }
+    }
+
     pub(crate) fn burns(self) -> Burns {
         match self {
             Fuel::Wood => Burns {
@@ -253,6 +299,17 @@ impl Fuel {
                 flame: 80.0,
                 radiant: 0.3,
             },
+            Fuel::Cells => Burns {
+                ignite: 150.0,
+                heat: 25.0,
+                rate: 0.018,
+                gasify: 3.0,
+                skin: 40.0,
+                char: 0.6,
+                grow: 0.047,
+                flame: 100.0,
+                radiant: 0.35,
+            },
             Fuel::Flesh => Burns {
                 ignite: 300.0,
                 heat: 20.0,
@@ -296,6 +353,8 @@ pub(crate) enum VehPart {
     Engine,
     Tank,
     Body,
+    /// An electric's pack under its floor (fire2).
+    Battery,
 }
 
 /// What an entry is.
@@ -340,6 +399,9 @@ pub(crate) struct Entry {
     /// The share of its surface burning (0: not burning), and its fire's clock (s).
     pub(crate) lit: f32,
     pub(crate) since: f32,
+    /// How long it has burned since it was lit (s of fire's clock): it passes heat to other things
+    /// from `SPREAD_AFTER`.
+    pub(crate) burned: f32,
     /// The heat it gives off now (kW), the flux on it from outside this round (kW/m²), and whether
     /// a flame was near enough to light it.
     pub(crate) heat: f32,
@@ -364,8 +426,8 @@ pub(crate) struct Entry {
     pub(crate) rolled: f32,
     /// Its char has weakened what holds it.
     pub(crate) weakened: bool,
-    /// A pool: litres still to run out of the tank into it, and how fast (L/s). A tank: what is in
-    /// it (L), and whether it has spilled.
+    /// A tank: what is still in it (L), how fast it runs out once torn (L/s), and whether it has
+    /// given.
     pub(crate) spill: f32,
     pub(crate) flow: f32,
     pub(crate) spilled: bool,
@@ -373,7 +435,11 @@ pub(crate) struct Entry {
     pub(crate) killed: bool,
     /// A spider's command before it fled.
     pub(crate) told: Option<Option<(Vec3, f32)>>,
-    /// A pool: the tank still running into it, which it lies under while it runs.
+    /// The living: where it was last round, and how long it has gone through the air faster than
+    /// `OUT_SPEED` while burning (s, fire2).
+    pub(crate) last: Option<Vec3>,
+    pub(crate) fast: f32,
+    /// A pool: the tank it ran out of (it never moves, fire2).
     pub(crate) from: Option<Key>,
 }
 
@@ -394,6 +460,7 @@ impl Entry {
             temp: AMBIENT,
             lit: 0.0,
             since: 0.0,
+            burned: 0.0,
             heat: 0.0,
             q: 0.0,
             pilot: false,
@@ -413,6 +480,8 @@ impl Entry {
             killed: false,
             told: None,
             from: None,
+            last: None,
+            fast: 0.0,
         }
     }
 
@@ -646,6 +715,7 @@ impl Game {
         if self.fire.off || self.tick % EVERY != 0 {
             return;
         }
+        self.fire_motors();
         // (nothing burning and no barrel alight: nothing to do; the barrels are sources always)
         let barrels = self.barrels.iter().any(|b| b.burning);
         if self.fire.entries.is_empty() && !barrels {
@@ -684,6 +754,63 @@ impl Game {
         c.0 = c.0.max(us);
         c.1 += us;
         c.2 += 1;
+    }
+
+    /// Every electric car's motor and pack heat by what they give (`Battery::warm`, fire2; the
+    /// owner: "if you "red line" full thrust (or nearly so) an electric engine for a minute, maybe it
+    /// should spark and start a fire too"): hot enough, the pack sparks under the car; hotter, its
+    /// cells run away and it burns.
+    fn fire_motors(&mut self) {
+        let secs = EVERY as f32 * DT;
+        let ticks = self.tick / EVERY;
+        for slot in 0..self.vehs.len() {
+            let v = &mut self.vehs[slot];
+            if !v.file.engine.electric || v.file.kind == "bike" {
+                continue;
+            }
+            let rated = v.file.engine.power;
+            v.battery.warm(secs, rated);
+            let heat = v.battery.heat;
+            if heat < battery::SPARKS_AT {
+                v.battery.sparked = false;
+                continue;
+            }
+            let model = v.model;
+            let lit = self
+                .fire
+                .get(Key::Veh(slot, VehPart::Battery))
+                .is_some_and(|e| e.burning() || e.out);
+            if lit {
+                continue;
+            }
+            let Some(at) = pose(&self.world, self.vehs[slot].built.chassis).map(|(p, q)| {
+                let (lo, hi) = self.vehs[slot].bounds;
+                p + q * Vec3::new((lo.x + hi.x) / 2.0, lo.y + 0.1, (lo.z + hi.z) / 2.0)
+            }) else {
+                continue;
+            };
+            if !self.vehs[slot].battery.sparked {
+                self.vehs[slot].battery.sparked = true;
+                println!("play: a {model}'s battery sparks at {heat:.0} °C");
+            }
+            if ticks % SPARK_EVERY == 0 {
+                self.event("smoke", at, json!({"battery": true}));
+            }
+            if heat >= battery::RUNAWAY_AT {
+                if self.fire.entries.is_empty() {
+                    self.fire_bodies();
+                }
+                self.fire_vehicle(slot);
+                if let Some(&i) = self.fire.index.get(&Key::Veh(slot, VehPart::Battery)) {
+                    let e = &mut self.fire.entries[i];
+                    e.temp = e.temp.max(heat);
+                    light_up(e, SPELL_START);
+                    self.fire.fresh = true;
+                    println!("play: a {model}'s battery caught at {heat:.0} °C");
+                    self.event("ignite", at, json!({"battery": true}));
+                }
+            }
+        }
     }
 
     /// Where each entry is now; those whose thing has gone go.
@@ -1097,6 +1224,26 @@ impl Game {
                 e.spill = litres;
                 e
             }
+            VehPart::Battery => {
+                if !electric || v.file.kind == "bike" {
+                    return None;
+                }
+                // (under the floor between the axles, a quarter of the car's mass, its face the
+                // floor's)
+                let local = Vec3::new(mid.x, lo.y + 0.2, mid.z);
+                let (w, l) = (1.6 * half.x, 1.2 * half.z);
+                let mut e = Entry::new(
+                    key,
+                    Some(Fuel::Cells),
+                    p + q * local,
+                    0.5 * w.max(l),
+                    0.08,
+                    w * l,
+                    mass / 4.0,
+                );
+                e.local = local;
+                e
+            }
             VehPart::Body => {
                 let mut e = Entry::new(
                     key,
@@ -1127,6 +1274,7 @@ impl Game {
             VehPart::Engine,
             VehPart::Tank,
             VehPart::Body,
+            VehPart::Battery,
         ] {
             self.fire_entry(Key::Veh(slot, part));
         }
@@ -1325,10 +1473,14 @@ impl Game {
                 let Some(tgt) = self.fire.entries.get(t) else {
                     continue;
                 };
+                // (a fire passes heat to other things only once it has burned a minute, fire2)
+                if !spreads(src, tgt) {
+                    continue;
+                }
                 let (mut q, pilot) = flux(src, tgt);
                 // (a tank under a car's floor is shielded by its body from all but its own car's
                 // fires and what burns under it)
-                if let Key::Veh(slot, VehPart::Tank) = tgt.key {
+                if let Key::Veh(slot, VehPart::Tank | VehPart::Battery) = tgt.key {
                     let own = matches!(src.key, Key::Veh(s, _) if s == slot);
                     if !own && !matches!(src.key, Key::Pool(_)) {
                         q *= TANK_SHIELD;
@@ -1364,6 +1516,7 @@ impl Game {
     /// What burning does: zombies and spiders die, spiders flee, players die or put it out, a
     /// vehicle's tank gives and its engine dies, char weakens welds, pools spread.
     fn fire_effects(&mut self, dt: f32) {
+        self.fire_wind();
         let mut i = 0;
         while i < self.fire.entries.len() {
             let key = self.fire.entries[i].key;
@@ -1371,9 +1524,8 @@ impl Game {
                 Key::Flesh(first) => self.fire_on_flesh(i, first),
                 Key::Spider(s) => self.fire_on_spider(i, s),
                 Key::Player(id) => self.fire_on_player(i, id, dt),
-                Key::Veh(slot, part) => self.fire_on_vehicle(i, slot, part),
+                Key::Veh(slot, part) => self.fire_on_vehicle(i, slot, part, dt),
                 Key::Obj(o) => self.fire_on_thing(i, o),
-                Key::Pool(_) => self.fire_on_pool(i, dt),
                 _ => {}
             }
             i += 1;
@@ -1394,6 +1546,79 @@ impl Game {
             self.fire.reindex();
             self.fire.fresh = true;
         }
+    }
+
+    /// The living on fire going fast through the open air: past `OUT_SPEED` for `OUT_SECS` their
+    /// fire goes out (fire2). Their speed is how far they went since the last round.
+    fn fire_wind(&mut self) {
+        let secs = EVERY as f32 * DT;
+        for i in 0..self.fire.entries.len() {
+            let (key, at, last, burning) = {
+                let e = &self.fire.entries[i];
+                (e.key, e.at, e.last, e.burning())
+            };
+            if !matches!(key, Key::Player(_) | Key::Flesh(_) | Key::Spider(_)) {
+                continue;
+            }
+            self.fire.entries[i].last = Some(at);
+            let speed = last.map_or(0.0, |l| l.distance(at) / secs);
+            let open = match key {
+                Key::Player(id) => self
+                    .players
+                    .iter()
+                    .position(|p| p.id == id)
+                    .is_some_and(|k| self.in_open_air(k)),
+                _ => true,
+            };
+            let e = &mut self.fire.entries[i];
+            if !burning || !open || speed <= OUT_SPEED {
+                e.fast = 0.0;
+                continue;
+            }
+            e.fast += secs;
+            if e.fast < OUT_SECS {
+                continue;
+            }
+            e.fast = 0.0;
+            e.lit = 0.0;
+            e.heat = 0.0;
+            e.since = 0.0;
+            e.rolled = 0.0;
+            e.temp = AMBIENT + 40.0;
+            let dose = e.dose;
+            println!("play: {key:?}'s fire blew out at {speed:.1} m/s (a dose of {dose:.0})");
+            let who = match key {
+                Key::Player(id) => json!(id),
+                _ => Value::Null,
+            };
+            self.event("fire_out", at, json!({"who": who, "wind": true}));
+        }
+    }
+
+    /// Whether player `k` is in the open air: on foot, thrown, on a bike, in an open car or one whose
+    /// roof is gone; not in a closed car.
+    pub(crate) fn in_open_air(&self, k: usize) -> bool {
+        let slot = match self.players[k].mode {
+            Mode::Drive { veh } => veh,
+            Mode::Ride {
+                car: seats::Car::Jolt(s),
+            } => s,
+            Mode::Dead { .. } => return false,
+            _ => return true,
+        };
+        let Some(v) = self.vehs.get(slot) else {
+            return true;
+        };
+        if v.file.open || v.file.kind == "bike" {
+            return true;
+        }
+        let mut roofs = v
+            .built
+            .panels
+            .iter()
+            .filter(|p| p.id.contains("roof"))
+            .peekable();
+        roofs.peek().is_some() && roofs.all(|p| p.weld.is_none())
     }
 
     fn fire_on_flesh(&mut self, i: usize, first: BodyId) {
@@ -1505,9 +1730,15 @@ impl Game {
                 let e = &self.fire.entries[i];
                 (e.lit, e.by)
             };
+            if self.fire.entries[i].killed {
+                return;
+            }
+            self.fire.entries[i].killed = true;
             println!("play: player {id} burnt to death (a dose of {dose:.0})");
             let corpses = self.corpses.len();
-            let _ = self.kill(k, stats::Cause::Other);
+            // (wherever they are: in a seat they die in it, D-171; `kill` alone did nothing to
+            // someone in a vehicle, who has no body on foot, fire2)
+            self.kill_aboard(k, stats::Cause::Other);
             // their body burns on where it fell
             if self.corpses.len() > corpses && lit > 0.0 {
                 if let Some(&first) = self.corpses.last().and_then(|c| c.parts.first()) {
@@ -1523,11 +1754,14 @@ impl Game {
         }
     }
 
-    fn fire_on_vehicle(&mut self, i: usize, slot: usize, part: VehPart) {
+    fn fire_on_vehicle(&mut self, i: usize, slot: usize, part: VehPart, dt: f32) {
         let (temp, burnt, spilled, at) = {
             let e = &self.fire.entries[i];
             (e.temp, e.burnt(), e.spilled, e.at)
         };
+        if part == VehPart::Tank && spilled {
+            self.fire_pour(i, dt);
+        }
         match part {
             VehPart::Tank if !spilled && temp >= TANK_FAILS => {
                 println!(
@@ -1535,6 +1769,15 @@ impl Game {
                     self.vehs[slot].model
                 );
                 self.fire_spill(i, false);
+            }
+            // (its pack alight: its motor is dead, fire2; not `burning`, which is a blown-up car's,
+            // D-30, and draws its engine bay's flames)
+            VehPart::Battery if self.fire.entries[i].burning() && self.vehs[slot].engine > 0.0 => {
+                self.vehs[slot].engine = 0.0;
+                println!(
+                    "play: a {}'s battery burns: its motor is dead",
+                    self.vehs[slot].model
+                );
             }
             // (its engine bay burnt out: dead, as a blown-up car's, D-30; a wreck to the tidying)
             VehPart::Engine if burnt > 0.5 && !self.vehs[slot].burning => {
@@ -1568,66 +1811,72 @@ impl Game {
         }
     }
 
-    /// A pool: the tank still running into it spreads it (`SPILL_DEEP` deep).
-    fn fire_on_pool(&mut self, i: usize, dt: f32) {
-        if self.fire.entries[i].spill <= 0.0 {
-            return;
+    /// A torn tank still running out (fire2): what leaves it this round lands on the road under it,
+    /// in the pool it lies over if the tank is still over that pool, else in a new pool there; a
+    /// pool never moves (the owner, on the first rear-end film: "the fire starts but then the cars
+    /// leave the fire and then fire jumps back to the cars. odd."). A car still moving leaves a
+    /// trail of pools, `TRAIL_GAP` apart, at most `TRAIL_MOST`.
+    fn fire_pour(&mut self, i: usize, dt: f32) {
+        let (tank, at, by, flow) = {
+            let e = &self.fire.entries[i];
+            if !e.spilled || e.spill <= 0.0 {
+                return;
+            }
+            (e.key, e.at, e.by, e.flow)
+        };
+        let l = {
+            let e = &mut self.fire.entries[i];
+            let l = (flow * dt).min(e.spill);
+            e.spill -= l;
+            l
+        };
+        let ground = self.floor_at(at.x, at.z, at.y + 0.5);
+        let under = Vec3::new(at.x, ground + 0.01, at.z);
+        // (the newest pool of this tank's, if the tank still stands over it)
+        let mine: Vec<usize> = (0..self.fire.entries.len())
+            .filter(|&p| self.fire.entries[p].from == Some(tank))
+            .collect();
+        let last = mine
+            .iter()
+            .copied()
+            .max_by_key(|&p| self.fire.entries[p].id);
+        let join = last.filter(|&p| {
+            let e = &self.fire.entries[p];
+            e.at.with_y(0.0).distance(under.with_y(0.0)) < e.r.max(TRAIL_GAP)
+                || mine.len() >= TRAIL_MOST
+        });
+        match join {
+            Some(p) => {
+                let e = &mut self.fire.entries[p];
+                e.mass += l * PETROL_KG_L;
+                e.mass0 += l * PETROL_KG_L;
+                let area = (e.mass0 / PETROL_KG_L / 1000.0) / SPILL_DEEP;
+                e.r = (area / std::f32::consts::PI).sqrt().max(e.r);
+                e.area = std::f32::consts::PI * e.r * e.r;
+                e.out = false;
+            }
+            None => {
+                self.fire_new_pool(tank, under, l, by, false);
+            }
         }
-        // (while it runs out of a moving car it lies under the tank: the petrol pours where the
-        // car goes and gathers where it stops)
-        let under = self.fire.entries[i]
-            .from
-            .and_then(|k| self.fire.index.get(&k))
-            .map(|&t| self.fire.entries[t].at);
-        if let Some(t) = under {
-            let ground = self.floor_at(t.x, t.z, t.y + 0.5);
-            self.fire.entries[i].at = Vec3::new(t.x, ground + 0.01, t.z);
-        }
-        let e = &mut self.fire.entries[i];
-        let l = (e.flow * dt).min(e.spill);
-        e.spill -= l;
-        e.mass += l * PETROL_KG_L;
-        e.mass0 += l * PETROL_KG_L;
-        let area = (e.mass0 / PETROL_KG_L / 1000.0) / SPILL_DEEP;
-        e.r = (area / std::f32::consts::PI).sqrt().max(e.r);
-        e.area = std::f32::consts::PI * e.r * e.r;
         self.fire.fresh = true;
     }
 
-    /// Tank entry `i` gives: its petrol runs out onto the ground under it into a pool, lit at once
-    /// if `lit` (a blast) or when a flame meets it.
-    pub(crate) fn fire_spill(&mut self, i: usize, lit: bool) {
-        let tank = self.fire.entries[i].key;
-        let (litres, at, by) = {
-            let e = &mut self.fire.entries[i];
-            e.spilled = true;
-            let l = e.spill;
-            e.spill = 0.0;
-            e.mass = 0.0;
-            (l, e.at, e.by)
-        };
-        if litres <= 0.0 {
-            return;
-        }
-        let ground = self.floor_at(at.x, at.z, at.y + 0.5);
+    /// A new pool of `litres` at `at` (on the road) from `tank`, alight if `lit`.
+    fn fire_new_pool(
+        &mut self,
+        tank: Key,
+        at: Vec3,
+        litres: f32,
+        by: Option<u32>,
+        lit: bool,
+    ) -> usize {
         self.fire.next_pool += 1;
         let key = Key::Pool(self.fire.next_pool);
-        let first = (litres / SPILL_SECS * EVERY as f32 * DT).min(litres);
-        let mass = first * PETROL_KG_L;
-        let area = (first / 1000.0) / SPILL_DEEP;
+        let mass = litres * PETROL_KG_L;
+        let area = (litres / 1000.0) / SPILL_DEEP;
         let r = (area / std::f32::consts::PI).sqrt();
-        let mut e = Entry::new(
-            key,
-            Some(Fuel::Petrol),
-            Vec3::new(at.x, ground + 0.01, at.z),
-            r,
-            0.01,
-            area,
-            mass,
-        );
-        // (the rest runs in over `SPILL_SECS`: what has run in is its mass to begin with)
-        e.spill = litres - first;
-        e.flow = litres / SPILL_SECS;
+        let mut e = Entry::new(key, Some(Fuel::Petrol), at, r, 0.01, area, mass);
         e.by = by;
         e.from = Some(tank);
         let p = self.fire.add(e);
@@ -1635,6 +1884,32 @@ impl Game {
         if lit {
             light_up(&mut self.fire.entries[p], 1.0);
         }
+        p
+    }
+
+    /// Tank entry `i` gives: its petrol runs out over `SPILL_SECS` onto the road under it
+    /// (`fire_pour`), the first of it lit at once if `lit` (a blast, a crash's sparks), the rest when
+    /// a flame meets it.
+    pub(crate) fn fire_spill(&mut self, i: usize, lit: bool) {
+        let tank = self.fire.entries[i].key;
+        let (litres, at, by) = {
+            let e = &mut self.fire.entries[i];
+            e.spilled = true;
+            e.mass = 0.0;
+            (e.spill, e.at, e.by)
+        };
+        if litres <= 0.0 {
+            return;
+        }
+        let flow = litres / SPILL_SECS;
+        let first = (flow * EVERY as f32 * DT).min(litres);
+        {
+            let e = &mut self.fire.entries[i];
+            e.flow = flow;
+            e.spill = litres - first;
+        }
+        let ground = self.floor_at(at.x, at.z, at.y + 0.5);
+        self.fire_new_pool(tank, Vec3::new(at.x, ground + 0.01, at.z), first, by, lit);
         println!(
             "play: {litres:.1} L of petrol spilled at ({:.1}, {:.1}){}",
             at.x,
@@ -1697,6 +1972,19 @@ impl Game {
                     }
                 }
             }
+        }
+        // an electric's pack, crushed in a crash past `BATTERY_CRASH` times the world's
+        // `crash_fire`: its cells short and heat (fire2), sparking, then running away
+        let electric = self.vehs[slot].file.engine.electric;
+        if electric
+            && delta >= BATTERY_CRASH * self.settings.get(settings::K::CrashFire)
+            && self.vehs[slot].battery.fault == 0.0
+        {
+            let rated = self.vehs[slot].file.engine.power;
+            self.vehs[slot].battery.fault = battery::short_heat(rated);
+            println!(
+                "play: a {model} crashed ({delta:.0} km/h): its battery is crushed and shorting"
+            );
         }
         if delta < self.settings.get(settings::K::CrashFire) {
             return;
@@ -1771,23 +2059,51 @@ impl Game {
         true
     }
 
-    /// The fire spell (D-188): the first thing the look meets within the spell's reach catches, if
-    /// it can burn.
+    /// The fire spell (D-188; fire2, the owner: "fire spells should work on almost everything,
+    /// eventually even walls but let's wait on that"): the first thing the look meets within the
+    /// spell's reach catches if it can burn (a player too), a vehicle at the part where the look met
+    /// it (a tyre, its engine bay, its inside), and metal where nothing burns heats
+    /// (`SPELL_HEAT`); the ground, walls and buildings still do not.
     pub(crate) fn cast_fire(
         &mut self,
         k: usize,
         eye: Vec3,
         look: Vec3,
     ) -> Result<(), &'static str> {
-        let Some((body, point, _, far)) = self.spell_ray(k, eye, look) else {
-            return Err("nothing there within reach");
-        };
-        if self.player_in_the_way(k, eye, look, far) {
-            return Err("never a player");
-        }
+        let hit = self.spell_ray(k, eye, look);
+        let far = hit.map_or(crate::spells::REACH, |h| h.3);
         self.fire_bodies();
         self.fire_statics();
         let id = self.players[k].id;
+        let from = self.wand_tip(k).unwrap_or(eye + look * 0.6);
+        // a player nearer than what the look meets: they catch
+        if let Some((j, d)) = self.player_on_look(k, eye, look, far) {
+            let who = self.players[j].id;
+            if !self.ignite(Key::Player(who), Some(id)) {
+                return Err("burns already");
+            }
+            let point = eye + look * d;
+            println!("play: the fire spell lit player {who}");
+            self.event(
+                "ignite",
+                point,
+                json!({"by": id, "from": [from.x, from.y, from.z]}),
+            );
+            return Ok(());
+        }
+        let Some((body, point, _, _)) = hit else {
+            return Err("nothing there within reach");
+        };
+        // a bat: it drops, burnt (twenty grams in a flame)
+        if let Some(b) = self.bat_of_body(body) {
+            self.bat_dies(b, "burnt");
+            self.event(
+                "ignite",
+                point,
+                json!({"by": id, "from": [from.x, from.y, from.z]}),
+            );
+            return Ok(());
+        }
         let key = match self.fire.by_body.get(&body).copied() {
             Some(Owner::Obj(o)) => match self.barrels.iter().position(|b| b.obj == o) {
                 Some(_) => return Err("it burns already"),
@@ -1796,19 +2112,38 @@ impl Game {
             Some(Owner::Flesh(first)) => Key::Flesh(first),
             Some(Owner::Spider(i)) => Key::Spider(i),
             Some(Owner::Veh(slot)) => {
-                // the part of it nearest where the look met it, if one burns there
+                // the part of it where the look met it: a tyre, its engine bay or its inside if
+                // one is within `SPELL_NEAR`, else its metal there heats (its tank, its battery,
+                // its body)
                 self.fire_vehicle(slot);
-                let best = self
+                let gap = |g: &Game, e: &Entry| g.fire_part_gap(slot, e, point);
+                let burns = self
                     .fire
                     .entries
                     .iter()
-                    .filter(|e| matches!(e.key, Key::Veh(s, _) if s == slot))
-                    .filter(|e| e.fuel.is_some())
-                    .map(|e| (e.at.distance(point) - e.r, e.key))
+                    .filter(
+                        |e| matches!(e.key, Key::Veh(s, p) if s == slot && p != VehPart::Battery),
+                    )
+                    .filter(|e| e.fuel.is_some() && !e.out)
+                    .map(|e| (gap(self, e), e.key))
                     .min_by(|a, b| a.0.total_cmp(&b.0));
-                match best {
-                    Some((d, key)) if d < 0.6 => key,
-                    _ => return Err("metal does not burn"),
+                match burns {
+                    Some((d, key)) if d < SPELL_NEAR => key,
+                    _ => {
+                        let metal = self
+                            .fire
+                            .entries
+                            .iter()
+                            .filter(|e| {
+                                matches!(e.key, Key::Veh(s, VehPart::Tank | VehPart::Battery) if s == slot)
+                                    && !e.spilled
+                            })
+                            .map(|e| (gap(self, e), e.key))
+                            .filter(|(d, _)| *d < SPELL_NEAR)
+                            .min_by(|a, b| a.0.total_cmp(&b.0))
+                            .map_or(Key::Veh(slot, VehPart::Body), |m| m.1);
+                        return self.fire_heat_metal(metal, point, id, from);
+                    }
                 }
             }
             None => {
@@ -1842,11 +2177,15 @@ impl Game {
                 }
             }
         };
-        let from = self.wand_tip(k).unwrap_or(eye + look * 0.6);
+        // (a thing of metal heats)
+        if let Key::Obj(o) = key {
+            if self.objs[o].burns == Burnable::Metal {
+                return self.fire_heat_metal(key, point, id, from);
+            }
+        }
         if !self.ignite(key, Some(id)) {
             return Err(match self.fire.get(key) {
                 Some(e) if e.out => "burnt out",
-                Some(e) if e.fuel.is_none() => "metal does not burn",
                 _ => "that does not burn",
             });
         }
@@ -1857,6 +2196,49 @@ impl Game {
             json!({"by": id, "from": [from.x, from.y, from.z]}),
         );
         Ok(())
+    }
+
+    /// The spell on metal (fire2): entry `key` (made if new) takes `SPELL_HEAT` (kJ/m²) over its
+    /// skin; a tank heated past `TANK_FAILS` gives, a battery past its runaway catches.
+    fn fire_heat_metal(
+        &mut self,
+        key: Key,
+        point: Vec3,
+        id: u32,
+        from: Vec3,
+    ) -> Result<(), &'static str> {
+        let Some(i) = self.fire_entry(key) else {
+            return Err("that does not burn");
+        };
+        let e = &mut self.fire.entries[i];
+        e.temp += SPELL_HEAT / e.skin.max(0.1);
+        e.by = e.by.or(Some(id));
+        let t = e.temp;
+        println!("play: the fire spell heated {key:?} to {t:.0} °C at {point:.2?}");
+        self.event(
+            "ignite",
+            point,
+            json!({"by": id, "from": [from.x, from.y, from.z], "heat": true}),
+        );
+        Ok(())
+    }
+
+    /// How far `p` is from vehicle `slot`'s part entry `e` (m): its inside by the cabin's box in the
+    /// vehicle's frame, the rest by their round size.
+    fn fire_part_gap(&self, slot: usize, e: &Entry, p: Vec3) -> f32 {
+        if let (Key::Veh(_, VehPart::Inside), Some(v)) = (e.key, self.vehs.get(slot)) {
+            if let Some((c, q)) = pose(&self.world, v.built.chassis) {
+                let (lo, hi) = v.bounds;
+                let l = q.inverse() * (p - c);
+                let mid = (lo + hi) / 2.0;
+                let half = (hi - lo).abs() / 2.0;
+                let cabin_lo = Vec3::new(lo.x, lo.y + 0.3 * (hi.y - lo.y), mid.z - 0.55 * half.z);
+                let cabin_hi = Vec3::new(hi.x, hi.y, mid.z + 0.55 * half.z);
+                let out = (cabin_lo - l).max(l - cabin_hi).max(Vec3::ZERO);
+                return out.length();
+            }
+        }
+        (e.at.distance(p) - e.r).max(0.0)
     }
 
     /// What the page is told: each fire's flames whose level changed, each object's char that
@@ -2112,16 +2494,20 @@ pub(crate) fn step_entry(e: &mut Entry, dt: f32) -> bool {
     match e.fuel {
         Some(f) if e.burning() => {
             let b = f.burns();
+            e.burned += dt;
+            // (its own burning on its own clock, `BURN_PACE` times fire's for a solid)
+            let pace = f.pace();
+            let pdt = dt * pace;
             let keep = b.char * e.mass0;
             let left = ((e.mass - keep) / ((1.0 - b.char) * e.mass0).max(1e-6)).clamp(0.0, 1.0);
             let share = e.lit * (left / 0.25).min(1.0);
             let boost = (e.q / (b.gasify * 1000.0)).min(BOOST_MOST * b.rate);
             let rate = b.rate * e.pool_k() + boost;
             let mdot = share * e.area * e.exposed * rate;
-            e.mass = (e.mass - mdot * dt).max(keep);
-            e.heat = mdot * b.heat * 1000.0;
+            e.mass = (e.mass - mdot * pdt).max(keep);
+            e.heat = mdot * pace * b.heat * 1000.0;
             // its fire grows over it (faster under heat from outside)
-            e.since += dt * (1.0 + e.q / 10.0);
+            e.since += pdt * (1.0 + e.q / 10.0);
             let full = e.full_heat().max(1.0);
             e.lit = (b.grow * e.since * e.since / full).clamp(SPELL_START.min(e.lit), 1.0);
             e.temp = e.temp.max(b.ignite + 300.0);
@@ -2174,10 +2560,27 @@ pub(crate) fn slab(fuel: Fuel) -> Entry {
 pub(crate) fn light_up(e: &mut Entry, share: f32) {
     let Some(f) = e.fuel else { return };
     let b = f.burns();
+    if !e.burning() {
+        e.burned = 0.0;
+    }
     e.lit = share.clamp(0.01, 1.0);
     e.since = (e.lit * e.full_heat().max(1.0) / b.grow).sqrt();
     e.temp = e.temp.max(b.ignite);
     e.out = false;
+}
+
+/// Whether burning `s` passes heat to `t` yet: after `SPREAD_AFTER` of burning, at once from petrol
+/// or a barrel, to the living and to petrol, and within one vehicle.
+pub(crate) fn spreads(s: &Entry, t: &Entry) -> bool {
+    if s.burned >= SPREAD_AFTER {
+        return true;
+    }
+    match (s.key, t.key) {
+        (Key::Pool(_) | Key::Barrel(_), _) => true,
+        (_, Key::Pool(_) | Key::Flesh(_) | Key::Spider(_) | Key::Player(_)) => true,
+        (Key::Veh(a, _), Key::Veh(b, _)) => a == b,
+        _ => false,
+    }
 }
 
 /// Gone cold and never alight: nothing to keep.

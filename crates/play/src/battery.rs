@@ -78,6 +78,13 @@ pub(crate) struct Battery {
     pub(crate) back: f32,
     /// Someone in it when the chargers last looked (for `PLAY_CHARGE`).
     driven: bool,
+    /// Its motor and pack's heat (°C, fire2), the motor's current since it was last warmed (the
+    /// square of its share of the most, times seconds), a short in its crushed cells (W), and
+    /// whether it has said it sparks.
+    pub(crate) heat: f32,
+    pub(crate) load: f32,
+    pub(crate) fault: f32,
+    pub(crate) sparked: bool,
 }
 
 impl Default for Battery {
@@ -91,6 +98,10 @@ impl Default for Battery {
             drawn: 0.0,
             back: 0.0,
             driven: false,
+            heat: crate::fire::AMBIENT,
+            load: 0.0,
+            fault: 0.0,
+            sparked: false,
         }
     }
 }
@@ -107,6 +118,26 @@ impl Battery {
         if self.charge < LIMP {
             self.limp = true;
         }
+    }
+
+    /// Its motor and pack over `secs` (fire2): the motor's current heats its windings, its
+    /// electronics and the cells as its square (the pedal's share, after the battery's limp: below
+    /// its base speed that current is its torque, above it the controller's field weakening holds
+    /// it up while the torque falls, so a motor held at its red line with the pedal down heats as
+    /// one pulling hard), what `EFFICIENCY` loses of its rated power at the most, with a crushed
+    /// pack's short; its cooling sheds heat by how much hotter than the air it is. Sized by the
+    /// motor's rating `rated` kW, so each electric is alike: with the pedal held down the heat would
+    /// settle `HOT_MARGIN` past `RUNAWAY_AT`, `HOT_SECS` the time it takes to come most of the way,
+    /// so it sparks after about half a minute and runs away after about a minute; under about 95% of
+    /// the pedal it never does.
+    pub(crate) fn warm(&mut self, secs: f32, rated: f32) {
+        let share = (self.load / secs.max(1e-3)).clamp(0.0, 1.0);
+        self.load = 0.0;
+        let air = crate::fire::AMBIENT;
+        let cool = cooling(rated);
+        let loss = share * (1.0 / EFFICIENCY - 1.0) * rated * 1000.0 + self.fault;
+        self.heat += (loss - cool * (self.heat - air)) / (cool * HOT_SECS) * secs;
+        self.heat = self.heat.max(air);
     }
 
     /// Charged by a post for `secs`, one that fills it from empty in `full_in` s.
@@ -164,6 +195,24 @@ pub(crate) fn throttle(file: &VehicleFile, b: &Battery, forward: f32, rpm: f32) 
     } else {
         forward.min(most / full)
     }
+}
+
+/// The motor and pack's heat (fire2): it sparks from `SPARKS_AT` (°C) and its cells run away from
+/// `RUNAWAY_AT` (a lithium-ion cell's separator gives about there); at full power its heat would
+/// settle `HOT_MARGIN` times as far over the air as `RUNAWAY_AT` is, and it comes most of the way in
+/// `HOT_SECS` (s).
+pub(crate) const SPARKS_AT: f32 = 120.0;
+pub(crate) const RUNAWAY_AT: f32 = 150.0;
+pub(crate) const HOT_MARGIN: f32 = 1.12;
+pub(crate) const HOT_SECS: f32 = 27.0;
+/// What its cooling sheds, W per K over the air, for a motor of `rated` kW.
+pub(crate) fn cooling(rated: f32) -> f32 {
+    (1.0 / EFFICIENCY - 1.0) * rated * 1000.0 / (HOT_MARGIN * (RUNAWAY_AT - crate::fire::AMBIENT))
+}
+/// A crushed pack's short (W) for a motor of `rated` kW: enough to carry it 300 K over the air,
+/// so from the air it sparks in a few seconds and runs away soon after.
+pub(crate) fn short_heat(rated: f32) -> f32 {
+    cooling(rated) * 300.0
 }
 
 /// How far `p` (on the ground) is from the footprint of a vehicle at `at`, turned `r`, of the
@@ -387,9 +436,13 @@ pub(crate) mod tests {
                     .friction(0.9),
             )
             .unwrap();
+        // (a test's game makes a cybercab only when asked, D-148, at the first step with the
+        // roadster; let go of, so the player drives it: fire2)
+        g.cabs.on = model == crate::cab::MODEL;
         if !g.vehs.iter().any(|v| v.model == model) {
             g.step();
         }
+        g.cabs.cabs.clear();
         let slot = g.vehs.iter().position(|v| v.model == model).expect("one");
         let group = g.vehs[slot].group;
         let mut file = vehicle::load(&repo_root().join(vehicle::model_path(model))).unwrap();
@@ -605,6 +658,8 @@ pub(crate) mod tests {
     /// limps.
     pub(crate) fn flat_out(model: &'static str, to_empty: bool) -> FlatOut {
         let (mut g, slot) = on_a_long_floor_in(model);
+        // (the battery alone: held flat out, its pack would catch fire at about a minute, fire2)
+        g.fire.off = true;
         let capacity = super::capacity(&g.settings, model);
         g.players[0].input.f = 1.0;
         let (mut to100, mut top, mut far) = (None, 0.0f32, 0.0f32);

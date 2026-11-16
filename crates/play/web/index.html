@@ -231,7 +231,6 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "The court house is downtown on the main street, west across it from the corner building: E at one of its kiosks shows that part of the world's rules, and anyone standing there changes the ones that take hold without a restart. The sun switch is in its hall, under the sunroof."],
    ["I", "inventory"],
    ["1 to 5", "a tool (6 and 7 to come)"],
-   ["Q", "the next of 1 to 3"],
    ["Tab held", "deaths"]]},
   {"title": "Anywhere", "rows": [
    ["Esc", "pause; the mouse freed"],
@@ -283,8 +282,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
    ["6 again", "the next spell: spawn, despawn, fire (dark magic later)"],
-   ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, the dead. Metal, stone and glass do not burn"],
-   ["C held, still", "on fire, stop, drop and roll: crouched and still a second puts it out; burning, you die in a few seconds"],
+   ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, bats, the dead, players. Metal heats; stone, glass and walls do not burn"],
+   ["Q held, still", "on fire, stop, drop and roll: still a second puts it out; burning, you die in a few seconds; going faster than a run through the air (downhill, flung, on a bike or in an open car) for two seconds blows it out"],
    ["wheel", "what to spawn: the props and the vehicles"],
    ["left", "cast where you look: spawn it there, or despawn what you look at"],
    ["", "Ten spawned each, the eleventh takes your oldest; ten despawned each, the eleventh brings your first back. Despawn takes loose things and empty vehicles, never a player, an occupied car or anything held fast."]]}
@@ -7064,11 +7063,13 @@ let walkOnYaw = null, walkOn = null, rideYaw = null, yaw = Math.PI, pitch = 0, l
 // Minecraft's keys on foot (D-190; the owner, 2026-11-15: "shift is walking/sneaking ... W is walk
 // normal, and tapping W then holding it down turns into run/sprint"): W walks; W pressed again within
 // `SPRINT_TAP` ms of its last press runs until it is let go (Minecraft's 7 ticks); Shift held sneaks,
-// and ends a run; C held is stop, drop and roll (D-188). In a vehicle W and Shift are as they were.
+// and ends a run; Q held is stop, drop and roll (D-188; C until fire2). In a vehicle W and Shift are
+// as they were.
 const SPRINT_TAP = 350;
 let fwdTapAt = -1e9, sprinting = false;
 // The tool in hand by number key (D-22): 1 hands (the pistol once you have it), 2 the wand's
-// sword, 3 its gravity beam, 4 to 7 the wand's powers to come. Q steps through 1 to 3.
+// sword, 3 its gravity beam, 4 to 7 the wand's powers to come. (Q stepped through 1 to 3 until
+// fire2: it is the roll now.)
 let ups = 0, downs = 0, shiftDip = 0, grindDip = 0, stows = 0, takes = 0, take = 0, invOpen = false, invItems = [];
 // The inventory (D-22, Minecraft's E; I since 2026-11-03, E is use): what you carry, and what the gravity wand put away.
 function toggleInventory() {
@@ -8005,8 +8006,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && invOpen) toggleInventory();
   // (G at the wheel is the winch's, D-158: counted, it was spent on foot as the wand's on the way out, D-162)
   if (e.code === 'KeyG' && meMode !== 1) stows++;
-  // (Q driving: out, the engine left as it is, D-96; on foot, the next tool)
-  if (e.code === 'KeyQ') { if (meMode === 1) quits++; else pick(slot % 3 + 1); }
+  // (Q driving: out, the engine left as it is, D-96; on foot, held, stop, drop and roll: fire2, the
+  // owner, "i prefer the roll function for that key"; the tools are on the numbers and the wheel)
+  if (e.code === 'KeyQ' && meMode === 1) quits++;
   if (e.code === 'KeyR') { if (meMode === 1) ups++; else reloads++; }
   if (e.code === 'KeyC' && meMode === 1) downs++;
   // (in a cybercab, D-148: a number picks a place on its screen, X has it pull over, T hands a
@@ -8302,7 +8304,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyC'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyQ'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);

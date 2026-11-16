@@ -357,25 +357,37 @@ impl Game {
     /// Whether another player stands along `look` from `eye` nearer than `far`: their body as an
     /// upright capsule from their feet to their head.
     pub(crate) fn player_in_the_way(&self, k: usize, eye: Vec3, look: Vec3, far: f32) -> bool {
-        (0..self.players.len()).any(|j| {
-            if j == k || self.players[j].mode != Mode::Walk {
-                return false;
-            }
-            let Some(feet) = self.players[j]
-                .character
-                .and_then(|c| self.world.character(c).ok())
-                .map(|c| Vec3::from(c.position()))
-            else {
-                return false;
-            };
-            // the nearest points of the look's segment and the body's axis, sampled finely
-            let steps = (far / 0.1).ceil().max(1.0) as usize;
-            (0..=steps).any(|i| {
-                let p = eye + look * (far * i as f32 / steps as f32);
-                let up = (p.y - feet.y).clamp(0.0, HEIGHT);
-                p.distance(feet + Vec3::Y * up) < RADIUS + 0.05
+        self.player_on_look(k, eye, look, far).is_some()
+    }
+
+    /// The nearest other player on foot along `look` from `eye` nearer than `far`, and how far
+    /// along (m).
+    pub(crate) fn player_on_look(
+        &self,
+        k: usize,
+        eye: Vec3,
+        look: Vec3,
+        far: f32,
+    ) -> Option<(usize, f32)> {
+        let steps = (far / 0.1).ceil().max(1.0) as usize;
+        (0..self.players.len())
+            .filter_map(|j| {
+                if j == k || self.players[j].mode != Mode::Walk {
+                    return None;
+                }
+                let feet = self.players[j]
+                    .character
+                    .and_then(|c| self.world.character(c).ok())
+                    .map(|c| Vec3::from(c.position()))?;
+                // the nearest points of the look's segment and the body's axis, sampled finely
+                (0..=steps).find_map(|i| {
+                    let d = far * i as f32 / steps as f32;
+                    let p = eye + look * d;
+                    let up = (p.y - feet.y).clamp(0.0, HEIGHT);
+                    (p.distance(feet + Vec3::Y * up) < RADIUS + 0.05).then_some((j, d))
+                })
             })
-        })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
     /// Where a spell's trail leaves: the wand's tip (D-106), or just before the eye.

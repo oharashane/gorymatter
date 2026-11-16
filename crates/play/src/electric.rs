@@ -163,6 +163,10 @@ impl Game {
         };
         // its battery (D-74): low, the motor limps
         let forward = battery::throttle(&v.file, &v.battery, forward, motor);
+        // (its current heats the motor and the pack, fire2's `Battery::warm`)
+        if running && !free {
+            v.battery.load += forward.clamp(0.0, 1.0).powi(2) * DT;
+        }
         // off the gas, the motor's regeneration: the brakes' share that slows it by `REGEN`;
         // switched off, the motor held still holds the truck as a dead engine in gear holds a
         // car (D-96), always: it is never out of gear (D-167); on a tow truck's lift it rolls

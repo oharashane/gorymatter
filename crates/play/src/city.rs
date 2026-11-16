@@ -2858,7 +2858,8 @@ impl Gen {
         );
     }
     /// A car on the street or a lot. Any but a burnt-out or police one is a drivable car (the
-    /// game makes it a sedan); those stay where they are, their fire and lights baked in.
+    /// game makes it a sedan); those stay where they are, a police car's lights baked in, a
+    /// burnt-out one charred and cold (fire2).
     fn car(
         &mut self,
         x: f32,
@@ -2911,26 +2912,16 @@ impl Gen {
             self.rbox(Vec3::from(w([wx, 0.32, wz])), [0.34, 0.32, 0.17], q, "tyre");
         }
         if burnt {
+            // a charred wreck, burnt out long ago: no baked flames and no light any more (fire2; the
+            // owner: "there was a static/fixed burning car in the old city, let's replace that with
+            // a real crashed car on fire, or remove it entirely"). Its flames' draws are still
+            // drawn, so everything the generator makes after it is made as it was.
             for _ in 0..3 {
-                let (lx, lz) = (self.rf(-1.6, 1.6), self.rf(-0.5, 0.5));
-                let p = w([lx, 1.0, lz]);
-                let (fr, fh) = (self.rf(0.4, 0.7), self.rf(1.2, 2.2));
-                self.e_flame(FIRE_B, p[0], p[1], p[2], fr, fh);
+                let _ = (self.rf(-1.6, 1.6), self.rf(-0.5, 0.5));
+                let _ = (self.rf(0.4, 0.7), self.rf(1.2, 2.2));
+                // (the flame's own turn)
+                let _ = self.rnd();
             }
-            let p = w([0.0, 2.0, 0.0]);
-            self.light(
-                p[0],
-                p[1],
-                p[2],
-                "#ff6a1a",
-                2.8,
-                21.0,
-                FIRE_B,
-                Lo {
-                    halo: Some(7.0),
-                    ..Lo::default()
-                },
-            );
             return;
         }
         for tz in [0.62, -0.62] {

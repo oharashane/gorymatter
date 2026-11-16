@@ -11,6 +11,7 @@
 name = "trackcar"
 weld_window = 0.05
 about = "An exposed-frame track car: about 600 kg, a 210 N·m four behind the seats to the rear wheels through six gears, sticky tyres; its nose crushes and its lamps and light pieces come off at a knock."
+open = true                      # (fire2) its riders sit in the open air: the wind of its speed reaches them
 
 [chassis]
 size = [0.86, 0.14, 2.4]         # the floor pan, full extents, metres (the frame's ends beyond it)
