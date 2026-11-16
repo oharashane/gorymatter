@@ -111,6 +111,7 @@ mod tidy;
 mod tow;
 mod track;
 mod trash;
+mod trooper;
 mod usable;
 mod van;
 mod wall;
@@ -1585,6 +1586,8 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// The black robots (D-183).
+    troopers: trooper::Troopers,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2386,6 +2389,7 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            troopers: trooper::Troopers::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
                 ..bats::Bats::default()
@@ -5829,6 +5833,8 @@ impl Game {
                     .filter(|k| OWN_COLOURS.contains(&k.model.as_str()))
                     .flat_map(|k| k.meshes.iter().copied()),
             )
+            // (the black robots in their own black and gunmetal, D-183)
+            .chain(self.troopers.meshes.iter().copied())
             .collect();
         (from..self.zrec.mesh_count())
             .filter_map(|i| self.zrec.mesh(i).map(|m| (i, m)))
@@ -6656,6 +6662,8 @@ impl Game {
         self.fall_demo();
         // (for pictures, a sneak past a zombie and a door slammed, D-179)
         self.ears_demo();
+        // (the black robots' pictures, D-183)
+        self.trooper_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
@@ -6863,6 +6871,8 @@ impl Game {
         self.treads();
         // (a body loose in a car's cabin stands on its floor, D-171)
         self.cabin_floors();
+        // (the black robots walk, D-183)
+        self.troopers_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
@@ -6989,6 +6999,8 @@ impl Game {
         self.seated_tick();
         // (a thrown body that came down hard enough to kill, D-175)
         self.thrown_landings();
+        // (the robots' jolts: a limb off, a head wrecked, D-183)
+        self.troopers_after();
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
@@ -8594,9 +8606,10 @@ impl Game {
                 let ray = oxijolt::RayCast::new(v3(*a), sweep.into());
                 if let Ok(Some(hit)) = self.world.cast_ray(&ray, &seats::tool_filter(&own)) {
                     if !p.struck.iter().any(|&(b, _)| b == hit.body)
-                        && !hits.iter().any(|(h, _)| *h == hit.body)
+                        && !hits.iter().any(|(h, _, _)| *h == hit.body)
                     {
-                        hits.push((hit.body, sweep.normalize()));
+                        // (how fast this point of the blade went: input comes every other tick)
+                        hits.push((hit.body, sweep.normalize(), sweep.length() / DT));
                     }
                 }
             }
@@ -8612,9 +8625,9 @@ impl Game {
         if let Some((at, speed)) = swish {
             self.event("swish", at, json!({"by": by, "v": speed}));
         }
-        for (body, along) in hits {
+        for (body, along, speed) in hits {
             self.players[k].struck.push((body, tick));
-            self.strike(body, along, by);
+            self.strike_at(body, along, by, speed);
         }
         // (a tyre the blade sweeps through goes flat, D-165; not the car you sit in)
         if !sweeps.is_empty() {
@@ -8650,6 +8663,18 @@ impl Game {
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
     /// anything else loose is knocked along the swing.
     fn strike(&mut self, body: BodyId, along: Vec3, by: u32) {
+        self.strike_at(body, along, by, 0.0);
+    }
+
+    /// `strike`, the blade going through at `speed` m/s where it met (a robot's part is struck by
+    /// how fast, D-183).
+    fn strike_at(&mut self, body: BodyId, along: Vec3, by: u32, speed: f32) {
+        // (a black robot: a spark and a knock, or at a big hit a limb off or wrecked, D-183)
+        if let Some((t, part)) = self.trooper_of(body) {
+            let at = self.body_at(body);
+            self.trooper_struck(t, part, at, along, speed, by);
+            return;
+        }
         // (a wreck's or one of the dead's clock starts again, D-130)
         self.tidy.hit(body);
         if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
@@ -11242,6 +11267,7 @@ mod tests {
     mod trackbend;
     mod trackspec;
     pub(crate) mod trash;
+    mod troopers;
     mod trucks2;
     mod tyres;
     mod webs;

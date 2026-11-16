@@ -278,6 +278,13 @@ pub fn pose_error(state: &State, reference: &[f32]) -> f32 {
 /// Chains the action's relative rotations from the pelvis, each about the matching relative
 /// rotation of `base` (the bind pose when `None`), the action scaled by `share` of the
 /// joint's range.
+/// `base` (every part's orientation in the world, a controller's targets) with each joint turned
+/// further by `action`, `share` of its range at most: a learned correction on a hand-written
+/// controller (the black robots' walk, `march_env`).
+pub fn desired_on(state: &State, action: &[f32], base: &[Quat], share: f32) -> Vec<Quat> {
+    desired_about(state, action, Some(base), share)
+}
+
 fn desired_about(state: &State, action: &[f32], base: Option<&[Quat]>, share: f32) -> Vec<Quat> {
     chain(state.rot[h::PELVIS], action, base, share)
 }

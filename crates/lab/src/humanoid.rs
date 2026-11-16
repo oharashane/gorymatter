@@ -419,9 +419,9 @@ pub fn joint_with(
     let hip = |side: f32| {
         let plane = if side > 0.0 { X } else { neg(X) };
         let flexion = if side > 0.0 {
-            (-HIP_FLEXION, HIP_EXTENSION)
+            (-HIP_FLEXION, spec.hip_back)
         } else {
-            (-HIP_EXTENSION, HIP_FLEXION)
+            (-spec.hip_back, HIP_FLEXION)
         };
         pyramid(
             p,
@@ -440,7 +440,7 @@ pub fn joint_with(
             Y,
             X,
             (-ANKLE_TWIST, ANKLE_TWIST),
-            (-ANKLE_UP, ANKLE_DOWN),
+            (-spec.ankle_up, ANKLE_DOWN),
             (-ankle_cone, ankle_cone),
         )
     };
@@ -884,6 +884,12 @@ pub struct Spec {
     pub mass: f32,
     pub pelvis_height: f32,
     pub parts: Vec<PartSpec>,
+    /// The ankle's dorsiflexion (toes up) and the hip's extension (the thigh back), radians:
+    /// the humanoid's `ANKLE_UP` and `HIP_EXTENSION` unless the file says (`ankle_up`,
+    /// `hip_back` in its header; D-183: the robots' machine joints bend further, so a robot
+    /// stands and walks with its knees bent and its feet flat).
+    pub ankle_up: f32,
+    pub hip_back: f32,
 }
 
 /// The joint anchors of the capsule man, bind world frame, by part.
@@ -912,6 +918,8 @@ impl Spec {
             name: "capsule".into(),
             mass: MASS,
             pelvis_height: PELVIS_HEIGHT,
+            ankle_up: ANKLE_UP,
+            hip_back: HIP_EXTENSION,
             parts: (0..PART_COUNT)
                 .map(|i| PartSpec {
                     geometry: PARTS[i].geometry,
@@ -1042,9 +1050,16 @@ impl Spec {
     /// The file's text.
     pub fn to_text(&self) -> String {
         let mut out = format!(
-            "gmbd 1 name {} mass {} pelvis_height {}\n",
+            "gmbd 1 name {} mass {} pelvis_height {}",
             self.name, self.mass, self.pelvis_height
         );
+        if self.ankle_up != ANKLE_UP {
+            out += &format!(" ankle_up {}", self.ankle_up);
+        }
+        if self.hip_back != HIP_EXTENSION {
+            out += &format!(" hip_back {}", self.hip_back);
+        }
+        out += "\n";
         for (i, p) in self.parts.iter().enumerate() {
             let shape = match p.geometry {
                 Geometry::Capsule {
@@ -1110,8 +1125,13 @@ impl Spec {
             name: field("name", &head)?,
             mass: num("mass", &head)?,
             pelvis_height: num("pelvis_height", &head)?,
+            ankle_up: num("ankle_up", &head).unwrap_or(ANKLE_UP),
+            hip_back: num("hip_back", &head).unwrap_or(HIP_EXTENSION),
             parts: Vec::with_capacity(PART_COUNT),
         };
+        if !(0.1..=1.2).contains(&spec.ankle_up) || !(0.1..=1.0).contains(&spec.hip_back) {
+            return Err("ankle_up or hip_back out of range".into());
+        }
         for i in 0..PART_COUNT {
             let line: Vec<&str> = lines
                 .next()

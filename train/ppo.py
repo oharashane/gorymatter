@@ -31,10 +31,10 @@ import torch.nn as nn
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_BIN = os.path.join(ROOT, "target", "release", "env")
 LAB_BIN = os.path.join(ROOT, "target", "release", "lab")
-TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6}
+TASKS = {"stand": 0, "climb": 1, "walk": 2, "steer": 3, "getup": 4, "crawl": 5, "spider": 6, "trooper": 7}
 # Tasks of bodies other than the humanoid: no shove ladder for them (`lab policy` tests the
 # humanoid), and the policy names its body (D-29: the spider, `lab::spider`).
-NOT_HUMAN = {"spider"}
+NOT_HUMAN = {"spider", "trooper"}
 MODES = {"targets": 0, "residual": 1, "track": 2}
 
 
@@ -235,8 +235,16 @@ def main():
             args.body = args.task
         # (the spider's build by name, `lab::spider::Build::from_name`: `spider` is spider3's,
         # `spider-gait` the one gmgof's walk runs on, D-48; in track mode the policy corrects
-        # that walk by --share of each joint's travel)
-        os.environ["LAB_SPIDER_BODY"] = args.body
+        # that walk by --share of each joint's travel. The black robots, D-183: --body is the
+        # walk's style, `lab::march::Style`, the body every look shares, `bodies/trooper.gmbd`;
+        # the policy corrects `march::Walker` by --share)
+        if args.task == "trooper":
+            if args.body == "trooper":
+                args.body = "march"
+            os.environ["LAB_ROBOT_STYLE"] = args.body
+            os.environ["LAB_BODY"] = os.path.join(ROOT, "bodies", "trooper.gmbd")
+        else:
+            os.environ["LAB_SPIDER_BODY"] = args.body
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

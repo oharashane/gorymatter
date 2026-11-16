@@ -15,6 +15,8 @@ pub mod horde;
 pub mod humanoid;
 pub mod jobs;
 pub mod learn;
+pub mod march;
+pub mod march_env;
 pub mod motion;
 pub mod policy;
 pub mod replay;

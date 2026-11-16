@@ -26,6 +26,22 @@ f A B C            (NF lines)
 | `lq-zombie` | LibreQuake `zombie.mdl.blend`, exported to glTF by `train/blend2glb.py` | LibreQuake contributors, BSD-3 | 1.80 m, 80 kg | 426 | `--forward=+x --drop IK --drop Torso_bot.00 --texture zombie.mdl.0.png` |
 | `quake-zombie` | Quake's own `progs/zombie.mdl` (1996), read from the shareware's `pak0.pak` by `train/body.py` itself | id Software, the shareware licence: **for the lab and the demo only, never shipped** | 1.80 m, 80 kg | 347 | `--palette gfx/palette.lmp --rest-frame 0` (the stand's first frame) |
 
+The black robots (D-183, 2026-11-15): one skeleton, three looks, made by `train/trooper.py`
+(`--look cyborg|skeleton|bones`), no model cut. Every look has the same parts, shapes, joints and
+masses, so the one controller walk (`lab::march`) fits them all: 200 kg, the pelvis 1.02 m over
+the soles (legs 0.47 + 0.47 m), the head's top about 2.0 m, plated feet 26 by 15 cm, and a machine's
+joints in the header (`ankle_up 0.65 hip_back 0.45`: the ankle bends 37 degrees toes up, the hip
+26 back; `humanoid::Spec`). An unlit eye is the colour (14, 6, 6) on the head, which the game finds
+and lays its glow over.
+
+| body | look | made from | faces |
+|---|---|---|---|
+| `trooper-cyborg` | the evil cyborg's mesh refitted onto the robots' skeleton, toned black and gunmetal, its eyes set down in the sockets under its brow (the owner, 2026-11-16: "the red eyes need to be lowered to fit into the eye sockets right under them"): the owner's pick ("the first robot candidate is good, i like the shiny metallic look") | `evil-cyborg.gmbd` (Evil Cyborg, Irondust, CC0) | 2,086 |
+| `trooper` | a mechanical skeleton: a faceted helmet-skull with an eye slit, an open ribcage of bars, rods and pistons | primitives, original | 3,126 |
+| `trooper-bones` | an anatomical metal skeleton: a skull with its orbits and nose cut through, thin bones, seven rib pairs, long fingers | primitives, original | 7,454 |
+| `trooper-enforcer` | Irondust's "Sci-fi soldier" refitted onto the robots' skeleton in black metal, two eye sockets added: the enforcer, the second type of A's style (the owner on it, look D: "robot d is pretty good too and close enough to robot a that they could be two types of the same style") | Sci-fi soldier (`Sci-fi Soldiers 2/Mesh.fbx`, Irondust, CC0; `~/gorymatter-data/models/irondust-scifi-soldier`), cut by `train/body.py Mesh.fbx --out soldier.gmbd --name soldier --height 1.9`, refitted in black metal by `train/trooper.py --model soldier.gmbd --black --eyes --out bodies/trooper-enforcer.gmbd` | 4,550 |
+| `trooper-manny` | look G: a realistic human skeleton in black metal, eyes deep in its skull's orbits (the more realistic, creepier skeleton the owner asked for on look C: "it needs to be a bit more realistic and creepy looking") | "Simple Rigged Skeleton" ("Manny", Gord Goodwin, CC0; `~/gorymatter-data/models/skeleton/fgc_skeleton.glb`), cut by `train/body.py fgc_skeleton.glb --out manny.gmbd --name manny --height 1.9 --drop MCH --drop CONTROL --map forearm_l=RADIUS.L`, refitted by `train/trooper.py --model manny.gmbd --black --skull --out bodies/trooper-manny.gmbd`: its lumbar spine stretched to the robots' shoulders, its ribcage squeezed to 0.7 of its height and centred on the robots' chest (the owner, 2026-11-16: "rib cage way too long"), its arm mapped from its own elbow and hand's end (the cut's forearm joint sits at the wrist; stretched from there its "fingers are way too long"), each leg moved across onto the robots' upright legs and the feet under the ankles ("the ankles don't align with the feet") | 15,657 |
+
 The players' body (D-27, 2026-11-01, the owner: "bodies for other players and for your own
 body yes"): `lq-player.gmbd`, the LibreQuake Ranger (BSD-3), cut 2026-10-27 and dropped as
 a walker then (see below), brought back from the history unchanged as a human, not a

@@ -682,7 +682,8 @@ def load_fbx(path, args, say):
                 if c is None or c.name != "Deformer" or obj_sub(c) != "Cluster":
                     continue
                 bone = next((m for m in children_oo.get(cid, []) if m in models), None)
-                if bone is None or c.child("Indexes") is None:
+                # (an ASCII 6.1 cluster with no vertices writes `Indexes` with no values)
+                if bone is None or c.child("Indexes") is None or not c.child("Indexes").props:
                     continue
                 if bind is None and c.child("Transform") is not None and len(c.child("Transform").props[0]) == 16:
                     bind = np.asarray(c.child("Transform").props[0], dtype=np.float64).reshape(4, 4).T

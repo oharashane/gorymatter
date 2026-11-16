@@ -2283,7 +2283,9 @@ function addObj(o) {
       // body in its model's own colours, a band and its hands glowing the player's colour
       // (D-78; or tinted all over in it, `tintMode`), a corpse as its player's was
       const geom = meshGeom(p.d[0]);
-      const mat = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
+      // (a black robot's metal shines, D-183: drawn on its own, not in the zombies' batch)
+      const robotPart = !!(p.c && p.c.robot != null);
+      const mat = robotPart ? new T.MeshPhongMaterial({ vertexColors: true, emissive: 0x000000, shininess: 60, specular: 0x6a6e76 }) : new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 });
       if (p.c && p.c.human) {
         const part = { mat, who: p.c.who, name: p.c.part, tint: p.c.tint, accents: [], blood: !!p.c.blood || (p.c.who != null && !!bloodOn.get(p.c.who)?.has(p.c.part)), turnK: 0 };
         // (a bitten one's body turning, D-84's addition: darkened as it lies, `turn` seconds)
@@ -2308,6 +2310,19 @@ function addObj(o) {
       if (p.c && p.c.tint && !p.c.human) { const t = zombieTint(p.c.tint, p.c.p); mat.color.setRGB(t[0], t[1], t[2]); }
       m.castShadow = true; m.receiveShadow = true;
       group.add(m);
+      // (a robot's eyes, D-183: black in its mesh; a red glow over each, shown while its mood is
+      // berserk, switched live by 'robot_eyes')
+      if (p.c && p.c.eyes) {
+        const list = [];
+        for (const e of p.c.eyes) {
+          const at = new T.Vector3(e[0], e[1], e[2] + 0.004).applyQuaternion(m.quaternion).add(m.position);
+          const dot = new T.Mesh(ROBOT_EYE.dot, ROBOT_EYE.dotMat), halo = new T.Mesh(ROBOT_EYE.halo, ROBOT_EYE.haloMat);
+          dot.position.copy(at); halo.position.copy(at); halo.renderOrder = 3;
+          dot.visible = halo.visible = !!p.c.lit;
+          group.add(dot, halo); list.push(dot, halo);
+        }
+        robotEyes.set(o.id, list);
+      }
       // (the grey-green is dark, about a quarter: the glow is scaled to make up for it; the
       // strong zombie's glow darkened with it, D-92, or under the lamps it reads as any other)
       const glow = p.c && p.c.human ? 1.0 : 1.6;
@@ -2766,6 +2781,7 @@ window.__tintMode = (m) => { if (m) { tintMode = m; paintColours(); } return tin
 window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourShown, accents: accentInfo });
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
+  robotEyes.delete(id); // (D-183)
   // (a bat's instanced parts given back, D-181)
   if (o.flap) { hideBat(o.flap); if (o.flap.slot >= 0 && batParts) batParts.free.push(o.flap.slot); o.flap.slot = -1; batObjs.delete(o); }
   if (bodyParts.delete(id)) puppetIndex = null;
@@ -5675,8 +5691,12 @@ function updateFanSound(t) {
   if (best) { fanLoop.p.positionX.setTargetAtTime(best.x, t, 0.03); fanLoop.p.positionY.setTargetAtTime(best.y, t, 0.03); fanLoop.p.positionZ.setTargetAtTime(best.z, t, 0.03); }
   fanLoop.g.gain.setTargetAtTime(best ? 0.05 : 0, t, 0.3);
 }
+// the black robots' eyes lit (D-183): a red dot and its halo over each, by the head's object
+const ROBOT_EYE = { dot: new T.SphereGeometry(0.008, 8, 6), halo: new T.SphereGeometry(0.02, 10, 8), dotMat: new T.MeshBasicMaterial({ color: 0xff2010 }), haloMat: new T.MeshBasicMaterial({ color: 0xff1a08, transparent: true, opacity: 0.35, depthWrite: false, blending: T.AdditiveBlending }) };
+const robotEyes = new Map();
 function onEvent(e) {
   if (mpTap) mpTap.ev(e); // (the multiplayer tests', D-161)
+  if (e.k === 'robot_eyes') { for (const x of robotEyes.get(e.o) || []) x.visible = !!e.lit; return; }
   evCount[e.k] = (evCount[e.k] || 0) + 1;
   wakeNamed(e); // (what it names, at rest, wakes, D-166)
   if (e.k === 'pump') { pumpsNow.set(e.veh, { n: e.n, spin: e.spin, ms: performance.now() }); return; }
