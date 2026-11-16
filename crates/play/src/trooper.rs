@@ -732,9 +732,26 @@ impl Game {
     }
 
     /// The town's nearest kerb edge from `from` along one of the four axes within `most` m: where
-    /// the ground rises or falls 0.1 to 0.2 m within 0.6 m. The edge's foot on the lower side, the
-    /// way from the lower side up, and the lower ground's height.
+    /// the ground rises or falls 0.1 to 0.2 m within 0.6 m, with nothing standing on the way from 5 m
+    /// before it on the lower side to 4 m past it (no parked car, no post: rays at knee and chest
+    /// height, a robot's width apart). The edge's foot on the lower side, the way from the lower
+    /// side up, and the lower ground's height.
     fn kerb_near(&self, from: Vec3, most: f32) -> Option<(Vec3, Vec3, f32)> {
+        let clear = |foot: Vec3, up: Vec3, low: f32| -> bool {
+            let side = Vec3::new(up.z, 0.0, -up.x);
+            let start = foot - up * 5.0;
+            [0.5f32, 1.2].iter().all(|&y| {
+                [-0.5f32, 0.0, 0.5].iter().all(|&o| {
+                    let a = start + side * o + Vec3::Y * (low + y);
+                    let ray = oxijolt::RayCast::new(v3(a), (up * 9.0).into());
+                    self.world
+                        .cast_ray(&ray, &QueryFilter::new())
+                        .ok()
+                        .flatten()
+                        .is_none()
+                })
+            })
+        };
         let mut best: Option<(f32, Vec3, Vec3, f32)> = None;
         for dir in [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z] {
             let n = (most / 0.05) as usize;
@@ -744,7 +761,8 @@ impl Game {
                     self.floor_at(p.x, p.z, 3.0)
                 })
                 .collect();
-            for i in 0..n.saturating_sub(12) {
+            let mut i = 0;
+            while i + 12 < n {
                 let d = hs[i + 12] - hs[i];
                 // (a steady rise or fall, nothing taller between: a kerb, not a post or a car)
                 let smooth = hs[i..=i + 12].iter().all(|&h| {
@@ -752,16 +770,23 @@ impl Game {
                 });
                 if (0.1..=0.2).contains(&d.abs()) && smooth {
                     let dist = i as f32 * 0.05;
-                    if best.is_none_or(|b| dist < b.0) {
-                        let (foot, up, low) = if d > 0.0 {
-                            (from + dir * dist, dir, hs[i])
-                        } else {
-                            (from + dir * (dist + 0.6), -dir, hs[i + 12])
-                        };
-                        best = Some((dist, foot, up, low));
+                    let (foot, up, low) = if d > 0.0 {
+                        (from + dir * dist, dir, hs[i])
+                    } else {
+                        (from + dir * (dist + 0.6), -dir, hs[i + 12])
+                    };
+                    if best.is_some_and(|b| dist >= b.0) {
+                        break;
                     }
-                    break;
+                    if clear(foot, up, low) {
+                        best = Some((dist, foot, up, low));
+                        break;
+                    }
+                    // (something in the way: on to the next edge along)
+                    i += 20;
+                    continue;
                 }
+                i += 1;
             }
         }
         best.map(|b| (b.1, b.2, b.3))
