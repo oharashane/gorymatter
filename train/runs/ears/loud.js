@@ -2,7 +2,7 @@
 // makes for an event (its `SOUNDS`, keyed by the event's kind, with the variants whose loudness
 // depends on what the event says), the footsteps and the thud of a fall, and the loops the page
 // plays for what goes on (another car's engine, a tyre's skid, a police siren, the sword lit, the
-// gravity wand's beam held). Each is made offline as the page makes it (`__envelope`'s way: the
+// gravity wand's beam held, a fire's crackle). Each is made offline as the page makes it (`__envelope`'s way: the
 // page's own functions into an OfflineAudioContext, no compressor), `RUNS` times (its noise is
 // random), and its loudness is the mean of each run's loudest 5 ms (RMS). With it go the page's own
 // fall-off for it (a panner: inverse, its ref distance and rolloff).
@@ -165,7 +165,19 @@ const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));
       const o = osc(ac, 'sawtooth', 420), of = ac.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 1200;
       const og = gain(ac, 0.12), g = gain(ac, 0.05); n.connect(f); f.connect(g); o.connect(of); of.connect(og); og.connect(g); g.connect(out);
     };
+    // a fire's crackle (`updateFires`, D-188): two seconds of low roar with pops, at 0.22
+    const fire = (ac, nb, out) => {
+      const n = ac.sampleRate * 2, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let lp = 0;
+      for (let i = 0; i < n; i++) { lp += (Math.random() * 2 - 1 - lp) * 0.04; d[i] = lp * 2.2; }
+      for (let k = 0; k < 70; k++) {
+        const at = Math.floor(Math.random() * (n - 2000)), amp = 0.2 + Math.random() * 0.8, len = 80 + Math.random() * 900;
+        for (let i = 0; i < len; i++) d[at + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (len / 4));
+      }
+      const src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.start(0, Math.random() * 2);
+      const g = gain(ac, 0.22); src.connect(g); g.connect(out);
+    };
     const list = [
+      ['fire', fire, 3, 1.4],
       ['engine:idle', engine('sedan', IDLE_RPM.sedan || 800), 4, 1.3],
       ['engine:red', engine('sedan', ENGINES.sedan.red), 4, 1.3],
       ['engine:ev', engine('cyber', 3000), 4, 1.3],

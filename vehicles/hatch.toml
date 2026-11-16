@@ -43,6 +43,15 @@ ratios = [3.18, 1.84, 1.31, 1.03, 0.85]
 reverse = [-3.0]
 final = 4.4
 
+# Its petrol tank (D-188's addition; the owner, 2026-11-16: "let's have the hatchback car ready to
+# explode in flames if hit from behind at moderate speed"): 40 litres behind the rear axle (at
+# -1.15) under the floor, guarded only by the rear bumper's crumple mount (its 0.3 m), which pushed
+# in 0.25 m meets the tank and tears it.
+[tank]
+litres = 40
+at = [0, -0.22, -1.48]
+guard = 0.25
+
 # Panels: centres against the floor pan's centre (its top is at y = 0.14, its ends at
 # z = ±1.35; +X is the car's left), sizes full extents.
 

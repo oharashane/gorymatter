@@ -3,6 +3,7 @@
 name = "sofa"
 about = "A sofa, 1.9 m long, its seat 0.45 m up, 40 kg, free on the floor."
 material = "wood"
+fuel = "cloth"  # what it burns as (D-188)
 friction = 0.7
 mass = 40
 

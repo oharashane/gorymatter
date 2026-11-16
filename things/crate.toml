@@ -4,6 +4,7 @@
 name = "crate"
 about = "A wooden crate, a metre on a side, 30 kg; yeeted at 12 m/s or more it takes a zombie apart."
 material = "wood"
+fuel = "wood"  # what it burns as (D-188)
 friction = 0.8
 mass = 30
 

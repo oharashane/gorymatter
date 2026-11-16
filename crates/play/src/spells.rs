@@ -7,7 +7,8 @@
 //!   the page shows the list, 6 again goes to the next spell that is ready (as 1 goes between the gun
 //!   and the hands), the wheel picks what to spawn, and the left button casts where you look (from
 //!   the wand's tip). The page sends the pick with its input (`Input::spell`, `Input::what`): a cast
-//!   is player input, applied at the tick it comes (D-14). Dark magic and fire are listed, not ready.
+//!   is player input, applied at the tick it comes (D-14). Dark magic is listed, not ready; fire is
+//!   ready since D-188 (`fire::cast_fire`: the first thing the look meets catches, if it burns).
 //!   Without the wand (never had one, lost it, or the sword thrown and not back) 6 does nothing, as
 //!   2 to 5 (D-169).
 //! - **Spawn** (`cast_spawn`): what is picked from the list built from the data files at start
@@ -35,11 +36,13 @@ pub(crate) const SPELLS: [(&str, bool); 4] = [
     ("spawn", true),
     ("despawn", true),
     ("dark magic", false),
-    ("fire", false),
+    ("fire", true),
 ];
 /// The spells' numbers as the page sends them (`Input::spell`, 1 the first of `SPELLS`).
 pub(crate) const SPAWN: u8 = 1;
 pub(crate) const DESPAWN: u8 = 2;
+/// The fire spell (D-188): what the look meets catches, if it can burn (`fire::cast_fire`).
+pub(crate) const FIRE: u8 = 4;
 /// The most things one caster has spawned in the world at once, and the most world things one has
 /// despawned at once (the brief's 10 each).
 pub(crate) const SPAWN_MOST: usize = 10;
@@ -318,6 +321,7 @@ impl Game {
         let done = match input.spell {
             SPAWN => self.cast_spawn(k, eye, look, input.what as usize),
             DESPAWN => self.cast_despawn(k, eye, look),
+            FIRE => self.cast_fire(k, eye, look),
             n if (n as usize) <= SPELLS.len() && n > 0 => Err("not yet: later"),
             _ => Err("pick a spell"),
         };
@@ -331,7 +335,12 @@ impl Game {
 
     /// What a spell cast by player `k` along `look` meets within `REACH`: the body, the point, the
     /// surface's normal and how far; none when nothing (the car they ride in left out).
-    fn spell_ray(&self, k: usize, eye: Vec3, look: Vec3) -> Option<(BodyId, Vec3, Vec3, f32)> {
+    pub(crate) fn spell_ray(
+        &self,
+        k: usize,
+        eye: Vec3,
+        look: Vec3,
+    ) -> Option<(BodyId, Vec3, Vec3, f32)> {
         let own = self.own_bodies(k);
         let filter = seats::tool_filter(&own);
         let ray = oxijolt::RayCast::new(v3(eye), (look * REACH).into());
@@ -347,7 +356,7 @@ impl Game {
 
     /// Whether another player stands along `look` from `eye` nearer than `far`: their body as an
     /// upright capsule from their feet to their head.
-    fn player_in_the_way(&self, k: usize, eye: Vec3, look: Vec3, far: f32) -> bool {
+    pub(crate) fn player_in_the_way(&self, k: usize, eye: Vec3, look: Vec3, far: f32) -> bool {
         (0..self.players.len()).any(|j| {
             if j == k || self.players[j].mode != Mode::Walk {
                 return false;

@@ -3,6 +3,7 @@
 name = "carton"
 about = "A wrapped bundle of cartons on a pallet, 0.9 m tall, 30 kg, free."
 material = "wood"
+fuel = "paper"  # what it burns as (D-188)
 friction = 0.7
 mass = 30
 

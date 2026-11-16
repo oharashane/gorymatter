@@ -515,6 +515,15 @@ impl Game {
                 what: "tool",
             });
         }
+        // (each fire's crackle, as the page plays it at the fires nearest you, D-188)
+        let crackle = reach_key("fire");
+        for at in self.fire_noises() {
+            out.push(Noise {
+                at,
+                reach: crackle,
+                what: "fire",
+            });
+        }
         self.ears.noises.extend(
             out.into_iter()
                 .map(|n| Noise {

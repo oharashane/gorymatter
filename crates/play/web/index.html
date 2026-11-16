@@ -117,6 +117,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .car-keys dd.note { grid-column: 1 / -1; color: var(--dim); }
 /* the spells on 6 (D-177): a small list low at the left while the spell wand is out, fading a few
    seconds after the last change; the spell picked bright, those to come greyed */
+.burning { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(ellipse at 50% 120%, rgba(255, 110, 20, 0.55), rgba(255, 60, 0, 0.18) 45%, rgba(0, 0, 0, 0) 70%); }
 .spells { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); box-sizing: border-box; min-width: 190px; max-width: min(300px, calc(100vw - 32px)); padding: 5px 10px 7px; background: rgba(9, 8, 15, 0.8); border: 1px solid var(--line); font-size: 18px; line-height: 1.1; text-shadow: 0 0 4px #000; pointer-events: none; opacity: 1; transition: opacity 1.4s; }
 .spells.fade { opacity: 0; }
 .spells h4 { margin: 0 0 3px; color: var(--neon); font-weight: normal; font-size: 19px; letter-spacing: 0.06em; }
@@ -166,6 +167,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 <div class="speed dev" id="speed" hidden></div>
 <div class="car-keys" id="car-keys" hidden></div>
 <div class="spells" id="spells" hidden></div>
+<div class="burning" id="burning"></div>
 <div class="hop dev" id="hop" hidden><canvas id="hopbar" width="360" height="26"></canvas><div id="hopread"></div></div>
 <div class="bake" id="bake" hidden>Lighting the block <span id="bakepct">0%</span></div>
 <div class="inv" id="inv" hidden><div class="inv-box">
@@ -280,7 +282,9 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["wheel", "reel"],
    ["G", "cut"]]},
   {"title": "6 · Spells", "rows": [
-   ["6 again", "the next spell: spawn, despawn (dark magic and fire later)"],
+   ["6 again", "the next spell: spawn, despawn, fire (dark magic later)"],
+   ["fire, left", "sets alight the first thing you look at within 30 m, if it burns: wood, cloth, paper, tyres, a car's inside, petrol, zombies, spiders, the dead. Metal, stone and glass do not burn"],
+   ["C held, still", "on fire, stop, drop and roll: crouched and still a second puts it out; burning, you die in a few seconds"],
    ["wheel", "what to spawn: the props and the vehicles"],
    ["left", "cast where you look: spawn it there, or despawn what you look at"],
    ["", "Ten spawned each, the eleventh takes your oldest; ten despawned each, the eleventh brings your first back. Despawn takes loose things and empty vehicles, never a player, an occupied car or anything held fast."]]}
@@ -1922,7 +1926,8 @@ function setColorMode(m) {
     const s = m2.userData.sign;
     if (s.state === 'dead') { m2.material.map.dispose(); m2.material.map = signCanvas(s, false); m2.material.needsUpdate = true; }
   }
-  for (const o of objs.values()) for (const p of o.mats) p.albedo.copy(colourOf(p.c));
+  for (const o of objs.values()) for (const p of o.mats) { p.albedo.copy(colourOf(p.c)); if (p.alb0) p.alb0.copy(p.albedo); }
+  for (const [id, c] of fireChars) charObj(id, c, true); // (the burnt stay burnt, D-188)
   // (a dead sign on a thing that can fall, D-102; a screen's texture is shared, D-126)
   for (const o of objs.values()) for (const b of o.boards) if (!b.lit && b.sign.state !== 'screen') { b.mat.map.dispose(); b.mat.map = signCanvas(b.sign, false); b.mat.needsUpdate = true; }
 }
@@ -3237,6 +3242,8 @@ function tone(out, t0, dur, type, f0, f1, gain) {
   o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
 }
 const SOUNDS = {
+  // the fire spell (D-188): a soft whoosh as something catches, a rising roar of air with a crackle on it
+  ignite: (out, t) => { noise(out, t, 0.7, 'bandpass', 500, 0.8, 0.16, 1400); noise(out, t + 0.05, 0.5, 'lowpass', 300, 0.7, 0.12); noise(out, t + 0.2, 0.4, 'highpass', 3000, 1, 0.04); },
   // the wand machine (D-169): a relay's clack, the motor's whirr, the wand's clatter into the tray;
   // a short low buzz when it gives nothing; a bright two-note chime as a wand is taken
   vend: (out, t) => {
@@ -4503,7 +4510,7 @@ function updateFires(t) {
   if (t < fireCheck) return;
   fireCheck = t + 0.5;
   const cx = camera.position.x, cz = camera.position.z;
-  const near = lights.filter((l) => l.ch === CH.fireA || l.ch === CH.fireB)
+  const near = lights.filter((l) => l.ch === CH.fireA || l.ch === CH.fireB).concat(fireSpots())
     .map((l) => ({ l, d: Math.hypot(l.x - cx, l.z - cz) })).filter((q) => q.d < FIRE_REACH)
     .sort((a, b) => a.d - b.d).slice(0, FIRES);
   fireLoops.forEach((f, k) => {
@@ -5816,6 +5823,8 @@ function onEvent(e) {
   // a thing broken away (D-102): sparks where it was lit
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
+  if (e.k === 'burn') { onBurn(e); return; } // (fire, D-188)
+  if (e.k === 'ignite') { burst(sparks, e.at, 40, 2.4, [0, 0.8, 0], 1, [1, 0.55, 0.15], 0.6, -0.8, { size: 0.05, drag: 1.2 }); flare(e.at, 0xff8030); if (Array.isArray(e.from)) { const a = e.from, b = e.at, n = 24; for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 2, 0.4, null, 1, [1, 0.5 + 0.3 * t, 0.15], 0.2 + 0.35 * t, 0, { size: 0.035 }); } } }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'cover') shutSource(e.source, e.shut);
   if (e.k === 'rise') {
@@ -5937,6 +5946,8 @@ function updateBurning(dt) {
   const now = performance.now();
   vehicles.forEach((v, i) => {
     if (!v || !v.burning) { burnSince.delete(i); return; }
+    // (its fire the fire's own since D-188: flames where it burns, drawn with every fire's)
+    if (v.chassis != null && flameObjs.has(v.chassis)) return;
     if (!burnSince.has(i)) burnSince.set(i, now);
     if (v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) return;
     const age = (now - burnSince.get(i)) / 1000;
@@ -6758,6 +6769,7 @@ function connect() {
       loadMap(m.map); // (the centre screens' map, D-178's addition)
       for (const c of m.carplays || []) carScreenPlay(c.veh, c.play);
       for (const o of m.objs) addObj(o);
+      fireReset(); if (m.fires) onBurn(m.fires); // (what burns and has burnt, D-188)
       glassLaid(m.glass); // (the broken glass on the roads, D-165)
       build = m.build || '';
       shopAt = m.city.shop || null; dinerAt = m.city.diner || null; lotAt = m.city.lot || null; garageAt = m.garage || null; dealerAt = m.city.dealer || null; pitsAt = m.city.pits || null;
@@ -8950,6 +8962,154 @@ function flameGeom() {
   g.setAttribute('wob', new T.Float32BufferAttribute(W, 1));
   return g;
 }
+// Fire (D-188): what the server says burns (its `burn` events and the welcome's `fires`): each
+// fire's flames, hung on an object (in its frame), a player or a place, by a level of its heat (two
+// a doubling from 25 kW); each object's char by tenths, darkening its parts; each burnt box of the
+// town's, a dark box over it. Drawn cheaply: the flames are one instanced mesh of the barrels' flame
+// (one draw for every fire), the char boxes another, the smoke and embers the particles everyone
+// shares, and the light the props' four fire lights (`firePool`), given to the nearest and biggest.
+const fireFlames = new Map(), fireChars = new Map(), fireBoxes = new Map(), flameObjs = new Set();
+const FLAME_MOST = 320, CHAR_BOXES = 600, CHAR_RGB = [0.05, 0.04, 0.035];
+const flameMat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false });
+flameMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uTime = U.time;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float wob;\nuniform float uTime;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+vec3 io = vec3(instanceMatrix[3]);
+transformed += wob * vec3(sin(uTime * 11.0 + io.x * 7.0 + io.z * 3.0 + position.y * 4.0) * 0.12,
+                          sin(uTime * 8.0 + io.z * 5.0 + io.x) * 0.25,
+                          cos(uTime * 13.0 + io.y * 3.0 + io.x) * 0.12);`);
+};
+let flameMesh = null, charMesh = null;
+const fireM = new T.Matrix4(), fireQ = new T.Quaternion(), fireS = new T.Vector3(), fireP = new T.Vector3(), fireL = new T.Vector3();
+function fireMeshes() {
+  if (flameMesh) return;
+  flameMesh = new T.InstancedMesh(flameGeom(), flameMat, FLAME_MOST); flameMesh.count = 0; flameMesh.frustumCulled = false; flameMesh.renderOrder = 3; scene.add(flameMesh);
+  charMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshLambertMaterial({ color: new T.Color(CHAR_RGB[0], CHAR_RGB[1], CHAR_RGB[2]) }), CHAR_BOXES); charMesh.count = 0; scene.add(charMesh);
+}
+function fireReset() {
+  fireFlames.clear(); fireBoxes.clear(); flameObjs.clear();
+  for (const [id] of fireChars) charObj(id, 0, true);
+  fireChars.clear(); drawCharBoxes();
+}
+function onBurn(e) {
+  fireMeshes();
+  for (const f of e.f || []) {
+    const [id, o, x, y, z, r, h, lv] = f;
+    if (!lv) { fireFlames.delete(id); continue; }
+    fireFlames.set(id, { o, at: [x, y, z], r, h, lv, seed: (id * 2654435761) % 1000 / 1000 });
+  }
+  flameObjs.clear(); for (const f of fireFlames.values()) if (f.o >= 0) flameObjs.add(f.o);
+  for (const [o, c] of e.c || []) { fireChars.set(o, c); charObj(o, c, false); }
+  let boxes = false;
+  for (const b of e.x || []) { boxes = true; if (b[7] < 0) fireBoxes.delete(b[0]); else fireBoxes.set(b[0], { b: b.slice(1, 7), c: b[7] }); }
+  if (boxes) drawCharBoxes();
+}
+// an object's parts darkened by its char (0 to 9 tenths): toward char's near-black
+function charObj(id, c, quiet) {
+  const o = objs.get(id);
+  if (!o) return;
+  const k = Math.min(1, c / 9) * 0.92;
+  for (const p of o.mats) {
+    if ((p.c && p.c.glass) || p.glow || !p.mat || !p.mat.color) continue;
+    if (!p.alb0) { p.alb0 = p.albedo.clone(); p.col0 = p.mat.color.clone(); }
+    p.albedo.setRGB(p.alb0.r + (CHAR_RGB[0] - p.alb0.r) * k, p.alb0.g + (CHAR_RGB[1] - p.alb0.g) * k, p.alb0.b + (CHAR_RGB[2] - p.alb0.b) * k);
+    if (p.mesh) p.mat.color.setRGB(p.col0.r + (CHAR_RGB[0] * 4 - p.col0.r) * k, p.col0.g + (CHAR_RGB[1] * 4 - p.col0.g) * k, p.col0.b + (CHAR_RGB[2] * 4 - p.col0.b) * k);
+    else p.mat.color.copy(p.albedo);
+  }
+  // (at rest it wakes to be drawn darker, D-166; its light freshened)
+  wake(o); relight(o, id);
+  if (!quiet) o.still = 0;
+}
+function drawCharBoxes() {
+  if (!charMesh) return;
+  let n = 0;
+  for (const { b, c } of fireBoxes.values()) {
+    if (n >= CHAR_BOXES || c < 3) continue;
+    const pad = 0.012;
+    fireS.set(Math.abs(b[3] - b[0]) + pad, Math.abs(b[4] - b[1]) + pad, Math.abs(b[5] - b[2]) + pad);
+    fireP.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    fireM.compose(fireP, fireQ.identity(), fireS); charMesh.setMatrixAt(n++, fireM);
+  }
+  charMesh.count = n; charMesh.instanceMatrix.needsUpdate = true;
+}
+// where a fire is now (its middle), or null when what it hangs on is not drawn
+function fireAt(f, out) {
+  if (f.o >= 0) {
+    const o = objs.get(f.o);
+    if (!o || !o.group.visible) return null;
+    o.group.updateMatrixWorld();
+    return out.set(f.at[0], f.at[1], f.at[2]).applyMatrix4(o.group.matrixWorld);
+  }
+  if (f.o <= -2) {
+    const q = playersAt().find((p) => p.id === -2 - f.o);
+    if (!q || Number.isNaN(q.feet[0])) return null;
+    return out.set(q.feet[0], q.feet[1] + 0.9, q.feet[2]);
+  }
+  return out.set(f.at[0], f.at[1], f.at[2]);
+}
+const fireHeat = (lv) => 25 * Math.pow(2, (lv - 1) / 2);
+let fireSpent = 0, fireFrames = 0;
+function updateFire(dt) {
+  if (!flameMesh) return;
+  const t0 = performance.now();
+  updateFireNow(dt);
+  fireSpent += performance.now() - t0; fireFrames++;
+}
+function updateFireNow(dt) {
+  flameMat.color.setScalar(0.8 + 0.25 * U.ch.value[CH.fireA]);
+  let n = 0, mine = false;
+  const cam = camera.position;
+  for (const [id, f] of fireFlames) {
+    const at = fireAt(f, fireL);
+    if (!at) continue;
+    if (f.o === -2 - you) mine = true;
+    const q = fireHeat(f.lv), d = at.distanceTo(cam);
+    // its flames: a few over its breadth, as tall as Heskestad's flame over a fire of its heat
+    // (over its breadth and up its height: a tall thing, a body, burns up its whole height)
+    const tall = Math.max(0.35, 0.235 * Math.pow(q, 0.4) - 1.02 * 2 * f.r * 0.6) + f.h * 0.8;
+    const k = Math.max(1, Math.min(12, Math.round(Math.PI * f.r * f.r / 0.6) + Math.round(f.h / 0.45)));
+    const wide = Math.max(0.45, 2.2 * Math.max(f.r, 0.3) / Math.sqrt(k)) / 0.64;
+    const base = at.y - f.h * 0.4, low = at.y - f.h * 0.8, topAt = base + tall;
+    for (let i = 0; i < k && n < FLAME_MOST; i++) {
+      const a = (f.seed + i * 0.618) * Math.PI * 2, rr = k === 1 ? 0 : f.r * 0.75 * Math.sqrt((i + 0.5) / k);
+      const y = low + (f.h * 1.6) * ((i * 0.382 + f.seed) % 1) * 0.8;
+      const t = Math.max(0.3, (topAt - y) * (0.6 + 0.4 * ((f.seed * 7 + i * 0.37) % 1)));
+      fireP.set(at.x + Math.cos(a) * rr, y, at.z + Math.sin(a) * rr);
+      fireS.set(wide, t, wide);
+      fireM.compose(fireP, fireQ.identity(), fireS); flameMesh.setMatrixAt(n++, fireM);
+    }
+    // its halo, its smoke and its embers (fewer far off)
+    const top = at.y - f.h * 0.4 + tall;
+    propHalo(CH.fireA, fireP.set(at.x, base + tall * 0.5, at.z), FIRE_HALO, Math.min(14, 3 + f.r * 3 + Math.sqrt(q) * 0.08));
+    if (d < 90) {
+      const rate = Math.min(30, 2 + Math.sqrt(q) * 0.35);
+      if (Math.random() < dt * rate) burst(gore, [at.x + (Math.random() - 0.5) * f.r, top, at.z + (Math.random() - 0.5) * f.r], 1, 1.0 + Math.sqrt(q) * 0.01, [0, 1, 0], 0.35, [0.06, 0.055, 0.05], 3.5, -0.7, { size: 0.3 + Math.min(0.6, f.r * 0.3), drag: 1.0 });
+      if (Math.random() < dt * rate * 1.5) burst(sparks, [at.x + (Math.random() - 0.5) * f.r * 1.5, base + tall * 0.4, at.z + (Math.random() - 0.5) * f.r * 1.5], 1, 1.6, [0, 1, 0], 0.5, [1, 0.45 + Math.random() * 0.3, 0.1], 0.9, -1.2, { size: 0.08, drag: 1.2 });
+    }
+  }
+  flameMesh.count = n; flameMesh.instanceMatrix.needsUpdate = n > 0;
+  // (your own burning tints your view; not a camera set from outside, a film's)
+  const el = $('burning'), want = mine && !camOverride ? '1' : '0';
+  if (el && el.style.opacity !== want) el.style.opacity = want;
+}
+// the fires' lights for the props' pool: nearest and biggest first
+function fireLights(list) {
+  for (const f of fireFlames.values()) {
+    const at = fireAt(f, fireL);
+    if (!at) continue;
+    const q = fireHeat(f.lv);
+    const k = Math.min(1.6, Math.max(0.5, Math.sqrt(q / 100) * 0.5));
+    list.push({ at: at.clone().add(fireP.set(0, f.h * 0.5, 0)), d: at.distanceTo(camera.position) / k, ch: CH.fireA, k });
+  }
+}
+// where the fires are, for their crackle
+function fireSpots() {
+  const out = [];
+  for (const f of fireFlames.values()) { const at = fireAt(f, fireL); if (at) out.push({ x: at.x, y: at.y, z: at.z }); }
+  return out;
+}
 const FIRE_HALO = [1, 0.455, 0.141], LAMP_HALO = [1, 0.604, 0.271], SIREN_HALO = { r: [1, 0.165, 0.165], b: [0.188, 0.376, 1] };
 const LAMP_LIT = new T.Color(0xffd9a0), LAMP_DEAD = new T.Color(0x2a2620), FLASH = { r: new T.Color(0xff2424), b: new T.Color(0x2a5aff) }, FLASH_OFF = new T.Color(0x1a1a1a);
 const propV = new T.Vector3(), propQ = new T.Quaternion(), propUp = new T.Vector3();
@@ -9028,11 +9188,12 @@ function updateProps(dt) {
   glowEyes(); // (a berserk spider's eyes, D-187)
   // (only what changed since the last frame: the lamps stand still, D-166's second round)
   for (const h of propHalos) { h.g.setDrawRange(0, h.n); const A = h.g.attributes; sendChanged(A.position, h.n); sendChanged(A.hcol, h.n); sendChanged(A.size, h.n); }
+  fireLights(fires);
   fires.sort((a, b) => a.d - b.d);
   firePool.forEach((l, i) => {
     const f = fires[i];
-    l.intensity = f ? 2.2 * U.ch.value[f.ch] : 0;
-    if (f) l.position.copy(f.at).add(propUp.set(0, 0.6, 0));
+    l.intensity = f ? 2.2 * (f.k || 1) * U.ch.value[f.ch] : 0;
+    if (f) { l.position.copy(f.at).add(propUp.set(0, 0.6, 0)); l.distance = 15 * Math.max(1, f.k || 1); }
   });
   // the nearest flashing police car lends its lamps a red light and a blue
   sirenPool.forEach((l, i) => {
@@ -11760,6 +11921,7 @@ function render(dt) {
   updateGore(dt);
   updateBooms(dt);
   updateBurning(dt);
+  updateFire(dt);
   updateNameTags();
   updateSources(dt);
   updateProps(dt);
@@ -11907,7 +12069,7 @@ window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the town's day as the page last heard it, and when it swapped the new town in, D-176)
 window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)

@@ -1,0 +1,1034 @@
+//! Fire (D-188): what catches at what flux, the fire spell lighting a crate that burns out to char,
+//! a crate stack spreading and burning out (on the far floor and in a spiders' alley), a shop's
+//! goods, a zombie that keeps coming while it burns and dies, a spider that flees and dies, a player
+//! who dies or rolls it out, a blown-up car's petrol, what the spell refuses, a town left alone
+//! that never catches, and the cost: the step, the fire's own rounds and the bytes a player is sent.
+
+use super::*;
+use crate::fire::{self, Fuel, Key, VehPart};
+use crate::spells::{CAST_GAP, FIRE};
+
+/// Where these measures stand: the far floor east of the town (its top at 0).
+const AT: Vec3 = Vec3::new(1000.0, 0.0, -300.0);
+
+/// The far floor with `n` players joined, the horde and the spiders sent away, a step taken.
+fn floor(n: usize) -> Game {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    for _ in 0..n {
+        let (tx, rx) = mpsc::channel();
+        std::mem::forget(rx);
+        g.join(tx);
+    }
+    g.world
+        .create_body(
+            &Shape::new_box(oxijolt::Vec3::new(400.0, 1.0, 400.0)).unwrap(),
+            &BodySettings::new_static()
+                .position(RVec3::new(AT.x, -1.0, AT.z))
+                .friction(0.9),
+        )
+        .unwrap();
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    g
+}
+
+fn feet(g: &Game, k: usize) -> Vec3 {
+    g.players[k]
+        .character
+        .and_then(|c| g.world.character(c).ok())
+        .map_or(Vec3::splat(f32::NAN), |c| Vec3::from(c.position()))
+}
+
+fn eye(g: &Game, k: usize) -> Vec3 {
+    feet(g, k) + Vec3::Y * (HEIGHT - 0.18)
+}
+
+fn stand_at(g: &mut Game, k: usize, at: Vec3) {
+    let cid = g.players[k].character.expect("on their feet");
+    g.world
+        .character_mut(cid)
+        .expect("a character")
+        .set_position(v3(at))
+        .expect("moved");
+    let _ = g.world.refresh_character_contacts(cid, &QueryFilter::new());
+    g.players[k].vel = Vec3::ZERO;
+    steps(g, 10);
+}
+
+fn aim(g: &mut Game, k: usize, at: Vec3) {
+    let d = at - eye(g, k);
+    g.players[k].input.yaw = (-d.x).atan2(-d.z);
+    g.players[k].input.pitch = d.y.atan2(d.with_y(0.0).length());
+}
+
+fn steps(g: &mut Game, n: u64) {
+    for _ in 0..n {
+        g.step();
+    }
+}
+
+/// Player `k` with the wand on 6 and the fire spell picked; a click looking at `at`; what fizzled.
+fn cast_fire_at(g: &mut Game, k: usize, at: Vec3) -> Option<String> {
+    if !g.players[k].has_wand {
+        g.give_wand(k, Tool::Spell);
+    }
+    g.players[k].input.slot = 6;
+    g.players[k].input.spell = FIRE;
+    aim(g, k, at);
+    g.step();
+    g.events.clear();
+    g.players[k].input.clicks += 1;
+    g.step();
+    let why = g
+        .events
+        .iter()
+        .find(|e| e["k"] == "spell_fizzle")
+        .and_then(|e| e["why"].as_str())
+        .map(str::to_string);
+    steps(g, CAST_GAP);
+    why
+}
+
+/// A thing from its file on the far floor at `at` (its middle), asleep.
+fn thing(g: &mut Game, name: &str, at: Vec3) -> usize {
+    g.spawn_loose(name, at, Quat::IDENTITY, &[], false)
+        .expect("a thing")
+}
+
+fn entry(g: &Game, key: Key) -> Option<&fire::Entry> {
+    g.fire.get(key)
+}
+
+/// Seconds a lone 1 m² slab of each fuel takes to catch under a steady flux, with a flame near
+/// (piloted) and with none; and a slab of wood burning by itself and under 25 kW/m² from outside.
+/// Wood's critical flux is about 12 kW/m² (Drysdale); paper, cloth and petrol catch sooner, rubber
+/// later.
+#[test]
+fn fire_lone_surfaces_catch_as_measured() {
+    let fluxes = [10.0, 12.0, 15.0, 25.0, 50.0];
+    let mut rows = Vec::new();
+    for fuel in [
+        Fuel::Wood,
+        Fuel::Paper,
+        Fuel::Cloth,
+        Fuel::Rubber,
+        Fuel::Plastic,
+        Fuel::Petrol,
+        Fuel::Flesh,
+    ] {
+        let mut cells = Vec::new();
+        for &q in &fluxes {
+            let mut row = Vec::new();
+            for pilot in [true, false] {
+                let mut e = fire::slab(fuel);
+                let dt = 0.1;
+                let mut t = 0.0;
+                let mut caught = None;
+                while t < 600.0 {
+                    e.q = q;
+                    e.pilot = pilot;
+                    if fire::step_entry(&mut e, dt) {
+                        caught = Some(t + dt);
+                        break;
+                    }
+                    t += dt;
+                }
+                row.push(caught);
+            }
+            cells.push(row);
+        }
+        rows.push((fuel, cells));
+    }
+    for (fuel, cells) in &rows {
+        let txt: Vec<String> = fluxes
+            .iter()
+            .zip(cells)
+            .map(|(q, c)| {
+                let f = |x: &Option<f32>| x.map_or("never".to_string(), |s| format!("{s:.1} s"));
+                format!("{q:.0} kW/m² {} (no flame {})", f(&c[0]), f(&c[1]))
+            })
+            .collect();
+        println!("FIRE catches: {:7} {}", format!("{fuel:?}"), txt.join(", "));
+    }
+    let wood = &rows[0].1;
+    // (wood: not at 10 kW/m² in ten minutes, piloted from 15; sooner the hotter)
+    assert!(wood[0][0].is_none(), "wood caught at 10 kW/m²");
+    assert!(wood[2][0].is_some() && wood[3][0] < wood[2][0] && wood[4][0] < wood[3][0]);
+    // (by heat alone it takes more)
+    assert!(wood[4][1].is_none_or(|t| Some(t) > wood[4][0]));
+    // a slab of wood burning: by itself, and under 25 kW/m²
+    for q in [0.0, 25.0] {
+        let mut e = fire::slab(Fuel::Wood);
+        fire::light_up(&mut e, 1.0);
+        let (mut t, mut most) = (0.0f32, 0.0f32);
+        while !e.out && t < 3600.0 {
+            e.q = q;
+            fire::step_entry(&mut e, 0.1);
+            most = most.max(e.heat);
+            t += 0.1;
+        }
+        println!(
+            "FIRE a 1 m² slab of 10 kg of wood alight under {q:.0} kW/m²: {most:.0} kW at most, out after {t:.0} s, {:.1} kg of char left",
+            e.mass
+        );
+        assert!(e.out && (e.mass - 2.0).abs() < 0.01);
+    }
+}
+
+/// The fire spell at a crate on the far floor: it catches, its fire grows over it, it burns at a
+/// crate's heat and goes out, charred; what it weighed in wood and what is left; and the page told
+/// each change once.
+#[test]
+fn the_spell_lights_a_crate_and_it_burns_out_to_char() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 6.0));
+    let o = thing(&mut g, "crate", AT + Vec3::new(0.0, 0.5, 0.0));
+    steps(&mut g, 30);
+    let why = cast_fire_at(&mut g, 0, AT + Vec3::new(0.0, 0.5, 0.0));
+    assert_eq!(why, None, "the spell fizzled");
+    let key = Key::Obj(o);
+    let e = entry(&g, key).expect("the crate an entry");
+    assert!(e.burning(), "the crate alight");
+    let mass0 = e.mass0;
+    let (mut t, mut most, mut most_at, mut full_at, mut events, mut bytes) =
+        (0.0f32, 0.0f32, 0.0f32, None, 0usize, 0usize);
+    let dt = DT;
+    while t < 1500.0 {
+        g.step();
+        t += dt;
+        for ev in g.events.drain(..) {
+            if ev["k"] == "burn" {
+                events += 1;
+                bytes += ev.to_string().len();
+            }
+        }
+        let Some(e) = entry(&g, key) else { break };
+        if e.heat > most {
+            most = e.heat;
+            most_at = t;
+        }
+        if full_at.is_none() && e.lit >= 0.999 {
+            full_at = Some(t);
+        }
+        if e.out {
+            break;
+        }
+    }
+    let e = entry(&g, key).expect("the crate still an entry");
+    println!(
+        "FIRE a crate lit by the spell: {mass0:.1} kg of wood, alight all over after {:.0} s, {most:.0} kW at most at {most_at:.0} s, out after {t:.0} s, {:.1} kg of char left, char level {}; {events} burn events, {bytes} bytes",
+        full_at.unwrap_or(f32::NAN),
+        e.mass,
+        e.char_level()
+    );
+    assert!(e.out, "the crate burnt out within 25 minutes");
+    assert_eq!(e.char_level(), 9);
+    assert!((e.mass - 0.2 * mass0).abs() < 0.1);
+    assert!(most > 300.0, "a crate's fire: hundreds of kW");
+}
+
+/// A stack of ten crates (the town's, four, three, two, one) on the far floor with crates set out
+/// 1.5, 2.5, 4 and 6 m from its side and a pallet 1 m over the top: one bottom crate lit, how the
+/// fire goes through the stack, how far it reaches, the heat at its most, and when it is out.
+fn stack_scene(g: &mut Game, base: Vec3, along: Vec3) -> (Vec<usize>, Vec<(f32, usize)>) {
+    let mut stack = Vec::new();
+    for (layer, n) in [4, 3, 2, 1].into_iter().enumerate() {
+        for c in 0..n {
+            let off = c as f32 - (n as f32 - 1.0) / 2.0;
+            let at = base + along * (off * 1.02) + Vec3::Y * (0.5 + layer as f32 * 1.0);
+            stack.push(thing(g, "crate", at));
+        }
+    }
+    let end = base + along * 2.03;
+    let mut set = Vec::new();
+    for gap in [1.5, 2.5, 4.0, 6.0] {
+        // (a crate this far beyond the stack's end, its near side `gap` from the end crate's)
+        let at = end + along * (gap + 0.5) + Vec3::Y * 0.5;
+        set.push((gap, thing(g, "crate", at)));
+    }
+    (stack, set)
+}
+
+fn run_stack(g: &mut Game, stack: &[usize], set: &[(f32, usize)], limit: f32, name: &str) {
+    let keys: Vec<Key> = stack.iter().map(|&o| Key::Obj(o)).collect();
+    let (mut t, mut most, mut most_at) = (0.0f32, 0.0f32, 0.0f32);
+    let mut caught: Vec<Option<f32>> = vec![None; stack.len()];
+    let mut set_caught: Vec<Option<f32>> = vec![None; set.len()];
+    let mut all_out = None;
+    let mut cost = Vec::new();
+    while t < limit {
+        let c0 = crate::smart::cpu_ns();
+        g.step();
+        cost.push(crate::smart::cpu_ns().saturating_sub(c0));
+        t += DT;
+        g.events.clear();
+        if g.tick % fire::EVERY != 0 {
+            continue;
+        }
+        let heat: f32 = g
+            .fire
+            .entries
+            .iter()
+            .filter(|e| !matches!(e.key, Key::Barrel(_)))
+            .map(|e| e.heat)
+            .sum();
+        if heat > most {
+            most = heat;
+            most_at = t;
+            if std::env::var("FIRE_TRACE").is_ok() {
+                let mut top: Vec<String> = g
+                    .fire
+                    .entries
+                    .iter()
+                    .filter(|e| e.heat > 1.0 && !matches!(e.key, Key::Barrel(_)))
+                    .map(|e| {
+                        format!(
+                            "{:?} {:.0} kW area {:.2} open {:.2} lit {:.2} q {:.1}",
+                            e.key, e.heat, e.area, e.exposed, e.lit, e.q
+                        )
+                    })
+                    .collect();
+                top.truncate(16);
+                println!("FIRE_TRACE {t:.0} s: {}", top.join(" | "));
+            }
+        }
+        for (i, k) in keys.iter().enumerate() {
+            if caught[i].is_none() && entry(g, *k).is_some_and(|e| e.burning() || e.out) {
+                caught[i] = Some(t);
+            }
+        }
+        for (i, (_, o)) in set.iter().enumerate() {
+            if set_caught[i].is_none()
+                && entry(g, Key::Obj(*o)).is_some_and(|e| e.burning() || e.out)
+            {
+                set_caught[i] = Some(t);
+            }
+        }
+        let alight = g
+            .fire
+            .entries
+            .iter()
+            .any(|e| e.burning() && !matches!(e.key, Key::Barrel(_)));
+        if !alight && t > 10.0 {
+            all_out = Some(t);
+            break;
+        }
+    }
+    let n_caught = caught.iter().filter(|c| c.is_some()).count();
+    let last = caught.iter().flatten().fold(0.0f32, |a, &b| a.max(b));
+    cost.sort_unstable();
+    let pct = |p: f64| cost[((cost.len() as f64 * p) as usize).min(cost.len() - 1)] as f64 / 1e6;
+    println!(
+        "FIRE {name}: {n_caught} of {} crates caught, the last {last:.0} s on; {most:.0} kW at most at {most_at:.0} s; crates beyond its end: {}; all out after {}; the step {:.2} ms median, {:.2} ms 99th centile; the fire's rounds {:.0} µs mean, {:.0} µs most",
+        stack.len(),
+        set.iter()
+            .zip(&set_caught)
+            .map(|((gap, _), c)| format!(
+                "{gap} m {}",
+                c.map_or("never".into(), |t| format!("at {t:.0} s"))
+            ))
+            .collect::<Vec<_>>()
+            .join(", "),
+        all_out.map_or(format!("more than {limit:.0} s"), |t| format!("{t:.0} s")),
+        pct(0.5),
+        pct(0.99),
+        g.fire.cost.1 / g.fire.cost.2.max(1) as f64,
+        g.fire.cost.0
+    );
+    assert_eq!(n_caught, stack.len(), "the whole stack caught");
+    assert!(set_caught[3].is_none(), "the fire jumped 6 m");
+    assert!(all_out.is_some(), "the fire went out within {limit} s");
+}
+
+/// The crate stack on the far floor.
+#[test]
+fn a_crate_stack_spreads_and_burns_out() {
+    let mut g = floor(0);
+    let (stack, set) = stack_scene(&mut g, AT, Vec3::X);
+    steps(&mut g, 60);
+    assert!(g.ignite(Key::Obj(stack[0]), None));
+    run_stack(
+        &mut g,
+        &stack,
+        &set,
+        1800.0,
+        "a crate stack on the far floor",
+    );
+}
+
+/// The crate stack in the darker of the spiders' alleys (its walls on either side).
+#[test]
+fn a_crate_stack_in_an_alley_spreads_and_burns_out() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    let alley = g.city.alleys.first().cloned().expect("an alley");
+    let mid = alley.middle();
+    let along = (alley.ends[1] - alley.ends[0])
+        .with_y(0.0)
+        .normalize_or(Vec3::Z);
+    let base = mid.with_y(g.floor_at(mid.x, mid.z, 2.0)) - along * 5.0;
+    let (stack, set) = stack_scene(&mut g, base, along);
+    steps(&mut g, 60);
+    assert!(g.ignite(Key::Obj(stack[0]), None));
+    println!(
+        "FIRE the alley at ({:.1}, {:.1}), {:.1} m long",
+        mid.x,
+        mid.z,
+        alley.ends[0].distance(alley.ends[1])
+    );
+    run_stack(&mut g, &stack, &set, 1800.0, "a crate stack in an alley");
+}
+
+/// A shop's goods: the lowest box on a shop's shelf lit, the town's boxes that burn near it (the
+/// goods, the counter, the clutter) and how far and long the fire goes; the shop's walls never
+/// burn.
+#[test]
+fn a_fire_in_a_shop_goes_so_far() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    // the shop with the most goods' boxes within 5 m of one
+    let boxes: Vec<[f32; 6]> = g
+        .city
+        .parts
+        .iter()
+        .filter_map(|p| match p {
+            city::Part::Box { b, s, .. } if s == "crate" => Some(*b),
+            _ => None,
+        })
+        .collect();
+    let mid = |b: &[f32; 6]| {
+        Vec3::new(
+            (b[0] + b[3]) / 2.0,
+            (b[1] + b[4]) / 2.0,
+            (b[2] + b[5]) / 2.0,
+        )
+    };
+    let first = boxes
+        .iter()
+        .max_by_key(|b| {
+            boxes
+                .iter()
+                .filter(|c| mid(c).distance(mid(b)) < 5.0)
+                .count()
+        })
+        .copied()
+        .expect("a shop's goods");
+    // (its lowest neighbour on the same shelf)
+    let start = boxes
+        .iter()
+        .filter(|c| mid(c).with_y(0.0).distance(mid(&first).with_y(0.0)) < 3.0)
+        .min_by(|a, b| a[1].total_cmp(&b[1]))
+        .copied()
+        .unwrap_or(first);
+    let at = mid(&start);
+    let near = boxes.iter().filter(|c| mid(c).distance(at) < 5.0).count();
+    let key = Key::Static(start.map(|x| (x * 1000.0).round() as i32));
+    assert!(g.ignite(key, None), "a shop's box caught");
+    let (mut t, mut most) = (0.0f32, 0.0f32);
+    let mut out_at = None;
+    while t < 2400.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        if g.tick % 60 != 0 {
+            continue;
+        }
+        let heat: f32 = g
+            .fire
+            .entries
+            .iter()
+            .filter(|e| matches!(e.key, Key::Static(_)))
+            .map(|e| e.heat)
+            .sum();
+        most = most.max(heat);
+        if !g
+            .fire
+            .entries
+            .iter()
+            .any(|e| e.burning() && matches!(e.key, Key::Static(_)))
+        {
+            out_at = Some(t);
+            break;
+        }
+    }
+    let burnt: Vec<&fire::Entry> = g
+        .fire
+        .entries
+        .iter()
+        .filter(|e| matches!(e.key, Key::Static(_)) && (e.out || e.burnt() > 0.0))
+        .collect();
+    let far = burnt
+        .iter()
+        .map(|e| e.at.distance(at))
+        .fold(0.0f32, f32::max);
+    println!(
+        "FIRE a shop: the lowest box of goods lit at ({:.1}, {:.1}, {:.1}) with {near} boxes of goods within 5 m; {} of the town's boxes caught, the furthest {far:.1} m from it; {most:.0} kW at most; out after {}",
+        at.x,
+        at.y,
+        at.z,
+        burnt.len(),
+        out_at.map_or("more than 2400 s".into(), |t| format!("{t:.0} s"))
+    );
+    assert!(!burnt.is_empty() && out_at.is_some());
+    assert!(far < fire::REACH_MOST);
+}
+
+/// A zombie set alight walking at a player: it keeps coming while it burns, dies when its dose is
+/// reached, and its body burns on.
+#[test]
+fn a_burning_zombie_keeps_coming_then_dies() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 30.0));
+    g.smart_tune.telepathy = true;
+    g.spawn_zombie_of(0, AT + Vec3::new(0.0, 0.05, 0.0), std::f32::consts::PI)
+        .expect("a zombie");
+    let z = g.zombies.len() - 1;
+    steps(&mut g, 120);
+    let first = g.zombies[z].body.parts[0];
+    let p0 = g.body_at(first);
+    g.fire_bodies();
+    assert!(g.ignite(Key::Flesh(first), None));
+    let (mut t, mut died) = (0.0f32, None);
+    let mut walked = 0.0;
+    let mut last = p0;
+    while t < 240.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        let p = g.body_at(first);
+        if died.is_none() {
+            walked += p.with_y(0.0).distance(last.with_y(0.0));
+        }
+        last = p;
+        // (kept from reaching the player: it is the walk that is measured, not the bite)
+        if p.z > AT.z + 24.0 {
+            stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, p.z - AT.z + 6.0));
+        }
+        if died.is_none() && g.zombies.get(z).is_some_and(|z| z.brain.is_none()) {
+            died = Some(t);
+        }
+        if died.is_some_and(|d| t > d + 10.0) {
+            break;
+        }
+    }
+    let e = entry(&g, Key::Flesh(first)).expect("the zombie an entry");
+    println!(
+        "FIRE a burning zombie: walked {walked:.1} m while it burned, died after {}, a dose of {:.0}, {:.0} kW from it, still alight {}, char level {}",
+        died.map_or("never".into(), |d| format!("{d:.1} s")),
+        e.dose,
+        e.heat,
+        e.burning(),
+        e.char_level()
+    );
+    assert!(died.is_some(), "the zombie died of its burns");
+    assert!(walked > 5.0, "the zombie kept coming");
+    assert!(e.burning(), "its body burns on");
+}
+
+/// A spider set alight flees from the fire, then dies.
+#[test]
+fn a_burning_spider_flees_then_dies() {
+    let mut g = floor(0);
+    g.make_n_spiders(1);
+    let i = g.spiders.len() - 1;
+    g.place_spider(i, AT + Vec3::new(0.0, 0.0, 0.0), 0.0, true);
+    g.spiders[i].told = Some((Vec3::Z, 0.0));
+    steps(&mut g, 120);
+    // a fire beside it to flee from: a crate alight 3 m to its west
+    let o = thing(&mut g, "crate", AT + Vec3::new(-3.0, 0.5, 0.0));
+    steps(&mut g, 10);
+    assert!(g.ignite(Key::Obj(o), None));
+    let p0 = g.spiders[i].spider.torso_state(&g.world).0;
+    g.fire_bodies();
+    assert!(g.ignite(Key::Spider(i), None));
+    let (mut t, mut died) = (0.0f32, None);
+    let mut far = 0.0f32;
+    while t < 120.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        let p = g.spiders[i].spider.torso_state(&g.world).0;
+        if died.is_none() {
+            far = far.max(p.with_y(0.0).distance(p0.with_y(0.0)));
+        }
+        if died.is_none() && g.spiders[i].dead.is_some() {
+            died = Some(t);
+            break;
+        }
+    }
+    let p = g.spiders[i].spider.torso_state(&g.world).0;
+    println!(
+        "FIRE a burning spider: fled {far:.1} m ({:.1} m further from the crate than it stood), died after {}",
+        (p.x - (AT.x - 3.0)) - (p0.x - (AT.x - 3.0)),
+        died.map_or("never".into(), |d| format!("{d:.1} s"))
+    );
+    assert!(died.is_some(), "the spider died of its burns");
+    assert!(far > 3.0, "the spider fled");
+}
+
+/// A player alight dies of the burns after a few seconds; another who crouches and stands still
+/// (stop, drop and roll) puts it out and lives.
+#[test]
+fn a_burning_player_dies_unless_they_roll() {
+    let mut g = floor(2);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 0.0));
+    stand_at(&mut g, 1, AT + Vec3::new(20.0, 0.05, 0.0));
+    let (a, b) = (g.players[0].id, g.players[1].id);
+    assert!(g.ignite(Key::Player(a), None));
+    assert!(g.ignite(Key::Player(b), None));
+    g.players[1].input.sneak = true;
+    let (mut t, mut dead_a, mut out_b) = (0.0f32, None, None);
+    while t < 30.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        if dead_a.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
+            dead_a = Some(t);
+        }
+        if out_b.is_none() && entry(&g, Key::Player(b)).is_some_and(|e| !e.burning()) {
+            out_b = Some(t);
+        }
+    }
+    let alive_b = !matches!(g.players[1].mode, Mode::Dead { .. });
+    let dose_b = entry(&g, Key::Player(b)).map_or(0.0, |e| e.dose);
+    println!(
+        "FIRE a burning player: died after {}; one who crouched still put it out after {} (a dose of {dose_b:.0} of {:.0}) and lives: {alive_b}",
+        dead_a.map_or("never".into(), |d| format!("{d:.1} s")),
+        out_b.map_or("never".into(), |d| format!("{d:.1} s")),
+        fire::PLAYER_DOSE
+    );
+    assert!(dead_a.is_some_and(|d| d < 15.0), "a few seconds");
+    assert!(out_b.is_some() && alive_b);
+}
+
+/// A sedan blown up (D-30): its petrol spills into a pool alight under it, its tyres and inside
+/// catch, it burns out and its panels' welds hold less; how wide the pool, how hot, how long.
+#[test]
+fn a_blown_up_car_spills_burning_petrol_and_burns_out() {
+    let mut g = floor(0);
+    let file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).expect("a sedan");
+    let slot = g.vehs.len();
+    let slot = g
+        .spawn_vehicle("sedan", file, (slot + 1) as u32, AT, 0.0, false, None)
+        .expect("made");
+    steps(&mut g, 60);
+    let breaks0: f32 = g.vehs[slot].built.panels.iter().map(|p| p.breaks).sum();
+    g.blow_up_vehicle(slot, None);
+    let (mut t, mut pool_r, mut most, mut inside_at, mut tyre_at) =
+        (0.0f32, 0.0f32, 0.0f32, None, None);
+    let mut pool_out = None;
+    while t < 1200.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        if g.tick % fire::EVERY != 0 {
+            continue;
+        }
+        let heat: f32 = g
+            .fire
+            .entries
+            .iter()
+            .filter(|e| !matches!(e.key, Key::Barrel(_)))
+            .map(|e| e.heat)
+            .sum();
+        most = most.max(heat);
+        for e in &g.fire.entries {
+            if let Key::Pool(_) = e.key {
+                pool_r = pool_r.max(e.r);
+                if pool_out.is_none() && e.out {
+                    pool_out = Some(t);
+                }
+            }
+        }
+        if inside_at.is_none()
+            && entry(&g, Key::Veh(slot, VehPart::Inside)).is_some_and(|e| e.burning())
+        {
+            inside_at = Some(t);
+        }
+        if tyre_at.is_none()
+            && (0..4)
+                .any(|i| entry(&g, Key::Veh(slot, VehPart::Tyre(i))).is_some_and(|e| e.burning()))
+        {
+            tyre_at = Some(t);
+        }
+        if entry(&g, Key::Veh(slot, VehPart::Inside)).is_some_and(|e| e.out) {
+            break;
+        }
+    }
+    let inside = entry(&g, Key::Veh(slot, VehPart::Inside)).cloned();
+    let breaks1: f32 = g.vehs[slot].built.panels.iter().map(|p| p.breaks).sum();
+    println!(
+        "FIRE a blown-up sedan: its petrol a pool {:.2} m across, out after {}; its inside alight after {}, a tyre after {}; {most:.0} kW at most; its inside out after {t:.0} s ({}); its panels' welds {:.0} N then {:.0} N",
+        pool_r * 2.0,
+        pool_out.map_or("-".into(), |t| format!("{t:.0} s")),
+        inside_at.map_or("never".into(), |t| format!("{t:.0} s")),
+        tyre_at.map_or("never".into(), |t| format!("{t:.0} s")),
+        inside.as_ref().map_or("none".into(), |e| format!(
+            "{:.0} of {:.0} kg left",
+            e.mass, e.mass0
+        )),
+        breaks0,
+        breaks1
+    );
+    assert!(pool_r > 0.5, "a pool spread");
+    assert!(inside_at.is_some(), "its inside caught");
+    assert!(inside.is_some_and(|e| e.out), "its inside burnt out");
+    assert!(breaks1 < breaks0);
+}
+
+/// What the spell lights and what it refuses: metal, the ground, a barrel already alight, a player
+/// in the way.
+#[test]
+fn the_fire_spell_lights_only_what_burns() {
+    let mut g = floor(2);
+    stand_at(&mut g, 0, AT + Vec3::new(0.0, 0.05, 8.0));
+    stand_at(&mut g, 1, AT + Vec3::new(30.0, 0.05, 8.0));
+    let drum = thing(&mut g, "drum", AT + Vec3::new(0.0, 0.45, 0.0));
+    let sofa = thing(&mut g, "sofa", AT + Vec3::new(3.0, 0.0, 0.0));
+    steps(&mut g, 30);
+    let metal = cast_fire_at(&mut g, 0, AT + Vec3::new(0.0, 0.45, 0.0));
+    let ground = cast_fire_at(&mut g, 0, AT + Vec3::new(-3.0, 0.0, 3.0));
+    let lit = cast_fire_at(&mut g, 0, AT + Vec3::new(3.0, 0.3, 0.1));
+    // another player between
+    stand_at(&mut g, 1, AT + Vec3::new(0.0, 0.05, 4.0));
+    let player = cast_fire_at(&mut g, 0, AT + Vec3::new(0.0, 0.45, 0.0));
+    println!(
+        "FIRE the spell: a steel drum {metal:?}, the ground {ground:?}, a sofa {lit:?} (alight {}), past a player {player:?}",
+        entry(&g, Key::Obj(sofa)).is_some_and(|e| e.burning())
+    );
+    assert_eq!(metal.as_deref(), Some("metal does not burn"));
+    assert_eq!(ground.as_deref(), Some("that does not burn"));
+    assert_eq!(lit, None);
+    assert!(entry(&g, Key::Obj(sofa)).is_some_and(|e| e.burning()));
+    assert_eq!(player.as_deref(), Some("never a player"));
+    assert!(entry(&g, Key::Obj(drum)).is_none_or(|e| !e.burning()));
+}
+
+/// The town left alone two minutes: nothing catches but the barrels, which were alight already.
+#[test]
+fn a_town_left_alone_never_catches() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    steps(&mut g, 120 * 60);
+    let alight: Vec<String> = g
+        .fire
+        .entries
+        .iter()
+        .filter(|e| e.burning() && !matches!(e.key, Key::Barrel(_)))
+        .map(|e| format!("{:?} at {:.1?}", e.key, e.at))
+        .collect();
+    let barrels = g.barrels.iter().filter(|b| b.burning).count();
+    println!(
+        "FIRE the town alone two minutes: {} entries ({} barrels alight), nothing else alight: {:?}; the fire's rounds {:.0} µs mean, {:.0} µs most (its parts' most: {:.0?}, the look's {:.0?})",
+        g.fire.entries.len(),
+        barrels,
+        alight,
+        g.fire.cost.1 / g.fire.cost.2.max(1) as f64,
+        g.fire.cost.0,
+        g.fire.phases,
+        g.fire.look_phases
+    );
+    assert!(alight.is_empty());
+}
+
+/// What a big fire costs: in the town with a player joined, the step's CPU time and the bytes the
+/// player is sent (snapshots and messages) a second, with no fire set and then with the crate stack
+/// in the alley alight at its most; and a page joining in the middle of it is told it all.
+#[test]
+fn fire_cost_measured() {
+    let measure = |fire_on: bool| -> (f64, f64, f64, f64, usize, f64, usize) {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let (tx, rx) = mpsc::channel();
+        g.join(tx);
+        crate::tests::smart::clear(&mut g);
+        g.step();
+        let alley = g.city.alleys.first().cloned().expect("an alley");
+        let mid = alley.middle();
+        let along = (alley.ends[1] - alley.ends[0])
+            .with_y(0.0)
+            .normalize_or(Vec3::Z);
+        let base = mid.with_y(g.floor_at(mid.x, mid.z, 2.0)) - along * 5.0;
+        let (stack, _) = stack_scene(&mut g, base, along);
+        stand_at(&mut g, 0, base - along * 12.0 + Vec3::Y * 0.05);
+        if fire_on {
+            // (four times fire's pace to reach its most sooner; measured at it)
+            g.settings.set_for_test(settings::K::FirePace, 4.0);
+            for &o in &stack[..4] {
+                g.ignite(Key::Obj(o), None);
+            }
+            // to the fire's most
+            steps(&mut g, 150 * 60 / 4);
+        } else {
+            // (as long as the other waits, so both measure the town at the same minute)
+            steps(&mut g, 150 * 60 / 4);
+        }
+        while rx.try_recv().is_ok() {}
+        let ticks = 1200u64;
+        let (mut cpu, mut bytes, mut snaps) = (0u64, 0usize, 0usize);
+        let mut parts: std::collections::BTreeMap<String, usize> = Default::default();
+        let burn0 = g.fire.bytes;
+        for _ in 0..ticks {
+            let c0 = crate::smart::cpu_ns();
+            g.step();
+            cpu += crate::smart::cpu_ns().saturating_sub(c0);
+            g.send_out();
+            while let Ok(m) = rx.try_recv() {
+                match m {
+                    Out::Text(t) => {
+                        bytes += t.len();
+                        // (what the messages carried, by part, for the measure's note)
+                        if let Ok(m) = serde_json::from_str::<Value>(&t) {
+                            let kind = m["t"].as_str().unwrap_or("?").to_string();
+                            if let Some(evs) = m["ev"].as_array() {
+                                for e in evs {
+                                    let k = format!("ev:{}", e["k"].as_str().unwrap_or("?"));
+                                    *parts.entry(k).or_insert(0) += e.to_string().len();
+                                }
+                            }
+                            for f in ["vehicles", "add", "remove"] {
+                                if !m[f].is_null() {
+                                    *parts.entry(format!("{kind}:{f}")).or_insert(0) +=
+                                        m[f].to_string().len();
+                                }
+                            }
+                            *parts.entry(kind).or_insert(0) += t.len();
+                        }
+                    }
+                    Out::Bin(b) => {
+                        bytes += b.len();
+                        snaps += b.len();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let burning = g.fire.burning();
+        let fire_bytes = (g.fire.bytes - burn0) as usize;
+        let mut top: Vec<(String, usize)> = parts.into_iter().collect();
+        top.sort_by(|a, b| b.1.cmp(&a.1));
+        top.truncate(10);
+        println!(
+            "FIRE cost's messages {}: {}",
+            if fire_on {
+                "with the fire"
+            } else {
+                "with none"
+            },
+            top.iter()
+                .map(|(k, b)| format!("{k} {:.2} kB/s", *b as f64 / (ticks as f64 / 60.0) / 1000.0))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        let welcome = g.welcome(g.players[0].id);
+        let fires = serde_json::from_str::<Value>(&welcome)
+            .ok()
+            .map(|w| w["fires"]["f"].as_array().map_or(0, |a| a.len()))
+            .unwrap_or(0);
+        if fire_on {
+            assert!(fires > 0, "the welcome carries the flames");
+        }
+        let secs = ticks as f64 / 60.0;
+        (
+            cpu as f64 / ticks as f64 / 1e6,
+            bytes as f64 / secs / 1000.0,
+            fire_bytes as f64 / secs / 1000.0,
+            g.fire.cost.1 / g.fire.cost.2.max(1) as f64,
+            burning,
+            snaps as f64 / secs / 1000.0,
+            fires,
+        )
+    };
+    let none = measure(false);
+    let big = measure(true);
+    println!(
+        "FIRE cost: no fire set: the step {:.2} ms, {:.1} kB/s to the player ({:.1} of it snapshots), the fire's rounds {:.0} µs; the crate stack alight ({} entries burning): the step {:.2} ms, {:.1} kB/s to the player ({:.1} of it snapshots, {:.2} the burn messages), the fire's rounds {:.0} µs; a page joining then is told {} fires",
+        none.0, none.1, none.5, none.3, big.4, big.0, big.1, big.5, big.2, big.3, big.6
+    );
+}
+
+/// A car of `model`, parked (off, its hand brake on) on the far floor facing +z, struck by
+/// `striker` going `kmh` along `way` (into its tail: +z, from behind; into its nose: -z; into its
+/// left side: -x) from a few metres off, or set going itself into a wall nose first (`striker`
+/// "wall"); nobody in either. The struck car's change of velocity within a quarter second (km/h,
+/// the crash fire's measure), and whether its engine bay caught, its tank tore or it blew up.
+fn crash(model: &str, striker: &str, kmh: f32, way: Vec3) -> (f32, bool, bool, bool) {
+    let mut g = floor(0);
+    let load = |m: &str| vehicle::load(&repo_root().join(vehicle::model_path(m))).expect("a file");
+    let slot = g.vehs.len();
+    let car = g
+        .spawn_vehicle(
+            &*Box::leak(model.to_string().into_boxed_str()),
+            load(model),
+            (slot + 1) as u32,
+            AT,
+            0.0,
+            false,
+            None,
+        )
+        .expect("made");
+    // (its hand brake let off and nothing at its pedals: it rolls at the speed it is set going)
+    let set_going = |g: &mut Game, s: usize, v: Vec3| {
+        let veh = &mut g.vehs[s];
+        veh.built.set_input(&mut g.world, DriverInput::default());
+        let veh = &g.vehs[s];
+        let bodies: Vec<BodyId> = std::iter::once(veh.built.chassis)
+            .chain(veh.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity(v.into());
+            }
+        }
+    };
+    if striker == "wall" {
+        g.world
+            .create_body(
+                &Shape::new_box(oxijolt::Vec3::new(6.0, 1.5, 0.5)).unwrap(),
+                &BodySettings::new_static().position(RVec3::new(AT.x, 1.5, AT.z + 12.0)),
+            )
+            .unwrap();
+        steps(&mut g, 30);
+        set_going(&mut g, car, Vec3::Z * kmh / 3.6);
+    } else {
+        // (the striker 7 m back along its way, square to it, nose first)
+        let from = AT - way * 7.0;
+        let slot = g.vehs.len();
+        let s = g
+            .spawn_vehicle(
+                &*Box::leak(striker.to_string().into_boxed_str()),
+                load(striker),
+                (slot + 1) as u32,
+                from,
+                way.x.atan2(way.z),
+                false,
+                None,
+            )
+            .expect("made");
+        steps(&mut g, 30);
+        set_going(&mut g, s, way * kmh / 3.6);
+    }
+    let mut vels: std::collections::VecDeque<Vec3> = Default::default();
+    let mut delta = 0.0f32;
+    // (the mover's speed the tick before the blow: what it met it at)
+    let mover = if striker == "wall" {
+        car
+    } else {
+        g.vehs.len() - 1
+    };
+    let mut met = None;
+    let mut last_speed = 0.0f32;
+    let mut last_v = Vec3::ZERO;
+    for _ in 0..150 {
+        g.step();
+        g.events.clear();
+        let v = g
+            .world
+            .body(g.vehs[car].built.chassis)
+            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+        let ms = g
+            .world
+            .body(g.vehs[mover].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+        let blow = if striker == "wall" {
+            (ms - last_speed).abs()
+        } else {
+            (v - last_v).length()
+        };
+        if met.is_none() && blow > 0.6 {
+            met = Some(last_speed * 3.6);
+        }
+        last_speed = ms;
+        last_v = v;
+        vels.push_back(v);
+        if vels.len() > 15 {
+            vels.pop_front();
+        }
+        delta = delta.max(vels.iter().map(|w| (v - *w).length()).fold(0.0, f32::max) * 3.6);
+    }
+    let engine = entry(&g, Key::Veh(car, VehPart::Engine)).is_some_and(|e| e.burning() || e.out);
+    let tank = entry(&g, Key::Veh(car, VehPart::Tank)).is_some_and(|e| e.spilled);
+    println!(
+        "FIRE_CRASH {model} by {striker} set at {kmh:.0} km/h met at {:.1} km/h",
+        met.unwrap_or(f32::NAN)
+    );
+    (delta, engine, tank, g.vehs[car].burning)
+}
+
+/// Bad crashes start fires (D-188's addition; the owner: "i think bad car crashes should catch
+/// fire"): a sedan into a wall nose first at 20 to 100 km/h, a knock never, its engine bay from the
+/// world's `crash_fire` (60 km/h of change within a quarter second).
+#[test]
+fn bad_crashes_catch_fire() {
+    let mut rows = Vec::new();
+    for kmh in [20.0f32, 40.0, 60.0, 80.0, 100.0] {
+        let (delta, engine, tank, blown) = crash("sedan", "wall", kmh, Vec3::Z);
+        println!(
+            "FIRE a sedan nose first into a wall at {kmh:.0} km/h ({:.0} mph): a change of {delta:.1} km/h in a quarter second; engine bay alight {engine}, tank torn {tank}, blown up {blown}",
+            kmh / 1.609_344
+        );
+        rows.push((kmh, delta, engine, tank));
+    }
+    for &(kmh, delta, engine, tank) in &rows {
+        if delta < crate::fire::CRASH_FIRE - 1.0 && kmh < 100.0 {
+            assert!(!engine && !tank, "a knock at {kmh} km/h started a fire");
+        }
+        if delta >= crate::fire::CRASH_FIRE + 1.0 {
+            assert!(
+                engine,
+                "a crash at {kmh} km/h ({delta} km/h of change) did not burn"
+            );
+        }
+    }
+    let (_, e20, t20, _) = crash("sedan", "wall", 20.0, Vec3::Z);
+    assert!(!e20 && !t20, "a 20 km/h knock started a fire");
+}
+
+/// The hatchback's tank behind its rear axle (D-188's addition; the owner: "let's have the
+/// hatchback car ready to explode in flames if hit from behind at moderate speed"): each car
+/// parked and struck from behind by a sedan, the speed from which its tank tears (the hatchback's
+/// when its bumper reaches the tank, every other car's when the crash's change passes the world's
+/// `crash_fire`); and the hatchback struck at the front and at its side at the speed its tank tore
+/// from behind, which do not.
+#[test]
+fn the_hatchback_burns_when_rear_ended() {
+    let speeds = [
+        20.0f32, 30.0, 40.0, 45.0, 50.0, 55.0, 60.0, 80.0, 100.0, 120.0,
+    ];
+    let mut first_hatch = None;
+    for model in ["hatch", "sedan", "mini", "saloon", "wagon"] {
+        let mut tore = None;
+        for &kmh in &speeds {
+            let (delta, _, tank, blown) = crash(model, "sedan", kmh, Vec3::Z);
+            if tank || blown {
+                tore = Some((kmh, delta, blown));
+                break;
+            }
+        }
+        println!(
+            "FIRE a parked {model} rear-ended by a sedan: its tank tears from {}",
+            tore.map_or("none up to 120 km/h".into(), |(k, d, b)| format!(
+                "{k:.0} km/h ({:.0} mph; a change of {d:.1} km/h{})",
+                k / 1.609_344,
+                if b { ", blown up" } else { "" }
+            ))
+        );
+        if model == "hatch" {
+            first_hatch = tore.map(|t| t.0);
+        }
+    }
+    let at = first_hatch.expect("the hatchback's tank tore from behind");
+    assert!(at <= 60.0, "the hatchback's tank held to {at} km/h");
+    let (df, _, front, _) = crash("hatch", "sedan", at, -Vec3::Z);
+    let (ds, _, side, _) = crash("hatch", "sedan", at, -Vec3::X);
+    println!(
+        "FIRE the hatchback struck at {at:.0} km/h at its nose (a change of {df:.1} km/h): tank torn {front}; at its side ({ds:.1} km/h): tank torn {side}"
+    );
+    assert!(!front && !side);
+    let (_, _, light, _) = crash("hatch", "sedan", 20.0, Vec3::Z);
+    assert!(
+        !light,
+        "a 20 km/h knock from behind tore the hatchback's tank"
+    );
+}

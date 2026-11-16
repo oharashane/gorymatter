@@ -168,7 +168,26 @@ pub struct VehicleFile {
     /// the reminder you see as you get in (D-162).
     #[serde(default)]
     pub keys: Vec<[String; 2]>,
+    /// Where its petrol tank is and what guards it (D-188's addition, play's `fire`); none, and
+    /// the game puts one under the rear of its floor, torn by a hard enough crash.
+    #[serde(default)]
+    pub tank: Option<TankSpec>,
 }
+
+/// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the
+/// chassis's centre (m), and `guard`: how far a crumple panel round it and no higher than it (its
+/// middle within `TANK_NEAR` of the tank's) may be pushed in before it reaches the tank and tears
+/// it.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct TankSpec {
+    pub litres: f32,
+    pub at: [f32; 3],
+    pub guard: f32,
+}
+
+/// A crumple panel whose middle is this near a tank's (m) guards it (`TankSpec::guard`).
+pub const TANK_NEAR: f32 = 0.6;
 
 /// A panel of sheet metal (D-32, `sheet.rs`): a grid of `points` (across, along) over `x`
 /// across and `z` along at height `y` (against the chassis's centre, as a panel's `at`),

@@ -21,6 +21,8 @@ next spawn. The town itself is laid out once, when the server starts.
 name = "booth"                 # its file's name
 about = "A phone booth: 300 kg of steel bolted down at its corners."
 material = "metal"             # metal, wood, concrete, glass or flesh: what it sounds like
+fuel = "wood"                  # what it burns as, if it burns (D-188): wood, paper, cloth, rubber,
+                               # plastic, petrol or flesh; none, and it does not burn (optional)
 friction = 0.6                 # its surface's (0.6 unless given)
 mass = 300                     # kg, the whole thing; or `density = 600`, kg/m³ over its parts
                                # as built; or neither, and each part gives its own `mass`
@@ -82,6 +84,15 @@ The menu is written in Rust (`crates/gmat/src/thing.rs`, `Behaviour`); a file pi
 - `screen`: it carries a screen of `cols` by `lines` characters (D-126, the billboard). What it
   shows is a feed the game keeps in Rust (`play::screen`), rows of text the page draws; the
   generator hangs the screen's sign on the thing, and a round shoots it out.
+
+## Fire
+
+A thing with a `fuel` burns as that fuel (D-188, play's `fire.rs`, where each fuel's numbers are:
+its ignition temperature, heat of combustion, burning rate, skin and char): heat from a fire near it
+warms its surface until it catches, it burns over its whole surface and goes out as char, darkened;
+a held thing's weld then holds less. A thing of metal and no fuel gets hot and never burns; the
+fire barrel's fire is its own (`burns`) and heats what is near it. The wooden things burn as wood,
+the carton as paper, the sofa, the bed and the awning as cloth.
 
 ## The files
 

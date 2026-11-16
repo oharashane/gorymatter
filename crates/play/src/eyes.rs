@@ -171,10 +171,11 @@ impl Game {
                 }
                 (None, None) => (at + Vec3::Y * 0.5, Vec::new(), false),
             };
+            // (a fire near is light too, D-188)
             let light = if sun || lamps {
                 f32::MAX
             } else {
-                self.den.light.at(at)
+                self.den.light.at(at) + self.fire_light_at(at)
             };
             seen.push(Seen {
                 k,

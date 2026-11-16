@@ -6,6 +6,7 @@
 name = "awning"
 about = "A shop's awning: 30 kg of canvas on a light frame along the wall; a pistol round at its edge, or someone standing on it, brings it down."
 material = "wood"
+fuel = "cloth"  # what it burns as (D-188)
 friction = 0.6
 mass = 30
 

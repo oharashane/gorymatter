@@ -588,3 +588,23 @@ every vehicle has (WASD, the mouse, E, Q, the paddles, Space), as `[key, what it
 says them: what a key does is play's (`drive`, the vehicle's own module). The game sends them with the
 vehicle's objects, a vehicle that drives itself adding its hand-back, and the page lists them, with
 each bolt-on kit's (`kits/README.md`), low at the left for a few seconds each time someone gets in.
+
+## A petrol tank, and fire
+
+Every vehicle with a fuel engine carries petrol (D-188, play's `fire.rs`): half a tank, a litre for
+every 30 kg of its chassis, under the rear of its floor unless its file places it. It tears when the
+vehicle blows up (D-30), when its own fire heats it past 250 °C, or in a bad crash (D-188's
+addition): a change of velocity within a quarter second past the world's `crash_fire` struck at the
+back or a side; struck at the front, its engine bay catches instead. The petrol runs out into a pool
+on the road that burns. An electric carries none.
+
+```toml
+[tank]                          # where its tank is and what guards it (optional)
+litres = 40                     # what it holds full (the game fills half)
+at = [0, -0.22, -1.48]          # its middle against the chassis's centre, m
+guard = 0.25                    # m a crumple panel round it (within 0.6 m, no higher) is pushed in
+                                # before it reaches the tank and tears it
+```
+
+A file that places its tank tears it by its crumple, not by the crash's change: the hatchback's
+sits behind its rear axle with only its rear bumper's crumple mount behind it.

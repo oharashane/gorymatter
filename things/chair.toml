@@ -4,6 +4,7 @@
 name = "chair"
 about = "A wooden chair, its seat 0.46 m up and its back 0.9 m, 6 kg, free on the floor."
 material = "wood"
+fuel = "wood"  # what it burns as (D-188)
 friction = 0.6
 mass = 6
 

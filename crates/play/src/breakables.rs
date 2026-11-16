@@ -36,6 +36,8 @@ pub(crate) struct Spec {
     pub(crate) friction: f32,
     pub(crate) mat: &'static str,
     pub(crate) lamp: bool,
+    /// What it burns as, if it burns (D-188).
+    pub(crate) fuel: Option<&'static str>,
 }
 
 impl Spec {
@@ -52,6 +54,7 @@ impl Spec {
             friction: file.friction,
             mat: file.material(),
             lamp: file.lamp().is_some(),
+            fuel: file.fuel(),
         }
     }
 }
@@ -648,6 +651,7 @@ impl Game {
         let id = self.add_obj(Some(body), None, vis);
         self.objs[id].mat = sp.mat;
         self.objs[id].thing = true;
+        self.objs[id].burns = crate::fire::Burnable::of(sp.fuel, sp.mat);
         self.things.push(Fixture {
             kind: t.kind,
             obj: id,
