@@ -11597,7 +11597,11 @@ count of the town's falls (of 89 in three minutes, 29 lay face down 3 s on, and 
   has it, over 13 of 18 (16), 31 falls (26), none died stuck (none). So it gets up more often and
   sooner from the front and off edges; walking into steps with the game's step-up it got over
   3 fewer times in 18 and fell 5 more, within what six runs a height can tell apart, and nothing
-  died stuck. To dev only; the owner judges it by look (D-10).
+  died stuck. **Held out again** before it reached dev: with it in the brain, D-61's walled-off scene
+  (`a_smart_zombie_goes_round_the_wall_a_dumb_one_walks_into`, the suite's) failed: the smart zombie
+  fell 3 times and never took hold of the player in 60 s, against 1 fall and hold at 33.2 s with
+  140_02 (the same build, only `getup_front` changed). So the brain keeps 140_02; the pick's file
+  stays for a night that trains it with the walk round a wall and into steps in its episodes.
 
 ## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
 

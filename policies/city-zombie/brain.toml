@@ -84,8 +84,11 @@ getup = "getup-140_08-edge"
 # 0.4 and 0.5 m facing it, sixteen shoves each): up in 48 of 48 and none died stuck (46, 1); on
 # the open floor 48 of 48, 9.1 s against 10.0. Walking into steps (climb_measured, 18 runs):
 # nobody stepping up, 35 falls, 2 died stuck (39, 1); every zombie stepping up as the game has
-# it, over 13 of 18 (16), 31 falls (26), none died stuck (0).
-getup_front = "getup-140_02-front"
+# it, over 13 of 18 (16), 31 falls (26), none died stuck (0). Held out again: in D-61's walled-off
+# scene (a_smart_zombie_goes_round_the_wall_a_dumb_one_walks_into) the smart zombie with it fell 3
+# times and never reached the player in 60 s (with 140_02: 1 fall, took hold at 33.2 s). Its file
+# stays for another night.
+getup_front = "getup-140_02"
 getup_side = "getup-139_18"
 crawl = "crawl"
 # (2026-11-06, D-108) step: up onto a step 0.25 to 0.6 m high, from the walk's stride. CMU 88_02's
