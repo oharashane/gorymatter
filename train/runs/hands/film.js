@@ -45,10 +45,13 @@ fs.mkdirSync(out, { recursive: true });
     await key('KeyW', true);
     await film(3000);
     await note('walking');
-    await key('ShiftLeft', true);
+    // (the run, D-190: W let go and tapped, then held again)
+    await key('KeyW', false);
+    await key('KeyW', true);
+    await key('KeyW', false);
+    await key('KeyW', true);
     await film(3000);
     await note('running');
-    await key('ShiftLeft', false);
     await key('KeyW', false);
     await film(1500);
     await note('stopped');

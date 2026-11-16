@@ -187,8 +187,8 @@ const AIR_ACCEL: f32 = 1.0;
 const HOP_TOP: f32 = 24.0;
 /// Walking down the pistol's sights, m/s.
 const AIM_PACE: f32 = 1.8;
-/// Sneaking (C held on foot, D-179), m/s: as slow as down the sights, under the pace whose steps
-/// a zombie hears (`hear::STEP_LOUD`).
+/// Sneaking (Shift held on foot, D-190; C until then, D-179), m/s: as slow as down the sights,
+/// under the pace whose steps a zombie hears (`hear::STEP_LOUD`).
 pub(crate) const SNEAK_PACE: f32 = 1.8;
 /// Leaning out down the sights (the owner, 2026-11-02: "when in aiming mode, i want A and D
 /// keys to move only slightly, but more lean to that side, like rainbow six games peaking
@@ -527,11 +527,17 @@ struct Input {
     s: f32,
     #[serde(default)]
     yaw: f32,
+    /// On foot the run: W tapped and held again (D-190, Shift before); driving, Shift held (the
+    /// roadster's thrusters, D-145).
     #[serde(default)]
     run: bool,
-    /// C held on foot: sneaking, a slow walk whose steps the zombies do not hear (D-179).
+    /// Shift held on foot (C before D-190): sneaking, a slow walk whose steps the zombies do not
+    /// hear (D-179), that stops at an edge instead of walking off it (`footing::ledge`).
     #[serde(default)]
     sneak: bool,
+    /// C held on foot: stop, drop and roll when on fire (D-188; sneaking did it until D-190).
+    #[serde(default)]
+    roll: bool,
     #[serde(default)]
     hb: bool,
     #[serde(default)]
@@ -7244,6 +7250,10 @@ impl Game {
             }
             if h.length() > ceiling {
                 h *= ceiling / h.length();
+            }
+            // (sneaking, your feet keep you from walking off an edge, D-190)
+            if input.sneak && supported && !jump && p.line.is_none() {
+                h = footing::ledge(&self.world, feet, h, DT);
             }
         }
         vel.x = h.x + carry.x;
