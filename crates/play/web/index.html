@@ -5840,6 +5840,7 @@ function onEvent(e) {
   // (or what it shows over them, D-178: a showing, or dark once its thing fell)
   if (e.k === 'screen') { if (e.dark) screenRows(e.i, [], true); else if ('play' in e) screenPlay(e.i, e.play); else screenRows(e.i, e.rows, false); }
   if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows, e.play, e.map); // (a cybercab's screen, D-148)
+  if (e.k === 'web') setWeb(e); // (a spider's web as it hangs now, D-184)
   if (e.k === 'carscreen') carScreenPlay(e.veh, e.play); // (a car's centre screen, D-178)
   if (e.k === 'anims') loadAnims(e.key); // (screens/ changed, D-178)
   if (e.k === 'map') loadMap(e.key); // (the town changed: the map made again, D-178's addition)
@@ -6725,6 +6726,8 @@ function connect() {
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) { screenRows(sc.i, sc.rows, sc.dead); if (sc.play) screenPlay(sc.i, sc.play); }
       for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows, sc.play, sc.map); // (the cybercabs', D-148)
+      for (const id of [...webs.keys()]) dropWeb(id);
+      for (const w of m.webs || []) setWeb(w); // (the spiders' webs, D-184)
       // (the screens' animations, D-178, and the centre screens' showings under way)
       loadAnims(m.anims);
       loadMap(m.map); // (the centre screens' map, D-178's addition)
@@ -11175,6 +11178,45 @@ function wake(o) {
   o.group.matrixAutoUpdate = true;
   placeObj(o);
 }
+// The spiders' webs (D-184): each strand a fine pale line between its ends, through the point where
+// something holds it (a thing's, at its place on it; a player's, from their feet); a strand torn,
+// still stuck to what tore it, trails a little from it. Paler near a lamp, faint in the dark.
+const webs = new Map(), webAt = new T.Vector3(), webCol = new T.Color(), WEB_TRAIL = 0.9;
+function dropWeb(id) { const W = webs.get(id); if (!W) return; scene.remove(W.line); W.line.geometry.dispose(); W.line.material.dispose(); webs.delete(id); }
+function setWeb(w) {
+  dropWeb(w.id);
+  const s = (w.s || []).filter((x) => !x.gone || x.on);
+  if (!s.length) return;
+  const geom = new T.BufferGeometry();
+  geom.setAttribute('position', new T.BufferAttribute(new Float32Array(s.length * 12), 3));
+  const W = { s, geom, held: s.some((x) => x.on), line: null };
+  const mid = [0, 0, 0]; for (const x of s) for (let k = 0; k < 3; k++) mid[k] += (x.a[k] + x.b[k]) / (2 * s.length);
+  lightAt(mid[0], mid[1], mid[2], webCol);
+  const lit = Math.min(1, (webCol.r + webCol.g + webCol.b) / 3);
+  W.line = new T.LineSegments(geom, new T.LineBasicMaterial({ color: 0xe8eef4, transparent: true, opacity: 0.22 + 0.6 * lit + 0.3 * sunK, depthWrite: false }));
+  W.line.frustumCulled = false;
+  scene.add(W.line);
+  webs.set(w.id, W);
+  placeWeb(W);
+}
+function webHold(x, out) {
+  if (!x.on) return null;
+  if (x.on.obj != null) { const o = objs.get(x.on.obj); if (!o) return null; return out.set(x.on.at[0], x.on.at[1], x.on.at[2]).applyQuaternion(o.group.quaternion).add(o.group.position); }
+  const q = playersAt().find((p) => p.id === x.on.who); if (!q) return null;
+  return out.set(q.feet[0] + x.on.at[0], q.feet[1] + x.on.at[1], q.feet[2] + x.on.at[2]);
+}
+function placeWeb(W) {
+  const a = W.geom.attributes.position.array; let n = 0;
+  const put = (p) => { a[n++] = p[0]; a[n++] = p[1]; a[n++] = p[2]; };
+  for (const x of W.s) {
+    const h = webHold(x, webAt);
+    if (x.gone && h) { const d = [x.a[0] - h.x, x.a[1] - h.y, x.a[2] - h.z], l = Math.hypot(d[0], d[1], d[2]) || 1, e = [h.x + d[0] / l * WEB_TRAIL, h.y + d[1] / l * WEB_TRAIL - 0.3, h.z + d[2] / l * WEB_TRAIL]; put([h.x, h.y, h.z]); put(e); put(e); put(e); }
+    else if (h) { const m = [h.x, h.y, h.z]; put(x.a); put(m); put(m); put(x.b); }
+    else { put(x.a); put(x.b); put(x.b); put(x.b); }
+  }
+  W.geom.attributes.position.needsUpdate = true;
+}
+function placeWebs() { for (const W of webs.values()) if (W.held) placeWeb(W); }
 // The spiders' hips (D-182): a faint orange glow on each within a sword's reach of you (the blade
 // reaches 2 m and aims to 2.6), fading out over the next metre.
 const spiderJoints = [], JOINT_NEAR = 2.6, JOINT_GLOW = new T.Color(0xff6a1a).multiplyScalar(0.35), jointAt = new T.Vector3();
@@ -11191,6 +11233,7 @@ function glowJoints() {
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
   glowJoints();
+  placeWebs();
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)
   for (const [id, o] of objs) {
     if (o.dormant) {

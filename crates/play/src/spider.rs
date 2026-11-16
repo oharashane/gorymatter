@@ -1062,6 +1062,12 @@ impl Game {
             } else {
                 None
             };
+            // (its webs, after nobody: spinning one, or called by one shaking, D-184)
+            let web = if self.spiders[i].told.is_none() && rage.is_none() && near.is_none() {
+                self.spider_webs(i, pos)
+            } else {
+                None
+            };
             let s = &mut self.spiders[i];
             if !hid {
                 s.leave = 0;
@@ -1095,6 +1101,14 @@ impl Game {
                 (None, Some(d)) if d.length() > 0.05 => {
                     s.dir = d.normalize();
                     s.speed = CLOSE_SPEED + (1.0 - CLOSE_SPEED) * (d.length() / FULL_FROM).min(1.0);
+                }
+                (None, None) if web.is_some() => {
+                    if let Some((dir, speed)) = web {
+                        if dir.length() > 0.5 {
+                            s.dir = dir;
+                        }
+                        s.speed = speed;
+                    }
                 }
                 (None, None) if leaving => {
                     if let Some(r) = refuge {
@@ -1897,6 +1911,20 @@ impl Game {
         };
         let query = oxijolt::CollideShape::new(&s.shapes[0], v3(p), q.into())
             .max_separation_distance(HEAD_TOUCH);
+        self.world
+            .collide_shape(&query, &QueryFilter::new())
+            .is_ok_and(|hits| hits.iter().any(|h| h.body == body))
+    }
+
+    /// Whether spider `i`'s cephalothorax, its fangs with it, is within `gap` m of `body` (D-184:
+    /// eating what is stuck in its web).
+    pub(crate) fn head_near(&self, i: usize, body: BodyId, gap: f32) -> bool {
+        let s = &self.spiders[i];
+        let Some((p, q)) = pose(&self.world, s.spider.torso) else {
+            return false;
+        };
+        let query =
+            oxijolt::CollideShape::new(&s.shapes[0], v3(p), q.into()).max_separation_distance(gap);
         self.world
             .collide_shape(&query, &QueryFilter::new())
             .is_ok_and(|hits| hits.iter().any(|h| h.body == body))
