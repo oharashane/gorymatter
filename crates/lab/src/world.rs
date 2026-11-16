@@ -74,6 +74,40 @@ pub fn floor(world: &mut PhysicsWorld) -> Result<BodyId, BodyError> {
     )
 }
 
+/// The 200 m floor tilted by `turn` about the origin (D-186's addition: a slope, its top through
+/// the origin where the body stands); `Quat::IDENTITY` is `floor`.
+pub fn floor_turned(world: &mut PhysicsWorld, turn: glam::Quat) -> Result<BodyId, BodyError> {
+    let shape = Shape::new_box(oxijolt::Vec3::new(100.0, 0.5, 100.0)).expect("a box");
+    let c = turn * glam::Vec3::new(0.0, -0.5, 0.0);
+    world.create_body(
+        &shape,
+        &BodySettings::new_static()
+            .position(RVec3::new(c.x, c.y, c.z))
+            .rotation(turn.into())
+            .friction(0.9),
+    )
+}
+
+/// A static box standing on the floor tilted by `turn` (as `floor_turned`), centred at (x, z) of
+/// the floor's own frame.
+pub fn block_turned(
+    world: &mut PhysicsWorld,
+    half: glam::Vec3,
+    x: f32,
+    z: f32,
+    turn: glam::Quat,
+) -> Result<BodyId, BodyError> {
+    let shape = Shape::new_box(half.into()).expect("a box");
+    let c = turn * glam::Vec3::new(x, half.y, z);
+    world.create_body(
+        &shape,
+        &BodySettings::new_static()
+            .position(RVec3::new(c.x, c.y, c.z))
+            .rotation(turn.into())
+            .friction(0.9),
+    )
+}
+
 /// A static box whose bottom sits on the floor, centred at (x, z).
 pub fn block(
     world: &mut PhysicsWorld,

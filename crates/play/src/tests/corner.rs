@@ -133,8 +133,10 @@ fn the_corner_building_is_walked_through() {
     for (what, n, of, _) in &rows {
         assert_eq!(n, of, "{what}");
     }
-    // (the first floor's 3.75 m over the ground, the roof's 10.23, D-131)
-    let ground = g.floor_at(x1 + 3.0, -22.1, 1.0);
+    // (the first floor's 3.75 m over the ground, the roof's 10.23, D-131: over the ground floor
+    // just inside the stair's door, which on hills may stand up steps from the paving outside,
+    // D-186's addition; on the level the two are one)
+    let ground = g.floor_at(x1 - 1.0, -22.1, 1.0);
     println!(
         "CORNER the first floor's landing {:.2} m over the street, the flat {:.2}, the roof {:.2}",
         first - ground,

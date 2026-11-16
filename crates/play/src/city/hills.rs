@@ -20,9 +20,20 @@
 //!   they light or stand on. Beyond the hills nothing is touched. A plot re-made is laid in its own
 //!   frame before it is turned into place (`Gen::drape_plot`, `Hills::framed`).
 //!
+//! - **Doors meet the street** (D-186's addition; the owner, 2026-11-16: "does need to meet
+//!   street, so either level or create foot steps/porches"). A building one walks into (a `Room`:
+//!   the shops, the corner building, the burger place, the court house) is set down whole at the
+//!   height of the street before its highest door, or higher if the ground under it rises more
+//!   (its floor is never under the block's top), and its floor is made level and solid over its
+//!   whole footprint (a hull from under the ground up to its floor). A door whose street is lower
+//!   than its floor by more than `LEVEL_WITHIN` gets steps out over the street, each riser at most
+//!   `RISER_MOST` (D-89's smart zombies walk a step of 0.2 m; anyone does), solid and colliding,
+//!   drawn with the floor they lead to.
+//!
 //! Nothing here draws from the town's random numbers: the swells come from numbers of their own.
 
 use super::*;
+use std::collections::BTreeMap;
 
 /// The town's ground (D-186): its swells and hollows, each (x, z, height, spread).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -31,6 +42,103 @@ pub struct Hills {
     /// The frame points are given in (a layout's plot built square before it is turned into place,
     /// D-180): its origin and turn; none, the world's.
     pub frame: Option<([f32; 3], f32)>,
+    /// The buildings one walks into are set down level with the street at their doors, steps up
+    /// where not (D-186's addition); off (`PLAY_HILLS_DOORS=0`, for a comparison), as D-186 laid
+    /// them.
+    pub doors: bool,
+}
+
+/// The height the owner asked to try (2026-11-16: "let's try 1m for now"): what the tests and the
+/// measures mean by hills on.
+#[cfg_attr(not(test), allow(dead_code))]
+pub const ON: f32 = 1.0;
+
+/// A door whose street is within this of its floor meets it level (m): no step.
+pub const LEVEL_WITHIN: f32 = 0.05;
+/// A step's riser at most (m): built to this, so the ground's own fall under a step keeps it under
+/// 0.2 m (D-89: the smart zombies' map walks a step up to 0.2 m).
+pub const RISER_MOST: f32 = 0.19;
+/// The top step before a door (its landing) and each tread below it, how far out (m), and how far
+/// past the door's sides the steps reach.
+const LANDING: f32 = 0.6;
+const TREAD: f32 = 0.32;
+const STEP_SIDE: f32 = 0.3;
+/// A part within this of a room's walls all round is the room's, set down with it (m: its trims
+/// and its roof's band stand proud of its walls).
+const ROOM_PAD: f32 = 0.4;
+/// What hangs on a room's walls (more than a metre up, this far out at most: an awning, a sign, a
+/// light) goes up and down with it.
+const ROOM_REACH: f32 = 1.3;
+/// The floors' colour slots, where a door's steps are drawn with the floor they lead to.
+const FLOOR_SLOTS: [&str; 5] = ["tile", "shopfloor", "lino", "terrazzo", "marble"];
+
+/// A door into a room (D-186's addition).
+#[derive(Clone, Debug)]
+pub struct Doorway {
+    /// Its threshold's middle, on the wall's outer face, at the floor (as built on the level).
+    pub at: Vec3,
+    /// Out of the building, level.
+    pub out: Vec3,
+    /// How wide it is (m).
+    pub wide: f32,
+    /// How far out from the threshold the building meets the street on the level (m): 0 for a door
+    /// in a wall on the street, the court house's portico and steps for its doors.
+    pub reach: f32,
+    /// On hills: the risers of the steps built before it (none: it meets the street level), and
+    /// whether they are drawn (with the floor behind it).
+    pub steps: Vec<f32>,
+    pub drawn: bool,
+}
+
+impl Doorway {
+    pub fn new(at: Vec3, out: Vec3, wide: f32, reach: f32) -> Doorway {
+        Doorway {
+            at,
+            out,
+            wide,
+            reach,
+            steps: Vec::new(),
+            drawn: false,
+        }
+    }
+
+    /// The way along it (its left, looking out).
+    pub fn along(&self) -> Vec3 {
+        Vec3::new(self.out.z, 0.0, -self.out.x)
+    }
+}
+
+/// A building one walks into (D-186's addition): what is set down whole with it, its floor, its
+/// doors.
+#[derive(Clone, Debug)]
+pub struct Room {
+    /// Its walls' outside (x0, z0, x1, z1), in its frame.
+    pub rect: [f32; 4],
+    /// Its ground floor's top over the town's ground, as built on the level (the block's top for a
+    /// shop; the court house's podium).
+    pub floor: f32,
+    /// The part of it one walks in (x0, z0, x1, z1), where its floor must stand over the ground:
+    /// a shop's front, not its back rooms, shut and solid; none, all of it.
+    pub open: Option<[f32; 4]>,
+    pub doors: Vec<Doorway>,
+    /// The lot it was built on, if any (a plot re-made takes it away).
+    pub owner: Option<Owner>,
+    /// On hills, how far it was set down up (m over where it was built).
+    pub up: Option<f32>,
+    /// The frame its rect is in (a layout's plot turned into place: its origin and turn); none, the
+    /// world's.
+    pub frame: Option<(Vec3, f32)>,
+}
+
+impl Room {
+    /// Its rect's point (x, z) in the world (y 0).
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn world(&self, x: f32, z: f32) -> Vec3 {
+        match self.frame {
+            None => Vec3::new(x, 0.0, z),
+            Some((o, turn)) => o + Quat::from_rotation_y(-turn) * Vec3::new(x, 0.0, z),
+        }
+    }
 }
 
 /// How far out from the town's middle the ground rises and falls at all (m): at the town's edge it
@@ -121,7 +229,11 @@ impl Hills {
                 ]
             })
             .collect();
-        let mut hills = Hills { bumps, frame: None };
+        let mut hills = Hills {
+            bumps,
+            frame: None,
+            doors: std::env::var("PLAY_HILLS_DOORS").map_or(true, |v| v.trim() != "0"),
+        };
         // (every town's as uneven: its highest or lowest 2 m from level, unless that would make it
         // steeper than 4.5%)
         let (mut most, mut steep) = (0.0f32, 0.0f32);
@@ -142,12 +254,23 @@ impl Hills {
         hills
     }
 
+    /// The ground of the town of `seed` `high` m high (D-186's addition): `of`'s, at most 2 m and
+    /// 4.5%, scaled to `high` (1 m: at most a metre up or down, its steepest under 2.3%).
+    pub fn of_height(seed: u32, high: f32) -> Hills {
+        let mut hills = Hills::of(seed);
+        for b in hills.bumps.iter_mut() {
+            b[2] *= high / HIGHEST;
+        }
+        hills
+    }
+
     /// The same ground with points given in the frame at `origin` turned by `turn` (as a plot's
     /// is, `daily::Plot::world`).
     pub fn framed(&self, origin: Vec3, turn: f32) -> Hills {
         Hills {
             bumps: self.bumps.clone(),
             frame: Some((origin.into(), turn)),
+            doors: self.doors,
         }
     }
 
@@ -199,8 +322,13 @@ impl Hills {
 
     /// The lowest and the highest ground under rect (x0, z0, x1, z1), sampled every 2 m.
     pub fn range(&self, r: [f32; 4]) -> (f32, f32) {
-        let nx = ((r[2] - r[0]) / 2.0).ceil().max(1.0) as usize;
-        let nz = ((r[3] - r[1]) / 2.0).ceil().max(1.0) as usize;
+        self.range_by(r, 2.0)
+    }
+
+    /// The lowest and the highest ground under rect (x0, z0, x1, z1), sampled every `step` m.
+    pub fn range_by(&self, r: [f32; 4], step: f32) -> (f32, f32) {
+        let nx = ((r[2] - r[0]) / step).ceil().max(1.0) as usize;
+        let nz = ((r[3] - r[1]) / step).ceil().max(1.0) as usize;
         let mut lo = f32::MAX;
         let mut hi = f32::MIN;
         for i in 0..=nx {
@@ -520,41 +648,82 @@ impl Gen {
     fn drape_with(&mut self, hills: &Hills, places_here: bool) {
         let h = |x: f32, z: f32| hills.height(x, z);
         let n = self.c.parts.len();
-        // which parts are a thing's (set down whole at its anchor's ground)
+        // the rooms (D-186's addition), each set down level with the street at its doors: their
+        // footprints, where each is set down and the lowest ground under it (none with the doors
+        // off: as D-186 laid them)
+        let rooms: Vec<([f32; 4], f32, f32)> = if hills.doors {
+            self.room_levels(hills)
+        } else {
+            Vec::new()
+        };
+        // a room's (up, lo) for what lies within its walls, its trims and its roof's band
+        let room_of = |r: Option<[f32; 4]>| {
+            let r = r?;
+            rooms
+                .iter()
+                .find(|(f, _, _)| {
+                    r[0] >= f[0] - ROOM_PAD
+                        && r[2] <= f[2] + ROOM_PAD
+                        && r[1] >= f[1] - ROOM_PAD
+                        && r[3] <= f[3] + ROOM_PAD
+                })
+                .map(|&(_, up, lo)| (up, lo))
+        };
+        // and for what stands in one or hangs on its walls, at (x, y, z) as built
+        let room_at = |x: f32, y: f32, z: f32| {
+            rooms
+                .iter()
+                .find(|(f, _, _)| {
+                    let pad = if y > 1.0 { ROOM_REACH } else { 0.05 };
+                    x >= f[0] - pad && x <= f[2] + pad && z >= f[1] - pad && z <= f[3] + pad
+                })
+                .map(|&(_, up, _)| up)
+        };
+        // which parts are a thing's (set down whole at its anchor's ground, or with the room it
+        // stands in or hangs on)
         let mut of_thing: Vec<Option<f32>> = vec![None; n];
-        for t in &self.c.things {
-            let Some(a) = t.anchor else {
+        let thing_up: Vec<Option<f32>> = self
+            .c
+            .things
+            .iter()
+            .map(|t| {
+                t.anchor
+                    .map(|a| room_at(a.x, a.y, a.z).unwrap_or_else(|| h(a.x, a.z)))
+            })
+            .collect();
+        for (t, up) in self.c.things.iter().zip(&thing_up) {
+            let Some(up) = *up else {
                 continue;
             };
-            let up = h(a.x, a.z);
             for i in t.made.parts.0..t.made.parts.1.min(n) {
                 of_thing[i] = Some(up);
             }
         }
         // the buildings' footprints, each set down whole at its middle's ground: the generated
         // ones', and the places' in the town (the court house, the burger place, the corner
-        // building, the billboard: where their sites set them down)
+        // building, the billboard: where their sites set them down); with the doors, the rooms
+        // first (the court house, the burger place and the corner building among them)
         let (court, middle) = (self.c.sites.court, self.c.sites.middle);
         let mut places = Vec::new();
         if places_here {
-            places.extend([
-                court.rect(north::COURT_HOUSE),
-                court.rect([PLACES_BLOCK[0], 0.0, PLACES_BLOCK[2], PLACES_BLOCK[3]]),
-                middle.rect(corner::CORNER),
-            ]);
+            if !hills.doors {
+                places.extend([
+                    court.rect(north::COURT_HOUSE),
+                    court.rect([PLACES_BLOCK[0], 0.0, PLACES_BLOCK[2], PLACES_BLOCK[3]]),
+                    middle.rect(corner::CORNER),
+                ]);
+            }
             if let Some(b) = &self.c.billboard {
                 places.push(b.rect);
             }
         }
-        let foot: Vec<([f32; 4], f32, f32)> = self
-            .c
-            .foot
+        let foot: Vec<([f32; 4], f32, f32)> = rooms
             .iter()
-            .chain(places.iter())
-            .map(|f| {
+            .copied()
+            .chain(self.c.foot.iter().chain(places.iter()).map(|f| {
                 let (lo, _) = hills.range(*f);
                 (*f, h((f[0] + f[2]) / 2.0, (f[1] + f[3]) / 2.0), lo)
-            })
+            }))
             .collect();
         let foot_of = |x: f32, z: f32| {
             foot.iter()
@@ -585,9 +754,12 @@ impl Gen {
                 continue;
             }
             let part = std::mem::replace(&mut self.c.parts[i], Part::Gone);
+            // (a room's part, with the doors: set down with it, never laid)
+            let in_room = room_of(bounds(&part));
             self.c.parts[i] = match part {
                 Part::Box { b, s, .. }
                     if of_thing[i].is_none()
+                        && in_room.is_none()
                         && (is_flat(&b)
                             || (b[1] <= 0.3 && b[4] <= 0.6 && in_laid(b[0], b[2], b[3], b[5]))) =>
                 {
@@ -610,7 +782,7 @@ impl Gen {
                     let (cx, cz) = ((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0);
                     let (up, lo) = match of_thing[i] {
                         Some(up) => (up, None),
-                        None => match foot_of(cx, cz) {
+                        None => match in_room.or_else(|| foot_of(cx, cz)) {
                             Some((up, lo)) => (up, Some(lo)),
                             None => (h(cx, cz), Some(hills.range([b[0], b[2], b[3], b[5]]).0)),
                         },
@@ -634,7 +806,7 @@ impl Gen {
                     // (a kerb's slope: a thin plank by the ground, laid over it as a surface)
                     let rot = Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize();
                     let thin = hh[0].min(hh[1]).min(hh[2]) <= 0.15 && c[1] <= 0.4;
-                    if thin && of_thing[i].is_none() {
+                    if thin && of_thing[i].is_none() && in_room.is_none() {
                         // its four corners on the face that looks most up
                         let axes = [rot * Vec3::X, rot * Vec3::Y, rot * Vec3::Z];
                         let k = (0..3)
@@ -656,6 +828,7 @@ impl Gen {
                         Part::Surface { v, t, lift: 0.0, s }
                     } else {
                         let up = of_thing[i]
+                            .or_else(|| in_room.map(|f| f.0))
                             .or_else(|| foot_of(c[0], c[2]).map(|f| f.0))
                             .unwrap_or_else(|| h(c[0], c[2]));
                         Part::Rbox {
@@ -670,6 +843,7 @@ impl Gen {
                 Part::Quad {
                     p0, u, v, n: nn, s, ..
                 } if of_thing[i].is_none()
+                    && in_room.is_none()
                     && nn[1] > 0.99
                     && u[1].abs() < 1e-3
                     && v[1].abs() < 1e-3
@@ -685,6 +859,18 @@ impl Gen {
                     // over it (the asphalt solid as the ground, as a surface of it is)
                     let (v, t) =
                         draped_grid(hills, Vec3::from(p0), Vec3::from(u), Vec3::from(v), CELL);
+                    // (and with the doors, D-186's addition, solid under it a metre deep, a hull a
+                    // cell: the surface alone has no inside, and a severed piece made one body
+                    // half in it, or a torn panel, fell through to the ground 3 m under the town,
+                    // where the trash trucks lost it)
+                    if hills.doors && (s == "asphalt" || s == "dirt") {
+                        hulls.extend(cell_hulls(&v, &t, 1.0).into_iter().filter(|h| {
+                            bounds_of(h).is_some_and(|r| near(r[0], r[1], r[2], r[3]))
+                        }));
+                        // (the hulls alone are what collides there, the surface only drawn: the
+                        // two at one height, every cell's seam twice over, tripped zombies)
+                        self.c.mesh_off.push(i);
+                    }
                     Part::Surface { v, t, lift: 0.0, s }
                 }
                 Part::Quad {
@@ -697,6 +883,7 @@ impl Gen {
                 } => {
                     let m = Vec3::from(p0) + (Vec3::from(u) + Vec3::from(v)) * 0.5;
                     let up = of_thing[i]
+                        .or_else(|| in_room.map(|f| f.0))
                         .or_else(|| foot_of(m.x, m.z).map(|f| f.0))
                         .unwrap_or_else(|| h(m.x, m.z));
                     Part::Quad {
@@ -720,6 +907,7 @@ impl Gen {
                     bottom,
                 } => {
                     let up = of_thing[i]
+                        .or_else(|| in_room.map(|f| f.0))
                         .or_else(|| foot_of(x, z).map(|f| f.0))
                         .unwrap_or_else(|| h(x, z));
                     Part::Cyl {
@@ -745,6 +933,7 @@ impl Gen {
                     base,
                 } => {
                     let up = of_thing[i]
+                        .or_else(|| in_room.map(|f| f.0))
                         .or_else(|| foot_of(x, z).map(|f| f.0))
                         .unwrap_or_else(|| h(x, z));
                     Part::Cone {
@@ -756,6 +945,16 @@ impl Gen {
                         sides,
                         s,
                         base,
+                    }
+                }
+                Part::Surface { v, t, lift, s } if in_room.is_some() => {
+                    // (a room's, set down with it)
+                    let up = in_room.map_or(0.0, |f| f.0);
+                    Part::Surface {
+                        v: v.iter().map(|p| [p[0], p[1] + up, p[2]]).collect(),
+                        t,
+                        lift,
+                        s,
                     }
                 }
                 Part::Surface { v, t, lift, s } => {
@@ -827,6 +1026,10 @@ impl Gen {
                 Part::Gone => Part::Gone,
             };
         }
+        // the rooms' floors and the steps up to their doors (D-186's addition)
+        if hills.doors {
+            self.room_steps(hills, &rooms, places_here, &mut hulls);
+        }
         // (every laid point to the millimetre)
         for part in self.c.parts.iter_mut() {
             if let Part::Surface { v, .. } = part
@@ -842,31 +1045,35 @@ impl Gen {
                 *p = mm(*p);
             }
         }
-        // what lights, glows and stands with the parts
+        // what lights, glows and stands with the parts (with a room it hangs on)
+        let up_of = |x: f32, y: f32, z: f32| {
+            room_at(x, y, z)
+                .or_else(|| foot_of(x, z).map(|f| f.0))
+                .unwrap_or_else(|| h(x, z))
+        };
         for l in self.c.lights.iter_mut() {
-            l.y += foot_of(l.x, l.z).map_or_else(|| h(l.x, l.z), |f| f.0);
+            l.y += up_of(l.x, l.y, l.z);
         }
         for e in self.c.emis.iter_mut() {
             for p in e.p.chunks_mut(3) {
-                p[1] += foot_of(p[0], p[2]).map_or_else(|| h(p[0], p[2]), |f| f.0);
+                p[1] += up_of(p[0], p[1], p[2]);
             }
         }
         for g in self.c.halos.iter_mut() {
             for p in g.p.chunks_mut(3) {
-                p[1] += foot_of(p[0], p[2]).map_or_else(|| h(p[0], p[2]), |f| f.0);
+                p[1] += up_of(p[0], p[1], p[2]);
             }
         }
         for s in self.c.signs.iter_mut() {
-            s.y += foot_of(s.x, s.z).map_or_else(|| h(s.x, s.z), |f| f.0);
+            s.y += up_of(s.x, s.y, s.z);
         }
         for g in self.c.glow_boxes.iter_mut() {
-            let up = foot_of((g[0] + g[3]) / 2.0, (g[2] + g[5]) / 2.0)
-                .map_or_else(|| h((g[0] + g[3]) / 2.0, (g[2] + g[5]) / 2.0), |f| f.0);
+            let up = up_of((g[0] + g[3]) / 2.0, g[4], (g[2] + g[5]) / 2.0);
             g[1] += up;
             g[4] += up;
         }
-        for t in self.c.things.iter_mut() {
-            t.anchor = t.anchor.map(|a| a + Vec3::Y * h(a.x, a.z));
+        for (t, up) in self.c.things.iter_mut().zip(&thing_up) {
+            t.anchor = t.anchor.map(|a| a + Vec3::Y * up.unwrap_or(0.0));
         }
         for p in self.c.posts.iter_mut() {
             let up = h(p.base.x, p.base.z);
@@ -984,6 +1191,271 @@ impl Gen {
             l.at.y += h(l.at.x, l.at.z);
         }
     }
+
+    /// A building one walks into and its doors (D-186's addition), on the lot or plot being built.
+    pub(super) fn room(&mut self, rect: [f32; 4], floor: f32, doors: Vec<Doorway>) {
+        self.c.rooms.push(Room {
+            rect,
+            floor,
+            open: None,
+            doors,
+            owner: self.owner,
+            up: None,
+            frame: None,
+        });
+    }
+
+    /// Each room's footprint, where it is set down and the lowest ground under it (D-186's
+    /// addition): level with the street before its highest door, or over the ground under it
+    /// where that rises higher, so its floor is never under the block's top; beyond the hills,
+    /// where it was built. Kept in the room (`Room::up`).
+    fn room_levels(&mut self, hills: &Hills) -> Vec<([f32; 4], f32, f32)> {
+        self.c
+            .rooms
+            .iter_mut()
+            .map(|r| {
+                let f = r.rect;
+                if !hills.near(f[0], f[1], f[2], f[3]) {
+                    r.up = Some(0.0);
+                    return (f, 0.0, 0.0);
+                }
+                let (lo, _) = hills.range_by(f, 0.5);
+                let (_, hi) = hills.range_by(r.open.unwrap_or(f), 0.5);
+                let street = r
+                    .doors
+                    .iter()
+                    .map(|d| {
+                        let p = d.at + d.out * (d.reach + 0.3);
+                        hills.height(p.x, p.z)
+                    })
+                    .fold(f32::MIN, f32::max);
+                let over = hi - (r.floor - KERB_HEIGHT).max(0.0);
+                let up = (street.max(over) * 1000.0).round() / 1000.0;
+                r.up = Some(up);
+                (f, up, lo)
+            })
+            .collect()
+    }
+
+    /// The rooms' floors made level and solid, and steps built before every door whose street is
+    /// lower than its floor by more than `LEVEL_WITHIN` (D-186's addition): their hulls with the
+    /// lot's part a room stands on (`City::room_solids`, a lot's room in the town) or with the
+    /// town's (`hulls`), their faces drawn with the floor behind the door.
+    fn room_steps(
+        &mut self,
+        hills: &Hills,
+        levels: &[([f32; 4], f32, f32)],
+        places_here: bool,
+        hulls: &mut Vec<Vec<[f32; 3]>>,
+    ) {
+        let h = |p: Vec3| hills.height(p.x, p.z);
+        // each door's floor behind it, found before any is drawn over
+        let mut floors: Vec<Vec<Option<usize>>> = Vec::new();
+        for (r, &(_, up, _)) in self.c.rooms.iter().zip(levels) {
+            floors.push(
+                r.doors
+                    .iter()
+                    .map(|d| self.floor_part(d.at - d.out * 0.5, up + r.floor))
+                    .collect(),
+            );
+        }
+        let mut drawn: BTreeMap<usize, (Vec<[f32; 3]>, Vec<[u32; 3]>)> = BTreeMap::new();
+        for ri in 0..self.c.rooms.len() {
+            let (f, up, lo) = levels[ri];
+            if !hills.near(f[0], f[1], f[2], f[3]) {
+                continue;
+            }
+            let room = self.c.rooms[ri].clone();
+            let mut mine: Vec<Vec<[f32; 3]>> = Vec::new();
+            // its floor, level and solid from under the ground to the block's top where it stood
+            if room.floor <= KERB_HEIGHT + 0.01 {
+                let c = [[f[0], f[1]], [f[2], f[1]], [f[2], f[3]], [f[0], f[3]]];
+                mine.push(
+                    c.iter()
+                        .flat_map(|q| [[q[0], lo - 0.3, q[1]], [q[0], up + KERB_HEIGHT, q[1]]])
+                        .collect(),
+                );
+            }
+            for (di, d) in room.doors.iter().enumerate() {
+                let along = d.along();
+                let half = d.wide / 2.0 + STEP_SIDE;
+                let foot = d.at.with_y(0.0);
+                let at = |o: f32, s: f32| foot + d.out * (d.reach + o) + along * s;
+                // the street's lowest across the steps' width, `o` out from where it meets it
+                let low = |o: f32| {
+                    let n = (2.0 * half / 0.25).ceil() as usize;
+                    (0..=n)
+                        .map(|k| h(at(o, -half + 2.0 * half * k as f32 / n as f32)))
+                        .fold(f32::MAX, f32::min)
+                };
+                if up - low(0.3) <= LEVEL_WITHIN {
+                    continue;
+                }
+                // as many risers as keep each at most `RISER_MOST` where the bottom step meets the
+                // street at its lowest
+                let mut n = 1usize;
+                let rise = loop {
+                    let worst = up - low(LANDING + (n - 1) as f32 * TREAD);
+                    if worst / n as f32 <= RISER_MOST || n >= 12 {
+                        break worst / n as f32;
+                    }
+                    n += 1;
+                };
+                let (v, t) = drawn
+                    .entry(floors[ri][di].unwrap_or(usize::MAX))
+                    .or_default();
+                let mut quad = |a: Vec3, b: Vec3, c: Vec3, e: Vec3, facing: Vec3| {
+                    let k = v.len() as u32;
+                    v.extend([a, b, c, e].map(|p| mm(p.into())));
+                    if (b - a).cross(c - a).dot(facing) >= 0.0 {
+                        t.extend([[k, k + 1, k + 2], [k, k + 2, k + 3]]);
+                    } else {
+                        t.extend([[k, k + 2, k + 1], [k, k + 3, k + 2]]);
+                    }
+                };
+                for i in 0..n {
+                    let top = up + KERB_HEIGHT - i as f32 * rise;
+                    let (o0, o1) = (0.0, LANDING + i as f32 * TREAD);
+                    let ground = [
+                        at(o0, -half),
+                        at(o1, -half),
+                        at(o1, half),
+                        at(o0, half),
+                        at((o0 + o1) / 2.0, 0.0),
+                    ]
+                    .iter()
+                    .map(|&p| h(p))
+                    .fold(f32::MAX, f32::min);
+                    let bottom = ground + KERB_HEIGHT - 0.4;
+                    let corners = [at(o0, -half), at(o1, -half), at(o1, half), at(o0, half)];
+                    mine.push(
+                        corners
+                            .iter()
+                            .flat_map(|p| [mm(p.with_y(bottom).into()), mm(p.with_y(top).into())])
+                            .collect(),
+                    );
+                    // drawn: its tread (out from the step over it), its riser, its sides
+                    let t0 = if i == 0 {
+                        o0
+                    } else {
+                        LANDING + (i - 1) as f32 * TREAD
+                    };
+                    let y = |p: Vec3, y: f32| p.with_y(y);
+                    quad(
+                        y(at(t0, -half), top),
+                        y(at(o1, -half), top),
+                        y(at(o1, half), top),
+                        y(at(t0, half), top),
+                        Vec3::Y,
+                    );
+                    quad(
+                        y(at(o1, -half), bottom),
+                        y(at(o1, half), bottom),
+                        y(at(o1, half), top),
+                        y(at(o1, -half), top),
+                        d.out,
+                    );
+                    for side in [-1.0f32, 1.0] {
+                        quad(
+                            y(at(o0, side * half), bottom),
+                            y(at(o1, side * half), bottom),
+                            y(at(o1, side * half), top),
+                            y(at(o0, side * half), top),
+                            along * side,
+                        );
+                    }
+                }
+                self.c.rooms[ri].doors[di].steps = vec![rise; n];
+                self.c.rooms[ri].doors[di].drawn = floors[ri][di].is_some();
+            }
+            // its hulls: with a part of its lot's in the town, so they go with it, else the town's
+            let key = floors[ri].iter().flatten().next().copied();
+            match (places_here, room.owner, key) {
+                (true, Some(Owner::Lot(_)), Some(k)) => self.c.room_solids.push((k, mine)),
+                _ => hulls.extend(mine),
+            }
+        }
+        // the steps drawn with the floor behind their door: the floor's flat made a surface of its
+        // own cells (as the page cuts a lit flat) with the steps' faces after it
+        for (k, (sv, st)) in drawn {
+            let Some(part) = self.c.parts.get_mut(k) else {
+                continue;
+            };
+            let (mut v, mut t, s) = match part {
+                Part::Quad {
+                    p0, u, v, s, cell, ..
+                } => {
+                    let (a, b) = quad_cells(Vec3::from(*p0), Vec3::from(*u), Vec3::from(*v), *cell);
+                    (a, b, s.clone())
+                }
+                _ => continue,
+            };
+            let base = v.len() as u32;
+            v.extend(sv);
+            t.extend(st.iter().map(|q| q.map(|i| i + base)));
+            *part = Part::Surface { v, t, lift: 0.0, s };
+        }
+    }
+
+    /// The floor's flat at `p` (x, z) nearest the height `y`, by its index among the parts: an
+    /// upward flat in a floor's colour within half a metre of it.
+    fn floor_part(&self, p: Vec3, y: f32) -> Option<usize> {
+        self.c
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, part)| match part {
+                Part::Quad { p0, u, v, n, s, .. }
+                    if n[1] > 0.99 && FLOOR_SLOTS.contains(&s.as_str()) =>
+                {
+                    let (o, u, v) = (Vec3::from(*p0), Vec3::from(*u), Vec3::from(*v));
+                    // (p − o = a u + b v, seen from above)
+                    let det = u.x * v.z - u.z * v.x;
+                    if det.abs() < 1e-6 {
+                        return None;
+                    }
+                    let (dx, dz) = (p.x - o.x, p.z - o.z);
+                    let a = (dx * v.z - dz * v.x) / det;
+                    let b = (u.x * dz - u.z * dx) / det;
+                    let off = (o.y - y).abs();
+                    ((0.0..=1.0).contains(&a) && (0.0..=1.0).contains(&b) && off < 0.5)
+                        .then_some((i, off))
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+}
+
+/// A flat (`p0` along `u` and `v`) as a surface of cells about `cell` m, each facing the way it did.
+fn quad_cells(p0: Vec3, u: Vec3, v: Vec3, cell: f32) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let nu = (u.length() / cell.max(0.1)).ceil().max(1.0) as u32;
+    let nv = (v.length() / cell.max(0.1)).ceil().max(1.0) as u32;
+    let mut pts = Vec::with_capacity(((nu + 1) * (nv + 1)) as usize);
+    for j in 0..=nv {
+        for i in 0..=nu {
+            pts.push(mm((p0
+                + u * (i as f32 / nu as f32)
+                + v * (j as f32 / nv as f32))
+                .into()));
+        }
+    }
+    let w = nu + 1;
+    let mut t = Vec::with_capacity((nu * nv * 2) as usize);
+    for j in 0..nv {
+        for i in 0..nu {
+            let (c00, c10, c11, c01) = (
+                j * w + i,
+                j * w + i + 1,
+                (j + 1) * w + i + 1,
+                (j + 1) * w + i,
+            );
+            t.push([c00, c10, c11]);
+            t.push([c00, c11, c01]);
+        }
+    }
+    (pts, t)
 }
 
 #[cfg(test)]

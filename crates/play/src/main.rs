@@ -717,12 +717,13 @@ enum Cmd {
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
 const STUCK_MS: u64 = 10_000;
-/// Whether the town has gentle hills (D-186): `PLAY_HILLS=1` (a scene's, a measure's), else the
-/// world's `hills` setting.
-fn hills_on() -> bool {
+/// How high the town's gentle hills are (D-186 and its addition, m; 0 level): `PLAY_HILLS=m` (a
+/// scene's, a measure's: `PLAY_HILLS=1` is the metre the owner asked to try), else the world's
+/// `hills` setting.
+fn hills_high() -> f32 {
     match std::env::var("PLAY_HILLS") {
-        Ok(v) => v.trim() == "1",
-        Err(_) => settings::Live::open(settings::path_from_env()).on(settings::K::Hills),
+        Ok(v) => v.trim().parse::<f32>().unwrap_or(0.0).clamp(0.0, 2.0),
+        Err(_) => settings::Live::open(settings::path_from_env()).get(settings::K::Hills),
     }
 }
 
@@ -2069,7 +2070,7 @@ fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
 
 impl Game {
     fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        if hills_on() {
+        if hills_high() > 0.0 {
             return Self::new_layout(seed, city::layouts::Layout::Grid, root);
         }
         Self::with_city(seed, root, city::generate(seed))
@@ -2081,7 +2082,7 @@ impl Game {
         layout: city::layouts::Layout,
         root: &Path,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::with_city(seed, root, city::generate_town(seed, layout, hills_on()))
+        Self::with_city(seed, root, city::generate_town(seed, layout, hills_high()))
     }
 
     /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
@@ -2184,6 +2185,11 @@ impl Game {
                 i += u.now;
                 continue;
             }
+            // (the laid asphalt on hills is drawn only: the hulls under it collide, D-186's addition)
+            if city.mesh_off.contains(&i) {
+                i += 1;
+                continue;
+            }
             if let Some(b) = make(&mut world, &city.parts[i])? {
                 town_bodies.insert(i, b);
                 solid += 1;
@@ -2217,6 +2223,45 @@ impl Game {
                     .friction(0.8),
             )?;
             solid += chunk.len();
+        }
+        // (on hills, D-186's addition: a lot's rooms' floors and steps, a static compound each, kept
+        // with a part of the lot that has no body of its own, so a plot re-made over the lot takes
+        // them away with it)
+        for (part, hulls) in &city.room_solids {
+            let mut made = Vec::with_capacity(hulls.len());
+            for pts in hulls {
+                let o = pts.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / pts.len() as f32;
+                let local: Vec<oxijolt::Vec3> =
+                    pts.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
+                made.push((Shape::new_convex_hull_with_convex_radius(&local, 0.02)?, o));
+            }
+            if made.is_empty() {
+                continue;
+            }
+            let centre = made.iter().fold(Vec3::ZERO, |a, h| a + h.1) / made.len() as f32;
+            let children: Vec<oxijolt::CompoundChild> = made
+                .iter()
+                .map(|(shape, o)| oxijolt::CompoundChild {
+                    shape,
+                    position: (*o - centre).into(),
+                    rotation: Quat::IDENTITY.into(),
+                    user_data: 0,
+                })
+                .collect();
+            let body = world.create_body(
+                &Shape::new_compound(&children)?,
+                &BodySettings::new_static()
+                    .position(v3(centre))
+                    .friction(0.8),
+            )?;
+            if town_bodies.contains_key(part) {
+                eprintln!(
+                    "play: a room's hulls kept with part {part}, which has a body: left with the town's"
+                );
+            } else {
+                town_bodies.insert(*part, body);
+            }
+            solid += hulls.len();
         }
         // the fence above the sound wall round the highway: it collides, and is never drawn;
         // made as it stood and taken away at the first step, when the race track's closing wall

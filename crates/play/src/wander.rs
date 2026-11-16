@@ -134,6 +134,8 @@ impl Game {
         }
         let calm_for = (CALM_FOR / DT).round() as u32;
         let mut naps = self.naps;
+        // (those calm long enough to sleep this tick, put to sleep after the rest are seen to)
+        let mut ready: Vec<usize> = Vec::new();
         for zi in 0..n {
             let z = &self.zombies[zi];
             let Some(br) = z.brain.as_ref() else {
@@ -212,13 +214,30 @@ impl Game {
             nap.to = None;
             nap.calm += 1;
             if nap.calm >= calm_for && still {
-                nap.asleep = true;
-                nap.calm = 0;
-                naps.put += 1;
-                for &p in &self.zombies[zi].body.parts {
-                    if let Ok(mut b) = self.world.body_mut(p) {
-                        let _ = b.deactivate();
-                    }
+                ready.push(zi);
+            }
+        }
+        // the ready put to sleep, but not one pressed against an awake zombie that is not ready too
+        // (D-186's addition: put to sleep alone it was woken by the other's touch the next step,
+        // and the two woke each other in turn, 55 times in a minute where two idle zombies had
+        // come to one place on 2 m hills); it waits, ready, and sleeps with the other once both are
+        for &zi in &ready {
+            let pressed = (0..n).any(|o| {
+                o != zi
+                    && !self.zombies[o].nap.asleep
+                    && !ready.contains(&o)
+                    && self.zombies_touch(zi, o)
+            });
+            if pressed {
+                continue;
+            }
+            let nap = &mut self.zombies[zi].nap;
+            nap.asleep = true;
+            nap.calm = 0;
+            naps.put += 1;
+            for &p in &self.zombies[zi].body.parts {
+                if let Ok(mut b) = self.world.body_mut(p) {
+                    let _ = b.deactivate();
                 }
             }
         }
@@ -245,6 +264,25 @@ impl Game {
             }
         }
         self.naps = naps;
+    }
+
+    /// Whether a part of zombie `a` touched a part of zombie `b` in the last step (only looked for
+    /// when their pelvises are within 2.5 m).
+    fn zombies_touch(&self, a: usize, b: usize) -> bool {
+        let (za, zb) = (&self.zombies[a], &self.zombies[b]);
+        let at = |z: &Zombie| pose(&self.world, z.body.parts[h::PELVIS]).map(|p| p.0);
+        let (Some(pa), Some(pb)) = (at(za), at(zb)) else {
+            return false;
+        };
+        if pa.distance(pb) > 2.5 {
+            return false;
+        }
+        za.body.parts.iter().any(|&x| {
+            zb.body
+                .parts
+                .iter()
+                .any(|&y| self.world.were_bodies_in_contact(x, y).unwrap_or(false))
+        })
     }
 
     /// A place for zombie `zi` (its pelvis at `at`) to wander to: `LEG` m off in a way drawn from the

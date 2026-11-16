@@ -1006,4 +1006,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   some metres apart for level, compares them over the ground (`floor - ground_at`); anything set
   down at a fixed height (a spawn) is lifted to the ground (`spawn_zombie_as`, `spawn_vehicle`,
   `spawn_spider_as` do). A new list of places in `City` is shifted in `drape` with the rest.
+  The setting is a height (m, D-186's addition; `PLAY_HILLS=m`, `hills::ON` is 1 m). A building one
+  walks into is a `city::hills::Room` (its rect, its floor, its `Doorway`s, recorded where it is
+  built: `shop_insides`, the corner building, the burger place, the court house): on hills it is set
+  down whole level with the street at its highest door (or higher, its floor never under the block's
+  top), its floor a hull, and a door whose street is lower gets steps (`RISER_MOST`), drawn with the
+  floor flat behind it (made a surface). A new walk-in building records its room and doors, or its
+  floor stands off the hill. A lot's rooms' hulls are `City::room_solids`, kept with a part index of
+  the lot's (remapped in `take_props`) so a plot re-made takes them away; `PLAY_HILLS_DOORS=0` is
+  D-186's drape for a comparison. Play's `hills_doors_meet_the_street` measures every door.
 - `cargo fmt` before committing.
