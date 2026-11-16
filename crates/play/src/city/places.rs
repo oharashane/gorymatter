@@ -302,8 +302,10 @@ impl Gen {
                     "crate",
                 );
             }
-            // clutter on the floor (never one in another: in a shallow shop they all fall on one
-            // line, and two that met there fought for their faces, D-94; D-180's shops)
+            // clutter on the floor (on a plot's shop never one in another: in a shallow shop they
+            // all fall on one line, and two that met there fought for their faces, D-94; the
+            // town as generated keeps its own, as it always had them)
+            let apart = matches!(self.owner, Some(Owner::Plot(_)));
             let mut laid: Vec<[f32; 3]> = Vec::new();
             for _ in 0..(r.next() * 4.0) as i32 {
                 let a = s0 + 0.8 + r.next() as f32 * (w - 1.6);
@@ -315,7 +317,7 @@ impl Gen {
                         && o < lo + ls + 0.01
                         && o + sz > lo - 0.01
                 });
-                if meets {
+                if apart && meets {
                     continue;
                 }
                 laid.push([a, o, sz]);

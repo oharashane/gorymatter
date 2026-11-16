@@ -260,7 +260,7 @@ mod check {
     /// Every face the page draws of `c`, as `emitStatic` builds them (and the glow and the
     /// signs, which are drawn from both sides), with each one's winding.
     pub fn faces(c: &City) -> Vec<Face> {
-        use std::f32::consts::{FRAC_PI_2, TAU};
+        use std::f32::consts::TAU;
         let mut out = Vec::new();
         let mut put = |f: Option<Face>| out.extend(f);
         for (i, p) in c.parts.iter().enumerate() {

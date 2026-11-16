@@ -65,7 +65,7 @@ const GREET_AWAY: f32 = 30.0;
 /// A dozing cab sent to a player this near them (m) offers the ride where it stands (D-168's
 /// additions): the kerb beside them would have it go round the block to come at it the right way
 /// (one 18 m off, 4 m from that kerb, took 37.5 s to get there).
-pub(crate) const GREET_HERE: f32 = 25.0;
+const GREET_HERE: f32 = 25.0;
 /// Not hired: at its rank this long first (s, from and to); at a kerb it pulled over at, this long.
 const RANK_WAIT: [f32; 2] = [5.0, 25.0];
 const REST: [f32; 2] = [15.0, 60.0];

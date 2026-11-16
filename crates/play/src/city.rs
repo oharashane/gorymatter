@@ -3830,8 +3830,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     g.c.half = half;
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
-    // the outer ring's bends (D-180): from their own numbers, the town's run on as they did
-    let bends = streets::layout(seed, &streets);
+    // (the grid's streets are straight: a layout's bend, D-180, would be listed here)
+    let bends: Vec<streets::StreetBend> = Vec::new();
     g.c.street_bends = bends.clone();
     let mut hospital_ground = Vec::new();
     let mut blocks = Vec::new();
@@ -3880,7 +3880,15 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
             for side in ["-z", "+z", "-x", "+x"] {
                 let chain = streets::side_chain(&poly, &corners, side);
-                let len = streets::chain_len(&chain);
+                // (a straight side as it always was, to the last bit; a bent one along its chain)
+                let len = if bent { streets::chain_len(&chain) } else { B };
+                let face = |a: f32| {
+                    if bent {
+                        streets::face_at(&chain, a)
+                    } else {
+                        face_of(bx0, bz0, bx1, bz1, side)
+                    }
+                };
                 // The street this side fronts: the two in the middle are the main roads, lit
                 // (the owner, 2026-10-31: the main road needs light, dark alleys can stay).
                 let street = match side {
@@ -3894,7 +3902,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 let mut a = 10.0;
                 while a < len {
                     let r = g.rnd();
-                    let f = streets::face_at(&chain, a);
+                    let f = face(a);
                     let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
                     let start = g.mark();
                     // (its lamp lit, buzzing, or dead and drawn as metal, D-127: the file's
@@ -3955,7 +3963,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 }
                 if g.chance(0.25) {
                     let a = g.rf(5.0, len - 5.0);
-                    let f = streets::face_at(&chain, a);
+                    let f = face(a);
                     let pp = at(&f, a, SW - 1.4);
                     let start = g.mark();
                     g.place(
@@ -3994,7 +4002,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 }
                 if g.chance(0.3) {
                     let a = g.rf(6.0, len - 6.0);
-                    let f = streets::face_at(&chain, a);
+                    let f = face(a);
                     let pp = at(&f, a, SW - 1.6);
                     g.barrel(pp[0], pp[1], 0.15);
                 }
@@ -4226,11 +4234,17 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
             if g.chance(0.7) {
                 // (on the corner of the block north-east of the crossing, wherever its corner is now)
+                let bent_block = i < 3
+                    && j < 3
+                    && g.c
+                        .block_bent
+                        .get(i * N as usize + j)
+                        .is_some_and(|b| b.1.iter().any(|x| *x));
                 let (cx, cz) = match g
                     .c
                     .block_polys
                     .get(i * N as usize + j)
-                    .filter(|_| i < 3 && j < 3)
+                    .filter(|_| bent_block)
                 {
                     Some(poly) => (poly[0][0] + 1.2, poly[0][1] + 1.2),
                     None => (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2),
@@ -4685,9 +4699,7 @@ mod tests {
         // the code wrote the corner outright; an awning's turned box is written the other way
         // round), so the prints are new to the bit and the same to 2 mm, which
         // `tests::print::the_props_come_out_as_they_were` holds against the prints from before.
-        // (made again on purpose for D-180: the outer streets bent, the blocks beside them new;
-        // the town as it stood before was 0x96e8_82bd_f379_2a0d and 0x82c8_5a78_5581_5a50)
-        for (seed, was) in [(1987, 0xb3fd_3d0d_b2f0_46f3u64), (7, 0x49cc_7cd2_6ca8_79fc)] {
+        for (seed, was) in [(1987, 0x96e8_82bd_f379_2a0du64), (7, 0x82c8_5a78_5581_5a50)] {
             let plain = generate_with(seed, HW_BANK, false);
             assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
             assert_eq!(town_print(&plain), was, "seed {seed}");
