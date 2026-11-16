@@ -11585,6 +11585,19 @@ count of the town's falls (of 89 in three minutes, 29 lay face down 3 s on, and 
   of 0.3, 0.4 and 0.5 m and its shoves on the open floor (from behind they fall on the front); and
   D-123's stuck-walking check, `climb_measured` at 0.3 to 0.5 m with nobody stepping up and with every
   zombie stepping up.
+- **The front night's result, shipped to dev (2026-11-16)**: the night ran 00:00 to 07:12 on cores 8
+  and 9; its pick is front-a's snapshot 48,000 (front-b's best, 42,800, was no better), now
+  `policies/city-zombie/getup-140_02-front.gmpl`, the brain's `getup_front`. Measured the morning
+  after (`measure.sh`, against 140_02 as it shipped): the lab, 20 episodes each, laid face down up in
+  20 (20) in 4.7 s; from a real fall onto the front 11 (9); from across an edge toward it 8 (3); the
+  walk on its feet after it 18 (16). The game, `getup_at_a_face` facing steps of 0.3, 0.4 and 0.5 m,
+  sixteen shoves each: up in 48 of 48 and none died stuck (46 and 1), means 12.6, 13.7 and 13.7 s
+  (12.0, 14.6, 14.1); on the open floor 48 of 48, 9.1 s against 10.0. `climb_measured`, 18 runs:
+  nobody stepping up, 35 falls and 2 died stuck (39 and 1); every zombie stepping up as the game
+  has it, over 13 of 18 (16), 31 falls (26), none died stuck (none). So it gets up more often and
+  sooner from the front and off edges; walking into steps with the game's step-up it got over
+  3 fewer times in 18 and fell 5 more, within what six runs a height can tell apart, and nothing
+  died stuck. To dev only; the owner judges it by look (D-10).
 
 ## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
 
