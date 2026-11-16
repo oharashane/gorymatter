@@ -955,6 +955,14 @@ impl Game {
         Ok(())
     }
 
+    /// Bat `i` on the wing at `at`, going `vel` and facing that way, going home (a test's or a
+    /// picture's: a bat into a web, D-184).
+    pub(crate) fn bat_flung(&mut self, i: usize, at: Vec3, vel: Vec3) {
+        let rot = Quat::from_rotation_y(vel.x.atan2(vel.z));
+        let _ = self.bat_out(i, at, rot, vel);
+        self.bats.list[i].goal = Goal::Home;
+    }
+
     /// Bat `i` on the wing at `at`, still, going home (a test's).
     #[cfg(test)]
     pub(crate) fn bat_out_for_test(&mut self, i: usize, at: Vec3) {

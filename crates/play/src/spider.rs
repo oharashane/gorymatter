@@ -1066,6 +1066,8 @@ impl Game {
             let web = if self.spiders[i].told.is_none() && rage.is_none() && near.is_none() {
                 self.spider_webs(i, pos)
             } else {
+                // (called off its spinning: what it spun stays, and it comes back to it)
+                self.spiders[i].spin = None;
                 None
             };
             let s = &mut self.spiders[i];

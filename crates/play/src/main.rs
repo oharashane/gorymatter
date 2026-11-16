@@ -114,6 +114,7 @@ mod van;
 mod wand;
 mod wander;
 mod wands;
+mod webdemo;
 mod webs;
 mod windows;
 mod works;
@@ -1327,8 +1328,9 @@ struct Game {
     ears_demo: eyes::EarsDemo,
     /// For pictures, the spiders v2 (D-182).
     spider_demo: spiderdemo::SpiderDemo,
-    /// The spiders' webs (D-184).
+    /// The spiders' webs (D-184), and their pictures.
     webs: webs::Webs,
+    webs_demo: webdemo::WebsDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2202,6 +2204,7 @@ impl Game {
             ears_demo: eyes::EarsDemo::default(),
             spider_demo: spiderdemo::SpiderDemo::default(),
             webs: webs::Webs::default(),
+            webs_demo: webdemo::WebsDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -6572,6 +6575,8 @@ impl Game {
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
         self.spider_demo();
+        // (for pictures, the webs, D-184)
+        self.webs_demo();
         // (the webs catch what touches them and pull on what they hold, D-184)
         self.webs_tick();
         #[cfg(test)]

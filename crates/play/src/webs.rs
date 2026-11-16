@@ -5,35 +5,80 @@
 //! - **A web** is strands of silk, each between two points it is stuck to on what it was spun across
 //!   (an alley's walls and the ground between them), straight and slack-free as spun (`rest` its
 //!   length then). Each strand is a spring along itself: stretched, it pulls back by `STRAND_K` N a
-//!   metre of stretch and `STRAND_C` N·s a metre of its speed of stretching, and it parts when it
-//!   pulls with more than `STRAND_BREAKS` N. Nothing pushes on it: it is a thread.
+//!   metre of stretch and `STRAND_C` N·s a metre of its speed of stretching (going slack, its spring
+//!   gives back `STRAND_RETURN` of that: silk's hysteresis), and it parts when it pulls with more
+//!   than `STRAND_BREAKS` N. Nothing pushes on it: it is a thread.
 //! - **Sticky**: whatever comes within `STICK_R` of a strand (a player, a zombie's limb, a car's
 //!   panel, a bike, a bat, a helicopter's blade: any body that moves but a spider's) is stuck to it
 //!   at that point, and the strand then runs from its one end to that point to its other; its pull
 //!   on what holds it is the tension along both halves, a force at that point each tick (on a
 //!   player's walk, as the force of their legs against it: `web_walk`). What tears it parts it, and
-//!   its part stuck to the car trails a while (`TRAIL`).
+//!   its part stuck to the car trails a while (`TRAIL`). The glue creeps: what a strand holds
+//!   slips through it at its pull over `GLUE_ETA`, and let go after `PEEL` m.
 //! - **The sword** cuts every strand its blade sweeps through, at once (`blade_on_webs`).
 //! - **Felt**: a strand taking hold of something or parting shakes its web; its spider, not after
-//!   anyone, comes to it, and eats a bat it finds stuck there (its head touching it).
-//! - **Spun** (`spin_webs`): a spider after nobody, with fewer than `WEBS_MOST` webs, goes to a
-//!   place across its alley (`sites`) and spins there, `SPIN_SECS`, a strand laid every so often from
-//!   its spinneret; what it spun stays when it is called off.
+//!   anyone, comes to it, up to a bat stuck there first, and eats the bat its head touches.
+//! - **Spun** (`spider_webs`): a spider after nobody, with fewer than `WEBS_MOST` webs standing,
+//!   goes to a place across its alley (`web_sites`) and spins there, `SPIN_SECS`, a strand laid
+//!   every so often from its spinneret; what it spun stays when it is called off, and it comes back
+//!   to finish it. A web torn half or more is no longer one of its: it spins another in its place.
+//!   A plot re-made (D-176) takes the webs on it; a town made again (D-180) starts with none.
 //! - **Asleep**: a web with nothing near it (a box about it with no moving body in it, no player
 //!   within) costs one query a tick and no more.
 
 use super::*;
 
 /// A strand's spring along itself (N/m of stretch, N·s/m of stretching), the pull it parts at
-/// (N), and how near it catches what passes (m).
+/// (N), and how near it catches what passes (m). A measure may try others by `WEB_K`, `WEB_C` and
+/// `WEB_BREAKS` (tests only).
 pub(crate) const STRAND_K: f32 = 250.0;
 pub(crate) const STRAND_C: f32 = 20.0;
-pub(crate) const STRAND_BREAKS: f32 = 500.0;
+pub(crate) const STRAND_BREAKS: f32 = 1000.0;
 pub(crate) const STICK_R: f32 = 0.05;
-/// The glue that holds a thing to a strand creeps (the coordinator, 2026-11-15: "real viscous
-/// adhesive peels at a speed that grows with the pull"): what a strand pulls on slips through its
-/// glue at its pull over `GLUE_ETA` m/s, and once it has slipped `PEEL` m the glue lets go, the
-/// strand whole, and does not take that thing again for `PEEL_HOLD` s.
+/// Silk gives back only part of the work that stretched it (spider silk's hysteresis: most of an
+/// impact's energy goes into it, so what flies into a web is not thrown back out): going slack
+/// faster than `RELAX_FROM` m/s, a strand pulls with this share of its spring (`WEB_RETURN`, tests).
+pub(crate) const STRAND_RETURN: f32 = 0.35;
+const RELAX_FROM: f32 = 0.05;
+
+/// A strand's number, or a measure's (tests: the environment's `name`).
+fn tuned(name: &'static str, v: f32) -> f32 {
+    #[cfg(test)]
+    {
+        static ASKED: std::sync::OnceLock<HashMap<&'static str, f32>> = std::sync::OnceLock::new();
+        let asked = ASKED.get_or_init(|| {
+            ["WEB_K", "WEB_C", "WEB_BREAKS", "WEB_RETURN"]
+                .into_iter()
+                .filter_map(|n| Some((n, std::env::var(n).ok()?.parse().ok()?)))
+                .collect()
+        });
+        if let Some(x) = asked.get(name) {
+            return *x;
+        }
+    }
+    let _ = name;
+    v
+}
+pub(crate) fn strand_k() -> f32 {
+    tuned("WEB_K", STRAND_K)
+}
+pub(crate) fn strand_c() -> f32 {
+    tuned("WEB_C", STRAND_C)
+}
+pub(crate) fn strand_breaks() -> f32 {
+    tuned("WEB_BREAKS", STRAND_BREAKS)
+}
+pub(crate) fn strand_return() -> f32 {
+    tuned("WEB_RETURN", STRAND_RETURN)
+}
+
+/// With the world's `web_creep` on (off unless the owner turns it on; the owner, 2026-11-15: "if
+/// you find a way to get the creeping glue idea working then maybe"), the glue that holds a thing
+/// to a strand creeps (the coordinator, 2026-11-15: "real viscous adhesive peels at a speed that
+/// grows with the pull"): what a strand pulls on slips through its glue at its pull over
+/// `GLUE_ETA` m/s, and once it has slipped `PEEL` m the glue lets go, the strand whole, and does
+/// not take that thing again for `PEEL_HOLD` s. Off, a web holds what it caught until a strand is
+/// cut or torn.
 pub(crate) const GLUE_ETA: f32 = 500.0;
 pub(crate) const PEEL: f32 = 1.2;
 const PEEL_HOLD: f32 = 1.5;
@@ -47,8 +92,10 @@ pub(crate) const WEBS_MOST: usize = 2;
 pub(crate) const SPIN_SECS: f32 = 20.0;
 const TRAIL: f32 = 8.0;
 const CALL_FOR: f32 = 20.0;
-/// A spider eats a bat stuck in its web its head touches (within this, m).
+/// A spider eats a bat stuck in its web its head touches (within this, m), coming up to it the
+/// last 3 m at this share of its speed.
 const EAT_TOUCH: f32 = 0.08;
+const EAT_PACE: f32 = 0.3;
 
 /// What a strand is stuck to besides its two ends: a body, or a player (by id).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,6 +135,12 @@ impl Web {
     pub(crate) fn centre(&self) -> Vec3 {
         (self.lo + self.hi) / 2.0
     }
+
+    /// Torn: half its strands or more parted. Its spider no longer counts it and spins another
+    /// in its place.
+    pub(crate) fn torn(&self) -> bool {
+        2 * self.strands.iter().filter(|s| s.parted.is_some()).count() >= self.strands.len()
+    }
 }
 
 /// Every web, and what the players stuck in them feel (each player's id: the pull, the strands).
@@ -100,6 +153,7 @@ pub(crate) struct Webs {
     pub(crate) off: bool,
     pub(crate) parted: Vec<(u32, &'static str, f32)>,
     /// The step's cost of `webs_tick` (µs, tests): all and ticks.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) cost: (f64, u32),
     /// Each player's blade last tick (the tick, its points).
     blades: HashMap<u32, (u64, Vec<Vec3>)>,
@@ -127,6 +181,29 @@ pub(crate) fn web_walk(held: Option<(Vec3, u32)>, vel: Vec3) -> Vec3 {
         net
     };
     net + Vec3::Y * vel.y
+}
+
+/// The heights a web is anchored at on each side (m over the ground).
+pub(crate) const WEB_HEIGHTS: [f32; 4] = [0.6, 1.4, 2.2, 3.0];
+
+/// The strands of a web spun across a gap, from `l` to `r` (its two sides' anchors at
+/// `WEB_HEIGHTS`, the ground at `ground`): four across, four crossing, and two from the ground
+/// between up to the far sides' tops.
+pub(crate) fn web_pattern(l: &[Vec3], r: &[Vec3], ground: f32) -> Vec<(Vec3, Vec3)> {
+    let mut s = Vec::new();
+    for h in 0..4 {
+        s.push((l[h], r[h]));
+    }
+    for (x, y) in [(0, 2), (2, 0), (1, 3), (3, 1)] {
+        s.push((l[x], r[y]));
+    }
+    // (from the ground between to the walls high up)
+    let mid = (l[0] + r[0]) / 2.0;
+    for (side, top) in [(-0.25f32, r[3]), (0.25, l[3])] {
+        let g = (mid + (r[0] - l[0]) * side).with_y(ground + 0.02);
+        s.push((g, top));
+    }
+    s
 }
 
 /// Whether segment `p`–`q` passes through triangle `a`, `b`, `c`.
@@ -325,6 +402,8 @@ impl Game {
             })
             .collect();
         let probe = Shape::new_capsule(0.5, STICK_R).ok();
+        let (k, c, breaks, back) = (strand_k(), strand_c(), strand_breaks(), strand_return());
+        let creeps = self.settings.get(crate::settings::K::WebCreep) >= 0.5;
         for w in 0..self.webs.list.len() {
             let (lo, hi) = (self.webs.list[w].lo, self.webs.list[w].hi);
             let held_any = self.webs.list[w]
@@ -353,7 +432,14 @@ impl Game {
                         v3((lo + hi) / 2.0),
                         Quat::IDENTITY.into(),
                     );
-                    let layers = [oxijolt::ObjectLayer::MOVING, vehicle::PANEL];
+                    // (what moves: loose things, the cars' panels, flesh (zombies, the dead, D-93)
+                    // and a helicopter's rotor, which in Jolt meets nothing, D-134)
+                    let layers = [
+                        oxijolt::ObjectLayer::MOVING,
+                        vehicle::PANEL,
+                        vehicle::FLESH,
+                        vehicle::BLADE,
+                    ];
                     self.world
                         .collide_shape(&q, &QueryFilter::new().object_layers(&layers))
                         .ok()
@@ -444,9 +530,22 @@ impl Game {
                 let len = da.length() + db.length();
                 let stretch = len - s.rest;
                 let rate = (len - s.last) / DT;
-                let pull = (STRAND_K * stretch + STRAND_C * rate).max(0.0);
+                // (its damping on a light thing, a bat, kept to what takes at most a fifth of its
+                // speed along it a tick: the force is given a tick at a time, and a stiffer damper
+                // on a few grams flings it back, its pull at a V's point up to four times as hard)
+                let damp = match s.on.map(|o| o.0) {
+                    Some(Holder::Body(b)) => self
+                        .world
+                        .body(b)
+                        .ok()
+                        .and_then(|bb| bb.mass())
+                        .map_or(c, |m| c.min(0.2 * m / DT)),
+                    _ => c,
+                };
+                let spring = if rate < -RELAX_FROM { back } else { 1.0 } * k * stretch;
+                let pull = (spring + damp * rate).max(0.0);
                 self.webs.list[w].strands[j].last = len;
-                if pull > STRAND_BREAKS {
+                if pull > breaks {
                     self.webs.list[w].strands[j].parted = Some(tick);
                     let why = match s.on.map(|o| o.0) {
                         Some(Holder::Player(_)) => "player",
@@ -457,10 +556,10 @@ impl Game {
                     continue;
                 }
                 let force = (da.normalize_or_zero() + db.normalize_or_zero()) * pull;
-                // (the glue creeps: what it holds slips through it at the pull over its viscosity,
-                // and slipped `PEEL` m it lets go, the strand whole)
+                // (the glue creeps, the world's `web_creep` on: what it holds slips through it at
+                // the pull over its viscosity, and slipped `PEEL` m it lets go, the strand whole)
                 let creep = force * (DT / GLUE_ETA);
-                {
+                if creeps {
                     let st = &mut self.webs.list[w].strands[j];
                     st.slip += creep.length();
                     if let Some((h, local)) = st.on {
@@ -596,6 +695,99 @@ impl Game {
         }
     }
 
+    /// The strands of the webs that segment `p`–`q` passes within `STICK_R` of (the half of one
+    /// held, if that is what it passes): each web's index and its strands', and the strand's
+    /// stretch now (m).
+    fn strands_met(&self, p: Vec3, q: Vec3) -> Vec<(usize, usize, f32)> {
+        let (bl, bh) = (p.min(q), p.max(q));
+        let mut out = Vec::new();
+        for w in 0..self.webs.list.len() {
+            let (lo, hi) = (self.webs.list[w].lo, self.webs.list[w].hi);
+            let m = 1.5;
+            if bh.x < lo.x - m || bl.x > hi.x + m || bh.z < lo.z - m || bl.z > hi.z + m {
+                continue;
+            }
+            if bh.y < lo.y - m || bl.y > hi.y + m {
+                continue;
+            }
+            for (j, s) in self.webs.list[w].strands.iter().enumerate() {
+                if !s.laid || s.parted.is_some() {
+                    continue;
+                }
+                let path = self.strand_path(s);
+                if path
+                    .windows(2)
+                    .any(|seg| segments(seg[0], seg[1], p, q).2 < STICK_R)
+                {
+                    let len: f32 = path.windows(2).map(|seg| seg[0].distance(seg[1])).sum();
+                    out.push((w, j, (len - s.rest).max(0.0)));
+                }
+            }
+        }
+        out
+    }
+
+    /// Strands parted by something not a pull (a round, a fist): each (web, strand), why, by whom.
+    fn part_strands(&mut self, which: &[(usize, usize)], why: &'static str, by: u32) {
+        let tick = self.tick;
+        let mut webs: Vec<(usize, u32)> = Vec::new();
+        for &(w, j) in which {
+            let st = &mut self.webs.list[w].strands[j];
+            st.parted = Some(tick);
+            st.on = None;
+            self.webs.parted.push((self.webs.list[w].id, why, 0.0));
+            match webs.iter_mut().find(|x| x.0 == w) {
+                Some(x) => x.1 += 1,
+                None => webs.push((w, 1)),
+            }
+        }
+        for (w, n) in webs {
+            self.webs.list[w].shook = Some(tick);
+            self.send_web(w);
+            let at = self.webs.list[w].centre();
+            self.event("web_cut", at, json!({"n": n, "by": by, "with": why}));
+        }
+    }
+
+    /// A shot's rounds through the webs (D-184), from `from` to each round's end: a strand a round
+    /// passes within `STICK_R` of is cut, as the blade cuts it (a round goes hundreds of metres a
+    /// second, far faster than silk can stretch out of its way: it shears). The strands cut.
+    pub(crate) fn rounds_on_webs(&mut self, from: Vec3, ends: &[Vec3], by: u32) -> usize {
+        if self.webs.list.is_empty() {
+            return 0;
+        }
+        let mut cut: Vec<(usize, usize)> = Vec::new();
+        for &to in ends {
+            for (w, j, _) in self.strands_met(from, to) {
+                if !cut.contains(&(w, j)) {
+                    cut.push((w, j));
+                }
+            }
+        }
+        self.part_strands(&cut, "round", by);
+        cut.len()
+    }
+
+    /// A fist from `from` to `to` through the webs (D-184): a strand it meets takes the fist's
+    /// energy (`hands::FIST_MASS` at `hands::FIST_SPEED`, stopping as it stretches), and parts if
+    /// that is more than the strand takes to stretch from where it is to where it parts. The
+    /// strands parted.
+    pub(crate) fn fist_on_webs(&mut self, from: Vec3, to: Vec3, by: u32) -> usize {
+        if self.webs.list.is_empty() {
+            return 0;
+        }
+        let fist = 0.5 * crate::hands::FIST_MASS * crate::hands::FIST_SPEED.powi(2);
+        let (k, most) = (strand_k(), strand_breaks() / strand_k());
+        let parted: Vec<(usize, usize)> = self
+            .strands_met(from, to)
+            .into_iter()
+            .filter(|&(_, _, s)| fist >= 0.5 * k * (most * most - s.min(most).powi(2)))
+            .map(|(w, j, _)| (w, j))
+            .collect();
+        self.part_strands(&parted, "punch", by);
+        parted.len()
+    }
+
     /// The places across spider `i`'s alley a web can be spun (each its strands' ends): two across
     /// it, a third and two thirds along, each between its two walls (found by rays across at four
     /// heights) and the ground between them.
@@ -638,57 +830,61 @@ impl Game {
                 let hit = self.world.cast_ray(&ray, &filter).ok().flatten()?;
                 Some(from + across * side * hit.distance)
             };
-            let heights = [0.6f32, 1.4, 2.2, 3.0];
-            let left: Option<Vec<Vec3>> = heights.iter().map(|&h| wall(-1.0, h)).collect();
-            let right: Option<Vec<Vec3>> = heights.iter().map(|&h| wall(1.0, h)).collect();
+            let left: Option<Vec<Vec3>> = WEB_HEIGHTS.iter().map(|&h| wall(-1.0, h)).collect();
+            let right: Option<Vec<Vec3>> = WEB_HEIGHTS.iter().map(|&h| wall(1.0, h)).collect();
             let (Some(l), Some(r)) = (left, right) else {
                 continue;
             };
             if l[0].distance(r[0]) > 9.0 || l[0].distance(r[0]) < 1.5 {
                 continue;
             }
-            let mut s = Vec::new();
-            for h in 0..4 {
-                s.push((l[h], r[h]));
-            }
-            for (x, y) in [(0, 2), (2, 0), (1, 3), (3, 1)] {
-                s.push((l[x], r[y]));
-            }
-            // (from the ground between to the walls high up)
-            let mid = (l[0] + r[0]) / 2.0;
-            for (side, top) in [(-0.25f32, r[3]), (0.25, l[3])] {
-                let g = (mid + (r[0] - l[0]) * side).with_y(ground + 0.02);
-                s.push((g, top));
-            }
-            out.push(s);
+            out.push(web_pattern(&l, &r, ground));
         }
         out
     }
 
-    /// After the spiders decide: each spider after nobody and with room for a web goes to a place
-    /// across its alley and spins it (its `spin`), a strand laid each `SPIN_SECS / n`; one called by
-    /// its web shaking goes to it and eats a bat it finds stuck there. Its way and its pace for
-    /// this tick, if webs have it doing anything.
+    /// After the spiders decide: each spider after nobody goes to a web of its felt shaking and
+    /// eats a bat stuck there that its head reaches; else goes back to a web of its left half spun
+    /// and spins on; else, with room for a web, goes to a place across its alley and spins it (its
+    /// `spin`), a strand laid each `SPIN_SECS / n`. Its way and its pace for this tick, if webs
+    /// have it doing anything.
     pub(crate) fn spider_webs(&mut self, i: usize, pos: Vec3) -> Option<(Vec3, f32)> {
         if self.webs.off || self.spiders[i].dead.is_some() {
             return None;
         }
         let tick = self.tick;
-        // (a web of its felt shaking: it goes to it, and eats a bat stuck there)
-        let called = self
-            .webs
-            .list
-            .iter()
-            .filter(|w| w.spider == i && w.shook.is_some_and(|t| tick < t + (CALL_FOR / DT) as u64))
-            .map(|w| w.centre())
-            .next();
-        if let Some(at) = called {
-            self.eat_bats_in_webs(i);
-            let to = (at - pos).with_y(0.0);
+        // (a web of its felt shaking: it goes to it, to a bat stuck there first, and eats it)
+        let called = self.webs.list.iter().position(|w| {
+            w.spider == i && w.shook.is_some_and(|t| tick < t + (CALL_FOR / DT) as u64)
+        });
+        if let Some(w) = called {
+            self.spiders[i].spin = None;
+            let prey = self
+                .bats_stuck_in(w)
+                .into_iter()
+                .min_by(|a, b| a.2.distance(pos).total_cmp(&b.2.distance(pos)));
+            if let Some((bat, body, at)) = prey {
+                if self.head_near(i, body, EAT_TOUCH) {
+                    println!("play: a spider ate a bat in its web");
+                    self.bat_dies(bat, "eaten");
+                    return Some((self.spiders[i].dir, 0.0));
+                }
+                // (up to it, slowly the last few metres, its head to it)
+                let to = (at - pos).with_y(0.0);
+                let speed = if to.length() > 3.0 {
+                    0.7
+                } else if to.length() > 0.2 {
+                    EAT_PACE
+                } else {
+                    0.0
+                };
+                return Some((to.normalize_or(self.spiders[i].dir), speed));
+            }
+            let to = (self.webs.list[w].centre() - pos).with_y(0.0);
             if to.length() > 1.5 {
                 return Some((to.normalize(), 0.7));
             }
-            return Some((to.normalize_or_zero(), 0.0));
+            return Some((to.normalize_or(self.spiders[i].dir), 0.0));
         }
         // (spinning: a strand laid each so often; done, or called off, the web stays as it is)
         if let Some(spin) = self.spiders[i].spin {
@@ -696,7 +892,7 @@ impl Game {
                 .webs
                 .list
                 .iter()
-                .position(|w| w.spider == i && w.strands.iter().any(|s| !s.laid))
+                .position(|w| w.spider == i && !w.torn() && w.strands.iter().any(|s| !s.laid))
             else {
                 self.spiders[i].spin = None;
                 return None;
@@ -714,22 +910,64 @@ impl Game {
             }
             return Some((self.spiders[i].dir, 0.0));
         }
-        let mine = self.webs.list.iter().filter(|w| w.spider == i).count();
+        // (a web of its left half spun, called off it: back to it, and on with it where it left off)
+        if let Some(w) = self
+            .webs
+            .list
+            .iter()
+            .position(|w| w.spider == i && !w.torn() && w.strands.iter().any(|s| !s.laid))
+        {
+            let to = (self.webs.list[w].centre() - pos).with_y(0.0);
+            if to.length() > 1.8 {
+                return Some((to.normalize(), 0.5));
+            }
+            let n = self.webs.list[w].strands.len();
+            let laid = self.webs.list[w].strands.iter().filter(|s| s.laid).count();
+            let back = (laid as f32 * SPIN_SECS / n as f32 / DT) as u64;
+            let from = self.spiders[i].spinneret(&self.world).unwrap_or(pos);
+            self.spiders[i].spin = Some(crate::spider::Spin {
+                since: tick.saturating_sub(back),
+                anchor: from,
+            });
+            return Some((self.spiders[i].dir, 0.0));
+        }
+        // (a web torn half or more is no longer one of its; it spins another in its place)
+        let mine = self
+            .webs
+            .list
+            .iter()
+            .filter(|w| w.spider == i && !w.torn())
+            .count();
         if mine >= WEBS_MOST || self.spiders[i].hunting {
             return None;
         }
         let sites = self.web_sites(i);
-        // (a place no web of its stands at yet)
+        let middle = |s: &[(Vec3, Vec3)]| {
+            s.iter().fold(Vec3::ZERO, |a, (p, q)| a + *p + *q) / (2.0 * s.len() as f32)
+        };
+        // (a place no web stands at yet, but a torn one)
         let site = sites.into_iter().find(|s| {
-            let c = s.iter().fold(Vec3::ZERO, |a, (p, q)| a + *p + *q) / (2.0 * s.len() as f32);
-            !self.webs.list.iter().any(|w| w.centre().distance(c) < 2.0)
+            let c = middle(s);
+            !self
+                .webs
+                .list
+                .iter()
+                .any(|w| !w.torn() && w.centre().distance(c) < 2.0)
         })?;
-        let c = site.iter().fold(Vec3::ZERO, |a, (p, q)| a + *p + *q) / (2.0 * site.len() as f32);
+        let c = middle(&site);
         let to = (c - pos).with_y(0.0);
         if to.length() > 1.8 {
             return Some((to.normalize(), 0.5));
         }
-        // there: it spins
+        // there: what is left of a torn web there goes, and it spins
+        while let Some(w) = self
+            .webs
+            .list
+            .iter()
+            .position(|w| w.torn() && w.centre().distance(c) < 2.0)
+        {
+            self.drop_web(w);
+        }
         self.make_web(i, &site, false);
         let from = self.spiders[i].spinneret(&self.world).unwrap_or(pos);
         self.spiders[i].spin = Some(crate::spider::Spin {
@@ -739,34 +977,47 @@ impl Game {
         Some((self.spiders[i].dir, 0.0))
     }
 
-    /// Spider `i` eats the bats stuck in its webs that its head touches.
-    fn eat_bats_in_webs(&mut self, i: usize) {
-        let stuck: Vec<BodyId> = self
-            .webs
-            .list
-            .iter()
-            .filter(|w| w.spider == i)
-            .flat_map(|w| w.strands.iter())
-            .filter(|s| s.parted.is_none())
-            .filter_map(|s| match s.on {
-                Some((Holder::Body(b), _)) => Some(b),
-                _ => None,
-            })
-            .collect();
-        for b in stuck {
-            let Some(bat) = self.bats.list.iter().position(|x| x.body == Some(b)) else {
+    /// The bats stuck in web `w` alive (on the wing, or holding on): each bat, its body, where it
+    /// is.
+    fn bats_stuck_in(&self, w: usize) -> Vec<(usize, BodyId, Vec3)> {
+        let mut out: Vec<(usize, BodyId, Vec3)> = Vec::new();
+        for s in &self.webs.list[w].strands {
+            let (None, Some((Holder::Body(b), _))) = (s.parted, s.on) else {
+                continue;
+            };
+            let Some(bat) = self.bat_of_body(b) else {
                 continue;
             };
             if !matches!(
                 self.bats.list[bat].doing,
                 crate::bats::Doing::Fly | crate::bats::Doing::Hang
-            ) {
+            ) || out.iter().any(|o| o.0 == bat)
+            {
                 continue;
             }
-            if self.head_near(i, b, EAT_TOUCH) {
-                println!("play: a spider ate a bat in its web");
-                self.bat_dies(bat, "eaten");
+            if let Some((p, _)) = pose(&self.world, b) {
+                out.push((bat, b, p));
             }
+        }
+        out
+    }
+
+    /// Web `w` gone: off every page and out of the list.
+    pub(crate) fn drop_web(&mut self, w: usize) {
+        let web = self.webs.list.remove(w);
+        self.event("web", web.centre(), json!({"id": web.id, "s": []}));
+    }
+
+    /// A plot re-made (D-176) takes the webs anchored on it.
+    pub(crate) fn webs_plot_gone(&mut self, area: &[Vec<[f32; 2]>]) {
+        let inside = |p: Vec3| area.iter().any(|a| city::streets::in_poly(a, [p.x, p.z]));
+        while let Some(w) = self
+            .webs
+            .list
+            .iter()
+            .position(|w| w.strands.iter().any(|s| inside(s.a) || inside(s.b)))
+        {
+            self.drop_web(w);
         }
     }
 }

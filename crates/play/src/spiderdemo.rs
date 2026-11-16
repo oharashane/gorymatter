@@ -34,7 +34,7 @@ pub(crate) struct SpiderDemo {
 }
 
 /// A static box drawn as the town's concrete: its middle and half sizes.
-fn slab(g: &mut Game, c: Vec3, half: Vec3) -> Option<BodyId> {
+pub(crate) fn slab(g: &mut Game, c: Vec3, half: Vec3) -> Option<BodyId> {
     let body = g
         .world
         .create_body(
