@@ -112,10 +112,12 @@ impl Gen {
             })
             .collect();
         let turns_out = |i: usize| {
-            // corner `i` (between edge i - 1 and edge i) turns out (convex) when the edges turn left
+            // corner `i` (between edge i - 1 and edge i) turns out (convex) when the edges turn left,
+            // by 8 degrees or more (less, a curved street's piece, its strips mitred: a round corner
+            // that turns so little is no hull)
             let (_, _, u0, _) = edges[(i + n - 1) % n];
             let (_, _, u1, _) = edges[i];
-            u0.x * u1.z - u0.z * u1.x > 1e-4
+            u0.x * u1.z - u0.z * u1.x > 8f32.to_radians().sin()
         };
         let flat = sw - w;
         // each edge's strip, its outer corners: square at a corner that turns out, mitred at one
@@ -159,12 +161,31 @@ impl Gen {
             } else {
                 [ix[0], ix[2], ix[1]]
             });
-            self.c.solids.push(
-                [a, b, c]
-                    .iter()
-                    .flat_map(|p| [[p.x, -0.05, p.z], [p.x, h, p.z]])
-                    .collect(),
-            );
+        }
+        // (the polygon's hulls: its pieces in each 8 m square, so none is a long sliver, which a
+        // curved street's outline cut into triangles makes, and a hull cannot be made of)
+        let (x0, z0, x1, z1) = poly
+            .iter()
+            .fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |m, p| {
+                (m.0.min(p[0]), m.1.min(p[1]), m.2.max(p[0]), m.3.max(p[1]))
+            });
+        let cell = 8.0;
+        let mut cz = (z0 / cell).floor() * cell;
+        while cz < z1 {
+            let mut cx = (x0 / cell).floor() * cell;
+            while cx < x1 {
+                let piece = clip_to(poly, [cx, cz, cx + cell, cz + cell]);
+                if piece.len() >= 3 && area(&piece).abs() > 0.05 {
+                    self.c.solids.push(
+                        piece
+                            .iter()
+                            .flat_map(|p| [[p[0], -0.05, p[1]], [p[0], h, p[1]]])
+                            .collect(),
+                    );
+                }
+                cx += cell;
+            }
+            cz += cell;
         }
         for q in &strips {
             let k = v.len() as u32;
@@ -179,11 +200,15 @@ impl Gen {
                 t.push([k, k + 2, k + 1]);
                 t.push([k, k + 3, k + 2]);
             }
-            self.c.solids.push(
-                q.iter()
-                    .flat_map(|p| [[p.x, -0.05, p.z], [p.x, h, p.z]])
-                    .collect(),
-            );
+            if (q[1] - q[0]).cross(q[3] - q[0]).length() > 0.05
+                || (q[2] - q[1]).cross(q[3] - q[1]).length() > 0.05
+            {
+                self.c.solids.push(
+                    q.iter()
+                        .flat_map(|p| [[p.x, -0.05, p.z], [p.x, h, p.z]])
+                        .collect(),
+                );
+            }
         }
         self.c.parts.push(Part::Surface {
             v,
@@ -239,6 +264,44 @@ impl Gen {
             });
         }
     }
+}
+
+/// Outline `poly` cut to the rect `r` (x0, z0, x1, z1): what of it lies inside, by each side's line
+/// in turn.
+fn clip_to(poly: &[[f32; 2]], r: [f32; 4]) -> Vec<[f32; 2]> {
+    let mut out: Vec<[f32; 2]> = poly.to_vec();
+    // (each side: which coordinate, the line, and which way is in)
+    for (axis, line, keep_above) in [
+        (0, r[0], true),
+        (0, r[2], false),
+        (1, r[1], true),
+        (1, r[3], false),
+    ] {
+        let inside = |p: [f32; 2]| {
+            if keep_above {
+                p[axis] >= line
+            } else {
+                p[axis] <= line
+            }
+        };
+        let m = out.len();
+        let mut next = Vec::with_capacity(m + 2);
+        for k in 0..m {
+            let (p, q) = (out[k], out[(k + 1) % m]);
+            if inside(p) {
+                next.push(p);
+            }
+            if inside(p) != inside(q) {
+                let t = (line - p[axis]) / (q[axis] - p[axis]);
+                next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+            }
+        }
+        out = next;
+        if out.len() < 3 {
+            return Vec::new();
+        }
+    }
+    out
 }
 
 /// A chain's length (m).

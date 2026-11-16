@@ -663,34 +663,44 @@ impl Gen {
             }
         }
 
-        // (and along a layout's blocks' square sides, D-180)
-        for side in layout_sides(&self.c) {
-            if r.next() >= PLANTER_CHANCE {
-                continue;
-            }
-            let long = [2.0, 2.5, 3.0][(r.next() * 3.0) as usize];
-            let rise = [0.3, 0.35, 0.4, 0.45][(r.next() * 4.0) as usize];
-            for _ in 0..8 {
-                let a = snap(6.0 + r.next() as f32 * (side.len - 12.0 - long));
-                let foot = rect_on(&side, a, a + long, PLANTER_O[0], PLANTER_O[1]);
-                if !way.clear(foot, ground, &[]) {
+        // (and along a layout's blocks' square sides, D-180: a chance of one every 25 m of side, its
+        // blocks having no fronts of buildings to step up to as it is made)
+        for whole in layout_sides(&self.c) {
+            let pieces = (whole.len / 25.0).floor().max(1.0) as usize;
+            for k in 0..pieces {
+                let piece = whole.len / pieces as f32;
+                let side = Side {
+                    start: whole.start + whole.along * snap(k as f32 * piece),
+                    len: piece,
+                    ..whole
+                };
+                if r.next() >= PLANTER_CHANCE || side.len < 16.0 {
                     continue;
                 }
-                self.bed(foot, ground, rise, "concrete");
-                way.add(foot, ground, ground + rise);
-                marks.push(RaisedMark {
-                    kind: RaisedKind::Planter,
-                    rect: foot,
-                    ground,
-                    rises: vec![rise],
-                    face: side.start
-                        + side.along * (a + long / 2.0)
-                        + side.out * PLANTER_O[1]
-                        + Vec3::Y * ground,
-                    out: side.out,
-                    width: long,
-                });
-                break;
+                let long = [2.0, 2.5, 3.0][(r.next() * 3.0) as usize];
+                let rise = [0.3, 0.35, 0.4, 0.45][(r.next() * 4.0) as usize];
+                for _ in 0..8 {
+                    let a = snap(6.0 + r.next() as f32 * (side.len - 12.0 - long));
+                    let foot = rect_on(&side, a, a + long, PLANTER_O[0], PLANTER_O[1]);
+                    if !way.clear(foot, ground, &[]) {
+                        continue;
+                    }
+                    self.bed(foot, ground, rise, "concrete");
+                    way.add(foot, ground, ground + rise);
+                    marks.push(RaisedMark {
+                        kind: RaisedKind::Planter,
+                        rect: foot,
+                        ground,
+                        rises: vec![rise],
+                        face: side.start
+                            + side.along * (a + long / 2.0)
+                            + side.out * PLANTER_O[1]
+                            + Vec3::Y * ground,
+                        out: side.out,
+                        width: long,
+                    });
+                    break;
+                }
             }
         }
 

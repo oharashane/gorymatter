@@ -87,6 +87,12 @@ fn streets_the_avenue_reaches_every_kerb_home_rank_and_place() {
     reach(city::layouts::Layout::Avenue);
 }
 
+/// The same of the crescent (D-180's stage 2).
+#[test]
+fn streets_the_crescent_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Crescent);
+}
+
 fn reach(layout: city::layouts::Layout) {
     let grid = layout == city::layouts::Layout::Grid;
     for seed in [1987u32, 7, 1, 2, 3, 42] {

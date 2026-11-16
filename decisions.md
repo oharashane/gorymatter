@@ -20575,6 +20575,100 @@ in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/layouts.rs` 
   28); a week, or 48 hours since anyone was last on, and ten minutes empty before it goes; the order
   of the rotation (grid, then avenue, then each new layout as it lands).
 
+### Stage 2: layout B, the crescent; every layout's blocks filled more densely (2026-11-15)
+
+The coordinator, starting it: "the owner may find the avenue sparse (14-16 plots against 28). If you
+can fill more of each block with plots, or put buildings on the larger islands, without breaking
+reachability, do it in B's branch for both layouts and measure the plot counts." Built in
+`crates/play/src/city/layouts.rs` (the plan, the insets, the plots), `city/streets.rs` (the
+sidewalk's hulls and corners), `city/raised.rs` (the planters) and `city/daily.rs` (a plot that
+fronts no street); measured in `city::layouts`'s tests and play's `tests/streets.rs` and
+`tests/layouts.rs`.
+
+- **What B keeps from the sketch, and what not.** The sketch's plaza stood where the middle block is
+  and its court house moved. Those two blocks hold what the town makes in its old order (the auto
+  shop is made on the court house's block, the middle block keeps the old hospital's and the car
+  lot's ground, the corner building and the billboard) and what the game reads by fixed numbers
+  (the downtown cab rank, the second bike rack, the broadcast's roof screen, the fast cars' keep-out),
+  so moving them is stage 4(a)'s site work. B keeps them where they stand, as A does; the coordinator
+  was told before it was built.
+- **Layout B, the crescent.** The edge streets and the middle band round the two places as the grid's;
+  the south a crescent: one curved street from the west mouth at z −41 to the south mouth at x 41,
+  bowed 15 to 21 m toward the south-west corner off its chord, drawn as fourteen straight pieces,
+  the grid's street at x −41 south of the band taken out; on its two sides two tapering blocks, the
+  one against the corner deepest at the corner, the one inside it deepest at the middle. North of the
+  middle block a plaza: a ring of lanes round a paved island, its five corners off a regular
+  pentagon's (radius 12.5 to 15.5 m, each corner up to 9° and 2.5 m off), the north district's two
+  streets bending into it from the north mouths, two streets up into it from the band's crossings at
+  x ±41, one up from it to the north street. In the south-east a street across the corner from the
+  band to the east street; in the east a street across the east block from the middle's east street
+  to the east street. Every jitter from the town's seed on numbers of its own, on the half metre.
+  Nothing moves: the spawn, the hospital, the cab ranks, the racks, the homes and the places stand
+  where they stood.
+- **More plots in every layout's blocks.** A curved street's pieces are one run of the outline (each
+  turning less than 20° off the last, less than 40° in all): plots stand along the run's chord, moved
+  in where the street bows in. A plot is about 22 m along its street (it was 26), at least 14 m wide
+  and 15 m deep (it was 16 and 20), as deep as fits up to 30 m. After the plots along the streets, a
+  second row behind them where a block is deep enough; a plot there fronts no street, and the two
+  kinds that need one to stand along (the wings and the shops) give way to a cluster. The plots'
+  towns fit themselves to them as they always did (a building's size kept to its plot, a turned tower
+  that does not fit left out for its forecourt).
+- **The islands** are too small for a plot: the largest in six towns of each layout 119 to 290 m²,
+  against the least plot's 210 m² rect. They stay paved, a tree on one of 60 m² or more.
+- **Shapes the crescent needed.** A face that turns both ways (the corner's block, outside the curve)
+  is inset side by side, a side the streets close over given up and its neighbours met, the shortest
+  first, until none turns round, and none if what is left crosses itself. A sidewalk polygon's hulls
+  are its pieces in each 8 m square (a curved outline cut into triangles left long slivers, one 141 m
+  long and 0.64 m wide, of which no hull can be made). A round corner of a sidewalk only where its
+  outline turns 8° or more; a curved street's slighter corners are mitred. The spiders' alleys stand
+  on the biggest rect square to the town inside any block (the crescent has few square blocks), and a
+  plot an alley's walls stand on is cut back to a plot's least size or given up. Planters along a
+  layout's square sides: a chance of one every 25 m of side (it was one a side), for the climbable
+  places a layout's blocks lack while their plots are unmade.
+- **Measured: the crescent builds** (`the_crescent_builds`, six towns): its plan one piece through
+  every grid crossing its streets leave the town by, 51 pieces of street; 7 or 8 blocks of 20,333 to
+  20,896 m²; 20 to 26 plots, 8 to 12 of them turned off square, covering 56 to 63% of the blocks;
+  4 or 5 islands; 2 alleys; 12 to 26 raised places; 9 to 18 street cars.
+- **Measured: the avenue now** (`the_avenue_builds`, six towns): 17 to 22 plots where it had 14 to 16,
+  covering 59 to 65% of its blocks (16,497 to 16,946 m²); 22 to 34 raised places where it had 16 to
+  27. Its blocks are smaller than the grid's (its streets take more of the town): at the grid's
+  roughly 900 m² of block a plot it would have 18 or 19.
+- **Measured: the drivers reach everything** (`streets_the_crescent_reaches_every_kerb_home_rank_and_place`,
+  six towns): the whole town's roads 186 nodes and 210 edges, one piece, the trash trucks' and the
+  factory's too; 1,950 to 1,992 points along its streets, each lane clear of every sidewalk by
+  1.50 m at the nearest and of every island; nothing solid in a lane but the cars left there; the 18
+  homes, ranks and manholes on the roads. The avenue's as before (177 nodes, 204 edges; 2,328 to
+  2,370 points).
+- **Measured: plots and the rotation.** The crescent of 1987 at day 0, 22 plots made, 192 bodies,
+  every part within 1.5 m of its plot's rect, what they made still within 5.3 s (the avenue's 17
+  plots, 185 bodies, 4.0 s; a ruin's rubble is given up to 12 s now, where 4 s was asked: one block of
+  it was still rolling at 1.85 m/s at 4 s); a turned plot made again stood its new town in the same
+  frame. The full regeneration goes round: the grid of 1987, the avenue of 6,732,849, the crescent of
+  3,480,133, the grid of 1,033,681.
+- **Tests and checks.** New: `the_crescent_builds`, `streets_the_crescent_reaches_every_kerb_home_rank_and_place`,
+  `layout_the_crescent_plots_stand_in_their_frames_and_change`; the avenue's build test asks 17 plots
+  now; the rotation test goes on to the crescent. On this branch from master a46f596: play's tests
+  filtered by dually, comeback, sheet_bonnet, jeep, town_, streets_, layout_, _builds, city::daily,
+  city::layouts, the prints, raised, alley, spider, cab, trash, factory, map, homes, manhole, dark
+  and police: 158 passed, 1 failed, 63 ignored; the one is
+  `the_spider_hunts_on_the_walk_alone_and_as_spider3`, which master fails the same (stage 1's entry).
+  The grid's prints stand. The page check on the crescent: 40 snapshots, no errors. The
+  multiplayer check three times on the crescent: 41 passed, 0 failed, 0 waived each. Merged with
+  master acde39a (the bats, spiders v2): play's tests filtered by streets_, layout_, _builds, the
+  prints, bats, spider, dually, comeback, sheet_bonnet, jeep and town_, 119 passed, 0 failed, 40
+  ignored (the spider test among them passes there); the page check on the crescent, no errors; the
+  multiplayer check once, 41 passed.
+- **Pictures** (`train/runs/city2/`, `LAYOUT=crescent bash train/runs/city2/scenes.sh`, gm-name
+  `film`, no page errors): the crescent's overheads of days 0, 7 and 14
+  (`overhead-crescent-day00.png` …), its plaza from the south-west street (`crescent-plaza.png`), its
+  curved street from the west end and back from the south (`crescent-crescent.png`,
+  `crescent-curve.png`), the town from high over the south-west (`crescent-high.png`); the avenue's
+  again with its denser plots (`overhead-avenue-day00.png` …, `avenue-*.png`).
+- **For the owner to feel or decide**: the crescent's look, its plaza smaller than the sketch's and
+  north of the middle block, not in it; whether the court house should move in B after all (stage
+  4(a)'s site work for its block, about 2 days more); the smaller plots' buildings (plots from 14 by
+  15 m, where the grid's are 22 to 37 m a side).
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
