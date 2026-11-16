@@ -269,15 +269,10 @@ impl Gen {
                 })
                 .collect(),
             posts: vec![
-                // the main gate's two, inside it either side, facing out
-                (
-                    Vec3::new(gate[0] - 2.2, 0.0, yz0 + 2.0),
-                    std::f32::consts::PI,
-                ),
-                (
-                    Vec3::new(gate[1] + 1.8, 0.0, yz0 + 6.0),
-                    std::f32::consts::PI,
-                ),
+                // the main gate's two, inside it a little either side of its middle, facing out (so
+                // what comes in passes within reach of one)
+                (Vec3::new(gm - 2.5, 0.0, yz0 + 3.0), std::f32::consts::PI),
+                (Vec3::new(gm + 2.5, 0.0, yz0 + 3.0), std::f32::consts::PI),
                 // the tower's door, facing out from it
                 (
                     Vec3::new(tx0 - 2.3, 0.0, TOWER_DOOR[1] + 1.2),

@@ -12,7 +12,7 @@ for s in $SCENES; do
   unset CAM CAM2 FOLLOW ACTS; DEMO=; AT=6; DUR=20; START=110,165; WAND=
   case $s in
     above) CAM="112,150,60,112,0,170"; CAM2="123,7,112,123,2,150"; DUR=16 ;;
-    zombie) DEMO=zombie; AT=4; START=114.6,147.5; CAM="121,4.2,154,118,1.2,137"; DUR=26 ;;
+    zombie) DEMO=zombie; AT=4; START=121,150; CAM="128,4.2,153,122,1.2,138"; DUR=30 ;;
     caught) DEMO=caught; AT=5; START=74,153; CAM="79,4.5,157,63,1,146"; DUR=60 ;;
     breakout) DEMO=breakout; AT=3; WAND=1; START=74,153; CAM="65.5,2.6,147.5,60.5,1.2,144";
       ACTS="5:yaw=-1.5708;5:look=-0.47;6:E;8:slot=3;9:yaw=-2.915;9:look=-0.21;10:grab=1;12.5:grab=0;13.5:yaw=-2.5;13.5:look=0;14:key=KeyW+;15.2:key=KeyW-"; DUR=24 ;;

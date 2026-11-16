@@ -54,8 +54,14 @@ pub(crate) const COOL: f32 = 60.0;
 /// free within `CLEAR_NEAR` (m).
 const GATE_NEAR: f32 = 8.0;
 const CLEAR_NEAR: f32 = 30.0;
+/// It walks to meet a zombie where it will be: as far along its way as the zombie's distance over
+/// this pace (m/s, a little over its own), at most `LEAD_MOST` s on.
+const LEAD_PACE: f32 = 0.8;
+const LEAD_MOST: f32 = 3.0;
 /// A guard goes after a zombie only within this of its post (m).
 const GUARD_CLEAR: f32 = 12.0;
+/// A guard steps no further than this off its post after a zombie (m).
+const GUARD_STEP: f32 = 1.5;
 /// A walking robot strikes a zombie this near ahead of it (m, its pelvis to the zombie's).
 const IN_THE_WAY: f32 = 1.4;
 /// It strikes what it goes after from this near (m, across the ground, its pelvis to the target's
@@ -1271,7 +1277,22 @@ impl Game {
                     .world
                     .body(self.zombies[z].body.parts[h::PELVIS])
                     .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
-                self.close_and_strike(t, zat, self.zombie_head(z), zv, Aim::Zombie);
+                // (it walks to where the zombie will be, into its way, as the spiders meet a player
+                // where they will be, D-100: it cannot catch a zombie walking off)
+                let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+                let mut lead =
+                    zat + zv.with_y(0.0) * (zat.distance(pelvis) / LEAD_PACE).min(LEAD_MOST);
+                // (a guard holds its post, a step or two off it at most: walking out after zombies
+                // the guards fell, 8 and 11 s into the gate's run, nothing near them)
+                if let Some(Duty::Guard { at: post, .. }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    let off = (lead - post).with_y(0.0);
+                    if off.length() > GUARD_STEP {
+                        lead = post + off.normalize_or_zero() * GUARD_STEP;
+                    }
+                }
+                self.close_and_strike(t, lead, self.zombie_head(z), zv, Aim::Zombie);
             }
             Task::Chase { who } => {
                 let Some(k) = self.player_index(who) else {
@@ -1417,7 +1438,9 @@ impl Game {
             let s = h::State::read(&self.world, &tr.body);
             (s.pos[h::PELVIS], march::yaw_of(s.rot[h::PELVIS]), s)
         };
-        let d = (at - pelvis).with_y(0.0);
+        // (where it walks to, `at`, may lead what it goes after; how near that is, by the target)
+        let walk = (at - pelvis).with_y(0.0);
+        let d = (target - pelvis).with_y(0.0);
         let strike = self.troopers.list[t]
             .brain
             .as_deref()
@@ -1483,11 +1506,11 @@ impl Game {
                 st.target = target;
             }
             // (what is not coming to it, it steps in on)
-            if !coming && !in_reach {
+            if !coming && !in_reach && walk.length() > 0.5 {
                 self.walk_to(t, at, 0.0);
             }
-        } else if coming && d.length() < 3.5 {
-            // (it comes to it: it stands square to it and waits)
+        } else if (coming && d.length() < 3.5) || walk.length() < 0.5 {
+            // (it comes to it, or it is where it should be: it stands square to it and waits)
             tr.route.clear();
             tr.next = 0;
             tr.cmd.heading = d.x.atan2(d.z);
@@ -2234,7 +2257,10 @@ impl Game {
         };
         match what.as_str() {
             "zombie" => {
-                let at = b.gates[0].0 + b.gates[0].1 * 9.0;
+                // (in line with the gate's west guard, coming in through the gate for the player
+                // behind it)
+                let post = b.posts[0].0;
+                let at = Vec3::new(post.x, 0.0, b.gates[0].0.z + b.gates[0].1.z * 7.0);
                 let feet = Vec3::new(at.x, self.floor_at(at.x, at.z, 2.0), at.z);
                 match self.spawn_zombie_of(0, feet, 0.0) {
                     Ok(()) => println!("play: the base's demo: a zombie at the gate"),

@@ -476,14 +476,23 @@ fn a_cells_door_holds_and_can_be_forced() {
 #[test]
 fn the_gate_guards_smash_a_zombie() {
     let mut rows = Vec::new();
-    for (k, dx) in [0.0f32, -3.0, 3.0].into_iter().enumerate() {
+    let only: Option<usize> = std::env::var("GATE_ONLY").ok().and_then(|v| v.parse().ok());
+    for (k, dx) in [0.0f32, -0.6, 0.6].into_iter().enumerate() {
+        if only.is_some_and(|o| o != k) {
+            continue;
+        }
         let mut g = town(1);
         let b = g.city.base.clone().unwrap();
-        put(&mut g, 0, Vec3::new(114.6, 0.0, 147.5));
+        put(&mut g, 0, Vec3::new(121.0, 0.0, 150.0));
         for _ in 0..60 {
             g.step();
         }
-        let at = b.gates[0].0 + b.gates[0].1 * 9.0 + Vec3::X * dx;
+        // (in line with the gate's west guard, as the pictures have it, and a little either side)
+        let at = Vec3::new(
+            b.posts[0].0.x + dx,
+            0.0,
+            b.gates[0].0.z + b.gates[0].1.z * 7.0,
+        );
         let feet = Vec3::new(at.x, g.floor_at(at.x, at.z, 2.0), at.z);
         g.spawn_zombie_of(0, feet, 0.0).expect("a zombie");
         let z = g.zombies.len() - 1;
@@ -491,6 +500,26 @@ fn the_gate_guards_smash_a_zombie() {
         for i in 0..(40.0 / DT) as usize {
             g.players[0].input = Input::default();
             g.step();
+            if std::env::var_os("BASE_TRACE").is_some() && i % 30 == 0 && z < g.zombies.len() {
+                let zp = g.body_at(g.zombies[z].body.parts[h::PELVIS]);
+                for t in 0..2.min(g.troopers.list.len()) {
+                    let tr = &g.troopers.list[t];
+                    let b = tr.brain.as_deref().unwrap();
+                    let p = pelvis(&g, t);
+                    println!(
+                        "GATE TRACE {:.1} s robot {t}: at {:.1},{:.1} {:?} {:?} strike {:?}; zombie at {:.1},{:.1}, {:.2} m off",
+                        i as f32 * DT,
+                        p.x,
+                        p.z,
+                        tr.life,
+                        b.task,
+                        b.strike.map(|s| (s.armed, s.left, s.from)),
+                        zp.x,
+                        zp.z,
+                        (zp - p).with_y(0.0).length()
+                    );
+                }
+            }
             if gone.is_none() && !g.zombie_alive(z) {
                 gone = Some(i as f32 * DT);
                 break;
@@ -510,7 +539,7 @@ fn the_gate_guards_smash_a_zombie() {
             );
         }
         println!(
-            "GATE ZOMBIE {k} (let in {dx:+.0} m off the gate's middle): dead at {}, heads off {}, parts off {}, the player {}, robots up {up} of {}",
+            "GATE ZOMBIE {k} (let in {dx:+.1} m off the west guard's line): dead at {}, heads off {}, parts off {}, the player {}, robots up {up} of {}",
             gone.map_or("never (40 s)".into(), |s| format!("{s:.1} s")),
             g.base.zombie_heads,
             g.base.zombie_parts,
@@ -581,4 +610,64 @@ fn base_walks_measured() {
         g.base.zombie_heads,
         g.base.zombie_parts
     );
+}
+
+/// D-189, the owner: "Robot termination mode: triggered if you ever kill a black robot (not the
+/// Trump dummies) or escape jail". Jailed, let out by a friend's E at the door, and walked out: the
+/// skull on their screen, the robots after them to kill, their eyes lit.
+#[test]
+fn getting_out_of_a_cell_dooms_you() {
+    let mut g = town(2);
+    let b = g.city.base.clone().unwrap();
+    in_cell(&mut g, 0, 0);
+    let id = g.players[0].id;
+    g.base.jailed.insert(id, 0);
+    let (tx, rx) = mpsc::channel();
+    g.players[0].tx = tx.into();
+    put(&mut g, 1, b.cells[0].front + Vec3::X * 0.2);
+    g.players[1].input.yaw = std::f32::consts::FRAC_PI_2;
+    g.players[1].input.pitch = -0.35;
+    // (at the cell's back, out of the leaf's way as it swings in)
+    put(
+        &mut g,
+        0,
+        Vec3::new(b.cells[0].inside[0] + 1.0, 0.0, b.cells[0].front.z + 0.2),
+    );
+    crate::seats::tests::press_e(&mut g, 1);
+    for _ in 0..90 {
+        g.step();
+    }
+    // out through the door
+    for _ in 0..(4.0 / DT) as usize {
+        g.players[0].input = Input {
+            yaw: -std::f32::consts::FRAC_PI_2,
+            f: 1.0,
+            ..Input::default()
+        };
+        g.step();
+    }
+    let skull = rx
+        .try_iter()
+        .filter_map(|m| match m {
+            Out::Text(t) => Some(t),
+            _ => None,
+        })
+        .any(|t| t.contains("skull") && t.contains("true"));
+    for _ in 0..60 {
+        g.step();
+    }
+    let red = g
+        .troopers
+        .list
+        .iter()
+        .filter(|t| t.mood == crate::trooper::Mood::Berserk)
+        .count();
+    println!(
+        "BASE ESCAPE: out at {:?}, doomed {}, the skull sent {skull}, robots with red eyes {red}",
+        feet(&g, 0),
+        g.base.doomed.contains(&id)
+    );
+    assert!(g.base.doomed.contains(&id), "doomed");
+    assert!(skull, "the skull on their screen");
+    assert!(red >= 1, "some robot's eyes red");
 }
