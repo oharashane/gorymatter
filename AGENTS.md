@@ -101,9 +101,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   with no tracker of its own, or the clip is applied twice and out of phase (the walker that
   measured 0 of 20 while training saw ten-second episodes).
 - `train/body.py` reads glTF, FBX (binary 7.x and ASCII 6.1) and GoldSrc `.mdl` itself;
-  running Blender from here is not allowed, so a `.blend`-only model is exported by the
-  owner (`blender -b FILE --python train/blend2glb.py -- FILE.glb`, his Blender is in
-  `~/.local/opt`). Rigs disagree on names (`--map role=bone`, repeatable per role), facing
+  a `.blend`-only model may be exported here with the installed Blender (the owner,
+  2026-11-15: "feel free to use blender, i never intended to gate that from you"), always
+  as `blender --background --factory-startup --disable-autoexec --python
+  train/blend2glb.py -- FILE.glb` on a downloaded file (scripts inside it never run). Rigs disagree on names (`--map role=bone`, repeatable per role), facing
   (`--forward`; a model facing ±X is turned to +Z first or its sides mirror), what to leave
   out (`--drop` for IK targets, guts, a held gun), where textures are (`--texture
   [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
