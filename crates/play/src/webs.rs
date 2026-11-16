@@ -34,8 +34,8 @@ pub(crate) const STICK_R: f32 = 0.05;
 /// adhesive peels at a speed that grows with the pull"): what a strand pulls on slips through its
 /// glue at its pull over `GLUE_ETA` m/s, and once it has slipped `PEEL` m the glue lets go, the
 /// strand whole, and does not take that thing again for `PEEL_HOLD` s.
-pub(crate) const GLUE_ETA: f32 = 4000.0;
-pub(crate) const PEEL: f32 = 0.35;
+pub(crate) const GLUE_ETA: f32 = 500.0;
+pub(crate) const PEEL: f32 = 1.2;
 const PEEL_HOLD: f32 = 1.5;
 /// A player's legs push this hard against what holds them (N), and going against it they make at
 /// most `CRAWL` m/s: their pace in a web is the force left over by that measure.
@@ -127,6 +127,30 @@ pub(crate) fn web_walk(held: Option<(Vec3, u32)>, vel: Vec3) -> Vec3 {
         net
     };
     net + Vec3::Y * vel.y
+}
+
+/// Whether segment `p`–`q` passes through triangle `a`, `b`, `c`.
+pub(crate) fn crosses(p: Vec3, q: Vec3, a: Vec3, b: Vec3, c: Vec3) -> bool {
+    let d = q - p;
+    let (e1, e2) = (b - a, c - a);
+    let h = d.cross(e2);
+    let det = e1.dot(h);
+    if det.abs() < 1e-9 {
+        return false;
+    }
+    let f = 1.0 / det;
+    let s = p - a;
+    let u = f * s.dot(h);
+    if !(0.0..=1.0).contains(&u) {
+        return false;
+    }
+    let qv = s.cross(e1);
+    let v = f * d.dot(qv);
+    if v < 0.0 || u + v > 1.0 {
+        return false;
+    }
+    let t = f * e2.dot(qv);
+    (0.0..=1.0).contains(&t)
 }
 
 /// The nearest points of segments `p0`–`p1` and `q0`–`q1`: on each, and their distance.
@@ -546,8 +570,12 @@ impl Game {
                     continue;
                 }
                 let path = self.strand_path(&s);
+                // (through the surface the blade swept: the quad between each two of its places)
                 let hit = path.windows(2).any(|seg| {
-                    lines
+                    lines.windows(2).any(|q| {
+                        let (r0, t0, r1, t1) = (q[0].0, q[0].1, q[1].0, q[1].1);
+                        crosses(seg[0], seg[1], r0, t0, t1) || crosses(seg[0], seg[1], r0, t1, r1)
+                    }) || lines
                         .iter()
                         .any(|(a, b)| segments(seg[0], seg[1], *a, *b).2 < 0.04)
                 });

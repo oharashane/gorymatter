@@ -60,10 +60,10 @@ pub(crate) fn walk_in(secs: f32, cut_at: Option<f32>) -> (Game, Vec<(f32, f32, u
         p.input.yaw = std::f32::consts::PI; // (facing +z)
         p.input.f = 1.0;
         if cut_at.is_some_and(|c| (t as f32 * DT - c).abs() < DT / 2.0) {
-            // (the blade swept across the web where they stand, a hand's height, in one tick)
+            // (the blade swept across between them and the web behind them, upright, in one tick)
             let f = feet(&g).unwrap_or(AT);
-            let a = f + Vec3::new(-1.5, 0.2, 0.6);
-            let b = f + Vec3::new(1.5, 0.2, 0.6);
+            let a = f + Vec3::new(-1.5, 0.2, -0.3);
+            let b = f + Vec3::new(1.5, 0.2, -0.3);
             let id = g.players[0].id;
             g.cut_webs(&[a, a + Vec3::Y * 2.0], &[b, b + Vec3::Y * 2.0], id);
         }
@@ -78,8 +78,8 @@ pub(crate) fn walk_in(secs: f32, cut_at: Option<f32>) -> (Game, Vec<(f32, f32, u
     (g, out)
 }
 
-/// `model` driven square into a web across a 6 m gap 8 m ahead at `kmh` (someone at its wheel, a
-/// quarter of the gas):
+/// `model` driven square into a web across a 6 m gap 8 m ahead at `kmh` (someone at its wheel, the
+/// gas shut):
 /// its speed through it (km/h, 0.5 s before and each half second after), the strands parted and
 /// still trailing, and how far it got past.
 pub(crate) fn drive_in(model: &'static str, kmh: f32) -> (Vec<f32>, usize, usize, f32) {
@@ -106,8 +106,8 @@ pub(crate) fn drive_in(model: &'static str, kmh: f32) -> (Vec<f32>, usize, usize
     crate::tests::crash::launch(&mut g, slot, Vec3::Z * kmh / 3.6);
     let mut speeds = Vec::new();
     for t in 0..(6.0 / DT) as u64 {
-        // (a little gas, to hold its pace up to the web)
-        g.players[0].input.f = 0.25;
+        // (the gas shut: what it brings is what it has)
+        g.players[0].input.f = 0.0;
         g.step();
         g.events.clear();
         if t % 30 == 29 {
