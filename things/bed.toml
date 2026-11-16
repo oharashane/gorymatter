@@ -3,6 +3,7 @@
 name = "bed"
 about = "A bed, 1.4 m by 2.0 m, its mattress 0.5 m up, 55 kg, free on the floor."
 material = "wood"
+fuel = "cloth"  # what it burns as (D-188)
 friction = 0.7
 mass = 55
 

@@ -4,6 +4,7 @@
 name = "pallet"
 about = "A wooden pallet, 1.0 by 1.2 m, 22 kg, free."
 material = "wood"
+fuel = "wood"  # what it burns as (D-188)
 friction = 0.7
 mass = 22
 

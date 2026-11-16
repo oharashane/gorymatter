@@ -6,6 +6,7 @@
 name = "tree"
 about = "A dead tree: a 36 cm trunk with three bare branches, rooted at its foot until 40 kN or 50 kN·m tears it out; 600 kg/m³ as drawn."
 material = "wood"
+fuel = "wood"  # what it burns as (D-188)
 friction = 0.7
 density = 600
 

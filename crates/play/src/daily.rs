@@ -619,6 +619,8 @@ impl Game {
         self.bats_plot_gone(&area);
         // (and the webs spun on it go, D-184)
         self.webs_plot_gone(&area);
+        // (and what burns or has burnt on it, D-188)
+        self.fire_plot_gone(&area);
         r.gone_us = t1.elapsed().as_secs_f64() * 1e6;
         Half {
             k,

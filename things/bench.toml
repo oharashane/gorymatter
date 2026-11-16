@@ -3,6 +3,7 @@
 name = "bench"
 about = "A park bench: 2.4 m of solid wood, free on the ground, 600 kg/m³ as drawn."
 material = "wood"
+fuel = "wood"  # what it burns as (D-188)
 friction = 0.7
 density = 600
 

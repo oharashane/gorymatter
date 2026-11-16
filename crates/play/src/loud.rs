@@ -3,7 +3,9 @@
 //! page makes it offline, with the page's own fall-off for it (an inverse panner's ref distance, m,
 //! and rolloff). A key is an event's kind (the page's `SOUNDS` entry of that name), `kind:variant`
 //! where its loudness depends on what the event says, or a loop the page plays. Made again when a
-//! page sound changes; play's `every_page_sound_has_a_loudness` says when one has none.
+//! page sound changes; play's `every_page_sound_has_a_loudness` says when one has none. The rows
+//! `fire` (a fire's crackle) and `ignite` (the fire spell's whoosh) were made by the same script on
+//! 2026-11-16 and added (D-188), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -49,6 +51,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("erase_ready", 0.0670, 4.0, 1.2),
     ("erased", 0.1150, 4.0, 1.2),
     ("fans", 0.0095, 4.0, 1.2),
+    ("fire", 0.0898, 3.0, 1.4),
     ("fire_out", 0.0834, 4.0, 1.2),
     ("fizzle", 0.1546, 4.0, 1.2),
     ("fried", 0.4642, 4.0, 1.2),
@@ -75,6 +78,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("hit:wood:0", 0.0296, 4.0, 1.2),
     ("hit:wood:1", 0.2375, 4.0, 1.2),
     ("idle_hum", 0.0190, 4.0, 1.2),
+    ("ignite", 0.0213, 4.0, 1.2),
     ("instagib", 0.6619, 4.0, 1.2),
     ("knock", 0.2032, 4.0, 1.2),
     ("land:0", 0.1181, 4.0, 1.2),

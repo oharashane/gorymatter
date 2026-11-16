@@ -38,6 +38,8 @@ mod eyes;
 mod factory;
 mod falls;
 mod fastcars;
+mod fire;
+mod firedemo;
 mod footing;
 mod gore;
 mod grapple;
@@ -915,6 +917,8 @@ struct Obj {
     /// Sent every other snapshot only (a bat, D-181: the page draws it between the snapshots that
     /// carried it).
     half: bool,
+    /// What it is to the fire (D-188): nothing, metal that heats, or what it burns as.
+    burns: fire::Burnable,
 }
 
 struct Veh {
@@ -1443,6 +1447,9 @@ struct Game {
     demo_kick: u64,
     dead_lights: Vec<usize>,
     fires_out: Vec<usize>,
+    /// What heats and burns (D-188, `fire`), and its pictures.
+    fire: fire::Fires,
+    fire_demo: firedemo::FireDemo,
     /// Each object's pose as last sent, and the snapshot bytes sent since the last report.
     sent: Vec<Option<(Vec3, Quat)>>,
     /// Each sheet's points as last sent (its object's frame).
@@ -2288,6 +2295,8 @@ impl Game {
             demo_kick: 0,
             dead_lights: Vec::new(),
             fires_out: Vec::new(),
+            fire: fire::Fires::default(),
+            fire_demo: firedemo::FireDemo::default(),
             sent: Vec::new(),
             sheets_sent: HashMap::new(),
             bytes: 0,
@@ -4570,6 +4579,8 @@ impl Game {
         v.built.free_sheets(&mut self.world);
         println!("play: a {} blew up", self.vehs[slot].model);
         self.explode(at, CAR_BOOM, by, Cause::Car);
+        // (its engine bay alight and its tank torn, the blast lighting what spills, D-188)
+        self.fire_blown(slot, by);
     }
 
     /// An explosion at `at` reaching `reach` m (D-30): the living near it die and those
@@ -5186,6 +5197,7 @@ impl Game {
             mesh: None,
             thing: false,
             half: false,
+            burns: fire::Burnable::No,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -5234,6 +5246,7 @@ impl Game {
             .collect();
         let id = self.add_obj(Some(body), None, vis);
         self.objs[id].mat = file.material();
+        self.objs[id].burns = fire::Burnable::of(file.fuel(), file.material());
         Ok(id)
     }
 
@@ -5870,7 +5883,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{},\"webs\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"fires\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{},\"webs\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5884,6 +5897,8 @@ impl Game {
             json!(self.covers.iter().map(|c| c.shut).collect::<Vec<_>>()),
             json!(self.dead_lights),
             json!(self.fires_out),
+            // (what burns and what has burnt, D-188)
+            self.fires_json(),
             // (which release this is, D-33: none run from the repo)
             json!(std::env::var("GORYMATTER_BUILD").unwrap_or_default()),
             // (your arms' bones, for your own view to pose them, D-106)
@@ -6661,6 +6676,8 @@ impl Game {
         self.spider_demo();
         // (for pictures, the webs, D-184)
         self.webs_demo();
+        // (fire's pictures, D-188)
+        self.fire_demo();
         // (the webs catch what touches them and pull on what they hold, D-184)
         self.webs_tick();
         #[cfg(test)]
@@ -6960,6 +6977,8 @@ impl Game {
                     self.blow_up_vehicle(slot, None);
                     continue;
                 }
+                // a bad crash starts a fire (D-188's addition, `fire_crash_check`)
+                self.fire_crash_check(slot, v, rot, change);
                 if self.vehs[slot].bang_cool > 0 {
                     self.vehs[slot].bang_cool -= 1;
                 } else if dv > DENT_DV {
@@ -6993,6 +7012,7 @@ impl Game {
         // (a bat knocked past what its wings did dies, D-181)
         self.bats_after();
         self.burn_fuses();
+        self.fire_tick();
         self.stuck();
         self.range_step();
         self.barrel_bursts();
@@ -11188,6 +11208,7 @@ mod tests {
     mod factory;
     mod falls;
     mod fastcars;
+    mod fire;
     mod fishtail;
     mod grip;
     mod hands;

@@ -28,6 +28,13 @@ use lab::world::DT;
 /// The materials a thing may be made of: what it sounds like when struck, and how it is met.
 pub const MATERIALS: [&str; 5] = ["metal", "wood", "concrete", "glass", "flesh"];
 
+/// What a thing may burn as (D-188), if it burns at all: play's `fire` holds each one's numbers
+/// (its ignition temperature, heat of combustion, burning rate). A thing with no `fuel` does not
+/// burn; its `material` is what it sounds like.
+pub const FUELS: [&str; 7] = [
+    "wood", "paper", "cloth", "rubber", "plastic", "petrol", "flesh",
+];
+
 /// A thing's file.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +44,9 @@ pub struct ThingFile {
     pub about: String,
     /// One of `MATERIALS`.
     pub material: String,
+    /// What it burns as, one of `FUELS` (D-188); none, and it does not burn.
+    #[serde(default)]
+    pub fuel: Option<String>,
     /// Its surface's friction (0.6 unless given, a vehicle panel's).
     #[serde(default = "friction")]
     pub friction: f32,
@@ -248,6 +258,11 @@ pub fn problems(t: &ThingFile) -> Vec<String> {
             t.material,
             MATERIALS.join(", ")
         ));
+    }
+    if let Some(f) = &t.fuel {
+        if !FUELS.contains(&f.as_str()) {
+            errors.push(format!("fuel {f:?}: one of {}", FUELS.join(", ")));
+        }
     }
     if !(t.friction >= 0.0 && t.friction <= 2.0) {
         errors.push(format!("friction {}: 0 to 2", t.friction));
@@ -677,6 +692,12 @@ impl ThingFile {
         })
     }
 
+    /// What it burns as (`FUELS`, checked by `load`), if it burns (D-188).
+    pub fn fuel(&self) -> Option<&'static str> {
+        let f = self.fuel.as_deref()?;
+        FUELS.iter().find(|x| **x == f).copied()
+    }
+
     /// Its material as the game names one (`MATERIALS`, checked by `load`).
     pub fn material(&self) -> &'static str {
         MATERIALS
@@ -1044,6 +1065,7 @@ turn = [0, "yaw", "tilt"]
             r#"
 name = ""
 material = "cheese"
+fuel = "coal"
 friction = 3
 mass = 10
 density = 5
@@ -1081,6 +1103,7 @@ part = "zz"
         let has = |w: &str| p.iter().any(|e| e.contains(w));
         assert!(has("name: wanted"), "{p:?}");
         assert!(has("material \"cheese\""), "{p:?}");
+        assert!(has("fuel \"coal\""), "{p:?}");
         assert!(has("friction 3"), "{p:?}");
         assert!(has("mass and density"), "{p:?}");
         assert!(has("part a.shape \"ball\""), "{p:?}");

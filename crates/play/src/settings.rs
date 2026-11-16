@@ -168,8 +168,11 @@ pub(crate) enum K {
     WebCreep,
     // (D-186: gentle hills, a proof of concept)
     Hills,
+    // (D-188: how fast fire burns, and the crash that starts one)
+    FirePace,
+    CrashFire,
 }
-pub(crate) const COUNT: usize = 86;
+pub(crate) const COUNT: usize = 88;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -480,6 +483,14 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::Hills, "hills", "World", "gentle hills in the town", "", Bool, (0.0, 0.0, 1.0, 1.0),
         "The town's ground rises and falls a little (a few swells and hollows, up to 2 m, faded to level at the town's edge), everything in it set on the ground. A proof of concept: off unless set. Applies at the next restart or the town's next full regeneration.",
         "D-186", Restart),
+    // (D-188: fires burn as long as real ones; the owner may want them quicker)
+    row(K::FirePace, "fire_pace", "World", "fire burns this many times faster than real fire", "×", Num, (1.0, 1.0, 20.0, 0.5),
+        "Fire's clock against the world's: at 1 a wooden crate burns as long as a real one (minutes), its fire growing, spreading and going out as real fires do; at 4 all of it four times as fast. Applies at once.",
+        "D-188", Now),
+    // (D-188's addition: the owner, "i think bad car crashes should catch fire")
+    row(K::CrashFire, "crash_fire", "Vehicles", "a crash starts a fire from", "km/h", Num, (fire::CRASH_FIRE, 30.0, 200.0, 5.0),
+        "A car that loses this much of its speed within a quarter second has crashed hard enough to burn: hit at the front, its engine bay catches; at the back or a side, its petrol tank tears and the crash's sparks light what spills (an electric has none). A ram past the blow-up speed blows it up as before. Applies at once.",
+        "D-188", Now),
 ];
 
 /// One value of each setting, in `K`'s order.
