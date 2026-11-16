@@ -372,10 +372,13 @@ impl Game {
         };
         // (at a car whose roof its climbing did not tear off, someone in it, a while: it pulls the
         // roof off on purpose, by its legs and its sticky feet, D-187's addition)
-        let waited = at_car.is_some_and(|t| tick >= t + (crate::rip::pull_after() / DT) as u64)
+        let waited = at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64)
             || self.spiders[i].rage.rip.is_some();
+        // (whoever sits inside, or the car's middle while someone is still in it: a tick without
+        // their points does not end the pull)
+        let them = inside.or_else(|| self.peopled(slot).then_some(c));
         if waited
-            && let Some(head) = inside
+            && let Some(head) = them
             && let Some((dir, speed)) = self.rip_way(i, slot, pos, head)
         {
             let r = &mut self.spiders[i].rage;

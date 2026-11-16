@@ -5,33 +5,36 @@
 //!
 //! A car's roof is a panel welded to its body by a seam all round (`gmat::vehicle::SEAMS`): it
 //! comes off only when what the seam carries passes its rating, as any panel's does. Climbing at a
-//! car with its feet stuck (D-182) the spider tears most roofs off without meaning to; one still on
-//! after it has been at the car `PULL_AFTER` s it goes for on purpose, with its legs and its sticky
-//! feet and nothing else:
+//! car with its feet stuck (D-182) the spider tears most roofs off without meaning to (measured: 9 of
+//! 11 tears 3 to 11 s after it reached the car); one still on after it has been at the car
+//! `PULL_AFTER` s (the den's `pull_after`) it goes for on purpose, with its legs and its sticky feet
+//! and nothing else:
 //!
-//! - **Round to an end** (`Way::End`): it walks round to the car's nearer end, its bonnet or its
-//!   boot, `END_OUT` m out from the roof's edge along the car, facing the roof (its legs reach no
-//!   more than 1.2 m over its hips and only far out there: beside a car its feet do not get onto the
-//!   roof, D-187; the bonnet and the boot are a step up onto the car). (`Way::Side`: from where it
-//!   is.)
-//! - **Climb on** (`Phase::Climb`): its feet stuck, its climbing walk (D-182) at the roof's middle
-//!   and up, at `CLIMB_SPEED` of its top speed: up the bonnet or the boot until `GRIP_FEET` feet are
-//!   stuck to the roof.
+//! - **Climb on** (`Phase::Climb`): off its poise at the window, its feet stuck, its climbing walk
+//!   (D-182) at the roof's middle and up from where it is, at `CLIMB_SPEED` of its top speed: up the
+//!   car's side until `GRIP_FEET` feet are stuck to the roof. (Measured from beside the car its
+//!   climbing puts feet on the roof, though its legs standing there reach no higher than 1.2 m over
+//!   its hips, D-187. `Way::End`, a test's `S4K_WAY=0`, first walks round to the car's nearer end,
+//!   its bonnet or its boot, `END_OUT` m out from the roof's edge, and climbs on there: off as often,
+//!   and slower, the car shoved along by its boot as it came on.)
 //! - **Pull** (`Phase::Pull`): poised (`poise`), every foot held where it is stuck; each foot stuck
 //!   to the roof is told to draw `PULL_UP` m up and `PULL_IN` m in toward its hip in its own frame,
 //!   along a path over `PULL_RAMP` s, while it stays stuck there, and its body is told up `PULL_RISE`
 //!   m off its other feet: its hinges' motors pull on the roof as hard as they are (their torque, no
 //!   more), its other feet pushing on the car and the ground. The seam judges: past its rating (its
-//!   pull or its twist) it parts.
+//!   pull or its twist) it parts. (In the measures the climbing on mostly tore the roof first.)
 //! - **Let go**: the roof off, it lets it go and goes for whoever sits inside as before. Pulling
-//!   `PULL_MOST` s with the seam holding, it climbs again; after `TRIES` pulls it gives the roof up.
+//!   `PULL_MOST` s with the seam holding, it climbs again; after `TRIES` pulls, or `RIP_MOST` s all
+//!   told, it gives the roof up.
 //!
-//! The cyber truck's roof is its hull's (D-52): nothing to come off, so it is never tried.
+//! The cyber truck's roof is its hull's (D-52): nothing to come off, so it is never tried (the
+//! owner, 2026-11-16: "cyber truck safe from spiders (for now)").
 
 use super::*;
 
 /// The wait (s at the car with the roof still on) before it goes for the roof on purpose: beyond
-/// the climbing's own tears (D-187's addition: measured 11.1 to 44.1 s into the attack).
+/// the climbing's own usual tears (D-187's addition: 9 of 11 within 3.2 to 10.6 s of reaching the
+/// car, the other two 30.8 and 37.1 s).
 pub(crate) const PULL_AFTER: f32 = 20.0;
 /// Where it stands at an end: its middle this far out from the roof's edge along the car (m), within
 /// `STAND_NEAR` of there; how long it tries to get there (s).
@@ -69,11 +72,6 @@ fn knob(name: &str, d: f32) -> f32 {
     } else {
         d
     }
-}
-
-/// The wait before the deliberate pull (s), a test's own if it sets one.
-pub(crate) fn pull_after() -> f32 {
-    knob("AFTER", PULL_AFTER)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -196,13 +196,14 @@ fn spiders4_kill_rates() {
 
 /// The deliberate pull alone (D-187's addition): on the far floor `model` stopped, its hand brake on,
 /// someone at its wheel; the town's spider set down berserk `out` m out from the driver's side at one
-/// of five places along it 0.8 m apart, turned 0.3 rad apart about square on, its wait already over
-/// (`S4K_AFTER`, 0 here unless set): when the roof came off (s) and when the driver was bitten, within
+/// of five places along it 0.8 m apart, turned 0.3 rad apart about square on, its wait `after` s (0:
+/// it goes for the roof at once): when the roof came off (s) and when the driver was bitten, within
 /// `secs`, what its pulls came to, and a line a second.
 pub(crate) fn pull_run(
     model: &'static str,
     start: usize,
     out: f32,
+    after: f32,
     secs: f32,
     say: bool,
 ) -> (
@@ -213,6 +214,7 @@ pub(crate) fn pull_run(
 ) {
     let mut g = far_game();
     g.den.tune.rip = true;
+    g.den.tune.pull_after = after;
     let slot = car_at(&mut g, model, AT + Vec3::new(0.0, 0.6, 0.0), 0.0);
     for _ in 0..30 {
         g.step();
@@ -287,21 +289,22 @@ pub(crate) fn pull_run(
 }
 
 /// The deliberate pull measured alone (D-187's addition): `S4_CASES` (sedan,mini,wagon), `S4_STARTS`
-/// (0..5), `S4_OUT` (2.0) m out, `S4_SECS` (40) s; `S4K_*` turn the pull's numbers.
+/// (0..5), `S4_OUT` (2.0) m out, `S4_AFTER` (0) s its wait, `S4_SECS` (40) s; `S4K_*` turn the pull's
+/// numbers (`S4K_WAY=0`: round to the nearer end first).
 #[test]
 #[ignore]
 fn spiders4_pull() {
-    if std::env::var("S4K_AFTER").is_err() {
-        // SAFETY: tests that read it run in this process alone (an ignored measure, run by name).
-        unsafe { std::env::set_var("S4K_AFTER", "0") };
-    }
     let num = |k: &str, d: f32| {
         std::env::var(k)
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(d)
     };
-    let (out, secs) = (num("S4_OUT", 2.0), num("S4_SECS", 40.0));
+    let (out, secs, after) = (
+        num("S4_OUT", 2.0),
+        num("S4_SECS", 40.0),
+        num("S4_AFTER", 0.0),
+    );
     let say = std::env::var("S4_SAY").is_ok();
     let starts: Vec<usize> = std::env::var("S4_STARTS")
         .unwrap_or("0,1,2,3,4".into())
@@ -318,7 +321,7 @@ fn spiders4_pull() {
         let jobs: Vec<Box<dyn FnOnce() -> Got + Send>> = starts
             .iter()
             .map(|&k| {
-                Box::new(move || pull_run(model, k, out, secs, say))
+                Box::new(move || pull_run(model, k, out, after, secs, say))
                     as Box<dyn FnOnce() -> Got + Send>
             })
             .collect();
@@ -347,5 +350,196 @@ fn spiders4_pull() {
             );
         }
         eprintln!("PULLS {model}: roof off in {n_off} of {}", runs.len());
+    }
+}
+
+// ---------------------------------------------------------------- what D-187's addition holds to
+
+/// D-187's addition (the owner, 2026-11-16: "spiders only need to deliberately pull a roof off if
+/// they didn't already unintentionally while climbing on it"): a sedan stopped on the far floor, its
+/// hand brake on, someone at its wheel, its roof on; the town's spider set down berserk 2 m out from
+/// the driver's side, at five places 0.8 m apart along it and turned 0.3 rad apart, its wait at the
+/// car over: it climbs at the roof's middle with its feet stuck, and its legs tear the roof off its
+/// seam within `ROOF_BAR` s every time (measured 2.1 to 6.0 s).
+#[test]
+fn a_roof_left_on_is_pulled_off_on_purpose() {
+    const ROOF_BAR: f32 = 12.0;
+    type Got = (
+        Option<f32>,
+        Option<f32>,
+        Vec<crate::rip::Ripped>,
+        Vec<String>,
+    );
+    let jobs: Vec<Box<dyn FnOnce() -> Got + Send>> = (0..5)
+        .map(|k| {
+            Box::new(move || pull_run("sedan", k, 2.0, 0.0, ROOF_BAR, false))
+                as Box<dyn FnOnce() -> Got + Send>
+        })
+        .collect();
+    let runs = crate::tests::prowl::three_at_a_time(jobs);
+    let times: Vec<Option<f32>> = runs.iter().map(|r| r.0).collect();
+    println!("ROOF pulled off on purpose, five starts: {times:?}");
+    for (k, (off, _, _, rows)) in runs.iter().enumerate() {
+        assert!(
+            off.is_some_and(|t| t <= ROOF_BAR),
+            "start {k}: the roof still on at {ROOF_BAR} s: {rows:?}"
+        );
+    }
+}
+
+/// What tears a roof, tick by tick (D-187's addition, the coordinator's question): one attack as
+/// `attack4` sets it (`S4_CASE` sedan, `S4_START` 3, `S4_WAY` after), from `S4_FROM` s (or when it
+/// goes for the roof) until the roof is off or `S4_FOR` (3) s more: each tick the seam's load (its
+/// window's average, N and N·m), and for each foot stuck to the roof its leg, how far its tip is
+/// off the roof's surface (m, the tibia's radius taken off; under 0 pressed in) and the pull its
+/// sticky foot puts on the roof there (outward, `STICK` of the spider's weight, less what a contact
+/// pushes back); and every part of the spider touching the roof.
+#[test]
+#[ignore]
+fn spiders4_tear_trace() {
+    let model: &'static str = Box::leak(
+        std::env::var("S4_CASE")
+            .unwrap_or("sedan".into())
+            .into_boxed_str(),
+    );
+    let start: usize = std::env::var("S4_START")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3);
+    let way: &'static str = Box::leak(
+        std::env::var("S4_WAY")
+            .unwrap_or("after".into())
+            .into_boxed_str(),
+    );
+    let from: Option<f32> = std::env::var("S4_FROM").ok().and_then(|s| s.parse().ok());
+    let span: f32 = std::env::var("S4_FOR")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3.0);
+    let mut g = far_game();
+    g.den.tune.rip = way != "before";
+    let slot = car_at(&mut g, model, AT + Vec3::new(-12.0, 0.6, -30.0), 0.0);
+    let k = start as f32 - 2.0;
+    g.spawn_spider(
+        AT + Vec3::new(0.0, 0.0, k * 4.0),
+        -std::f32::consts::FRAC_PI_2 + k * 0.6,
+    )
+    .expect("a spider");
+    for _ in 0..30 {
+        g.step();
+    }
+    g.enter_running(0, slot).expect("in the car");
+    crate::tests::crash::launch(&mut g, slot, Vec3::Z * 20.0 / 3.6);
+    let r = g.vehs[slot]
+        .built
+        .panels
+        .iter()
+        .position(|p| p.id.starts_with("roof"))
+        .expect("a roof");
+    let roof = g.vehs[slot].built.panels[r].body;
+    let half = g.vehs[slot]
+        .file
+        .panels
+        .iter()
+        .find(|p| p.id.starts_with("roof"))
+        .map(|p| Vec3::from(p.size) / 2.0)
+        .unwrap();
+    let b = g.spiders[0].spider.build;
+    eprintln!(
+        "TEAR {model} {way} start {start}: the roof's seam {:.1} kN, {:.1} kN·m; a stuck foot's pull {:.1} kN; the spider {:.0} kg, its hips' lift {:.0} N·m and knees {:.0} N·m at most",
+        g.vehs[slot].built.panels[r].breaks / 1000.0,
+        g.vehs[slot].built.panels[r].twist / 1000.0,
+        lab::spider_climb::STICK * b.mass() * 9.81 / 1000.0,
+        b.mass(),
+        b.torques[1],
+        b.torques[2]
+    );
+    let mut began: Option<f32> = None;
+    for t in 0..(60.0 / DT) as u64 {
+        let p = &mut g.players[0];
+        p.input.f = if t < (4.0 / DT) as u64 {
+            0.35
+        } else if t < (7.0 / DT) as u64 {
+            -1.0
+        } else {
+            0.0
+        };
+        p.input.hb = t >= (7.0 / DT) as u64;
+        g.step();
+        g.events.clear();
+        let now = (t + 1) as f32 * DT;
+        if began.is_none() {
+            let go = match from {
+                Some(f) => now >= f,
+                None => g.spiders[0].rage.rip.is_some(),
+            };
+            if go {
+                began = Some(now);
+            }
+        }
+        let on = g.vehs[slot].built.panels[r].weld.is_some();
+        if let Some(b0) = began {
+            let s = &g.spiders[0];
+            let (rp, rq) = pose(&g.world, roof).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+            let feet = s.spider.feet(&g.world);
+            let mut stuck = Vec::new();
+            for (leg, f) in s.climb.feet.iter().enumerate() {
+                if let Some((_, n, body)) = f
+                    && *body == roof
+                {
+                    let l = rq.inverse() * (feet[leg] - rp);
+                    let out = (l.abs() - half).max(Vec3::ZERO);
+                    let inside = (l.abs() - half).max_element().min(0.0);
+                    let gap = out.length() + inside - b.tibia.1;
+                    stuck.push(format!(
+                        "leg {leg} {gap:+.3} m (way out {:.2},{:.2},{:.2})",
+                        n.x, n.y, n.z
+                    ));
+                }
+            }
+            let touching: Vec<String> = g
+                .spider_touching(0, 0.005)
+                .into_iter()
+                .filter(|(_, o)| *o == roof)
+                .map(|(p, _)| {
+                    let s = &g.spiders[0].spider;
+                    if p == s.torso {
+                        "cephalothorax".to_string()
+                    } else if p == s.abdomen {
+                        "abdomen".to_string()
+                    } else {
+                        let j = s.segments.iter().position(|b| *b == p).unwrap_or(99);
+                        format!("leg {} {}", j / 3, ["coxa", "femur", "tibia"][j % 3])
+                    }
+                })
+                .collect();
+            let load = g.vehs[slot].built.panels[r].load();
+            // (where it stands: its middle's height, how far off the hull and on which side and end
+            // of the car, in the car's frame; how many feet stuck to anything)
+            let s = &g.spiders[0];
+            let (sp, _, _, _) = s.spider.torso_state(&g.world);
+            let (cp, cq) =
+                pose(&g.world, g.vehs[slot].built.chassis).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+            let lc = cq.inverse() * (sp - cp);
+            eprintln!(
+                "TEAR {:.3} s: roof {}, the seam's load {:.1} kN {:.1} kN·m; stuck to the roof: [{}]; touching it: [{}]; pull {:?}, poised {}; its middle {:.2} m up, {:.2} m off the hull, at ({:.2} across, {:.2} along) the car, {} feet stuck",
+                now,
+                if on { "on" } else { "OFF" },
+                load.0 / 1000.0,
+                load.1 / 1000.0,
+                stuck.join("; "),
+                touching.join(", "),
+                s.rage.rip.map(|r| r.phase),
+                s.poise.is_some(),
+                sp.y - AT.y,
+                g.off_car(slot, sp),
+                lc.x,
+                lc.z,
+                s.climb.stuck
+            );
+            if !on || now > b0 + span {
+                break;
+            }
+        }
     }
 }

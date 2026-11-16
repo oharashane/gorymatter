@@ -145,6 +145,9 @@ pub(crate) struct Tune {
     /// berserk as D-182 had it.
     pub(crate) rip: bool,
     pub(crate) poised: bool,
+    /// How long it is at a car with the roof still on before it pulls the roof off on purpose (s,
+    /// `rip::PULL_AFTER`; a scene or a test that starts there sets 0).
+    pub(crate) pull_after: f32,
 }
 
 impl Default for Tune {
@@ -163,6 +166,7 @@ impl Default for Tune {
             rage: !(cfg!(test) && std::env::var("PLAY_SPIDER_TODAY").is_ok()),
             rip: true,
             poised: true,
+            pull_after: crate::rip::PULL_AFTER,
         }
     }
 }

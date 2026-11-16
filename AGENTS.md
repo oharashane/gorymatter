@@ -283,21 +283,27 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   unchanged), its hips' swing as strong as their lift, its fangs solid (`torso_shape`); lab's
   builds and training are as they were. Pulled in (`Gait::tuck`), backing away (`Gait::back`) or
   climbing, the walk's angles go to the motors outright (`Spider::set_angles`) and the policy's
-  correction fades out (`share_now`). Climbing is play's: sticky feet (`stick_feet`: a pull into the
-  surface and a hold against sliding at each planted foot, the surface pulled back) and
-  `walk_climbing` (steered in the surface's plane, leaned by `Gait::angles_leaned`); getting from
-  the ground onto a wall is not solved (D-182, D-187's `wall.rs` tried). Berserk at cars is `rage.rs`;
+  correction fades out (`share_now`). Climbing is `lab::spider_climb`'s (D-187's addition), shared by
+  the game and the climb's training environment as `drive` is, play's `spider.rs` calling it: sticky
+  feet (`stick_feet`: a pull into the surface and a hold against sliding at each planted foot, the
+  surface pulled back) and the climbing walk (`climbing_angles`: steered in the surface's plane,
+  leaned by `Gait::angles_leaned`); getting from the ground onto a wall is not solved (D-182, D-187's
+  mount tried); `lab::spider_wall` is its training task (`--task spiderclimb`, the town's build
+  `spider-town`, `lab spider-climb FILE|ref` measures, `train/runs/spiderclimb/launch.sh`), its pick
+  not yet used by the brain. Berserk at cars is `rage.rs`;
   `PLAY_SPIDER_DEMO` (`spiderdemo.rs`) films them; play's `tests/spiders2.rs` measures (`S2K_*` turns
   the climbing numbers in a test build).
-- A poise (D-187, `crates/play/src/poise.rs`) moves a spider's body by its legs alone: each foot held
+- A poise (D-187, `lab::spider_climb`, play's handles in `crates/play/src/poise.rs`) moves a spider's
+  body by its legs alone: each foot held
   at a point of what it stands on (`Foot::Held`, stuck there by `stick_feet`), swung (`Swing`) or held
   up off everything (`Up`), and every hinge aimed by `foot_angles` at where its foot is with the body
   where it aims; the aim eases toward `Poise::goal` no more than `LEAD` ahead of the body, a trim adds
   the body's lag, `Restep` re-plants the foot farthest from where it would stand. While poised the
   walk is not used and `walk_spider` calls `poise_tick`; `poise_end` hands the legs back to the walk
-  over `UNPOISE`. The berserk reach in through an opening (`rage::reach_poised`), the roof rip
-  (`rip.rs`, behind the den's `rip`, off) and the wall mount (`wall.rs`, not used by the brain) are its
-  moves; the den's `poised` off is D-182's reach. A leg of the town's spider reaches 1.8 to 2.4 m out at its hip's height and no
+  over `UNPOISE`. The berserk reach in through an opening (`rage::reach_poised`), the roof pulled off
+  on purpose (`rip.rs`, the den's `rip`, on: a roof its climbing left on after `pull_after` s at the
+  car, by climbing at the roof's middle with its feet stuck and a poised pull) and the wall mount
+  (`wall.rs`, not used by the brain) are its moves; the den's `poised` off is D-182's reach. A leg of the town's spider reaches 1.8 to 2.4 m out at its hip's height and no
   more than 1.2 m over it (`foot_angles` clamps): it cannot set a foot close in and high.
 - Roofs are panels welded to the chassis alone (not to the pillars), one weld each; a panel with
   `seam = "<metal>"` (gmat's `SEAMS`, D-187) has its `breaks` and `twist` worked out from the metal and
