@@ -393,7 +393,9 @@ fn a_roof_left_on_is_pulled_off_on_purpose() {
 /// window's average, N and N·m), and for each foot stuck to the roof its leg, how far its tip is
 /// off the roof's surface (m, the tibia's radius taken off; under 0 pressed in) and the pull its
 /// sticky foot puts on the roof there (outward, `STICK` of the spider's weight, less what a contact
-/// pushes back); and every part of the spider touching the roof.
+/// pushes back); every part of the spider touching the roof (within `S4_GAP`, 5 mm); what else is
+/// within 5 mm of the roof, how hard the chassis and the roof were accelerated, what of the car the
+/// spider touches, the loads on the panels next to the roof and what each stuck foot holds.
 #[test]
 #[ignore]
 fn spiders4_tear_trace() {
@@ -455,6 +457,17 @@ fn spiders4_tear_trace() {
         b.torques[2]
     );
     let mut began: Option<f32> = None;
+    let roof_shape = Shape::new_box(half.into()).expect("the roof's box");
+    let chassis = g.vehs[slot].built.chassis;
+    let vel = |g: &Game, b: BodyId| {
+        g.world.body(b).map_or((Vec3::ZERO, Vec3::ZERO), |b| {
+            (
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            )
+        })
+    };
+    let mut last = (vel(&g, chassis), vel(&g, roof));
     for t in 0..(60.0 / DT) as u64 {
         let p = &mut g.players[0];
         p.input.f = if t < (4.0 / DT) as u64 {
@@ -478,6 +491,9 @@ fn spiders4_tear_trace() {
             }
         }
         let on = g.vehs[slot].built.panels[r].weld.is_some();
+        let now_v = (vel(&g, chassis), vel(&g, roof));
+        let then_v = last;
+        last = now_v;
         if let Some(b0) = began {
             let s = &g.spiders[0];
             let (rp, rq) = pose(&g.world, roof).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
@@ -497,8 +513,12 @@ fn spiders4_tear_trace() {
                     ));
                 }
             }
+            let gap: f32 = std::env::var("S4_GAP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0.005);
             let touching: Vec<String> = g
-                .spider_touching(0, 0.005)
+                .spider_touching(0, gap)
                 .into_iter()
                 .filter(|(_, o)| *o == roof)
                 .map(|(p, _)| {
@@ -513,6 +533,104 @@ fn spiders4_tear_trace() {
                     }
                 })
                 .collect();
+            // (everything within 5 mm of the roof's box, and how hard the chassis and the roof were
+            // accelerated this tick, m/s² and rad/s²)
+            let near: Vec<String> = {
+                let query = oxijolt::CollideShape::new(&roof_shape, v3(rp), rq.into())
+                    .max_separation_distance(0.005);
+                let hits = g
+                    .world
+                    .collide_shape(&query, &QueryFilter::new().exclude_bodies(&[roof]))
+                    .unwrap_or_default();
+                let mut names: Vec<String> = hits
+                    .iter()
+                    .map(|h| {
+                        let b = h.body;
+                        let s = &g.spiders[0].spider;
+                        if b == chassis {
+                            "chassis".to_string()
+                        } else if b == s.torso || b == s.abdomen || s.segments.contains(&b) {
+                            "spider".to_string()
+                        } else if let Some(p) =
+                            g.vehs[slot].built.panels.iter().find(|p| p.body == b)
+                        {
+                            format!("panel {}", p.id)
+                        } else if b == g.ground {
+                            "ground".to_string()
+                        } else {
+                            format!("body {}", b.index())
+                        }
+                    })
+                    .collect();
+                names.sort();
+                names.dedup();
+                names
+            };
+            let now_v = (vel(&g, chassis), vel(&g, roof));
+            let acc = |a: (Vec3, Vec3), b: (Vec3, Vec3)| {
+                ((b.0 - a.0).length() / DT, (b.1 - a.1).length() / DT)
+            };
+            let (ca, cw) = acc(then_v.0, now_v.0);
+            let (ra, rw) = acc(then_v.1, now_v.1);
+            // (what of the car the spider touches, and the loads on the welds of the panels next to
+            // the roof)
+            let name = |b: BodyId| -> String {
+                if b == chassis {
+                    "chassis".to_string()
+                } else if let Some(p) = g.vehs[slot].built.panels.iter().find(|p| p.body == b) {
+                    p.id.clone()
+                } else if b == g.ground {
+                    "ground".to_string()
+                } else {
+                    format!("body {}", b.index())
+                }
+            };
+            let mut on_car: Vec<String> = g
+                .spider_touching(0, 0.005)
+                .into_iter()
+                .map(|(_, o)| name(o))
+                .filter(|n| n != "ground")
+                .collect();
+            on_car.sort();
+            on_car.dedup();
+            let next: Vec<String> = g.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .filter(|p| p.id.starts_with("pillar") || p.id == "windscreen")
+                .filter(|p| p.weld.is_some())
+                .map(|p| {
+                    let l = p.load();
+                    format!("{} {:.1} kN {:.1} kN·m", p.id, l.0 / 1000.0, l.1 / 1000.0)
+                })
+                .collect();
+            // (what each stuck foot holds, and how far its tip is from the roof's box)
+            let feet_now = g.spiders[0].spider.feet(&g.world);
+            let holds: Vec<String> = g.spiders[0]
+                .climb
+                .feet
+                .iter()
+                .enumerate()
+                .filter_map(|(leg, f)| {
+                    let (_, n, b) = (*f)?;
+                    let l = rq.inverse() * (feet_now[leg] - rp);
+                    let off = (l.abs() - half).max(Vec3::ZERO).length();
+                    Some(format!(
+                        "leg {leg} on {} (way out {:.1},{:.1},{:.1}; {off:.2} m from the roof)",
+                        name(b),
+                        n.x,
+                        n.y,
+                        n.z
+                    ))
+                })
+                .collect();
+            eprintln!(
+                "TEAR {now:.3} s: within 5 mm of the roof: [{}]; the chassis accelerated {ca:.0} m/s² and {cw:.0} rad/s², the roof {ra:.0} m/s² and {rw:.0} rad/s²; the spider touches [{}]; next to the roof [{}]; its feet hold [{}]",
+                near.join(", "),
+                on_car.join(", "),
+                next.join("; "),
+                holds.join("; ")
+            );
             let load = g.vehs[slot].built.panels[r].load();
             // (where it stands: its middle's height, how far off the hull and on which side and end
             // of the car, in the car's frame; how many feet stuck to anything)
