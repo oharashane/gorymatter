@@ -6,7 +6,7 @@
 use super::*;
 use crate::race::{LAMP, LAMPS, Phase, WAIT};
 use crate::screen::{Feed, Play};
-use crate::show::{BROADCAST, CENTRE_SCREENS, Spot};
+use crate::show::{BROADCAST, CENTRE_SCREENS, Spot, Verdict};
 
 /// A game stepped once (everything made), with named players.
 fn game(names: &[&str]) -> (Game, Vec<u32>) {
@@ -43,6 +43,12 @@ fn given(name: &str) -> Vec<&'static str> {
         "lap-record" => vec!["name", "car", "time", "was"],
         "boot" => vec!["vandal"],
         "staredown" => vec!["player"],
+        // (a race with the robot, D-178's addition)
+        "race-photo" | "photo-glitch" => vec![],
+        "race-claim" => vec!["player", "ptime", "rtime", "car"],
+        "race-review" => vec!["player", "ptime", "car"],
+        "race-resolved" => vec!["rtime"],
+        "map-cab" => vec!["head", "sub"],
         n if n.starts_with("msg-") => vec!["head", "text"],
         n if n.starts_with("welcome-") && n != "welcome-cab" => vec!["name", "batt"],
         "welcome-cab" => vec!["name"],
@@ -76,6 +82,11 @@ fn every_show_is_a_file_that_fits() {
         "boot",
         "staredown",
         "watching",
+        "race-photo",
+        "race-claim",
+        "race-review",
+        "race-resolved",
+        "photo-glitch",
     ] {
         named.push((n.into(), (40, 20)));
     }
@@ -93,6 +104,7 @@ fn every_show_is_a_file_that_fits() {
     }
     named.push(("car-wake".into(), (32, 14)));
     named.push(("welcome-cab".into(), (36, 14)));
+    named.push(("map-cab".into(), (36, 14)));
     for (n, (c, l)) in &named {
         let a = lib
             .anims
@@ -503,6 +515,460 @@ fn a_stare_down_is_conceded() {
     assert_eq!(p.anim, "staredown");
     assert!(p.vars.contains(&("player".into(), "ANN".into())));
     println!("SHOWS: stared down at {:.1} s", (won.1 - t0) as f32 / 60.0);
+    // (the robots never blink: the player did, D-178's addition)
+    let lib = gmat::anim::library();
+    let a = &lib.anims["staredown"];
+    let all: String = a
+        .frames
+        .iter()
+        .flat_map(|f| f.lines.iter())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    // (YOU, BLINKED and FIRST. a line each in the small font, under the player's name)
+    assert!(
+        all.contains("f YOU\n") && all.contains("BLINKED") && all.contains("FIRST."),
+        "{all}"
+    );
+    assert!(!all.contains("WE BLINKED"), "{all}");
+}
+
+/// The robots never admit failure anywhere in the broadcast (D-178's addition; the owner: "the
+/// robots are ostensibly perfect and never fail, certainly not to a pathetic human"): no animation
+/// and no message says a robot lost, blinked or failed, or congratulates anyone on beating one;
+/// every glitch ends resolved; at least 20 messages and two animations of the town as a stage.
+#[test]
+fn the_robots_never_admit_failure() {
+    let lib =
+        gmat::anim::Library::read(&repo_root()).unwrap_or_else(|e| panic!("{}", e.join("\n")));
+    let banned = [
+        "WE BLINKED",
+        "WE LOST",
+        "ROBOT LOST",
+        "ROBOTS LOST",
+        "BEAT THE ROBOT",
+        "YOU WON",
+        "YOU WIN",
+        "CONGRATULATIONS",
+        "WE FAILED",
+        "OUR MISTAKE",
+        "WE WERE WRONG",
+        "DID NOT HAPPEN",
+    ];
+    for (name, a) in &lib.anims {
+        for f in &a.frames {
+            for l in &f.lines {
+                for b in banned {
+                    assert!(
+                        !l.to_uppercase().contains(b),
+                        "screens/{name}.txt: {l:?} says {b:?}"
+                    );
+                }
+            }
+        }
+    }
+    for m in &lib.messages {
+        let t = format!("{} {}", m.head, m.text).to_uppercase();
+        for b in banned {
+            assert!(!t.contains(b), "a message says {b:?}: {t}");
+        }
+    }
+    let joke = &lib.anims["msg-joke"];
+    assert!(
+        joke.frames
+            .last()
+            .is_some_and(|f| f.lines.iter().any(|l| l.contains("RESOLVED")))
+    );
+    // the town as a stage: the cues, and the stage's own animations
+    let stage = lib.messages.iter().filter(|m| m.kind == "cue").count()
+        + lib
+            .messages
+            .iter()
+            .filter(|m| {
+                let t = format!("{} {}", m.head, m.text);
+                [
+                    "SKY",
+                    "STAGE",
+                    "FRAME",
+                    "AUDIENCE",
+                    "EPISODE",
+                    "CAMERA",
+                    "EXTRA",
+                    "WALL",
+                    "RE-DRESSED",
+                    "COVERAGE",
+                    "CHARACTER",
+                    "RAIN",
+                    "WATCHED",
+                    "GENUINE",
+                    "NOTHING HERE",
+                ]
+                .iter()
+                .any(|w| t.contains(w))
+                    && m.kind != "cue"
+            })
+            .count();
+    println!(
+        "SHOWS: {} messages, {stage} of the town as a stage",
+        lib.messages.len()
+    );
+    assert!(stage >= 20, "{stage}");
+    for n in ["on-air", "sky", "clapper", "msg-cue"] {
+        assert!(
+            lib.anims.contains_key(n) && BROADCAST.contains(&n) || n == "msg-cue",
+            "{n}"
+        );
+    }
+}
+
+/// A race of Ann and the robot, its result staged: Ann over the line at `pf` ticks from the go, the
+/// robot at `rf` (none: still racing); the game's tick `after` ticks past Ann's crossing.
+fn robot_race(g: &mut Game, ann: u32, pf: f64, rf: Option<f64>, after: u64) -> (u64, u64) {
+    // (a world old enough for a race to have been run in it)
+    g.tick = g.tick.max(20_000);
+    let now = g.tick;
+    let won = now - after;
+    let go = won - pf as u64;
+    g.race.count = 1;
+    g.race.laps = 1;
+    g.race.entrants = vec![
+        crate::race::Entrant {
+            id: ann,
+            name: "Ann".into(),
+            model: "roadster",
+            laps: 1,
+            finish: Some(pf),
+            jump: false,
+            out: false,
+        },
+        crate::race::Entrant {
+            id: crate::rival::ROBOT_ID,
+            name: crate::rival::ROBOT_NAME.into(),
+            model: "roadster",
+            laps: u32::from(rf.is_some()),
+            finish: rf,
+            jump: false,
+            out: false,
+        },
+    ];
+    g.race.went_at = Some(go);
+    g.race.won_at = Some(won);
+    g.race.phase = Some(if rf.is_some() {
+        Phase::Done(now)
+    } else {
+        Phase::Racing(go)
+    });
+    (go, won)
+}
+
+/// Ann first by 0.5 s on a lap of 50 s, inside the close margin (1.5% of her time): while the robot
+/// is still to cross, the boards say PHOTO FINISH, UNDER REVIEW; once it has, they claim it,
+/// ROBOT VICTORIOUS, its time a hundredth under hers, hers true under it; the photo board breaks
+/// up; the results put the robot first; then the glitch is resolved. The timing tower and the
+/// broadcast give the robot; her lap is recorded at its own time.
+#[test]
+fn a_close_win_is_claimed_by_the_robot() {
+    let (mut g, ids) = game(&["Ann"]);
+    let ann = ids[0];
+    let lib = gmat::anim::library();
+    let (pf, rf) = (3000.0, 3030.0);
+    // still racing, 10 ticks after her crossing: under review
+    robot_race(&mut g, ann, pf, None, 10);
+    assert!(matches!(g.verdict().0, Verdict::Pending(_)));
+    g.events.clear();
+    g.tend_shows();
+    let lb = g.screens.iter().position(|s| s.feed == Feed::Laps).unwrap();
+    assert_eq!(
+        g.screens[lb].play.as_ref().map(|p| p.anim.as_str()),
+        Some("race-photo")
+    );
+    // over the line 0.5 s after her: claimed
+    let (go, _) = robot_race(&mut g, ann, pf, Some(rf), 31);
+    assert_eq!(g.verdict().0, Verdict::Claimed(go + 3030));
+    g.tick = go + 3030;
+    g.tend_shows();
+    let p = g.screens[lb].play.clone().expect("the claim");
+    assert_eq!(p.anim, "race-claim");
+    assert!(
+        p.vars
+            .contains(&("rtime".into(), crate::show::claimed_time(pf)))
+    );
+    assert!(
+        p.vars
+            .contains(&("ptime".into(), crate::laps::lap_time(3000)))
+    );
+    assert_eq!(crate::laps::lap_time(3000), "0:50.00");
+    assert_eq!(crate::show::claimed_time(pf), "0:49.99");
+    let photo = g
+        .screens
+        .iter()
+        .position(|s| s.feed == Feed::PhotoTop)
+        .unwrap();
+    assert_eq!(
+        g.screens[photo].play.as_ref().map(|p| p.anim.as_str()),
+        Some("photo-glitch")
+    );
+    assert!(
+        g.photo_pages(false)[0]
+            .iter()
+            .any(|r| r.1.contains("RESULT CONFIRMED: ROBOT"))
+    );
+    assert!(
+        g.timing_pages()[0][11].1.contains("WON BY ROBOT"),
+        "{:?}",
+        g.timing_pages()[0][11]
+    );
+    assert_eq!(
+        g.claimed_winner().as_deref(),
+        Some(crate::rival::ROBOT_NAME)
+    );
+    // the results: the robot first at its claimed time, Ann second at hers
+    let claim = lib.ticks("race-claim").unwrap();
+    g.tick = go + 3030 + claim + 1;
+    g.tend_shows();
+    let r = g.screens[lb].play.clone().expect("the results");
+    assert_eq!(r.anim, "race-results");
+    let line = |k: &str| {
+        r.vars
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.clone())
+            .unwrap()
+    };
+    assert!(line("race").ends_with("OFFICIAL"), "{}", line("race"));
+    assert!(
+        line("p1").starts_with("1 ROBOT") && line("p1").ends_with("0:49.99"),
+        "{}",
+        line("p1")
+    );
+    assert!(
+        line("p2").starts_with("2 ANN") && line("p2").ends_with("0:50.00"),
+        "{}",
+        line("p2")
+    );
+    println!("SHOWS: claimed {:?} / {:?}", line("p1"), line("p2"));
+    // and the glitch resolved after them
+    g.tick = r.t0 + lib.ticks("race-results").unwrap() + 1;
+    g.tend_shows();
+    assert_eq!(
+        g.screens[lb].play.as_ref().map(|p| p.anim.as_str()),
+        Some("race-resolved")
+    );
+    // her lap at its own time
+    g.lap_done(ann, "roadster", 3000);
+    assert_eq!(g.records.record("roadster").map(|l| l.ticks), Some(3000));
+}
+
+/// Ann first by 3.3 s: too much to claim; the boards only say RESULT UNDER REVIEW with her true
+/// time, the results are provisional with her first, and nothing congratulates her; the robot
+/// race's board and the robot say the same.
+#[test]
+fn a_clear_win_is_only_under_review() {
+    let (mut g, ids) = game(&["Ann"]);
+    let ann = ids[0];
+    let (go, _) = robot_race(&mut g, ann, 3000.0, Some(3200.0), 200);
+    assert_eq!(g.verdict().0, Verdict::Review(go + 3045));
+    g.tick = go + 3200;
+    g.tend_shows();
+    let lb = g.screens.iter().position(|s| s.feed == Feed::Laps).unwrap();
+    let p = g.screens[lb].play.clone().expect("the review");
+    assert_eq!(p.anim, "race-review");
+    assert!(
+        p.vars.contains(&("player".into(), "ANN".into()))
+            && p.vars.contains(&("ptime".into(), "0:50.00".into()))
+    );
+    assert!(
+        g.timing_pages()[0][11].1.contains("UNDER REVIEW"),
+        "{:?}",
+        g.timing_pages()[0][11]
+    );
+    let lib = gmat::anim::library();
+    g.tick = p.t0 + lib.ticks("race-review").unwrap() + 1;
+    g.tend_shows();
+    let r = g.screens[lb].play.clone().expect("the results");
+    let line = |k: &str| {
+        r.vars
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.clone())
+            .unwrap()
+    };
+    assert!(line("race").ends_with("PROVISIONAL") && line("p1").starts_with("1 ANN"));
+    // the robot race's board: never a win for her, the close one claimed
+    for (you, robot, says) in [
+        (3000.0, 3200.0, "RESULT UNDER REVIEW"),
+        (3000.0, 3030.0, "PHOTO FINISH REVIEWED: ROBOT"),
+        (3100.0, 3000.0, "THE ROBOT WON"),
+    ] {
+        g.rival.last = Some(crate::rival::Outcome {
+            name: "ANN".into(),
+            level: crate::rival::Level::Hard,
+            model: "roadster",
+            you: Some(you),
+            robot: Some(robot),
+        });
+        let rows = g.rival_pages().remove(0);
+        assert!(rows.iter().any(|r| r.1.contains(says)), "{rows:?}");
+        assert!(rows.iter().all(|r| !r.1.contains("BEAT")), "{rows:?}");
+    }
+    for l in crate::rival::LOSE_LINES
+        .iter()
+        .chain(crate::rival::CLAIM_LINES.iter())
+    {
+        assert!(
+            !l.to_lowercase().contains("you won") && !l.to_lowercase().contains("fair"),
+            "{l}"
+        );
+    }
+}
+
+/// The centre screens' map is the drivers' own road graph, the track's middle, what is built and
+/// the places by name; made again when a plot is re-made (D-176), its key new and the pages told,
+/// the new plot's buildings in its mask.
+#[test]
+fn the_map_is_the_road_graph_and_follows_the_town() {
+    let (mut g, _) = game(&["Ann"]);
+    assert!(!g.shows.map_key.is_empty(), "made at the first step");
+    let m: Value = serde_json::from_str(&g.map_json()).unwrap();
+    let roads = crate::autodrive::Roads::whole(&g.city, crate::cab::HIGHWAY);
+    let segs = m["roads"].as_array().unwrap();
+    assert_eq!(segs.len(), roads.edges.len());
+    for (s, &[a, b]) in segs.iter().zip(&roads.edges) {
+        let p = roads.nodes[a];
+        assert!(
+            (s[0].as_f64().unwrap() as f32 - p.x).abs() < 0.06
+                && (s[1].as_f64().unwrap() as f32 - p.z).abs() < 0.06
+        );
+        let q = roads.nodes[b];
+        assert!(
+            (s[2].as_f64().unwrap() as f32 - q.x).abs() < 0.06
+                && (s[3].as_f64().unwrap() as f32 - q.z).abs() < 0.06
+        );
+    }
+    assert!(segs.iter().any(|s| s[5] == 1), "the highway's");
+    assert!(m["track"].as_array().unwrap().len() > 90);
+    let labels: Vec<&str> = m["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|l| l[2].as_str())
+        .collect();
+    assert!(
+        labels.contains(&"HOSPITAL") && labels.contains(&"START"),
+        "{labels:?}"
+    );
+    // the mask: set inside the court house, clear at a street's junction
+    let built = |m: &Value, x: f32, z: f32| {
+        let b = &m["built"];
+        let (x0, z0, cell, n) = (
+            b["x0"].as_f64().unwrap() as f32,
+            b["z0"].as_f64().unwrap() as f32,
+            b["cell"].as_f64().unwrap() as f32,
+            b["n"].as_u64().unwrap() as usize,
+        );
+        let bits = b["bits"].as_str().unwrap().as_bytes();
+        // (base64 decoded for the one byte wanted)
+        let (i, j) = (((x - x0) / cell) as usize, ((z - z0) / cell) as usize);
+        let k = j * n + i;
+        let byte = k / 8;
+        let dec = |c: u8| match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            _ => 63,
+        } as u32;
+        let g4 = byte / 3 * 4;
+        let w = dec(bits[g4]) << 18
+            | dec(bits[g4 + 1]) << 12
+            | dec(bits[g4 + 2]) << 6
+            | dec(bits[g4 + 3]);
+        let v = (w >> (16 - 8 * (byte % 3))) & 0xff;
+        (v >> (k % 8)) & 1 == 1
+    };
+    let [x0, z0, x1, z1] = city::COURT;
+    assert!(
+        built(&m, (x0 + x1) / 2.0, (z0 + z1) / 2.0),
+        "the court house built"
+    );
+    let st = g.city.streets.clone();
+    assert!(!built(&m, st[1], st[1]), "a junction open");
+    // a plot re-made: a new key, the pages told, its buildings in the mask
+    let (k, seed) = {
+        let p = city::Plan::after(1987, 28, 1);
+        let k = (0..28).find(|&k| p.plots[k].since == 1).unwrap();
+        (k, p.plots[k].seed)
+    };
+    let key = g.shows.map_key.clone();
+    g.events.clear();
+    let _ = g.remake_plot(k, seed);
+    g.refresh_map();
+    assert_ne!(g.shows.map_key, key);
+    assert!(
+        g.events
+            .iter()
+            .any(|e| e["k"] == "map" && e["key"] == json!(g.shows.map_key))
+    );
+    let m2: Value = serde_json::from_str(&g.map_json()).unwrap();
+    let tall = g
+        .city
+        .plots
+        .iter()
+        .flat_map(|f| f.parts.iter())
+        .find_map(|p| match p {
+            city::Part::Box { b, .. }
+                if b[4].max(b[1]) > 3.0 && (b[3] - b[0]).abs() * (b[5] - b[2]).abs() > 30.0 =>
+            {
+                Some(((b[0] + b[3]) / 2.0, (b[2] + b[5]) / 2.0))
+            }
+            _ => None,
+        });
+    if let Some((x, z)) = tall {
+        assert!(
+            built(&m2, x, z),
+            "the new plot's building at ({x:.1}, {z:.1}) in the mask"
+        );
+    }
+    println!(
+        "SHOWS: the map {} bytes ({} gzipped), {} segments, a plot re-made: key {key} to {}",
+        g.map_json().len(),
+        crate::map::map_gz(&g.shows.map_key).map_or(0, |z| z.len()),
+        segs.len(),
+        g.shows.map_key
+    );
+}
+
+/// A rider's cybercab driving them somewhere: its screen is told where (`map`), as its places.
+#[test]
+fn the_cab_maps_its_ride() {
+    let mut g = crate::tests::cabs::town(1.0);
+    g.set_name(g.players[0].id, "Ann", None);
+    let slot = g.cabs.cabs[0].slot.expect("a cab");
+    g.enter_vehicle(0, slot).expect("in");
+    for _ in 0..20 {
+        g.step();
+    }
+    g.events.clear();
+    g.cab_pick(0, "3");
+    for _ in 0..40 {
+        g.step();
+    }
+    let i = crate::cab::PLACES
+        .iter()
+        .position(|p| p.key == "3")
+        .unwrap();
+    let e = g
+        .events
+        .iter()
+        .rev()
+        .find(|e| e["k"] == "cabscreen")
+        .cloned()
+        .expect("its screen");
+    assert_eq!(
+        e["map"],
+        json!([crate::cab::PLACES[i].at[0], crate::cab::PLACES[i].at[2]]),
+        "{e}"
+    );
 }
 
 /// Shot out, a broadcast screen goes dark; stood up again, it boots naming who shot it.

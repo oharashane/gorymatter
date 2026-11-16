@@ -1,0 +1,401 @@
+# A race with the robot (D-173) after the owner's notes (D-178's addition; the owner, 2026-11-15:
+# "even races, it should always record real times for players but i'd be ok with robots cheating,
+# in case of a close finish, claiming that it won, and any evidence otherwise was just a glitch that
+# had been resolved"). The lap records and the player's times stay true.
+#
+# Loops until the review is decided (the close margin's end, or the robot's crossing within it).
+anim = race-photo
+about = A player over the line first in a race with the robot: PHOTO FINISH, UNDER REVIEW, a bar scanning the frame, while the robot's crossing is awaited.
+size = 40 20
+ms = 150
+loop = yes
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+  ▐
+  ▐
+@mid center e FINISH
+  ▐
+  ▐
+  ▐
+  ▐
+  ▐
+  ▐
+  ▐
+  ────────────────────────────────────
+
+@text center 4 UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+  b
+  b
+  b
+  b
+  b
+  b
+  b
+  b
+  b
+  b
+  888888888888888888888888888888888888
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+      ▐
+      ▐
+@mid center e FINISH
+      ▐
+      ▐
+      ▐
+      ▐
+      ▐
+      ▐
+      ▐
+  ────────────────────────────────────
+
+@text center c UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+      b
+      b
+      b
+      b
+      b
+      b
+      b
+      b
+      b
+      b
+  888888888888888888888888888888888888
+
+frame
+@mid center 7 PHOTO
+
+
+
+  ────────────────────────────────────
+          ▐
+          ▐
+@mid center e FINISH
+          ▐
+          ▐
+          ▐
+          ▐
+          ▐
+          ▐
+          ▐
+  ────────────────────────────────────
+
+@text center 4 UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+          b
+          b
+          b
+          b
+          b
+          b
+          b
+          b
+          b
+          b
+  888888888888888888888888888888888888
+
+frame
+@mid center 7 PHOTO
+
+
+
+  ────────────────────────────────────
+              ▐
+              ▐
+@mid center e FINISH
+              ▐
+              ▐
+              ▐
+              ▐
+              ▐
+              ▐
+              ▐
+  ────────────────────────────────────
+
+@text center c UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+              b
+              b
+              b
+              b
+              b
+              b
+              b
+              b
+              b
+              b
+  888888888888888888888888888888888888
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+                  ▐
+                  ▐
+@mid center e FINISH
+                  ▐
+                  ▐
+                  ▐
+                  ▐
+                  ▐
+                  ▐
+                  ▐
+  ────────────────────────────────────
+
+@text center 4 UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                  b
+                  b
+                  b
+                  b
+                  b
+                  b
+                  b
+                  b
+                  b
+                  b
+  888888888888888888888888888888888888
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+                      ▐
+                      ▐
+@mid center e FINISH
+                      ▐
+                      ▐
+                      ▐
+                      ▐
+                      ▐
+                      ▐
+                      ▐
+  ────────────────────────────────────
+
+@text center c UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                      b
+                      b
+                      b
+                      b
+                      b
+                      b
+                      b
+                      b
+                      b
+                      b
+  888888888888888888888888888888888888
+
+frame
+@mid center 7 PHOTO
+
+
+
+  ────────────────────────────────────
+                          ▐
+                          ▐
+@mid center e FINISH
+                          ▐
+                          ▐
+                          ▐
+                          ▐
+                          ▐
+                          ▐
+                          ▐
+  ────────────────────────────────────
+
+@text center 4 UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                          b
+                          b
+                          b
+                          b
+                          b
+                          b
+                          b
+                          b
+                          b
+                          b
+  888888888888888888888888888888888888
+
+frame
+@mid center 7 PHOTO
+
+
+
+  ────────────────────────────────────
+                              ▐
+                              ▐
+@mid center e FINISH
+                              ▐
+                              ▐
+                              ▐
+                              ▐
+                              ▐
+                              ▐
+                              ▐
+  ────────────────────────────────────
+
+@text center c UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                              b
+                              b
+                              b
+                              b
+                              b
+                              b
+                              b
+                              b
+                              b
+                              b
+  888888888888888888888888888888888888
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+                                  ▐
+                                  ▐
+@mid center e FINISH
+                                  ▐
+                                  ▐
+                                  ▐
+                                  ▐
+                                  ▐
+                                  ▐
+                                  ▐
+  ────────────────────────────────────
+
+@text center 4 UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+                                  b
+  888888888888888888888888888888888888
+
+frame
+@mid center f PHOTO
+
+
+
+  ────────────────────────────────────
+                                      ▐
+                                      ▐
+@mid center e FINISH
+                                      ▐
+                                      ▐
+                                      ▐
+                                      ▐
+                                      ▐
+                                      ▐
+                                      ▐
+  ────────────────────────────────────
+
+@text center c UNDER REVIEW
+
+@text center 8 PLEASE DO NOT CELEBRATE
+ink
+
+
+
+
+  888888888888888888888888888888888888
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+                                      b
+  888888888888888888888888888888888888

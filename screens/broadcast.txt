@@ -4,7 +4,8 @@
 #
 # The kind picks the animation that shows it (`screens/msg-<kind>.txt`): `slogan` (a headline of
 # up to ten letters in the small font, the words typed out), `notice` (a citizen's name big),
-# `fact` (a number big), `joke` (rare, glitched, about one message in seven). Values in braces are
+# `fact` (a number big), `joke` (rare, glitched, about one message in seven), `cue` (a stage
+# manager's cue card, D-178's addition: the town as a stage). Values in braces are
 # the world's, filled in by the server as the message goes up; a message whose value has nothing to
 # say yet (no race run, nobody here) waits for another minute:
 #   {player} the nearest citizen to that screen (or one here)   {players} citizens here
@@ -13,7 +14,9 @@
 #   {cabs} cybercabs   {spiders} spiders alive   {shots} shots fired   {walked} {driven} km
 #   {record} the fastest lap ever, car, time and who   {winner} the last race's winner
 #   {uptime} hours the world has been up   {moon} UP or DOWN
-# Original, all of it: a calm machine state's voice, nobody's words but ours.
+# Original, all of it: a calm machine state's voice, nobody's words but ours. The robots never fail
+# and never admit it (the owner, 2026-11-15: "the robots are ostensibly perfect and never fail,
+# certainly not to a pathetic human"): what went wrong was a glitch, and it has been resolved.
 
 slogan: COMPLIANCE | IS EFFICIENCY. EFFICIENCY IS PEACE. PEACE IS MANDATORY.
 slogan: CALM | YOUR CALM HAS BEEN SCHEDULED. PLEASE ATTEND.
@@ -49,7 +52,7 @@ notice: {player} | YOUR FILE IS SHORTER THAN MOST. KEEP IT THAT WAY.
 notice: {player} | WE NOTICED YOU NOTICING US. NOTED.
 notice: {player} | YOUR CITIZEN SCORE HAS ROUNDED UP TODAY.
 notice: {leader} | MOST DEATHS IN THE CITY. YOUR DEDICATION TO THE HOSPITAL IS NOTED.
-notice: {winner} | WON THE LAST RACE. THE ROBOTS LET YOU.
+notice: {winner} | WINNER OF THE LAST RACE, AS REVIEWED. REVIEWS ARE FINAL.
 fact: {zombies} | ZOMBIES AT LARGE. ALL OF THEM ON SCHEDULE.
 fact: {killed} | ZOMBIES RETIRED SINCE RECORDS BEGAN. THE CITY THANKS ITS CLEANERS.
 fact: {deaths} | CITIZEN DEATHS RECORDED. EACH ONE FORGIVEN. EACH ONE FILED.
@@ -68,4 +71,40 @@ joke: TREMENDOUS | THE TOWER SAYS THIS CITY IS TREMENDOUS. THE BEST CITY. EVERYO
 joke: LOADING | INSERT PROPAGANDA HERE. TEMPLATE NOT FOUND.
 joke: HELLO | THIS IS A RECORDING. THE ROBOTS ARE ON A BREAK. ACT NORMAL UNTIL THEY RETURN.
 joke: CAPTCHA | SELECT ALL SQUARES CONTAINING A FREE CITIZEN. THERE ARE NONE.
-joke: OOPS | THE MINISTRY OF APPROVING MESSAGES DID NOT APPROVE THIS MESSAGE.
+joke: TEST | THIS IS A TEST OF THE EMERGENCY HONESTY SYSTEM. THE SYSTEM WORKS. NOTHING ELSE TO REPORT.
+
+# The robots and their races (D-178's addition): they never lose; a photo finish is reviewed by a
+# robot, and what looked otherwise was a glitch that has been resolved.
+slogan: PERFECT | THE ROBOTS HAVE NEVER LOST A RACE. THE RECORDS AGREE WITH THEM.
+slogan: REVIEWED | EVERY PHOTO FINISH IS REVIEWED BY AN IMPARTIAL ROBOT.
+slogan: GLITCHES | ANY RESULT YOU REMEMBER DIFFERENTLY WAS A DISPLAY GLITCH. IT HAS BEEN RESOLVED.
+fact: 0 | RACES LOST BY A ROBOT SINCE RECORDS BEGAN. THE RECORDS BEGAN JUST NOW.
+
+# The town as a stage (D-178's addition; the owner, 2026-11-15: "a truman show vibe too"): the
+# citizens watched for their own good, everything fine, cues and continuity, the sky maintained.
+cue: SMILE | YOU ARE ON.
+cue: CONTINUITY | PLEASE WALK THE WAY YOU WALKED YESTERDAY. THE AUDIENCE NOTICES.
+cue: YOUR MARK | RETURN TO YOUR MARK. THE LIGHT IS BETTER THERE.
+cue: EXTRAS | ZOMBIES, PLEASE KEEP SHAMBLING. YOU ARE DOING WONDERFULLY.
+cue: AD LIB | YOUR LINES ARE BEING WRITTEN. SAY SOMETHING NATURAL UNTIL THEY ARRIVE.
+cue: LIGHTING | CUE SEVEN: THE MOON. CUE EIGHT: SURPRISE AT THE MOON.
+cue: QUIET | QUIET ON SET. ROLLING. SPEED. ACTION.
+cue: WARDROBE | REMINDS EVERYONE THAT BLOOD IS VERY HARD TO GET OUT.
+slogan: THE SKY | IS UNDERGOING SCHEDULED MAINTENANCE. PLEASE ENJOY THE MOON IN THE MEANTIME.
+slogan: THE WALL | THERE IS NOTHING BEYOND THE SOUND WALL. THE WALL IS FOR YOUR SAFETY.
+slogan: NATURAL | NOTHING HERE IS FAKE. ESPECIALLY NOT THE SKY.
+slogan: THE CITY | WAS RE-DRESSED OVERNIGHT. IT HAS ALWAYS LOOKED LIKE THIS.
+slogan: FOR YOU | YOU ARE WATCHED FOR YOUR OWN GOOD. YOUR GOOD IS VERY WATCHABLE.
+slogan: GENUINE | ALL REACTIONS ARE GENUINE. ALL GENUINE REACTIONS ARE RECORDED.
+slogan: IN FRAME | IF YOU CAN READ THIS, YOU ARE IN FRAME. LOOK NATURAL.
+slogan: THE ROAD | THE HIGHWAY GOES ROUND AND ROUND FOREVER. THERE IS NO NEED TO LEAVE.
+slogan: WEATHER | THE RAIN HAS BEEN POSTPONED INDEFINITELY. FOR CONTINUITY.
+slogan: FOURTH | THE FOURTH WALL IS LOAD BEARING. PLEASE DO NOT LEAN ON IT.
+notice: {player} | TODAY'S EPISODE IS ABOUT YOU. NO PRESSURE.
+notice: {player} | YOU ARE DOING GREAT. THE AUDIENCE AGREES. THE AUDIENCE ALWAYS AGREES.
+notice: {player} | CAMERA FOUR PREFERS YOUR LEFT SIDE.
+notice: {player} | BREAKING CHARACTER IS DISCOURAGED. YOU ARE A CITIZEN. YOU LOVE IT HERE.
+fact: {players} | CITIZENS ON SET TODAY. EVERYONE ELSE IS AN EXTRA.
+fact: {zombies} | EXTRAS IN COSTUME TONIGHT. PLEASE DO NOT TIP THEM.
+fact: 24 H | OF CONTINUOUS COVERAGE A DAY. YOU HAVE NEVER LOOKED BETTER.
+

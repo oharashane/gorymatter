@@ -423,6 +423,8 @@ impl Game {
             }
         }
         self.town.changed = true;
+        // (the centre screens' map made again from the town as it is now, D-178's addition)
+        self.refresh_map();
     }
 
     /// The pages told the town changed: its new world file's key (a server), or the town itself

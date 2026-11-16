@@ -979,7 +979,13 @@ function glyph(ch, ink) {
   const c = document.createElement('canvas'); c.width = SCR_CW; c.height = SCR_CH;
   const x = c.getContext('2d', { willReadFrequently: true });
   x.fillStyle = CGA[ink];
+  const code = ch.charCodeAt(0);
   if (BLOCKS[ch]) for (const [a, b, w, h] of BLOCKS[ch]) x.fillRect(Math.round(a * SCR_CW), Math.round(b * SCR_CH), Math.round(w * SCR_CW), Math.round(h * SCR_CH));
+  // (braille: two dots across and four down, each 2 px square, the map's, D-178's addition)
+  else if (code >= 0x2800 && code <= 0x28ff) { const bits = code - 0x2800, at = [[0, 0, 0x01], [0, 1, 0x02], [0, 2, 0x04], [1, 0, 0x08], [1, 1, 0x10], [1, 2, 0x20], [0, 3, 0x40], [1, 3, 0x80]]; for (const [dx, dy, bit] of at) if (bits & bit) x.fillRect(1 + dx * 4, 1 + dy * 3, 2, 2); }
+  // (the map's car and its destination, drawn: the font may not have them)
+  else if (ch === '▲') { x.beginPath(); x.moveTo(4, 1); x.lineTo(7.5, 11); x.lineTo(0.5, 11); x.closePath(); x.fill(); }
+  else if (ch === '◆') { x.beginPath(); x.moveTo(4, 1); x.lineTo(7.5, 6); x.lineTo(4, 11); x.lineTo(0.5, 6); x.closePath(); x.fill(); }
   else if (SHADES[ch]) { const k = SHADES[ch]; for (let yy = 0; yy < SCR_CH; yy++) for (let xx = 0; xx < SCR_CW; xx++) if (((xx * 7 + yy * 13) % 16) / 16 < k && (k > 0.6 || (xx + yy) % 2 === 0 || k >= 0.5)) x.fillRect(xx, yy, 1, 1); }
   else {
     x.font = `bold ${SCR_CH - 1}px "Courier New", Courier, "Liberation Mono", monospace`; x.textBaseline = 'top'; x.fillStyle = '#fff';
@@ -1074,13 +1080,14 @@ function wrapWords(text, cols, n) {
 const NOISE = '░▒▓█▀▄/\\|-=+*#%@<>~';
 // a frame of animation `a` as a grid: its lines, their values, its directives (`el` ms since the
 // animation began, `fel` since this frame did)
-function frameGrid(a, f, vars, el, fel) {
+function frameGrid(a, f, vars, el, fel, s) {
   const g = emptyGrid(a.cols, a.lines, f.bg);
   const d = f.ink;
   for (let r = 0; r < f.l.length && r < a.lines; r++) {
     const line = f.l[r];
     if (line[0] === '@') {
       const w = line.split(/\s+/), kind = w[0];
+      if (kind === '@map') { drawMap(g, r, +w[1] || 2, a.cols, s); continue; }
       if (kind === '@marquee') {
         const ink = inkOf(w[1], d), speed = +w[2] || 6, text = fillText(w.slice(3).join(' '), vars) + '      ';
         const t = Array.from(text), off = Math.floor(el / 1000 * speed);
@@ -1159,17 +1166,17 @@ function composeSurface(s) {
         const want = s.look || 0;
         fi = slot.frames.reduce((b, i) => (Math.abs(a.frames[i].look - want) < Math.abs(a.frames[b].look - want) ? i : b), fi);
       }
-      g = frameGrid(a, a.frames[fi], Object.assign({}, s.live || {}, s.play.v || {}), el, e - slot.at);
+      g = frameGrid(a, a.frames[fi], Object.assign({}, s.live || {}, s.play.v || {}), el, e - slot.at, s);
       src = s.play.a + '@' + s.play.t0;
     }
   }
   if (!g && s.liveAnim && animLib && animLib.anims[s.liveAnim]) {
     const la = animLib.anims[s.liveAnim], slots = animSlots(la), e = (t * 1000) % la.total;
     let k = 0; while (k + 1 < slots.length && slots[k + 1].at <= e) k++;
-    g = frameGrid(la, la.frames[slots[k].frames[0]], s.live || {}, t * 1000, e - slots[k].at);
+    g = frameGrid(la, la.frames[slots[k].frames[0]], s.live || {}, t * 1000, e - slots[k].at, s);
     src = 'live';
   }
-  if (!g) g = s.liveAnim ? emptyGrid(s.cols, s.lines, 0) : rowsGrid(s);
+  if (!g) g = s.rows.length || !s.liveAnim ? rowsGrid(s) : emptyGrid(s.cols, s.lines, 0);
   g = fitGrid(g, s.cols, s.lines);
   // a new source, or a page turned: a bright line sweeps down over the old (280 ms)
   const head = src === 'rows' ? g.ch[0].join('') : src;
@@ -1285,6 +1292,127 @@ function updateScreenAnims() {
     drawScreen(s);
   }
 }
+// ---------------------------------------------------------------- the centre screens' map (D-178's addition)
+// "a map can be added to the tesla's screens but it still must be ascii and retro futuristic" (the
+// owner, 2026-11-15). The server sends the town's map once (`/map/<key>.json`, again when the town
+// changes): the drivers' road graph as segments with their half widths, the race track's middle
+// line, a mask of what is built (2 m cells), the places by name. `@map ROWS` in a screen's file
+// draws it round the car in braille dots, two across and four down a cell, heading up: the car a
+// marker low in the middle, the kerbs of the streets and the highway as lines, the track in pink,
+// what is built half-toned, the places named, N on the edge toward north; it widens with speed.
+let mapData = null, mapKey = null;
+function loadMap(key) {
+  if (!key || key === mapKey) return;
+  mapKey = key;
+  fetch(`/map/${key}.json`).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j || mapKey !== key) return;
+    const b = atob(j.built.bits), bits = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) bits[i] = b.charCodeAt(i);
+    j.built.mask = bits;
+    mapData = j;
+    for (const sf of allSurfaces()) sf.key = null;
+  }).catch(() => {});
+}
+const mapP = new T.Vector3(), mapQ = new T.Quaternion(), mapF = new T.Vector3();
+function builtAt(x, z) {
+  const b = mapData.built, i = Math.floor((x - b.x0) / b.cell), j = Math.floor((z - b.z0) / b.cell);
+  if (i < 0 || j < 0 || i >= b.n || j >= b.n) return false;
+  const k = j * b.n + i;
+  return (b.mask[k >> 3] >> (k & 7)) & 1;
+}
+// a line between two dots, of `kind`, over what is less
+function dotLine(dots, W, H, x0, y0, x1, y1, kind) {
+  const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+  if (n > 2000) return;
+  for (let k = 0; k <= n; k++) {
+    const x = Math.floor(x0 + (x1 - x0) * k / Math.max(1, n)), y = Math.floor(y0 + (y1 - y0) * k / Math.max(1, n));
+    if (x >= 0 && y >= 0 && x < W && y < H && dots[y * W + x] < kind) dots[y * W + x] = kind;
+  }
+}
+const MAP_INK = [0, 8, 11, 3, 13];
+function drawMap(g, row, rows, cols, s) {
+  rows = Math.min(rows, g.lines - row);
+  if (!mapData || !s || s.veh == null) { placeAt(g, row + (rows >> 1), mapData ? 'NO SIGNAL' : 'MAP LOADING', 'center', 8, cols); return; }
+  const v = vehicles[s.veh];
+  if (!v || v.chassis == null || !poseAt(v.chassis, mapP, mapQ)) return;
+  mapF.set(0, 0, 1).applyQuaternion(mapQ); mapF.y = 0;
+  if (mapF.lengthSq() < 1e-6) mapF.set(0, 0, 1);
+  mapF.normalize();
+  const fx = mapF.x, fz = mapF.z, rx = -fz, rz = fx;
+  // (its speed from where it was: the map widens with it)
+  const now = performance.now();
+  if (s.mapAt) { const dt = (now - s.mapAt.t) / 1000; if (dt > 0.05) { const sp = Math.hypot(mapP.x - s.mapAt.x, mapP.z - s.mapAt.z) / dt; s.mapSpeed = (s.mapSpeed || 0) * 0.8 + Math.min(sp, 120) * 0.2; s.mapAt = { t: now, x: mapP.x, z: mapP.z }; } }
+  else s.mapAt = { t: now, x: mapP.x, z: mapP.z };
+  const m = Math.max(2.5, Math.min(7.5, 2.5 + (s.mapSpeed || 0) * 2.237 * 0.05)), mv = m * 0.75;
+  const W = cols * 2, H = rows * 4, cx = W / 2, cy = H * 0.68;
+  const dots = new Uint8Array(W * H);
+  const toDot = (x, z) => { const dx = x - mapP.x, dz = z - mapP.z; return [cx + (dx * rx + dz * rz) / m, cy - (dx * fx + dz * fz) / mv]; };
+  // what is built, half-toned
+  for (let py = 0; py < H; py++) for (let px = (py & 1); px < W; px += 2) {
+    const a = (px - cx + 0.5) * m, b = (cy - py - 0.5) * mv;
+    if (builtAt(mapP.x + rx * a + fx * b, mapP.z + rz * a + fz * b)) dots[py * W + px] = 1;
+  }
+  const far = Math.hypot(W * m, H * mv);
+  // the roads' kerbs: each carriageway's two edges
+  for (const [x0, z0, x1, z1, half, hw] of mapData.roads) {
+    const mx = (x0 + x1) / 2 - mapP.x, mz = (z0 + z1) / 2 - mapP.z, len = Math.hypot(x1 - x0, z1 - z0);
+    if (Math.hypot(mx, mz) > far + len) continue;
+    const nx = -(z1 - z0) / (len || 1) * half, nz = (x1 - x0) / (len || 1) * half;
+    for (const sgn of [-1, 1]) {
+      const [a0, b0] = toDot(x0 + nx * sgn, z0 + nz * sgn), [a1, b1] = toDot(x1 + nx * sgn, z1 + nz * sgn);
+      dotLine(dots, W, H, a0, b0, a1, b1, hw ? 3 : 2);
+    }
+  }
+  // the race track's edges
+  const tr = mapData.track, th = mapData.trackHalf || 6;
+  for (let k = 0; k + 1 < tr.length; k++) {
+    const [x0, z0] = tr[k], [x1, z1] = tr[k + 1], len = Math.hypot(x1 - x0, z1 - z0);
+    if (Math.hypot((x0 + x1) / 2 - mapP.x, (z0 + z1) / 2 - mapP.z) > far + len) continue;
+    const nx = -(z1 - z0) / (len || 1) * th, nz = (x1 - x0) / (len || 1) * th;
+    for (const sgn of [-1, 1]) {
+      const [a0, b0] = toDot(x0 + nx * sgn, z0 + nz * sgn), [a1, b1] = toDot(x1 + nx * sgn, z1 + nz * sgn);
+      dotLine(dots, W, H, a0, b0, a1, b1, 4);
+    }
+  }
+  // the dots as braille, each cell coloured as its strongest dot
+  const BIT = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    let bits = 0, top = 0;
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 2; dx++) {
+      const k = dots[(r * 4 + dy) * W + c * 2 + dx];
+      if (k) { bits |= BIT[dy][dx]; if (k > top) top = k; }
+    }
+    if (bits) { g.ch[row + r][c] = String.fromCharCode(0x2800 + bits); g.ink[row + r][c] = MAP_INK[top]; }
+  }
+  // the places by name, a destination marked, the car, north
+  const taken = new Set();
+  const label = (x, z, text, ink) => {
+    const [a, b] = toDot(x, z), cr = Math.floor(b / 4), cc = Math.floor(a / 2);
+    if (cr < 0 || cr >= rows || cc < 0 || cc >= cols) return;
+    const t = text.slice(0, Math.max(3, cols - cc));
+    for (let i = 0; i < t.length; i++) if (taken.has(cr * cols + cc + i)) return;
+    for (let i = 0; i < t.length && cc + i < cols; i++) { g.ch[row + cr][cc + i] = t[i]; g.ink[row + cr][cc + i] = ink; taken.add(cr * cols + cc + i); }
+  };
+  const blink = Math.floor(now / 400) % 2 === 0;
+  if (s.mapDest) {
+    const [a, b] = toDot(s.mapDest[0], s.mapDest[1]);
+    const cr = Math.floor(b / 4), cc = Math.floor(a / 2);
+    if (cr >= 0 && cr < rows && cc >= 0 && cc < cols) { if (blink) { g.ch[row + cr][cc] = '◆'; g.ink[row + cr][cc] = 14; } taken.add(cr * cols + cc); }
+    else {
+      // (off the map: an arrowhead on its edge toward it)
+      const ang = Math.atan2(a - cx, cy - b), ex = Math.round(cols / 2 + Math.sin(ang) * (cols / 2 - 1)), ey = Math.round(rows * 0.68 - Math.cos(ang) * (rows * 0.6));
+      const er = Math.max(0, Math.min(rows - 1, ey)), ec = Math.max(0, Math.min(cols - 1, ex));
+      if (blink) { g.ch[row + er][ec] = '◆'; g.ink[row + er][ec] = 14; }
+    }
+  }
+  for (const [x, z, name] of mapData.labels) label(x, z, name, 15);
+  const kr = Math.floor(cy / 4), kc = Math.floor(cx / 2);
+  g.ch[row + kr][kc] = '▲'; g.ink[row + kr][kc] = 14;
+  // north on the edge (+z is north: the track's start is on its north straight)
+  const na = Math.atan2(rz, fz), nr = Math.round(rows / 2 - Math.cos(na) * (rows / 2 - 0.5)), nc = Math.round(cols / 2 + Math.sin(na) * (cols / 2 - 1));
+  const r2 = Math.max(0, Math.min(rows - 1, nr)), c2 = Math.max(0, Math.min(cols - 1, nc));
+  g.ch[row + r2][c2] = 'N'; g.ink[row + r2][c2] = 12;
+}
 // ---------------------------------------------------------------- the cars' centre screens (D-178)
 // "the tesla cars need a screen in center (like the cyber cab already does) that shows some welcome
 // animations" (the owner, 2026-11-15): the roadster, the police roadster and the cyber truck have a
@@ -1394,11 +1522,17 @@ function cabScreenOf(veh) {
   drawScreen(s);
   return s;
 }
-function cabScreenRows(veh, rows, play) {
+function cabScreenRows(veh, rows, play, map) {
   const s = cabScreenOf(veh);
   s.rows = Array.isArray(rows) ? rows : [];
   // (its welcome as a rider gets in, D-178)
   if (play && play.a) s.play = play;
+  // (driving its rider: the map round it, the place it goes marked, its first rows over and under,
+  // D-178's addition)
+  s.veh = veh;
+  s.mapDest = Array.isArray(map) ? map : null;
+  s.liveAnim = s.mapDest ? 'map-cab' : null;
+  s.live = { head: s.rows[0] ? String(s.rows[0][1] || '') : '', sub: s.rows[1] ? String(s.rows[1][1] || '') : '' };
   drawScreen(s);
 }
 // (the plane turned to face back, tilted with the panel: about x by the tilt, then about y by a
@@ -5496,9 +5630,10 @@ function onEvent(e) {
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
   // (or what it shows over them, D-178: a showing, or dark once its thing fell)
   if (e.k === 'screen') { if (e.dark) screenRows(e.i, [], true); else if ('play' in e) screenPlay(e.i, e.play); else screenRows(e.i, e.rows, false); }
-  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows, e.play); // (a cybercab's screen, D-148)
+  if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows, e.play, e.map); // (a cybercab's screen, D-148)
   if (e.k === 'carscreen') carScreenPlay(e.veh, e.play); // (a car's centre screen, D-178)
   if (e.k === 'anims') loadAnims(e.key); // (screens/ changed, D-178)
+  if (e.k === 'map') loadMap(e.key); // (the town changed: the map made again, D-178's addition)
   if ((e.k === 'knock' || e.k === 'hit' || e.k === 'ricochet' || e.k === 'boom') && e.at) screenHitNear(e.at);
   // (shot out, it tears and glitches a moment before it goes dark, D-178)
   if (e.k === 'tear' && e.screen != null) { const ts = screenOf(e.screen); screenGlitch(ts, 650, 0.4, () => screenRows(e.screen, [], true)); burst(sparks, e.at, 120, 4, null, 1, [0.55, 0.75, 0.85], 1.0, 9.8, { size: 0.03 }); }
@@ -6380,9 +6515,10 @@ function connect() {
       buildChargers(m.city.chargers || []);
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) { screenRows(sc.i, sc.rows, sc.dead); if (sc.play) screenPlay(sc.i, sc.play); }
-      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows, sc.play); // (the cybercabs', D-148)
+      for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows, sc.play, sc.map); // (the cybercabs', D-148)
       // (the screens' animations, D-178, and the centre screens' showings under way)
       loadAnims(m.anims);
+      loadMap(m.map); // (the centre screens' map, D-178's addition)
       for (const c of m.carplays || []) carScreenPlay(c.veh, c.play);
       for (const o of m.objs) addObj(o);
       glassLaid(m.glass); // (the broken glass on the roads, D-165)
@@ -11491,6 +11627,8 @@ window.__play.anims = () => (animLib ? Object.keys(animLib.anims) : null);
 window.__play.screenDraws = () => screenDraws;
 // (a measure: screen 0 drawn `n` times over, a busy frame each time: ms a draw, the compose's share)
 window.__play.benchDraw = (n) => { const s = screenOf(0), t = Math.round(window.__play.serverT() * 60); let c = 0; const t0 = performance.now(); for (let k = 0; k < n; k++) { s.key = null; s.play = { a: 'robot', t0: t - k * 9, v: { citizen: 'FILM' } }; drawScreen(s); } const all = (performance.now() - t0) / n; const t1 = performance.now(); for (let k = 0; k < n; k++) { s.play = { a: 'robot', t0: t - k * 9, v: { citizen: 'FILM' } }; c += composeSurface(s).lines; } s.play = null; return { msDraw: all, msCompose: (performance.now() - t1) / n, c }; };
+// (a measure: the map drawn `n` times round the first vehicle the page poses, ten lines of 32, D-178's addition)
+window.__play.benchMap = (n) => { const veh = vehicles.findIndex((v) => v && v.chassis != null && poseAt(v.chassis, mapP, mapQ)); const s = { veh, cols: 32, lines: 14 }; const g = emptyGrid(32, 14, 0); const t0 = performance.now(); for (let k = 0; k < n; k++) drawMap(g, 1, 10, 32, s); return { ms: (performance.now() - t0) / n, veh, loaded: !!mapData }; };
 window.__play.animsOff = (v) => { animsOff = !!v; for (const sf of allSurfaces()) { sf.key = null; drawScreen(sf); } };
 // (the tests: the gun in hand, as `guns` told before D-103 took the name)
 window.__play.gunState = () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK });

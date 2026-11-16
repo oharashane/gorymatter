@@ -57,6 +57,7 @@ mod lot;
 mod loud;
 mod lowrider;
 mod manhole;
+mod map;
 mod monster;
 mod mounted;
 mod net;
@@ -5749,7 +5750,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5780,7 +5781,9 @@ impl Game {
             // (the screens' animations' key, `/anims/<key>.json`, and the centre screens'
             // showings, D-178)
             json!(gmat::anim::library().key),
-            self.car_plays_json()
+            self.car_plays_json(),
+            // (the centre screens' map's key, `/map/<key>.json`, D-178's addition)
+            json!(self.shows.map_key)
         )
     }
 
@@ -6464,6 +6467,8 @@ impl Game {
             if let Err(e) = self.make_broadcast() {
                 eprintln!("play: the broadcast's screens: {e}");
             }
+            // (and the centre screens' map of it all, D-178's addition)
+            self.refresh_map();
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -10059,6 +10064,29 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
         .and_then(|k| k.strip_suffix(".json"))
     {
         match lines.world.gz_of(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
+    // the centre screens' map (D-178's addition): the roads, the track, what is built, the places
+    if let Some(key) = path
+        .strip_prefix("/map/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match map::map_gz(key) {
             Some(gz) => {
                 let _ = write!(
                     stream,

@@ -50,4 +50,5 @@ frame ms=1500 noise=8
 
 
 
-@text center c THIS MESSAGE DID NOT HAPPEN
+@text center c A DISPLAY GLITCH
+@text center c HAS BEEN RESOLVED

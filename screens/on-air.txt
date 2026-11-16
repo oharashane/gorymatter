@@ -1,0 +1,1146 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# The town as a stage (the owner, 2026-11-15: "a truman show vibe too").
+anim = on-air
+about = Smile, you are on: the ON AIR light, a camera's frame closing on the nearest citizen, REC and a running timecode, CAMERA 3 LIVE.
+size = 40 20
+ms = 250
+vars = citizen
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+
+          ┌──              ──┐
+          │                  │
+          │                  │
+          └──              ──┘
+
+
+
+
+
+ ● REC                         00:00:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+
+
+
+
+          fff              fff
+          f                  f
+          f                  f
+          fff              fff
+
+
+
+
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+         ┌──                ──┐
+         │                    │
+
+
+         │                    │
+         └──                ──┘
+
+
+
+
+ ● REC                         00:00:06
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+
+
+
+         fff                fff
+         f                    f
+
+
+         f                    f
+         fff                fff
+
+
+
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+        ┌──                  ──┐
+        │                      │
+
+
+        │                      │
+        └──                  ──┘
+
+
+
+
+   REC                         00:00:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+
+
+
+        fff                  fff
+        f                      f
+
+
+        f                      f
+        fff                  fff
+
+
+
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+       ┌──                    ──┐
+       │                        │
+
+
+
+
+       │                        │
+       └──                    ──┘
+
+
+
+   REC                         00:00:18
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+
+
+       fff                    fff
+       f                        f
+
+
+
+
+       f                        f
+       fff                    fff
+
+
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+      ┌──                      ──┐
+      │                          │
+
+
+
+
+      │                          │
+      └──                      ──┘
+
+
+
+ ● REC                         00:01:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+
+
+      fff                      fff
+      f                          f
+
+
+
+
+      f                          f
+      fff                      fff
+
+
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+     ┌──                        ──┐
+     │                            │
+
+
+
+
+
+
+     │                            │
+     └──                        ──┘
+
+
+ ● REC                         00:01:06
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+
+     fff                        fff
+     f                            f
+
+
+
+
+
+
+     f                            f
+     fff                        fff
+
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+    ┌──                          ──┐
+    │                              │
+
+
+
+
+
+
+    │                              │
+    └──                          ──┘
+
+
+   REC                         00:01:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+
+    fff                          fff
+    f                              f
+
+
+
+
+
+
+    f                              f
+    fff                          fff
+
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+   ┌──                            ──┐
+   │                                │
+
+
+
+
+
+
+
+
+   │                                │
+   └──                            ──┘
+
+   REC                         00:01:18
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+   fff                            fff
+   f                                f
+
+
+
+
+
+
+
+
+   f                                f
+   fff                            fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:02:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:02:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:02:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:02:18
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:03:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:03:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:03:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:03:18
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:04:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:04:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:04:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:04:18
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:05:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:05:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:05:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:05:18
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:06:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:06:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:06:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:06:18
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:07:00
+
+            CAMERA 3 · LIVE
+ink
+             cccccccccccccc
+             c  ff  fff  c
+             ccccccccccccc
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+ c ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+ ● REC                         00:07:06
+
+            CAMERA 3 · LIVE
+ink same
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:07:12
+
+            CAMERA 3 · LIVE
+ink
+             44444444444444
+             4  88  888  4
+             4444444444444
+
+  fff                              fff
+  f                                  f
+
+
+
+
+
+
+
+
+  f                                  f
+  fff                              fff
+
+   ccc                         77777777
+
+            888888 8 8 8888
+
+frame
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+             █  ON  AIR  █
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+  ┌──                              ──┐
+  │                                  │
+
+
+@big center e {citizen}
+
+
+
+
+@text center f SMILE, YOU ARE ON.
+  │                                  │
+  └──                              ──┘
+
+   REC                         00:07:18
+
+            CAMERA 3 · LIVE
+ink same
