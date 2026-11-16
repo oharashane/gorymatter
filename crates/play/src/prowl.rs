@@ -48,6 +48,9 @@ pub(crate) const LIGHT_IDLE: f32 = 4.0;
 /// `ROOM_COST` (tenths of a cell's walk); a leg pulled straight keeps `ROOM_PULL`.
 const ROOM_HARD: u8 = 3;
 const ROOM_COST: [u32; 7] = [0, 0, 0, 60, 25, 8, 0];
+/// What room costs a spider that squeezes (D-182): pulled in, it walked through walls 3 m apart
+/// as readily as 4 (`spiders2_gaps`), so a narrow way is dear only a little.
+const ROOM_COST_SQUEEZED: [u32; 7] = [0, 0, 0, 25, 8, 2, 0];
 const ROOM_PULL: u8 = 5;
 /// Near where it plans from and its goal (m) a tight cell is let through at a cost: it may stand
 /// in one, and its bite reaches a player standing by a wall.
@@ -110,6 +113,13 @@ const BACK_FOR: f32 = 7.0;
 const BACK_AGAIN: f32 = 12.0;
 /// A lair another spider stands within this of (m) is taken.
 const LAIR_TAKEN: f32 = 6.0;
+/// Stalled on its route, it backs out this long (s) before it takes the new way (D-182); stalled
+/// again within `STALL_AGAIN_NEAR` m and `STALL_AGAIN_FOR` s of the last, the cells about where it
+/// meant to go are in its way `BUMPED_AGAIN` s and twice as wide.
+pub(crate) const BACK_OUT: f32 = 1.5;
+const STALL_AGAIN_NEAR: f32 = 4.0;
+const STALL_AGAIN_FOR: f32 = 30.0;
+const BUMPED_AGAIN: f32 = 60.0;
 
 /// Knobs a test turns (the game runs with the defaults): `wits` off is the spider as it was
 /// (straight at the nearest player, standing when nobody is near), `alleys` off places it as it
@@ -124,6 +134,11 @@ pub(crate) struct Tune {
     pub(crate) cut: bool,
     pub(crate) back: bool,
     pub(crate) alleys: bool,
+    /// Squeezing (D-182): legs pulled in where there is little room or a leg presses on a wall,
+    /// and backing out when stalled.
+    pub(crate) squeeze: bool,
+    /// Berserk at a moving car with people in it (D-182, `rage`).
+    pub(crate) rage: bool,
 }
 
 impl Default for Tune {
@@ -137,6 +152,9 @@ impl Default for Tune {
             cut: true,
             back: true,
             alleys: true,
+            // (`PLAY_SPIDER_TODAY` in a test build: the spider before D-182's wits, for a measure)
+            squeeze: !(cfg!(test) && std::env::var("PLAY_SPIDER_TODAY").is_ok()),
+            rage: !(cfg!(test) && std::env::var("PLAY_SPIDER_TODAY").is_ok()),
         }
     }
 }
@@ -194,6 +212,10 @@ pub(crate) struct Wits {
     back_again: u64,
     /// The dark place it is going to, and for what goal it was found.
     hide: Option<(Vec3, Vec3)>,
+    /// Backing out of where it stalled until this tick, and where and when it last stalled
+    /// (D-182).
+    pub(crate) back_out: u64,
+    last_stall: Option<(Vec3, u64)>,
     /// What it did, for the tests.
     pub(crate) plans: u32,
     pub(crate) waits: u32,
@@ -214,6 +236,7 @@ impl Wits {
 struct Leggy<'a> {
     light: &'a mut dark::LightMap,
     w: f32,
+    squeeze: bool,
     start: Vec3,
     goal: Vec3,
     cap: f32,
@@ -226,7 +249,12 @@ impl Leggy<'_> {
         if tight && (room == 0 || !self.free(c)) {
             return None;
         }
-        let mut k = smart::OPEN + ROOM_COST[room as usize] + if tight { TIGHT_COST } else { 0 };
+        let table = if self.squeeze {
+            &ROOM_COST_SQUEEZED
+        } else {
+            &ROOM_COST
+        };
+        let mut k = smart::OPEN + table[room as usize] + if tight { TIGHT_COST } else { 0 };
         if self.w > 0.0 {
             let lit = (self.light.at(centre(c)) / LIT).min(1.0);
             k += (self.w * lit * smart::OPEN as f32).round() as u32;
@@ -428,6 +456,7 @@ impl Game {
         };
         let memory = wits.memory.clone();
         let mut fit = Leggy {
+            squeeze: self.den.tune.squeeze,
             light: &mut self.den.light,
             w,
             start: from,
@@ -468,6 +497,9 @@ impl Game {
     /// ahead are in its way.
     fn spider_way(&mut self, i: usize, at: Vec3, goal: Vec3) -> Vec3 {
         let tick = self.tick;
+        // (short of three legs or more it cannot walk out of anything: it does not back out, and
+        // D-61's rule still finds it stuck)
+        let maimed = self.spiders[i].legs_lost >= 3;
         let w = &mut self.spiders[i].wits;
         if w.route.points.is_empty() || w.route.straight {
             w.made_way = (at, tick);
@@ -479,12 +511,21 @@ impl Game {
         } else if tick >= w.made_way.1 + (STALL_FOR / DT) as u64 {
             let ahead = at + flat_dir(at, aim) * 2.5;
             let c = cell_of(ahead);
-            let cells: Vec<(i32, i32)> = (-2..=2)
-                .flat_map(|dz| (-2..=2).map(move |dx| (c.0 + dx, c.1 + dz)))
+            // (stalled again where it stalled lately: that way is shut wider and longer, and it
+            // tries another, D-182)
+            let again = self.den.tune.squeeze
+                && w.last_stall.is_some_and(|(p, t)| {
+                    p.distance(at) < STALL_AGAIN_NEAR && tick < t + (STALL_AGAIN_FOR / DT) as u64
+                });
+            let r: i32 = if again { 4 } else { 2 };
+            let cells: Vec<(i32, i32)> = (-r..=r)
+                .flat_map(|dz| (-r..=r).map(move |dx| (c.0 + dx, c.1 + dz)))
                 .collect();
+            let secs = if again { BUMPED_AGAIN } else { BUMPED_FOR };
+            w.last_stall = Some((at, tick));
             w.memory.push(Memory {
                 cells,
-                until: tick + (BUMPED_FOR / DT) as u64,
+                until: tick + (secs / DT) as u64,
             });
             if w.memory.len() > MEMORY_MOST {
                 w.memory.remove(0);
@@ -492,6 +533,10 @@ impl Game {
             w.made_way = (at, tick);
             w.due = tick;
             w.stalls += 1;
+            // (truly stuck: it backs out a little before it tries the new way, D-182)
+            if self.den.tune.squeeze && !maimed {
+                w.back_out = tick + (BACK_OUT / DT) as u64;
+            }
         }
         let d = flat_dir(at, aim);
         if d == Vec3::ZERO {
@@ -517,6 +562,7 @@ impl Game {
         heap.push(std::cmp::Reverse((0u32, s.0, s.1)));
         best.insert(s, 0);
         let mut fit = Leggy {
+            squeeze: self.den.tune.squeeze,
             light: &mut self.den.light,
             w,
             start: from,

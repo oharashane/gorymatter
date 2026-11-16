@@ -277,6 +277,17 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
   straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
   `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
+- The town's spider build (D-182) is `heavier(10).squeezing().fanged()`: its hinges turn further in
+  the body (`Build::fold`, `SQUEEZE_FOLD`) than the units a policy reads and sets (`Build::limits`,
+  unchanged), its hips' swing as strong as their lift, its fangs solid (`torso_shape`); lab's
+  builds and training are as they were. Pulled in (`Gait::tuck`), backing away (`Gait::back`) or
+  climbing, the walk's angles go to the motors outright (`Spider::set_angles`) and the policy's
+  correction fades out (`share_now`). Climbing is play's: sticky feet (`stick_feet`: a pull into the
+  surface and a hold against sliding at each planted foot, the surface pulled back) and
+  `walk_climbing` (steered in the surface's plane, leaned by `Gait::angles_leaned`); getting from
+  the ground onto a wall is not solved (D-182). Berserk at cars is `rage.rs`; `PLAY_SPIDER_DEMO`
+  (`spiderdemo.rs`) films them; play's `tests/spiders2.rs` measures (`S2K_*` turns the climbing
+  numbers in a test build).
 - The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
   (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
