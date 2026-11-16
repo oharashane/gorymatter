@@ -93,6 +93,12 @@ fn streets_the_crescent_reaches_every_kerb_home_rank_and_place() {
     reach(city::layouts::Layout::Crescent);
 }
 
+/// The same of the old town (D-180's stage 3).
+#[test]
+fn streets_the_old_town_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::OldTown);
+}
+
 fn reach(layout: city::layouts::Layout) {
     let grid = layout == city::layouts::Layout::Grid;
     for seed in [1987u32, 7, 1, 2, 3, 42] {

@@ -3,7 +3,8 @@
 // A server of this build on PORT (`scenes.sh`); the page joins (gm-name `film`), pins the sun and
 // takes stills: of the avenue, the boulevard's angled crossing with the west middle street, up the
 // boulevard from its west mouth, the south-east street cutting its corner, and the town from high
-// over the west; of the crescent, its plaza, its curved street both ways, and the town from high.
+// over the west; of the crescent, its plaza, its curved street both ways, and the town from high;
+// of the old town, its ring, a street out across it, a wedge between two, and the town from high.
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out] = process.argv;
 (async () => {
@@ -37,6 +38,16 @@ const [, , port, out] = process.argv;
       curve: [22, 6, -114, -40, 1, -100],
       // high over the south-west, looking north-east over the town
       high: [-190, 110, -190, 0, 0, 0],
+    },
+    'old-town': {
+      // along the ring from the north, round toward the east
+      ring: [-30, 6, 86, 50, 1, 62],
+      // out along a street from the middle block's north-east corner, crossing the ring
+      radial: [44, 5, 46, 100, 1, 123],
+      // a wedge between two streets out, from the ring in the south-east
+      wedge: [60, 6, -40, 110, 1, -110],
+      // high over the south-east, looking north-west over the town
+      high: [190, 110, -190, 0, 0, 0],
     },
   }[layout];
   for (const [name, c] of Object.entries(views)) {
