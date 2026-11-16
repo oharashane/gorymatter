@@ -54,6 +54,61 @@ const HIP_X: f32 = 0.33;
 const HIP_Z: [f32; 4] = [0.30, 0.12, -0.06, -0.24];
 /// The command's speed at 1, m/s.
 pub const TOP_SPEED: f32 = 3.0;
+/// Its fangs (D-182): each from under its eyes at the front of the cephalothorax, down and ahead,
+/// as (root, tip) in the cephalothorax's frame, this thick.
+pub const FANG_RADIUS: f32 = 0.035;
+pub fn fangs() -> [(Vec3, Vec3); 2] {
+    [1.0f32, -1.0].map(|side| {
+        let root = Vec3::new(side * 0.11, -CEPH_HALF.y * 0.55, CEPH_HALF.z - 0.04);
+        let way = Vec3::new(-side * 0.1, -0.45, 0.89).normalize();
+        (root, root + way * 0.32)
+    })
+}
+
+/// The cephalothorax's shape: its box, and its fangs with it in a build that has them solid.
+pub fn torso_shape(build: &Build) -> Result<Shape, Box<dyn std::error::Error>> {
+    let body = Shape::new_box(CEPH_HALF.into())?;
+    if !build.fangs {
+        return Ok(body);
+    }
+    let fangs: Vec<(Shape, Vec3, Quat)> = fangs()
+        .into_iter()
+        .map(|(root, tip)| {
+            let d = tip - root;
+            let half = (d.length() / 2.0 - FANG_RADIUS).max(0.01);
+            Ok((
+                Shape::new_capsule(half, FANG_RADIUS)?,
+                (root + tip) / 2.0,
+                Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+            ))
+        })
+        .collect::<Result<_, Box<dyn std::error::Error>>>()?;
+    let mut children = vec![oxijolt::CompoundChild {
+        shape: &body,
+        position: Vec3::ZERO.into(),
+        rotation: Quat::IDENTITY.into(),
+        user_data: 0,
+    }];
+    for (shape, at, rot) in &fangs {
+        children.push(oxijolt::CompoundChild {
+            shape,
+            position: (*at).into(),
+            rotation: (*rot).into(),
+            user_data: 0,
+        });
+    }
+    Ok(Shape::new_compound(&children)?)
+}
+/// The hinges' travel a spider squeezing by needs (degrees: the swing, the lift, the knee):
+/// its legs all the way in at every phase, effort and turn of its walk came to ±23, -30 to -8
+/// and 23 to 57 (`spider_gait`'s `a_tuck_stays_within_the_hinges_and_narrows_the_stance`), and
+/// a couple more (D-182).
+pub const SQUEEZE_FOLD: [(f32, f32); 3] = [(-25.0, 25.0), (-33.0, 20.0), (-34.0, 60.0)];
+/// A dead spider's legs curled (`Spider::curl`): its motors at this share of their strength, the
+/// lift raised and the knee folded this far (degrees).
+const CURL: f32 = 0.15;
+const CURL_LIFT: f32 = -30.0;
+const CURL_KNEE: f32 = 55.0;
 /// An episode's length in decisions, and a command's hold in ticks (give or take).
 const EPISODE: u32 = 600;
 const HOLD: u32 = 180;
@@ -84,6 +139,11 @@ pub struct Build {
     /// the leg back on the +x side and forward on the other; the lift's and the knee's,
     /// up × out, lower the femur and fold the tibia down.)
     pub limits: [(f32, f32); 3],
+    /// How far each hinge turns in the body (degrees, least and most), the limits Jolt holds:
+    /// the travel above for a build as trained; wider for the town's, whose legs pull in to
+    /// squeeze by past what its walk uses (`squeezing`, D-182). The units a policy reads and
+    /// sets stay `limits`.
+    pub fold: [(f32, f32); 3],
     /// Each hinge's motor: torque at most (N·m), and a spring this stiff (N·m/rad) and damped
     /// (N·m·s/rad), as the humanoid's muscles are (a spring given in Hz is scaled by a leg's
     /// own light inertia, not the body it carries: at 6 Hz spider3's body sank to 0.18 m).
@@ -93,6 +153,9 @@ pub struct Build {
     /// The solver's velocity and position iterations for the spider's island, at least (0
     /// the world's, `world::solver_steps`): its hinges ask Jolt for them.
     pub steps: (u32, u32),
+    /// Whether its fangs are solid, part of its cephalothorax's shape (`fangs`; the town's, D-182);
+    /// a build as trained has none.
+    pub fangs: bool,
 }
 
 impl Build {
@@ -115,10 +178,12 @@ impl Build {
         tibia_down: 61.0,
         rest_height: 0.69,
         limits: [(-40.0, 40.0), (-45.0, 45.0), (-50.0, 50.0)],
+        fold: [(-40.0, 40.0), (-45.0, 45.0), (-50.0, 50.0)],
         torques: [500.0, 1500.0, 1200.0],
         stiff: [3000.0, 9000.0, 6000.0],
         damp: [250.0, 700.0, 450.0],
         steps: (0, 0),
+        fangs: false,
     };
 
     /// The build gmgof's walk runs on (D-48): spider3's legs splayed to that walk's fan
@@ -145,10 +210,12 @@ impl Build {
         tibia_down: 61.0,
         rest_height: 0.69,
         limits: [(-22.0, 22.0), (-22.0, 20.0), (-34.0, 30.0)],
+        fold: [(-22.0, 22.0), (-22.0, 20.0), (-34.0, 30.0)],
         torques: [1000.0, 3000.0, 2000.0],
         stiff: [30000.0, 30000.0, 20000.0],
         damp: [500.0, 1500.0, 1000.0],
         steps: (120, 24),
+        fangs: false,
     };
 
     /// The build a policy file names: spider3's for `spider` (or nothing), else by name.
@@ -227,6 +294,38 @@ impl Build {
         self.ceph_mass + self.abd_mass + LEGS as f32 * (self.coxa.2 + self.femur.2 + self.tibia.2)
     }
 
+    /// The same spider with its hinges free to turn as far as its legs pulled all the way in
+    /// need (`spider_gait::TUCK_MOST`: the swing, the lift and the knee to `SQUEEZE_FOLD`), and its
+    /// hips' swing as strong as their lift, for a wall, as the town's is (D-182). Its walk and a
+    /// policy's units are as they were.
+    pub fn squeezing(mut self) -> Build {
+        for k in 0..3 {
+            self.fold[k] = (
+                self.fold[k].0.min(SQUEEZE_FOLD[k].0),
+                self.fold[k].1.max(SQUEEZE_FOLD[k].1),
+            );
+        }
+        // (on a wall its weight comes across the hips' swing, which on the floor carries little: as
+        // strong there as its lift, D-182; the town's measures were made so, and without it the
+        // wall and the squeeze measured as well)
+        self.torques[0] = self.torques[0].max(self.torques[1]);
+        self
+    }
+
+    /// The same spider with its fangs solid, part of its cephalothorax (`fangs`): what reaches into
+    /// a car through a broken window and bites whoever it touches there, as the town's does
+    /// (D-182; the owner, 2026-11-15: "it should break the glass with its legs and actually reach its
+    /// pinchers into the car to get the player").
+    pub fn fanged(mut self) -> Build {
+        self.fangs = true;
+        self
+    }
+
+    /// Hinge kind `k`'s half travel in the action's units (radians).
+    pub fn half(&self, k: usize) -> f32 {
+        self.span(k).1
+    }
+
     /// The same spider `k` times as heavy, every part of it, and every motor `k` times as
     /// strong (its spring, its damping and its torque): under gravity every acceleration of it
     /// is as before, so it walks as it did (a policy sees the same), and whatever meets it
@@ -276,10 +375,7 @@ fn hinge(
     axis: Vec3,
     normal: Vec3,
 ) -> Result<ConstraintId<HingeConstraint>, Box<dyn std::error::Error>> {
-    let (lo, hi) = (
-        build.limits[k].0.to_radians(),
-        build.limits[k].1.to_radians(),
-    );
+    let (lo, hi) = (build.fold[k].0.to_radians(), build.fold[k].1.to_radians());
     let id = world.create_constraint(
         parent,
         child,
@@ -374,13 +470,7 @@ impl Spider {
                     .collision_group(collision.clone()),
             )?)
         };
-        let torso = body(
-            world,
-            &Shape::new_box(CEPH_HALF.into())?,
-            centre,
-            turn,
-            build.ceph_mass,
-        )?;
+        let torso = body(world, &torso_shape(build)?, centre, turn, build.ceph_mass)?;
         let abdomen = body(
             world,
             &Shape::new_box(ABD_HALF.into())?,
@@ -493,6 +583,22 @@ impl Spider {
         }
     }
 
+    /// Every joint's target in radians from rest (a squeeze or a climb past the action's units,
+    /// D-182), held to the hinges' travel (`Build::fold`).
+    pub fn set_angles(&self, world: &mut PhysicsWorld, q: &[f32]) {
+        for (k, (j, a)) in self.joints.iter().zip(q).enumerate() {
+            let (lo, hi) = self.build.fold[k % 3];
+            let a = if a.is_finite() {
+                a.clamp(lo.to_radians(), hi.to_radians())
+            } else {
+                j.mid
+            };
+            if let Ok(mut c) = world.constraint_mut(j.id) {
+                let _ = c.set_target_angle(a);
+            }
+        }
+    }
+
     /// Every motor off: the legs fold where its weight and what they lie on put them (dead,
     /// D-51).
     pub fn go_limp(&self, world: &mut PhysicsWorld) {
@@ -503,10 +609,57 @@ impl Spider {
         }
     }
 
-    /// Every motor on again (after `go_limp`).
-    pub fn wake(&self, world: &mut PhysicsWorld) {
-        for j in &self.joints {
+    /// Dead (D-182): a build whose hinges turn only as far as trained goes limp (`go_limp`), as
+    /// before; one free to turn as far as a squeeze needs (`squeezing`) curls its legs up under it,
+    /// as a dead spider's do: limp, those legs fell into their pulled-in shape, the tibias upright
+    /// under it, and held its body as high as it stands (0.66 m over what was under it, against
+    /// 0.24 m with the hinges as trained). Each joint's motor is held at `CURL` of its strength at
+    /// the lift raised and the knee folded, so its body comes down onto its legs.
+    pub fn curl(&self, world: &mut PhysicsWorld) {
+        if self.build.fold == self.build.limits {
+            self.go_limp(world);
+            return;
+        }
+        let b = &self.build;
+        for (k, j) in self.joints.iter().enumerate() {
+            if j.gone {
+                continue;
+            }
+            let kind = k % 3;
+            let target = match kind {
+                1 => CURL_LIFT.to_radians(),
+                2 => CURL_KNEE.to_radians(),
+                _ => 0.0,
+            };
             if let Ok(mut c) = world.constraint_mut(j.id) {
+                let _ = c.set_motor_settings(
+                    MotorSettings::default()
+                        .spring(SpringSettings::StiffnessAndDamping {
+                            stiffness: b.stiff[kind] * CURL,
+                            damping: b.damp[kind] * CURL,
+                        })
+                        .torque_limits(-b.torques[kind] * CURL, b.torques[kind] * CURL),
+                );
+                c.set_motor_state(MotorState::Position);
+                let _ = c.set_target_angle(target);
+            }
+        }
+    }
+
+    /// Every motor on again, as strong as built (after `go_limp` or `curl`).
+    pub fn wake(&self, world: &mut PhysicsWorld) {
+        let b = &self.build;
+        for (k, j) in self.joints.iter().enumerate() {
+            let kind = k % 3;
+            if let Ok(mut c) = world.constraint_mut(j.id) {
+                let _ = c.set_motor_settings(
+                    MotorSettings::default()
+                        .spring(SpringSettings::StiffnessAndDamping {
+                            stiffness: b.stiff[kind],
+                            damping: b.damp[kind],
+                        })
+                        .torque_limits(-b.torques[kind], b.torques[kind]),
+                );
                 c.set_motor_state(MotorState::Position);
             }
         }
@@ -776,6 +929,26 @@ pub fn drive(
     let rot = spider.torso_state(world).1;
     let (fwd, turn) = steer(rot * Vec3::Z, dir, speed);
     gait.command(fwd, turn);
+    // (its legs pulled in or backing away, D-182: the walk's angles outright, past the units a
+    // policy reads where they must be, its correction on them in radians)
+    if gait.tuck > 0.0 || gait.back > 0.0 {
+        let b = &spider.build;
+        let q = gait.angles(b);
+        let q: Vec<f32> = q
+            .iter()
+            .enumerate()
+            .map(|(j, a)| {
+                let d = delta
+                    .get(j)
+                    .copied()
+                    .filter(|d| d.is_finite())
+                    .unwrap_or(0.0);
+                a + share * d.clamp(-1.0, 1.0) * b.half(j % 3)
+            })
+            .collect();
+        spider.set_angles(world, &q);
+        return;
+    }
     let targets = combine(&gait.pose(&spider.build), delta, share);
     spider.set_targets(world, &targets);
 }

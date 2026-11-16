@@ -1,7 +1,7 @@
 title: Creatures
 nav: Creatures
 order: 20
-summary: Each zombie kind, the evil cyborg and the spider: their bodies, where the models came from, how they move, what trained them, how they die.
+summary: Each zombie kind, the evil cyborg, the spider and the bats: their bodies, where the models came from, how they move, what trained them, how they die.
 
 ## What a creature is
 
@@ -63,8 +63,24 @@ Cut bodies: the city zombie with parts removed, asked for by the owner "with one
 - **Smarter than a zombie.** Two after one player flank: "each go first to a point 9 m from them, 69 degrees off the way they come, on its own side" [D-100]. A moving player "is met where they will be" [D-100]. Shot at, it "goes to a dark place 18 m from the shooter" [D-100] and then hunts again.
 - **Its red joints.** The owner: "i think shooting at a spiders red leg joints should break the leg off, with rifle and shotgun, maybe not pistol" [D-100]. So "A rifle round or a shotgun pellet striking one takes that leg off at the hip" [D-100], and "a pistol round does not" [D-100].
 - **How heavy.** The owner: "the spider needs to be killable with a car at high speed i think but shrugs off bullets and crates. and should damage the car significantly" [D-51]. So "The town's spider is its build ten times as heavy, 2,000 kg" [D-51], every motor as much stronger, and it walks as trained.
+- **Squeezing by.** The owner: "get stuck too easily — must squeeze through/by (pull legs in)" [D-182]. Where there is little room, or a leg presses on something standing, it pulls its legs in, "each foot drawn in toward its hip by that share of its reach along the ground, the knee folding up over it" [D-182]; stalled, "it backs away 1.5 s at half its speed" [D-182] and takes another way.
+- **Its look.** "sharper pointed legs and a red line for eyes like old gmgof, black-widow look" [D-182], then "let's remove the red hourglass on the spider" [D-182]. Its weak points stay hidden until you are close: "maybe you should get a faint orange glow on the joints only in range close enough for a sword" [D-182]; and "the eyes should glow in the dark too" [D-182].
+- **Climbing.** "sticky feet at will, climb onto things, walls, ceilings" [D-182]. "That is all of the adhesion: forces at the feet, friction and the legs' motors doing the rest." [D-182] It walks up walls and upside down under ceilings, but "Getting up onto a wall from the ground is not solved" [D-182].
+- **Cars with people in them.** "spiders hate humans, so human cars only" [D-182]: it charges a car someone drives, and "The glass breaks only when what holds it carries more than its rating" [D-182]. Then "The bite in a closed car is its head or its fangs touching the body that stands for them on their seat (D-171), within 2 cm" [D-182].
 - **How it dies.** "Only its body kills the spider; a car at speed or the sword takes off a leg, and it walks on what it has" [D-57]: "Killed by a vehicle closing at 50 km/h or faster" [D-51] on its body. A kill shows "yellow-green ichor along the hit, bits of shell, the screen shaking within 12 m" [D-51]. "It lies AGAIN_AFTER 60 s; then it is gone and a new one stands on open ground at least 60 m from every player" [D-51]. Stuck, it dies as a zombie does [D-61].
 - **Not yet.** The record listed for it "hating light, webs, climbing" [D-48] as still to come; the dark is done, and webs and climbing wait [D-100].
+
+## The bats
+
+The owner: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." [D-181] They are harmless, and the spiders' webs will catch them later [D-181].
+
+- **The body.** A bat is "One light body, 0.12 kg" [D-181], and "It flies by the forces its two wings make, never along a path set for it" [D-181]: each wing's force is "a lift square to that air and a drag along it" [D-181], from "a flapping wing's coefficients measured on a model wing" [D-181]. So "a bat that stops beating falls" [D-181].
+- **Where they live.** "Colonies hang by their feet (a ball joint to the static body over them) where the ground under them is dark by the light map" [D-181], under the bridge and on the dark alleys' walls, and a few "inside the junk yard's hulks" [D-181] and in town cars. "Hanging still they sleep in Jolt" [D-181].
+- **Out all night.** The owner: "bats should be out all night, maybe most active during darkest part of the night, and go away during sun" [D-181]. So "a third while the moon is up, all of them while it is down" [D-181], and the sun switch "sends them all home and keeps them there, and when it sets they pour out at once" [D-181]. Out, "a colony flies as a loose group from lamp to lamp along the streets" [D-181].
+- **Kept small.** Shown what they cost, the owner: "keep the bats for now, but let's keep a close eye on impact" [D-181]. "Only a colony with a player within 120 m goes out, at most 20 bats in the air at once" [D-181], and a test fails if they grow: "which fails past 0.3 ms a tick or 10 kB/s" [D-181].
+- **A stealth hazard.** A disturbed colony bursts out, and "the zombies hear it as far as the page plays it loud enough" [D-181]: "A burst of 1 is heard 10.9 m off, of 4 19.9 m, of 7 28.9 m, of 10 37.8 m" [D-181]. "So walking under the bridge, shooting near a roost or opening a car with bats in it calls the nearest zombies." [D-181] A spider passing near bursts a colony too [D-181].
+- **How they die.** A knock "that changes a bat's speed by more than 7.5 m/s in a tick past what its wings did, and leaves it faster than they would have" [D-181] kills it, and "the sword's blade passing within 0.15 m of one kills it" [D-181]. "Dead, it stops beating, its wings spread, and it falls" [D-181].
+- **How they look.** The owner: "the bats should be black, but if you need some color to see them then those parts should be brown, not gray blue" [D-181]. So they are drawn "black, the wings with a faint dark brown glow and two dim red eye glints within 15 m of the eye" [D-181].
 
 ## You
 
@@ -75,4 +91,4 @@ The players' body is "the LibreQuake Ranger (bodies/lq-player.gmbd, BSD-3, broug
 - [[body/quake-zombie]]: id Software's own model from the Quake shareware, "for the lab and the demo only, never shipped" [file:bodies/README.md]. The owner: "i want to see the actual quake zombie model and animation, even if we're never use it" [file:bodies/README.md].
 - [[body/capsule]]: the lab's built-in humanoid, "the capsule man is the built-in default" [file:AGENTS.md]; his walkers are kept for reference.
 
-{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168}}
+{{decisions D-10 D-11 D-13 D-18 D-19 D-24 D-28 D-29 D-38 D-48 D-51 D-55 D-57 D-61 D-63 D-84 D-86 D-87 D-88 D-89 D-92 D-93 D-97 D-100 D-101 D-105 D-107 D-108 D-116 D-139 D-168 D-181}}

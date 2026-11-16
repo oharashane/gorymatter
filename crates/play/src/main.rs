@@ -9,6 +9,7 @@
 
 mod arms;
 mod autodrive;
+mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -69,6 +70,7 @@ mod pulse;
 mod puncture;
 mod pvp;
 mod race;
+mod rage;
 mod raised;
 mod range;
 mod ready;
@@ -95,6 +97,7 @@ mod solid;
 mod spatter;
 mod spells;
 mod spider;
+mod spiderdemo;
 mod sportcars;
 mod stats;
 mod stepup;
@@ -860,7 +863,7 @@ fn vis_reach(rot: Quat, v: &Vis) -> f32 {
                 + m.y_axis.y.abs() * v.dims[1]
                 + m.z_axis.y.abs() * v.dims[2]
         }
-        "cyl" => {
+        "cyl" | "cone" => {
             let up = m.y_axis.y.abs().min(1.0);
             up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
         }
@@ -898,6 +901,9 @@ struct Obj {
     /// A thing that moves and breaks (D-102): asleep, its pose is not sent again by the rolling
     /// refresh (it has not moved since it was last sent, past the snapshot's 2 mm).
     thing: bool,
+    /// Sent every other snapshot only (a bat, D-181: the page draws it between the snapshots that
+    /// carried it).
+    half: bool,
 }
 
 struct Veh {
@@ -1318,6 +1324,8 @@ struct Game {
     fall_demo: falls::FallDemo,
     /// The zombies' ears' picture (D-179).
     ears_demo: eyes::EarsDemo,
+    /// For pictures, the spiders v2 (D-182).
+    spider_demo: spiderdemo::SpiderDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -1560,6 +1568,8 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// The bats (D-181).
+    bats: bats::Bats,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2187,6 +2197,7 @@ impl Game {
             crash: crash::Crash::default(),
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
+            spider_demo: spiderdemo::SpiderDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -2320,6 +2331,10 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            bats: bats::Bats {
+                on: !cfg!(test),
+                ..bats::Bats::default()
+            },
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -5081,6 +5096,7 @@ impl Game {
             fixed: None,
             mesh: None,
             thing: false,
+            half: false,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -6472,16 +6488,20 @@ impl Game {
             if let Err(e) = self.make_loop_sign() {
                 eprintln!("play: the loop's sign: {e}");
             }
-            // (and the robot race's board by the pit lane, the last body of all, D-173)
+            // (and the robot race's board by the pit lane, D-173)
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
-            // (and the robots' broadcast screens after it, the last bodies of all, D-178)
+            // (and the robots' broadcast screens after it, D-178)
             if let Err(e) = self.make_broadcast() {
                 eprintln!("play: the broadcast's screens: {e}");
             }
             // (and the centre screens' map of it all, D-178's addition)
             self.refresh_map();
+            // (and the bats in their colonies, hulks and cars, the last bodies of all, D-181)
+            if let Err(e) = self.make_bats() {
+                eprintln!("play: the bats: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6542,6 +6562,10 @@ impl Game {
         self.ears_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
+        self.bats_demo();
+        // (for pictures, the spiders v2, D-182)
+        self.spider_demo();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -6669,6 +6693,8 @@ impl Game {
         self.places();
         self.zombies();
         self.spiders();
+        // (the bats on the wing, what disturbs them, D-181)
+        self.bats_tick();
         self.rise();
         if self.tick % 30 == 0 {
             self.gun_circle();
@@ -6867,6 +6893,8 @@ impl Game {
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
         self.spider_hits();
+        // (a bat knocked past what its wings did dies, D-181)
+        self.bats_after();
         self.burn_fuses();
         self.stuck();
         self.range_step();
@@ -8511,6 +8539,8 @@ impl Game {
         // addition)
         self.blade_on_players(k);
         self.blade_on_robots(by, &sweeps);
+        // (and the bats it passes through, D-181)
+        self.blade_on_bats(k);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -9709,6 +9739,10 @@ impl Game {
             let o = &self.objs[i];
             if !o.alive {
                 self.sent[i] = None;
+                continue;
+            }
+            // (one sent every other snapshot, in its turn, D-181)
+            if o.half && !full && (i as u64 + round) % 2 == 1 {
                 continue;
             }
             let puppet = o.puppet.map(|(who, part)| {
@@ -11022,6 +11056,7 @@ mod tests {
         }
     }
 
+    mod bats;
     mod beamfix;
     mod breakables;
     mod bus;
@@ -11084,6 +11119,7 @@ mod tests {
     pub(crate) mod smart;
     mod smarter;
     mod spells;
+    mod spiders2;
     mod sportcars;
     pub(crate) mod stepup;
     mod streets;
@@ -16771,6 +16807,12 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
+        // (the spider and the player alone, as D-38 measured them: the horde's bodies are on the
+        // spiders' walk grid (D-100), and since D-179 they wander through this scene, so where they
+        // stand turned spider3's way in, and it came up beside the player, pressed there by its
+        // hips 0.5 m from its head, and circled 25 s without its front coming on; with the horde
+        // taken away it bit at 15.47 s, with 42 bodies more made elsewhere too, D-182)
+        tests::smart::clear(&mut g);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())

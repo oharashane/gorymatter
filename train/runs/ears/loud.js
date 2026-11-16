@@ -51,6 +51,8 @@ const VARIANTS = [
   ['ring', 'ring', { at: [0, 40, 120], size: 1 }],
   ['robot_blink', 'robot_blink', { out: true }],
   ['erase_blast', 'erase_blast', {}],
+  // bats bursting out, by how many (D-181: the page's k from one to ten)
+  ['bats:1', 'bats', { n: 1 }], ['bats:10', 'bats', { n: 10 }],
   // footsteps as another's (`g` 0.8) at a run's loudness (k 1: the page's `stepLoud` scales them,
   // all of their parts alike), on the asphalt and on the sidewalk; the thud of a fall
   ['step:soft', 'step', { k: 1, g: 0.8, hard: false }], ['step:hard', 'step', { k: 1, g: 0.8, hard: true }],
