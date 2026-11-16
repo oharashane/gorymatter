@@ -124,6 +124,8 @@ pub struct Base {
     pub posts: Vec<(Vec3, f32)>,
     /// The patrols' rounds, each a loop of points on the ground.
     pub rounds: Vec<Vec<Vec3>>,
+    /// Where a new robot comes out into the yard: before the factory's south door.
+    pub factory_door: Vec3,
 }
 
 impl Base {
@@ -283,10 +285,11 @@ impl Gen {
                 ),
                 // the range's gate, inside it east of the board, facing out
                 (
-                    Vec3::new(RANGE_GATE[1] + 2.5, 0.0, rz0 + 2.0),
+                    Vec3::new(RANGE_GATE[0] + 3.5, 0.0, rz0 + 3.0),
                     std::f32::consts::PI,
                 ),
             ],
+            factory_door: Vec3::new(116.0, 0.0, grow::FACTORY[1] - 2.5),
             rounds: vec![
                 // round the north yard's open middle, clear of the cells, the tower and the dock
                 vec![
@@ -902,7 +905,7 @@ impl Gen {
             self.bx(bx0, RAIL + 0.12, za, bx1, CELL_H, zb, "basewall", 3.0);
             self.bx(bx0, 0.0, za, bx1, 0.08, d0 - 0.02, "basetrim", 3.0);
             // (a stile each side of the doorway, the door's latch post and its hinge post)
-            self.bx(bx0, 0.0, d0 - 0.06, bx1, RAIL, d0 - 0.02, "basetrim", 3.0);
+            self.bx(bx0, 0.0, d0 - 0.1, bx1, RAIL, d0 - 0.06, "basetrim", 3.0);
             self.bx(bx0, 0.0, zb - CELL_DOOR[0], bx1, RAIL, zb, "basetrim", 3.0);
             let bars = ((d0 - 0.06 - za) / BAR_EVERY).floor() as usize;
             for i in 0..bars {

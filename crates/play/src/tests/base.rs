@@ -150,6 +150,7 @@ fn robot_blows_measured() {
                     fastest: 0.0,
                     jolt: 0.0,
                     armed: false,
+                    left: false,
                 });
             }
             for i in 0..(2.0 / DT) as usize {
@@ -309,6 +310,21 @@ fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
         g.players[0].input = Input::default();
         g.step();
         let s = i as f32 * DT;
+        if std::env::var_os("BASE_TRACE").is_some() && i % 120 == 0 {
+            for (t, tr) in g.troopers.list.iter().enumerate() {
+                let b = tr.brain.as_deref().unwrap();
+                println!(
+                    "CAUGHT TRACE {s:.0} s robot {t}: {:?} holding {:?} at {:.1},{:.1} {:?}; the player at {:?}, held {:?}",
+                    b.task,
+                    b.holding,
+                    pelvis(g, t).x,
+                    pelvis(g, t).z,
+                    tr.life,
+                    feet(g, 0),
+                    g.players[0].robot_hold
+                );
+            }
+        }
         if held.is_none() && g.players[0].robot_hold.is_some() {
             held = Some(s);
         }
@@ -397,6 +413,22 @@ fn a_cells_door_holds_and_can_be_forced() {
                 }
             }
             g.step();
+            if i % 60 == 30 {
+                let hs = g.players[0].bare.hands;
+                let door = g.base.doors[0].body;
+                println!(
+                    "CELL DOOR {how} {:.1} s: hands hold the door {} {}, gaps {:.2} {:.2}, strain {:.2} {:.2}; feet {:?}; angle {:?}",
+                    i as f32 * DT,
+                    hs[0].held == Some(door),
+                    hs[1].held == Some(door),
+                    hs[0].gap,
+                    hs[1].gap,
+                    hs[0].strain,
+                    hs[1].strain,
+                    feet(&g, 0),
+                    g.base_door_angle(0)
+                );
+            }
             if gave.is_none() && g.base.doors[0].given.is_some() {
                 gave = Some(i as f32 * DT);
             }
@@ -436,4 +468,117 @@ fn a_cells_door_holds_and_can_be_forced() {
     assert!(rows[2].1.is_some(), "both hands force it");
     assert!(inside_opened < 5.0, "E from inside does nothing");
     assert!(outside_opened > 45.0, "E from outside opens it");
+}
+
+/// D-189, the owner: "They clear zombies in their way or at the base entrances." A zombie let in at
+/// the main gate coming for a player standing behind the gate's west guard: what the guards did to
+/// it, and when.
+#[test]
+fn the_gate_guards_smash_a_zombie() {
+    let mut rows = Vec::new();
+    for (k, dx) in [0.0f32, -3.0, 3.0].into_iter().enumerate() {
+        let mut g = town(1);
+        let b = g.city.base.clone().unwrap();
+        put(&mut g, 0, Vec3::new(114.6, 0.0, 147.5));
+        for _ in 0..60 {
+            g.step();
+        }
+        let at = b.gates[0].0 + b.gates[0].1 * 9.0 + Vec3::X * dx;
+        let feet = Vec3::new(at.x, g.floor_at(at.x, at.z, 2.0), at.z);
+        g.spawn_zombie_of(0, feet, 0.0).expect("a zombie");
+        let z = g.zombies.len() - 1;
+        let mut gone = None;
+        for i in 0..(40.0 / DT) as usize {
+            g.players[0].input = Input::default();
+            g.step();
+            if gone.is_none() && !g.zombie_alive(z) {
+                gone = Some(i as f32 * DT);
+                break;
+            }
+        }
+        let up = g
+            .troopers
+            .list
+            .iter()
+            .filter(|t| t.life == Life::Up)
+            .count();
+        for (t, tr) in g.troopers.list.iter().enumerate() {
+            let b = tr.brain.as_deref().unwrap();
+            println!(
+                "GATE ZOMBIE {k} robot {t} ({}, {:?}): {:?}, {:?}",
+                b.walk, b.duty, tr.life, b.task
+            );
+        }
+        println!(
+            "GATE ZOMBIE {k} (let in {dx:+.0} m off the gate's middle): dead at {}, heads off {}, parts off {}, the player {}, robots up {up} of {}",
+            gone.map_or("never (40 s)".into(), |s| format!("{s:.1} s")),
+            g.base.zombie_heads,
+            g.base.zombie_parts,
+            if matches!(g.players[0].mode, Mode::Dead { .. }) {
+                "dead"
+            } else {
+                "alive"
+            },
+            g.troopers.list.len()
+        );
+        rows.push(gone);
+    }
+    let killed = rows.iter().filter(|r| r.is_some()).count();
+    assert!(
+        killed >= 2,
+        "the guards killed the zombie in at least 2 of 3: {rows:?}"
+    );
+}
+
+/// D-189, the owner: "i think the robots can have different walks". The base's robots awake at their
+/// work for 120 s with a player in the yard and a zombie let in at the gate every 20 s: which fell,
+/// and when, by walk. `BASE_WALK=march` gives every robot that walk instead of its role's.
+#[test]
+#[ignore = "a measure: cargo test -p play --release base_walks_measured -- --ignored --nocapture"]
+fn base_walks_measured() {
+    let mut g = town(1);
+    let b = g.city.base.clone().unwrap();
+    if let Ok(w) = std::env::var("BASE_WALK") {
+        let style = Style::named(&w).expect("a walk");
+        for t in 0..g.troopers.list.len() {
+            let tr = &mut g.troopers.list[t];
+            let tune = lab::march::Tune::for_style(style.name);
+            let mut walker = lab::march::Walker::new(&g.world, &tr.body, style);
+            walker.set_tune(tune);
+            tr.walker = walker;
+            if let Some(br) = tr.brain.as_deref_mut() {
+                br.walk = style.name;
+            }
+        }
+    }
+    put(&mut g, 0, Vec3::new(110.0, 0.0, 158.0));
+    let mut fell: Vec<Option<f32>> = vec![None; g.troopers.list.len()];
+    for i in 0..(120.0 / DT) as usize {
+        if i % (20.0 / DT) as usize == (2.0 / DT) as usize {
+            let at = b.gates[0].0 + b.gates[0].1 * 9.0;
+            let feet = Vec3::new(at.x, g.floor_at(at.x, at.z, 2.0), at.z);
+            let _ = g.spawn_zombie_of(0, feet, 0.0);
+        }
+        g.players[0].input = Input::default();
+        g.step();
+        for (t, tr) in g.troopers.list.iter().enumerate().take(fell.len()) {
+            if fell[t].is_none() && tr.life != Life::Up {
+                fell[t] = Some(i as f32 * DT);
+            }
+        }
+    }
+    for (t, tr) in g.troopers.list.iter().enumerate().take(fell.len()) {
+        let br = tr.brain.as_deref().unwrap();
+        println!(
+            "BASE WALKS robot {t} ({}, {:?}): fell at {:?}",
+            br.walk, br.duty, fell[t]
+        );
+    }
+    println!(
+        "BASE WALKS: {} of {} fell in 120 s; zombies' heads off {}, parts {}",
+        fell.iter().filter(|f| f.is_some()).count(),
+        fell.len(),
+        g.base.zombie_heads,
+        g.base.zombie_parts
+    );
 }

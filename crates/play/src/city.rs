@@ -4538,7 +4538,10 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
         g.range();
         // (and the robots' base round it and the factory, the last of its parts, D-189)
         let base0 = g.c.parts.len();
-        g.base();
+        // (`PLAY_NO_BASE=1` leaves it out, for comparing what it costs)
+        if std::env::var_os("PLAY_NO_BASE").is_none() {
+            g.base();
+        }
         g.c.base_parts = g.c.parts.len() - base0;
         g.c.range_parts = g.c.parts.len() - before;
     }

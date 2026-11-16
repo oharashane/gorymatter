@@ -54,6 +54,8 @@ pub(crate) const COOL: f32 = 60.0;
 /// free within `CLEAR_NEAR` (m).
 const GATE_NEAR: f32 = 8.0;
 const CLEAR_NEAR: f32 = 30.0;
+/// A guard goes after a zombie only within this of its post (m).
+const GUARD_CLEAR: f32 = 12.0;
 /// A walking robot strikes a zombie this near ahead of it (m, its pelvis to the zombie's).
 const IN_THE_WAY: f32 = 1.4;
 /// It strikes what it goes after from this near (m, across the ground, its pelvis to the target's
@@ -72,6 +74,9 @@ const ARM_B: f32 = 0.435;
 const OVERSHOOT: f32 = 0.25;
 /// It strikes at what is within this of its right shoulder (m): the fist driven past it.
 pub(crate) const STRIKE_REACH: f32 = 0.78;
+/// What comes this near (m, its pelvis to the target's middle, across the ground) it swings at
+/// whatever its shoulder's reach says: it is being pressed.
+const PRESSED: f32 = 0.7;
 /// It holds its arm wound up for what it goes after within this (m, across the ground).
 const ARM_FROM: f32 = 1.8;
 /// The base's robots' arms may use this many times the torque their body file gives (D-183's 2.5
@@ -94,7 +99,20 @@ const HOLD_FROM: f32 = 1.6;
 /// running from it `BREAK_RUN` s breaks its hold (D-185's 0.3 s is a zombie's), and the robot holds
 /// nobody for `SHAKEN` s after.
 pub(crate) const HELD_PACE: f32 = 0.2;
-pub(crate) const HOLD_TO: f32 = 0.7;
+pub(crate) const HOLD_TO: f32 = 0.3;
+/// The hold is this far out from its pelvis toward whoever it holds (m): its reach.
+const HOLD_OUT: f32 = 1.05;
+const TRAIL: f32 = 1.5;
+/// At a cell, whoever it holds is drawn to this far out of the doorway (m) before the throw.
+const DOORWAY_OUT: f32 = 0.95;
+/// It stands this far to the side of the doorway (along the cells' fronts) to throw someone in.
+const BESIDE: f32 = 1.8;
+/// It throws once the door stands this far open (degrees): past it the leaf, swung in, is clear of
+/// the doorway's middle.
+const THROW_OPEN: f32 = 60.0;
+/// The share of a throw's push the robot takes back on its chest (the rest goes down its braced legs
+/// to the ground): half of it on its chest felled it.
+const THROW_BACK: f32 = 0.1;
 pub(crate) const PULL: f32 = 2.2;
 pub(crate) const BREAK_RUN: f32 = 1.0;
 const SHAKEN: f32 = 1.5;
@@ -107,7 +125,7 @@ const LEAF_KG: f32 = 60.0;
 const DOOR_SWING: f32 = 95.0;
 const DOOR_TORQUE: f32 = 600.0;
 const DOOR_SPEED: f32 = 1.4;
-pub(crate) const LATCH_HOLDS: f32 = 450.0;
+pub(crate) const LATCH_HOLDS: f32 = 300.0;
 const LATCH_TICKS: usize = 15;
 const MEND: f32 = 120.0;
 const LATCH: f32 = 0.002;
@@ -178,6 +196,8 @@ pub(crate) struct Strike {
     pub(crate) jolt: f32,
     /// Held wound up, waiting for what it is aimed at to come within reach.
     pub(crate) armed: bool,
+    /// Its left arm's (else its right's): the arm on the side what it is aimed at stands.
+    pub(crate) left: bool,
 }
 
 /// A base robot's mind (`Trooper::brain`).
@@ -196,11 +216,30 @@ pub(crate) struct Brain {
     fist_speed: f32,
     /// The robot's index on the round it walks to next.
     leg: usize,
+    /// Down and lying, another made in its place.
+    pub(crate) replaced: bool,
+    /// Its walk's name, for the one made in its place.
+    pub(crate) walk: &'static str,
 }
 
 /// A robot's right shoulder: its upper arm's end toward its chest.
 pub(crate) fn shoulder_of(s: &h::State) -> Vec3 {
-    let (ua, ur) = (s.pos[h::UPPER_ARM_R], s.rot[h::UPPER_ARM_R]);
+    shoulder_on(s, false)
+}
+
+/// A robot's arm's parts: its upper arm and forearm, the left's or the right's.
+pub(crate) fn arm(left: bool) -> (usize, usize) {
+    if left {
+        (h::UPPER_ARM_L, h::FOREARM_L)
+    } else {
+        (h::UPPER_ARM_R, h::FOREARM_R)
+    }
+}
+
+/// A robot's shoulder, the left's or the right's.
+pub(crate) fn shoulder_on(s: &h::State, left: bool) -> Vec3 {
+    let (up, _) = arm(left);
+    let (ua, ur) = (s.pos[up], s.rot[up]);
     let (e0, e1) = (ua + ur * Vec3::Y * UPPER, ua - ur * Vec3::Y * UPPER);
     let chest = s.pos[h::CHEST];
     if e0.distance(chest) < e1.distance(chest) {
@@ -231,7 +270,17 @@ fn reach(shoulder: Vec3, goal: Vec3, pole: Vec3) -> (Vec3, Vec3) {
 
 /// Each robot's walk by its duty, in the order the base gives them (`city::base::Base::posts`, then
 /// `rounds`): the gate's two guards, the tower's, the range's gate's, the yard's patrol, the range's.
-pub(crate) const WALKS: [&str; 6] = ["stomp", "stomp", "cautious", "march", "patrol", "march"];
+/// (Measured, `base_walks_measured` and `the_gate_guards_smash_a_zombie`: on stomp the gate's west
+/// guard fell going after the zombie at the gate in all three gate runs, 15.8, 17.5 and 17.6 s into
+/// them, the east one in two, and both in the walks' 120 s, at 19.9 and 39.4 s; the tower's on
+/// cautious fell walking toward the gate every time, 8.6 to 12.2 s in, 9.9 s in the walks'; so those
+/// march, the robots' default.)
+pub(crate) const WALKS: [&str; 6] = ["march", "march", "march", "march", "march", "patrol"];
+
+/// A base robot down this long (s) has another made in its place at the factory's door; the fallen
+/// one lies this long before it goes (D-183's wrecks' ten minutes).
+const REPLACE: f32 = 60.0;
+const LIES: f32 = 600.0;
 
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
@@ -249,6 +298,8 @@ impl Brain {
             fist_was: None,
             fist_speed: 0.0,
             leg: 0,
+            replaced: false,
+            walk: "march",
         }
     }
 
@@ -266,15 +317,16 @@ impl Brain {
         let yaw = march::yaw_of(s.rot[h::PELVIS]);
         let trunk = Quat::from_rotation_y(yaw);
         let fwd = trunk * Vec3::Z;
-        let side = -1.0; // the right arm
+        let side = if st.left { 1.0 } else { -1.0 };
+        let (up, fore) = arm(st.left);
         let out = trunk * Vec3::new(side, 0.0, 0.0);
-        let shoulder = shoulder_of(s);
+        let shoulder = shoulder_on(s, st.left);
         let t_dir = trunk * Vec3::new(side, 0.0, 0.0);
         if st.aim == Aim::Reach {
             let dir = (st.target - shoulder).normalize_or(fwd);
             let r = Quat::from_rotation_arc(t_dir, dir) * trunk;
-            desired[h::UPPER_ARM_R] = r * h::bind_rotation(h::UPPER_ARM_R);
-            desired[h::FOREARM_R] = r * h::bind_rotation(h::FOREARM_R);
+            desired[up] = r * h::bind_rotation(up);
+            desired[fore] = r * h::bind_rotation(fore);
             return;
         }
         // (the height the arm sweeps at: level with the target, within limits)
@@ -287,8 +339,8 @@ impl Brain {
         };
         let dir = (flat * lift.cos() + Vec3::Y * lift.sin()).normalize();
         let r = Quat::from_rotation_arc(t_dir, dir) * trunk;
-        desired[h::UPPER_ARM_R] = r * h::bind_rotation(h::UPPER_ARM_R);
-        desired[h::FOREARM_R] = r * h::bind_rotation(h::FOREARM_R);
+        desired[up] = r * h::bind_rotation(up);
+        desired[fore] = r * h::bind_rotation(fore);
     }
 
     /// Whether a blow is under way (winding or swinging), and whether it is swinging.
@@ -426,8 +478,8 @@ impl Game {
             .collect();
         duties.extend((0..b.rounds.len()).map(|round| Duty::Patrol { round }));
         // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks":
-        // the gate's guards stomp, the tower's is cautious, the yard's patrol walks as a patrol,
-        // the range's two march, the default; each kept only where it stays up, `WALKS`)
+        // the range's quiet patrol walks as a patrol, the rest march, the default; each kept only
+        // where it stays up, `WALKS`)
         let mut made = 0;
         for (n, duty) in duties.into_iter().enumerate() {
             let style =
@@ -443,7 +495,9 @@ impl Game {
             let feet = Vec3::new(feet.x, self.floor_at(feet.x, feet.z, 2.0), feet.z);
             let t =
                 self.spawn_trooper_with(feet, yaw, style, crate::trooper::Kind::Trooper, ARMS)?;
-            self.troopers.list[t].brain = Some(Box::new(Brain::new(duty)));
+            let mut brain = Brain::new(duty);
+            brain.walk = style.name;
+            self.troopers.list[t].brain = Some(Box::new(brain));
             made += 1;
         }
         println!(
@@ -540,7 +594,8 @@ impl Game {
                 MotorSettings::default().torque_limits(-DOOR_TORQUE, DOOR_TORQUE),
             );
             let _ = h.set_target_angular_velocity(-DOOR_SPEED);
-            h.set_motor_state(MotorState::Velocity);
+            // (made latched: the latch alone holds it)
+            h.set_motor_state(MotorState::Off);
         }
         self.base.doors.push(BaseDoor {
             spec,
@@ -572,6 +627,7 @@ impl Game {
                 d.latched = false;
                 let _ = c.set_limits(0.0, DOOR_SWING.to_radians());
             }
+            c.set_motor_state(MotorState::Velocity);
             let _ = c.set_target_angular_velocity(if open { DOOR_SPEED } else { -DOOR_SPEED });
         }
         let body = d.body;
@@ -670,8 +726,10 @@ impl Game {
             }
             if !d.open && !d.latched && d.given.is_none() && angle < LATCHES {
                 d.latched = true;
+                // (latched, the latch alone holds it: its motor rests)
                 if let Ok(mut c) = self.world.constraint_mut(h) {
                     let _ = c.set_limits(0.0, LATCH);
+                    c.set_motor_state(MotorState::Off);
                 }
             }
         }
@@ -890,11 +948,13 @@ impl Game {
             return d.length() < 0.01;
         }
         let ray = oxijolt::RayCast::new(v3(head), d.into());
+        // (seen if nothing stands in the way short of their body round the point looked at)
+        let len = d.length();
         match self
             .world
             .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&tr.body.parts))
         {
-            Ok(Some(hit)) => hit.fraction > 0.97,
+            Ok(Some(hit)) => hit.fraction * len >= len - 0.6,
             _ => true,
         }
     }
@@ -1024,6 +1084,9 @@ impl Game {
                 }
             }
         }
+        // ---- the fallen: another made in each one's place at the factory's door after a while (the
+        // get-up is off, D-183), the fallen lying their while and going
+        self.replace_fallen(&b);
         // ---- every base robot's mind
         let players: Vec<Vec3> = (0..self.players.len())
             .filter_map(|k| self.base_player_at(k))
@@ -1033,6 +1096,69 @@ impl Game {
                 continue;
             }
             self.robot_mind(t, &b, &players);
+        }
+    }
+
+    /// A base robot down `REPLACE` s has another of its duty made at the factory's south door, who
+    /// walks out to its work; one down `LIES` s goes, as a wreck's parts do.
+    fn replace_fallen(&mut self, base: &city::base::Base) {
+        if self.tick % 60 != 0 {
+            return;
+        }
+        let tick = self.tick;
+        let mut make = Vec::new();
+        let mut gone = Vec::new();
+        for (t, tr) in self.troopers.list.iter_mut().enumerate() {
+            let Some(b) = tr.brain.as_deref_mut() else {
+                continue;
+            };
+            let Life::Down(since) = tr.life else {
+                continue;
+            };
+            // (a legless one's `since` is far off: it counts from when it was first seen down)
+            if since > tick {
+                tr.life = Life::Down(tick);
+                continue;
+            }
+            let down = (tick - since) as f32 * DT;
+            if !b.replaced && down >= REPLACE {
+                b.replaced = true;
+                make.push((b.duty, b.walk));
+            }
+            if b.replaced && down >= LIES {
+                gone.push(t);
+            }
+        }
+        for t in gone.into_iter().rev() {
+            let tr = self.troopers.list.remove(t);
+            let _ = self.world.remove_ragdoll(tr.body.id);
+            for o in tr.objs {
+                self.remove_obj(o);
+            }
+            println!("play: the base: a fallen robot cleared away");
+        }
+        let door = base.factory_door;
+        for (duty, walk) in make {
+            let feet = Vec3::new(door.x, self.floor_at(door.x, door.z, 2.0), door.z);
+            let style = Style::named(walk).unwrap_or(Style::ALL[0]);
+            match self.spawn_trooper_with(
+                feet,
+                std::f32::consts::PI,
+                style,
+                crate::trooper::Kind::Trooper,
+                ARMS,
+            ) {
+                Ok(t) => {
+                    let mut brain = Brain::new(duty);
+                    brain.walk = style.name;
+                    brain.task = Task::Back;
+                    self.troopers.list[t].brain = Some(Box::new(brain));
+                    println!(
+                        "play: the base: a robot walks out of the factory to replace a fallen one"
+                    );
+                }
+                Err(e) => eprintln!("play: the base: a new robot: {e}"),
+            }
         }
     }
 
@@ -1286,14 +1412,10 @@ impl Game {
     /// toward it, it stands and waits for.
     fn close_and_strike(&mut self, t: usize, at: Vec3, target: Vec3, tv: Vec3, aim: Aim) {
         let tick = self.tick;
-        let (pelvis, shoulder, facing) = {
+        let (pelvis, facing, state) = {
             let tr = &self.troopers.list[t];
             let s = h::State::read(&self.world, &tr.body);
-            (
-                s.pos[h::PELVIS],
-                shoulder_of(&s),
-                march::yaw_of(s.rot[h::PELVIS]),
-            )
+            (s.pos[h::PELVIS], march::yaw_of(s.rot[h::PELVIS]), s)
         };
         let d = (at - pelvis).with_y(0.0);
         let strike = self.troopers.list[t]
@@ -1301,9 +1423,20 @@ impl Game {
             .as_deref()
             .and_then(|b| b.strike);
         let fwd = Vec3::new(facing.sin(), 0.0, facing.cos());
+        // (the arm on its side: its left if it stands to its left)
+        let left_way = Vec3::new(facing.cos(), 0.0, -facing.sin());
+        let lateral = (target - pelvis).with_y(0.0).dot(left_way);
+        let left = match strike {
+            Some(st) if st.armed && lateral.abs() < 0.25 => st.left,
+            _ => lateral > 0.0,
+        };
+        let shoulder = shoulder_on(&state, left);
         let f = (target - shoulder).with_y(0.0);
-        let in_reach =
-            f.length() <= STRIKE_REACH && f.dot(fwd) > -0.1 && (target.y - shoulder.y).abs() < 0.5;
+        let pressed = d.length() < PRESSED;
+        let in_reach = pressed
+            || (f.length() <= STRIKE_REACH
+                && f.dot(fwd) > -0.1
+                && (target.y - shoulder.y).abs() < 0.5);
         let coming = tv.with_y(0.0).dot(-d.normalize_or_zero()) > 0.3;
         let swinging = strike.is_some_and(|st| !st.armed);
         let tr = &mut self.troopers.list[t];
@@ -1322,7 +1455,8 @@ impl Game {
                 return;
             };
             let off = march::angle_diff(f.x.atan2(f.z), facing).abs();
-            if in_reach && off < 0.9 && strike.is_some_and(|st| st.armed) {
+            let armed_here = strike.is_some_and(|st| st.armed && st.left == left);
+            if in_reach && (off < 0.9 || pressed) && armed_here {
                 b.strike = Some(Strike {
                     from: tick.saturating_sub((WIND / DT) as u64),
                     target,
@@ -1331,8 +1465,10 @@ impl Game {
                     fastest: 0.0,
                     jolt: 0.0,
                     armed: false,
+                    left,
                 });
-            } else if strike.is_none() {
+            } else if strike.is_none() || (strike.is_some_and(|st| st.armed) && !armed_here) {
+                // (wound up on the side it stands, or the other arm now it has crossed over)
                 b.strike = Some(Strike {
                     from: tick,
                     target,
@@ -1341,6 +1477,7 @@ impl Game {
                     fastest: 0.0,
                     jolt: 0.0,
                     armed: true,
+                    left,
                 });
             } else if let Some(st) = b.strike.as_mut() {
                 st.target = target;
@@ -1392,14 +1529,20 @@ impl Game {
         let Some(target) = target else {
             return;
         };
-        let (shoulder, facing) = {
+        let (shoulder, facing, pelvis) = {
             let s = h::State::read(&self.world, &self.troopers.list[t].body);
-            (shoulder_of(&s), march::yaw_of(s.rot[h::PELVIS]))
+            (
+                shoulder_on(&s, st.left),
+                march::yaw_of(s.rot[h::PELVIS]),
+                s.pos[h::PELVIS],
+            )
         };
         let fwd = Vec3::new(facing.sin(), 0.0, facing.cos());
         let f = (target - shoulder).with_y(0.0);
-        let reach =
-            f.length() <= STRIKE_REACH && f.dot(fwd) > 0.0 && (target.y - shoulder.y).abs() < 0.5;
+        let reach = (target - pelvis).with_y(0.0).length() < PRESSED
+            || (f.length() <= STRIKE_REACH
+                && f.dot(fwd) > 0.0
+                && (target.y - shoulder.y).abs() < 0.5);
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
             && let Some(s) = b.strike.as_mut()
         {
@@ -1440,7 +1583,14 @@ impl Game {
                     .iter()
                     .any(|g| g.0.with_y(0.0).distance(at.with_y(0.0)) < GATE_NEAR);
             let in_way = walking && dist < IN_THE_WAY && d.dot(ahead) > 0.3 * dist;
-            if (in_base || in_way) && best.is_none_or(|b| dist < b.0) {
+            // (a guard goes after what comes near its post, and leaves the rest to the others)
+            let near_post = match tr.brain.as_deref().map(|b| b.duty) {
+                Some(Duty::Guard { at: post, .. }) => {
+                    post.with_y(0.0).distance(at.with_y(0.0)) < GUARD_CLEAR
+                }
+                _ => true,
+            };
+            if ((in_base && near_post) || in_way) && best.is_none_or(|b| dist < b.0) {
                 best = Some((dist, at));
             }
         }
@@ -1476,19 +1626,33 @@ impl Game {
 
     /// Robot `t`'s right fist: the end of its forearm away from its elbow.
     pub(crate) fn robot_fist(&self, t: usize) -> Option<Vec3> {
+        let left = self
+            .troopers
+            .list
+            .get(t)?
+            .brain
+            .as_deref()
+            .and_then(|b| b.strike)
+            .is_some_and(|st| st.left);
+        self.robot_fist_on(t, left)
+    }
+
+    /// Robot `t`'s fist on its left arm or its right: the end of that forearm away from its elbow.
+    pub(crate) fn robot_fist_on(&self, t: usize, left: bool) -> Option<Vec3> {
         let tr = self.troopers.list.get(t)?;
-        if tr.body.spec.parts[h::FOREARM_R].cut {
+        let (up, fore) = arm(left);
+        if tr.body.spec.parts[fore].cut {
             return None;
         }
-        let (at, rot) = pose(&self.world, tr.body.parts[h::FOREARM_R])?;
-        let half = match tr.body.spec.parts[h::FOREARM_R].geometry {
+        let (at, rot) = pose(&self.world, tr.body.parts[fore])?;
+        let half = match tr.body.spec.parts[fore].geometry {
             h::Geometry::Capsule {
                 half_height,
                 radius,
             } => half_height + radius,
             h::Geometry::Box(b) => b.y,
         };
-        let elbow = self.body_at(tr.body.parts[h::UPPER_ARM_R]);
+        let elbow = self.body_at(tr.body.parts[up]);
         let a = at + rot * Vec3::Y * half;
         let b = at - rot * Vec3::Y * half;
         Some(if a.distance(elbow) > b.distance(elbow) {
@@ -1539,6 +1703,7 @@ impl Game {
                     fastest: 0.0,
                     jolt: 0.0,
                     armed: false,
+                    left: false,
                 });
             }
             return;
@@ -1546,9 +1711,9 @@ impl Game {
         let id = self.players[k].id;
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = Some(id);
-            b.strike = None;
         }
-        self.players[k].robot_hold = Some(fist);
+        let at = self.robot_hold_at(t, feet);
+        self.players[k].robot_hold = Some(at);
         let tick = self.tick;
         self.base.note(tick, id, "taken hold of by a robot");
         self.event("robot_grab", fist, json!({"player": id}));
@@ -1577,11 +1742,17 @@ impl Game {
             self.drop_hold(t, who);
             return;
         };
-        if self.players[k].mode != Mode::Walk || fist.with_y(0.0).distance(feet.with_y(0.0)) > 2.5 {
+        // (out of its reach, its pelvis to their feet, it has lost them)
+        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+        let _ = fist;
+        if self.players[k].mode != Mode::Walk
+            || pelvis.with_y(0.0).distance(feet.with_y(0.0)) > TRAIL + 1.5
+        {
             self.drop_hold(t, who);
             return;
         }
-        self.players[k].robot_hold = Some(fist);
+        let at = self.robot_hold_at(t, feet);
+        self.players[k].robot_hold = Some(at);
         // running from it breaks its hold (D-185's rule, its own time)
         let p = &self.players[k];
         let fwd = Vec3::new(-p.input.yaw.sin(), 0.0, -p.input.yaw.cos());
@@ -1600,9 +1771,75 @@ impl Game {
         }
     }
 
+    /// Where robot `t` holds a player at `feet` from: at its arm's length out from its pelvis toward
+    /// them (they are drawn there, so they are towed beside it, not pressed into it), and its arm
+    /// kept reaching at them.
+    fn robot_hold_at(&mut self, t: usize, feet: Vec3) -> Vec3 {
+        let tick = self.tick;
+        let (pelvis, facing) = {
+            let tr = &self.troopers.list[t];
+            let p =
+                pose(&self.world, tr.body.parts[h::PELVIS]).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
+            (p.0, march::yaw_of(p.1))
+        };
+        // (toward where they stand, so they trail it as it walks off; drawn through its body to its
+        // other side they shoved it over, and its arm reaching back behind it unbalanced it: the arm
+        // reaches for them only while they are before it)
+        // (at the cell, drawn before its doorway, between it and the door, to be thrown in)
+        if let Some(Task::Escort { cell, at, .. }) =
+            self.troopers.list[t].brain.as_deref().map(|b| b.task)
+            && at > 0
+            && let Some(c) = self.city.base.as_ref().and_then(|b| b.cells.get(cell))
+        {
+            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
+            let tick = self.tick;
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.strike = Some(Strike {
+                    from: tick.saturating_sub((WIND / DT) as u64),
+                    target: spot + Vec3::Y * 1.1,
+                    aim: Aim::Reach,
+                    landed: true,
+                    fastest: 0.0,
+                    jolt: 0.0,
+                    armed: false,
+                    left: false,
+                });
+            }
+            return spot;
+        }
+        let way = (feet - pelvis).with_y(0.0).normalize_or(Vec3::Z);
+        let ahead = Vec3::new(facing.sin(), 0.0, facing.cos());
+        // (trailing it, they are kept clear of its swinging legs: at 1.05 m their capsule caught its
+        // feet and tripped it within a few steps)
+        let out = if way.dot(ahead) < 0.5 {
+            TRAIL
+        } else {
+            HOLD_OUT
+        };
+        let at = (pelvis + way * out).with_y(feet.y);
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            if way.dot(ahead) < 0.5 {
+                b.strike = None;
+                return at;
+            }
+            b.strike = Some(Strike {
+                from: tick.saturating_sub((WIND / DT) as u64),
+                target: at + Vec3::Y * 1.1,
+                aim: Aim::Reach,
+                landed: true,
+                fastest: 0.0,
+                jolt: 0.0,
+                armed: false,
+                left: false,
+            });
+        }
+        at
+    }
+
     /// Robot `t` lets go of `who`, and holds nobody a while.
     fn drop_hold(&mut self, t: usize, who: u32) {
         let tick = self.tick;
+        self.base.note(tick, who, format!("let go of by robot {t}"));
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = None;
             b.shaken_until = tick + (SHAKEN / DT) as u64;
@@ -1632,15 +1869,19 @@ impl Game {
                 }
                 return;
             }
-            if pelvis.with_y(0.0).distance(c.front.with_y(0.0)) > 0.9 {
-                self.walk_to(t, c.front, 0.3);
+            // (it stands to the side of the doorway, so whoever it trails is drawn to the doorway
+            // past it, not through it)
+            let side = c.front + c.door.along * BESIDE;
+            if pelvis.with_y(0.0).distance(side.with_y(0.0)) > 0.9 {
+                self.walk_to(t, side, 0.3);
                 return;
             }
             // there: face the door, open it
             let tr = &mut self.troopers.list[t];
             tr.route.clear();
             tr.next = 0;
-            let to = (c.front - c.door.hinge).with_y(0.0) * -1.0;
+            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, 0.0, c.front.z);
+            let to = (spot - side).with_y(0.0);
             tr.cmd.heading = to.x.atan2(to.z);
             if let Some(b) = tr.brain.as_deref_mut() {
                 b.task = Task::Escort {
@@ -1657,12 +1898,12 @@ impl Game {
         let Some(k) = self.player_index(who) else {
             return;
         };
-        if holding == Some(who) && (open > 70.0 || secs > 3.0) {
-            // thrown in, straight through the doorway toward the cell's back (clear of its open
-            // leaf, along the doorway's side)
-            let inside = Vec3::new((c.inside[0] + c.inside[2]) / 2.0, 0.0, c.front.z);
-            let feet = self.base_player_at(k).unwrap_or(c.front);
-            let way = (inside - feet).with_y(0.0).normalize_or_zero();
+        let feet = self.base_player_at(k).unwrap_or(c.front);
+        let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
+        let lined_up = feet.with_y(0.0).distance(spot.with_y(0.0)) < 0.4;
+        if holding == Some(who) && open > THROW_OPEN && (lined_up || secs > 5.0) {
+            // thrown in, straight through the doorway toward the cell's back
+            let way = Vec3::new(-1.0, 0.0, 0.0) * (c.door.hinge.x - c.inside[0]).signum();
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
                 b.holding = None;
             }
@@ -1674,7 +1915,7 @@ impl Game {
             // (and the robot takes the throw back on its chest)
             let chest = self.troopers.list[t].body.parts[h::CHEST];
             let at = self.body_at(chest);
-            self.knock(chest, at, -way * THROW_IN * PLAYER_MASS * 0.5);
+            self.knock(chest, at, -way * THROW_IN * PLAYER_MASS * THROW_BACK);
             self.base
                 .note(tick, who, format!("thrown into cell {cell}"));
             return;
@@ -1787,7 +2028,7 @@ impl Game {
             // (what its forearm gave up this tick, N·s: its own mass times the speed its fist lost)
             let forearm = {
                 let spec = &self.troopers.list[t].body.spec;
-                spec.mass * spec.parts[h::FOREARM_R].mass_fraction
+                spec.mass * spec.parts[arm(st.left).1].mass_fraction
             };
             let gave = forearm * (speed_was - speed).max(0.0);
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
@@ -1799,7 +2040,7 @@ impl Game {
             let elbow = self.troopers.list[t]
                 .body
                 .parts
-                .get(h::FOREARM_R)
+                .get(arm(st.left).1)
                 .map(|&b| self.body_at(b))
                 .map_or(fist, |mid| mid * 2.0 - fist);
             let near_arm = |p: Vec3| -> f32 {
@@ -2006,12 +2247,9 @@ impl Game {
                 }
             }
             "breakout" => {
+                // (at its bars by the table, between two bars, so the wand can be reached)
                 let c = &b.cells[0];
-                let mid = Vec3::new(
-                    (c.inside[0] + c.inside[2]) / 2.0 + 1.2,
-                    0.0,
-                    (c.inside[1] + c.inside[3]) / 2.0,
-                );
+                let mid = Vec3::new(c.inside[2] - 0.42, 0.0, b.table.z - 0.04);
                 if let Some(cid) = self.players[0].character
                     && let Ok(mut ch) = self.world.character_mut(cid)
                 {
