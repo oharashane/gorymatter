@@ -83,7 +83,23 @@ fn layout_the_server_starts_as_the_kept_town() {
 /// one in the same frame.
 #[test]
 fn layout_the_avenue_plots_stand_in_their_frames_and_change() {
-    let mut g = Game::new_layout(1987, Layout::Avenue, &repo_root()).expect("a game");
+    plots_stand(Layout::Avenue);
+}
+
+/// D-180's stage 2: the same of the crescent's, its plots along the curved street among them.
+#[test]
+fn layout_the_crescent_plots_stand_in_their_frames_and_change() {
+    plots_stand(Layout::Crescent);
+}
+
+/// D-180's stage 3: the same of the old town's.
+#[test]
+fn layout_the_old_town_plots_stand_in_their_frames_and_change() {
+    plots_stand(Layout::OldTown);
+}
+
+fn plots_stand(layout: Layout) {
+    let mut g = Game::new_layout(1987, layout, &repo_root()).expect("a game");
     g.step();
     g.town_begin(Some(0), None);
     let plots = g.plots();
@@ -120,9 +136,30 @@ fn layout_the_avenue_plots_stand_in_their_frames_and_change() {
     }
     let bodies: usize = g.town.plot_bodies.iter().map(|b| b.len()).sum();
     assert!(bodies > 0);
-    for _ in 0..240 {
+    // (a ruin's rubble a little longer: 12 s at most)
+    let moving = |g: &Game| {
+        g.things
+            .iter()
+            .filter(|t| matches!(t.owner, Some(Owner::Plot(_))))
+            .any(|t| {
+                g.world
+                    .body(t.body)
+                    .is_ok_and(|b| Vec3::from(b.linear_velocity()).length() > 1.0)
+            })
+    };
+    let mut settled = 0;
+    for k in 0..720 {
         g.step();
+        if k >= 239 && !moving(&g) {
+            settled = k + 1;
+            break;
+        }
     }
+    println!(
+        "LAYOUT {}: its plots' things settled in {:.1} s",
+        layout.name(),
+        settled as f32 * DT
+    );
     let fast: Vec<String> = g
         .things
         .iter()
@@ -130,10 +167,20 @@ fn layout_the_avenue_plots_stand_in_their_frames_and_change() {
         .filter_map(|t| {
             let b = g.world.body(t.body).ok()?;
             let v = Vec3::from(b.linear_velocity()).length();
-            (v > 1.0).then(|| format!("{} at {v:.2} m/s", t.kind.name()))
+            let at = Vec3::from(b.position());
+            (v > 1.0).then(|| {
+                format!(
+                    "{} at {v:.2} m/s at ({:.1}, {:.2}, {:.1}) of plot {:?}",
+                    t.kind.name(),
+                    at.x,
+                    at.y,
+                    at.z,
+                    t.owner
+                )
+            })
         })
         .collect();
-    assert!(fast.is_empty(), "still moving after 4 s: {fast:?}");
+    assert!(fast.is_empty(), "still moving after 12 s: {fast:?}");
     // a turned plot made again
     let k = turned[0];
     let before: Vec<BodyId> = g.town.plot_bodies[k].clone();
@@ -147,7 +194,8 @@ fn layout_the_avenue_plots_stand_in_their_frames_and_change() {
     }
     assert!(inside(k, &g.city.plots[k]) <= 1.5);
     println!(
-        "LAYOUT avenue: {} plots ({} turned), {bodies} bodies; plot {k} made again as {}",
+        "LAYOUT {}: {} plots ({} turned), {bodies} bodies; plot {k} made again as {}",
+        layout.name(),
         plots.len(),
         turned.len(),
         r.kind
@@ -156,7 +204,8 @@ fn layout_the_avenue_plots_stand_in_their_frames_and_change() {
 
 /// D-180: a full regeneration makes the next layout from a fresh seed, its plots made, its plan
 /// begun anew (its pins gone) and kept; the deaths board, the lap records and the world's settings
-/// carried over; started again, the server is that town; the rotation comes round to the grid.
+/// carried over; started again, the server is that town; the rotation goes on to the crescent and
+/// the old town and comes round to the grid.
 #[test]
 fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
     let dir = std::env::temp_dir().join(format!("gm-regen-{}", std::process::id()));
@@ -209,13 +258,22 @@ fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
         crate::daily::town_to_start(1987, false, None, Some(&kept)),
         (b.city.seed, Layout::Avenue)
     );
-    // and round to the grid, from another fresh seed
+    // then the crescent, the old town, and round to the grid, each from another fresh seed
     let c = b.regenerated(t + 16 * DAY).expect("the next town");
-    assert_eq!(c.city.layout, Layout::Grid);
+    assert_eq!(c.city.layout, Layout::Crescent);
     assert!(c.city.seed != 1987 && c.city.seed != kept.town);
+    assert_eq!(c.town.log.len(), c.plots().len(), "its plots made");
+    let crescent = c.city.seed;
+    let o = c.regenerated(t + 24 * DAY).expect("the next town");
+    assert_eq!(o.city.layout, Layout::OldTown);
+    assert_eq!(o.town.log.len(), o.plots().len(), "its plots made");
+    let old = o.city.seed;
+    let d = o.regenerated(t + 32 * DAY).expect("the next town");
+    assert_eq!(d.city.layout, Layout::Grid);
+    assert!(![1987, kept.town, crescent, old].contains(&d.city.seed));
     println!(
-        "LAYOUT regen: the grid of 1987, then the avenue of {}, then the grid of {}",
-        kept.town, c.city.seed
+        "LAYOUT regen: the grid of 1987, then the avenue of {}, the crescent of {crescent}, the old town of {old}, the grid of {}",
+        kept.town, d.city.seed
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

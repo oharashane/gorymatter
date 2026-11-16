@@ -285,7 +285,7 @@ impl Zombie {
 impl Game {
     /// How far the sound of event `kind` carries (m), as loud as the page plays it, and a word for
     /// what it was; none: not a sound zombies hear (the page plays it for nobody).
-    fn reach_of(&self, kind: &str, more: &Value) -> Option<(f32, &'static str)> {
+    pub(crate) fn reach_of(&self, kind: &str, more: &Value) -> Option<(f32, &'static str)> {
         let f = |k: &str| more[k].as_f64().unwrap_or(0.0) as f32;
         let r = match kind {
             "shot" => match more["kind"].as_str() {
@@ -295,6 +295,13 @@ impl Game {
             },
             // (a mounted gun's round, D-163)
             "burst" => (reach_key("burst"), "pistol"),
+            // (bats bursting out of a roost, D-181: louder the more of them, from one to ten)
+            "bats" => {
+                let n = more["n"].as_f64().unwrap_or(1.0) as f32;
+                (reach_mix("bats:1", "bats:10", (n - 1.0) / 9.0), "bats")
+            }
+            // (a bat killed: its squeak)
+            "bat_dies" => (reach_key("bat_dies"), "bats"),
             "crash" => (reach_crash(f("dv") / CRASH_DV), "crash"),
             "crunch" => (
                 reach_mix("crunch:0", "crunch:1", f("m") / CRUNCH_M),
@@ -414,6 +421,10 @@ impl Game {
     pub(crate) fn sound(&mut self, kind: &str, at: Vec3, more: &Value) {
         if let Some((reach, what)) = self.reach_of(kind, more) {
             self.ears.noises.push(Noise { at, reach, what });
+            // (and the bats, D-181)
+            if self.bats.made {
+                self.bats.heard.push((at, what));
+            }
         }
     }
 

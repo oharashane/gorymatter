@@ -146,7 +146,7 @@ id = "roof"
 at = [0, 0.83, -0.18]
 size = [1.56, 0.06, 1.7]
 mass = 15
-breaks = 12800
+seam = "steel"                 # (welded all round in pressed steel, D-187: its rating worked out from that and its size; it was breaks = 12800)
 colour = "maroon"
 
 [[panel]]

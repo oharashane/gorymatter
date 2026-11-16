@@ -558,6 +558,8 @@ impl Game {
     fn town_settled(&mut self) {
         self.den.light = dark::LightMap::new(&self.city);
         self.den.light.sync(&self.dead_lights);
+        // (the bats' colonies on the new plots' alleys, some back in cars, D-181)
+        self.bats_town_settled();
         // (a server writes it off its thread with its world file; a test's game, or a server not yet
         // serving, here)
         if self.world_file.is_none() {
@@ -613,6 +615,10 @@ impl Game {
         self.town.day_areas.extend(area.iter().cloned());
         let rehouse = self.garage_off(&area);
         self.plot_clear(k, &area, &mut r);
+        // (the bats hanging on it fly off, D-181)
+        self.bats_plot_gone(&area);
+        // (and the webs spun on it go, D-184)
+        self.webs_plot_gone(&area);
         r.gone_us = t1.elapsed().as_secs_f64() * 1e6;
         Half {
             k,
@@ -1159,6 +1165,35 @@ impl Game {
                     )?,
                 );
             }
+        }
+        // (and the hulls under its flats, where the town has hills, D-186: 64 to a static compound,
+        // as the town's are)
+        for chunk in f.solids.chunks(64) {
+            let mut hulls = Vec::with_capacity(chunk.len());
+            for pts in chunk {
+                let o = pts.iter().fold(Vec3::ZERO, |a, p| a + Vec3::from(*p)) / pts.len() as f32;
+                let local: Vec<oxijolt::Vec3> =
+                    pts.iter().map(|p| (Vec3::from(*p) - o).into()).collect();
+                hulls.push((Shape::new_convex_hull_with_convex_radius(&local, 0.02)?, o));
+            }
+            let centre = hulls.iter().fold(Vec3::ZERO, |a, h| a + h.1) / hulls.len() as f32;
+            let children: Vec<oxijolt::CompoundChild> = hulls
+                .iter()
+                .map(|(shape, o)| oxijolt::CompoundChild {
+                    shape,
+                    position: (*o - centre).into(),
+                    rotation: Quat::IDENTITY.into(),
+                    user_data: 0,
+                })
+                .collect();
+            bodies.push(
+                self.world.create_body(
+                    &Shape::new_compound(&children)?,
+                    &BodySettings::new_static()
+                        .position(v3(centre))
+                        .friction(0.8),
+                )?,
+            );
         }
         r.parts_made = f.parts.len();
         r.bodies_made = bodies.len();

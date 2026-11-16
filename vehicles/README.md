@@ -18,6 +18,17 @@ the jeep uses 0.05), passes the panel's `breaks` newtons, or its torque passes `
 newton-metres (a third of `breaks` unless given). The average stands in for metal that bends:
 a rigid chassis stops against a wall within one tick, a spike no real weld carries.
 
+A panel welded all round its edge, a roof, may say what the seam is made of instead of a rating:
+`seam = "steel"` (an everyday car's pressed steel), `"truck"` (a heavier gauge) or `"stainless"` (the
+cyber truck's 3 mm, D-52) (D-187, gmat's `SEAMS`). Its `breaks` is then the seam's strength along its
+broadest face's whole edge (a metre of seam carries the sheet's thickness times its strength times
+`SEAM_SHARE`, one share for every metal, set so the sedan's roof holds the 8 kN it held), and its
+`twist` that times `(l w + w² / 3) / (2 (l + w))` for an edge `l` long and `w` across (the welds at
+the ends of its shorter side at their strength, the rest in proportion); neither is given then. A
+roof is welded to the chassis alone, not to its pillars: it comes away whole. The sedan, police car,
+saloon, wagon, hatch, mini, muscle car, rally car and cab have steel seams; the rest keep their
+ratings.
+
 The collision group's table has three sub groups (D-171, `vehicle::PANELS`, `OCCUPANT`, `CHASSIS`):
 the panels (and whatever play welds on in their group, the kits), a body loose in the vehicle, and
 its chassis. The panels meet neither each other nor the chassis, as before; a loose body (play's seat

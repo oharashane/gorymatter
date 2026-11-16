@@ -668,6 +668,8 @@ impl Game {
             news["tos"] = Value::from(ends.iter().map(|e| Value::from(r(*e))).collect::<Vec<_>>());
         }
         self.event("shot", eye + look * 0.4, news);
+        // (the strands of a web a round passes through are cut, D-184)
+        self.rounds_on_webs(eye, &ends, id);
         // (a spider a round passed near backs off into the dark, D-100)
         self.rounds_past_spiders(eye, &ends);
         // (counted, D-77: a hit is a shot that struck a zombie, a spider, a player or a target)
@@ -854,6 +856,8 @@ impl Game {
     /// whole to the body's middle with as much of its turn as Jolt takes (`gmat::push`, shared
     /// with the beam cars' pushes, D-71); it was halved whole until taken.
     pub(crate) fn knock(&mut self, body: BodyId, at: Vec3, impulse: Vec3) {
+        // (a bat takes only what a round or a fist passing through so small a body leaves it, D-181)
+        let impulse = self.bat_knock(body, impulse);
         let moves = self
             .world
             .body(body)

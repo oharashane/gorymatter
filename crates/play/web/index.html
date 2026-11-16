@@ -1954,6 +1954,9 @@ const METALS = {
   // gold's deeper colour does)
   silver: { metalness: 0.95, roughness: 0.2, env: 1.4, sat: 1.0, light: 0.6 },
   steel: { metalness: 0.95, roughness: 0.22, env: 1.4, sat: 1.0, light: 0.62 },
+  // (a black widow's shell, D-182: black lacquer, not metal; the lamps and the sky's band glint
+  // on it)
+  gloss: { metalness: 0.25, roughness: 0.16, env: 1.8, sat: 1.0, light: 1.0 },
 };
 const metalKind = (m) => METALS[m] || METAL;
 const metalParts = [];
@@ -2063,6 +2066,145 @@ function unstretched(g, pts) {
   }
   if (keep.length !== b.shown) { g.setIndex(keep); b.shown = keep.length; }
 }
+// The bats (D-181): small and black, a body, a head with two ears, and two wings cut with a
+// bat's scalloped trailing edge, each on its shoulder. A bat beats its wings while it moves faster
+// than `BAT_FLIES` m/s (the server flies it by its wings' forces at `BAT_HZ` beats a second; drawn
+// here each frame, in its own phase), folds them while it hangs, and a dead one's lie spread.
+// Every bat is drawn by the same few instanced meshes, a part each (one draw a part for all of
+// them, `batParts`); black, the wings with a faint dark brown glow and two dim red eye glints within
+// `BAT_EYES` m, so one reads against the night (the owner, 2026-11-15: "the bats should be black, but
+// if you need some color to see them then those parts should be brown, not gray blue"); the town's
+// lamps light each by where it is.
+const BAT_HZ = 11, BAT_AMP = 0.95, BAT_DIHEDRAL = 0.12, BAT_FLIES = 1.2, BAT_MAX = 256, BAT_EYES = 15;
+const BAT_ALBEDO = new T.Color(0x0c0a09);
+const BAT_HEAD = new T.SphereGeometry(0.026, 8, 6), BAT_EAR = new T.ConeGeometry(0.011, 0.032, 4), BAT_BODY = new T.SphereGeometry(1, 8, 6), BAT_EYE = new T.SphereGeometry(0.0065, 6, 4);
+const batWings = new Map();
+function batWing(span, chord) {
+  const key = span + ' ' + chord;
+  if (batWings.has(key)) return batWings.get(key);
+  // in the wing's own frame: out from the shoulder along x, its leading edge forward (+z)
+  const s = new T.Shape();
+  s.moveTo(0, chord * 0.42);
+  s.lineTo(span * 0.5, chord * 0.5);
+  s.lineTo(span, chord * 0.12);
+  s.lineTo(span * 0.8, -chord * 0.22);
+  s.lineTo(span * 0.66, -chord * 0.04);
+  s.lineTo(span * 0.47, -chord * 0.46);
+  s.lineTo(span * 0.3, -chord * 0.18);
+  s.lineTo(span * 0.12, -chord * 0.5);
+  s.lineTo(0, -chord * 0.46);
+  const g = new T.ShapeGeometry(s);
+  g.rotateX(Math.PI / 2);
+  batWings.set(key, g);
+  return g;
+}
+// the instanced parts, made with the first bat: body, head, ears and wings two to a bat, eyes two
+let batParts = null;
+const BAT_Z = new T.Vector3(0, 0, 1), btZero = new T.Matrix4().makeScale(0, 0, 0), btM = new T.Matrix4(), btL = new T.Matrix4(), btQ = new T.Quaternion(), btV = new T.Vector3(), btS = new T.Vector3(), btC = new T.Color(), btLit = new T.Color();
+function batPartsFor(span, chord) {
+  if (batParts) return batParts;
+  const body = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0d0805 });
+  const wing = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, emissive: 0x2a170b });
+  const eyes = new T.MeshBasicMaterial({ color: 0xc8582a });
+  const mk = (geo, mat, n) => {
+    const m = new T.InstancedMesh(geo, mat, n);
+    m.frustumCulled = false; m.count = n;
+    for (let i = 0; i < n; i++) { m.setMatrixAt(i, btZero); if (mat !== eyes) m.setColorAt(i, BAT_ALBEDO); }
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(m);
+    return m;
+  };
+  batParts = {
+    body: mk(BAT_BODY, body, BAT_MAX), head: mk(BAT_HEAD, body, BAT_MAX), ears: mk(BAT_EAR, body, BAT_MAX * 2),
+    wings: mk(batWing(span, chord), wing, BAT_MAX * 2), eyes: mk(BAT_EYE, eyes, BAT_MAX * 2),
+    free: Array.from({ length: BAT_MAX }, (_, i) => BAT_MAX - 1 - i), dirty: false, used: 0,
+  };
+  // (drawn as far as the highest slot in use: the rest not drawn at all)
+  for (const m of [batParts.body, batParts.head, batParts.ears, batParts.wings, batParts.eyes]) m.count = 0;
+  return batParts;
+}
+function makeBat(group, p) {
+  const P = batPartsFor(p.d[0] - 0.03, p.d[1]);
+  const slot = P.free.length ? P.free.pop() : -1;
+  if (slot >= P.used) {
+    P.used = slot + 1;
+    P.body.count = P.head.count = P.used;
+    P.ears.count = P.wings.count = P.eyes.count = P.used * 2;
+  }
+  const dead = !!(p.c && p.c.dead);
+  return { slot, len: p.d[2], dead, phase: Math.random() * Math.PI * 2, last: new T.Vector3(NaN, 0, 0), speed: 0, open: dead ? 1 : 0, a: 0, lit: -1 };
+}
+// a bat's parts where its object is now, its wings at `open` (0 folded, 1 spread) and beat angle `a`
+function placeBat(o) {
+  const f = o.flap, P = batParts;
+  if (!P || f.slot < 0) return;
+  const G = o.group.matrix, k = f.open, i = f.slot, len = f.len;
+  const at = (mesh, j, x, y, z, rz, sx, sy, sz) => {
+    btQ.setFromAxisAngle(BAT_Z, rz);
+    btL.compose(btV.set(x, y, z), btQ, btS.set(sx, sy, sz));
+    mesh.setMatrixAt(j, btM.multiplyMatrices(G, btL));
+  };
+  at(P.body, i, 0, 0, 0, 0, 0.034, 0.03, len);
+  at(P.head, i, 0, 0.008, len + 0.012, 0, 1, 1, 1);
+  at(P.ears, i * 2, 0.013, 0.032, len + 0.016, -0.35, 1, 1, 1);
+  at(P.ears, i * 2 + 1, -0.013, 0.032, len + 0.016, 0.35, 1, 1, 1);
+  for (const side of [1, -1]) {
+    const rz = side * (k * (f.dead ? -0.35 : f.a) + (1 - k) * -1.3);
+    at(P.wings, i * 2 + (side > 0 ? 0 : 1), side * 0.03, 0.006, 0, rz, side * (0.35 + 0.65 * k), 1, 0.7 + 0.3 * k);
+  }
+  P.dirty = true;
+}
+// a bat out of sight: its parts and eyes nowhere
+function hideBat(f) {
+  const P = batParts;
+  if (!P || f.slot < 0) return;
+  const i = f.slot;
+  for (const [m, j] of [[P.body, i], [P.head, i], [P.ears, i * 2], [P.ears, i * 2 + 1], [P.wings, i * 2], [P.wings, i * 2 + 1], [P.eyes, i * 2], [P.eyes, i * 2 + 1]]) m.setMatrixAt(j, btZero);
+  P.dirty = true;
+}
+function flapBat(o, dt, id) {
+  const f = o.flap, p = o.group.position;
+  if (!Number.isNaN(f.last.x) && dt > 0) f.speed += (p.distanceTo(f.last) / dt - f.speed) * Math.min(1, dt * 8);
+  f.last.copy(p);
+  if (!f.dead) {
+    const flies = f.speed > BAT_FLIES;
+    f.open = clamp(f.open + (flies ? 1 : -1) * dt * 5, 0, 1);
+    f.phase += dt * BAT_HZ * Math.PI * 2;
+    f.a = BAT_DIHEDRAL + BAT_AMP * Math.cos(f.phase);
+  }
+  o.group.updateMatrix();
+  placeBat(o);
+  // (the town's lamps on it, now and then: its parts' colour, as `relight` lights a thing)
+  if (batParts && f.slot >= 0 && (frameN + id) % 6 === 0) {
+    lightAt(p.x, p.y + 0.3, p.z, btLit).multiplyScalar(0.5);
+    btC.copy(BAT_ALBEDO).add(btLit);
+    for (const [m, j] of [[batParts.body, f.slot], [batParts.head, f.slot], [batParts.ears, f.slot * 2], [batParts.ears, f.slot * 2 + 1], [batParts.wings, f.slot * 2], [batParts.wings, f.slot * 2 + 1]]) m.setColorAt(j, btC);
+    batParts.dirtyC = true;
+  }
+}
+// once a frame: each bat's eyes within `BAT_EYES` m of the camera (asleep or not), and the parts'
+// matrices sent if any moved
+const batObjs = new Set();
+function batsFrame() {
+  const P = batParts;
+  if (!P) return;
+  for (const o of batObjs) {
+    const f = o.flap;
+    if (f.slot < 0) continue;
+    const near = o.group.visible && camera.position.distanceToSquared(o.group.position) < BAT_EYES * BAT_EYES && !f.dead;
+    if (!near && !f.eyes) continue;
+    f.eyes = near;
+    for (const side of [1, -1]) {
+      const j = f.slot * 2 + (side > 0 ? 0 : 1);
+      if (!near) { P.eyes.setMatrixAt(j, btZero); continue; }
+      btL.makeTranslation(side * 0.011, 0.014, f.len + 0.034);
+      P.eyes.setMatrixAt(j, btM.multiplyMatrices(o.group.matrix, btL));
+    }
+    P.dirty = true;
+  }
+  if (P.dirty) { for (const m of [P.body, P.head, P.ears, P.wings, P.eyes]) m.instanceMatrix.needsUpdate = true; P.dirty = false; }
+  if (P.dirtyC) { for (const m of [P.body, P.head, P.ears, P.wings]) m.instanceColor.needsUpdate = true; P.dirtyC = false; }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
@@ -2070,7 +2212,12 @@ function addObj(o) {
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
   let rotorDisc = null, tailSpin = null;
   const glows = [], boards = [], halosOf = [];
+  const eyeStrips = [], eyeHalos = [];
+  let flap = null;
   for (const p of o.parts) {
+    // a bat (D-181): its body, head and ears, and two wings on their shoulders that beat while it
+    // flies, folded while it hangs, spread and still once dead
+    if (p.k === 'bat') { flap = makeBat(group, p); continue; }
     const albedo = colourOf(p.c);
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
@@ -2353,13 +2500,37 @@ function addObj(o) {
       continue;
     }
     if (p.c && p.c.fire != null) fire = { ch: p.c.fire, light: p.c.light, top: p.d[0] };
+    if (p.c && p.c.joint) {
+      // a spider's hip (D-182; the owner: "maybe you should get a faint orange glow on the joints
+      // only in range close enough for a sword"): black, kept out of the batches and the town's
+      // light, its glow set each frame by how near you are (`spiderJoints`)
+      const m = new T.Mesh(new T.CapsuleGeometry(p.d[1], p.d[0] * 2, 3, 8), new T.MeshLambertMaterial({ color: albedo.clone(), emissive: 0x000000 }));
+      m.position.set(p.at[0], p.at[1], p.at[2]);
+      m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+      m.renderOrder = 1; m.castShadow = true;
+      group.add(m);
+      spiderJoints.push(m);
+      continue;
+    }
+    if (p.c && p.c.glow && p.c.halo) {
+      // (a glow's halo, the spider's eyes in the dark, D-182: added light, faint)
+      const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: new T.Color(p.c.glow), transparent: true, opacity: EYE_HALO_CALM, blending: T.AdditiveBlending, depthWrite: false }));
+      m.position.set(p.at[0], p.at[1], p.at[2]);
+      if (p.q) m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+      group.add(m);
+      if (p.c.eyes) eyeHalos.push(m); // (hot while berserk, D-187)
+      continue;
+    }
     if (p.c && p.c.glow) {
       // (in a colour of its own, a car's glowing stripe, D-144: unlit, so it glows at night)
       const gc = new T.Color(typeof p.c.glow === 'string' ? p.c.glow : 0x9fe8ff);
       const m = new T.Mesh(new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2), new T.MeshBasicMaterial({ color: gc }));
       m.position.set(p.at[0], p.at[1], p.at[2]);
+      // (turned as it is on its body: the spider's hourglass is two squares turned to diamonds, D-182)
+      if (p.q) m.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
       group.add(m);
       mats.push({ mat: m.material, albedo: gc.clone(), c: p.c, glow: true });
+      if (p.c.eyes) eyeStrips.push({ mat: m.material, calm: gc.clone() }); // (hot while berserk, D-187)
       continue;
     }
     // glass: clear enough to drive through; a car's side windows tinted, so its cabin reads
@@ -2381,6 +2552,8 @@ function addObj(o) {
     const seg = (half) => (p.c && p.c.dent ? Math.max(1, Math.min(10, Math.round(half * 2 / 0.12))) : 1);
     const geom = p.k === 'cyl' ? new T.CylinderGeometry(p.d[1], p.d[1], p.d[0] * 2, 10)
       : p.k === 'cap' ? new T.CapsuleGeometry(p.d[1], p.d[0] * 2, 3, 8)
+      // (a spike: its axis Y, its foot's radius the third, a spider's tibia to a point, D-182)
+      : p.k === 'cone' ? new T.CylinderGeometry(p.d[2], p.d[1], p.d[0] * 2, 8)
       : new T.BoxGeometry(p.d[0] * 2, p.d[1] * 2, p.d[2] * 2, seg(p.d[0]), seg(p.d[1]), seg(p.d[2]));
     if (p.c && p.c.dent) geom.userData.dentable = true;
     const m = new T.Mesh(geom, mat);
@@ -2410,7 +2583,9 @@ function addObj(o) {
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
   const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap, eyeStrips, eyeHalos });
+  if (flap) batObjs.add(objs.get(o.id)); // (the bats, for their eyes each frame, D-181)
+  if (eyeStrips.length && berserkObjs.has(o.id)) eyesHot(objs.get(o.id), true); // (made again while berserk, D-187)
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2607,6 +2782,8 @@ window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTag
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
   robotEyes.delete(id); // (D-183)
+  // (a bat's instanced parts given back, D-181)
+  if (o.flap) { hideBat(o.flap); if (o.flap.slot >= 0 && batParts) batParts.free.push(o.flap.slot); o.flap.slot = -1; batObjs.delete(o); }
   if (bodyParts.delete(id)) puppetIndex = null;
   unbatchObj(o); // (D-67)
   scene.remove(o.group);
@@ -2814,11 +2991,13 @@ function onSnapshot(buf) {
       if (q) q.worn = { gun, wand };
     }
   }
-  // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
+  // (D-25: a snapshot has only what moved; the rest stand where the last one had them; what it
+  // carried itself kept, for what is sent every other snapshot: the bats, D-181)
+  const fresh = new Set(poses.keys());
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
   const t = tick * STEP;
-  snaps.push({ t, poses, players });
+  snaps.push({ t, poses, players, fresh });
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
@@ -2924,6 +3103,28 @@ function updateRumble(ps) {
     rumbles.set(i, { c: rumP.clone(), q, d: new T.Vector3(0, 1, 0).applyQuaternion(rumQ).multiplyScalar(up), up, turn: 2 * Math.acos(Math.min(1, Math.abs(rumL.w))) });
   });
 }
+// A bat's pose between the snapshots that carried it themselves (the server sends a flying bat every
+// other snapshot, D-181): false when none in the window did.
+function poseFresh(id, pos, quat) {
+  let a = null, b = null;
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const s = snaps[i];
+    if (!s.fresh || !s.fresh.has(id)) continue;
+    if (s.t <= renderT) { a = s; break; }
+    b = s;
+  }
+  if (!a) a = b;
+  if (!a) return false;
+  if (!b) b = a;
+  const x = a.poses.get(id), y = b.poses.get(id) || x;
+  if (!x || Number.isNaN(x[0])) return false;
+  const k = b.t > a.t ? clamp((renderT - a.t) / (b.t - a.t), 0, 1) : 0;
+  pA.set(x[0], x[1], x[2]); pB.set(y[0], y[1], y[2]);
+  qA.set(x[3], x[4], x[5], x[6]); qB.set(y[3], y[4], y[5], y[6]);
+  pos.lerpVectors(pA, pB, k);
+  quat.slerpQuaternions(qA, qB, k);
+  return true;
+}
 // where object `id` is at the render time, into `pos` and `quat`; false when unknown. Shaken by
 // its vehicle's engine as drawn (`rumbles`, D-96) unless `raw`.
 function poseAt(id, pos, quat, raw) {
@@ -2932,6 +3133,8 @@ function poseAt(id, pos, quat, raw) {
   return true;
 }
 function poseRaw(id, pos, quat) {
+  const ob = objs.get(id);
+  if (ob && ob.flap && poseFresh(id, pos, quat)) return true;
   let a = null, b = null;
   for (let i = snaps.length - 1; i >= 0; i--) { if (snaps[i].t <= renderT) { a = snaps[i]; b = snaps[i + 1] || snaps[i]; break; } }
   if (!a) { a = b = snaps[0]; }
@@ -3127,6 +3330,15 @@ const SOUNDS = {
   // only written on the screen, D-103)
   'connect-mode': (out, t, e) => { const g = ac.createGain(); g.gain.value = 0.5; g.connect(out); SOUNDS.linked(g, t, e); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
+  // bats bursting out (D-181): their wings' flutter and squeaks, louder and longer the more of them
+  // (one to ten): a sound the zombies hear as far as it carries (D-179)
+  bats: (out, t, e) => {
+    const n = Math.min(10, Math.max(1, e.n || 1)), k = 0.3 + 0.7 * (n - 1) / 9;
+    for (let i = 0; i < 6 + n * 3; i++) noise(out, t + i * 0.035 + Math.random() * 0.02, 0.025, 'bandpass', 900 + Math.random() * 700, 2, 0.75 * k);
+    for (let i = 0; i < Math.min(5, 1 + (n >> 1)); i++) tone(out, t + 0.05 + Math.random() * 0.5, 0.06, 'sine', 7200 + Math.random() * 1500, 6000, 0.35 * k);
+  },
+  // a bat killed: a thin squeak
+  bat_dies: (out, t) => { tone(out, t, 0.09, 'sine', 8000, 5200, 0.04); noise(out, t, 0.05, 'lowpass', 400, 1, 0.15); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
   // the gravity wand's line taking hold (D-50): a thunk and a short zap
   grapple: (out, t) => { noise(out, t, 0.06, 'lowpass', 700, 1, 0.5); tone(out, t, 0.12, 'square', 1500, 500, 0.05); },
@@ -5652,6 +5864,8 @@ function onEvent(e) {
   // (or what it shows over them, D-178: a showing, or dark once its thing fell)
   if (e.k === 'screen') { if (e.dark) screenRows(e.i, [], true); else if ('play' in e) screenPlay(e.i, e.play); else screenRows(e.i, e.rows, false); }
   if (e.k === 'cabscreen') cabScreenRows(e.veh, e.rows, e.play, e.map); // (a cybercab's screen, D-148)
+  if (e.k === 'web') setWeb(e); // (a spider's web as it hangs now, D-184)
+  if (e.k === 'berserk') onBerserk(e); // (a spider's eyes hot while it is berserk, D-187)
   if (e.k === 'carscreen') carScreenPlay(e.veh, e.play); // (a car's centre screen, D-178)
   if (e.k === 'anims') loadAnims(e.key); // (screens/ changed, D-178)
   if (e.k === 'map') loadMap(e.key); // (the town changed: the map made again, D-178's addition)
@@ -6537,6 +6751,8 @@ function connect() {
       // (the screens' rows as they stand, D-126, before the things that wear them)
       for (const sc of m.screens || []) { screenRows(sc.i, sc.rows, sc.dead); if (sc.play) screenPlay(sc.i, sc.play); }
       for (const sc of m.cabs || []) cabScreenRows(sc.veh, sc.rows, sc.play, sc.map); // (the cybercabs', D-148)
+      for (const id of [...webs.keys()]) dropWeb(id);
+      for (const w of m.webs || []) setWeb(w); // (the spiders' webs, D-184)
       // (the screens' animations, D-178, and the centre screens' showings under way)
       loadAnims(m.anims);
       loadMap(m.map); // (the centre screens' map, D-178's addition)
@@ -8163,6 +8379,7 @@ function batchObj(o) {
     else if (g.type === 'BoxGeometry') { key = 'box'; base = BAT_UNIT.box; sx = p.width; sy = p.height; sz = p.depth; }
     else if (g.type === 'CylinderGeometry' && p.radiusTop === p.radiusBottom && p.radialSegments === 10 && p.heightSegments === 1 && !p.openEnded && p.thetaStart === 0 && p.thetaLength === Math.PI * 2) { key = 'cyl'; base = BAT_UNIT.cyl; sx = sz = p.radiusTop; sy = p.height; }
     else if (g.type === 'CapsuleGeometry') { key = 'cap ' + JSON.stringify(p); base = g; }
+    else if (g.type === 'CylinderGeometry' && p.radiusTop !== p.radiusBottom) { key = 'cone ' + JSON.stringify(p); base = g; }
     else continue;
     const kind = zombie ? 'zombie' : glass ? 'glass' : mat.isMeshBasicMaterial ? 'unlit' : 'lit';
     const bkey = `${kind}${glass ? ' ' + mat.opacity : ''} ${key}`, b = batchFor(bkey, base, kind, mat);
@@ -8808,6 +9025,7 @@ function updateProps(dt) {
     }
   }
   updateChargers();
+  glowEyes(); // (a berserk spider's eyes, D-187)
   // (only what changed since the last frame: the lamps stand still, D-166's second round)
   for (const h of propHalos) { h.g.setDrawRange(0, h.n); const A = h.g.attributes; sendChanged(A.position, h.n); sendChanged(A.hcol, h.n); sendChanged(A.size, h.n); }
   fires.sort((a, b) => a.d - b.d);
@@ -10988,15 +11206,109 @@ function wake(o) {
   o.group.matrixAutoUpdate = true;
   placeObj(o);
 }
+// The spiders' webs (D-184): each strand a thin pale thread (2.4 cm across: a car-sized spider's
+// silk, and wide enough to read on a phone a few metres off) between its ends, through the point where
+// something holds it (a thing's, at its place on it; a player's, from their feet); a strand torn,
+// still stuck to what tore it, trails a little from it. Paler near a lamp, faint in the dark. One
+// instanced mesh a web, a cylinder each stretch of thread.
+const webs = new Map(), webAt = new T.Vector3(), webCol = new T.Color(), WEB_TRAIL = 0.9, WEB_R = 0.012;
+const webGeo = new T.CylinderGeometry(1, 1, 1, 5, 1, true), webM = new T.Matrix4(), webQ = new T.Quaternion(), webS = new T.Vector3(), webP = new T.Vector3(), webD = new T.Vector3(), WEB_UP = new T.Vector3(0, 1, 0);
+function dropWeb(id) { const W = webs.get(id); if (!W) return; scene.remove(W.mesh); W.mesh.material.dispose(); if (W.mesh.dispose) W.mesh.dispose(); webs.delete(id); }
+function setWeb(w) {
+  dropWeb(w.id);
+  const s = (w.s || []).filter((x) => !x.gone || x.on);
+  if (!s.length) return;
+  const W = { s, held: s.some((x) => x.on), mesh: null };
+  const mid = [0, 0, 0]; for (const x of s) for (let k = 0; k < 3; k++) mid[k] += (x.a[k] + x.b[k]) / (2 * s.length);
+  lightAt(mid[0], mid[1], mid[2], webCol);
+  const lit = Math.min(1, (webCol.r + webCol.g + webCol.b) / 3);
+  W.mesh = new T.InstancedMesh(webGeo, new T.MeshBasicMaterial({ color: 0xe8eef4, transparent: true, opacity: Math.min(1, 0.22 + 0.6 * lit + 0.3 * sunK), depthWrite: false }), s.length * 2);
+  W.mesh.frustumCulled = false;
+  scene.add(W.mesh);
+  webs.set(w.id, W);
+  placeWeb(W);
+}
+function webHold(x, out) {
+  if (!x.on) return null;
+  if (x.on.obj != null) { const o = objs.get(x.on.obj); if (!o) return null; return out.set(x.on.at[0], x.on.at[1], x.on.at[2]).applyQuaternion(o.group.quaternion).add(o.group.position); }
+  const q = playersAt().find((p) => p.id === x.on.who); if (!q) return null;
+  return out.set(q.feet[0] + x.on.at[0], q.feet[1] + x.on.at[1], q.feet[2] + x.on.at[2]);
+}
+// (the thread from a to b as instance n: its middle, turned from up to its way, its length tall)
+function webSeg(W, n, a, b) {
+  webD.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const l = webD.length(); if (l < 1e-4) return n;
+  webP.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  webQ.setFromUnitVectors(WEB_UP, webD.divideScalar(l));
+  webM.compose(webP, webQ, webS.set(WEB_R, l, WEB_R));
+  W.mesh.setMatrixAt(n, webM);
+  return n + 1;
+}
+function placeWeb(W) {
+  let n = 0;
+  for (const x of W.s) {
+    const h = webHold(x, webAt);
+    if (x.gone && h) { const d = [x.a[0] - h.x, x.a[1] - h.y, x.a[2] - h.z], l = Math.hypot(d[0], d[1], d[2]) || 1, e = [h.x + d[0] / l * WEB_TRAIL, h.y + d[1] / l * WEB_TRAIL - 0.3, h.z + d[2] / l * WEB_TRAIL]; n = webSeg(W, n, [h.x, h.y, h.z], e); }
+    else if (h) { const m = [h.x, h.y, h.z]; n = webSeg(W, n, x.a, m); n = webSeg(W, n, m, x.b); }
+    else n = webSeg(W, n, x.a, x.b);
+  }
+  W.mesh.count = n;
+  W.mesh.instanceMatrix.needsUpdate = true;
+}
+function placeWebs() { for (const W of webs.values()) if (W.held) placeWeb(W); }
+// The spiders' eyes while berserk (D-187; the owner, 2026-11-15: "the spider eyes should glow brighter
+// when berserk too"): the red line runs hot (redder-white, `EYE_HOT`), its close halo thicker and
+// brighter, and a wide soft glow about it, pulsing, on the props' halos (channel 0, held up by day so
+// it reads under the sun too). The server says when it starts and ends (`berserk`, again every few
+// seconds while it lasts, so a page that joined late catches up), and when the spider dies.
+const berserkObjs = new Map(), EYE_HALO_CALM = 0.35, EYE_HALO_HOT = 0.7, EYE_HOT = new T.Color(0xff7a5a), eyeAt = new T.Vector3();
+const EYE_GLOW = [1.0, 0.12, 0.06], EYE_GLOW_SIZE = 2.4, EYE_GLOW_DAY = 2.2;
+function onBerserk(e) {
+  if (e.on) { if (!berserkObjs.has(e.obj)) berserkObjs.set(e.obj, performance.now()); } else berserkObjs.delete(e.obj);
+  const o = objs.get(e.obj);
+  if (o) { wake(o); eyesHot(o, !!e.on); }
+}
+function eyesHot(o, on) {
+  for (const s of o.eyeStrips || []) s.mat.color.copy(on ? EYE_HOT : s.calm);
+  for (const m of o.eyeHalos || []) { m.material.opacity = on ? EYE_HALO_HOT : EYE_HALO_CALM; m.scale.set(on ? 1.12 : 1, on ? 1.5 : 1, 1); }
+}
+function glowEyes() {
+  const now = performance.now();
+  for (const [id, since] of berserkObjs) {
+    const o = objs.get(id);
+    if (!o) { berserkObjs.delete(id); continue; }
+    if (!o.group.visible) continue;
+    if (o.dormant) wake(o);
+    // (by day the halos' channel is dimmed; the eyes' glow is held up against it, and more)
+    const ch = Math.max(0.05, U.ch.value[0]), day = 1 + (EYE_GLOW_DAY - 1) * sunK;
+    const k = (0.75 + 0.25 * Math.sin((now - since) / 1000 * Math.PI * 2 * 2.2)) * day / ch;
+    for (const m of o.eyeHalos) { m.getWorldPosition(eyeAt); propHalo(0, eyeAt, EYE_GLOW.map((x) => x * k), EYE_GLOW_SIZE); }
+  }
+}
+// The spiders' hips (D-182): a faint orange glow on each within a sword's reach of you (the blade
+// reaches 2 m and aims to 2.6), fading out over the next metre.
+const spiderJoints = [], JOINT_NEAR = 2.6, JOINT_GLOW = new T.Color(0xff6a1a).multiplyScalar(0.35), jointAt = new T.Vector3();
+function glowJoints() {
+  for (let i = spiderJoints.length - 1; i >= 0; i--) {
+    const m = spiderJoints[i];
+    if (!m.parent || !m.parent.parent) { spiderJoints.splice(i, 1); continue; }
+    if (!m.parent.visible) continue;
+    m.getWorldPosition(jointAt);
+    const d = jointAt.distanceTo(camera.position), k = Math.max(0, Math.min(1, JOINT_NEAR + 1 - d));
+    m.material.emissive.copy(JOINT_GLOW).multiplyScalar(k);
+  }
+}
 function render(dt) {
   if (renderT !== null) { renderT += dt; const target = newestT - 0.1; renderT += (target - renderT) * 0.05; }
+  glowJoints();
+  placeWebs();
   updateRumble(playersAt()); // (running engines shake what they drive, D-96)
   for (const [id, o] of objs) {
     if (o.dormant) {
       if (o.aimed || selected.has(id) || ghosts.has(id) || (restMode && (engineShakes(id) || fadingObjs.has(id)))) wake(o);
       else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; if (restMode) placeObj(o); } continue; }
     }
-    if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
+    if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; if (o.flap) hideBat(o.flap); continue; }
     if (o.sheet) {
       const s = sheetPts.get(id);
       if (s && s.seq !== o.sheet.at && s.pts.length === o.sheet.n * 3) {
@@ -11011,6 +11323,7 @@ function render(dt) {
       }
     }
     o.group.visible = true;
+    if (o.flap) flapBat(o, dt, id); // (a bat's wings, D-181)
     if ((frameN + id) % 3 === 0) relight(o, id);
     // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
     if (restMode && (frameN + id) % 30 === 0) placeObj(o);
@@ -11021,6 +11334,7 @@ function render(dt) {
       if (o.still > REST_AFTER && restReady(o, id)) restObj(o);
     }
   }
+  batsFrame(); // (the bats' eyes, and their instanced parts sent, D-181)
   const ps = playersAt();
   const me = ps.find((p) => p.id === you);
   // (the others are their bodies now, D-27: objects the server poses, as everything else)
@@ -11698,6 +12012,8 @@ window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here,
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
 // (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
 // had it, mode 0, against everything still, mode 1, for a comparison)
+// (the bats drawn, D-181: where, how fast, dead)
+window.__play.bats = () => [...objs.entries()].filter(([, o]) => o.flap && o.group.visible).map(([id, o]) => ({ id, at: o.group.position.toArray(), speed: o.flap.speed, dead: o.flap.dead, open: o.flap.open, dormant: !!o.dormant }));
 window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
 window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };

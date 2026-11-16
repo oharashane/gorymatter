@@ -328,9 +328,14 @@ fn town_overhead() {
 
 /// The town from above as a PPM: x east to the right, z north up, `PX` pixels a metre over
 /// `SPAN` m either way of the middle.
+#[allow(non_snake_case)]
 fn overhead(g: &Game, day: u32) -> Vec<u8> {
-    const SPAN: f32 = 145.0;
-    const PX: f32 = 4.0;
+    // (`TOWN_SPAN=300` for the outskirts too, D-180's stage 4)
+    let wide = std::env::var("TOWN_SPAN")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok());
+    let SPAN: f32 = wide.unwrap_or(145.0);
+    let PX: f32 = if wide.is_some() { 2.0 } else { 4.0 };
     let n = (2.0 * SPAN * PX) as usize;
     let mut img = vec![[34u8, 34, 38]; n * n];
     let to_px = |x: f32, z: f32| ((x + SPAN) * PX, (SPAN - z) * PX);
@@ -446,6 +451,14 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
             add(p);
         }
     }
+    // (on hills, D-186: each by its height over the ground under it)
+    if let Some(hills) = &g.city.hills {
+        for f in fps.iter_mut() {
+            let m = f.pts.iter().fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+            let k = f.pts.len().max(1) as f32;
+            f.top -= hills.height(m.0 / k, m.1 / k);
+        }
+    }
     fps.sort_by(|a, b| a.top.total_cmp(&b.top));
     for f in &fps {
         // (its shadow first, cast south-east by its height: the taller over the lower)
@@ -527,6 +540,46 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
     for v in &g.vehs {
         if let Some((p, _)) = pose(&g.world, v.built.chassis) {
             dot(p.x, p.z, 4, [230, 200, 60]);
+        }
+    }
+    // the hills (D-186): up warmer, down bluer, and a line every quarter metre of height (up gold,
+    // down blue), every metre brighter (none at the level it always had)
+    if let Some(hills) = &g.city.hills {
+        let world = |px: usize, py: usize| (px as f32 / PX - SPAN, SPAN - py as f32 / PX);
+        for py in 0..n {
+            for px in 0..n {
+                let (x, z) = world(px, py);
+                let h = hills.height(x, z);
+                let add = if h >= 0.0 {
+                    [28.0 * h, 16.0 * h, 0.0]
+                } else {
+                    [0.0, 10.0 * -h, 40.0 * -h]
+                };
+                let c = &mut img[py * n + px];
+                for (ch, a) in c.iter_mut().zip(add) {
+                    *ch = (*ch as f32 + a).clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        let band = |px: usize, py: usize| {
+            let (x, z) = world(px, py);
+            (hills.height(x, z) / 0.25).floor() as i32
+        };
+        for py in 0..n - 1 {
+            for px in 0..n - 1 {
+                let b = band(px, py);
+                let (r, d) = (band(px + 1, py), band(px, py + 1));
+                let line = b.max(r).max(d);
+                if (b != r || b != d) && line != 0 {
+                    let whole = line % 4 == 0;
+                    img[py * n + px] = match (line > 0, whole) {
+                        (true, true) => [250, 210, 90],
+                        (true, false) => [170, 140, 70],
+                        (false, true) => [120, 170, 250],
+                        (false, false) => [80, 120, 190],
+                    };
+                }
+            }
         }
     }
     // the re-made plots outlined, the day each changed from blue (long ago) to red (today)

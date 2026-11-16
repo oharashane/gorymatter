@@ -9,6 +9,7 @@
 
 mod arms;
 mod autodrive;
+mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -64,11 +65,13 @@ mod net;
 mod paint;
 mod pickup;
 mod plow;
+mod poise;
 mod prowl;
 mod pulse;
 mod puncture;
 mod pvp;
 mod race;
+mod rage;
 mod raised;
 mod range;
 mod ready;
@@ -76,6 +79,7 @@ mod refuge;
 mod report;
 mod retro;
 mod riding;
+mod rip;
 mod rival;
 mod roadkill;
 mod roadster;
@@ -95,6 +99,7 @@ mod solid;
 mod spatter;
 mod spells;
 mod spider;
+mod spiderdemo;
 mod sportcars;
 mod stats;
 mod stepup;
@@ -109,9 +114,12 @@ mod trash;
 mod trooper;
 mod usable;
 mod van;
+mod wall;
 mod wand;
 mod wander;
 mod wands;
+mod webdemo;
+mod webs;
 mod windows;
 mod works;
 mod wounds;
@@ -707,6 +715,15 @@ enum Cmd {
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
 const STUCK_MS: u64 = 10_000;
+/// Whether the town has gentle hills (D-186): `PLAY_HILLS=1` (a scene's, a measure's), else the
+/// world's `hills` setting.
+fn hills_on() -> bool {
+    match std::env::var("PLAY_HILLS") {
+        Ok(v) => v.trim() == "1",
+        Err(_) => settings::Live::open(settings::path_from_env()).on(settings::K::Hills),
+    }
+}
+
 /// The watchdog's grace while the town is made again (ms, D-180).
 const REGEN_GRACE_MS: u64 = 60_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
@@ -861,7 +878,7 @@ fn vis_reach(rot: Quat, v: &Vis) -> f32 {
                 + m.y_axis.y.abs() * v.dims[1]
                 + m.z_axis.y.abs() * v.dims[2]
         }
-        "cyl" => {
+        "cyl" | "cone" => {
             let up = m.y_axis.y.abs().min(1.0);
             up * v.dims[0] + (1.0 - up * up).sqrt() * v.dims[1]
         }
@@ -899,6 +916,9 @@ struct Obj {
     /// A thing that moves and breaks (D-102): asleep, its pose is not sent again by the rolling
     /// refresh (it has not moved since it was last sent, past the snapshot's 2 mm).
     thing: bool,
+    /// Sent every other snapshot only (a bat, D-181: the page draws it between the snapshots that
+    /// carried it).
+    half: bool,
 }
 
 struct Veh {
@@ -1319,6 +1339,11 @@ struct Game {
     fall_demo: falls::FallDemo,
     /// The zombies' ears' picture (D-179).
     ears_demo: eyes::EarsDemo,
+    /// For pictures, the spiders v2 (D-182).
+    spider_demo: spiderdemo::SpiderDemo,
+    /// The spiders' webs (D-184), and their pictures.
+    webs: webs::Webs,
+    webs_demo: webdemo::WebsDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -1563,6 +1588,8 @@ struct Game {
     doors: doors::Doors,
     /// The black robots (D-183).
     troopers: trooper::Troopers,
+    /// The bats (D-181).
+    bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
     /// from the first change sent (D-183).
     meshes_told: Option<usize>,
@@ -2035,6 +2062,9 @@ fn pose(world: &PhysicsWorld, body: BodyId) -> Option<(Vec3, Quat)> {
 
 impl Game {
     fn new(seed: u32, root: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        if hills_on() {
+            return Self::new_layout(seed, city::layouts::Layout::Grid, root);
+        }
         Self::with_city(seed, root, city::generate(seed))
     }
 
@@ -2044,7 +2074,7 @@ impl Game {
         layout: city::layouts::Layout,
         root: &Path,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::with_city(seed, root, city::generate_layout(seed, layout))
+        Self::with_city(seed, root, city::generate_town(seed, layout, hills_on()))
     }
 
     /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
@@ -2066,12 +2096,42 @@ impl Game {
         let city_json = serde_json::to_string(&city)?;
         // The ground, under everything, and the city's solid parts, static.
         let ext = city.half + city::TOWN_GROUND;
-        let ground = world.create_body(
-            &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
-            &BodySettings::new_static()
-                .position(RVec3::new(0.0, -1.0, 0.0))
-                .friction(0.9),
-        )?;
+        let ground = if city.hills.is_none() {
+            world.create_body(
+                &Shape::new_box(oxijolt::Vec3::new(ext, 1.0, ext))?,
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, -1.0, 0.0))
+                    .friction(0.9),
+            )?
+        } else {
+            // (the town's hills, D-186: its ground drawn and solid as a surface over them; under
+            // the town this ground lies below the lowest hollow, round it level as before)
+            let inner = city::hills::REACH;
+            let band = (ext - inner) / 2.0;
+            let rim = Shape::new_box(oxijolt::Vec3::new(band, 1.0, ext))?;
+            let side = Shape::new_box(oxijolt::Vec3::new(inner, 1.0, band))?;
+            let under = Shape::new_box(oxijolt::Vec3::new(inner, 1.0, inner))?;
+            let at = |x: f32, y: f32, z: f32| oxijolt::Vec3::new(x, y, z);
+            let child = |shape, position| oxijolt::CompoundChild {
+                shape,
+                position,
+                rotation: Quat::IDENTITY.into(),
+                user_data: 0,
+            };
+            let children = vec![
+                child(&rim, at(inner + band, -1.0, 0.0)),
+                child(&rim, at(-inner - band, -1.0, 0.0)),
+                child(&side, at(0.0, -1.0, inner + band)),
+                child(&side, at(0.0, -1.0, -inner - band)),
+                child(&under, at(0.0, -1.0 - city::hills::HIGHEST - 1.0, 0.0)),
+            ];
+            world.create_body(
+                &Shape::new_compound(&children)?,
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, 0.0, 0.0))
+                    .friction(0.9),
+            )?
+        };
         let mut solid = 0;
         // (the shooting range's are made after everything else's, `make_range`, D-66; and the
         // charging posts', `make_chargers`, D-74, the hospital's, `make_hospital`, D-80, the
@@ -2193,6 +2253,9 @@ impl Game {
             crash: crash::Crash::default(),
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
+            spider_demo: spiderdemo::SpiderDemo::default(),
+            webs: webs::Webs::default(),
+            webs_demo: webdemo::WebsDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -2327,6 +2390,10 @@ impl Game {
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
             troopers: trooper::Troopers::default(),
+            bats: bats::Bats {
+                on: !cfg!(test),
+                ..bats::Bats::default()
+            },
             meshes_told: None,
             billboard: Vec::new(),
             last_things: Vec::new(),
@@ -2842,7 +2909,8 @@ impl Game {
                 .map(|i| at + along * (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0)
                 .find(|p| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
             if let Some(p) = clear {
-                game.sources.push(p);
+                // (on the town's ground where it has hills, D-186)
+                game.sources.push(p.with_y(game.ground_at(p.x, p.z)));
                 game.source_ways.push(along);
             }
         }
@@ -3154,6 +3222,8 @@ impl Game {
             self.zrec.mesh_index(&kit.spec, i);
         }
         let settings = flesh_settings(&spec);
+        // (never under the town's ground where it has hills, D-186)
+        let feet = self.not_under_hills(feet);
         let body = h::spawn_with(&mut self.world, spec, &settings, feet, yaw)?;
         let before = self.zrec.tracked().len();
         let jacket = colour::JACKETS + (self.zombies.len() as u8 % colour::JACKET_VARIANTS);
@@ -4219,18 +4289,30 @@ impl Game {
             })
         }));
         for p in spots {
+            // (over the town's ground where it has hills, D-186: level with it, and the box looked
+            // through lifted by its rise under the car)
+            let g = self.ground_at(p.x, p.z);
             let floor = self.floor_at(p.x, p.z, 8.0);
-            if floor.abs() > 0.3 {
+            if (floor - g).abs() > 0.3 {
                 continue;
             }
-            let level = [(1.2, 2.6), (-1.2, 2.6), (1.2, -2.6), (-1.2, -2.6)]
-                .iter()
-                .all(|(dx, dz)| (self.floor_at(p.x + dx, p.z + dz, 8.0) - floor).abs() < 0.05);
+            let corners = [(1.2, 2.6), (-1.2, 2.6), (1.2, -2.6), (-1.2, -2.6)];
+            let level = corners.iter().all(|(dx, dz)| {
+                let (x, z) = (p.x + dx, p.z + dz);
+                (self.floor_at(x, z, 8.0) - self.ground_at(x, z) - (floor - g)).abs() < 0.05
+            });
             if !level {
                 continue;
             }
-            let q =
-                oxijolt::CollideShape::new(&car, v3(p.with_y(floor + 1.0)), Quat::IDENTITY.into());
+            let rise = [(1.4, 3.0), (-1.4, 3.0), (1.4, -3.0), (-1.4, -3.0)]
+                .iter()
+                .map(|(dx, dz)| self.ground_at(p.x + dx, p.z + dz) - g)
+                .fold(0.0f32, f32::max);
+            let q = oxijolt::CollideShape::new(
+                &car,
+                v3(p.with_y(floor + 1.0 + rise)),
+                Quat::IDENTITY.into(),
+            );
             let open = self
                 .world
                 .collide_shape(&q, &QueryFilter::new())
@@ -4670,17 +4752,32 @@ impl Game {
     /// The height of the solid ground or city under (x, z), looking down from `from` m up:
     /// static bodies only (nothing loose, no vehicle, no one).
     fn floor_at(&self, x: f32, z: f32, from: f32) -> f32 {
-        let ray = oxijolt::RayCast::new(
-            RVec3::new(x, from, z),
-            oxijolt::Vec3::new(0.0, -(from + 5.0), 0.0),
-        );
+        // (where the town has hills, D-186: from `from` m up or that over its ground, whichever is
+        // higher, down to 5 m under the ground; never under that ground)
+        let g = self.ground_at(x, z);
+        let top = from.max(from + g);
+        let down = top - g + 5.0;
+        let ray = oxijolt::RayCast::new(RVec3::new(x, top, z), oxijolt::Vec3::new(0.0, -down, 0.0));
         let layers = [oxijolt::ObjectLayer::NON_MOVING];
         self.world
             .cast_ray(&ray, &QueryFilter::new().object_layers(&layers))
             .ok()
             .flatten()
-            .map_or(0.0, |h| from - (from + 5.0) * h.fraction)
-            .max(0.0)
+            .map_or(g, |h| top - down * h.fraction)
+            .max(g)
+    }
+
+    /// The town's ground at (x, z): level (0) but where it has hills (D-186).
+    fn ground_at(&self, x: f32, z: f32) -> f32 {
+        self.city.hills.as_ref().map_or(0.0, |h| h.height(x, z))
+    }
+
+    /// `p`, lifted onto the town's hills if it is under them (D-186); as it is with none.
+    fn not_under_hills(&self, p: Vec3) -> Vec3 {
+        match &self.city.hills {
+            Some(h) => p.with_y(p.y.max(h.height(p.x, p.z))),
+            None => p,
+        }
     }
 
     fn body_at(&self, b: BodyId) -> Vec3 {
@@ -4751,7 +4848,9 @@ impl Game {
                 continue;
             }
             let top = Vec3::new(p.x, p.y + hi, p.z);
-            let deep = top.y < -ON_TOP_MARGIN;
+            // (under the town's ground where it has hills, D-186)
+            let g = self.ground_at(p.x, p.z);
+            let deep = top.y < g - ON_TOP_MARGIN;
             let in_slab = top.y + ON_TOP_MARGIN < city::KERB_HEIGHT
                 && self.in_solid(top + Vec3::Y * ON_TOP_MARGIN)
                 && self.in_solid(p);
@@ -4761,13 +4860,17 @@ impl Game {
             // up out of what it is in (from just under the ground's top if it fell below it),
             // then down onto that surface
             let most = if deep { ON_TOP_SEARCH } else { ON_TOP_SUNK };
-            let mut from = top.with_y(top.y.max(-0.01));
+            let mut from = if deep && g != 0.0 {
+                top.with_y(g + 1.0)
+            } else {
+                top.with_y(top.y.max(-0.01))
+            };
             let mut steps = 0;
             while steps < most && self.in_solid(from) {
                 from.y += ON_TOP_STEP;
                 steps += 1;
             }
-            if steps == 0 || self.in_solid(from) {
+            if (steps == 0 && !(deep && g != 0.0)) || self.in_solid(from) {
                 continue;
             }
             let ray =
@@ -5089,6 +5192,7 @@ impl Game {
             fixed: None,
             mesh: None,
             thing: false,
+            half: false,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -5164,6 +5268,8 @@ impl Game {
         rider: bool,
         paint: Option<String>,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        // (never under the town's ground where it has hills, D-186)
+        let at = self.not_under_hills(at);
         // (the world's shared grip, D-110's 2026-11-06 addition: no car's tyres share their grip,
         // the files' own (the muscle car's), or every car's but the bus's, each on a tyre of its
         // kind; a bike's never)
@@ -5773,7 +5879,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{},\"webs\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5806,7 +5912,9 @@ impl Game {
             json!(gmat::anim::library().key),
             self.car_plays_json(),
             // (the centre screens' map's key, `/map/<key>.json`, D-178's addition)
-            json!(self.shows.map_key)
+            json!(self.shows.map_key),
+            // (the spiders' webs as they hang, D-184)
+            self.webs_json()
         )
     }
 
@@ -6482,16 +6590,20 @@ impl Game {
             if let Err(e) = self.make_loop_sign() {
                 eprintln!("play: the loop's sign: {e}");
             }
-            // (and the robot race's board by the pit lane, the last body of all, D-173)
+            // (and the robot race's board by the pit lane, D-173)
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
-            // (and the robots' broadcast screens after it, the last bodies of all, D-178)
+            // (and the robots' broadcast screens after it, D-178)
             if let Err(e) = self.make_broadcast() {
                 eprintln!("play: the broadcast's screens: {e}");
             }
             // (and the centre screens' map of it all, D-178's addition)
             self.refresh_map();
+            // (and the bats in their colonies, hulks and cars, the last bodies of all, D-181)
+            if let Err(e) = self.make_bats() {
+                eprintln!("play: the bats: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6554,6 +6666,14 @@ impl Game {
         self.trooper_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
+        self.bats_demo();
+        // (for pictures, the spiders v2, D-182)
+        self.spider_demo();
+        // (for pictures, the webs, D-184)
+        self.webs_demo();
+        // (the webs catch what touches them and pull on what they hold, D-184)
+        self.webs_tick();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -6681,6 +6801,8 @@ impl Game {
         self.places();
         self.zombies();
         self.spiders();
+        // (the bats on the wing, what disturbs them, D-181)
+        self.bats_tick();
         self.rise();
         if self.tick % 30 == 0 {
             self.gun_circle();
@@ -6883,6 +7005,8 @@ impl Game {
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
         self.spider_hits();
+        // (a bat knocked past what its wings did dies, D-181)
+        self.bats_after();
         self.burn_fuses();
         self.stuck();
         self.range_step();
@@ -7093,6 +7217,8 @@ impl Game {
         // (the players touching you push you this tick, D-170: for this move only, not kept as
         // your own pace)
         let shove = p.shove.with_y(0.0);
+        // (held in a web: your legs against its strands, D-184)
+        let vel = webs::web_walk(self.webs.held.get(&p.id).copied(), vel);
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity((vel + shove).into());
         }
@@ -8528,6 +8654,10 @@ impl Game {
         // addition)
         self.blade_on_players(k);
         self.blade_on_robots(by, &sweeps);
+        // (and the bats it passes through, D-181)
+        self.blade_on_bats(k);
+        // (and through the webs' strands, D-184)
+        self.blade_on_webs(k);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -9738,6 +9868,10 @@ impl Game {
             let o = &self.objs[i];
             if !o.alive {
                 self.sent[i] = None;
+                continue;
+            }
+            // (one sent every other snapshot, in its turn, D-181)
+            if o.half && !full && (i as u64 + round) % 2 == 1 {
                 continue;
             }
             let puppet = o.puppet.map(|(who, part)| {
@@ -11059,6 +11193,7 @@ mod tests {
         }
     }
 
+    mod bats;
     mod beamfix;
     mod breakables;
     mod bus;
@@ -11086,6 +11221,7 @@ mod tests {
     mod hands;
     mod harden;
     mod heli;
+    mod hills;
     mod hospital;
     pub(crate) mod junk;
     mod keys;
@@ -11121,6 +11257,8 @@ mod tests {
     pub(crate) mod smart;
     mod smarter;
     mod spells;
+    mod spiders2;
+    mod spiders3;
     mod sportcars;
     pub(crate) mod stepup;
     mod streets;
@@ -11132,6 +11270,7 @@ mod tests {
     mod troopers;
     mod trucks2;
     mod tyres;
+    mod webs;
     mod workcars;
     mod works;
 
@@ -16809,6 +16948,12 @@ mod tests {
         g.join(tx);
         // (in the street where players started, D-140)
         g.to_the_street(0);
+        // (the spider and the player alone, as D-38 measured them: the horde's bodies are on the
+        // spiders' walk grid (D-100), and since D-179 they wander through this scene, so where they
+        // stand turned spider3's way in, and it came up beside the player, pressed there by its
+        // hips 0.5 m from its head, and circled 25 s without its front coming on; with the horde
+        // taken away it bit at 15.47 s, with 42 bodies more made elsewhere too, D-182)
+        tests::smart::clear(&mut g);
         let feet = g.players[0]
             .character
             .and_then(|c| g.world.character(c).ok())
@@ -16820,7 +16965,8 @@ mod tests {
                 let p = feet + (to - feet) * (i as f32 / 40.0);
                 [-3.0f32, 0.0, 3.0].iter().all(|&dx| {
                     let side = (to - feet).cross(Vec3::Y).normalize() * dx;
-                    g.floor_at(p.x + side.x, p.z + side.z, 3.0) < 0.005
+                    g.floor_at(p.x + side.x, p.z + side.z, 3.0)
+                        < g.ground_at(p.x + side.x, p.z + side.z) + 0.005
                 }) && g.objs.iter().all(|o| {
                     !o.alive
                         || o.body

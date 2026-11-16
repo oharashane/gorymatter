@@ -506,9 +506,25 @@ pub fn plot_town(c: &City, k: usize, seed: u32) -> City {
         owner: Some(Owner::Plot(k as u16)),
     };
     g.plot(r, blk, &keep);
+    // (on the town's ground, if it has hills, D-186: in its frame, each building on its own
+    // footprint, before it is turned)
+    if let Some(hills) = &c.hills {
+        g.drape_plot(&if p.is_square() {
+            hills.clone()
+        } else {
+            hills.framed(p.origin, p.turn)
+        });
+    }
     // (a layout's plot made square in its frame, set down turned in the world, D-180)
     if !p.is_square() {
         turn_city(&mut g.c, p.origin, p.turn);
+        // (and the hulls the hills laid under its flats with it)
+        let q = Quat::from_rotation_y(-p.turn);
+        for s in g.c.solids.iter_mut() {
+            for pt in s.iter_mut() {
+                *pt = (p.origin + q * Vec3::from(*pt)).into();
+            }
+        }
     }
     g.c
 }
@@ -595,6 +611,13 @@ impl Gen {
                 .unwrap_or(0)
         } else {
             5
+        };
+        // (wings and shops need a street to stand along: a plot fronting none, a layout's second
+        // row, D-180, a cluster instead)
+        let kind = if (kind == 2 || kind == 4) && fr.is_empty() {
+            9
+        } else {
+            kind
         };
         self.c.plot_kind = Some(kind);
         match kind {

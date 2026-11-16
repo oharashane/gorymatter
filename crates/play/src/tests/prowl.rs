@@ -1004,6 +1004,13 @@ pub(crate) fn tune_of(name: &str) -> crate::prowl::Tune {
         match k {
             "before" => {
                 t.wits = false;
+                t.squeeze = false;
+                t.rage = false;
+            }
+            // (the spider before D-182: no squeezing)
+            "today" => {
+                t.squeeze = false;
+                t.rage = false;
             }
             "after" => {}
             "light" => t.light_hunt = f,
@@ -1012,6 +1019,8 @@ pub(crate) fn tune_of(name: &str) -> crate::prowl::Tune {
             "cut" => t.cut = f != 0.0,
             "wait" => t.wait = f != 0.0,
             "back" => t.back = f != 0.0,
+            "squeeze" => t.squeeze = f != 0.0,
+            "rage" => t.rage = f != 0.0,
             _ => panic!("no knob {k}"),
         }
     }

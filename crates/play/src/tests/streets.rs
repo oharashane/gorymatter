@@ -87,6 +87,18 @@ fn streets_the_avenue_reaches_every_kerb_home_rank_and_place() {
     reach(city::layouts::Layout::Avenue);
 }
 
+/// The same of the crescent (D-180's stage 2).
+#[test]
+fn streets_the_crescent_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Crescent);
+}
+
+/// The same of the old town (D-180's stage 3).
+#[test]
+fn streets_the_old_town_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::OldTown);
+}
+
 fn reach(layout: city::layouts::Layout) {
     let grid = layout == city::layouts::Layout::Grid;
     for seed in [1987u32, 7, 1, 2, 3, 42] {
@@ -148,7 +160,7 @@ fn reach(layout: city::layouts::Layout) {
                             .iter()
                             .all(|k| k.with_y(0.0).distance(p.with_y(0.0)) > 3.5)
                     {
-                        let top = g.floor_at(p.x, p.z, 4.0);
+                        let top = g.floor_at(p.x, p.z, 4.0) - g.ground_at(p.x, p.z);
                         assert!(
                             top < 0.2,
                             "seed {seed}: something {top:.2} m high in the road at ({:.1}, {:.1})",
@@ -182,7 +194,7 @@ fn reach(layout: city::layouts::Layout) {
             })
             .map(|h| (h.name.to_string(), Vec3::from(h.at)))
             .collect();
-        for (i, (at, _)) in crate::cab::RANKS.iter().enumerate() {
+        for (i, (at, _)) in crate::cab::ranks(c).iter().enumerate() {
             points.push((format!("cab rank {i}"), Vec3::from(*at)));
         }
         for (i, s) in g.sources.iter().enumerate() {

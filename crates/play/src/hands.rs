@@ -421,6 +421,8 @@ impl Game {
         let hit = self.tool_ray(k, &ray);
         let upto = hit.as_ref().map_or(1.0, |h| h.fraction);
         let hand = if s == 0 { "left" } else { "right" };
+        // (a web's strand in its way takes the fist's energy, D-184)
+        self.fist_on_webs(from, from + line * upto, by);
         if let Some((j, _, at, _)) = self.round_meets_player(k, from, line, upto) {
             let j_impulse = fist_impulse(PLAYER_MASS);
             // (pushed over their own mass, along the ground, as long as their footing takes to stop

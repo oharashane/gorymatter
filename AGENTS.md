@@ -101,9 +101,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   with no tracker of its own, or the clip is applied twice and out of phase (the walker that
   measured 0 of 20 while training saw ten-second episodes).
 - `train/body.py` reads glTF, FBX (binary 7.x and ASCII 6.1) and GoldSrc `.mdl` itself;
-  running Blender from here is not allowed, so a `.blend`-only model is exported by the
-  owner (`blender -b FILE --python train/blend2glb.py -- FILE.glb`, his Blender is in
-  `~/.local/opt`). Rigs disagree on names (`--map role=bone`, repeatable per role), facing
+  a `.blend`-only model may be exported here with the installed Blender (the owner,
+  2026-11-15: "feel free to use blender, i never intended to gate that from you"), always
+  as `blender --background --factory-startup --disable-autoexec --python
+  train/blend2glb.py -- FILE.glb` on a downloaded file (scripts inside it never run). Rigs disagree on names (`--map role=bone`, repeatable per role), facing
   (`--forward`; a model facing ±X is turned to +Z first or its sides mirror), what to leave
   out (`--drop` for IK targets, guts, a held gun), where textures are (`--texture
   [MATERIAL=]FILE`) and which figure a file holds (`--mesh`); the `--preview` PNG is the
@@ -277,6 +278,37 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   body bend off their hinges. `lab spider-trial WALKER` measures a walker told each speed
   straight ahead, `lab spider-replay WALKER` films the course; WALKER is a policy file or
   `gait` (the walk alone). `PLAY_SPIDER_WALK` picks the town's.
+- The town's spider build (D-182) is `heavier(10).squeezing().fanged()`: its hinges turn further in
+  the body (`Build::fold`, `SQUEEZE_FOLD`) than the units a policy reads and sets (`Build::limits`,
+  unchanged), its hips' swing as strong as their lift, its fangs solid (`torso_shape`); lab's
+  builds and training are as they were. Pulled in (`Gait::tuck`), backing away (`Gait::back`) or
+  climbing, the walk's angles go to the motors outright (`Spider::set_angles`) and the policy's
+  correction fades out (`share_now`). Climbing is play's: sticky feet (`stick_feet`: a pull into the
+  surface and a hold against sliding at each planted foot, the surface pulled back) and
+  `walk_climbing` (steered in the surface's plane, leaned by `Gait::angles_leaned`); getting from
+  the ground onto a wall is not solved (D-182, D-187's `wall.rs` tried). Berserk at cars is `rage.rs`;
+  `PLAY_SPIDER_DEMO` (`spiderdemo.rs`) films them; play's `tests/spiders2.rs` measures (`S2K_*` turns
+  the climbing numbers in a test build).
+- A poise (D-187, `crates/play/src/poise.rs`) moves a spider's body by its legs alone: each foot held
+  at a point of what it stands on (`Foot::Held`, stuck there by `stick_feet`), swung (`Swing`) or held
+  up off everything (`Up`), and every hinge aimed by `foot_angles` at where its foot is with the body
+  where it aims; the aim eases toward `Poise::goal` no more than `LEAD` ahead of the body, a trim adds
+  the body's lag, `Restep` re-plants the foot farthest from where it would stand. While poised the
+  walk is not used and `walk_spider` calls `poise_tick`; `poise_end` hands the legs back to the walk
+  over `UNPOISE`. The berserk reach in through an opening (`rage::reach_poised`), the roof rip
+  (`rip.rs`, behind the den's `rip`, off) and the wall mount (`wall.rs`, not used by the brain) are its
+  moves; the den's `poised` off is D-182's reach. A leg of the town's spider reaches 1.8 to 2.4 m out at its hip's height and no
+  more than 1.2 m over it (`foot_angles` clamps): it cannot set a foot close in and high.
+- Roofs are panels welded to the chassis alone (not to the pillars), one weld each; a panel with
+  `seam = "<metal>"` (gmat's `SEAMS`, D-187) has its `breaks` and `twist` worked out from the metal and
+  its size (`seam_rating`), never given; `PanelBody::load` is what a weld carries now.
+- Webs (D-184) are `crates/play/src/webs.rs`: strands are springs between their anchors, not bodies;
+  what moves near one is stuck to it by a query each tick (the layers it looks at: moving, panels,
+  flesh, blades; a player by their character), and its pull is a force at that point. A strand
+  holds one thing. Rounds (`rounds_on_webs`), fists (`fist_on_webs`) and the blade
+  (`blade_on_webs`) part strands; nothing else touches them. A test's game has no spiders and so
+  spins none (`make_n_spiders`); `PLAY_WEBS_DEMO` (`webdemo.rs`) films them; play's `tests/webs.rs`
+  measures (`WEB_K`, `WEB_C`, `WEB_BREAKS`, `WEB_RETURN` turn the strand numbers in a test build).
 - The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
   (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
@@ -947,11 +979,23 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The town is one of several layouts in rotation (D-180, `crates/play/src/city/layouts.rs`):
   `City::layout`, and for a layout other than the grid its plan's graph (`City::layout_graph`), its
   blocks' outlines (`layout_blocks`, its islands `layout_islands`) and its plots in frames
-  (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square). Tests
+  (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square; a
+  layout's plot may front no street, its `fronts` empty). A place that may move (the court house's
+  block, the middle block: `City::sites`, `city::sites`) is built at home and set down on its site
+  by `Gen::move_since`; anything the game reads of it by a fixed number goes through its site
+  (`cab::ranks`, `ebike::racks`, the broadcast's roof, the fast cars' keep-out). Tests
   build the grid (`Game::new`) unless they ask for a layout (`Game::new_layout`). Anything placed in a
   street by the grid's coordinates goes onto a layout's nearest street (`City::on_street`); a block's
   outline is `City::outlines()`. `town.json` keeps the layout, the seed and the rotation's times; the
   serve loop makes the town again with `Game::regenerated`. A new layout keeps the grid's streets
   where they leave the town and must pass `streets_the_avenue_reaches_every_kerb_home_rank_and_place`'s
   checks (copy it for the layout).
+- The town may stand on gentle hills (D-186, `crates/play/src/city/hills.rs`, the world's `hills`
+  setting, off; `PLAY_HILLS=1` for a test, a measure or a scene): `City::hills` is its ground
+  (`Hills::height`, 0 at the town's edge and beyond), and `Gen::drape` sets everything the town made
+  on it. In the game `ground_at(x, z)` is that ground and `floor_at` looks down from `from` m over it
+  (or from `from`, if higher). Anything that compares a floor with a fixed number, or two floors
+  some metres apart for level, compares them over the ground (`floor - ground_at`); anything set
+  down at a fixed height (a spawn) is lifted to the ground (`spawn_zombie_as`, `spawn_vehicle`,
+  `spawn_spider_as` do). A new list of places in `City` is shifted in `drape` with the rest.
 - `cargo fmt` before committing.

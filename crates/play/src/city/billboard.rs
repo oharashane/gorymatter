@@ -120,15 +120,10 @@ fn boxes_at(c: Vec3, along: Vec3, out: Vec3) -> Vec<Aabb> {
 }
 
 impl Gen {
-    /// The billboard (see the module's note) on the middle of `blocks` (`sw` its sidewalks'
-    /// width), where it first stands clear.
-    pub(super) fn billboard(&mut self, blocks: &[[f32; 4]], sw: f32) {
-        let Some(&[x0, z0, x1, z1]) = blocks
-            .iter()
-            .find(|b| b[0] < 0.0 && b[2] > 0.0 && b[1] < 0.0 && b[3] > 0.0)
-        else {
-            return;
-        };
+    /// The billboard (see the module's note) on the middle block `middle` (`sw` its sidewalks'
+    /// width; where its site has set it down, D-180's stage 4), where it first stands clear.
+    pub(super) fn billboard(&mut self, middle: [f32; 4], sw: f32) {
+        let [x0, z0, x1, z1] = middle;
         let _ = sw;
         // (the west side by the start street first, from its north end; then the north side
         // from its west end; then the east and the south)

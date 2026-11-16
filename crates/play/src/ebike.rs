@@ -40,6 +40,20 @@ pub(crate) const RACKS: [([f32; 2], f32, [f32; 2]); 2] = [
     ([-20.5, 156.0], -90.0, [0.0, 1.0]),
     ([50.6, -10.0], -90.0, [0.0, 1.0]),
 ];
+/// The racks as they stand (D-180's stage 4): the second, across the street east of the middle
+/// block, is on the middle block's own east sidewalk, facing its street, once the middle block's site
+/// has moved it (where it stood would be some other ground).
+pub(crate) fn racks(c: &city::City) -> [([f32; 2], f32, [f32; 2]); 2] {
+    let mut r = RACKS;
+    let site = c.sites.middle;
+    if !site.is_home() {
+        let at = site.point(Vec3::new(31.6, 0.0, RACKS[1].0[1]));
+        let along = site.way(Vec3::new(RACKS[1].2[0], 0.0, RACKS[1].2[1]));
+        r[1] = ([at.x, at.z], site.heading(90.0), [along.x, along.z]);
+    }
+    r
+}
+
 /// How far along its sidewalk a rack may be moved from where it is wanted to find room, m, in
 /// steps of `ROOM_STEP`.
 const ROOM_REACH: f32 = 8.0;
@@ -107,7 +121,7 @@ impl Game {
         if std::env::var("PLAY_RACKS").is_ok_and(|v| v == "0") {
             return Ok(());
         }
-        for &(want, heading, along) in RACKS.iter() {
+        for (want, heading, along) in racks(&self.city) {
             let at = self.rack_room(Vec2::from(want), heading, Vec2::from(along));
             let q = Quat::from_rotation_y(heading.to_radians());
             let floor = self.floor_at(at.x, at.y, 1.0);

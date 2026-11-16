@@ -520,8 +520,8 @@ impl Game {
         }
     }
 
-    /// Tests: player `k` holds the wand, its power `t` picked (as the machine and E give it).
-    #[cfg(test)]
+    /// Tests and pictures (the webs' demo player, D-184): player `k` holds the wand, its power `t`
+    /// picked (as the machine and E give it).
     pub(crate) fn give_wand(&mut self, k: usize, t: Tool) {
         self.players[k].slot = slot_of(t);
         self.hold_wand(k);

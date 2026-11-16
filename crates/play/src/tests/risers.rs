@@ -179,7 +179,9 @@ fn ground_about(g: &mut Game, from: Vec3, radii: &[f32], step: f32, away: Vec3) 
                 .nav
                 .room(&g.world, 0, crate::smart::cell_of(p))
                 .unwrap_or(0);
-            if cost != 0 && cost <= crate::smart::OPEN && f < 0.3 && room >= 4 {
+            // (over the town's ground, where it has hills, D-186)
+            let f_up = f - g.ground_at(p.x, p.z);
+            if cost != 0 && cost <= crate::smart::OPEN && f_up < 0.3 && room >= 4 {
                 out.push(p.with_y(f));
             }
         }
@@ -202,7 +204,9 @@ fn sound_places(seed: u32, most: usize) -> Vec<Vec3> {
             .nav
             .room(&g.world, 0, crate::smart::cell_of(p))
             .unwrap_or(0);
-        if cost == crate::smart::OPEN && f < 0.3 && room >= crate::smart::ROOM_MOST {
+        // (over the town's ground, where it has hills, D-186)
+        let f_up = f - g.ground_at(p.x, p.z);
+        if cost == crate::smart::OPEN && f_up < 0.3 && room >= crate::smart::ROOM_MOST {
             out.push(p.with_y(f));
             if out.len() >= most {
                 break;
