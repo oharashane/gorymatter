@@ -404,9 +404,19 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `climb_measured` takes `CLIMBERS`, `CLIMB_SMART=1`, `CLIMB_KIND` and `drop:H`; `mix_measured`
   takes `CLIMBERS`; `train/runs/climb2/town.sh` runs them as D-108's addition did.
 - Zombies hear (D-105, `play::hear`): every event goes through `Game::event`, which hands it to
-  `Game::sound`, so a new event that is a sound needs a row in `reach_of` (and a world setting if it
-  is a new kind of sound). A shot in a test's scene draws every zombie with nobody within its aggro,
-  a risen one too (D-107), from up to a rifle's reach; `smart_tune.hear` off for a scene that should not. Smart zombies'
+  `Game::sound`; since D-179 an event is heard as loud as the page's `SOUNDS` entry of its kind plays
+  (`loud.rs`, made by `node train/runs/ears/loud.js`: run it again when a page sound changes, and
+  play's `every_page_sound_has_a_loudness` fails for one with no row), never less far than D-105's
+  table (`hear::floor_105`); a sound whose loudness hangs on its event's fields needs its variants
+  in `loud.js` and `reach_of`. A shot in a test's scene draws every zombie that sees nobody, from up
+  to a rifle's reach; `smart_tune.hear` off for a scene that should not.
+- Zombies see (D-179, `play::eyes`): a zombie goes after only whoever it sees (a ray from its head to
+  their chest, 30 m in moonlight, the aggro in lamp light or under the sun, half to its sides, none
+  behind) or touches (1.5 m), else to what it heard or where it last saw them. A test's zombie on the
+  far floor (dark) more than 30 m off, behind a wall or facing away does not come for a silent player:
+  `g.smart_tune.telepathy = true` is the game before (the nearest within its reach) for a scene that
+  measures something else (D-61's stuck rule and D-89's walled scene use it); `g.flip_sun(0)` lights
+  everything. `Game::event_unheard` is an event no zombie hears (an idle zombie's groan). Smart zombies'
   intercepting and surrounding are `Tune::meet` and `Tune::surround` (play's `tests/smarter.rs`'s
   `tune_of("before")` is D-89's smart zombie).
 - The spiders' wits (D-100, `play::prowl`) plan on the smart zombies' walk grid through a fit of
@@ -432,6 +442,30 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   at the first step after the raised places (`make_billboard`); a test that sizes anything by
   `things` before the first step is one short. A held thing's `feet` (two for the billboard) are
   what the smart zombies' map sees of it.
+- Screens' shows (D-178, `crates/play/src/show.rs`, `gmat::anim`): animations are text files in
+  `screens/` (`screens/README.md` has the format; `gmat check screens/x.txt` lists a file's
+  problems), sent to a page once, gzipped, at `/anims/<key>.json` (the key in the welcome, and an
+  `anims` event when a file changes: the folder is looked at every 10 s). A showing is a
+  `screen::Play` (its file's name, the tick it began, its values) on a screen (`screen` event with
+  `play`), a cab (`cabscreen`'s `play`) or a car's centre screen (`carscreen`); the page plays the
+  frames from the server's tick. What each screen shows is worked out from the world each tick
+  (`want_play`: the race's phase, the broadcast's minute, a screen booting), and sent only when its
+  name or first tick changes, so a showing's values are those of its first tick. A file's length is
+  the server's to know (`Library::ticks`): `race-count` must last `LAMPS * LAMP` and `race-ready`
+  `WAIT` (play's `every_show_is_a_file_that_fits`). The broadcast's screens are made by the game at
+  the end of the first step after the robot race's board (`make_broadcast`), the town's things
+  untouched: a test that sizes screens or things by the first step meets six more screens and four
+  more things; `PLAY_NO_BROADCAST=1` leaves them out. They are lit by themselves (`Screen::own`, a
+  sign with `own` on the page), told dark by a `screen` event (`dark`) when they fall.
+  `PLAY_WELCOME_DEMO`, `PLAY_EYE_DEMO` and `PLAY_BROADCAST_DEMO` are for pictures.
+- D-178's addition: a race with the robot is told by `show::verdict` (`Plain`, `Robot`, `Pending`,
+  `Claimed`, `Review`): a player first by no more than `show::CLOSE` of their time is beaten on
+  every board, the photo board, the timing tower, the robot race's board and the broadcast
+  (`claimed_winner`), never in `laps.json`; anything that says who won a race asks it, not
+  `race_order`. The centre screens' map is `map.rs`: the road graph, the track's middle, a 2 m mask
+  of what is built and the places, sent once a page at `/map/<key>.json` and made again in
+  `town_settled` (a `map` event); a screen's file draws it with `@map ROWS`. `PLAY_RACE_DEMO=claim@S`
+  and `PLAY_WELCOME_DRIVE=1` are for pictures.
 - The car lot is at the dealership on the outskirts (D-128, `city/dealer.rs`): its parts are made where
   they always were in the town's list (`car_lot`, the middle block's turn), only placed out there, so
   its solids are made in the same order. The showroom and the paving, then the corner building on the

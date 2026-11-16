@@ -34,6 +34,7 @@ mod dump;
 mod ebike;
 mod electric;
 mod eraser;
+mod eyes;
 mod factory;
 mod falls;
 mod fastcars;
@@ -54,8 +55,10 @@ mod kits;
 mod laps;
 mod limo;
 mod lot;
+mod loud;
 mod lowrider;
 mod manhole;
+mod map;
 mod monster;
 mod mounted;
 mod net;
@@ -86,6 +89,7 @@ mod semi;
 mod settings;
 mod shock;
 mod shop;
+mod show;
 mod sleep;
 mod smart;
 mod solid;
@@ -173,6 +177,9 @@ const AIR_ACCEL: f32 = 1.0;
 const HOP_TOP: f32 = 24.0;
 /// Walking down the pistol's sights, m/s.
 const AIM_PACE: f32 = 1.8;
+/// Sneaking (C held on foot, D-179), m/s: as slow as down the sights, under the pace whose steps
+/// a zombie hears (`hear::STEP_LOUD`).
+pub(crate) const SNEAK_PACE: f32 = 1.8;
 /// Leaning out down the sights (the owner, 2026-11-02: "when in aiming mode, i want A and D
 /// keys to move only slightly, but more lean to that side, like rainbow six games peaking
 /// around a corner"): A and D lean you out up to `LEAN_REACH` m at the eye, the body tipped
@@ -512,6 +519,9 @@ struct Input {
     yaw: f32,
     #[serde(default)]
     run: bool,
+    /// C held on foot: sneaking, a slow walk whose steps the zombies do not hear (D-179).
+    #[serde(default)]
+    sneak: bool,
     #[serde(default)]
     hb: bool,
     #[serde(default)]
@@ -524,6 +534,12 @@ struct Input {
     /// The grab held (the left button).
     #[serde(default)]
     grab: bool,
+    /// The right button held, and its presses so far: the bare hands' right hand (D-172's
+    /// addition: each button its own hand).
+    #[serde(default)]
+    rgrab: bool,
+    #[serde(default)]
+    rclicks: u32,
     /// Throws asked for (right clicks); `run` held at the click makes it a yeet.
     #[serde(default)]
     throws: u32,
@@ -1299,6 +1315,8 @@ struct Game {
     crash: crash::Crash,
     /// The falls' pictures' scene (D-175, `falls`).
     fall_demo: falls::FallDemo,
+    /// The zombies' ears' picture (D-179).
+    ears_demo: eyes::EarsDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -1388,6 +1406,8 @@ struct Game {
     flats: std::collections::VecDeque<roadkill::Flat>,
     flat_count: u32,
     screens: Vec<screen::Screen>,
+    /// What the screens show over their rows (D-178): the race's, the broadcast's, the cars'.
+    shows: show::Shows,
     /// The highway's parts as they stood where the race track's gates cut it, and the fence
     /// that stood over its sound wall (D-129): made where they always were, taken away at the
     /// first step (`make_track`).
@@ -1673,6 +1693,8 @@ struct Zombie {
     wits: smart::Wits,
     /// Asleep with nobody near, or wandering as the nearest to a player (D-168's additions).
     nap: wander::Nap,
+    /// Who it sees or feels (D-179).
+    eyes: eyes::Eyes,
 }
 
 /// How one zombie differs from another of its kind and walk (D-87): `size` times its kind's
@@ -2156,6 +2178,7 @@ impl Game {
             corpses: Vec::new(),
             crash: crash::Crash::default(),
             fall_demo: falls::FallDemo::default(),
+            ears_demo: eyes::EarsDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -2300,6 +2323,7 @@ impl Game {
             flats: std::collections::VecDeque::new(),
             flat_count: 0,
             screens: Vec::new(),
+            shows: show::Shows::default(),
             uncut_bodies,
             gates: Vec::new(),
             town: daily::Town {
@@ -3177,6 +3201,7 @@ impl Game {
             leave: 0,
             wits: smart::Wits::default(),
             nap: wander::Nap::default(),
+            eyes: eyes::Eyes::default(),
         });
         Ok(())
     }
@@ -3359,6 +3384,16 @@ impl Game {
                 let sideways = here.dot(Vec3::from(c.lateral));
                 slip = slip.max(rolling.hypot(sideways));
             }
+            // (its doors worked by hand, D-172: swinging on their hinges is a door working, not
+            // metal bending, as the bus's are, D-111; D-179 found a sedan's door opened by E heard
+            // as a crunch)
+            let worked: Vec<BodyId> = self
+                .doors
+                .list
+                .iter()
+                .filter(|d| d.slot == slot)
+                .map(|d| d.body)
+                .collect();
             let n = &mut self.noise[slot];
             let skid = ((slip - SKID_FROM) / SKID_FULL).clamp(0.0, 1.0);
             if skid > 0.0 && down > 0 && tick >= n.skid_at {
@@ -3396,6 +3431,7 @@ impl Game {
                 if p.weld.is_none()
                     || (v.model == "bus" && p.id.starts_with("door_"))
                     || (v.model == "van" && crate::van::DOORS.contains(&p.id.as_str()))
+                    || worked.contains(&p.body)
                 {
                     continue;
                 }
@@ -3488,37 +3524,29 @@ impl Game {
         }
     }
 
-    /// The zombies: each walks toward the nearest player within `AGGRO` m, or stands.
+    /// The zombies: each goes after the player it sees or feels, else to what it heard or where it
+    /// last saw someone (D-179), else wanders or stands.
     fn zombies(&mut self) {
         let aggro = self.settings.get(settings::K::Aggro);
         // (nobody in the hospital's refuge is hunted, D-86)
         let refuge = self.refuge();
-        let targets: Vec<Vec3> = self
-            .players
-            .iter()
-            .filter_map(|p| match (p.character, p.eye) {
-                (Some(c), _) => self
-                    .world
-                    .character(c)
-                    .ok()
-                    .map(|c| Vec3::from(c.position())),
-                (None, Some(e)) => self
-                    .objs
-                    .get(e)
-                    .and_then(|o| o.body)
-                    .and_then(|b| pose(&self.world, b))
-                    .map(|(p, _)| p),
-                _ => None,
-            })
+        let people: Vec<(usize, Vec3)> = (0..self.players.len())
+            .filter_map(|k| self.target_at(k).map(|t| (k, t)))
             .collect();
         // (and those in it, whom it ignores and walks away from, D-86)
-        let (hidden, targets): (Vec<Vec3>, Vec<Vec3>) = targets
+        let (hidden, out): (Vec<(usize, Vec3)>, Vec<(usize, Vec3)>) = people
             .into_iter()
-            .partition(|t| refuge.is_some_and(|r| r.has(*t)));
+            .partition(|t| refuge.is_some_and(|r| r.has(t.1)));
+        let hidden: Vec<Vec3> = hidden.into_iter().map(|t| t.1).collect();
+        let (ks, targets): (Vec<usize>, Vec<Vec3>) = out.into_iter().unzip();
         let leave_for = (refuge::LEAVE_FOR / DT).round() as u64;
+        // (the players' footsteps, heard, D-179)
+        self.steps();
         if self.kits.is_empty() {
             return;
         }
+        // (what each sees or feels, D-179)
+        self.look(&ks, aggro);
         // (those at a closed car someone sits in go to a window of it and bang on it, D-101)
         let at_windows = self.window_wants(aggro);
         // (who steps up, D-108: the smart ones' plans go up steps while they do)
@@ -3537,7 +3565,7 @@ impl Game {
         let tune = self.smart_tune;
         let heads: Vec<f32> = self.kits.iter().map(|k| k.head_up).collect();
         let ground = [self.ground];
-        let mut voices: Vec<(&str, Vec3)> = Vec::new();
+        let mut voices: Vec<(&str, Vec3, bool)> = Vec::new();
         for (zi, z) in self.zombies.iter_mut().enumerate() {
             // (asleep: nothing read, nothing decided, nothing driven)
             if z.nap.asleep {
@@ -3551,15 +3579,21 @@ impl Game {
                 continue;
             }
             let at = state.pos[h::PELVIS];
-            let near = targets
+            // (the nearest anyone is, for its voice: a groan for whoever is in earshot)
+            let nearest = targets
                 .iter()
                 .map(|t| (*t - at).with_y(0.0))
                 .min_by(|a, b| a.length().total_cmp(&b.length()));
+            // (whoever it sees or feels, D-179: it goes after them, nobody else)
+            let near = z.eyes.on.map(|s| (s.at - at).with_y(0.0));
+            // (after something: someone it sees or feels, a sound or where it last saw someone)
+            let after = z.eyes.on.is_some() || z.wits.heard.is_some();
             // (its wish as it was, for a smart one squaring up to a step, D-108)
             let wish0 = z.brain.as_ref().map_or(Vec3::Z, |b| b.wish);
             // its voice: a groan now and then while anyone is in earshot, a snarl at someone close
+            // it sees; a groan draws other zombies only while it is after something (D-179)
             if z.brain.is_some() && !z.body.spec.parts[h::HEAD].cut {
-                let d = near.map_or(f32::MAX, |d| d.length());
+                let d = nearest.map_or(f32::MAX, |d| d.length());
                 let head = state.pos[h::HEAD];
                 if d < VOICE_REACH && self.tick >= z.groan_at {
                     // (not all at once when someone first comes near: the first is put off)
@@ -3570,19 +3604,26 @@ impl Game {
                     let span = GROAN_EVERY.1 - GROAN_EVERY.0;
                     z.groan_at = self.tick + GROAN_EVERY.0 + self.rng as u64 % span;
                     if !first {
-                        voices.push(("groan", head));
+                        voices.push(("groan", head, after && tune.groans));
                     }
                 }
-                if d < SNARL_NEAR && self.tick >= z.snarled + SNARL_AGAIN {
+                if near.is_some_and(|d| d.length() < SNARL_NEAR)
+                    && self.tick >= z.snarled + SNARL_AGAIN
+                {
                     z.snarled = self.tick;
-                    voices.push(("snarl", head));
+                    voices.push(("snarl", head, tune.groans));
                 }
             }
             // (stunned: its motors let go, its brain waits, D-78)
             if self.tick < z.stunned {
                 continue;
             }
-            let reach = z.reach(aggro);
+            // (whoever it sees or feels is in reach, D-179: before, the nearest within this)
+            let reach = if z.eyes.on.is_some() {
+                f32::INFINITY
+            } else {
+                z.reach(aggro)
+            };
             // (the hospital is a refuge, D-86: it turns along the refuge's edge or stops there
             // rather than go in, and inside it walks out)
             let inside = refuge.is_some_and(|r| r.has(at));
@@ -3644,7 +3685,7 @@ impl Game {
                         } else {
                             if charge && br.want != Gait::Run && !z.body.spec.parts[h::HEAD].cut {
                                 z.snarled = self.tick;
-                                voices.push(("snarl", state.pos[h::HEAD]));
+                                voices.push(("snarl", state.pos[h::HEAD], tune.groans));
                             }
                             br.ask(if charge { Gait::Run } else { Gait::Walk });
                         }
@@ -3723,7 +3764,10 @@ impl Game {
             }
             let Some(br) = z.brain.as_mut() else { continue };
             if br.want == Gait::Crawl {
-                if let Some(d) = near.filter(|d| d.length() > 0.5) {
+                // (toward whoever it sees or feels, else what it heard, D-179: before, the nearest
+                // player anywhere)
+                let heard = z.wits.heard.map(|h| (h.at - at).with_y(0.0));
+                if let Some(d) = near.or(heard).filter(|d| d.length() > 0.5) {
                     br.wish = d.normalize();
                 }
                 if let Some(w) = away.filter(|_| leaving) {
@@ -3777,8 +3821,12 @@ impl Game {
             let head_up = heads.get(z.kind).copied().unwrap_or(heads[0]) * z.var.size;
             let _ = br.tick(&mut self.world, &z.body, &state, &ground, head_up);
         }
-        for (kind, at) in voices {
-            self.event(kind, at, json!({}));
+        for (kind, at, heard) in voices {
+            if heard {
+                self.event(kind, at, json!({}));
+            } else {
+                self.event_unheard(kind, at, json!({}));
+            }
         }
     }
 
@@ -4423,8 +4471,10 @@ impl Game {
             "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
         ];
         let v = &mut self.vehs[slot];
+        // (nothing comes off the cyber truck, its doors neither, D-52, D-172's addition)
+        let steel = v.model == "cyber";
         for p in v.built.panels.iter_mut() {
-            if p.weld.is_some() && !keep.iter().any(|k| p.id.starts_with(k)) {
+            if p.weld.is_some() && !steel && !keep.iter().any(|k| p.id.starts_with(k)) {
                 p.detach(&mut self.world);
             }
         }
@@ -4497,8 +4547,8 @@ impl Game {
             }
             self.tally_zombie(z, was, "zombies_blast", by);
         }
-        // the loose panels of cars near it
-        for v in self.vehs.iter_mut() {
+        // the loose panels of cars near it (none of the cyber truck's, D-52, D-172's addition)
+        for v in self.vehs.iter_mut().filter(|v| v.model != "cyber") {
             let keep = [
                 "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
@@ -4591,6 +4641,11 @@ impl Game {
     fn event(&mut self, kind: &str, at: Vec3, more: Value) {
         // (a sound the zombies may hear, D-105)
         self.sound(kind, at, &more);
+        self.event_unheard(kind, at, more);
+    }
+
+    /// An event the zombies do not hear (an idle zombie's groan, D-179).
+    fn event_unheard(&mut self, kind: &str, at: Vec3, more: Value) {
         let mut e = json!({"k": kind, "at": [at.x, at.y, at.z]});
         if let (Some(e), Value::Object(m)) = (e.as_object_mut(), more) {
             e.extend(m);
@@ -5702,7 +5757,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5729,7 +5784,13 @@ impl Game {
             // (the cybercabs' screens, D-148)
             self.cabs_json(),
             // (the broken glass lying about, D-165)
-            self.glass_json()
+            self.glass_json(),
+            // (the screens' animations' key, `/anims/<key>.json`, and the centre screens'
+            // showings, D-178)
+            json!(gmat::anim::library().key),
+            self.car_plays_json(),
+            // (the centre screens' map's key, `/map/<key>.json`, D-178's addition)
+            json!(self.shows.map_key)
         )
     }
 
@@ -6409,6 +6470,12 @@ impl Game {
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
+            // (and the robots' broadcast screens after it, D-178)
+            if let Err(e) = self.make_broadcast() {
+                eprintln!("play: the broadcast's screens: {e}");
+            }
+            // (and the centre screens' map of it all, D-178's addition)
+            self.refresh_map();
             // (and the bats in their colonies, hulks and cars, the last bodies of all, D-181)
             if let Err(e) = self.make_bats() {
                 eprintln!("play: the bats: {e}");
@@ -6439,6 +6506,8 @@ impl Game {
         self.heli_demo();
         // (for pictures, a race's count started or a finish staged, D-136)
         self.race_demo();
+        // (for pictures, a centre screen's wake and welcome, D-178)
+        self.welcome_demo();
         self.rig_demo();
         // (for pictures, a ready car rolled out of its spot in the pit garage, D-156)
         self.ready_demo();
@@ -6467,6 +6536,8 @@ impl Game {
         self.crash_demo();
         // (for pictures, a run off a pillar, D-175)
         self.fall_demo();
+        // (for pictures, a sneak past a zombie and a door slammed, D-179)
+        self.ears_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
@@ -6889,13 +6960,15 @@ impl Game {
         // (injured, you still run and hop: you have 10 s to reach the hospital, D-84)
         wish *= if sights {
             aim
+        } else if input.sneak {
+            SNEAK_PACE.min(walk)
         } else if input.run {
             run
         } else {
             walk
         } * (1.0 - grapple::HEFT_PACE * heft)
             // (dragging a body by the hand, D-172)
-            * (1.0 - hands::DRAG_PACE * p.bare.strain * f32::from(u8::from(p.bare.point)));
+            * p.bare.pace();
         // held in another's current (the gravity wand's grab, D-95): your keys do nothing
         if self.tick < p.jolted {
             wish = Vec3::ZERO;
@@ -7647,7 +7720,7 @@ impl Game {
             return;
         }
         // the bare hands: a tap punches, held they grab, the right button throws (D-172)
-        self.bare_hands(k, eye, look, pressed);
+        self.bare_hands(k, eye, look);
     }
 
     /// The connector wand (D-22, 5): a click picks where one end goes (what you look at within
@@ -9355,6 +9428,8 @@ impl Game {
         }
         // (the helicopter's engine started as you sit, its rotor spinning up, D-134)
         self.heli_seated(k, slot);
+        // (a car with a screen in the middle of its dash wakes as you sit, D-178)
+        self.car_seated(k, slot);
         Ok(())
     }
 
@@ -10008,6 +10083,53 @@ fn connection(mut stream: TcpStream, lines: &net::Lines, page: &Path) {
         .and_then(|k| k.strip_suffix(".json"))
     {
         match lines.world.gz_of(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
+    // the centre screens' map (D-178's addition): the roads, the track, what is built, the places
+    if let Some(key) = path
+        .strip_prefix("/map/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match map::map_gz(key) {
+            Some(gz) => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\nCache-Control: private, max-age=31536000, immutable\r\nConnection: close\r\n\r\n",
+                    gz.len()
+                );
+                let _ = stream.write_all(&gz);
+            }
+            None => {
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: 8\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nnot here"
+                );
+            }
+        }
+        return;
+    }
+    // the screens' animations (D-178): the folder `screens/` as the pages read it, gzipped, by
+    // its key (a new key when a file changes)
+    if let Some(key) = path
+        .strip_prefix("/anims/")
+        .and_then(|k| k.strip_suffix(".json"))
+    {
+        match show::anims_gz(key) {
             Some(gz) => {
                 let _ = write!(
                     stream,
@@ -10855,6 +10977,7 @@ mod tests {
     mod driving;
     mod dually;
     mod dump;
+    mod ears;
     pub(crate) mod ebike;
     mod engines;
     mod ev;
@@ -10893,6 +11016,7 @@ mod tests {
     mod roadster;
     mod robot;
     mod semi;
+    mod shows;
     mod sightlines;
     mod sleep;
     mod smallcars;
@@ -12304,7 +12428,9 @@ mod tests {
         );
         // the dead six became remains after `DEAD_LIES`
         assert!(g.pieces.len() >= 6);
-        // the risen come for you
+        // the risen come for you (as D-24 had them, hunting from anywhere: since D-179 only with
+        // the game before's telepathy, as they find you by what they hear and see)
+        g.smart_tune.telepathy = true;
         let you = Vec3::from(
             g.world
                 .character(g.players[0].character.unwrap())

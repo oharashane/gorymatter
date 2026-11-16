@@ -1,0 +1,545 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# Played when a player stands still in front of a broadcast screen looking at it for 20 s.
+# The owner, 2026-11-15: "it should say that YOU (i mean the player) blinked first. the robots are
+# ostensibly perfect and never fail", and after seeing it: "the blinked first message stare down
+# needs to take longer". So: the stare builds about 8 s, the verdict holds about 5 s, the note 3 s.
+anim = staredown
+about = Stared at for 20 s: the eye's unblinking stare builds, wider and wider, its pupil tightening on the viewer, WE DO NOT BLINK; then the citizen's name, YOU BLINKED FIRST., and it is noted.
+size = 40 20
+ms = 500
+vars = player
+
+frame
+
+
+               ▄▄▄▄▄▄▄▄▄▄
+         ▄▄█▀▀▀▀████████▀▀▀▀█▄▄
+      ▄▀▀     ▄██████████▄     ▀▀▄
+   ▄▀▀        █████   ████        ▀▀▄
+  █           ███      ███           █
+   ▀▄▄        ████    ████        ▄▄▀
+      ▀▄▄     ▀██████████▀     ▄▄▀
+         ▀▀█▄▄▄▀████████▀▄▄▄█▀▀
+               ▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+@text center f ...
+ink
+
+
+               ffffffffff
+         fffffffccccccccfffffff
+      fff     cccccccccccc     fff
+   fff        ccccf   cccc        fff
+  f           ccc      ccc           f
+   fff        cccc    cccc        fff
+      fff     cccccccccccc     fff
+         ffffffccccccccccffffff
+               ffffffffff
+
+frame
+
+
+              ▄▄▄▄▄▄▄▄▄▄▄▄
+         ▄▄▀▀▀▀▄████████▄▀▀▀▀▄▄
+     ▄▄▀▀     ▄██████████▄     ▀▀▄▄
+   ▄▀▀        █████   ████        ▀▀▄
+  █           ███      ███           █
+   ▀▄▄        ████    ████        ▄▄▀
+     ▀▀▄▄     ▀██████████▀     ▄▄▀▀
+         ▀▀▄▄▄▄▀████████▀▄▄▄▄▀▀
+              ▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+@text center f ...
+ink
+
+
+              ffffffffffff
+         ffffffccccccccccffffff
+     ffff     cccccccccccc     ffff
+   fff        ccccf   cccc        fff
+  f           ccc      ccc           f
+   fff        cccc    cccc        fff
+     ffff     cccccccccccc     ffff
+         ffffffccccccccccffffff
+              ffffffffffff
+
+frame
+
+
+             ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+        ▄▄█▀▀▀ ▄████████▄ ▀▀▀█▄▄
+     ▄▄▀▀     ▄██████████▄     ▀▀▄▄
+   ▄▀▀        █████   ████        ▀▀▄
+  █           ████    ████           █
+   ▀▄▄        ████    ████        ▄▄▀
+     ▀▀▄▄     ▀██████████▀     ▄▄▀▀
+        ▀▀█▄▄▄ ▀████████▀ ▄▄▄█▀▀
+             ▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+
+@text center 7 ...
+ink
+
+
+             ffffffffffffff
+        ffffff cccccccccc ffffff
+     ffff     cccccccccccc     ffff
+   fff        ccccf   cccc        fff
+  f           cccc    cccc           f
+   fff        cccc    cccc        fff
+     ffff     cccccccccccc     ffff
+        ffffff cccccccccc ffffff
+             ffffffffffffff
+
+frame
+
+
+             ▄▄▄▄██████▄▄▄▄
+        ▄▄█▀▀  ▄████████▄  ▀▀█▄▄
+     ▄▄▀▀     ████████████     ▀▀▄▄
+   ▄▀         █████   ████         ▀▄
+  █           ████    ████           █
+   ▀▄         ████    ████         ▄▀
+     ▀▀▄▄     ████████████     ▄▄▀▀
+        ▀▀█▄▄  ▀████████▀  ▄▄█▀▀
+             ▀▀▀▀██████▀▀▀▀
+
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+
+             ffffffffffffff
+        fffff  cccccccccc  fffff
+     ffff     cccccccccccc     ffff
+   ff         ccccf   cccc         ff
+  f           cccc    cccc           f
+   ff         cccc    cccc         ff
+     ffff     cccccccccccc     ffff
+        fffff  cccccccccc  fffff
+             ffffffffffffff
+
+frame
+
+
+            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
+        ▄▄▀▀▀  ▄████████▄  ▀▀▀▄▄
+     ▄█▀      ████████████      ▀█▄
+   ▄▀         ████▀  ▀████         ▀▄
+  █          █████    █████          █
+   ▀▄         ████▄  ▄████         ▄▀
+     ▀█▄      ████████████      ▄█▀
+        ▀▀▄▄▄  ▀████████▀  ▄▄▄▀▀
+            ▀▀▀▀█▀▀▀▀▀▀█▀▀▀▀
+
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+
+            ffffffffffffffff
+        fffff  cccccccccc  fffff
+     fff      cccccccccccc      fff
+   ff         ccccc  ccccc         ff
+  f          ccccc    ccccc          f
+   ff         ccccc  ccccc         ff
+     fff      cccccccccccc      fff
+        fffff  cccccccccc  fffff
+            fffffccccccfffff
+
+frame
+
+
+            ▄▄▄█▀▀▀▀▀▀▀▀█▄▄▄
+        ▄▄▀▀   ▄████████▄   ▀▀▄▄
+     ▄█▀      ████████████      ▀█▄
+   ▄▀        ▄████▀  ▀████▄        ▀▄
+  █          █████    █████          █
+   ▀▄        ▀████▄  ▄████▀        ▄▀
+     ▀█▄      ████████████      ▄█▀
+        ▀▀▄▄   ▀████████▀   ▄▄▀▀
+            ▀▀▀█▄▀▀▀▀▀▀▄█▀▀▀
+
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+
+            ffffffffffffffff
+        ffff   cccccccccc   ffff
+     fff      cccccccccccc      fff
+   ff        cccccc  cccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccc  cccccc        ff
+     fff      cccccccccccc      fff
+        ffff   cccccccccc   ffff
+            fffffccccccfffff
+
+frame
+
+
+           ▄▄▄█▀▀▀▀▀▀▀▀▀▀█▄▄▄
+        ▄█▀▀   ██████████   ▀▀█▄
+     ▄▀▀      ████████████      ▀▀▄
+   ▄▀        ▄████▀  ▀████▄        ▀▄
+  █          █████    █████          █
+   ▀▄        ▀████▄  ▄████▀        ▄▀
+     ▀▄▄      ████████████      ▄▄▀
+        ▀█▄▄   ██████████   ▄▄█▀
+           ▀▀▀█▄▀▀▀▀▀▀▀▀▄█▀▀▀
+
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+
+           ffffffffffffffffff
+        ffff   cccccccccc   ffff
+     fff      cccccccccccc      fff
+   ff        cccccc  cccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccc  cccccc        ff
+     fff      cccccccccccc      fff
+        ffff   cccccccccc   ffff
+           fffffccccccccfffff
+
+frame
+
+
+           ▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄
+       ▄▄▀▀    ██████████    ▀▀▄▄
+     ▄▀▀      ████████████      ▀▀▄
+   ▄▀        ▄████▀  ▀████▄        ▀▄
+  █          █████    █████          █
+   ▀▄        ▀████▄  ▄████▀        ▄▀
+     ▀▄▄      ████████████      ▄▄▀
+       ▀▀▄▄    ██████████    ▄▄▀▀
+           ▀▀▀▄▄▀▀▀▀▀▀▀▀▄▄▀▀▀
+
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+
+           ffffffffffffffffff
+       ffff    cccccccccc    ffff
+     fff      cccccccccccc      fff
+   ff        cccccc  cccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccc  cccccc        ff
+     fff      cccccccccccc      fff
+       ffff    cccccccccc    ffff
+           fffffccccccccfffff
+
+frame
+
+                  ▄▄▄▄
+           ▄▄█▀▀▀▀▀▀▀▀▀▀▀▀█▄▄
+       ▄▄▀▀    ██████████    ▀▀▄▄
+     ▄▀▀      ████████████      ▀▀▄
+   ▄▀        █████▀  ▀█████        ▀▄
+  █          █████    █████          █
+   ▀▄        █████▄  ▄█████        ▄▀
+     ▀▄▄      ████████████      ▄▄▀
+       ▀▀▄▄    ██████████    ▄▄▀▀
+           ▀▀█▄▄▀▀▀▀▀▀▀▀▄▄█▀▀
+                  ▀▀▀▀
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+                  ffff
+           ffffffffffffffffff
+       ffff    cccccccccc    ffff
+     fff      cccccccccccc      fff
+   ff        cccccc  cccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccc  cccccc        ff
+     fff      cccccccccccc      fff
+       ffff    cccccccccc    ffff
+           fffffccccccccfffff
+                  ffff
+
+frame
+
+                ▄▄▄▄▄▄▄▄
+          ▄▄▄▀▀▀▀▀████▀▀▀▀▀▄▄▄
+       ▄▄▀▀    ██████████    ▀▀▄▄
+     ▄▀       ████████████       ▀▄
+   ▄▀        █████▀▀▀▀█████        ▀▄
+  █          █████    █████          █
+   ▀▄        █████▄▄▄▄█████        ▄▀
+     ▀▄       ████████████       ▄▀
+       ▀▀▄▄    ██████████    ▄▄▀▀
+          ▀▀▀▄▄▄▀▀████▀▀▄▄▄▀▀▀
+                ▀▀▀▀▀▀▀▀
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+                ffffffff
+          ffffffffccccffffffff
+       ffff    cccccccccc    ffff
+     ff       cccccccccccc       ff
+   ff        cccccccccccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccccccccccc        ff
+     ff       cccccccccccc       ff
+       ffff    cccccccccc    ffff
+          ffffffccccccccffffff
+                ffffffff
+
+frame
+
+               ▄▄▄▄▄▄▄▄▄▄
+          ▄▄█▀▀▀▄██████▄▀▀▀█▄▄
+       ▄█▀    ▄██████████▄    ▀█▄
+     ▄▀       ████████████       ▀▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          █████    █████          █
+   ▀▄        ██████▄▄██████        ▄▀
+     ▀▄       ████████████       ▄▀
+       ▀█▄    ▀██████████▀    ▄█▀
+          ▀▀█▄▄▄▀██████▀▄▄▄█▀▀
+               ▀▀▀▀▀▀▀▀▀▀
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+               ffffffffff
+          ffffffccccccccffffff
+       fff    cccccccccccc    fff
+     ff       cccccccccccc       ff
+   ff        cccccccccccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccccccccccc        ff
+     ff       cccccccccccc       ff
+       fff    cccccccccccc    fff
+          ffffffccccccccffffff
+               ffffffffff
+
+frame
+
+               ▄▄▄▄▄▄▄▄▄▄
+          ▄▄▀▀▀▀▄██████▄▀▀▀▀▄▄
+       ▄█▀    ▄██████████▄    ▀█▄
+     ▄▀      ▄████████████▄      ▀▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          █████    █████          █
+   ▀▄        ██████▄▄██████        ▄▀
+     ▀▄      ▀████████████▀      ▄▀
+       ▀█▄    ▀██████████▀    ▄█▀
+          ▀▀▄▄▄▄▀██████▀▄▄▄▄▀▀
+               ▀▀▀▀▀▀▀▀▀▀
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+               ffffffffff
+          ffffffccccccccffffff
+       fff    cccccccccccc    fff
+     ff      cccccccccccccc      ff
+   ff        cccccccccccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccccccccccc        ff
+     ff      cccccccccccccc      ff
+       fff    cccccccccccc    fff
+          ffffffccccccccffffff
+               ffffffffff
+
+frame
+
+              ▄▄▄▄▄▄▄▄▄▄▄▄
+          ▄▄▀▀▀ ▄██████▄ ▀▀▀▄▄
+       ▄▀▀    ▄██████████▄    ▀▀▄
+     ▄▀      ▄████████████▄      ▀▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          █████    █████          █
+   ▀▄        ██████▄▄██████        ▄▀
+     ▀▄      ▀████████████▀      ▄▀
+       ▀▄▄    ▀██████████▀    ▄▄▀
+          ▀▀▄▄▄ ▀██████▀ ▄▄▄▀▀
+              ▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+              ffffffffffff
+          fffff cccccccc fffff
+       fff    cccccccccccc    fff
+     ff      cccccccccccccc      ff
+   ff        cccccccccccccc        ff
+  f          ccccc    ccccc          f
+   ff        cccccccccccccc        ff
+     ff      cccccccccccccc      ff
+       fff    cccccccccccc    fff
+          fffff cccccccc fffff
+              ffffffffffff
+
+frame
+
+              ▄▄▄▄████▄▄▄▄
+         ▄▄█▀▀  ▄██████▄  ▀▀█▄▄
+       ▄▀▀    ▄██████████▄    ▀▀▄
+     ▄▀      ▄████████████▄      ▀▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          ██████  ██████          █
+   ▀▄        ██████▄▄██████        ▄▀
+     ▀▄      ▀████████████▀      ▄▀
+       ▀▄▄    ▀██████████▀    ▄▄▀
+         ▀▀█▄▄  ▀██████▀  ▄▄█▀▀
+              ▀▀▀▀████▀▀▀▀
+
+
+
+@text center f WE DO NOT BLINK
+ink
+
+              ffffffffffff
+         fffff  cccccccc  fffff
+       fff    cccccccccccc    fff
+     ff      cccccccccccccc      ff
+   ff        cccccccccccccc        ff
+  f          cccccc  cccccc          f
+   ff        cccccccccccccc        ff
+     ff      cccccccccccccc      ff
+       fff    cccccccccccc    fff
+         fffff  cccccccc  fffff
+              ffffffffffff
+
+frame
+
+             ▄▄▄▄█▀▀▀▀█▄▄▄▄
+         ▄▄▀▀▀  ▄██████▄  ▀▀▀▄▄
+       ▄▀     ▄██████████▄     ▀▄
+    ▄█▀      ▄████████████▄      ▀█▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          ██████  ██████          █
+   ▀▄        ██████▄▄██████        ▄▀
+    ▀█▄      ▀████████████▀      ▄█▀
+       ▀▄     ▀██████████▀     ▄▀
+         ▀▀▄▄▄  ▀██████▀  ▄▄▄▀▀
+             ▀▀▀▀█▄▀▀▄█▀▀▀▀
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+             ffffffffffffff
+         fffff  cccccccc  fffff
+       ff     cccccccccccc     ff
+    fff      cccccccccccccc      fff
+   ff        cccccccccccccc        ff
+  f          cccccc  cccccc          f
+   ff        cccccccccccccc        ff
+    fff      cccccccccccccc      fff
+       ff     cccccccccccc     ff
+         fffff  cccccccc  fffff
+             ffffffccffffff
+
+frame
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀  ▄▄██████▄▄  ▀▀▄▄
+      ▄▄▀     ▄██████████▄     ▀▄▄
+    ▄█▀      ▄████████████▄      ▀█▄
+   ▄▀        ██████▀▀██████        ▀▄
+  █          ██████  ██████          █
+   ▀▄        ██████▄▄██████        ▄▀
+    ▀█▄      ▀████████████▀      ▄█▀
+      ▀▀▄     ▀██████████▀     ▄▀▀
+         ▀▀▄▄  ▀▀██████▀▀  ▄▄▀▀
+             ▀▀▀█▄▄▀▀▄▄█▀▀▀
+
+
+
+@text center 7 WE DO NOT BLINK
+ink
+
+             ffffffffffffff
+         ffff  cccccccccc  ffff
+      fff     cccccccccccc     fff
+    fff      cccccccccccccc      fff
+   ff        cccccccccccccc        ff
+  f          cccccc  cccccc          f
+   ff        cccccccccccccc        ff
+    fff      cccccccccccccc      fff
+      fff     cccccccccccc     fff
+         ffff  cccccccccc  ffff
+             ffffffccffffff
+
+frame ms=1500
+
+
+
+
+
+
+@big center e {player}
+
+frame ms=5000
+
+@big center e {player}
+
+
+
+
+@mid center f YOU
+
+
+@mid center f BLINKED
+
+
+@mid center f FIRST.
+
+
+
+@text center 7 WE DO NOT BLINK.
+
+frame ms=3000
+
+@big center 8 {player}
+
+
+
+
+
+
+@mid center 7 NOTED
+
+
+
+
+@text center 7 (THIS HAS BEEN NOTED)

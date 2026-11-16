@@ -767,7 +767,7 @@ impl Game {
 
     /// The player with id `id` finished a lap in `model` in `ticks`: kept under their name; a
     /// lap that takes its model's record is said to everyone (D-157).
-    fn lap_done(&mut self, id: u32, model: &str, ticks: u64) {
+    pub(crate) fn lap_done(&mut self, id: u32, model: &str, ticks: u64) {
         let Some((name, own)) = self.credited(Some(id)) else {
             return;
         };
@@ -794,6 +794,18 @@ impl Game {
             if new { ", the record" } else { "" }
         );
         if new {
+            // (the track's boards flash it, D-178)
+            self.shows.record = Some(
+                screen::Play::new("lap-record", self.tick)
+                    .with("name", name.to_uppercase())
+                    .with("car", label(model).to_uppercase())
+                    .with("time", lap_time(ticks))
+                    .with(
+                        "was",
+                        was.as_ref()
+                            .map_or("NONE".to_string(), |w| lap_time(w.ticks)),
+                    ),
+            );
             let text = record_news(&name, model, ticks, was.as_ref());
             println!("play: {text}");
             let at = self
@@ -1842,7 +1854,15 @@ pub(crate) mod tests {
                 // (the record board behind the start switch, D-157)
                 screen::Feed::Records,
                 // (the robot race's board by the pit lane, D-173)
-                screen::Feed::Rival
+                screen::Feed::Rival,
+                // (the robots' broadcast after it, D-178: the court house's roof, the hospital's
+                // front, two highway gantries a screen each way)
+                screen::Feed::Broadcast(crate::show::Spot::Court),
+                screen::Feed::Broadcast(crate::show::Spot::Hospital),
+                screen::Feed::Broadcast(crate::show::Spot::Highway),
+                screen::Feed::Broadcast(crate::show::Spot::Highway),
+                screen::Feed::Broadcast(crate::show::Spot::Highway),
+                screen::Feed::Broadcast(crate::show::Spot::Highway),
             ]
         );
         // twelve bests, two of them Ann's in two models

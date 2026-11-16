@@ -1,0 +1,271 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The police roadster's welcome, played from the tick its key went on.
+anim = welcome-roadcop
+about = The police roadster's welcome as the key goes on: red and blue flashing, POLICE, the officer's name, patrol ready, the battery.
+size = 32 14
+ms = 150
+vars = name batt
+
+frame ms=60
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+cccccccccccccccccccccccccccccccc
+
+frame ms=140
+
+@text left c ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right 9 ██████████████
+
+frame ms=140 bg=1
+
+@text left 9 ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right c ██████████████
+
+frame ms=140
+
+@text left c ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right 9 ██████████████
+
+frame ms=140 bg=4
+
+@text left 9 ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right c ██████████████
+
+frame ms=140
+
+@text left c ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right 9 ██████████████
+
+frame ms=140 bg=1
+
+@text left 9 ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right c ██████████████
+
+frame ms=140
+
+@text left c ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right 9 ██████████████
+
+frame ms=140 bg=4
+
+@text left 9 ██████████████
+
+
+
+@mid center f POLICE
+
+
+
+
+
+
+@text right c ██████████████
+
+frame ms=1800
+
+@text center 9 ▄▄▄  ROBOT POLICE DEPT  ▄▄▄
+
+
+@type center f 1 OFFICER {name}
+
+@text center 7 YOU ARE DEPUTISED. PROBABLY.
+
+frame ms=2200
+
+@text center 9 ▄▄▄  ROBOT POLICE DEPT  ▄▄▄
+
+
+@text center f OFFICER {name}
+
+@text center 7 YOU ARE DEPUTISED. PROBABLY.
+
+
+@text center a BATTERY {batt}%
+@text center a {batt:bar20}
+
+@text center e PATROL READY

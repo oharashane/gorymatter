@@ -178,16 +178,9 @@ pub(crate) fn kiosk_range(k: settings::K) -> Option<(f32, f32)> {
         // (a fresh spider or police car not every few seconds)
         K::SpiderAgain => (30.0, 600.0),
         K::CopAgain => (10.0, 300.0),
-        // (how far a sound draws the horde: twice its default at most)
-        K::HearPistol => (0.0, 240.0),
-        K::HearShotgun => (0.0, 300.0),
-        K::HearRifle => (0.0, 300.0),
-        K::HearIdle => (0.0, 80.0),
-        K::HearRevs => (0.0, 200.0),
-        K::HearCrash => (0.0, 300.0),
-        K::HearBlast => (0.0, 400.0),
-        K::HearGore => (0.0, 120.0),
-        K::HearKnock => (0.0, 60.0),
+        // (how far a sound draws the horde: twice its default at most; how far they see in the dark)
+        K::Hear => (0.0, 2.0),
+        K::SightDark => (5.0, 80.0),
         // (blasts no bigger than a quarter more, nothing blown up by a round or two)
         K::BlastScale => (0.25, 1.25),
         K::BarrelShots => (3.0, 30.0),

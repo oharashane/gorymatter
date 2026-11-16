@@ -1,0 +1,1337 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# The town as a stage (the owner, 2026-11-15: "a truman show vibe too").
+anim = sky
+about = The sky's maintenance: the moon lowered on its cable, the stars switched on one by one, THE SKY IS UNDERGOING SCHEDULED MAINTENANCE.
+size = 40 20
+ms = 200
+
+frame
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                             eeee
+
+
+
+
+
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink same
+
+frame
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                            eee
+                             eeee
+
+
+
+
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink same
+
+frame
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                           ee
+                            eee
+                             eeee
+
+
+
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink same
+
+frame
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                            eee
+                           ee
+                            eee
+                             eeee
+
+
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink same
+
+frame
+                             ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                             eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                             ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink same
+
+frame
+                              │
+                             ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                             eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                             ▄██▄
+                            ██▀
+                     *     ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                             eeee
+                            eee
+                     b     ee
+                            eee
+                             eeee
+
+
+
+
+
+
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                              │
+                             ▄██▄
+                     *      ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                              8
+                             eeee
+                     b      eee
+                           ee
+                            eee
+                             eeee
+
+
+
+
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                              │
+    *                        ▄██▄
+                     *      ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+
+                          +
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                              8
+    f                        eeee
+                     b      eee
+                           ee
+                            eee
+                             eeee
+
+
+
+
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                              │
+    *                         │    *
+                     +       ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                              8
+    f                         8    b
+                     b       eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+
+
+
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                              │
+    *                         │    *
+                     *       ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+
+
+                        *
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                              8
+    f                         8    b
+                     b       eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+
+
+                        f
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+                              │
+    *                         │    *
+                     *        │
+                             ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+    +
+                        *
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+                              8
+    f                         8    b
+                     b        8
+                             eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+    f
+                        f
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    *                         │    *
+                     *        │
+                             ▄██▄
+                            ██▀
+                           ██
+                            ██▄
+                             ▀██▀
+    *
+                        +
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f                         8    b
+                     b        8
+                             eeee
+                            eee
+                           ee
+                            eee
+                             eeee
+    f
+                        f
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    *                         │    +
+                     *        │
+                              │
+                             ▄██▄
+                            ██▀
+      *                    ██
+                            ██▄
+    *                        ▀██▀
+                        *
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f                         8    b
+                     b        8
+                              8
+                             eeee
+                            eee
+      f                    ee
+                            eee
+    f                        eeee
+                        f
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    +                      *  │    *
+                     *        │
+                              │
+                             ▄██▄
+                            ██▀
+      *                    ██
+                            ██▄
+    *                        ▀██▀
+                        *
+                          *
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f                      f  8    b
+                     b        8
+                              8
+                             eeee
+                            eee
+      f                    ee
+                            eee
+    f                        eeee
+                        f
+                          f
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    *           *          +  │    *
+                     *        │
+                              │
+                              │
+                             ▄██▄
+      *                     ██▀
+                           ██
+    *                       ██▄
+                        *    ▀██▀
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f           b          f  8    b
+                     b        8
+                              8
+                              8
+                             eeee
+      f                     eee
+                           ee
+    f                       eee
+                        f    eeee
+
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    *           *          *  │    *
+                     +        │
+                              │
+                              │
+                             ▄██▄
+      +                     ██▀     *
+                           ██
+    *                       ██▄
+                        *    ▀██▀
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f           b          f  8    b
+                     b        8
+                              8
+                              8
+                             eeee
+      f                     eee     f
+                           ee
+    f                       eee
+                        f    eeee
+
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              +               │
+    *           *          *  │    *
+                     *        │
+                              │
+                              │
+                              │
+      *                      ▄██▄   *
+                            ██▀
+    *                      ██
+    *                   *   ██▄
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f           b          f  8    b
+                     b        8
+                              8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │
+    *           *          *  │    *
+                     *        │
+        +                     │
+                              │
+                              │
+      *                      ▄██▄   *
+                            ██▀
+    +                      ██
+    *                   *   ██▄
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8
+    f           b          f  8    b
+                     b        8
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │       *
+    *           *          *  │    *
+                     *        │
+        *                     │
+                              │
+                              │
+      *                      ▄██▄   *
+                            ██▀
+    *                      ██
+    +                   +   ██▄
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8       f
+    f           b          f  8    b
+                     b        8
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *               │       *
+    *           *          *  │    +
+                     *        │
+        *                     │
+                              │
+                              │
+      *                      ▄██▄   +
+                            ██▀
+    *                      ██
+    *                   *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b               8       f
+    f           b          f  8    b
+                     b        8
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *           *   │       *
+    +           +          *  │    *
+                     *        │
+        *                     │
+                              │
+                              │
+      *                      ▄██▄   *
+                            ██▀
+    *                      ██
+    *                   *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              b           b   8       f
+    f           b          f  8    b
+                     b        8
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          +   │       *
+    *           *          +  │    *
+                     *        │
+        *                     │
+                              │
+                              │
+      *                      ▄██▄   *
+                            ██▀
+    *                      ██
+    *                   *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 PLEASE ENJOY THE MOON IN THE MEANTIME
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *           *          *  │    *
+                     +        │     *
+        *                     │
+                              │
+                              │
+      +                      ▄██▄   *
+                            ██▀
+    *                      ██
+    *                   *   ██▄      +
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f                      eeee   f
+                            eee
+    f                      ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              +*          *   │       +
+    *           *          *  │    *
+                     *        │     *
+        *                     │
+                              │
+                              │
+      *            *         ▄██▄   *
+                            ██▀
+    *                      ██
+    *                   *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f                      ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *           *          *  │    *
+                     *        │     *
+        +                     │
+                              │
+                              │
+      *            *         ▄██▄   *
+                            ██▀
+    +     +                ██
+    *                   *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f     f                ee
+    f                   f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *           *          *  │    *
+                     *        │     *
+        *                     │
+                              │
+                              │
+      *            +         ▄██▄   *
+                            ██▀
+    *     *                ██
+    +   *               +   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f     f                ee
+    f   f               f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *           *          *  │    +
+                     *        │     +
+        *                     │
+                              │
+                              │
+      *            *         ▄██▄   +
+                            ██▀
+    *     *         *      ██
+    *   *               *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f           b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f     f         b      ee
+    f   f               f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              *+          *   │       *
+    +       *   +          *  │    *
+                     *        │     *
+        *                     │
+                              │
+                              │
+      *            *         ▄██▄   *
+                            ██▀
+    *     *         *      ██
+    *   *               *   ██▄      *
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f       f   b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f     f         b      ee
+    f   f               f   eee      f
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          +   │       *
+    *       +   *          +  │    *
+                     *        │     *
+        *                     │
+                              │
+                              │
+      *            *         ▄██▄   *
+                            ██▀
+    *     *         *      ██
+    *   *               *   ██▄      **
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f       f   b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+                              8
+      f            b         eeee   f
+                            eee
+    f     f         b      ee
+    f   f               f   eee      ff
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *       *   *          *  │    *
+                     +        │     *
+        *                     │
+                              │
+             *                │
+      +            *         ▄██▄   *
+                            ██▀
+    *     *         +      ██
+    *   *               *   ██▄      +*
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f       f   b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+             b                8
+      f            b         eeee   f
+                            eee
+    f     f         b      ee
+    f   f               f   eee      ff
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              +*          *   │       +
+    *       *   *          *  │    *
+                     *        │     *
+        *                     │
+                              │
+             *                │
+      *            *         ▄██▄   *
+                            ██▀
+    *  *  *         *      ██
+    *   +               *   ██▄      **
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink
+                              8
+              bf          b   8       f
+    f       f   b          f  8    b
+                     b        8     f
+        b                     8
+                              8
+             b                8
+      f            b         eeee   f
+                            eee
+    f  f  f         b      ee
+    f   f               f   eee      ff
+                             eeee
+
+1111111111111111111111111111111111111111
+
+frame
+                              │
+              **          *   │       *
+    *       *   *          *  │    *
+                     *        │     *
+        +                     │
+                              │
+             *                │
+      *            *         ▄██▄   *
+                            ██▀
+    +  *  +         *      ██
+    *   *               *   ██▄      **
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink same
+
+frame
+                              │
+              **          *   │       *
+    *       *   *          *  │    *
+                     *        │     *
+        *                     │
+                              │
+             *                │
+      *            +         ▄██▄   *
+                            ██▀
+    *  +  *         *      ██
+    +   *               +   ██▄      **
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink same
+
+frame ms=1800
+                              │
+              **          *   │       *
+    *       *   *          *  │    +
+                     *        │     +
+        *                     │
+                              │
+             +                │
+      *            *         ▄██▄   +
+                            ██▀
+    *  *  *         *      ██
+    *   *               *   ██▄      **
+                             ▀██▀
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@text center e THE SKY IS UNDERGOING
+@text center e SCHEDULED MAINTENANCE
+
+@text center 7 THE STARS ARE BACK. THEY WERE NEVER GONE.
+ink same

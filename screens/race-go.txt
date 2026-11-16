@@ -1,0 +1,182 @@
+# The go (D-178): played from the tick the reds go out, the race's real start.
+anim = race-go
+about = The go: the lamps out, GO! huge on a flashing green, then the race's laps and a marquee.
+size = 40 20
+ms = 150
+vars = laps
+
+frame bg=2
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center 0 GO!
+
+
+
+
+
+
+
+
+@text center 0 GO  GO  GO
+ink
+
+
+ 888888  888888  888888  888888  888888
+
+frame
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center a GO!
+
+
+
+
+
+
+
+
+@text center f GO  GO  GO
+ink same
+
+frame bg=2
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center 0 GO!
+
+
+
+
+
+
+
+
+@text center 0 GO  GO  GO
+ink same
+
+frame
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center a GO!
+
+
+
+
+
+
+
+
+@text center f GO  GO  GO
+ink same
+
+frame bg=2
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center 0 GO!
+
+
+
+
+
+
+
+
+@text center 0 GO  GO  GO
+ink same
+
+frame
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center a GO!
+
+
+
+
+
+
+
+
+@text center f GO  GO  GO
+ink same
+
+frame bg=2
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center 0 GO!
+
+
+
+
+
+
+
+
+@text center 0 GO  GO  GO
+ink same
+
+frame
+
+
+ ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄  ▄▄▄▄▄▄
+
+
+
+@huge center a GO!
+
+
+
+
+
+
+
+
+@text center f GO  GO  GO
+ink same
+
+frame ms=1800
+
+@marquee a 30 >>>  GO  >>>  GO  >>>  GO  >>>  GO  >>>
+
+
+
+@huge center a GO!
+
+
+
+
+
+
+
+
+@text center f {laps}
+
+@text center b FASTEST LAP WINS NOTHING. WINNING DOES.
+
+@marquee a 30 >>>  GO  >>>  GO  >>>  GO  >>>  GO  >>>

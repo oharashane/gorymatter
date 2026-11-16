@@ -1,0 +1,54 @@
+# A message of the robots' broadcast (D-178): `screens/broadcast.txt`'s lines of this kind, its
+# headline as `{head}` and its words as `{text}`, the world's numbers already in them.
+#
+# Rare: shown about one minute in seven that would have shown a message.
+anim = msg-joke
+about = An unscheduled message: static, a stammer of the band, then words that were not meant to go out.
+size = 40 20
+ms = 1000
+vars = head text
+
+frame ms=120 noise=50
+
+@text center c UNSCHEDULED MESSAGE
+
+frame ms=120 noise=40
+
+@text center c UNSCHEDULED MESSAGE
+
+frame ms=120 noise=30
+
+@text center c UNSCHEDULED MESSAGE
+
+frame ms=120 noise=20
+
+@text center c UNSCHEDULED MESSAGE
+
+frame ms=6000
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+         U N S C H E D U L E D
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+
+@mid center d {head}
+
+
+
+
+@type center f 5 {text}
+ink
+5555555555555555555555555555555555555555
+         5 5 5 5 5 5 5 5 5 5 5
+5555555555555555555555555555555555555555
+
+frame ms=1500 noise=8
+
+
+
+
+
+
+
+
+@text center c A DISPLAY GLITCH
+@text center c HAS BEEN RESOLVED

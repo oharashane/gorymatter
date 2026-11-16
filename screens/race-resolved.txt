@@ -1,0 +1,74 @@
+# A race with the robot (D-173) after the owner's notes (D-178's addition; the owner, 2026-11-15:
+# "even races, it should always record real times for players but i'd be ok with robots cheating,
+# in case of a close finish, claiming that it won, and any evidence otherwise was just a glitch that
+# had been resolved"). The lap records and the player's times stay true.
+anim = race-resolved
+about = After a claimed finish's results: static, A DISPLAY GLITCH HAS BEEN RESOLVED, the official result: the robot.
+size = 40 20
+ms = 1000
+vars = rtime
+
+frame ms=110 noise=55
+
+
+
+
+
+
+
+
+@text center c SIGNAL INTERRUPTED
+
+frame ms=110 noise=43
+
+
+
+
+
+
+
+
+@text center c SIGNAL INTERRUPTED
+
+frame ms=110 noise=31
+
+
+
+
+
+
+
+
+@text center c SIGNAL INTERRUPTED
+
+frame ms=110 noise=19
+
+
+
+
+
+
+
+
+@text center c SIGNAL INTERRUPTED
+
+frame ms=5000
+
+
+
+@text center f A DISPLAY GLITCH
+
+@text center f HAS BEEN RESOLVED
+
+
+
+@mid center e OFFICIAL
+
+
+
+@text center e ROBOT {rtime}
+
+
+@text center 7 ANY RECORD OF OTHERWISE WAS THE GLITCH
+
+@text center 8 THANK YOU FOR YOUR PATIENCE

@@ -1,0 +1,416 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The cyber truck's welcome, played from the tick its key went on.
+anim = welcome-cyber
+about = The cyber truck's welcome as the key goes on: a scan line, its emblem built, its name, hello to the driver by name, the battery, ready.
+size = 32 14
+ms = 150
+vars = name batt
+
+frame ms=60
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=60
+
+
+
+
+
+
+
+
+
+
+
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+
+
+
+
+
+
+
+
+
+
+
+99999999999999999999999999999999
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+frame ms=90
+
+
+
+
+
+
+                ▄▀
+                ▀▀
+ink
+
+
+
+
+
+
+                77
+                77
+
+frame ms=90
+
+
+
+
+
+                 ▄▄▄
+             ▄▀▀▀▀▀▀
+             ▀▀▀▄▄▄▀
+                ▀▀▀
+ink
+
+
+
+
+
+                 777
+             7777777
+             7777777
+                777
+
+frame ms=90
+
+
+
+
+                      ▄
+               ▄▄▄▀▀▀▀
+           ▄▀▀▀▀▀▀▀▀▀▀▀
+           ▀▀▀▄▄▄▀▀▀▀▀▀
+              ▀▀▀
+ink
+
+
+
+
+                      7
+               7777777
+           777777777777
+           777777777777
+              777
+
+frame ms=90
+
+
+
+
+                    ▄▄▄▀▀
+             ▄▄▄▀▀▀▀
+         ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+         ▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀
+            ▀▀▀
+ink
+
+
+
+
+                    77777
+             7777777
+         7777777777777777
+         7777777777777777
+            777
+
+frame ms=90
+
+
+
+
+                  ▄▄▄▀▀▀▀▀▄
+           ▄▄▄▀▀▀▀
+       ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+       ▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+          ▀▀▀
+ink
+
+
+
+
+                  777777777
+           7777777
+       77777777777777777777
+       77777777777777777777
+          777
+
+frame ms=90
+
+
+
+
+               ▄▄▄▀▀▀▀▀▄▄▄▄
+        ▄▄▄▀▀▀▀            ▀▀
+    ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+    ▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄
+       ▀▀▀                 ▀▀
+ink
+
+
+
+
+               777777777777
+        7777777            77
+    7777777777777777777777777
+    7777777777777777777777777
+       777                 77
+
+frame ms=90
+
+
+
+
+             ▄▄▄▀▀▀▀▀▄▄▄▄
+      ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄
+  ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀
+     ▀▀▀                 ▀▀▀
+ink
+
+
+
+
+             777777777777
+      7777777            7777777
+  777777777777777777777777777777
+  777777777777777777777777777777
+     777                 777
+
+frame ms=90
+
+
+
+
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+ink
+
+
+
+
+           777777777777
+    7777777            77777777
+77777777777777777777777777777777
+7777777777777777777777777777777
+   777                 777
+
+frame ms=250
+
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+
+@mid center f CYBER
+ink
+
+           777777777777
+    7777777            77777777
+77777777777777777777777777777777
+7777777777777777777777777777777
+   777                 777
+
+frame ms=250
+
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+
+@mid center b CYBER
+ink same
+
+frame ms=250
+
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+
+@mid center f CYBER
+ink same
+
+frame ms=1800
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+
+@type center f 1 HELLO, {name}
+
+@text center 7 ARMOUR STAINLESS, MOOD ANGULAR
+ink
+           888888888888
+    8888888            88888888
+88888888888888888888888888888888
+8888888888888888888888888888888
+   888                 888
+
+frame ms=1600
+           ▄▄▄▀▀▀▀▀▄▄▄▄
+    ▄▄▄▀▀▀▀            ▀▀▀▀▄▄▄▄
+▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█
+▀▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀▀▀▀
+   ▀▀▀                 ▀▀▀
+
+@text center f HELLO, {name}
+
+@text center 7 ARMOUR STAINLESS, MOOD ANGULAR
+
+@text center a BATTERY {batt}%
+@text center a {batt:bar20}
+ink same
+
+frame ms=300
+
+
+
+@mid center a READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center f READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center a READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}
+
+frame ms=300
+
+
+
+@mid center f READY
+
+
+
+
+@text center 7 PRESS ON THE PEDAL
+
+@text center a {batt:bar20}

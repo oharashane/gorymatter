@@ -1,0 +1,59 @@
+# A centre screen's (D-178; the owner, 2026-11-15: "the tesla cars need a screen in center (like
+# the cyber cab already does) that shows some welcome animations").
+# The cybercab's screen while it takes a rider somewhere: its own first two rows as `{head}` and `{sub}`,
+# and `@map 12` between them, the place it goes to marked (the owner, 2026-11-15: "a map can be added to
+# the tesla's screens but it still must be ascii and retro futuristic").
+anim = map-cab
+about = The cybercab's screen while it drives its rider: where to and how far over the town's map round it, heading up, the place it is going marked.
+size = 36 14
+ms = 500
+loop = yes
+vars = head sub
+
+frame
+{head}
+@map 12
+
+
+
+
+
+
+
+
+
+
+
+{sub}
+ink
+b
+
+
+
+
+
+
+
+
+
+
+
+
+f
+
+frame
+{head}
+@map 12
+
+
+
+
+
+
+
+
+
+
+
+{sub}
+ink same

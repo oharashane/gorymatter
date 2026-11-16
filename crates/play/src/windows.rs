@@ -894,17 +894,13 @@ impl Game {
             }
             let state = State::read(&self.world, &z.body);
             let at = state.pos[h::PELVIS];
-            let reach = z.reach(aggro);
-            // who it is after: the nearest across the ground, as `zombies` has it
-            let Some(&(who, _)) = people
-                .iter()
-                .filter(|(_, p)| (*p - at).with_y(0.0).length() < reach)
-                .min_by(|a, b| {
-                    (a.1 - at)
-                        .with_y(0.0)
-                        .length()
-                        .total_cmp(&(b.1 - at).with_y(0.0).length())
-                })
+            // who it is after: whoever it sees or feels, as `zombies` has it (D-179; before, the
+            // nearest across the ground within its reach)
+            let _ = aggro;
+            let Some(&(who, _)) = z
+                .eyes
+                .on
+                .and_then(|s| people.iter().find(|(j, _)| *j == s.k))
             else {
                 continue;
             };

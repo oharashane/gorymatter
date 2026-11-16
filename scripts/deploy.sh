@@ -32,13 +32,14 @@ mkdir -p "$STATE/releases"
 [ -z "$BUILD_IT" ] || cargo run --release -q -p lab --bin wiki \
   || echo "deploy: the wiki was not remade; /lab/ shows the last one" >&2
 dirty=""
-git diff --quiet HEAD -- crates vehicles policies clips bodies things || dirty="-dirty"
+git diff --quiet HEAD -- crates vehicles policies clips bodies things screens || dirty="-dirty"
 BUILD="$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)$dirty"
 R="$STATE/releases/$BUILD"
 mkdir -p "$R/target/release" "$R/crates/play"
 cp target/release/play "$R/target/release/play"
 cp -r crates/play/web "$R/crates/play/web"
-cp -r vehicles policies clips bodies things "$R/"
+# (and the screens' animations, D-178: read at the start and again when a file changes)
+cp -r vehicles policies clips bodies things screens "$R/"
 ln -s "$PWD/demo" "$R/demo"
 # a port nothing listens on
 PORT=""

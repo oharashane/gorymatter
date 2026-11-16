@@ -1,24 +1,36 @@
-//! Hearing (D-105). The owner, 2026-11-05, after the smart zombies (D-89): "i would still be
+//! Hearing (D-105; D-179). The owner, 2026-11-05, after the smart zombies (D-89): "i would still be
 //! interested in even smarter and faster ones though"; of the ways offered he chose intercepting,
-//! surrounding and hearing: gunshots, engines and crashes draw zombies from farther away.
+//! surrounding and hearing: gunshots, engines and crashes draw zombies from farther away. Then,
+//! 2026-11-15: "yeah zombies should hear as much as possible, that should their guidance not just
+//! telepathically sensing nearby players" (D-179, with `eyes.rs`).
 //!
-//! - **Sounds.** Every event the server sends that is a sound has a reach (`reach_of`, the world's
-//!   settings, D-75): a shot by its gun, a crash by how hard it was, a blast, a body coming apart,
-//!   a knock. A running engine (D-96: left running with nobody in it too) is heard every
-//!   `ENGINE_EVERY` ticks, from its idle's reach to its redline's with its revs; an electric motor
-//!   `ELECTRIC` as far.
-//! - **Who hears.** A zombie, smart or dumb, with nobody within its aggro (D-24) within a sound's
-//!   reach of it. A risen one hunts from `HUNT` m, but beyond the aggro that hunt gives way to a
-//!   sound it hears (D-107): it goes to the sound, and hunts again from there (`Zombie::reach`).
-//!   With the town's solid structure between the sound and its head, only within `hear_walls` of
-//!   the reach: walls muffle.
+//! - **Sounds** (D-179). Every sound the page plays is heard, as far as the page plays it loud
+//!   enough: its loudness (`loud.rs`, measured from the page by `train/runs/ears/loud.js`) through
+//!   the page's own fall-off for it (an inverse panner: ref distance and rolloff) down to one
+//!   threshold, set so a pistol shot carries `PISTOL` m (D-105's); and never less far than D-105
+//!   carried it (its table the floor for the shots, the engines, the crashes, the blasts, a body
+//!   coming apart and the knocks: "zombies should hear as much as possible"); the world's `hear`
+//!   scales them all (`reach_of_level`, `floor_105`). An event's sound is the page's `SOUNDS` entry of its kind, with the
+//!   variants its loudness hangs on (a crash by how hard, a thing's knock by what and how hard, a
+//!   punch by what it lands on...); what the page plays for nobody (a race's count, a screen, a
+//!   spell's puff) is heard by nobody. What goes on is heard as the page plays it too: a running
+//!   engine (D-96: left running with nobody in it too) every `ENGINE_EVERY` ticks by its revs, a
+//!   police car's siren, a tyre's skid by how hard (the server's `skid` event), the sword lit and
+//!   the gravity wand's beam held; a player's footsteps by their pace (`STEP_LOUD`, the page's
+//!   own, which made its steps louder with the pace for it: a sneak near silent, a walk, a run, a
+//!   sprint) and the thud of landing from a fall, worked out here from how they move as the page
+//!   works out its steps (`steps`). A zombie's groan draws others only while it is after something
+//!   (it sees, heard or was told of someone, `Game::zombies`): an idle one's does not.
+//! - **Who hears.** A zombie, smart or dumb, that sees or feels nobody (`eyes::Eyes::on`) within a
+//!   sound's reach of it. With the town's solid structure between the sound and its head, only
+//!   within `hear_walls` of the reach: walls muffle.
 //! - **What it does.** It goes to where it heard it (`Wits::heard`): a dumb one straight there, a
 //!   smart one by a route (D-89), and it stands there. A newer sound takes it to the newer place.
 //!   It lets the sound go there (and a sound there for `BEEN_FOR` s after), after `LISTEN_FOR` s,
 //!   or when it makes no way (`stuck::MOVE` m in `STALL_FOR` s, its clock standing while it is
 //!   down): a dumb one walking into a wall toward a shot gives up rather than die of the stuck rule
-//!   (D-61), which counts it hunting while it goes.
-//!   Someone coming into its reach is hunted as before, and the sound forgotten.
+//!   (D-61), which counts it hunting while it goes. Someone it sees or feels is hunted, and the
+//!   sound forgotten. Losing sight of someone, it goes to where it last saw them the same way.
 //! - **Passed on.** A smart one that hears a sound itself passes it on to the smart ones that see
 //!   it (within `smart::SEE` m, facing it, nothing of the town's solid structure between their
 //!   heads), as they see a fall (D-89): no telepathy, and only once (those it reaches pass nothing
@@ -27,31 +39,62 @@
 //! It steers as the hunt does (D-03): the wish and the gait. Nothing is drawn on the page.
 
 use super::*;
+use crate::loud::LOUD;
+use std::sync::OnceLock;
 
-/// The default reaches (m): shots by gun, an engine at its idle and at its redline, a hard crash,
-/// a blast, a body coming apart, a knock; and the share of a reach heard through walls.
+/// The yardstick (D-179): a pistol shot carries this far (m, D-105's), and the threshold every
+/// other sound is heard down to is where the page's pistol falls to here.
 pub(crate) const PISTOL: f32 = 120.0;
-pub(crate) const SHOTGUN: f32 = 150.0;
-pub(crate) const RIFLE: f32 = 200.0;
-pub(crate) const IDLE: f32 = 40.0;
-pub(crate) const REVS: f32 = 120.0;
-pub(crate) const CRASH: f32 = 150.0;
-pub(crate) const BLAST: f32 = 250.0;
-pub(crate) const GORE: f32 = 60.0;
-pub(crate) const KNOCK: f32 = 30.0;
+/// The share of a reach heard through walls (D-105).
 pub(crate) const WALLS: f32 = 0.6;
-/// A crash (D-21: the chassis's speed changing over 1.2 m/s in a tick) this hard is heard the whole
-/// `hear_crash`, a softer one in proportion, down to `CRASH_LEAST` of it; the crush of a car's
-/// panels and hinges giving (D-27's crunch, m) as much at `CRUNCH_FULL`. A car's crush panels
-/// spread a crash over ticks: into a wall at 70 km/h, the chassis's change in one tick was 2.99
-/// m/s and its crunch 2.62 m; at 40 km/h there was no crash at all, and a crunch of 1.79 m.
-const CRASH_FULL: f32 = 3.0;
-const CRASH_LEAST: f32 = 0.4;
-const CRUNCH_FULL: f32 = 1.0;
-/// A thing's knock (D-21's "hit") is heard when it is not flesh (a zombie falling is not a knock).
-/// Engines are heard every this many ticks; an electric motor this share as far.
+/// D-105's reaches (m), each a floor for the sounds it carried (D-179: the owner's "zombies should
+/// hear as much as possible", so nothing is heard less far than it was): shots by gun, an engine at
+/// its idle and at its redline (an electric motor `ELECTRIC_105` as far), a hard crash, a blast, a
+/// body coming apart, a knock.
+const RIFLE_105: f32 = 200.0;
+const SHOTGUN_105: f32 = 150.0;
+const IDLE_105: f32 = 40.0;
+const REVS_105: f32 = 120.0;
+const ELECTRIC_105: f32 = 0.25;
+const CRASH_105: f32 = 150.0;
+const BLAST_105: f32 = 250.0;
+const GORE_105: f32 = 60.0;
+const KNOCK_105: f32 = 30.0;
+/// D-105's crash: this change of speed in a tick (m/s) the whole `CRASH_105`, a softer one in
+/// proportion down to `CRASH_LEAST_105` of it; a crunch of `CRUNCH_105` m the whole of it.
+const CRASH_DV_105: f32 = 3.0;
+const CRASH_LEAST_105: f32 = 0.4;
+const CRUNCH_105: f32 = 1.0;
+/// The page's panner for an event's sound (`panAt`): inverse, its ref distance (m) and rolloff.
+const PAN_REF: f32 = 4.0;
+const PAN_ROLL: f32 = 1.2;
+/// A footstep's loudness by its pace (m/s; times the step every pace had before D-179, which is
+/// a run's now), in a line between: the page's `STEP_LOUD` (held equal by play's
+/// `the_page_steps_as_loud_as_the_zombies_hear_them`). A sneak (C, `SNEAK_PACE`) is under the
+/// threshold, a walk heard about 8 m, a run about 20, a sprint about 30.
+pub(crate) const STEP_LOUD: [(f32, f32); 5] =
+    [(0.0, 0.4), (1.8, 0.6), (4.5, 2.5), (8.0, 6.5), (12.0, 10.0)];
+/// A step is on the sidewalk's concrete with the feet this high (m, the page's), else asphalt; a
+/// stride is the page's (m: 0.45 and 0.24 a m/s, 0.8 to 2.4); a move of 2 m or more in a tick is
+/// no step (a teleport), and one going up or down faster than 1.2 m/s is in the air.
+const KERB_UP: f32 = 0.08;
+const STRIDE: [f32; 4] = [0.45, 0.24, 0.8, 2.4];
+const AIR_VY: f32 = 1.2;
+/// Landing from a fall: down faster than `FALL_FROM` m/s, heard as it stops (up slower than
+/// `FALL_STOP`), as hard as `FALL_HARD` makes a full thud (the page's).
+const FALL_FROM: f32 = 3.5;
+const FALL_STOP: f32 = 0.8;
+const FALL_HARD: f32 = 9.0;
+/// A crash (D-21) as loud as the page plays it by its change of speed (k = dv / `CRASH_DV`), a
+/// crunch by how far its panels gave (k = m / `CRUNCH_M`), a thing's knock by its momentum
+/// (k = (p − 30) / 300, 0.12 to 1), a landing (k = dv / 7), a fist on glass (k = n / of): the
+/// page's sums.
+const CRASH_DV: f32 = 8.0;
+const CRUNCH_M: f32 = 0.4;
+/// A zombie's voice within this of its head (m) is its own, which it does not go to.
+const OWN_VOICE: f32 = 0.5;
+/// Engines, sirens, the sword lit and the beam held are heard every this many ticks.
 const ENGINE_EVERY: u64 = 30;
-const ELECTRIC: f32 = 0.25;
 /// It is where it heard the sound within this (m: a car's engine is heard at its middle, which a
 /// zombie at its side is 1 to 2.5 m from); it lets it go after `LISTEN_FOR` s, or when it has not
 /// gone `stuck::MOVE` m in `STALL_FOR` s on its feet.
@@ -63,6 +106,100 @@ const STALL_FOR: f32 = 15.0;
 const SAME_PLACE: f32 = 4.0;
 /// Having been where it heard a sound, it does not go back to a sound there for this long (s).
 const BEEN_FOR: f32 = 30.0;
+
+/// The page's loudness of sound `key` and its fall-off (`loud.rs`).
+pub(crate) fn loud(key: &str) -> Option<(f32, f32, f32)> {
+    static MAP: OnceLock<HashMap<&'static str, (f32, f32, f32)>> = OnceLock::new();
+    MAP.get_or_init(|| LOUD.iter().map(|&(k, l, r, f)| (k, (l, r, f))).collect())
+        .get(key)
+        .copied()
+}
+
+/// The threshold a zombie hears down to: the pistol's loudness where the page has it fall to at
+/// `PISTOL` m.
+pub(crate) fn threshold() -> f32 {
+    let pistol = loud("shot:pistol").map_or(0.6, |l| l.0);
+    pistol * PAN_REF / (PAN_REF + PAN_ROLL * (PISTOL - PAN_REF))
+}
+
+/// How far a sound `level` loud falls to the threshold through an inverse panner of `ref_d` m and
+/// rolloff `roll` (m; 0 under the threshold even beside it).
+pub(crate) fn reach_of_level(level: f32, ref_d: f32, roll: f32) -> f32 {
+    let t = threshold();
+    if level <= t {
+        0.0
+    } else {
+        ref_d + ref_d * (level / t - 1.0) / roll
+    }
+}
+
+/// The reach of sound `key`, or of the share `k` of the way from `a`'s loudness to `b`'s (m).
+fn reach_key(key: &str) -> f32 {
+    loud(key).map_or(0.0, |(l, r, f)| reach_of_level(l, r, f))
+}
+fn reach_mix(a: &str, b: &str, k: f32) -> f32 {
+    match (loud(a), loud(b)) {
+        (Some((la, r, f)), Some((lb, _, _))) => {
+            reach_of_level(la + (lb - la) * k.clamp(0.0, 1.0), r, f)
+        }
+        _ => 0.0,
+    }
+}
+
+/// D-105's reach for event `kind` (m), the floor of what it carried (0: it carried none).
+fn floor_105(kind: &str, more: &Value) -> f32 {
+    let f = |k: &str| more[k].as_f64().unwrap_or(0.0) as f32;
+    match kind {
+        "burst" => PISTOL,
+        "shot" => match more["kind"].as_str() {
+            Some("rifle") => RIFLE_105,
+            Some("shotgun") => SHOTGUN_105,
+            _ => PISTOL,
+        },
+        "crash" => CRASH_105 * (f("dv") / CRASH_DV_105).clamp(CRASH_LEAST_105, 1.0),
+        "crunch" => CRASH_105 * (f("m") / CRUNCH_105).min(1.0),
+        "boom" | "blown" | "erase_blast" => BLAST_105,
+        "gib" | "splat" | "instagib" => GORE_105,
+        "hit" if more["m"].as_str() != Some("flesh") => KNOCK_105,
+        "tear" | "skid" | "land" | "post_down" | "snap" | "grind" | "knock" | "pane" | "engine"
+        | "gate" | "dump" | "puncture" | "rim" => KNOCK_105,
+        "pump" if more["n"].as_u64().unwrap_or(0) > 0 => KNOCK_105,
+        "thrust" if more["on"].as_u64().unwrap_or(0) > 0 => CRASH_105,
+        _ => 0.0,
+    }
+}
+
+/// A crash's reach at `k` of the page's hardest (m): its three loudnesses, in a line between.
+fn reach_crash(k: f32) -> f32 {
+    let k = k.clamp(0.0, 1.0);
+    if k < 0.5 {
+        reach_mix("crash:0", "crash:0.5", k / 0.5)
+    } else {
+        reach_mix("crash:0.5", "crash:1", (k - 0.5) / 0.5)
+    }
+}
+
+/// A footstep's loudness at pace `v` (m/s), times a run's (`STEP_LOUD`).
+pub(crate) fn step_loud(v: f32) -> f32 {
+    let t = &STEP_LOUD;
+    if !(v > t[0].0) {
+        return t[0].1;
+    }
+    for w in t.windows(2) {
+        let ((a, ka), (b, kb)) = (w[0], w[1]);
+        if v <= b {
+            return ka + (kb - ka) * (v - a) / (b - a);
+        }
+    }
+    t[t.len() - 1].1
+}
+
+/// A footstep's reach at pace `v`, on the sidewalk or not (m): the page's step at a run's loudness
+/// as another hears it, times `step_loud` (every part of it scales alike).
+pub(crate) fn step_reach(v: f32, hard: bool) -> f32 {
+    let key = if hard { "step:hard" } else { "step:soft" };
+    loud(key).map_or(0.0, |(l, r, f)| reach_of_level(l * step_loud(v), r, f))
+}
 
 /// A sound this tick: where, how far it carries, what it was.
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +217,27 @@ pub(crate) struct Heard {
     pub(crate) since: u64,
     /// Where it was when it last made way, and when (its clock stands while it is down).
     made_way: (Vec3, u64),
+}
+
+impl Heard {
+    /// A place it goes to from now (where it last saw someone, D-179).
+    pub(crate) fn new(at: Vec3, tick: u64) -> Self {
+        Heard {
+            at,
+            since: tick,
+            made_way: (at, tick),
+        }
+    }
+}
+
+/// A player's feet as the footsteps are worked out (`steps`): their id, their feet last tick, how
+/// far they have walked since their last step, the fastest they have fallen since on the ground.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Feet {
+    id: u32,
+    at: Vec3,
+    dist: f32,
+    fall: f32,
 }
 
 #[cfg(test)]
@@ -101,6 +259,11 @@ pub(crate) fn cost_taken() -> (f64, f64) {
 #[derive(Default)]
 pub(crate) struct Ears {
     pub(crate) noises: Vec<Noise>,
+    /// Each walking player's feet (`steps`).
+    pub(crate) feet: Vec<Feet>,
+    /// Footsteps and thuds heard (made) so far, for the tests.
+    #[cfg(test)]
+    pub(crate) steps: Vec<(u64, u32, f32, &'static str)>,
     /// Each hearing: the tick, the zombie (its pelvis), what, passed on, how far from it (m).
     #[cfg(test)]
     pub(crate) log: Vec<(u64, BodyId, &'static str, bool, f32)>,
@@ -120,43 +283,130 @@ impl Zombie {
 }
 
 impl Game {
-    /// How far the sound of event `kind` at `at` carries (m; none: not a sound zombies hear).
+    /// How far the sound of event `kind` carries (m), as loud as the page plays it, and a word for
+    /// what it was; none: not a sound zombies hear (the page plays it for nobody).
     fn reach_of(&self, kind: &str, more: &Value) -> Option<(f32, &'static str)> {
-        let s = |k| self.settings.get(k);
-        use settings::K;
+        let f = |k: &str| more[k].as_f64().unwrap_or(0.0) as f32;
         let r = match kind {
-            // (a mounted gun's round, D-163, as loud as the pistol's)
-            "burst" => (s(K::HearPistol), "pistol"),
             "shot" => match more["kind"].as_str() {
-                Some("rifle") => (s(K::HearRifle), "rifle"),
-                Some("shotgun") => (s(K::HearShotgun), "shotgun"),
-                _ => (s(K::HearPistol), "pistol"),
+                Some("rifle") => (reach_key("shot:rifle"), "rifle"),
+                Some("shotgun") => (reach_key("shot:shotgun"), "shotgun"),
+                _ => (reach_key("shot:pistol"), "pistol"),
             },
-            "crash" => {
-                let dv = more["dv"].as_f64().unwrap_or(0.0) as f32;
-                let k = (dv / CRASH_FULL).clamp(CRASH_LEAST, 1.0);
-                (s(K::HearCrash) * k, "crash")
+            // (a mounted gun's round, D-163)
+            "burst" => (reach_key("burst"), "pistol"),
+            "crash" => (reach_crash(f("dv") / CRASH_DV), "crash"),
+            "crunch" => (
+                reach_mix("crunch:0", "crunch:1", f("m") / CRUNCH_M),
+                "crash",
+            ),
+            // (not flesh, as D-105 had it: a zombie falling is no sound to go to, and one heard its
+            // own fall, went to where it lay and let go of the shot it was going to)
+            "hit" if more["m"].as_str() == Some("flesh") => return None,
+            "hit" => {
+                let m = match more["m"].as_str() {
+                    Some(m @ ("wood" | "glass")) => m,
+                    _ => "metal",
+                };
+                let k = ((f("p") - 30.0) / 300.0).clamp(0.12, 1.0);
+                let (a, b) = (format!("hit:{m}:0"), format!("hit:{m}:1"));
+                (reach_mix(&a, &b, (k - 0.12) / 0.88), "knock")
             }
-            "crunch" => {
-                let m = more["m"].as_f64().unwrap_or(0.0) as f32;
-                (s(K::HearCrash) * (m / CRUNCH_FULL).min(1.0), "crash")
+            "land" => (reach_mix("land:0", "land:1", f("dv") / 7.0), "knock"),
+            "pane" => {
+                let of = more["of"].as_f64().unwrap_or(5.0).max(1.0) as f32;
+                (reach_mix("pane:0", "pane:1", f("n") / of), "glass")
             }
-            "boom" | "blown" | "erase_blast" => (s(K::HearBlast), "blast"),
-            "gib" | "splat" | "instagib" => (s(K::HearGore), "gore"),
-            "hit" if more["m"].as_str() != Some("flesh") => (s(K::HearKnock), "knock"),
-            "tear" | "skid" | "land" | "post_down" | "snap" | "grind" | "knock" | "pane"
-            | "engine" | "gate" => (s(K::HearKnock), "knock"),
-            // (a lowrider's pumps whining and its dump valves, D-141's addition: as loud as a knock,
-            // while they run)
-            "pump" if more["n"].as_u64().unwrap_or(0) > 0 => (s(K::HearKnock), "knock"),
-            "dump" => (s(K::HearKnock), "knock"),
-            // (a tyre bursting and a rim coming off, D-165: as loud as a knock)
-            "puncture" | "rim" => (s(K::HearKnock), "knock"),
-            // (the roadster's thrusters, D-145: compressed air let go through nozzles, as loud as
-            // the hardest crash while they fire)
-            "thrust" if more["on"].as_u64().unwrap_or(0) > 0 => (s(K::HearCrash), "crash"),
-            _ => return None,
+            "punch" => match more["what"].as_str() {
+                Some("zombie" | "player") => (reach_key("punch:flesh"), "hands"),
+                Some("car") => (reach_key("punch:car"), "hands"),
+                Some("air") => (reach_key("punch:air"), "hands"),
+                _ => (reach_key("punch:solid"), "hands"),
+            },
+            "puncture" => match more["cause"].as_str() {
+                Some("round" | "blade") => (reach_key("puncture:burst"), "knock"),
+                _ => (reach_key("puncture:hiss"), "knock"),
+            },
+            "engine" => match more["why"].as_str() {
+                Some("crank") => (reach_key("engine:crank"), "engine"),
+                Some("start") => (reach_key("engine:start"), "engine"),
+                Some("stall") => (reach_key("engine:stall"), "engine"),
+                _ => (reach_key("engine:off"), "engine"),
+            },
+            "throw" if more["beam"].as_bool() == Some(true) => (reach_key("throw:beam"), "tool"),
+            "throw" if more["hard"].as_bool() == Some(true) => (reach_key("throw:hard"), "knock"),
+            "throw" => (reach_key("throw:soft"), "knock"),
+            "tear" => {
+                let glass = more["panel"]
+                    .as_str()
+                    .is_some_and(|p| p.contains("windscreen"));
+                (
+                    reach_key(if glass { "tear:glass" } else { "tear:metal" }),
+                    "glass",
+                )
+            }
+            "cut" if more["part"].as_str() == Some("head") => (reach_key("cut:head"), "gore"),
+            "cut" => (reach_key("cut:limb"), "gore"),
+            "gave" if more["lights"].as_array().is_some_and(|l| !l.is_empty()) => {
+                (reach_key("gave:lit"), "knock")
+            }
+            "gave" if more["mat"].as_str() == Some("wood") => (reach_key("gave:wood"), "knock"),
+            "gave" => (reach_key("gave:steel"), "knock"),
+            "strike" if more["flesh"].as_bool() == Some(true) => {
+                (reach_key("strike:flesh"), "tool")
+            }
+            "strike" => (reach_key("strike:solid"), "tool"),
+            "swish" => {
+                let v = more["v"].as_f64().unwrap_or(8.0) as f32;
+                (reach_mix("swish:0", "swish:1", v / 15.0), "tool")
+            }
+            "dump" => (reach_mix("dump:1", "dump:4", (f("n") - 1.0) / 3.0), "knock"),
+            // (a lowrider's pumps while they run, D-141's addition, its loop by how many; the
+            // shotgun worked, which the page plays to its shooter alone: as loud as the rifle's
+            // bolt, the working the page plays to others)
+            "pump" if more.get("n").is_some() => {
+                let n = more["n"].as_u64().unwrap_or(0) as f32;
+                if n <= 0.0 {
+                    return None;
+                }
+                let (l, r, fo) = loud("pumps")?;
+                (reach_of_level(l * (n / 4.0).sqrt(), r, fo), "knock")
+            }
+            "pump" => (reach_key("bolt"), "tool"),
+            // (the roadster's nozzles firing, D-145, its loop by how many)
+            "thrust" => {
+                let n = more["on"].as_u64().unwrap_or(0).count_ones() as f32;
+                if n <= 0.0 {
+                    return None;
+                }
+                let (l, r, fo) = loud("thrust")?;
+                (reach_of_level(l * (n / 4.0).sqrt(), r, fo), "crash")
+            }
+            "fans" if more["on"].as_bool() == Some(true) => (reach_key("fans"), "engine"),
+            // (a tyre's skid, every 0.1 s while it slides, by how hard: the page's loop)
+            "skid" => (reach_mix("skid:0", "skid:1", f("s")), "knock"),
+            // (an engine blowing: no sound of its own on the page, the blast that follows it its
+            // sound; D-105's reach)
+            "boom" => (reach_key("boom"), "blast"),
+            "blown" => (0.0, "blast"),
+            "gib" | "splat" | "instagib" => (reach_key(kind), "gore"),
+            // (a zombie's groan or snarl, which only one after something makes heard; the rest of
+            // what zombies sound like)
+            "groan" | "snarl" => (reach_key(kind), "voice"),
+            "rise" | "turned" | "turning" | "bite" | "grab" | "chomp" => {
+                (reach_key(kind), "zombie")
+            }
+            "door_open" | "door_shut" => (reach_key(kind), "door"),
+            _ => match loud(kind) {
+                Some((l, r, fo)) => (reach_of_level(l, r, fo), "other"),
+                None => return None,
+            },
         };
+        // (never less far than D-105 carried it, D-179)
+        let r = (
+            r.0.max(floor_105(kind, more)) * self.settings.get(settings::K::Hear),
+            r.1,
+        );
         (r.0 >= 1.0).then_some(r)
     }
 
@@ -171,50 +421,173 @@ impl Game {
         }
     }
 
-    /// Every running engine's sound by its revs (D-96's engines on and off, a driver in or not; a car's
-    /// revs as its dial reads them, a beam car's its own).
-    fn engines(&mut self) {
-        let (idle, top) = (
-            self.settings.get(settings::K::HearIdle),
-            self.settings.get(settings::K::HearRevs),
-        );
-        let reach = |share: f32| idle + (top - idle).max(0.0) * share.clamp(0.0, 1.0);
-        let mut out = Vec::new();
-        for v in &self.vehs {
-            if !v.ign.running() || v.engine <= 0.0 {
-                continue;
+    /// What goes on, as the page plays it (D-179): every running engine by its revs (D-96's engines
+    /// on and off, a driver in or not; a car's revs as its dial reads them, a beam car's its own; an
+    /// electric motor as the page plays the cyber truck's), a police car's siren while it is driven
+    /// with it on, the sword lit and the gravity wand's beam held.
+    fn goings_on(&mut self) {
+        let scale = self.settings.get(settings::K::Hear);
+        let (idle, red, ev) = (loud("engine:idle"), loud("engine:red"), loud("engine:ev"));
+        let revs = |share: f32| match (idle, red) {
+            (Some((a, r, f)), Some((b, _, _))) => {
+                reach_of_level(a + (b - a) * share.clamp(0.0, 1.0), r, f)
             }
+            _ => 0.0,
+        };
+        let mut out = Vec::new();
+        for (slot, v) in self.vehs.iter().enumerate() {
             let Some((at, _)) = pose(&self.world, v.built.chassis) else {
                 continue;
             };
-            let [low, high] = [v.file.engine.rpm[0], v.file.engine.rpm[1]];
-            let r = reach((v.revs - low) / (high - low).max(1.0));
-            let r = if v.file.engine.electric {
-                r * ELECTRIC
-            } else {
-                r
-            };
-            out.push(Noise {
-                at,
-                reach: r,
-                what: "engine",
-            });
+            if v.ign.running() && v.engine > 0.0 {
+                let [low, high] = [v.file.engine.rpm[0], v.file.engine.rpm[1]];
+                let share = ((v.revs - low) / (high - low).max(1.0)).clamp(0.0, 1.0);
+                // (never less far than D-105 heard it, D-179)
+                let was = IDLE_105 + (REVS_105 - IDLE_105) * share;
+                let r = if v.file.engine.electric {
+                    ev.map_or(0.0, |(l, r, f)| reach_of_level(l, r, f))
+                        .max(was * ELECTRIC_105)
+                } else {
+                    revs(share).max(was)
+                };
+                out.push(Noise {
+                    at,
+                    reach: r,
+                    what: "engine",
+                });
+            }
+            // (the page's siren: a police car driven, its siren on and its bar on its roof)
+            let bar = is_police(v.model)
+                && v.built
+                    .panels
+                    .iter()
+                    .any(|p| p.id == "lightbar" && p.weld.is_some());
+            if v.siren
+                && bar
+                && self
+                    .players
+                    .iter()
+                    .any(|p| p.mode == Mode::Drive { veh: slot })
+            {
+                out.push(Noise {
+                    at,
+                    reach: reach_key("siren"),
+                    what: "siren",
+                });
+            }
         }
         for c in &self.beams {
             if !c.ign.running() {
                 continue;
             }
             let d = &c.body.drive;
-            let r = reach((c.body.rpm - d.idle) / (d.redline - d.idle).max(1.0));
+            let share = ((c.body.rpm - d.idle) / (d.redline - d.idle).max(1.0)).clamp(0.0, 1.0);
             out.push(Noise {
                 at: c.body.frame().0,
-                reach: r,
+                reach: revs(share).max(IDLE_105 + (REVS_105 - IDLE_105) * share),
                 what: "engine",
             });
         }
-        self.ears
-            .noises
-            .extend(out.into_iter().filter(|n| n.reach > 0.0));
+        // (the sword lit, as far out as it is; the beam held)
+        for k in 0..self.players.len() {
+            let p = &self.players[k];
+            let blade = p.wand == Some(Tool::Sword) && p.has_wand && !p.sword_away && p.ext > 0.0;
+            let beam = p.wand == Some(Tool::Beam) && p.has_wand && p.input.beam;
+            if !blade && !beam {
+                continue;
+            }
+            let Some(at) = self.hand_eye(k) else { continue };
+            let r = if blade {
+                loud("blade:0").map_or(0.0, |(l, r, f)| reach_of_level(l * p.ext, r, f))
+            } else {
+                reach_key("beam")
+            };
+            out.push(Noise {
+                at,
+                reach: r,
+                what: "tool",
+            });
+        }
+        self.ears.noises.extend(
+            out.into_iter()
+                .map(|n| Noise {
+                    reach: n.reach * scale,
+                    ..n
+                })
+                .filter(|n| n.reach >= 1.0),
+        );
+    }
+
+    /// Each player's footsteps and the thud of a fall, worked out from how they move as the page
+    /// works out the ones it plays (D-179): on foot on the ground, a step every stride (longer the
+    /// faster), as loud as the pace (`step_loud`); landing from falling faster than `FALL_FROM`
+    /// m/s, a thud as hard as the fall.
+    pub(crate) fn steps(&mut self) {
+        let scale = self.settings.get(settings::K::Hear);
+        let mut was = std::mem::take(&mut self.ears.feet);
+        let mut now: Vec<Feet> = Vec::with_capacity(self.players.len());
+        for k in 0..self.players.len() {
+            let p = &self.players[k];
+            if p.mode != Mode::Walk {
+                continue;
+            }
+            let Some(at) = p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+            else {
+                continue;
+            };
+            let id = p.id;
+            let Some(i) = was.iter().position(|f| f.id == id) else {
+                now.push(Feet {
+                    id,
+                    at,
+                    dist: 0.0,
+                    fall: 0.0,
+                });
+                continue;
+            };
+            let mut f = was.swap_remove(i);
+            let d = (at - f.at).with_y(0.0).length();
+            let vy = (at.y - f.at.y) / DT;
+            if f.fall < -FALL_FROM && vy > -FALL_STOP {
+                let k = (-f.fall / FALL_HARD).min(1.0);
+                let r = reach_mix("thud:0", "thud:1", (k - 0.39) / 0.61) * scale;
+                self.heard_noise(at, r, "thud", id);
+            }
+            f.fall = if vy < -1.0 {
+                f.fall.min(vy)
+            } else if vy > -FALL_STOP {
+                0.0
+            } else {
+                f.fall
+            };
+            if d < 2.0 && vy.abs() <= AIR_VY {
+                f.dist += d;
+                let v = d / DT;
+                let stride = (STRIDE[0] + STRIDE[1] * v).clamp(STRIDE[2], STRIDE[3]);
+                if f.dist > stride {
+                    f.dist = 0.0;
+                    let r = step_reach(v, at.y > KERB_UP) * scale;
+                    self.heard_noise(at, r, "step", id);
+                }
+            }
+            f.at = at;
+            now.push(f);
+        }
+        self.ears.feet = now;
+    }
+
+    /// A noise a player made at `at`, `reach` m (none under a metre).
+    fn heard_noise(&mut self, at: Vec3, reach: f32, what: &'static str, id: u32) {
+        #[cfg(test)]
+        self.ears.steps.push((self.tick, id, reach, what));
+        #[cfg(not(test))]
+        let _ = id;
+        if reach >= 1.0 {
+            self.ears.noises.push(Noise { at, reach, what });
+        }
     }
 
     /// The zombies listen (before they think, D-105): those with nobody in their reach hear the
@@ -243,12 +616,13 @@ impl Game {
             return;
         }
         if tick % ENGINE_EVERY == 0 {
-            self.engines();
+            self.goings_on();
         }
         let noises = std::mem::take(&mut self.ears.noises);
         let walls = self.settings.get(settings::K::HearWalls);
-        // who listens: nobody in its reach; and what it heard let go when it is there, has gone
-        // to it long enough, or makes no way
+        // who listens: whoever sees or feels nobody (D-179; before, nobody in its reach); and what
+        // it heard let go when it is there, has gone to it long enough, or makes no way
+        let telepathy = self.smart_tune.telepathy;
         let mut ears: Vec<(usize, Vec3, Vec3, bool)> = Vec::new();
         for (i, z) in self.zombies.iter_mut().enumerate() {
             if z.brain.is_none() {
@@ -258,16 +632,20 @@ impl Game {
             let Some((at, _)) = pose(&self.world, z.body.parts[h::PELVIS]) else {
                 continue;
             };
-            // (a risen one too only within the aggro: farther, its hunt gives way to a sound, D-107)
-            let near = if z.hunts && !self.smart_tune.risers {
-                HUNT
+            // (before D-179: a risen one too only within the aggro, D-107)
+            let busy = if telepathy {
+                let near = if z.hunts && !self.smart_tune.risers {
+                    HUNT
+                } else {
+                    aggro
+                };
+                targets
+                    .iter()
+                    .any(|t| (*t - at).with_y(0.0).length() < near)
             } else {
-                aggro
+                z.eyes.on.is_some()
             };
-            if targets
-                .iter()
-                .any(|t| (*t - at).with_y(0.0).length() < near)
-            {
+            if busy {
                 z.wits.heard = None;
                 continue;
             }
@@ -301,6 +679,10 @@ impl Game {
             for &(i, at, head, smart) in &ears {
                 let d = (n.at - at).with_y(0.0).length();
                 if d > n.reach {
+                    continue;
+                }
+                // (not its own voice, D-179: it groans at its head while it goes to a sound)
+                if n.what == "voice" && n.at.distance(head) < OWN_VOICE {
                     continue;
                 }
                 // (walls between muffle it)
