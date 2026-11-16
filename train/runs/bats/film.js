@@ -26,6 +26,7 @@ const num = (m, i) => Number(m[i]);
   const pats = {
     dusk: /bats demo: dusk, the sun sets in 5 s; the colony at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) comes in by \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)/,
     lamps: /bats demo: lamps, every flock to the lamp at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\), open toward \(([-\d.]+), ([-\d.]+)\)/,
+    burst: /bats demo: burst in 4 s, the colony at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) comes in by \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)/,
     car: /bats demo: car, the \w+ at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) facing \(([-\d.]+), ([-\d.]+)\), its door at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\)/,
   };
   let m = null;
@@ -43,6 +44,12 @@ const num = (m, i) => Number(m[i]);
     const o = [out[0] / l, out[2] / l];
     const back = Number(process.env.FAR || 4);
     cam = [at[0] - o[0] * back, 1.4, at[2] - o[1] * back, at[0] + o[0] * 12, at[1] + 4.0, at[2] + o[1] * 12];
+  } else if (what === 'burst') {
+    // from along the deck to the west and out over the street, looking between the colony under the
+    // deck and the zombies standing south of it (`PLAY_HORDE_AT` 3 m east of it and 24 m out), low,
+    // looking up a little
+    const at = [num(m, 1), num(m, 2), num(m, 3)];
+    cam = [at[0] - 12, 1.6, at[2] - 14, at[0] + 7.7, 4.0, at[2] - 10.6];
   } else if (what === 'lamps') {
     // (out along the way most open from it, a little up, looking back at it)
     const l = [num(m, 1), num(m, 2), num(m, 3)], w = [num(m, 4), num(m, 5)];

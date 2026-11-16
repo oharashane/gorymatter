@@ -2,7 +2,7 @@
 // (`PLAY_BATS_DEMO=lamps`), against a server without them (`PLAY_BATS=0`).
 //   node train/runs/bats/cost.js PORT SERVERLOG
 // Joins as 'cost', waits for the demo's line (or 20 s without one), sets the camera on the lamp
-// (or where players start), lets it settle 15 s, then reads the page's own frame times
+// (or where players start), lets it settle (`SETTLE`, 40 s), then reads the page's own frame times
 // (`__frameMs`) and its render alone (`__play.frameCost`) over 10 s, and the bats it draws.
 const fs = require('fs');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
@@ -26,7 +26,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const v = m ? m.slice(1, 6).map(Number) : (process.env.LAMP || '0,6,250,1,0').split(',').map(Number);
   console.log('lamp', v.join(','));
   await page.evaluate((c) => window.__play.cam(c), [v[0] + v[3] * 10, 2.5, v[2] + v[4] * 10, v[0], v[1] - 0.5, v[2]]);
-  await sleep(15000);
+  // (`SETTLE` s for the flocks to come to the lamp: 40)
+  await sleep(Number(process.env.SETTLE || 40) * 1000);
   await page.evaluate(() => { window.__frameMs.length = 0; });
   const seen = [];
   for (let i = 0; i < 10; i++) {

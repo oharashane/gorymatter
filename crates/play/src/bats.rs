@@ -75,6 +75,9 @@ const WALL_OFF: f32 = 0.06;
 const COME_OUT: f32 = 6.0;
 const SWOOP: f32 = 4.5;
 const GRAB_REACH: f32 = 0.7;
+/// By a wall it crawls to its spot from this near (m) when slower than `CRAWL_UNDER` (m/s).
+const CRAWL_REACH: f32 = 4.5;
+const CRAWL_UNDER: f32 = 3.0;
 /// A hulk's bat goes back in within this of the point over its roof it comes in by, or passing it
 /// within twice as far (m).
 const HULK_IN: f32 = 2.0;
@@ -105,9 +108,12 @@ const BACK_EVERY: u64 = 3600;
 const HANG_STILL: f32 = 0.5;
 const SLEEP_EVERY: u64 = 60;
 /// What disturbs a colony: a player within this (m), a light (a lit blade within `BLADE_NEAR`, a
-/// driven car's nose within `LAMPS_NEAR` pointing at it), a sound (its kind's reach in m).
+/// driven car's nose within `LAMPS_NEAR` pointing at it), a spider within `SPIDER_NEAR`, a sound
+/// (its kind's reach in m).
 const NEAR: f32 = 6.0;
 const BLADE_NEAR: f32 = 8.0;
+/// A spider within this of a colony bursts it (m).
+const SPIDER_NEAR: f32 = 12.0;
 const LAMPS_NEAR: f32 = 18.0;
 const LAMPS_CONE: f32 = 0.85;
 /// A shot, a blast and a crash disturb a colony this far off (m); a body coming apart 12, a knock 6.
@@ -116,11 +122,16 @@ const HEAR_BLAST: f32 = 60.0;
 const HEAR_CRASH: f32 = 20.0;
 /// The bats of a colony within this of one disturbed go with it (m).
 const BURST: f32 = 6.0;
-/// Out at night only with a player within this of the colony (m); home when none is within
-/// `HOME_FAR` m of a bat for `LONELY` s.
-const OUT_NEAR: f32 = 300.0;
-const HOME_FAR: f32 = 350.0;
-const LONELY: f32 = 20.0;
+/// Out at night only with a player within this of the colony (m), at most `MOST_OUT` in the air at
+/// once (the colonies nearest players first); home when none is within `HOME_FAR` m of a bat for
+/// `LONELY` s. The owner, on what they cost (2026-11-15): "keep the bats for now, but let's keep a
+/// close eye on impact".
+const OUT_NEAR: f32 = 120.0;
+pub(crate) const MOST_OUT: usize = 20;
+const HOME_FAR: f32 = 160.0;
+const LONELY: f32 = 15.0;
+/// Out, they circle lamps within this of a player (m), if there are any.
+const LAMP_NEAR_PLAYER: f32 = 70.0;
 /// The moon's share of its round it sets at (D-15's moon is up below it; the billboard's "MOON UP").
 pub(crate) const MOON_SETS: f64 = 0.6;
 /// The share of the bats out while the moon is up, and how long the change to all of them takes
@@ -229,6 +240,8 @@ pub(crate) struct Spot {
     pub(crate) come: Vec3,
     pub(crate) colony: usize,
     pub(crate) gone: bool,
+    /// On a wall (it can crawl to it), not under a ceiling.
+    pub(crate) wall: bool,
 }
 
 /// A colony: where it is, what kind of place, its flock in the air.
@@ -329,6 +342,7 @@ pub(crate) struct Bats {
     pub(crate) demo_lamp: Option<Vec3>,
     pub(crate) demo_door: Option<(u64, usize, usize)>,
     pub(crate) demo_sunset: Option<u64>,
+    pub(crate) demo_burst: Option<(u64, Vec3)>,
 }
 
 fn mix(mut x: u64) -> u64 {
@@ -487,6 +501,7 @@ impl Game {
                     come,
                     colony: c,
                     gone: false,
+                    wall: place != "under the bridge",
                 });
                 self.new_bat(Home::Spot(k))?;
                 made += 1;
@@ -563,6 +578,7 @@ impl Game {
         let seed = mix(0xba75 ^ (i as u64) << 8);
         let obj = self.add_obj(None, None, vis(false));
         self.objs[obj].mat = "flesh";
+        self.objs[obj].half = true;
         self.bat_hide(obj);
         self.bats.list.push(Bat {
             obj,
@@ -1096,7 +1112,9 @@ impl Game {
             "play: {n} bats burst out at ({:.1}, {:.1}, {:.1}): {why}",
             c.x, c.y, c.z
         );
-        self.event("bats", c, json!({"n": n}));
+        // (their squeaks and wings: a sound the zombies hear, louder the more of them, D-179;
+        // where they drop to as they let go, under what they hung from)
+        self.event("bats", c - Vec3::Y * 0.8, json!({"n": n}));
     }
 
     /// Once a tick before the world's step: the night, what disturbs them, each bat flown.
@@ -1300,11 +1318,41 @@ impl Game {
             .map(|b| b.flock)
             .collect();
         self.bats.colony_flock.retain(|_, f| flying.contains(f));
-        for (key, members) in groups {
-            let at = self.bat_at(members[0]).unwrap_or(Vec3::ZERO);
-            if !all && !people.iter().any(|p| p.distance(at) < OUT_NEAR) {
+        // (the colonies nearest a player first, while there is room in the air)
+        let mut groups: Vec<((u8, usize), Vec<usize>, f32)> = groups
+            .into_iter()
+            .map(|(key, members)| {
+                let at = self.bat_at(members[0]).unwrap_or(Vec3::ZERO);
+                let near = people
+                    .iter()
+                    .map(|p| p.distance(at))
+                    .fold(f32::MAX, f32::min);
+                (key, members, near)
+            })
+            .collect();
+        groups.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.0.cmp(&b.0)));
+        let mut room = if all {
+            usize::MAX
+        } else {
+            MOST_OUT.saturating_sub(
+                self.bats
+                    .list
+                    .iter()
+                    .filter(|b| {
+                        matches!(b.doing, Doing::Fly | Doing::Grab(_)) || b.out_at.is_some()
+                    })
+                    .count(),
+            )
+        };
+        for (key, mut members, near) in groups {
+            if !all && near > OUT_NEAR {
                 continue;
             }
+            if room == 0 {
+                break;
+            }
+            members.truncate(room);
+            room -= members.len();
             let flock = match self.bats.colony_flock.get(&key) {
                 Some(&f) => f,
                 None => {
@@ -1335,6 +1383,14 @@ impl Game {
             at.push((p + Vec3::Y * 1.0, NEAR, "a player near"));
             if self.players[k].blade.is_some() {
                 at.push((p + Vec3::Y * 1.2, BLADE_NEAR, "a lit blade"));
+            }
+        }
+        // a spider passing near (bats keep clear of what eats them)
+        for h in &self.spiders {
+            if h.dead.is_none()
+                && let Some((p, _)) = pose(&self.world, h.spider.torso)
+            {
+                at.push((p, SPIDER_NEAR, "a spider"));
             }
         }
         // a car driven (by someone or itself) whose lamps are on them
@@ -1622,9 +1678,16 @@ impl Game {
                     self.lamp_wish(i, &s, speed)
                 }
                 Some((come, spot)) => {
-                    // (its feet at its spot however it got there: it takes hold)
+                    // (its feet at its spot however it got there: it takes hold; by a wall, slow and
+                    // near, it crawls the last of the way up it)
+                    let wall =
+                        matches!(self.bats.list[i].home, Home::Spot(k) if self.bats.spots[k].wall);
+                    let feet = s.p + s.q * (Vec3::Z * -FEET);
                     if let Some(spot) = spot
-                        && (s.p + s.q * (Vec3::Z * -FEET)).distance(spot) < GRAB_REACH
+                        && (feet.distance(spot) < GRAB_REACH
+                            || (wall
+                                && feet.distance(spot) < CRAWL_REACH
+                                && s.v.length() < CRAWL_UNDER))
                     {
                         self.bat_grabs(i);
                         return;
@@ -1819,16 +1882,24 @@ impl Game {
             let lamps = self.bats.lamps.clone();
             // (in sight of where it is, flying from lamp to lamp along the streets, not into walls)
             let from_eye = f.lamp.map_or(s.p, |l| l - Vec3::Y * 0.8);
+            let any_near = lamps.iter().any(|l| {
+                l.distance(from) <= LAMP_HOP[1] * 2.0
+                    && people.iter().any(|p| p.distance(*l) < LAMP_NEAR_PLAYER)
+            });
             for (j, l) in lamps.iter().enumerate() {
                 let d = l.distance(from);
                 let first = f.lamp.is_none();
                 if (!first && d < LAMP_HOP[0]) || d > LAMP_HOP[1] * if first { 2.0 } else { 1.0 } {
                     continue;
                 }
-                if !self.lamp_open(*l) || !self.clear_way(from_eye, *l - Vec3::Y * 0.8) {
+                // (near a player, as long as some lamp is)
+                let near = people.iter().any(|p| p.distance(*l) < LAMP_NEAR_PLAYER);
+                if (any_near && !near)
+                    || !self.lamp_open(*l)
+                    || !self.clear_way(from_eye, *l - Vec3::Y * 0.8)
+                {
                     continue;
                 }
-                let near = people.iter().any(|p| p.distance(*l) < 50.0);
                 let w = share(fid as u64 ^ (f.hops as u64) << 32, j as u64)
                     * if near { 3.0 } else { 1.0 };
                 if best.is_none_or(|b| w > b.0) {
@@ -1954,7 +2025,13 @@ impl Game {
             }
             return;
         }
-        if self.tick > since + CLAW_TICKS || d.length() > GRAB_REACH * 1.5 {
+        let wall = self.bats.spots[k].wall;
+        let (ticks, reach) = if wall {
+            (CLAW_TICKS * 3, CRAWL_REACH * 1.2)
+        } else {
+            (CLAW_TICKS, GRAB_REACH * 1.5)
+        };
+        if self.tick > since + ticks || d.length() > reach {
             self.bats.list[i].doing = Doing::Fly;
             self.bats.list[i].swoop = false;
             self.bats.list[i].unstick = Some((Vec3::NEG_Y, self.tick + 20));
@@ -2164,6 +2241,7 @@ impl Game {
                     come,
                     colony: c,
                     gone: false,
+                    wall: place != "under the bridge",
                 });
             }
         }
@@ -2218,6 +2296,13 @@ impl Game {
             self.event("sun", at, json!({"on": false, "set": true}));
             println!("bats demo: the sun set");
         }
+        // (the burst's colony disturbed on its tick)
+        if let Some((t, at)) = self.bats.demo_burst
+            && self.tick >= t
+        {
+            self.bats.demo_burst = None;
+            self.disturb(at, 1.0, "the demo");
+        }
         if let Some((t, slot, door)) = self.bats.demo_door
             && self.tick >= t
         {
@@ -2225,8 +2310,8 @@ impl Game {
             let ok = self.open_door(slot, door, None);
             println!("bats demo: the door opened ({ok})");
         }
-        // (the dusk's sun up from the start: every bat at home)
-        if what == "dusk"
+        // (the dusk's and the burst's sun up from the start: every bat at home)
+        if (what == "dusk" || what == "burst")
             && self.bats.made
             && self.bats.demo_from.is_none()
             && let Some(sw) = self.sun.as_mut()
@@ -2285,6 +2370,29 @@ impl Game {
                     );
                 }
             }
+            "burst" => {
+                // (the colony under the bridge nearest the player, burst 4 s on, in the sun)
+                let c = self
+                    .bats
+                    .colonies
+                    .iter()
+                    .filter(|c| c.place == "under the bridge")
+                    .map(|c| c.at)
+                    .min_by(|a, b| a.distance(me).total_cmp(&b.distance(me)));
+                if let Some(at) = c {
+                    let come = self
+                        .bats
+                        .spots
+                        .iter()
+                        .find(|s| s.at.distance(at) < 3.0)
+                        .map_or(at, |s| s.come);
+                    self.bats.demo_burst = Some((self.tick + (4.0 / DT) as u64, at));
+                    println!(
+                        "bats demo: burst in 4 s, the colony at ({:.1}, {:.2}, {:.1}) comes in by ({:.1}, {:.2}, {:.1})",
+                        at.x, at.y, at.z, come.x, come.y, come.z
+                    );
+                }
+            }
             "lamps" => {
                 self.settings.moon = 0.7;
                 // (the nearest the player with room round it, and the way most open from it)
@@ -2321,6 +2429,15 @@ impl Game {
                         })
                         .fold((0.0f32, Vec3::X), |b, x| if x.0 > b.0 { x } else { b })
                         .1;
+                    // (the player halfway between the colony and the lamp: near enough to both for
+                    // the colony to go out and the bats to be sent)
+                    let mid = (come + l) * 0.5;
+                    let floor = self.floor_at(mid.x, mid.z, mid.y + 10.0);
+                    if let Some(cid) = self.players.first().and_then(|p| p.character)
+                        && let Ok(mut c) = self.world.character_mut(cid)
+                    {
+                        let _ = c.set_position(v3(mid.with_y(floor + 0.05)));
+                    }
                     println!(
                         "bats demo: lamps, every flock to the lamp at ({:.1}, {:.2}, {:.1}), open toward ({:.2}, {:.2})",
                         l.x, l.y, l.z, way.x, way.z

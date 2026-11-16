@@ -11,6 +11,7 @@ case $WHAT in
   dusk) START=${START:-10,240} ;;
   lamps) START=${START:-55,240} ;;
   car) START=${START:-0,-40} ;;
+  burst) START=${START:--60,282} ;;
 esac
 rm -rf $OUT $OUT.server.log; mkdir -p $OUT
 env PLAY_HORDE=- PLAY_SPIDERS=0 GORYMATTER_STATE= PLAY_BATS_DEMO=$WHAT,${AFTER:-25} PLAY_START=$START "$@" nice -n 19 taskset -c 0-7 $BIN --bind 127.0.0.1:$PORT > $OUT.server.log 2>&1 &

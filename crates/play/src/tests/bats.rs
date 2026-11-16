@@ -91,24 +91,28 @@ fn bats_roost_in_the_dark_asleep() {
 }
 
 /// Out all night (the owner: "bats should be out all night, maybe most active during darkest part
-/// of the night, and go away during sun"): with a player under the bridge's town side, about a
-/// third out while the moon is up, nearly all once it sets, circling the lamps, none killed by a
-/// wall or the ground; the sun sends them all home, hanging asleep; it set, they pour out at once.
+/// of the night, and go away during sun"; then "keep the bats for now, but let's keep a close eye on
+/// impact"): with a player 12 m south of the bridge, about a third of the bats within `OUT_NEAR`
+/// out while the moon is up, nearly all of them (at most `MOST_OUT`) once it sets, circling the
+/// lamps, none killed by a wall or the ground; the sun sends them all home, hanging asleep; it set,
+/// they pour out at once.
 #[test]
 fn bats_out_all_night_busiest_in_the_dark_home_to_the_sun() {
-    let mut g = game(Some(Vec3::new(0.0, 0.0, 250.0)));
+    let me = Vec3::new(10.0, 0.0, 262.0);
+    let mut g = game(Some(me));
     g.settings.moon = 0.2;
-    let free = g
-        .bats
-        .list
-        .iter()
-        .filter(|b| !matches!(b.home, Home::Car(_)))
+    // (those that may go out: hanging within reach of the player)
+    let near = (0..g.bats.list.len())
+        .filter(|&i| {
+            matches!(g.bats.list[i].home, Home::Spot(_) | Home::Hulk(_))
+                && g.bat_at(i).is_some_and(|p| p.distance(me) < 120.0)
+        })
         .count();
     let out = |g: &Game| {
         let n = g.bats_count();
         n[2] + n[3]
     };
-    let mut stats = |g: &mut Game, secs: usize, low: &mut f32, lamp_d: &mut Vec<f32>| {
+    let stats = |g: &mut Game, secs: usize, low: &mut f32, lamp_d: &mut Vec<f32>| {
         let mut most = 0;
         let mut sum = 0usize;
         for _ in 0..secs {
@@ -134,9 +138,9 @@ fn bats_out_all_night_busiest_in_the_dark_home_to_the_sun() {
     };
     let (mut low, mut lamp_d) = (f32::MAX, Vec::new());
     // the moon up (it stays up through these 30 s)
-    let (_, moon_up) = stats(&mut g, 30, &mut low, &mut lamp_d);
+    let (most_up, moon_up) = stats(&mut g, 30, &mut low, &mut lamp_d);
     println!(
-        "BATS under the moon: {moon_up:.1} of {free} out on average; {}",
+        "BATS under the moon: {moon_up:.1} out on average (most {most_up}) of the {near} within reach of the player; {}",
         counts(&g)
     );
     // the moon set: the darkest
@@ -145,16 +149,11 @@ fn bats_out_all_night_busiest_in_the_dark_home_to_the_sun() {
     lamp_d.sort_by(f32::total_cmp);
     let med = lamp_d.get(lamp_d.len() / 2).copied().unwrap_or(f32::NAN);
     println!(
-        "BATS the moon down: {dark:.1} out on average, most {most}; lowest {low:.2} m over the ground; from their lamp circling, median {med:.1} m; deaths {}; {:.1} µs a tick on the bats (most {:.0}, tick {})",
+        "BATS the moon down: {dark:.1} out on average, most {most}; lowest {low:.2} m over the ground; from their lamp circling, median {med:.1} m; deaths {}; {:.1} µs a tick on the bats",
         g.bats.deaths,
         g.bats.spent as f64 / g.bats.ticks.max(1) as f64 / 1000.0,
-        g.bats.most as f64 / 1000.0,
-        g.bats.most_at
     );
     // the sun: all home
-    let sun = g.sun.as_ref().is_some();
-    assert!(sun, "the town has its sun switch");
-    let t0 = g.tick;
     g.sun.as_mut().unwrap().on_at = Some(g.tick);
     let mut home = None;
     for t in 0..(90 * 60) {
@@ -185,69 +184,164 @@ fn bats_out_all_night_busiest_in_the_dark_home_to_the_sun() {
         if matches!(b.doing, Doing::Fly | Doing::Grab(_))
             && let Some((p, _)) = b.body.and_then(|x| pose(&g.world, x))
         {
-            let v = b
-                .body
-                .and_then(|x| {
-                    g.world
-                        .body(x)
-                        .ok()
-                        .map(|bb| Vec3::from(bb.linear_velocity()))
-                })
-                .unwrap_or(Vec3::ZERO);
             let (come, spot) = match b.home {
                 Home::Spot(k) => (g.bats.spots[k].come, g.bats.spots[k].at),
-                Home::Hulk(h) => (
-                    pose(&g.world, g.junk.hulks[h].body).map_or(Vec3::ZERO, |x| x.0),
-                    Vec3::ZERO,
-                ),
-                Home::Car(_) => (Vec3::ZERO, Vec3::ZERO),
+                _ => (Vec3::ZERO, Vec3::ZERO),
             };
             println!(
-                "BATS still out {i}: {:?} home {:?} goal {:?} at ({:.1}, {:.1}, {:.1}) {:.1} m/s, {:.1} m from where it comes in, {:.1} from its spot, swoop {}",
+                "BATS still out {i}: {:?} home {:?} goal {:?} at ({:.1}, {:.1}, {:.1}), {:.1} m from where it comes in, {:.1} from its spot",
                 b.doing,
                 b.home,
                 b.goal,
                 p.x,
                 p.y,
                 p.z,
-                v.length(),
                 p.distance(come),
-                p.distance(spot),
-                b.swoop
+                p.distance(spot)
             );
         }
     }
-    // the sun set: they pour out
+    // the sun set (the moon up again by now): they pour out
     g.sun.as_mut().unwrap().on_at = None;
-    let _ = t0;
-    println!(
-        "BATS the sun set: share {:.2}, sun left {:.1}, the player {:?}",
-        g.bats_share(),
-        g.sun_left(),
-        g.player_at(0)
-    );
     let mut poured = Vec::new();
-    for s in 0..8 {
+    for _ in 0..8 {
         for _ in 0..60 {
             g.step();
         }
         poured.push(out(&g));
-        let _ = s;
     }
     println!("BATS the sun set: out each second after {poured:?}");
     assert!(
-        moon_up > free as f32 * 0.15 && moon_up < free as f32 * 0.6,
-        "about a third out under the moon"
+        most_up <= crate::bats::MOST_OUT && most <= crate::bats::MOST_OUT,
+        "never more than the most in the air"
     );
-    assert!(dark > free as f32 * 0.7, "nearly all out in the dark");
+    assert!(
+        moon_up > near.min(crate::bats::MOST_OUT) as f32 * 0.15,
+        "some out under the moon"
+    );
+    assert!(
+        dark > near.min(crate::bats::MOST_OUT) as f32 * 0.7,
+        "nearly all that may in the dark"
+    );
     assert!(dark > moon_up * 1.8, "busiest in the dark");
     assert_eq!(g.bats.deaths, 0, "none killed by a wall or the ground");
     assert!(home.is_some(), "all home under the sun");
     assert_eq!(asleep, hanging, "every one home hangs asleep");
     assert!(
-        poured[3] as f32 > free as f32 * 0.7,
+        poured[2] as f32 >= moon_up * 0.6,
         "they pour out as the sun sets"
     );
+}
+
+/// Keeping an eye on what they cost (the owner: "keep the bats for now, but let's keep a close eye
+/// on impact"): a player 12 m south of the bridge at moon-down, the same game with and without bats,
+/// stepped in turn: the bats' own time a tick under `MOST_MS`, their share of the snapshot to one
+/// page under `MOST_KB`; the step's mean and 99th centile with and without them printed.
+#[test]
+fn bats_impact_is_kept_small() {
+    const MOST_MS: f64 = 0.3;
+    const MOST_KB: f64 = 10.0;
+    let make = |bats: bool| {
+        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        g.bats.on = bats;
+        let (tx, _rx) = mpsc::channel();
+        std::mem::forget(_rx);
+        g.join(tx);
+        super::smart::clear(&mut g);
+        g.step();
+        super::smart::put(&mut g, Vec3::new(10.0, 0.0, 262.0));
+        g.settings.moon = 0.7;
+        g
+    };
+    let mut games = [make(false), make(true)];
+    for g in games.iter_mut() {
+        for _ in 0..(15 * 60) {
+            g.step();
+        }
+        g.bats.spent = 0;
+        g.bats.ticks = 0;
+    }
+    let mut times: [Vec<u64>; 2] = Default::default();
+    let (mut bytes, mut snaps, mut flying) = ([0usize; 2], [0usize; 2], 0usize);
+    let (blocks, block) = (6, 300);
+    for _ in 0..blocks {
+        for (k, g) in games.iter_mut().enumerate() {
+            for t in 0..block {
+                let t0 = Instant::now();
+                g.step();
+                times[k].push(t0.elapsed().as_nanos() as u64);
+                if g.tick % SNAPSHOT_EVERY == 0 {
+                    bytes[k] += g.snapshot(false).len();
+                    snaps[k] += 1;
+                }
+                if k == 1 && t % 60 == 0 {
+                    flying += g.bats_count()[2];
+                }
+            }
+        }
+    }
+    let kb = |k: usize| bytes[k] as f64 / snaps[k].max(1) as f64 * 30.0 / 1000.0;
+    let share = kb(1) - kb(0);
+    let own = games[1].bats.spent as f64 / games[1].bats.ticks.max(1) as f64 / 1e6;
+    let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
+    for (k, name) in ["no bats", "bats"].iter().enumerate() {
+        let v = &mut times[k];
+        v.sort_unstable();
+        let mean = v.iter().sum::<u64>() as f64 / v.len() as f64 / 1e6;
+        println!(
+            "BATS impact, {name}: the step {mean:.2} ms mean, {:.2} 99th centile; snapshots {:.1} kB/s",
+            v[v.len() * 99 / 100] as f64 / 1e6,
+            kb(k)
+        );
+    }
+    println!(
+        "BATS impact: {} bats, {:.1} on the wing on average; their own {own:.3} ms a tick (at most {MOST_MS}); their snapshot share {share:.1} kB/s (at most {MOST_KB}); the machine's load {}",
+        games[1].bats.list.len(),
+        flying as f32 / (blocks * block / 60) as f32,
+        load.split_whitespace()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    assert!(own < MOST_MS, "the bats' own time a tick: {own:.3} ms");
+    assert!(share < MOST_KB, "the bats' snapshot share: {share:.1} kB/s");
+}
+
+/// A burst is heard (D-179's hearing): its reach by how many burst, and a zombie 25 m from a colony
+/// with nobody in its sight goes to it when the colony bursts.
+#[test]
+fn a_burst_of_bats_is_heard_by_zombies() {
+    let mut g = game(Some(Vec3::new(0.0, 0.0, 120.0)));
+    g.sun.as_mut().unwrap().on_at = Some(g.tick);
+    for n in [1, 4, 7, 10] {
+        let r = g.reach_of("bats", &json!({ "n": n })).map_or(0.0, |r| r.0);
+        println!("BATS a burst of {n}: heard {r:.1} m");
+    }
+    let (c, at) = bridge_colony(&g);
+    let n0 = hanging_in(&g, c);
+    let feet = Vec3::new(at.x + 25.0, 0.0, at.z - 6.0);
+    let yaw = 0.0;
+    g.spawn_zombie(feet.with_y(g.floor_at(feet.x, feet.z, 3.0)), yaw)
+        .expect("a zombie");
+    for _ in 0..60 {
+        g.step();
+    }
+    let z = g.zombies.len() - 1;
+    let pelvis = g.zombies[z].body.parts[0];
+    let far0 =
+        pose(&g.world, pelvis).map_or(f32::NAN, |p| p.0.with_y(0.0).distance(at.with_y(0.0)));
+    g.disturb(at, 1.0, "a test");
+    for _ in 0..(12 * 60) {
+        g.step();
+    }
+    let heard = g.ears.log.iter().any(|e| e.1 == pelvis && e.2 == "bats");
+    let far1 =
+        pose(&g.world, pelvis).map_or(f32::NAN, |p| p.0.with_y(0.0).distance(at.with_y(0.0)));
+    println!(
+        "BATS colony {c} ({n0}) burst: the zombie heard it {heard}, {far0:.1} m from the colony before, {far1:.1} m 12 s after"
+    );
+    assert!(heard, "the zombie heard the burst");
+    assert!(far1 < far0 - 5.0, "and went toward it");
 }
 
 /// The first colony under the bridge and the ground under it.

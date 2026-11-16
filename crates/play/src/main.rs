@@ -897,6 +897,9 @@ struct Obj {
     /// A thing that moves and breaks (D-102): asleep, its pose is not sent again by the rolling
     /// refresh (it has not moved since it was last sent, past the snapshot's 2 mm).
     thing: bool,
+    /// Sent every other snapshot only (a bat, D-181: the page draws it between the snapshots that
+    /// carried it).
+    half: bool,
 }
 
 struct Veh {
@@ -5075,6 +5078,7 @@ impl Game {
             fixed: None,
             mesh: None,
             thing: false,
+            half: false,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -9715,6 +9719,10 @@ impl Game {
             let o = &self.objs[i];
             if !o.alive {
                 self.sent[i] = None;
+                continue;
+            }
+            // (one sent every other snapshot, in its turn, D-181)
+            if o.half && !full && (i as u64 + round) % 2 == 1 {
                 continue;
             }
             let puppet = o.puppet.map(|(who, part)| {
