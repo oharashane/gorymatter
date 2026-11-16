@@ -161,6 +161,65 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Ok(())
             }
+            // D-187's addition: the spider's climb onto a wall, `lab::spider_wall`: N episodes
+            // (12 unless given) from seed S (9000) driven by a climbing policy or the hand-written
+            // climb alone (`ref`); each episode's line and the summary
+            // (`lab spider-climb <file.gmpl|ref> [N] [S]`; `LAB_CLIMB_*` set the walls)
+            "spider-climb" => {
+                let what = args.get(1).ok_or(
+                    "spider-climb: which? `spider-climb <file.gmpl|ref> [episodes] [seed]`",
+                )?;
+                let n: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(12);
+                let seed: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(9000);
+                let loaded = if what == "ref" {
+                    None
+                } else {
+                    let p = policy::Policy::load(std::path::Path::new(what))?;
+                    if p.act_len != lab::spider::ACT_LEN || p.obs_len != lab::spider_wall::OBS_LEN {
+                        return Err(format!(
+                            "{what}: {} in, {} out: not a climbing spider's ({} in, {} out)",
+                            p.obs_len,
+                            p.act_len,
+                            lab::spider_wall::OBS_LEN,
+                            lab::spider::ACT_LEN
+                        )
+                        .into());
+                    }
+                    Some(p)
+                };
+                let trace = std::env::var("LAB_CLIMB_TRACE").is_ok_and(|v| v == "1");
+                let runs = lab::spider_wall::measure(loaded.as_ref(), seed, n, trace);
+                let t = |x: Option<f32>| x.map_or("-".to_string(), |s| format!("{s:.1} s"));
+                for (k, c) in runs.iter().enumerate() {
+                    println!(
+                        "  episode {k}: a wall {:.1} m tall {:.1} m ahead{}, turned {:.2} rad{}: on the face {}, up 1.5 m {}, onto the deck {}, rose {:.2} m at most{}; return {:.1}",
+                        c.wall.high,
+                        c.wall.ahead,
+                        if c.wall.deck { " with a deck" } else { "" },
+                        c.wall.turn,
+                        if c.wall.mount { "" } else { ", no mount" },
+                        t(c.on_at),
+                        t(c.up_at),
+                        t(c.deck_at),
+                        c.most,
+                        if c.fell { ", fell" } else { "" },
+                        c.ret
+                    );
+                }
+                let on: Vec<f32> = runs.iter().filter_map(|c| c.on_at).collect();
+                let up = runs.iter().filter(|c| c.up_at.is_some()).count();
+                let decks = runs.iter().filter(|c| c.wall.deck).count();
+                let deck = runs.iter().filter(|c| c.deck_at.is_some()).count();
+                let fell = runs.iter().filter(|c| c.fell).count();
+                let most = runs.iter().map(|c| c.most).sum::<f32>() / runs.len().max(1) as f32;
+                let ret = runs.iter().map(|c| c.ret).sum::<f32>() / runs.len().max(1) as f32;
+                println!(
+                    "spider-climb, {n} episodes: on the face in {} (mean {:.1} s), up 1.5 m in {up}, onto the deck in {deck} of {decks}, fell in {fell}, rose {most:.2} m on average; mean return {ret:.1}",
+                    on.len(),
+                    on.iter().sum::<f32>() / on.len().max(1) as f32
+                );
+                Ok(())
+            }
             "policy" => {
                 let file = args
                     .get(1)

@@ -4,7 +4,8 @@
 //! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk, 3 steer,
 //! 4 getup, 5 crawl, 6 the spider's walk, `lab::spider`: its build from `LAB_SPIDER_BODY`,
 //! in track mode a correction of `LAB_SHARE` on gmgof's walk; 7 the black robots' walk,
-//! `lab::march_env`, a correction of `LAB_SHARE` on `march::Walker`), `u32`
+//! `lab::march_env`, a correction of `LAB_SHARE` on `march::Walker`; 9 the spider's climb onto a
+//! wall, `lab::spider_wall`, a correction of `LAB_SHARE` on the hand-written climb), `u32`
 //! repeat (physics ticks per decision), `u32` mode (0 targets, 1 residual, 2 track), `u64`
 //! seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
@@ -26,6 +27,7 @@ use lab::env::{Env, Step, Task};
 use lab::march_env::TrooperEnv;
 use lab::policy::Mode;
 use lab::spider::SpiderEnv;
+use lab::spider_wall::WallEnv;
 
 /// What a worker steps: the humanoid on one of its tasks, or the spider (D-29).
 #[derive(Clone, Copy, Debug)]
@@ -35,6 +37,7 @@ enum Which {
     /// The black robots' walk with a learned correction (D-183): its body `LAB_BODY`, its style
     /// `LAB_ROBOT_STYLE`, the correction's reach `LAB_SHARE`.
     Trooper,
+    SpiderClimb,
 }
 
 impl Which {
@@ -42,6 +45,7 @@ impl Which {
         match code {
             6 => Some(Which::Spider),
             7 => Some(Which::Trooper),
+            9 => Some(Which::SpiderClimb),
             c => Task::from_code(c).map(Which::Human),
         }
     }
@@ -49,7 +53,7 @@ impl Which {
     fn act_len(self) -> usize {
         match self {
             Which::Human(_) => lab::learn::ACT_LEN,
-            Which::Spider => lab::spider::ACT_LEN,
+            Which::Spider | Which::SpiderClimb => lab::spider::ACT_LEN,
             Which::Trooper => lab::learn::ACT_LEN,
         }
     }
@@ -59,6 +63,7 @@ enum Gym {
     Human(Env),
     Spider(SpiderEnv),
     Trooper(Box<TrooperEnv>),
+    SpiderClimb(Box<WallEnv>),
 }
 
 impl Gym {
@@ -81,6 +86,12 @@ impl Gym {
                 repeat,
                 lab::motion::default_share(),
             ))),
+            Which::SpiderClimb => Gym::SpiderClimb(Box::new(WallEnv::with(
+                seed,
+                repeat,
+                mode,
+                lab::motion::default_share(),
+            ))),
         }
     }
 
@@ -89,6 +100,7 @@ impl Gym {
             Gym::Human(e) => e.observe(),
             Gym::Spider(e) => e.observe(),
             Gym::Trooper(e) => e.observe(),
+            Gym::SpiderClimb(e) => e.observe(),
         }
     }
 
@@ -97,6 +109,7 @@ impl Gym {
             Gym::Human(e) => e.step(act),
             Gym::Spider(e) => e.step(act),
             Gym::Trooper(e) => e.step(act),
+            Gym::SpiderClimb(e) => e.step(act),
         }
     }
 
@@ -105,6 +118,7 @@ impl Gym {
             Gym::Human(e) => e.reset(seed),
             Gym::Spider(e) => e.reset(seed),
             Gym::Trooper(e) => e.reset(seed),
+            Gym::SpiderClimb(e) => e.reset(seed),
         }
     }
 }
@@ -332,7 +346,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if let Some(at) = args.iter().position(|a| a == "--bench") {
         let secs = args.get(at + 1).and_then(|s| s.parse().ok()).unwrap_or(5.0);
-        let task = if args.iter().any(|a| a == "spider") {
+        let task = if args.iter().any(|a| a == "spiderclimb") {
+            Which::SpiderClimb
+        } else if args.iter().any(|a| a == "spider") {
             Which::Spider
         } else if args.iter().any(|a| a == "trooper") {
             Which::Trooper

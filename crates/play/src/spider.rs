@@ -108,45 +108,15 @@ const BACK_OUT_SPEED: f32 = 0.5;
 /// How fast its policy's correction fades out and back (a share a second).
 const SHARE_EASE: f32 = 2.5;
 
-/// Sticky feet (D-182; the owner, 2026-11-14: "sticky feet at will, climb onto things, walls,
-/// ceilings"): while it chooses to stick, each foot planted on its stroke (not stepping) within
-/// `STICK_GAP` m of a surface is pulled into it by `STICK` of the spider's weight, the surface
-/// pulled back as hard where it is a body that moves (a car): a physical adhesion at the feet,
-/// friction doing the rest. It leans toward the way up it wants by at most `LEAN_MOST` rad
-/// (`Gait::angles_leaned`: feet planted ahead on a wall push its front up the wall): a wall within
-/// `LOOK_AHEAD` m of its middle along its front, steeper than `WALL_STEEP` against what it stands
-/// on, else what its stuck feet stand on.
-pub(crate) const STICK: f32 = 0.8;
-const STICK_GAP: f32 = 0.08;
-/// A stuck foot also holds against sliding along its surface, as a spider's claws and hairs do:
-/// pulled back toward where it took hold by `SHEAR_K` N/m and `SHEAR_C` N·s/m, at most `SHEAR`
-/// of the spider's weight (on a wall its feet slid 0.5 m down the face in half a second on
-/// friction alone, the front pair carrying most of it).
-const SHEAR: f32 = 0.6;
-const SHEAR_K: f32 = 150_000.0;
-const SHEAR_C: f32 = 15_000.0;
-/// A foot lifting to step stays stuck until at least `STICK_KEEP` others are (it peels only
-/// when the spider is held), and every foot reaches `CLIMB_PRESS` m further than it would stand,
-/// so it comes down onto what it climbs on.
-const STICK_KEEP: u32 = 4;
-/// Striking at a window (berserk, D-182): each of the front pair once every `1 / STRIKE_HZ` s,
-/// half a stroke apart, its foot thrown `STRIKE_THROUGH` m on through the glass; eased in and out
-/// over `STRIKE_EASE` s.
+pub(crate) use lab::spider_climb::WALL_STEEP;
+/// Sticky feet and the climbing walk (D-182): `lab::spider_climb`'s numbers (D-187's addition: shared
+/// with the climb's training environment). Striking at a window (berserk, D-182): each of the front
+/// pair once every `1 / STRIKE_HZ` s, half a stroke apart, its foot thrown `STRIKE_THROUGH` m on
+/// through the glass; eased in and out over `STRIKE_EASE` s.
+use lab::spider_climb::{CLIMB_PRESS, SHEAR, SHEAR_C, SHEAR_K, STICK, STICK_GAP, STICK_KEEP};
 const STRIKE_HZ: f32 = 1.3;
 const STRIKE_THROUGH: f32 = 0.35;
 const STRIKE_EASE: f32 = 0.4;
-/// Reaching in through a broken window: turned toward the line to them by at most `REACH_LEAN`
-/// rad, standing up to `REACH_RISE` m taller.
-const REACH_LEAN: f32 = 0.5;
-const REACH_RISE: f32 = 0.35;
-const CLIMB_PRESS: f32 = 0.12;
-pub(crate) const LEAN_MOST: f32 = 0.45;
-const LOOK_AHEAD: f32 = 2.6;
-const WALL_STEEP: f32 = 0.7;
-/// A wall seen ahead is still leaned to this long after its ray left it (s), or while a foot is
-/// stuck to it; within `REAR_FROM` m of its middle the whole body leans to rear up onto it.
-const WALL_KEEP: f32 = 4.0;
-const REAR_FROM: f32 = 1.3;
 
 /// A climbing number, or the test's own (`S2K_<NAME>`, tests only: the climbing measures try
 /// several in one build).
@@ -182,44 +152,9 @@ pub(crate) enum Severed {
     Shot(u32),
 }
 
-/// A spider climbing (D-182): whether it sticks its feet (its brain's choice, or a test's), how
-/// many are stuck now and the mean way up of what they stand on, and the way up it leans toward.
-#[derive(Clone, Debug)]
-pub(crate) struct Climb {
-    pub(crate) sticky: bool,
-    pub(crate) held: Option<bool>,
-    pub(crate) stuck: u32,
-    pub(crate) below: Vec3,
-    pub(crate) want: Vec3,
-    /// Each foot's surface while stuck (where, its face's way out, what), for a test and the page.
-    pub(crate) feet: [Option<(Vec3, Vec3, BodyId)>; sp::LEGS],
-    /// The last wall seen ahead (its face's way out) and when.
-    pub(crate) seen: Option<(Vec3, u64)>,
-    /// Each stuck foot's hold: where it took hold, in the frame of what it holds (D-182's shear).
-    pub(crate) anchor: [Option<Vec3>; sp::LEGS],
-}
-
-impl Default for Climb {
-    fn default() -> Self {
-        Climb {
-            sticky: false,
-            held: None,
-            stuck: 0,
-            below: Vec3::Y,
-            want: Vec3::Y,
-            feet: [None; sp::LEGS],
-            seen: None,
-            anchor: [None; sp::LEGS],
-        }
-    }
-}
-
-impl Climb {
-    /// Whether its feet stick now.
-    pub(crate) fn on(&self) -> bool {
-        self.held.unwrap_or(self.sticky)
-    }
-}
+/// A spider climbing (D-182): `lab::spider_climb`'s, shared with the climb's training environment
+/// (D-187's addition).
+pub(crate) use lab::spider_climb::Climb;
 
 /// A spider's part touching something: which part, what, where and which way that thing's face
 /// looks there.
@@ -1254,219 +1189,51 @@ impl Game {
 
     /// Spider `i`'s planted feet stuck to what they stand on while it chooses to stick (D-182):
     /// each pulled into its surface by `STICK` of its weight, the surface pulled back where it moves;
-    /// how many stuck and the mean way up of what they stand on noted.
+    /// how many stuck and the mean way up of what they stand on noted (`lab::spider_climb::stick_feet`).
     fn stick_feet(&mut self, i: usize) {
-        let s = &self.spiders[i];
+        let s = &mut self.spiders[i];
         if !s.climb.on() || s.dead.is_some() {
-            let c = &mut self.spiders[i].climb;
-            c.stuck = 0;
-            c.below = Vec3::Y;
-            c.feet = [None; sp::LEGS];
-            c.anchor = [None; sp::LEGS];
+            s.climb.clear();
             return;
         }
-        let pull = knob("STICK", STICK) * s.spider.build.mass() * GRAVITY;
-        let feet = s.spider.feet(&self.world);
-        let mine: Vec<BodyId> = s
-            .spider
-            .segments
-            .iter()
-            .copied()
-            .chain([s.spider.torso, s.spider.abdomen])
-            .collect();
-        let filter = QueryFilter::new().exclude_bodies(&mine);
-        let mut found: [Option<(Vec3, Vec3, BodyId)>; sp::LEGS] = [None; sp::LEGS];
-        // (planted feet first, then a foot lifting to step stays stuck while too few others are)
-        let was: Vec<bool> = s.climb.feet.iter().map(Option::is_some).collect();
-        let planted_stuck = (0..sp::LEGS)
-            .filter(|&l| was[l] && s.gait.planted(l))
-            .count() as u32;
-        for (leg, &foot) in feet.iter().enumerate() {
-            let keep = was[leg] && planted_stuck < knob("KEEP", STICK_KEEP as f32) as u32;
-            let striking = s.rage.strike_in > 0.0 && (leg == 0 || leg == 4);
-            // (poised, the feet it holds stick and the ones it swings do not, D-187)
-            let planted = match &s.poise {
-                Some(p) => p.holds(leg),
-                None => (s.gait.planted(leg) || keep) && !striking,
-            };
-            if !s.spider.has_joint(leg * 3 + 2) || !planted || !foot.is_finite() {
-                continue;
-            }
-            let query = oxijolt::CollideShape::new(&s.foot_probe, v3(foot), Quat::IDENTITY.into())
-                .max_separation_distance(0.0);
-            let Ok(hits) = self.world.collide_shape(&query, &filter) else {
-                continue;
-            };
-            if let Some(h) = hits
-                .iter()
-                .filter(|h| Vec3::from(h.normal).length() > 0.5)
-                .max_by(|a, b| a.penetration_depth.total_cmp(&b.penetration_depth))
-            {
-                found[leg] = Some((foot, Vec3::from(h.normal).normalize(), h.body));
-            }
-        }
-        let tibias: Vec<BodyId> = (0..sp::LEGS)
-            .map(|l| s.spider.segments[l * 3 + 2])
-            .collect();
-        let shear_most = knob("SHEAR", SHEAR) * s.spider.build.mass() * GRAVITY;
-        let motion = s.spider.feet_motion(&self.world);
-        let mut anchor = s.climb.anchor;
-        let mut sum = Vec3::ZERO;
-        let mut n = 0;
-        for (leg, f) in found.iter().enumerate() {
-            let Some((at, normal, other)) = *f else {
-                anchor[leg] = None;
-                continue;
-            };
-            // (where it took hold, kept in the frame of what it holds: a car moves)
-            let (op, oq, ov, ow) = self.world.body(other).map_or(
-                (Vec3::ZERO, Quat::IDENTITY, Vec3::ZERO, Vec3::ZERO),
-                |b| {
-                    (
-                        Vec3::from(b.position()),
-                        Quat::from(b.rotation()),
-                        Vec3::from(b.linear_velocity()),
-                        Vec3::from(b.angular_velocity()),
-                    )
-                },
-            );
-            let hold = op + oq * *anchor[leg].get_or_insert(oq.inverse() * (at - op));
-            let off = (at - hold) - normal * (at - hold).dot(normal);
-            let surface_v = ov + ow.cross(at - op);
-            let slide = motion[leg].1 - surface_v;
-            let slide = slide - normal * slide.dot(normal);
-            let mut shear = -(off * knob("SHEAR_K", SHEAR_K) + slide * knob("SHEAR_C", SHEAR_C));
-            if shear.length() > shear_most {
-                shear = shear.normalize() * shear_most;
-            }
-            // (torn from its hold: it takes hold again where it is)
-            if off.length() > 0.3 {
-                anchor[leg] = Some(oq.inverse() * (at - op));
-                shear = Vec3::ZERO;
-            }
-            let force = -normal * pull + shear;
-            if let Ok(mut b) = self.world.body_mut(tibias[leg]) {
-                if let Err(e) = b.add_force_at_point(force.into(), v3(at)) {
-                    eprintln!("play: a spider's foot would not stick: {e}");
-                }
-            }
-            if let Ok(mut b) = self.world.body_mut(other) {
-                if b.motion_type() == oxijolt::MotionType::Dynamic {
-                    let _ = b.add_force_at_point((-force).into(), v3(at));
-                }
-            }
-            sum += normal;
-            n += 1;
-        }
-        let c = &mut self.spiders[i].climb;
-        c.stuck = n;
-        c.below = if n > 0 {
-            sum.normalize_or(Vec3::Y)
-        } else {
-            Vec3::Y
+        let k = lab::spider_climb::StickKnobs {
+            stick: knob("STICK", STICK),
+            keep: knob("KEEP", STICK_KEEP as f32),
+            shear: knob("SHEAR", SHEAR),
+            shear_k: knob("SHEAR_K", SHEAR_K),
+            shear_c: knob("SHEAR_C", SHEAR_C),
         };
-        c.feet = found;
-        c.anchor = anchor;
+        let striking = s.rage.strike_in > 0.0;
+        lab::spider_climb::stick_feet(
+            &mut self.world,
+            &s.spider,
+            &s.gait,
+            s.poise.as_ref(),
+            striking,
+            &s.foot_probe,
+            &mut s.climb,
+            &k,
+        );
     }
 
     /// Spider `i` walking with its feet stuck (D-182): steered in the plane of what it stands on,
-    /// leaned toward the way up it wants (a wall ahead, or what its feet stand on), the walk alone.
+    /// leaned toward the way up it wants (a wall ahead, or what its feet stand on), the walk alone
+    /// (`lab::spider_climb::climbing_angles`); berserk, its front pair strike at a window.
     fn walk_climbing(&mut self, i: usize) {
-        let (pos, rot, _, _) = self.spiders[i].spider.torso_state(&self.world);
-        let up = rot * Vec3::Y;
-        let fwd = rot * Vec3::Z;
-        let s = &self.spiders[i];
-        let mine: Vec<BodyId> = s
-            .spider
-            .segments
-            .iter()
-            .copied()
-            .chain([s.spider.torso, s.spider.abdomen])
-            .collect();
-        let filter = QueryFilter::new().exclude_bodies(&mine);
-        let ray = oxijolt::RayCast::new(v3(pos), (fwd * LOOK_AHEAD).into());
-        let hit = self
-            .world
-            .cast_ray(&ray, &filter)
-            .ok()
-            .flatten()
-            .map(|h| (Vec3::from(h.normal), h.distance))
-            .filter(|(n, _)| n.dot(s.climb.below) < WALL_STEEP && n.dot(fwd) < -0.3);
-        let ahead = hit.map(|h| h.0);
-        // (near enough to the wall to rear up onto it: the whole body leans; further off only the
-        // front pair reach up it as it comes on)
-        let close = hit.is_some_and(|h| h.1 <= REAR_FROM);
-        // (a foot stuck on a face steeper than what it stands on: on its way up)
-        let on_wall = s
-            .climb
-            .seen
-            .is_some_and(|(n, _)| s.climb.feet.iter().flatten().any(|f| f.1.dot(n) > 0.9));
-        // (a wall seen ahead is kept wanted a while: leaning, its ray left the wall's face)
         let tick = self.tick;
-        let want = match ahead {
-            Some(n) => {
-                self.spiders[i].climb.seen = Some((n, tick));
-                n
-            }
-            None => match s.climb.seen {
-                Some((n, t)) if tick < t + (WALL_KEEP / DT) as u64 || on_wall => n,
-                _ => {
-                    if s.climb.stuck > 0 {
-                        s.climb.below
-                    } else {
-                        Vec3::Y
-                    }
-                }
-            },
-        };
-        let s = &self.spiders[i];
-        // (the lean about an axis in its own frame, at most `LEAN_MOST`)
-        let arc = Quat::from_rotation_arc(up, want.normalize_or(Vec3::Y));
-        let (axis, angle) = arc.to_axis_angle();
-        let (axis, angle) = if angle.is_finite() && axis.is_finite() && angle > 1e-3 {
-            (rot.inverse() * axis, angle.min(LEAN_MOST))
-        } else {
-            (Vec3::X, 0.0)
-        };
-        // steered in its own plane: the way it is told, flattened onto it
-        let d = s.dir - up * s.dir.dot(up);
-        let (go, turn) = if s.speed < 0.01 || d.length() < 1e-3 {
-            (0.0, 0.0)
-        } else {
-            let err = up.dot(fwd.cross(d)).atan2(fwd.dot(d));
-            (
-                s.speed * err.cos().max(0.0).powi(2),
-                (err / 0.8).clamp(-1.0, 1.0),
-            )
-        };
-        let mut push = if ahead.is_some() && !close {
-            0.0
-        } else {
-            angle
-        };
-        let (mut axis, mut angle, mut rise) = (axis, angle, 0.0);
-        // (berserk, a window broken: its head aimed through the hole at whoever sits there, the body
-        // turned toward that line by its feet and standing taller to the hole's height, D-182)
-        if let Some(target) = s.rage.reach {
-            let aim = (target - pos).normalize_or(fwd);
-            let (a, t) = Quat::from_rotation_arc(fwd, aim).to_axis_angle();
-            if a.is_finite() && t.is_finite() && t > 1e-3 {
-                axis = rot.inverse() * a;
-                angle = t.min(REACH_LEAN);
-                push = angle;
-            }
-            rise = (target.y - pos.y).clamp(0.0, REACH_RISE);
-        }
         let s = &mut self.spiders[i];
-        s.climb.want = want;
-        s.gait.command(go, turn);
-        let mut q = s.gait.angles_leaned(
-            &s.spider.build,
-            axis,
-            push,
-            angle,
+        let (pos, rot, _, _) = s.spider.torso_state(&self.world);
+        let fwd = rot * Vec3::Z;
+        let mut q = lab::spider_climb::climbing_angles(
+            &self.world,
+            &s.spider,
+            &mut s.gait,
+            &mut s.climb,
+            s.dir,
+            s.speed,
+            s.rage.reach,
+            tick,
             knob("PRESS", CLIMB_PRESS),
-            rise,
         );
         // (berserk at a car: its front pair strike at the window nearest whoever sits in it, eased
         // into and out of, along a path, D-182)

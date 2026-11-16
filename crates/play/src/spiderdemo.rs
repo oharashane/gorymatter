@@ -21,6 +21,9 @@
 //! - `sedan` (D-187): `carfar` with a sedan: driven past, braking, its hand brake on.
 //! - `climb` (D-187): on that floor a wall 6 m tall 3.5 m ahead of the spider; told at it, at its foot
 //!   it tries to get onto it (`wall`).
+//! - `pull` (D-187's addition): `sedan` with the spider where the kill-rate measure's fourth start
+//!   puts it, the one whose roof its climbing did not tear off before the deliberate pull: after its
+//!   wait at the car it goes for the roof on purpose (`rip`).
 //!
 //! Each prints `spider demo:` lines with where things are, for the film's camera.
 
@@ -80,6 +83,7 @@ impl Game {
                 "eyes" => 6,
                 "sedan" => 7,
                 "climb" => 8,
+                "pull" => 9,
                 _ => return None,
             };
             let secs = it
@@ -124,7 +128,7 @@ impl Game {
                 self.spiders[0].told = Some((to.normalize_or_zero(), speed));
             }
         }
-        if d.scene == 4 || d.scene == 7 {
+        if d.scene == 4 || d.scene == 7 || d.scene == 9 {
             self.spider_demo_far(t);
         }
         if d.scene == 6 && !self.spiders.is_empty() {
@@ -212,8 +216,10 @@ impl Game {
     }
 
     fn spider_demo_set(&mut self, scene: u8) {
-        if scene == 4 || scene == 7 {
-            self.spider_demo_far_set(if scene == 4 { "mini" } else { "sedan" });
+        if scene == 4 || scene == 7 || scene == 9 {
+            // (the measure's second start, or for `pull` its fourth)
+            let k: f32 = if scene == 9 { 1.0 } else { -1.0 };
+            self.spider_demo_far_set(if scene == 4 { "mini" } else { "sedan" }, k);
             return;
         }
         if (5..=8).contains(&scene) {
@@ -379,7 +385,7 @@ impl Game {
     /// driver bitten at 17.8 s there) on a floor of its own far east of the town, drawn: a mini
     /// with a player at its wheel launched past the spider 12 m off at 20 km/h, braking at 4 s, its
     /// hand brake on from 7 s.
-    fn spider_demo_far_set(&mut self, model: &'static str) {
+    fn spider_demo_far_set(&mut self, model: &'static str, k: f32) {
         let at = Vec3::new(1000.0, 0.0, -300.0);
         if slab(
             self,
@@ -415,8 +421,8 @@ impl Game {
         }
         self.place_spider(
             0,
-            at + Vec3::new(0.0, 0.0, -4.0),
-            -std::f32::consts::FRAC_PI_2 - 0.6,
+            at + Vec3::new(0.0, 0.0, k * 4.0),
+            -std::f32::consts::FRAC_PI_2 + k * 0.6,
             true,
         );
         self.flip_sun(0);
