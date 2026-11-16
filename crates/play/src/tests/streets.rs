@@ -1,6 +1,6 @@
-//! Streets that are not always at right angles (D-180): the drivers' roads reach every kerb, home,
-//! cab rank, manhole and place as the town's shapes now stand, on the road and off the sidewalks;
-//! a stretch that bent the road into a block fails here.
+//! The layouts' streets (D-180): the drivers' roads reach every kerb, home, cab rank, manhole and
+//! place as the town's shapes stand, on the road and off the sidewalks, in the grid and in each
+//! layout; a street that runs into a block, or anything solid left standing in a lane, fails here.
 //!
 //!     cargo test -p play --release streets -- --test-threads=3
 
@@ -10,9 +10,14 @@ use crate::city::{HomeKind, streets as st};
 
 /// How far a point is from the nearest of the town's blocks' outlines (m; negative inside one).
 fn from_blocks(c: &city::City, p: Vec3) -> f32 {
+    from_polys(&c.outlines(), p)
+}
+
+/// How far a point is from the nearest of `polys` (m; negative inside one).
+fn from_polys(polys: &[Vec<[f32; 2]>], p: Vec3) -> f32 {
     let q = [p.x, p.z];
     let mut best = f32::MAX;
-    for poly in &c.block_polys {
+    for poly in polys {
         let n = poly.len();
         let mut d = f32::MAX;
         for i in 0..n {
@@ -66,15 +71,38 @@ fn nearest(r: &Roads, p: Vec3) -> (Vec3, f32, f32) {
 
 /// D-180: in six towns, the drivers' roads (the whole town's: the cabs', the tow trucks', the
 /// roadster's; the trash trucks' with their depot; the factory's deliveries') are each one piece;
-/// every stretch of the town's streets, bent or not, runs on the road from kerb to kerb (each side's
+/// every stretch of the town's streets runs on the road from kerb to kerb (each side's
 /// lane a metre and a half in from its edge clear of every block's sidewalk); and every home at a
 /// kerb (the police, the bus, the lowrider, the limo), every cab rank and every manhole is beside
 /// a road and on the road, off the sidewalks. Fails if a bend pushed a road into a block.
 #[test]
 fn streets_the_drivers_roads_reach_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Grid);
+}
+
+/// The same of the avenue (D-180), and its lanes clear: nothing solid standing in them but the
+/// cars left there.
+#[test]
+fn streets_the_avenue_reaches_every_kerb_home_rank_and_place() {
+    reach(city::layouts::Layout::Avenue);
+}
+
+fn reach(layout: city::layouts::Layout) {
+    let grid = layout == city::layouts::Layout::Grid;
     for seed in [1987u32, 7, 1, 2, 3, 42] {
-        let mut g = Game::new(seed, &repo_root()).expect("a game");
+        let mut g = Game::new_layout(seed, layout, &repo_root()).expect("a game");
         g.step();
+        if !grid {
+            g.town_begin(Some(0), None);
+            g.step();
+        }
+        let cars: Vec<Vec3> = g
+            .vehs
+            .iter()
+            .filter_map(|v| pose(&g.world, v.built.chassis).map(|p| p.0))
+            .chain(g.city.wrecks.iter().map(|w| w.0))
+            .chain(g.city.cars.iter().map(|k| k.at))
+            .collect();
         let c = &g.city;
         let whole = Roads::whole(c, 30.0);
         let trash = crate::trash::roads(c);
@@ -100,12 +128,34 @@ fn streets_the_drivers_roads_reach_every_kerb_home_rank_and_place() {
             let len = pa.distance(pb);
             let u = (pb - pa) / len;
             let side = Vec3::new(-u.z, 0.0, u.x);
-            let road = town.half[e].min(city::STREET / 2.0 - city::SIDEWALK);
+            let road = (town.half[e] - city::SIDEWALK).min(city::STREET / 2.0 - city::SIDEWALK);
             // (away from the crossings, where the corners' round kerbs are)
             let mut s = city::STREET / 2.0 + 1.0;
             while s < len - city::STREET / 2.0 - 1.0 {
                 for lane in [road - 1.5, -(road - 1.5), 0.0] {
                     let p = pa + u * s + side * lane;
+                    // (an island paved a metre in from the road's edge)
+                    let island = from_polys(&c.layout_islands, p);
+                    assert!(
+                        island >= 1.0 + 1.5 - 0.05,
+                        "seed {seed}: the road at ({:.1}, {:.1}) is {island:.2} m from an island",
+                        p.x,
+                        p.z
+                    );
+                    // (nothing solid standing in a layout's lanes, but the cars left there)
+                    if !grid
+                        && cars
+                            .iter()
+                            .all(|k| k.with_y(0.0).distance(p.with_y(0.0)) > 3.5)
+                    {
+                        let top = g.floor_at(p.x, p.z, 4.0);
+                        assert!(
+                            top < 0.2,
+                            "seed {seed}: something {top:.2} m high in the road at ({:.1}, {:.1})",
+                            p.x,
+                            p.z
+                        );
+                    }
                     let d = from_blocks(c, p);
                     worst = worst.min(d - city::SIDEWALK);
                     samples += 1;
@@ -138,6 +188,18 @@ fn streets_the_drivers_roads_reach_every_kerb_home_rank_and_place() {
         for (i, s) in g.sources.iter().enumerate() {
             points.push((format!("manhole {i}"), *s));
         }
+        if seed == 1987 {
+            println!(
+                "STREETS {} homes {:?}, {} manholes, {} vehicles",
+                layout.name(),
+                c.homes
+                    .iter()
+                    .map(|h| (h.name.to_string(), format!("{:?}", h.kind)))
+                    .collect::<Vec<_>>(),
+                g.sources.len(),
+                g.vehs.len()
+            );
+        }
         for (what, p) in &points {
             let (_, dist, half) = nearest(&whole, *p);
             assert!(
@@ -155,8 +217,8 @@ fn streets_the_drivers_roads_reach_every_kerb_home_rank_and_place() {
             );
         }
         println!(
-            "STREETS seed {seed}: {} bent stretches; the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
-            c.street_bends.len(),
+            "STREETS {} seed {seed}: the whole town's roads {} nodes and {} edges, one piece; {samples} points along the town's stretches, the nearest {worst:.2} m clear of a sidewalk; {} homes, ranks and manholes on the roads",
+            layout.name(),
             whole.nodes.len(),
             whole.edges.len(),
             points.len()

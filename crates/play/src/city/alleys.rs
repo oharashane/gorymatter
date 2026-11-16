@@ -151,8 +151,8 @@ impl Gen {
             taken.push(h.apron);
             taken.push(h.lobby);
         }
-        // (and the plot kept for the court house, built on after the alleys: D-180's darker corners
-        // sent one there)
+        // (and the plot kept for the court house, built on after the alleys: a layout's darker
+        // corners could send one there, D-180)
         if self.insides {
             taken.push(north::COURT_HOUSE);
         }

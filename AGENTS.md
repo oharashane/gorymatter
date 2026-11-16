@@ -944,4 +944,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   (the town's lots' `Owner::Lot(i)`). A system that keeps a place on a plot (the track car's garage,
   the spells' despawned town things) is told in `remake_clear`/`plot_clear`; a static body a system
   makes on the town after the first step is not taken away by a plot unless it is.
+- The town is one of several layouts in rotation (D-180, `crates/play/src/city/layouts.rs`):
+  `City::layout`, and for a layout other than the grid its plan's graph (`City::layout_graph`), its
+  blocks' outlines (`layout_blocks`, its islands `layout_islands`) and its plots in frames
+  (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square). Tests
+  build the grid (`Game::new`) unless they ask for a layout (`Game::new_layout`). Anything placed in a
+  street by the grid's coordinates goes onto a layout's nearest street (`City::on_street`); a block's
+  outline is `City::outlines()`. `town.json` keeps the layout, the seed and the rotation's times; the
+  serve loop makes the town again with `Game::regenerated`. A new layout keeps the grid's streets
+  where they leave the town and must pass `streets_the_avenue_reaches_every_kerb_home_rank_and_place`'s
+  checks (copy it for the layout).
 - `cargo fmt` before committing.

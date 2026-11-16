@@ -20423,3 +20423,154 @@ The owner, 2026-11-15: "yeah zombies should hear as much as possible, that shoul
 - **Tests and checks.** New: play's `tests/ears.rs` (`every_page_sound_has_a_loudness`, `the_page_steps_as_loud_as_the_zombies_hear_them`, the six scenes above; the measures `ears_cost`, `ears_groans`, `ears_falls` and the list `ears_reaches`, ignored). Checks on this branch from master c2f503e: play's tests filtered by zombie, hear, prowl, smart, horde, sleep, bite, pvp and players, with dually, comeback, sheet_bonnet, jeep and the ears tests: 136 passed, 0 failed, 75 ignored (master before: 128 passed, 0 failed, 71 ignored, without the new ones); within it the four, 47 passed, 17 ignored. The page check: 40 snapshots, no errors. The multiplayer check once: 41 passed, 0 failed, 0 waived. The wiki: its tests 7 passed, 288 pages, 0 problems. The full suite waits for the coordinator's word.
 - **Picture** (`train/runs/ears/sneak.mp4`, 30 s, headless Chromium from above the race track's straight, `train/runs/ears/scenes.sh` and `film.js` tracked, `PLAY_EARS_DEMO`, gm-name `film`, no page errors; stills in `train/runs/ears/stills/`): a player of the server's ("sneak") sneaks 4 m behind a zombie facing along the straight, unnoticed, back to a sedan 19 m off, opens its door at 14.0 s (not heard) and lets it swing shut at 15.5 s; the zombie heard it by 16.5 s, turned, saw them at 18.5 s and walked to them.
 - **For the owner to feel or decide**: engines heard as D-105 had them (40 to 120 m) though the page plays another car's engine quietly; the rifle louder on the page; the footsteps louder with the pace on the page (a walk heard 9 m off, a run 23, a sprint 35), and C a sneak with no crouched pose; 30 m in moonlight and 80 m in the light, half to the sides, none behind; risers that no longer come from anywhere; a groan that draws others only from a zombie after something; and the zombies that fall on their front and lie (above).
+
+## D-180 — Layouts in rotation: the grid and the avenue (a diagonal boulevard) now, the crescent and the old town to come, each a street plan the one generator builds; the whole town made again as the next layout from a fresh seed a week on, or 48 hours after anyone was last on, only while nobody is on; the daily plots go on within it; the grid's prints stand (2026-11-15)
+
+The owner, 2026-11-15: "i like the 'not perfect grid' idea too, some squares are fine, but it
+shouldn't be always only right angles". A first cut bent and jogged the grid's outer streets
+inward; on its overhead he said "meh that's still a perfect grid, just with crooked connector
+streets". Three top-down sketches followed (`train/runs/city2/sketch.py`: A, a diagonal boulevard;
+B, a crescent and a plaza; C, an old town), and his answer: "i like all three city layouts, let's
+have those (and maybe others eventually) as part of the occasional rotation. [probably] not every
+day at 4am. let's say every week, or if it's been 48+ hours since some one joined, then the server
+is fair game to completely clear out and regenerate". His earlier rule holds: "a complete city regen
+wipes everything". The coordinator set the order: the layout framework and the weekly/48-hour
+regeneration first, with A; then B; then C; each handed back on its own. Later, on what may vary:
+"the track, spawn, hospital, highway can have variations as well, i just want to make sure they are
+close by, like the factory to the track garages", then "don't change the track itself, but you can
+rotate it, and adjust things around it" and "let's keep the time records constant". This entry is
+stage 1. Built in `crates/play/src/city/layouts.rs` (new: the plans, their graph, blocks and plots),
+`city/streets.rs` (new: a block that is not a square rect), `city/daily.rs` (plots in frames, the
+plan's rotation), `city.rs` (the generator's hooks), `city/raised.rs`, `city/homes.rs`,
+`autodrive.rs`, `dark.rs`, `daily.rs` (the game's regeneration) and `main.rs` (the server); measured
+in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/layouts.rs` (new).
+
+- **The bent ring is gone.** The first cut's machinery (bent stretches, a bent block's lots on its
+  inner rect, green wedges, dirt behind the streets) is taken out: the grid is the town as
+  generated again, to the bit (`the_town_is_as_it_was`, `the_props_come_out_as_they_were` with
+  master's prints, untouched).
+- **A layout is a street plan** (`layouts::plan`): its streets' centre lines and half widths. The
+  grid's is its four lines each way. Every plan keeps the grid's streets where they leave the town
+  (the edge streets and the middle band), so the highway's ramps, the north district, Dock Road and
+  the race track's approaches meet the town where they did, and the places that stand on the court
+  house's block and the middle block stand. The one generator builds any plan: the streets cut where
+  they meet into a graph (`graph`, points within 10 cm one); its faces found (`faces`, each piece's
+  left face, the outside and dangling pieces left out); each face inset by its streets' half widths
+  to a block's outline (`inset`: a face that only turns left cut by each side's half plane, so a side
+  the streets close over goes; one that turns both ways keeps every side); a face too small for a
+  block an island, kerbed and paved a metre in from the road's edge, a tree on it if it has room. A
+  block's sidewalk, kerb slopes and round corners are laid along its outline (`sidewalk_poly`; a
+  corner's turn is its own, `Part::Corner`'s `span`, written only where it is not a quarter turn, so
+  the grid's town file is as it was), with lamps every 20 m along each side, now and then a barrel.
+- **Layout A, the avenue.** The edge streets and the middle band as the grid's, the court house's
+  block and the middle block where they were; a boulevard 26 m wide from the west street at z 41 to
+  the town's north-east corner; a street from the north edge down to the boulevard at x −84 (±6);
+  the south a grid of its own off the main streets, two north-south streets at x −62 and 24 (each
+  ±6) meeting the band and the edge in T-junctions and a lane (14 m wide, a lane each way) across the
+  west at z −82 (±5); a street across the south-east corner from the east street to the band; a
+  street from the middle block's south-east corner up to the east street. The jitters come from the
+  town's seed on numbers of their own, each on the half metre (so a square block's sides stand on
+  the smart zombies' map's grid). Nothing moves in A: the spawn, the hospital, the cab ranks, the
+  racks, the homes on the kerbs and the places stand where they stood.
+- **Plots in frames.** A layout's block has no lots: its plots are made as the town starts
+  (`town_begin`), each from its day-0 seed or the seed of the day it last changed (D-176). Along each
+  side of a block 22 m long or more, the longest first, plots about 26 m wide, as deep as fits up to
+  30 m and at least 20 m (a plot's town needs it), cut back 3 m at a time at a slanting corner until
+  inside the block and clear of the plots already made (`frontage_plots`); each in its side's frame
+  (x along it, z in from it), its town made square there and set down turned (`turn_city`: its boxes
+  turned boxes, its flats, lights, signs, things, cars, alleys and raised places with it). What a
+  block's plots leave is trees. A plot's end fronts a street only where its block's corner is square;
+  its edge for what a re-made plot sets down is 1.5 m out over the block's outline
+  (`plot_edge`); its area, what a player or a pinned thing in it holds and what it takes away are its
+  outline (`plot_area`). The light map casts a re-made plot's turned boxes' shadows (`dark::LightMap`:
+  the grid's re-made plots' turned towers and slabs now too; the town as generated, and so the
+  grid's alleys, as it was).
+- **What the places do in a layout.** The spiders' two alleys stand on the places' two blocks or on a
+  layout's square blocks' ground, and any plot an alley's walls stand on is cut back off them a metre
+  clear (or given up if under 12 m); planters and bus stops stand along a layout's blocks' square
+  sides whose line is on the map's grid (`raised::layout_sides`); the police's homes along the
+  longest side of its blocks in its kerb lane (`police_side`); the manholes on the nearest street to
+  where the grid's stood (`City::on_street`); street cars along each street as many to the metre as
+  the grid's (a stretch of 60 m an even chance of a slot, a slot up to two), parked or in a lane; a
+  crossing's stripes across each arm square to it, none across two arms within 40° of each other
+  (they run on together a long way), a signal on the nearest block's corner at seven crossings in ten.
+- **The drivers' graph** (`Roads::town`): a layout's graph, the grid's sixteen crossings numbered as
+  the grid's wherever its streets pass them, so `Roads::whole`'s joins to the highway, Dock Road, the
+  north district, the trash trucks' depot and the factory's spurs are where they were; a street's
+  road is its width less the sidewalks (the boulevard's 10 m each side of its middle, a lane's 4 m).
+- **Measured: the avenue builds** (`the_avenue_builds`, six towns): its plan one piece through every
+  grid crossing its streets leave the town by, 44 pieces of street; 12 blocks, none overlapping, none
+  on the places' two; 14 to 16 plots, 3 to 5 of them turned off square, none overlapping, each inside
+  its block; 3 islands; 2 alleys, no plot over either; 16 to 27 raised places on the map's grid, out
+  of the roadway (the grid's town of seed 1987 has 27); 10 to 22 street cars (the grid's 20).
+- **Measured: the drivers reach everything** (`streets_the_avenue_reaches_every_kerb_home_rank_and_place`,
+  six towns, with `streets_the_drivers_roads_reach_every_kerb_home_rank_and_place` for the grid): the
+  whole town's roads 177 nodes and 204 edges, one piece, the trash trucks' and the factory's too;
+  2,328 to 2,370 points along the town's streets, each lane 1.5 m in from its road's edge and the
+  middle clear of every sidewalk by 1.50 m at the nearest and of every island by 2.5 m; nothing solid
+  standing in a lane up to 4 m but the cars left there (a ray down from 4 m meets nothing over 20 cm);
+  the four police homes, the bus's, the lowrider's, the limo's, the four cab ranks and the seven
+  manholes, 18 places, each within a road's half width of the roads and off the sidewalks.
+- **The full regeneration** (`Game::regenerated`, from the serve loop). The plan kept in `town.json`
+  now says the layout, when the town began, when anyone was last on (kept once a minute while anyone
+  is) and the world's seed the rotation began from. Once a second the server looks: with nobody on
+  for ten minutes (the court house kiosks' own wait, D-146, so a page loaded again never finds the
+  town gone), a week on from when the town began, or 48 hours on from when anyone was last on
+  (`regen_due`; "since some one joined" read as since anyone was last on, so a player on for two days
+  does not leave a town due the moment they go), the whole town is made again: the next layout in the
+  rotation from a fresh seed (`regen_seed`), a new game in it, its plots made, its world file set.
+  What the players keep is carried over: the deaths board, the lap records (one set, as now), the
+  world's settings with the kiosks' changes, the lab's notes. Nothing of the old town stays: its
+  pinned plots and curses, its things, vehicles, wrecks and dead. The highway ring, the track, the
+  spawn and the hospital stand where they stood. A restart starts the town the plan keeps; another
+  world seed set in the settings starts the rotation again from the grid of that seed; a frozen town
+  (`town_day`) never regenerates; `PLAY_TOWN_LAYOUT=avenue` starts a scene's town as that layout and
+  `PLAY_TOWN_EMPTY` shortens the empty wait for one. The day's two plots (D-176) change within the
+  layout as before.
+- **Measured: the regeneration** (`layout_a_full_regen_makes_the_next_layout_and_keeps_the_records`):
+  the grid of 1987 made again 8 days on as the avenue of 6,732,849, its plan begun anew and kept, its
+  pin gone, its plots made, the lap record, the deaths and the horde setting carried; started
+  again, that town; then round to the grid of 3,480,133. `layout_regen_is_due_a_week_on_or_48_hours_empty`
+  holds the week and the 48 hours to the second, `layout_the_server_starts_as_the_kept_town` the
+  start. A live server of this build with a plan aged 8 days (`PLAY_TOWN_EMPTY=5`): "the town
+  regenerated: the grid on day 0 gone, the avenue of seed 7020930 made in 403 ms, 17 plots"; the page
+  then joined it with no errors (40 snapshots); started again, "the town of seed 7020930 as the
+  avenue". The watchdog is given a minute while the town is made.
+- **Measured: a turned plot** (`layout_the_avenue_plots_stand_in_their_frames_and_change`): the
+  avenue of 1987 at day 0, 14 plots made, 166 bodies, every part within 1.5 m of its plot's rect in
+  its frame, nothing moving after 4 s; a turned plot made again took its old bodies away and stood its
+  new town in the same frame.
+- **Tests and checks.** New: `city::layouts`'s `the_avenue_builds`; play's `tests/layouts.rs` (the
+  four above); `streets_the_avenue_reaches_every_kerb_home_rank_and_place`. The grid's tests run as
+  they were on a frozen day. The overheads (`town_overhead`) take `TOWN_LAYOUT=avenue`. On this
+  branch merged with master e6855da: play's tests filtered by dually, comeback, sheet_bonnet, jeep,
+  town_, streets_, layout_, the_avenue, city::daily, city::layouts, the prints, raised, alley,
+  spider, cab, trash, factory, map, homes, manhole, dark and police: 150 passed, 1 failed, 63
+  ignored. The one is `the_spider_hunts_on_the_walk_alone_and_as_spider3` (spider3's scramble, kept
+  for comparison, came within 0.4 m and never bit); master e6855da fails it the same, its gaps the
+  same to the decimal. The multiplayer check four times (three on the avenue, one on the grid): 41
+  passed, 0 failed, 0 waived each. The page check after the live regeneration: 40 snapshots, no
+  errors.
+- **Pictures** (`train/runs/city2/`, `scenes.sh` and `stills.js` tracked, gm-name `film`, the sun
+  pinned, no page errors): the avenue's overheads of days 0, 7 and 14
+  (`overhead-avenue-day00.png` …), the boulevard's angled crossing with the west middle street
+  (`avenue-crossing.png`), up the boulevard from its west mouth (`avenue-boulevard.png`), the
+  south-east corner's street and its island (`avenue-corner.png`), and the town from high over the
+  west (`avenue-high.png`).
+- **Next stages.** Stage 2, layout B (a crescent and a five-way plaza; the court house's block
+  moves), about 3 days; stage 3, layout C (an old town; the corner building, the billboard and a
+  cab rank move), about 3 to 4 days. Stage 4, after them, the places themselves varied under the
+  owner's rule that what belongs together stays close: (a) the places built from fixed numbers (the
+  factory, the dealership, the junk, works and freight yards, the north district with the spawn and
+  the hospital, the cab ranks, the racks, the tow homes) made relative to a site's corner and turn,
+  the game reading positions from the site, about 5 days; (b) the track as one rigid site, its shape
+  unchanged, placed and turned by quarter turns with its pits, garages, timing tower, boards and its
+  gates through the highway, the lap records one set as now, about 2 days; (c) a picker for the
+  sites under adjacency rules (the hospital near the spawn, the factory near the track's garages,
+  the dealership near the factory), every place reachable, with tests and pictures, about 2 days;
+  (d) the highway ring's own variations, optional, about 3 days: about 9 to 12 days in all. The
+  hills (D-176's "slight hills and elevation changes") wait for these.
+- **For the owner to feel or decide**: the avenue's look (fewer buildings than the grid's town: its
+  blocks' plots and the trees between them, 14 to 16 plots where the grid's generated blocks have
+  28); a week, or 48 hours since anyone was last on, and ten minutes empty before it goes; the order
+  of the rotation (grid, then avenue, then each new layout as it lands).

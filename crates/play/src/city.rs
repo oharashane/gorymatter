@@ -22,6 +22,7 @@ mod helipads;
 mod homes;
 mod hospital;
 mod laps;
+pub mod layouts;
 mod lot;
 mod north;
 mod pits;
@@ -290,10 +291,6 @@ fn upright(a: Vec3, b: Vec3) -> (Vec3, Quat, Vec3) {
     (x, Quat::from_mat3(&glam::Mat3::from_cols(x, up, z)), up)
 }
 
-fn quarter() -> f32 {
-    std::f32::consts::FRAC_PI_2
-}
-
 fn is_quarter(v: &f32) -> bool {
     (*v - std::f32::consts::FRAC_PI_2).abs() < 1e-6
 }
@@ -394,8 +391,8 @@ pub enum Part {
         sides: u32,
         s: String,
         /// How far round it turns (radians): a quarter turn at a square corner, another where the
-        /// block's corner is not square (D-180).
-        #[serde(default = "quarter", skip_serializing_if = "is_quarter")]
+        /// block's corner is not square (a layout's, D-180).
+        #[serde(skip_serializing_if = "is_quarter")]
         span: f32,
     },
     /// What stood here is gone (D-176): a plot re-made took it away. Kept in its place so no
@@ -701,15 +698,24 @@ pub struct City {
     /// What a plot's own town is (`daily::kind_name`), in a city made by `plot_town`.
     #[serde(skip)]
     pub plot_kind: Option<usize>,
-    /// The streets' bent segments (D-180, `streets.rs`), each block's outline (the nine in the
-    /// generator's order, anticlockwise from its south-west corner) and which of its sides (south,
-    /// north, west, east) a bent street runs along.
-    #[serde(skip)]
-    pub street_bends: Vec<streets::StreetBend>,
+    /// Each block's outline (the nine in the generator's order, anticlockwise from its south-west
+    /// corner; D-180).
     #[serde(skip)]
     pub block_polys: Vec<Vec<[f32; 2]>>,
+    /// The layout it was made as (D-180), its blocks' outlines (each a plan's face inset) and plots
+    /// in their frames, and its streets' graph; empty for the grid.
     #[serde(skip)]
-    pub block_bent: Vec<([f32; 4], [bool; 4])>,
+    pub layout: layouts::Layout,
+    #[serde(skip)]
+    pub layout_blocks: Vec<Vec<[f32; 2]>>,
+    #[serde(skip)]
+    pub layout_plots: Vec<daily::Plot>,
+    /// A layout's islands: faces of its streets too small for a block, paved a metre in from the
+    /// road's edge (their outlines, the paving's inner edge).
+    #[serde(skip)]
+    pub layout_islands: Vec<Vec<[f32; 2]>>,
+    #[serde(skip)]
+    pub layout_graph: Option<layouts::Graph>,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -3813,10 +3819,57 @@ pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 /// dealership (`DEALER_LOT`).
 pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
 
+impl City {
+    /// The town's blocks as they stand (each outline the lots' edge, its sidewalk a band outside
+    /// it): the grid's every block; a layout's the places' two and its own (D-180).
+    pub fn outlines(&self) -> Vec<Vec<[f32; 2]>> {
+        if self.layout == layouts::Layout::Grid {
+            return self.block_polys.clone();
+        }
+        // (the court house's block (0, 1) and the middle block (1, 1), numbered as the grid's)
+        let n = self.streets.len().saturating_sub(1);
+        [1, n + 1]
+            .iter()
+            .filter_map(|&k| self.block_polys.get(k).cloned())
+            .chain(self.layout_blocks.iter().cloned())
+            .collect()
+    }
+
+    /// The nearest point to `p` on a layout's streets' middle lines and the way along that street
+    /// there (D-180), none for the grid.
+    pub fn on_street(&self, p: Vec3) -> Option<(Vec3, Vec3)> {
+        let g = self.layout_graph.as_ref()?;
+        let mut best: Option<(f32, Vec3, Vec3)> = None;
+        for (e, _) in &g.edges {
+            let (a, b) = (g.nodes[e[0]].with_y(0.0), g.nodes[e[1]].with_y(0.0));
+            let d = b - a;
+            let t = ((p.with_y(0.0) - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let q = a + d * t;
+            let dist = q.distance(p.with_y(0.0));
+            if best.is_none_or(|x| dist < x.0) {
+                best = Some((dist, q, d.normalize_or_zero()));
+            }
+        }
+        best.map(|b| (b.1, b.2))
+    }
+}
+
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
 /// place, the shops' insides, the car lot, the hospital and the outskirts (`places`), or as it
 /// was before them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
+    generate_layout_with(seed, bank, places, layouts::Layout::Grid)
+}
+
+/// The town of `seed` as `layout` (D-180): the grid as it always was; another layout the grid's
+/// places, highway, outskirts and district, its generated blocks and street marks the plan's.
+pub fn generate_layout(seed: u32, layout: layouts::Layout) -> City {
+    generate_layout_with(seed, HW_BANK, true, layout)
+}
+
+/// `generate_with` as `layout`.
+pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts::Layout) -> City {
+    let grid = layout == layouts::Layout::Grid;
     let mut g = Gen {
         r: Rng(seed),
         c: City {
@@ -3845,14 +3898,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     g.c.half = half;
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
-    // (the grid's streets are straight: a layout's bend, D-180, would be listed here)
-    let bends: Vec<streets::StreetBend> = Vec::new();
-    g.c.street_bends = bends.clone();
     let mut hospital_ground = Vec::new();
     let mut blocks = Vec::new();
-    // (each block's rect its lots stand on: the rect inside it where a bent street runs along it)
-    let mut inners: Vec<[f32; 4]> = Vec::new();
-    let mut bent_rng: Option<(Rng, (u32, bool, bool, u32))> = None;
 
     g.flat(
         -half - 50.0,
@@ -3869,41 +3916,16 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
             blocks.push([bx0, bz0, bx1, bz1]);
-            // (a bent street along it pushes into it, D-180: the block a polygon, its sidewalk
-            // laid along its outline, its lots on the rect inside it)
-            let (poly, inner, corners) =
-                g.block_poly([bx0, bz0, bx1, bz1], bi as usize, bj as usize, &bends);
-            let find = |along_x: bool, line: usize, seg: usize| {
-                bends
-                    .iter()
-                    .any(|b| b.along_x == along_x && b.line == line && b.seg == seg)
-            };
-            let (ui, uj) = (bi as usize, bj as usize);
-            let bent_sides = [
-                find(true, uj, ui),
-                find(true, uj + 1, ui),
-                find(false, ui, uj),
-                find(false, ui + 1, uj),
-            ];
-            let bent = bent_sides.iter().any(|b| *b);
-            g.c.block_polys.push(poly.clone());
-            g.c.block_bent.push(([bx0, bz0, bx1, bz1], bent_sides));
-            if bent {
-                g.sidewalk_poly(&poly, SW);
-            } else {
-                g.sidewalk(bx0, bz0, bx1, bz1, SW);
+            g.c.block_polys
+                .push(vec![[bx0, bz0], [bx1, bz0], [bx1, bz1], [bx0, bz1]]);
+            // (a layout's generated block is the plan's, made after this loop, D-180: nothing of it
+            // here, and nothing the grid would place on it)
+            if !grid && (bi, bj) != (0, 1) && (bi, bj) != (1, 1) {
+                continue;
             }
+            g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
-                let chain = streets::side_chain(&poly, &corners, side);
-                // (a straight side as it always was, to the last bit; a bent one along its chain)
-                let len = if bent { streets::chain_len(&chain) } else { B };
-                let face = |a: f32| {
-                    if bent {
-                        streets::face_at(&chain, a)
-                    } else {
-                        face_of(bx0, bz0, bx1, bz1, side)
-                    }
-                };
+                let f = face_of(bx0, bz0, bx1, bz1, side);
                 // The street this side fronts: the two in the middle are the main roads, lit
                 // (the owner, 2026-10-31: the main road needs light, dark alleys can stay).
                 let street = match side {
@@ -3915,9 +3937,8 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 let main = street == 1 || street == 2;
                 let (works, steady) = if main { (0.9, 0.82) } else { (0.4, 0.3) };
                 let mut a = 10.0;
-                while a < len {
+                while a < B {
                     let r = g.rnd();
-                    let f = face(a);
                     let (pp, hd) = (at(&f, a, SW - 0.6), at(&f, a, SW + 0.9));
                     let start = g.mark();
                     // (its lamp lit, buzzing, or dead and drawn as metal, D-127: the file's
@@ -3977,8 +3998,7 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                     a += 20.0;
                 }
                 if g.chance(0.25) {
-                    let a = g.rf(5.0, len - 5.0);
-                    let f = face(a);
+                    let a = g.rf(5.0, B - 5.0);
                     let pp = at(&f, a, SW - 1.4);
                     let start = g.mark();
                     g.place(
@@ -4016,14 +4036,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                     g.thing(start, Thing::Booth, Some(Vec3::new(pp[0], 0.15, pp[1])));
                 }
                 if g.chance(0.3) {
-                    let a = g.rf(6.0, len - 6.0);
-                    let f = face(a);
+                    let a = g.rf(6.0, B - 6.0);
                     let pp = at(&f, a, SW - 1.6);
                     g.barrel(pp[0], pp[1], 0.15);
                 }
             }
-            let lot_rect = if bent { inner } else { [bx0, bz0, bx1, bz1] };
-            inners.push(lot_rect);
             let lots = g.split([bx0, bz0, bx1, bz1], 0);
             if places && (bi, bj) == (0, 1) {
                 // the auto shop and the burger place (D-36), west across the street from
@@ -4089,181 +4106,83 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             } else {
                 // (each lot marked, and what it places marked with it, so a plot re-made takes
                 // it away, D-176: nothing drawn from the town's random numbers)
-                g.c.gen_blocks.push(lot_rect);
-                // (a bent block, D-180: its lots as the town drew them made into a city thrown
-                // away, so the town's numbers run on as they did and every street, car and signal
-                // after is as it was; its own lots on the rect inside it from numbers of its own)
-                let lots = if bent {
-                    let kept = std::mem::replace(
-                        &mut g.c,
-                        City {
-                            emis: vec![Glow::default(); CHANNELS],
-                            halos: vec![Halos::default(); CHANNELS],
-                            ..City::default()
-                        },
-                    );
-                    let park = g.park;
-                    for lot in lots {
-                        g.build_lot(lot, [bx0, bz0, bx1, bz1]);
-                    }
-                    g.park = park;
-                    g.c = kept;
-                    let saved = (g.windows, g.gas, g.mech, g.tvs);
-                    let main = std::mem::replace(
-                        &mut g.r,
-                        Rng(seed ^ 0x6c6f_7473 ^ ((bi * 3 + bj) as u32).wrapping_mul(0x9e37_79b9)),
-                    );
-                    let lots = g.split(lot_rect, 0);
-                    bent_rng = Some((main, saved));
-                    lots
-                } else {
-                    lots
-                };
+                g.c.gen_blocks.push([bx0, bz0, bx1, bz1]);
                 for lot in lots {
                     let k = g.c.lots.len();
                     let start = g.mark();
                     g.owner = Some(Owner::Lot(k as u16));
-                    g.build_lot(lot, lot_rect);
+                    g.build_lot(lot, [bx0, bz0, bx1, bz1]);
                     g.owner = None;
                     let made = g.marked(start);
                     g.c.lots.push(LotMark {
                         rect: lot,
-                        block: lot_rect,
+                        block: [bx0, bz0, bx1, bz1],
                         made,
                         gone: false,
                     });
                 }
-                // (the green strips a bent street leaves between the lots and the street)
-                if bent {
-                    g.wedges(&poly, lot_rect, seed ^ ((bi * 3 + bj) as u32 * 0x9e37));
-                }
-                // (and the town's own numbers and counts back as they were after its lots)
-                if let Some((main, saved)) = bent_rng.take() {
-                    g.r = main;
-                    (g.windows, g.gas, g.mech, g.tvs) = saved;
-                }
             }
         }
     }
+    // a layout's blocks, their sidewalks, lamps and plots, from its plan (D-180)
+    if !grid {
+        g.c.layout = layout;
+        g.layout_blocks(layout, seed);
+    }
     // lane dashes (short of the crosswalks, which they ran over and fought, D-94), crosswalks
-    // and traffic signals
+    // and traffic signals (a layout's along its plan's streets, D-180)
     let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 2.7);
-    // (a bent stretch's marks follow its line, D-180: the straight ones are left off it)
-    let bent_at = |along_x: bool, line: usize, v: f32| {
-        streets::bend_over(&bends, &streets, along_x, line, v).is_some()
-    };
-    // (an arm of crossing (i, j) along x (`along_x`) or z, toward +1 or -1: its bent stretch's
-    // way out of the crossing, if it bends)
-    let arm = |along_x: bool, i: usize, j: usize, dir: i32| -> Option<Vec3> {
-        let (line, at) = if along_x { (j, i) } else { (i, j) };
-        let seg = if dir > 0 { at } else { at.checked_sub(1)? };
-        let b = bends
-            .iter()
-            .find(|b| b.along_x == along_x && b.line == line && b.seg == seg)?;
-        let pts = b.line_points(&streets);
-        let (from, next) = if dir > 0 {
-            (pts[0], pts[1])
-        } else {
-            (pts[pts.len() - 1], pts[pts.len() - 2])
-        };
-        Some((next - from).normalize())
-    };
-    for (j, &sc) in streets.iter().enumerate() {
+    for &sc in streets.iter().filter(|_| grid) {
         let mut v = -half;
         while v < half {
             if !in_x(v) && !in_x(v + 3.0) {
-                if !bent_at(true, j, v + 1.5) {
-                    g.flat(v, sc - 0.08, v + 3.0, sc + 0.08, 0.03, "paint", 9.0);
-                }
-                if !bent_at(false, j, v + 1.5) {
-                    g.flat(sc - 0.08, v, sc + 0.08, v + 3.0, 0.03, "paint", 9.0);
-                }
+                g.flat(v, sc - 0.08, v + 3.0, sc + 0.08, 0.03, "paint", 9.0);
+                g.flat(sc - 0.08, v, sc + 0.08, v + 3.0, 0.03, "paint", 9.0);
             }
             v += 6.0;
         }
-        for (i, &sx) in streets.iter().enumerate() {
-            // (crossing (i, j)'s arms along x, crossing (j, i)'s along z: a bent one's stripes
-            // across it, square to its way out)
-            let arms = [
-                arm(true, i, j, 1),
-                arm(true, i, j, -1),
-                arm(false, j, i, 1),
-                arm(false, j, i, -1),
-            ];
-            for (a, way) in arms.iter().enumerate() {
-                if let Some(way) = way {
-                    let node = if a < 2 {
-                        Vec3::new(sx, 0.0, sc)
-                    } else {
-                        Vec3::new(sc, 0.0, sx)
-                    };
-                    g.bent_crosswalk(node, *way);
-                }
-            }
+        for &sx in &streets {
             for k in -3..=3 {
                 let k = k as f32;
-                if arms[0].is_none() {
-                    g.flat(
-                        sx + ST / 2.0 + 0.4,
-                        sc + k * 1.1 - 0.3,
-                        sx + ST / 2.0 + 2.6,
-                        sc + k * 1.1 + 0.3,
-                        0.03,
-                        "stripe",
-                        9.0,
-                    );
-                }
-                if arms[1].is_none() {
-                    g.flat(
-                        sx - ST / 2.0 - 2.6,
-                        sc + k * 1.1 - 0.3,
-                        sx - ST / 2.0 - 0.4,
-                        sc + k * 1.1 + 0.3,
-                        0.03,
-                        "stripe",
-                        9.0,
-                    );
-                }
-                if arms[2].is_none() {
-                    g.flat(
-                        sc + k * 1.1 - 0.3,
-                        sx + ST / 2.0 + 0.4,
-                        sc + k * 1.1 + 0.3,
-                        sx + ST / 2.0 + 2.6,
-                        0.03,
-                        "stripe",
-                        9.0,
-                    );
-                }
-                if arms[3].is_none() {
-                    g.flat(
-                        sc + k * 1.1 - 0.3,
-                        sx - ST / 2.0 - 2.6,
-                        sc + k * 1.1 + 0.3,
-                        sx - ST / 2.0 - 0.4,
-                        0.03,
-                        "stripe",
-                        9.0,
-                    );
-                }
+                g.flat(
+                    sx + ST / 2.0 + 0.4,
+                    sc + k * 1.1 - 0.3,
+                    sx + ST / 2.0 + 2.6,
+                    sc + k * 1.1 + 0.3,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sx - ST / 2.0 - 2.6,
+                    sc + k * 1.1 - 0.3,
+                    sx - ST / 2.0 - 0.4,
+                    sc + k * 1.1 + 0.3,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sc + k * 1.1 - 0.3,
+                    sx + ST / 2.0 + 0.4,
+                    sc + k * 1.1 + 0.3,
+                    sx + ST / 2.0 + 2.6,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
+                g.flat(
+                    sc + k * 1.1 - 0.3,
+                    sx - ST / 2.0 - 2.6,
+                    sc + k * 1.1 + 0.3,
+                    sx - ST / 2.0 - 0.4,
+                    0.03,
+                    "stripe",
+                    9.0,
+                );
             }
             if g.chance(0.7) {
-                // (on the corner of the block north-east of the crossing, wherever its corner is now)
-                let bent_block = i < 3
-                    && j < 3
-                    && g.c
-                        .block_bent
-                        .get(i * N as usize + j)
-                        .is_some_and(|b| b.1.iter().any(|x| *x));
-                let (cx, cz) = match g
-                    .c
-                    .block_polys
-                    .get(i * N as usize + j)
-                    .filter(|_| bent_block)
-                {
-                    Some(poly) => (poly[0][0] + 1.2, poly[0][1] + 1.2),
-                    None => (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2),
-                };
+                let (cx, cz) = (sx + ST / 2.0 + 1.2, sc + ST / 2.0 + 1.2);
                 let start = g.mark();
                 g.place(
                     "signal",
@@ -4307,14 +4226,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
         }
     }
-    // the bent stretches' own lane marks, and the dirt that comes in behind them (D-180)
-    for b in &bends {
-        let line = b.line_points(&streets);
-        g.bent_dashes(&line);
-        g.bent_verge(b, half);
+    // cars along the streets (a layout's along its plan's, D-180)
+    if !grid {
+        g.layout_marks_and_cars();
     }
-    // cars along the streets
-    for (line, &sc) in streets.iter().enumerate() {
+    for &sc in streets.iter().filter(|_| grid) {
         for k in 0..N {
             let m = -half + ST + k as f32 * p + B / 2.0;
             let n = g.ri(0, 2);
@@ -4335,13 +4251,21 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
                 } else {
                     g.rf(-0.5, 0.5)
                 };
-                // (along the street's line where it bends, facing its way there, D-180)
-                let along_x = g.chance(0.5);
-                let _ = sc;
-                let (at, way) = streets::street_point(&bends, &streets, along_x, line, along, lane);
-                let fwd = if lane > 0.0 { -way } else { way };
-                let yaw = (-fwd.z).atan2(fwd.x) + jitter;
-                g.car(at.x, at.z, yaw, burnt, lights, false, 0.0, None);
+                if g.chance(0.5) {
+                    let yaw = if lane > 0.0 {
+                        std::f32::consts::PI
+                    } else {
+                        0.0
+                    } + jitter;
+                    g.car(along, sc + lane, yaw, burnt, lights, false, 0.0, None);
+                } else {
+                    let yaw = if lane > 0.0 {
+                        std::f32::consts::FRAC_PI_2
+                    } else {
+                        -std::f32::consts::FRAC_PI_2
+                    } + jitter;
+                    g.car(sc + lane, along, yaw, burnt, lights, false, 0.0, None);
+                }
             }
         }
     }
@@ -4362,7 +4286,17 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         0.15,
     );
     // a spell circle, burning purple
-    let mc = g.park.unwrap_or([streets[2], streets[2]]);
+    // (a layout's on the plot nearest the middle block's north-east corner, D-180)
+    let mc = match g.c.layout_plots.iter().min_by(|a, b| {
+        let at = Vec3::new(streets[2], 0.0, streets[2]);
+        a.middle().distance(at).total_cmp(&b.middle().distance(at))
+    }) {
+        Some(p) if !grid => {
+            let m = p.middle();
+            [m.x, m.z]
+        }
+        _ => g.park.unwrap_or([streets[2], streets[2]]),
+    };
     g.e_ring(MAGIC, mc[0], 0.2, mc[1], 2.6, 3.0, 32, "#c06aff");
     g.e_ring(MAGIC, mc[0], 0.2, mc[1], 1.35, 1.55, 24, "#c06aff");
     for k in 0..6 {
@@ -4541,8 +4475,16 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // two dark alleys for the spiders, after everything (D-100)
     if places {
         let before = g.c.parts.len();
-        // (on the rects the lots stand on: never a bent street's green strip, D-180)
-        g.alleys(&inners, SW);
+        // (a layout's on the places' two blocks and its own square blocks' ground, its plots then
+        // cut back off them, D-180)
+        if grid {
+            g.alleys(&blocks, SW);
+        } else {
+            let mut ground = vec![blocks[1], blocks[N as usize + 1]];
+            ground.extend(g.layout_inners());
+            g.alleys(&ground, SW);
+            g.cut_plots_off_alleys();
+        }
         g.c.alley_parts = g.c.parts.len() - before;
     }
     // the raised places to step up onto, after everything (D-116)
@@ -4873,16 +4815,12 @@ mod tests {
         }
         // level, the same city has no banked surface: only the north straight's bridge's deck and
         // ramps (D-140), all of them over the north straight
-        // (a level surface is no banked one: the dirt behind a bent street, D-180)
         let flat = generate_banked(1987, 0.0);
         assert!(flat.parts.iter().all(|p| {
             match p {
-                Part::Surface { s, v, .. }
-                    if banked(s) && v.iter().any(|q| (q[1] - v[0][1]).abs() > 1e-4) =>
-                {
-                    v.iter()
-                        .all(|q| q[2] > HW_CORNER && q[0].abs() <= HW_CORNER + 0.01)
-                }
+                Part::Surface { s, v, .. } if banked(s) => v
+                    .iter()
+                    .all(|q| q[2] > HW_CORNER && q[0].abs() <= HW_CORNER + 0.01),
                 _ => true,
             }
         }));

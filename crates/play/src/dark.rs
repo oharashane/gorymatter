@@ -11,7 +11,7 @@
 //! (`sync`).
 
 use crate::city::{City, Part};
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 /// A cell of the map (m) and a tile's side (cells): the page bins its lights by 16 m too.
 pub(crate) const CELL: f32 = 1.0;
@@ -52,6 +52,9 @@ struct Lamp {
 pub(crate) struct LightMap {
     lamps: Vec<Lamp>,
     occ: Vec<[f32; 6]>,
+    /// A turned one's turn undone and its box in its own frame (a layout's plot set down turned,
+    /// D-180); none for one square to the town.
+    turned: Vec<Option<(Quat, [f32; 6])>>,
     /// The lamps reaching each tile.
     bins: Vec<Vec<u32>>,
     tiles: Vec<Option<Box<[f32]>>>,
@@ -109,7 +112,7 @@ impl LightMap {
         // what casts the lights' shadows, as the page has it: the walls and buildings (a box at
         // least 3 m tall and half a metre thick), and a ceiling however thin
         // (and the plots re-made, D-176)
-        let occ: Vec<[f32; 6]> = city
+        let mut occ: Vec<[f32; 6]> = city
             .parts
             .iter()
             .chain(city.plots.iter().flat_map(|f| f.parts.iter()))
@@ -123,6 +126,43 @@ impl LightMap {
                 _ => None,
             })
             .collect();
+        let mut turned: Vec<Option<(Quat, [f32; 6])>> = vec![None; occ.len()];
+        // (a re-made plot's boxes turned about the upright, as a layout's plots stand, D-180)
+        for p in city.plots.iter().flat_map(|f| f.parts.iter()) {
+            let Part::Rbox { c, h, q, s, .. } = p else {
+                continue;
+            };
+            let tall = 2.0 * h[1] >= 3.0 && 2.0 * h[0].min(h[2]) >= 0.5;
+            if !(tall || s == "ceiling") || q[0].abs() > 1e-4 || q[2].abs() > 1e-4 {
+                continue;
+            }
+            let rot = Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize();
+            let (c, h) = (Vec3::from(*c), Vec3::from(*h));
+            let lc = rot.inverse() * c;
+            let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+            for k in 0..8 {
+                let corner = Vec3::new(
+                    if k & 1 == 0 { -h.x } else { h.x },
+                    if k & 2 == 0 { -h.y } else { h.y },
+                    if k & 4 == 0 { -h.z } else { h.z },
+                );
+                let w = c + rot * corner;
+                lo = lo.min(w);
+                hi = hi.max(w);
+            }
+            occ.push([lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]);
+            turned.push(Some((
+                rot.inverse(),
+                [
+                    lc.x - h.x,
+                    lc.y - h.y,
+                    lc.z - h.z,
+                    lc.x + h.x,
+                    lc.y + h.y,
+                    lc.z + h.z,
+                ],
+            )));
+        }
         let mut bins = vec![Vec::new(); (TILES_X * TILES_Z) as usize];
         let side = TILE as f32 * CELL;
         for (i, l) in lamps.iter().enumerate() {
@@ -145,6 +185,7 @@ impl LightMap {
         LightMap {
             lamps,
             occ,
+            turned,
             bins,
             tiles: (0..TILES_X * TILES_Z).map(|_| None).collect(),
             dead: 0,
@@ -322,7 +363,11 @@ impl LightMap {
         }
         // hard shadows: the way from the ground to the light against every box near the light
         for &k in l.occ.as_deref().unwrap_or(&[]) {
-            if shades(&self.occ[k as usize], p, l.p) {
+            let shaded = match &self.turned[k as usize] {
+                Some((undo, b)) => shades(b, *undo * p, *undo * l.p),
+                None => shades(&self.occ[k as usize], p, l.p),
+            };
+            if shaded {
                 return 0.0;
             }
         }

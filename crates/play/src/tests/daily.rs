@@ -67,7 +67,7 @@ fn town_day_0_is_the_town_as_generated() {
 fn town_a_plot_remade_takes_its_lots_and_stands_its_own() {
     let mut g = game();
     let (k, seed) = first_plot();
-    let rect = g.plots()[k];
+    let rect = g.plots()[k].rect;
     let lots = daily::lots_on(&g.city, rect);
     assert!(!lots.is_empty());
     let mine: Vec<Owner> = lots.iter().map(|&i| Owner::Lot(i as u16)).collect();
@@ -188,7 +188,7 @@ fn town_a_player_in_a_plot_holds_it_a_day() {
     std::mem::forget(_rx);
     g.join(tx);
     let due = g.town.plan.order()[0];
-    let r = g.plots()[due];
+    let r = g.plots()[due].rect;
     let mid = Vec3::new((r[0] + r[2]) / 2.0, 0.0, (r[1] + r[3]) / 2.0);
     // (on top of whatever stands there)
     let at = mid.with_y(g.floor_at(mid.x, mid.z, 60.0) + 1.0);
@@ -305,12 +305,17 @@ fn town_overhead() {
         .ok()
         .map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect())
         .unwrap_or_else(|| vec![0, 7, 14]);
+    // (`TOWN_LAYOUT=avenue` for a layout's, D-180)
+    let layout = std::env::var("TOWN_LAYOUT")
+        .ok()
+        .and_then(|v| city::layouts::Layout::named(&v))
+        .unwrap_or_default();
     for day in days {
-        let mut g = Game::new(1987, &repo_root()).expect("a game");
+        let mut g = Game::new_layout(1987, layout, &repo_root()).expect("a game");
         g.step();
         g.town_begin(Some(day), None);
         let img = overhead(&g, day);
-        let path = out.join(format!("overhead-day{day:02}.ppm"));
+        let path = out.join(format!("overhead-{}-day{day:02}.ppm", layout.name()));
         std::fs::write(&path, img).unwrap();
         println!(
             "TOWN OVERHEAD day {day}: {} plots re-made, kinds {:?} -> {}",
@@ -407,7 +412,7 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
             top: p0[1],
             rgb: colour(s, p0[1]),
         }),
-        // (a surface's triangles: the bent blocks' sidewalks, their green strips, the verge, D-180)
+        // (a surface's triangles: a layout's sidewalks and islands, D-180)
         Part::Surface { v, t, lift, s } => {
             for tri in t {
                 let p = tri.map(|k| v[k as usize]);
@@ -525,9 +530,23 @@ fn overhead(g: &Game, day: u32) -> Vec<u8> {
         }
     }
     // the re-made plots outlined, the day each changed from blue (long ago) to red (today)
-    let rects = g.plots();
+    let rects: Vec<[f32; 4]> = g.plots().iter().map(|p| p.rect).collect();
+    // (a layout's plots in their frames, D-180: each corner a dot, in white)
+    for p in g.plots().iter().filter(|p| !p.is_square()) {
+        for q in p.outline() {
+            let (x, y) = to_px(q[0], q[1]);
+            for dy in -2i32..=2 {
+                for dx in -2i32..=2 {
+                    let (a, b) = (x as i32 + dx, y as i32 + dy);
+                    if a >= 0 && b >= 0 && (a as usize) < n && (b as usize) < n {
+                        img[b as usize * n + a as usize] = [235, 235, 240];
+                    }
+                }
+            }
+        }
+    }
     for (k, pd) in g.town.plan.plots.iter().enumerate() {
-        if pd.seed == 0 {
+        if pd.seed == 0 || !g.plots()[k].is_square() {
             continue;
         }
         let t = if day == 0 {
@@ -653,8 +672,8 @@ fn town_a_thing_despawned_from_a_remade_plot_stays_gone() {
     let mut g = game();
     let today = Plan::after(1987, 28, 1);
     let due: Vec<usize> = (0..28).filter(|&k| today.plots[k].since == 1).collect();
-    let areas: Vec<[f32; 4]> = due.iter().flat_map(|&k| g.plot_area(k)).collect();
-    let in_today = |p: Vec3| areas.iter().any(|a| daily::inside(*a, p.x, p.z));
+    let areas: Vec<Vec<[f32; 2]>> = due.iter().flat_map(|&k| g.plot_area(k)).collect();
+    let in_today = |p: Vec3| crate::daily::on_area(&areas, p);
     let free = |g: &Game, want: bool| {
         (0..g.things.len()).find(|&i| {
             let f = &g.things[i];
