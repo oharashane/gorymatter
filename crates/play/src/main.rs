@@ -8600,6 +8600,8 @@ impl Game {
     fn strike(&mut self, body: BodyId, along: Vec3, by: u32) {
         // (a wreck's or one of the dead's clock starts again, D-130)
         self.tidy.hit(body);
+        // (a zombie struck lets go of whoever it holds, D-185)
+        self.shake_off(body);
         if let Some((z, part)) = self.zombies.iter().enumerate().find_map(|(z, zb)| {
             zb.body
                 .parts

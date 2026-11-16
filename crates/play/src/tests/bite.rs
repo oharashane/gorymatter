@@ -208,8 +208,9 @@ fn a_crawler_bites_at_your_feet() {
     );
 }
 
-/// Pulling away mid-hold: its head on them 0.6 s, the player walks off 1 s and stands again: the
-/// hold went back to nothing, and the first contact did not bite.
+/// Pulling away mid-hold (the owner, 2026-11-16: "yes fighting or running to break free"): its
+/// head on them 0.6 s, the player runs off for a second and stands again: the hold went back to
+/// nothing within the second, and the first contact did not bite.
 #[test]
 fn pulling_away_mid_hold_resets_it() {
     let hold = scene(false).settings.get(settings::K::BiteAfter);
@@ -243,6 +244,73 @@ fn pulling_away_mid_hold_resets_it() {
     assert!(held_before < hold);
     assert!(r > p && r <= p + 1.0, "{c:?}");
     assert!(c.bitten.is_none_or(|b| b > r), "{c:?}");
+}
+
+/// Fighting breaks the hold (the owner, 2026-11-16: "yes fighting or running to break free"):
+/// held, its head on them 0.6 s, the player strikes it, once with a fist (`knock`, as a punch
+/// lands) and once with the sword (`strike`): its hold is gone the next tick, it holds nobody for
+/// `bite::SHAKEN`, and nobody is bitten in that time.
+#[test]
+fn fighting_breaks_the_hold() {
+    let shaken = (crate::bite::SHAKEN / DT) as u32;
+    for how in ["fist", "sword"] {
+        let mut g = scene(false);
+        let at = AT + Vec3::new(0.0, 0.0, 2.5);
+        let z = zombie(&mut g, at, facing(at, AT), WALK);
+        let key = g.zombies[z].body.parts[h::PELVIS];
+        let (mut struck, mut free, mut again, mut bitten) = (None, None, None, None);
+        for t in 0..(12.0 / DT) as u32 {
+            g.step();
+            if bitten.is_none() && g.events.iter().any(|e| e["k"] == "chomp") {
+                bitten = Some(t);
+            }
+            g.events.clear();
+            let holding = g.bite.holds.iter().any(|q| q.zombie == key);
+            match struck {
+                None if g.players[0].grabbed >= 0.6 => {
+                    let zi = g
+                        .zombies
+                        .iter()
+                        .position(|q| q.body.parts[h::PELVIS] == key)
+                        .expect("the zombie");
+                    let chest = g.zombies[zi].body.parts[h::CHEST];
+                    let (c, _) = pose(&g.world, chest).expect("its chest");
+                    let away = (c - feet(&g).expect("on foot"))
+                        .with_y(0.0)
+                        .normalize_or(Vec3::Z);
+                    if how == "fist" {
+                        g.knock(chest, c, away * 24.0);
+                    } else {
+                        let by = g.players[0].id;
+                        g.strike(chest, away, by);
+                    }
+                    struck = Some(t);
+                }
+                Some(s) => {
+                    if free.is_none() && !holding && g.players[0].grabbed == 0.0 {
+                        free = Some(t);
+                    }
+                    if t <= s + shaken && holding {
+                        again = Some(t);
+                    }
+                }
+                None => {}
+            }
+        }
+        eprintln!(
+            "FIGHT {how}: struck at {struck:?}, free at {free:?}, held again within the shake {again:?}, bitten {bitten:?} (ticks)"
+        );
+        let s = struck.expect("it took hold");
+        assert!(
+            free.is_some_and(|f| f <= s + 1),
+            "{how}: free {free:?} after {s}"
+        );
+        assert!(again.is_none(), "{how}: held again at {again:?}");
+        assert!(
+            bitten.is_none_or(|b| b > s + shaken),
+            "{how}: bitten {bitten:?}"
+        );
+    }
 }
 
 /// A zombie at arm's length behind a pane of solid wall 0.2 m thick (its head 0.5 m from their

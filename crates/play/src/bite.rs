@@ -58,6 +58,11 @@ pub(crate) const CONTACT: f32 = 0.05;
 /// nothing. The hold is the time since its head first touched them, and the bite lands at the end
 /// of it with its head on them.
 pub(crate) const GRACE: f32 = 0.6;
+/// Breaking free (the owner, 2026-11-16: "yes fighting or running to break free"): held, running
+/// away from its head this long breaks its hold (s); a zombie struck (a fist, a round, the sword,
+/// the wand's shove or its shock) or run from holds nobody for `SHAKEN` s.
+pub(crate) const BREAK_RUN: f32 = 0.3;
+pub(crate) const SHAKEN: f32 = 0.6;
 /// The lunge eases in over this (s); its trunk bends at most `LUNGE_BEND` degrees, all of it from
 /// `LUNGE_FROM` m away across the ground (D-88's bite bent 20 from 0.5 m: pressed on a player's
 /// capsule its head stood 0.2 to 0.3 m off them, the spot it went for inside the capsule). At 35
@@ -129,6 +134,10 @@ pub(crate) struct Bites {
     /// path under the repo; off by default until a policy is good): the brains of whole zombies
     /// made from then on hand their bodies to it near whoever they are after.
     pub(crate) learned: Option<&'static Policy>,
+    /// Zombies shaken off (struck, or run from): their pelvis and the tick they may hold again.
+    pub(crate) shaken: Vec<(BodyId, u64)>,
+    /// Each held player running from it, and for how long (s).
+    breaking: Vec<(u32, f32)>,
     /// Each bite, for the tests: the tick, the player, the zombie, its head's gap to them at the
     /// bite (m), the hold (s), from low (its head under their hips).
     #[cfg(test)]
@@ -290,6 +299,7 @@ impl Game {
         let lunge = self.settings.get(settings::K::GrabRange);
         let refuge = self.refuge();
         let tick = self.tick;
+        self.bite.shaken.retain(|s| s.1 > tick);
         // who can be bitten: a body of theirs, not in the refuge (D-86)
         let open: Vec<usize> = (0..self.players.len())
             .filter(|&j| {
@@ -312,7 +322,10 @@ impl Game {
             let Some((head, _)) = pose(&self.world, z.body.parts[h::HEAD]) else {
                 continue;
             };
-            for &j in &open {
+            // (shaken off, struck or run from: it holds nobody a moment)
+            let key = z.body.parts[h::PELVIS];
+            let shaken = self.bite.shaken.iter().any(|s| s.0 == key && s.1 > tick);
+            for &j in open.iter().filter(|_| !shaken) {
                 let g = self.head_gap(zi, j);
                 #[cfg(test)]
                 if std::env::var("BITE_DEBUG").is_ok() && g.is_some_and(|g| g < 0.3) {
@@ -436,6 +449,58 @@ impl Game {
                 && self.players.iter().any(|p| p.id == g.0)
                 && self.zombies.iter().any(|z| z.body.parts[h::PELVIS] == g.1)
         });
+        // running from it breaks its hold (the owner: "yes fighting or running to break free"):
+        // held, running away from its head `BREAK_RUN` s, it lets go and holds nobody `SHAKEN` s
+        let mut broke: Vec<(u32, Vec<BodyId>)> = Vec::new();
+        for j in 0..self.players.len() {
+            let pid = self.players[j].id;
+            let holders: Vec<(BodyId, Vec3)> = holds
+                .iter()
+                .filter(|h| h.player == pid)
+                .map(|h| (h.zombie, h.head))
+                .chain(grips.iter().filter(|g| g.0 == pid).filter_map(|g| {
+                    let z = self
+                        .zombies
+                        .iter()
+                        .find(|z| z.body.parts[h::PELVIS] == g.1)?;
+                    pose(&self.world, z.body.parts[h::HEAD]).map(|p| (g.1, p.0))
+                }))
+                .collect();
+            let p = &self.players[j];
+            let fwd = Vec3::new(-p.input.yaw.sin(), 0.0, -p.input.yaw.cos());
+            let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+            let way = (fwd * p.input.f + right * p.input.s).normalize_or_zero();
+            let feet = self.body_at_feet(j);
+            let running_off = p.mode == Mode::Walk
+                && p.input.run
+                && way != Vec3::ZERO
+                && holders
+                    .iter()
+                    .any(|&(_, head)| way.dot((feet - head).with_y(0.0)) > 0.0);
+            let was = self
+                .bite
+                .breaking
+                .iter()
+                .find(|b| b.0 == pid)
+                .map_or(0.0, |b| b.1);
+            self.bite.breaking.retain(|b| b.0 != pid);
+            if holders.is_empty() || !running_off {
+                continue;
+            }
+            if was + DT >= BREAK_RUN {
+                broke.push((pid, holders.iter().map(|h| h.0).collect()));
+            } else {
+                self.bite.breaking.push((pid, was + DT));
+            }
+        }
+        for (pid, keys) in broke {
+            println!("play: player {pid} ran and broke free");
+            holds.retain(|h| h.player != pid);
+            grips.retain(|g| g.0 != pid);
+            for key in keys {
+                self.bite.shaken.push((key, tick + (SHAKEN / DT) as u64));
+            }
+        }
         // each player's longest hold: held so (slowed and drawn toward its head, D-18); at the
         // end of it, bitten
         let mut bitten: Vec<(usize, Hold)> = Vec::new();
@@ -560,6 +625,39 @@ impl Game {
             .filter(|z| !z.body.spec.parts[h::HEAD].cut)
             .map(|z| z.body.parts[h::HEAD])
             .collect()
+    }
+
+    /// `body` struck (a fist, a round, the sword, the wand's shove or shock): if it is a zombie's,
+    /// it lets go of whoever it holds and holds nobody for `SHAKEN` s (the owner: "yes fighting
+    /// or running to break free").
+    pub(crate) fn shake_off(&mut self, body: BodyId) {
+        let Some(z) = self
+            .zombies
+            .iter()
+            .position(|z| z.body.parts.contains(&body))
+        else {
+            return;
+        };
+        let key = self.zombies[z].body.parts[h::PELVIS];
+        let held: Vec<u32> = self
+            .bite
+            .holds
+            .iter()
+            .filter(|h| h.zombie == key)
+            .map(|h| h.player)
+            .chain(self.bite.grips.iter().filter(|g| g.1 == key).map(|g| g.0))
+            .collect();
+        self.bite.holds.retain(|h| h.zombie != key);
+        self.bite.grips.retain(|g| g.1 != key);
+        let until = self.tick + (SHAKEN / DT) as u64;
+        self.bite.shaken.retain(|s| s.0 != key);
+        self.bite.shaken.push((key, until));
+        for pid in held {
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == pid) {
+                p.grabbed = 0.0;
+                p.grabber = None;
+            }
+        }
     }
 
     /// Each zombie's learned bite this tick (D-185), by its place in the list: none unless the
