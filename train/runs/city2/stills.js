@@ -1,8 +1,9 @@
-// D-180: a layout from the street, in the sun (the avenue's views unless VIEWS is given).
+// D-180: a layout from the street, in the sun (LAYOUT's views, the avenue's unless given, or VIEWS).
 //   node train/runs/city2/stills.js PORT OUTDIR
 // A server of this build on PORT (`scenes.sh`); the page joins (gm-name `film`), pins the sun and
-// takes stills: the boulevard's angled crossing with the west middle street, up the boulevard from
-// its west mouth, the south-east street cutting its corner, and the town from high over the west.
+// takes stills: of the avenue, the boulevard's angled crossing with the west middle street, up the
+// boulevard from its west mouth, the south-east street cutting its corner, and the town from high
+// over the west; of the crescent, its plaza, its curved street both ways, and the town from high.
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out] = process.argv;
 (async () => {
@@ -15,17 +16,29 @@ const [, , port, out] = process.argv;
   await p.waitForFunction(() => window.__play && window.__play.baked && window.__play.snaps() > 10, null, { timeout: 600000 });
   await p.evaluate(() => { document.getElementById('lock').hidden = true; window.__play.moon(0.3); if (window.__play.sunPin) window.__play.sunPin(1); });
   await new Promise((r) => setTimeout(r, 2500));
-  const views = (process.env.VIEWS && JSON.parse(process.env.VIEWS)) || {
-    // the boulevard crossing the west middle street at (-41, 68), from the south-west, eye high
-    crossing: [-62, 6, 50, -41, 1, 68],
-    // up the boulevard from its west mouth at (-123, 41), toward the north-east corner
-    boulevard: [-118, 5, 40, 0, 2, 82],
-    // the south-east street from the east street, across the corner to the middle band
-    corner: [118, 6, -92, 64, 1, -41],
-    // high over the west, looking east over the town
-    high: [-200, 110, 0, 0, 0, 0],
-  };
   const layout = process.env.LAYOUT || 'avenue';
+  const views = (process.env.VIEWS && JSON.parse(process.env.VIEWS)) || {
+    avenue: {
+      // the boulevard crossing the west middle street at (-41, 68), from the south-west, eye high
+      crossing: [-62, 6, 50, -41, 1, 68],
+      // up the boulevard from its west mouth at (-123, 41), toward the north-east corner
+      boulevard: [-118, 5, 40, 0, 2, 82],
+      // the south-east street from the east street, across the corner to the middle band
+      corner: [118, 6, -92, 64, 1, -41],
+      // high over the west, looking east over the town
+      high: [-200, 110, 0, 0, 0, 0],
+    },
+    crescent: {
+      // the plaza from its south-west street, coming up from the band
+      plaza: [-36, 6, 46, 0, 2, 86],
+      // the crescent from its west end, along its curve
+      crescent: [-112, 5, -50, -60, 1, -92],
+      // back along the curve from near its south end
+      curve: [22, 6, -114, -40, 1, -100],
+      // high over the south-west, looking north-east over the town
+      high: [-190, 110, -190, 0, 0, 0],
+    },
+  }[layout];
   for (const [name, c] of Object.entries(views)) {
     await p.evaluate((c) => window.__play.cam(c), c);
     await new Promise((r) => setTimeout(r, 1500));

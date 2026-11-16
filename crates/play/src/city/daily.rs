@@ -596,6 +596,13 @@ impl Gen {
         } else {
             5
         };
+        // (wings and shops need a street to stand along: a plot fronting none, a layout's second
+        // row, D-180, a cluster instead)
+        let kind = if (kind == 2 || kind == 4) && fr.is_empty() {
+            9
+        } else {
+            kind
+        };
         self.c.plot_kind = Some(kind);
         match kind {
             0 => self.plot_tower(inn, &fr, corner),

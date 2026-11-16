@@ -947,7 +947,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
 - The town is one of several layouts in rotation (D-180, `crates/play/src/city/layouts.rs`):
   `City::layout`, and for a layout other than the grid its plan's graph (`City::layout_graph`), its
   blocks' outlines (`layout_blocks`, its islands `layout_islands`) and its plots in frames
-  (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square). Tests
+  (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square; a
+  layout's plot may front no street, its `fronts` empty). Tests
   build the grid (`Game::new`) unless they ask for a layout (`Game::new_layout`). Anything placed in a
   street by the grid's coordinates goes onto a layout's nearest street (`City::on_street`); a block's
   outline is `City::outlines()`. `town.json` keeps the layout, the seed and the rotation's times; the

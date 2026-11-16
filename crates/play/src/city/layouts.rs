@@ -29,11 +29,14 @@ pub enum Layout {
     Grid,
     /// A: a diagonal boulevard across the north, the south a grid shifted off the main streets.
     Avenue,
+    /// B: a curved high street sweeping round the south-west, five streets meeting a plaza north of
+    /// the middle block.
+    Crescent,
 }
 
 impl Layout {
     /// Every layout, in the rotation's order.
-    pub const ALL: [Layout; 2] = [Layout::Grid, Layout::Avenue];
+    pub const ALL: [Layout; 3] = [Layout::Grid, Layout::Avenue, Layout::Crescent];
 
     /// The layout after this one in the rotation.
     pub fn next(self) -> Layout {
@@ -46,6 +49,7 @@ impl Layout {
         match self {
             Layout::Grid => "grid",
             Layout::Avenue => "avenue",
+            Layout::Crescent => "crescent",
         }
     }
 
@@ -117,6 +121,100 @@ pub fn plan(layout: Layout, seed: u32, st: &[f32]) -> Vec<Street> {
                 s(&[(d, se), (sw2 + 40.0, b)], half),
                 // the east band: a street from the middle block's south-east corner up to the east street
                 s(&[(c, b), (d, east)], half),
+            ]
+        }
+        Layout::Crescent => {
+            let mut r = Rng(seed ^ 0xc7e5_ce17);
+            let mut j = |m: f32| ((((r.next() as f32) * 2.0 - 1.0) * m) * 2.0).round() / 2.0;
+            // the plaza: a ring of lanes round a paved island north of the middle block, its
+            // corners off a regular pentagon's
+            let (px, pz) = (j(4.0), 86.0 + j(2.0));
+            let rad = 14.0 + j(1.5);
+            let turn = j(10.0).to_radians();
+            let ring: Vec<(f32, f32)> = (0..5)
+                .map(|k| {
+                    let a = turn + (90.0 + 72.0 * k as f32 + j(9.0)).to_radians();
+                    let rr = rad + j(2.5);
+                    (px + rr * a.cos(), pz + rr * a.sin())
+                })
+                .collect();
+            // (its corners from the north round anticlockwise: north, north-west, south-west,
+            // south-east, north-east)
+            let (n, nw, sw, se, ne) = (ring[0], ring[1], ring[2], ring[3], ring[4]);
+            let mut ring_line = ring.clone();
+            ring_line.push(ring[0]);
+            // the crescent: from the west mouth at z -41 to the south mouth at x 41, bowed toward
+            // the south-west corner (its middle 15 to 21 m off the straight line), as a polyline
+            let bow = 18.0 + j(3.0);
+            let (ax, az, bx, bz) = (a, b, c, a);
+            let (mx, mz) = ((ax + bx) / 2.0, (az + bz) / 2.0);
+            let (dx, dz) = (bx - ax, bz - az);
+            let chord = (dx * dx + dz * dz).sqrt();
+            // (the circle through both ends and the bow's point)
+            let rr = (chord * chord / 4.0 + bow * bow) / (2.0 * bow);
+            let (nx, nz) = (-dz / chord, dx / chord);
+            // (the normal toward the north-east: the circle's middle that way from the chord)
+            let (nx, nz) = if nx + nz > 0.0 { (nx, nz) } else { (-nx, -nz) };
+            let (cx, cz) = (mx + nx * (rr - bow), mz + nz * (rr - bow));
+            let (a0, a1) = ((az - cz).atan2(ax - cx), (bz - cz).atan2(bx - cx));
+            let mut sweep = a1 - a0;
+            while sweep > std::f32::consts::PI {
+                sweep -= std::f32::consts::TAU;
+            }
+            while sweep < -std::f32::consts::PI {
+                sweep += std::f32::consts::TAU;
+            }
+            let crescent: Vec<(f32, f32)> = (0..=14)
+                .map(|k| {
+                    let t = a0 + sweep * k as f32 / 14.0;
+                    if k == 0 {
+                        (ax, az)
+                    } else if k == 14 {
+                        (bx, bz)
+                    } else {
+                        (cx + rr * t.cos(), cz + rr * t.sin())
+                    }
+                })
+                .collect();
+            let (se_band, se_edge) = (82.0 + j(6.0), -95.0 + j(6.0));
+            let (mid_west, mid_east) = (-10.0 + j(6.0), 20.0 + j(6.0));
+            vec![
+                // the town's edge streets
+                s(&[(a, a), (a, d)], half),
+                s(&[(d, a), (d, d)], half),
+                s(&[(a, a), (d, a)], half),
+                s(&[(a, d), (d, d)], half),
+                // the middle band round the court house's block and the middle block, kept
+                s(&[(a, b), (d, b)], half),
+                s(&[(a, c), (d, c)], half),
+                s(&[(b, b), (b, c)], half),
+                s(&[(c, a), (c, c)], half),
+                // the plaza's ring, and its five streets: the north district's two bending into it
+                // from the north, two from the band's crossings, one up to the north street
+                Street {
+                    pts: ring_line
+                        .iter()
+                        .map(|&(x, z)| Vec3::new(x, 0.0, z))
+                        .collect(),
+                    half: LANE,
+                },
+                s(&[(b, d), nw], half),
+                s(&[(c, d), ne], half),
+                s(&[(b, c), sw], half),
+                s(&[(c, c), se], half),
+                s(&[n, (n.0, d)], half),
+                // the crescent
+                Street {
+                    pts: crescent
+                        .iter()
+                        .map(|&(x, z)| Vec3::new(x, 0.0, z))
+                        .collect(),
+                    half,
+                },
+                // the south-east: a street across its corner from the band to the east street
+                s(&[(se_band, b), (d, se_edge)], half),
+                // the east: a street across the east block from the middle's east street
+                s(&[(c, mid_west), (d, mid_east)], half),
             ]
         }
     }
@@ -369,61 +467,114 @@ fn inset_clip(face: &[[f32; 2]], halves: &[f32]) -> Option<Vec<[f32; 2]>> {
     Some(out)
 }
 
-/// An outline inset side by side, each corner where its two sides' moved lines meet; none if a side
-/// turns round.
+/// An outline inset side by side, each corner where its two sides' moved lines meet. A side the
+/// streets close over (it turns round) is given up and its neighbours meet instead, the shortest
+/// first, until none turns round (as the streets' ground would close over it); none if what is left
+/// crosses itself.
 fn inset_mitre(face: &[[f32; 2]], halves: &[f32]) -> Option<Vec<[f32; 2]>> {
-    // (a point between two sides on one line is no corner)
-    let mut pts: Vec<[f32; 2]> = Vec::new();
-    let mut hs: Vec<f32> = Vec::new();
+    // each side: a point on it, its way along, its length, its street's half width (a point between
+    // two sides on one line is no corner)
     let n = face.len();
+    let mut sides: Vec<(Vec3, Vec3, f32, f32)> = Vec::new();
     for i in 0..n {
-        let (p, c, nx) = (face[(i + n - 1) % n], face[i], face[(i + 1) % n]);
-        let cross = (c[0] - p[0]) * (nx[1] - p[1]) - (c[1] - p[1]) * (nx[0] - p[0]);
-        let len = (nx[0] - p[0]).hypot(nx[1] - p[1]).max(1e-3);
-        if (cross / len).abs() < 0.05 && halves[(i + n - 1) % n] == halves[i] {
+        let (a, b) = (face[i], face[(i + 1) % n]);
+        let d = Vec3::new(b[0] - a[0], 0.0, b[1] - a[1]);
+        let len = d.length();
+        if len < 1e-3 {
             continue;
         }
-        pts.push(c);
-        hs.push(halves[i]);
+        let u = d / len;
+        if let Some(last) = sides.last_mut()
+            && last.1.dot(u) > 0.9999
+            && last.3 == halves[i]
+        {
+            last.2 += len;
+            continue;
+        }
+        sides.push((Vec3::new(a[0], 0.0, a[1]), u, len, halves[i]));
     }
-    let n = pts.len();
-    if n < 3 {
-        return None;
+    if sides.len() > 1 {
+        let (f, l) = (sides[0], sides[sides.len() - 1]);
+        if f.1.dot(l.1) > 0.9999 && f.3 == l.3 {
+            sides[0] = (l.0, f.1, f.2 + l.2, f.3);
+            sides.pop();
+        }
     }
-    let line = |i: usize| {
-        let (a, b) = (pts[i], pts[(i + 1) % n]);
-        let u = Vec3::new(b[0] - a[0], 0.0, b[1] - a[1]).normalize();
-        let inward = Vec3::new(-u.z, 0.0, u.x);
-        (Vec3::new(a[0], 0.0, a[1]) + inward * hs[i], u)
+    let corners = |sides: &[(Vec3, Vec3, f32, f32)]| -> Option<Vec<[f32; 2]>> {
+        let n = sides.len();
+        let mut out = Vec::with_capacity(n);
+        for i in 0..n {
+            let (pa, u, _, ha) = sides[(i + n - 1) % n];
+            let (pb, v, _, hb) = sides[i];
+            let (p, q) = (
+                pa + Vec3::new(-u.z, 0.0, u.x) * ha,
+                pb + Vec3::new(-v.z, 0.0, v.x) * hb,
+            );
+            let den = u.x * v.z - u.z * v.x;
+            if den.abs() < 1e-6 {
+                return None;
+            }
+            let t = ((q.x - p.x) * v.z - (q.z - p.z) * v.x) / den;
+            let m = p + u * t;
+            out.push([m.x, m.z]);
+        }
+        Some(out)
     };
-    let mut out = Vec::new();
-    for i in 0..n {
-        let (p, u) = line((i + n - 1) % n);
-        let (q, v) = line(i);
-        let den = u.x * v.z - u.z * v.x;
-        if den.abs() < 1e-6 {
+    for _ in 0..n {
+        if sides.len() < 3 {
             return None;
         }
-        let t = ((q.x - p.x) * v.z - (q.z - p.z) * v.x) / den;
-        let m = p + u * t;
-        out.push([m.x, m.z]);
-    }
-    // every side the way it ran
-    for i in 0..n {
-        let (a, b) = (out[i], out[(i + 1) % n]);
-        let (c, d) = (pts[i], pts[(i + 1) % n]);
-        if (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) <= 0.0 {
-            return None;
+        let out = corners(&sides)?;
+        let m = sides.len();
+        // the sides that turned round, the shortest given up
+        let flipped = (0..m)
+            .filter(|&i| {
+                let (a, b) = (out[i], out[(i + 1) % m]);
+                (b[0] - a[0]) * sides[i].1.x + (b[1] - a[1]) * sides[i].1.z <= 0.0
+            })
+            .min_by(|&x, &y| sides[x].2.total_cmp(&sides[y].2));
+        match flipped {
+            Some(i) => {
+                sides.remove(i);
+            }
+            None => {
+                return (simple(&out) && streets::area(&out) > 0.0).then_some(out);
+            }
         }
     }
-    Some(out)
+    None
+}
+
+/// Whether an outline crosses itself nowhere (no two of its sides that are not neighbours meet).
+fn simple(poly: &[[f32; 2]]) -> bool {
+    let n = poly.len();
+    let cross = |o: [f32; 2], a: [f32; 2], b: [f32; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    for i in 0..n {
+        for k in i + 1..n {
+            if k == i + 1 || (i == 0 && k == n - 1) {
+                continue;
+            }
+            let (p, q) = (poly[i], poly[(i + 1) % n]);
+            let (r, t) = (poly[k], poly[(k + 1) % n]);
+            let (d1, d2) = (cross(p, q, r), cross(p, q, t));
+            let (d3, d4) = (cross(r, t, p), cross(r, t, q));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// A lane's half width, kerb to middle (m): a lane each way of 4 m and its sidewalks.
 pub const LANE: f32 = 7.0;
 
-/// A plot this deep at least (m): a plot's town needs it (a building a metre in from each side).
-pub const PLOT_DEEP: f32 = 20.0;
+/// A plot this deep at least (m), and this wide: its town's buildings fit themselves to it (a building
+/// a metre in from each side, a tower that does not fit left out for its forecourt).
+pub const PLOT_DEEP: f32 = 15.0;
+const PLOT_NARROW: f32 = 14.0;
 
 /// The middle of a polygon's outline (its corners' mean).
 fn middle(poly: &[[f32; 2]]) -> [f32; 2] {
@@ -436,55 +587,120 @@ fn middle(poly: &[[f32; 2]]) -> [f32; 2] {
 
 /// Plots this deep at most (m), and about this wide along their street (m).
 const PLOT_MOST: f32 = 30.0;
-const PLOT_WIDE: f32 = 26.0;
+const PLOT_WIDE: f32 = 22.0;
 
-/// Block `poly`'s plots (D-180): along each of its sides 22 m long or more, the longest first, in
-/// that side's frame (x along it, z in from it), about 26 m wide each, as deep as fits up to 30 m and
-/// at least 20 m, cut back at a slanting corner until they lie inside it and clear of the plots
-/// made already. A plot's ends front a street only where its block's corner is square.
-pub fn frontage_plots(poly: &[[f32; 2]], outline: usize) -> Vec<daily::Plot> {
+/// A run of a block's outline: sides each turning less than `RUN_TURN` off the last, together less
+/// than `RUN_MOST` (a curved street's pieces one run): where it starts, its way along its chord, the
+/// chord's length, how far its sides bow in over the chord (m, 0 if they bow out), and whether its
+/// ends' corners are square.
+struct Run {
+    a: Vec3,
+    u: Vec3,
+    len: f32,
+    bow: f32,
+    square: [bool; 2],
+}
+
+/// The most a run's next side may turn off the last, and its sides altogether (degrees).
+const RUN_TURN: f32 = 20.0;
+const RUN_MOST: f32 = 40.0;
+
+/// Outline `poly`'s runs (anticlockwise, from a corner that turns more than a run's side may).
+fn runs(poly: &[[f32; 2]]) -> Vec<Run> {
     let n = poly.len();
     let v = |i: usize| Vec3::new(poly[i % n][0], 0.0, poly[i % n][1]);
-    let len = |i: usize| v(i).distance(v(i + 1));
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| len(b).total_cmp(&len(a)).then(a.cmp(&b)));
-    let mut out: Vec<daily::Plot> = Vec::new();
-    for i in order {
-        let (a, b) = (v(i), v(i + 1));
-        let l = len(i);
-        if l < 22.0 {
-            continue;
+    let way = |i: usize| (v(i + 1) - v(i)).normalize_or_zero();
+    let turn = |i: usize| {
+        way(i + n - 1)
+            .dot(way(i))
+            .clamp(-1.0, 1.0)
+            .acos()
+            .to_degrees()
+    };
+    let start = (0..n).find(|&i| turn(i) >= RUN_TURN).unwrap_or(0);
+    let mut out = Vec::new();
+    let mut i = start;
+    while i < start + n {
+        let mut k = i + 1;
+        let mut total = 0.0;
+        while k < start + n && turn(k) < RUN_TURN && total + turn(k) < RUN_MOST {
+            total += turn(k);
+            k += 1;
         }
-        let u = (b - a) / l;
-        let square = |w: Vec3| w.normalize_or_zero().dot(u).abs() < 0.1;
-        let block = [
-            if square(a - v(i + n - 1)) { 0.0 } else { -1e3 },
-            0.0,
-            if square(v(i + 2) - b) { l } else { l + 1e3 },
-            1e3,
-        ];
-        let slots = (l / PLOT_WIDE).floor().max(1.0) as usize;
-        let w = l / slots as f32;
-        for c in 0..slots {
-            let (x0, x1) = (c as f32 * w, (c + 1) as f32 * w);
-            'fit: for d in [PLOT_MOST, 26.0, 23.0, PLOT_DEEP] {
-                for t in 0..=6 {
-                    // (cut back from either end, or both, 3 m at a time)
-                    for (t0, t1) in [(t, 0), (0, t), (t, t)] {
-                        let rect = [x0 + 3.0 * t0 as f32, 0.0, x1 - 3.0 * t1 as f32, d];
-                        if rect[2] - rect[0] < 16.0 {
-                            continue;
-                        }
-                        let p = daily::Plot {
-                            rect,
-                            block,
-                            origin: a,
-                            turn: u.z.atan2(u.x),
-                            outline: Some(outline),
-                        };
-                        if plot_inside(poly, &p) && out.iter().all(|q| plots_apart(q, &p)) {
-                            out.push(p);
-                            break 'fit;
+        let (a, b) = (v(i), v(k));
+        let len = a.distance(b);
+        if len > 1e-3 {
+            let u = (b - a) / len;
+            let inward = Vec3::new(-u.z, 0.0, u.x);
+            let bow = (i + 1..k)
+                .map(|m| (v(m) - a).dot(inward))
+                .fold(0.0f32, f32::max);
+            let square = |w: Vec3| w.normalize_or_zero().dot(u).abs() < 0.1;
+            out.push(Run {
+                a,
+                u,
+                len,
+                bow,
+                square: [square(a - v(i + n - 1)), square(v(k + 1) - b)],
+            });
+        }
+        i = k;
+    }
+    out
+}
+
+/// Block `poly`'s plots (D-180): along each run of its outline 22 m long or more (a curved street's
+/// pieces one run, its chord the plots' street side, moved in where the street bows in), the longest
+/// first, in that run's frame (x along it, z in from it), about 26 m wide each, as deep as fits up to
+/// 30 m and at least 20 m, cut back at a slanting corner until they lie inside it and clear of the
+/// plots made already; then a second row behind them where the block is deep enough. A plot's ends
+/// front a street only where its block's corner is square; a second row's plot fronts none.
+pub fn frontage_plots(poly: &[[f32; 2]], outline: usize) -> Vec<daily::Plot> {
+    let mut rs = runs(poly);
+    rs.sort_by(|x, y| y.len.total_cmp(&x.len));
+    let mut out: Vec<daily::Plot> = Vec::new();
+    for row in 0..2 {
+        for r in rs.iter().filter(|r| r.len >= 22.0) {
+            let block = [
+                if r.square[0] { 0.0 } else { -1e3 },
+                if row == 0 { r.bow } else { -1e3 },
+                if r.square[1] { r.len } else { r.len + 1e3 },
+                1e3,
+            ];
+            let slots = (r.len / PLOT_WIDE).floor().max(1.0) as usize;
+            let w = r.len / slots as f32;
+            // (the first row on the street; the second from just behind the first's least depth to
+            // as far in as a block runs)
+            let backs: Vec<f32> = if row == 0 {
+                vec![r.bow]
+            } else {
+                (0..=20)
+                    .map(|k| r.bow + PLOT_DEEP + 2.0 * k as f32)
+                    .collect()
+            };
+            for c in 0..slots {
+                let (x0, x1) = (c as f32 * w, (c + 1) as f32 * w);
+                'fit: for &z0 in &backs {
+                    for d in [PLOT_MOST, 26.0, 23.0, 20.0, 17.5, PLOT_DEEP] {
+                        for t in 0..=6 {
+                            // (cut back from either end, or both, 3 m at a time)
+                            for (t0, t1) in [(t, 0), (0, t), (t, t)] {
+                                let rect = [x0 + 3.0 * t0 as f32, z0, x1 - 3.0 * t1 as f32, z0 + d];
+                                if rect[2] - rect[0] < PLOT_NARROW {
+                                    continue;
+                                }
+                                let p = daily::Plot {
+                                    rect,
+                                    block,
+                                    origin: r.a,
+                                    turn: r.u.z.atan2(r.u.x),
+                                    outline: Some(outline),
+                                };
+                                if plot_inside(poly, &p) && out.iter().all(|q| plots_apart(q, &p)) {
+                                    out.push(p);
+                                    break 'fit;
+                                }
+                            }
                         }
                     }
                 }
@@ -540,6 +756,62 @@ fn plots_apart(a: &daily::Plot, b: &daily::Plot) -> bool {
         let (sa, sb) = (span(&ca), span(&cb));
         sa.1 <= sb.0 + 0.05 || sb.1 <= sa.0 + 0.05
     })
+}
+
+/// The biggest rect square to the town inside outline `poly` (x0, z0, x1, z1), to the metre: the
+/// outline cut into rows a metre high, each row's widest run inside it, the rows together whose
+/// common run makes the biggest rect; none under 100 m².
+fn square_inside(poly: &[[f32; 2]]) -> Option<[f32; 4]> {
+    let (z0, z1) = poly
+        .iter()
+        .fold((f32::MAX, f32::MIN), |m, p| (m.0.min(p[1]), m.1.max(p[1])));
+    let n = poly.len();
+    // each row's widest run inside the outline, at its top and its bottom
+    let run_at = |z: f32| -> Option<(f32, f32)> {
+        let mut xs: Vec<f32> = (0..n)
+            .filter_map(|i| {
+                let (a, b) = (poly[i], poly[(i + 1) % n]);
+                ((a[1] <= z) != (b[1] <= z))
+                    .then(|| a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]))
+            })
+            .collect();
+        xs.sort_by(|a, b| a.total_cmp(b));
+        xs.chunks(2)
+            .filter(|c| c.len() == 2)
+            .map(|c| (c[0], c[1]))
+            .max_by(|a, b| (a.1 - a.0).total_cmp(&(b.1 - b.0)))
+    };
+    let rows: Vec<(f32, Option<(f32, f32)>)> = {
+        let mut z = z0.ceil();
+        let mut out = Vec::new();
+        while z <= z1.floor() {
+            out.push((z, run_at(z)));
+            z += 1.0;
+        }
+        out
+    };
+    let mut best: Option<([f32; 4], f32)> = None;
+    for i in 0..rows.len() {
+        let mut span: Option<(f32, f32)> = None;
+        for k in i..rows.len() {
+            let Some(run) = rows[k].1 else {
+                break;
+            };
+            span = Some(match span {
+                None => run,
+                Some(s) => (s.0.max(run.0), s.1.min(run.1)),
+            });
+            let s = span.unwrap();
+            if s.1 <= s.0 {
+                break;
+            }
+            let area = (s.1 - s.0) * (rows[k].0 - rows[i].0);
+            if best.is_none_or(|b| area > b.1) {
+                best = Some(([s.0, rows[i].0, s.1, rows[k].0], area));
+            }
+        }
+    }
+    best.filter(|b| b.1 >= 100.0).map(|b| b.0)
 }
 
 /// How far `p` is from outline `poly`'s nearest side (m).
@@ -688,35 +960,18 @@ impl Gen {
         self.c.layout_graph = Some(g);
     }
 
-    /// A layout's blocks that are rects square to the town (x0, z0, x1, z1), for the alleys.
+    /// The biggest rect square to the town inside each of a layout's blocks (x0, z0, x1, z1), for the
+    /// alleys.
     pub(super) fn layout_inners(&self) -> Vec<[f32; 4]> {
         self.c
             .layout_blocks
             .iter()
-            .filter(|poly| {
-                let n = poly.len();
-                n == 4
-                    && (0..n).all(|i| {
-                        let (a, b) = (poly[i], poly[(i + 1) % n]);
-                        (a[0] - b[0]).abs() < 1e-3 || (a[1] - b[1]).abs() < 1e-3
-                    })
-            })
-            .map(|poly| {
-                poly.iter()
-                    .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |m, p| {
-                        [
-                            m[0].min(p[0]),
-                            m[1].min(p[1]),
-                            m[2].max(p[0]),
-                            m[3].max(p[1]),
-                        ]
-                    })
-            })
+            .filter_map(|poly| square_inside(poly))
             .collect()
     }
 
     /// Every layout plot an alley's walls stand on cut back off them (a metre's room kept): the
-    /// bigger piece of it kept if 12 m or more each way, else the plot given up to the alley.
+    /// bigger piece of it kept if a plot's least size or more, else the plot given up to the alley.
     pub(super) fn cut_plots_off_alleys(&mut self) {
         let rooms: Vec<[f32; 4]> = self
             .c
@@ -772,7 +1027,7 @@ impl Gen {
                     ];
                     let best = pieces
                         .iter()
-                        .filter(|q| q[2] - q[0] >= 12.0 && q[3] - q[1] >= 12.0)
+                        .filter(|q| q[2] - q[0] >= PLOT_NARROW && q[3] - q[1] >= PLOT_DEEP)
                         .max_by(|x, y| {
                             ((x[2] - x[0]) * (x[3] - x[1]))
                                 .total_cmp(&((y[2] - y[0]) * (y[3] - y[1])))
@@ -903,14 +1158,25 @@ mod tests {
 
     /// D-180: the avenue builds in six towns: its plan one piece holding every crossing of the grid
     /// the streets run out of the town from; its blocks outlines that overlap neither each other
-    /// nor the places' two blocks (kept as they stand); 14 plots or more, each inside its block's
+    /// nor the places' two blocks (kept as they stand); 20 plots or more, each inside its block's
     /// outline, none over another, some turned off square; the spiders' two alleys, no plot over
     /// either; 12 raised places or more, on the smart zombies' map's grid, out of the roadway.
     #[test]
     fn the_avenue_builds() {
+        builds(Layout::Avenue, 17, 10);
+    }
+
+    /// D-180's stage 2: the crescent builds in six towns, as the avenue does.
+    #[test]
+    fn the_crescent_builds() {
+        builds(Layout::Crescent, 18, 7);
+    }
+
+    fn builds(layout: Layout, least: usize, blocks_least: usize) {
+        let name = layout.name().to_uppercase();
         for seed in [1987u32, 7, 1, 2, 3, 42] {
-            let c = generate_layout(seed, Layout::Avenue);
-            assert_eq!(c.layout, Layout::Avenue);
+            let c = generate_layout(seed, layout);
+            assert_eq!(c.layout, layout);
             let g = c.layout_graph.as_ref().expect("its streets' graph");
             // one piece
             let mut seen = vec![false; g.nodes.len()];
@@ -946,7 +1212,11 @@ mod tests {
                 }
             }
             let blocks = &c.layout_blocks;
-            assert!(blocks.len() >= 10, "seed {seed}: {} blocks", blocks.len());
+            assert!(
+                blocks.len() >= blocks_least,
+                "seed {seed}: {} blocks",
+                blocks.len()
+            );
             let mut turned = 0;
             let mut plotted = 0;
             for (k, poly) in blocks.iter().enumerate() {
@@ -974,7 +1244,7 @@ mod tests {
                         assert!(plots_apart(a, b), "seed {seed}: block {k}'s plots overlap");
                     }
                     let r = a.rect;
-                    assert!(r[2] - r[0] >= 16.0 - 1e-3 && r[3] - r[1] >= PLOT_DEEP - 1e-3);
+                    assert!(r[2] - r[0] >= PLOT_NARROW - 1e-3 && r[3] - r[1] >= PLOT_DEEP - 1e-3);
                 }
                 for p in &plots {
                     for q in p.outline() {
@@ -996,7 +1266,14 @@ mod tests {
                 plotted += plots.len();
             }
             assert!(turned > 0, "seed {seed}: every plot square");
-            assert!(plotted >= 14, "seed {seed}: {plotted} plots");
+            assert!(plotted >= least, "seed {seed}: {plotted} plots");
+            // (how much of its blocks its plots cover)
+            let block_area: f32 = blocks.iter().map(|b| streets::area(b)).sum();
+            let plot_area: f32 = c
+                .layout_plots
+                .iter()
+                .map(|p| (p.rect[2] - p.rect[0]) * (p.rect[3] - p.rect[1]))
+                .sum();
             // the spiders' two alleys, no plot over either
             assert_eq!(c.alleys.len(), 2, "seed {seed}: the spiders' alleys");
             for a in &c.alleys {
@@ -1060,10 +1337,14 @@ mod tests {
                 }
             }
             println!(
-                "AVENUE seed {seed}: {} alleys, {} raised places, {} islands, {} cars, {} lights",
+                "{name} seed {seed}: {} alleys, {} raised places, {} islands (the largest {:.0} m²), {} cars, {} lights",
                 c.alleys.len(),
                 c.raised.len(),
                 c.layout_islands.len(),
+                c.layout_islands
+                    .iter()
+                    .map(|i| streets::area(i))
+                    .fold(0.0f32, f32::max),
                 c.cars.len(),
                 c.lights.len()
             );
@@ -1078,9 +1359,10 @@ mod tests {
                 );
             }
             println!(
-                "AVENUE seed {seed}: {} streets' pieces, {} blocks, {plotted} plots ({turned} turned off square)",
+                "{name} seed {seed}: {} streets' pieces, {} blocks of {block_area:.0} m², {plotted} plots ({turned} turned off square) of {plot_area:.0} m², {:.0}% of them",
                 g.edges.len(),
-                blocks.len()
+                blocks.len(),
+                100.0 * plot_area / block_area
             );
         }
     }
