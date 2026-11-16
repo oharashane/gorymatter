@@ -20574,3 +20574,126 @@ in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/layouts.rs` 
   blocks' plots and the trees between them, 14 to 16 plots where the grid's generated blocks have
   28); a week, or 48 hours since anyone was last on, and ten minutes empty before it goes; the order
   of the rotation (grid, then avenue, then each new layout as it lands).
+
+## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
+
+The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
+
+- **The bat** (`flight.rs`). One light body, 0.12 kg, a capsule for its body and a thin plate for
+  its wings, 0.52 m tip to tip, folded to a small box round its body while it hangs. It flies by the
+  forces its two wings make, never along a path set for it: each wing beats about its shoulder 11
+  times a second, its stroke leaning forward, and its force is worked out every tick at its centre
+  of pressure from the air going past it there (the body's own speed, its turning and the beat's), a
+  lift square to that air and a drag along it, `½ ρ S v²` times a flapping wing's coefficients
+  measured on a model wing (Dickinson, Lehmann and Sane 1999: the lift's most, 1.8, at about 45
+  degrees; the drag the force standing square to the wing, with a bat's profile drag in place of the
+  model's) at the angle of attack the bat twists the wing to; the upstroke flexed in to half the
+  wing. Each wing's force goes on the body where it acts. Told the velocity it wants, it banks its
+  body so the wings' lift is square to its path where it needs it (its muscles a torque on the
+  body), twists its wings for the lift, beats harder for the push, and reads back what its wings
+  gave. Slow, it raises its body and beats harder (a beat's force leans forward off a level body);
+  a bat that stops beating falls. It is lighter than the brief's few hundred grams, its weight
+  chosen with its wings so it holds level flight at a bat's 6 to 7 m/s (the first try, 0.2 kg on
+  smaller wings with a thin plate's coefficients, fell out of the sky).
+- **Measured, the bat alone** (play's `bat_flight_measured`, an empty world): a beat's force in
+  still air and at speed (printed by the test); held level at 6.5 m/s it flew 6.49 m/s, 9.99 to
+  10.01 m up, beating 0.72 rad of half stroke on average; round a 4 m circle at 6 m/s, 4.85 m round
+  at 5.64 m/s banked 35 degrees, 8.13 to 8.15 m up; let go of a hang 6.2 m up, down to 5.84 m, then
+  flying 5.99 m up at 6.51 m/s 6 s on.
+- **Where they live** (`make_bats`, the very end of the first step; a test's game makes none unless
+  it sets `bats.on`). Colonies hang by their feet (a ball joint to the static body over them) where
+  the ground under them is dark by the light map (`dark::DARK`): under the north straight's bridge,
+  along its town side (the darkest places 18 m apart, seven in a row 0.32 m apart), and near the top
+  of each dark alley's wall at its darker end (five). A few more live inside the junk yard's hulks
+  (eight with nothing stacked on them, two to four each) and in one town car in four (two to four),
+  out of sight, no body until they come out. In seed 1987's town: 69 bats, three colonies of seven
+  under the bridge and two of five in the alleys, every spot on ground lit 0.000, 24 in hulks and 14
+  in 5 cars (`bats_roost_in_the_dark_asleep`). Hanging still they sleep in Jolt (all 31), and one
+  that comes home swinging is put to sleep once it hangs about still (as D-168 puts parked cars to
+  sleep); anything that touches it wakes it.
+- **Out all night** (`bats_share`). The game's night is for ever (D-15), so its moon's round sets how
+  many are out: a third while the moon is up, all of them while it is down (the change over 12 s
+  after it sets and before it rises), each bat its own turn, the same every night; the sun switch's
+  sun (D-125) sends them all home and keeps them there, and when it sets they pour out at once. Only
+  a colony with a player within 120 m goes out, at most 20 bats in the air at once (the colonies
+  nearest a player first), and they go home when nobody is within 160 m of them; the rest stay
+  hanging. Out, a colony flies as a loose group from lamp to lamp along the streets (each next lamp
+  in sight of the last, with room round it, near a player when there is one, never the highway's
+  up on its bridge or one by a dark alley), circling each at its own radius and height, dipping now
+  and then after a moth; they keep off walls by a ray ahead, off the ground, off each other and off
+  players. Home again they come in low before the spot, swoop up into it and take hold with their
+  claws (a pull at the feet, then the joint); by a wall, slow and near, a bat crawls the last of the
+  way up it; a hulk's bats go back in over its roof.
+- **Measured, the night** (`bats_out_all_night_busiest_in_the_dark_home_to_the_sun`, a player 12 m
+  south of the bridge): of the 21 within reach of the player, 6.4 out on average while the moon was
+  up (at most 7); 18.2 once it set (at most 20); lowest 0.05 m over the ground; circling 6.5 m from
+  their lamp (the median); none killed; the sun on, all home 27.8 s after, all 31 hanging asleep;
+  the sun set with the moon up again, out 2, 6, 7 a second after.
+- **Disturbed** (`disturb`). A player within 6 m of a colony, a lit blade within 8 m, a driven car's
+  lamps on it within 18 m, a spider within 12 m (the current spider; bats keep clear of what eats
+  them), a sound near (a shot within 35 m, a blast 60, a crash 20), or one of them struck: the
+  colony lets go in a burst, staggered, and those whose turn it is not scatter, circle near home and
+  go back when it is quiet. A player under a colony: the first let go 0.62 s after, all 7 out 4 s
+  after, all home 61.0 s after the player left; a rifle shot 25 m off sent 6 of 7 out, a pistol shot
+  60 m off none (`bats_burst_when_a_player_comes_near_and_go_back`, `a_shot_near_bursts_a_colony`).
+- **A burst is heard** (the coordinator's purpose for them: a stealth hazard, through D-179's
+  hearing). A burst is an event (`bats`, how many), and the page plays its wings' flutter and
+  squeaks louder and longer the more of them, from one to ten; the zombies hear it as far as the
+  page plays it loud enough (`loud.rs`, measured by `train/runs/ears/loud.js`: a burst of one 0.0529,
+  of ten 0.1917; the rest of the table as it was). A burst of 1 is heard 10.9 m off, of 4 19.9 m, of
+  7 28.9 m, of 10 37.8 m; a zombie 25.7 m from a colony of seven with nobody in its sight heard it
+  burst and was 18.0 m from it 12 s later (`a_burst_of_bats_is_heard_by_zombies`). So walking under
+  the bridge, shooting near a roost or opening a car with bats in it calls the nearest zombies.
+- **Abandoned cars** (`car_bats`). A car that holds bats lets them out when a door of it opens (by a
+  hand getting in, a crash, a door torn off): they burst out over the door and go to the nearest
+  colony with room (a sedan's door opened: its 2 out and flying 1.5 s on, 2.4 m over its middle,
+  `a_car_door_opened_lets_its_bats_out`). The day's change (D-176, 4 am) puts some bats back into
+  cars nobody is near. Hulks have no doors to open; their bats come and go over the roof.
+- **Killed.** A knock that changes a bat's speed by more than 7.5 m/s in a tick past what its wings
+  did, and leaves it faster than they would have (a car, a punch, a round's push, a thrown thing),
+  kills it; flying into a wall or the ground kills only past 12 m/s (it is struck by what moves at
+  it, not by what it bumps); a round or a fist gives a bat at most 15 m/s, the rest going through
+  so small a body; the sword's blade passing within 0.15 m of one kills it. Dead, it stops beating,
+  its wings spread, and it falls; it lies 60 s, and is back home a while later when nobody is
+  within 40 m. A pistol round's push: dead, fallen 5.5 m to the ground; a sedan at 50 km/h: dead 12
+  ticks on; the sword through one hanging: dead (`a_hit_kills_a_bat_and_it_falls`).
+- **The day's plots** (D-176): a colony on a plot re-made flies off and finds room elsewhere; the new
+  plots' alleys are looked at for colonies.
+- **On the page.** All the bats are drawn by the same few instanced meshes, a part each (body, head,
+  ears, wings, eyes: one draw a part for every bat), black, the wings with a faint dark brown glow
+  and two dim red eye glints within 15 m of the eye, so one reads against the night: black bats were
+  invisible away from the lamps, a grey-blue rim read but was the wrong colour (the owner,
+  2026-11-15: "the bats should be black, but if you need some color to see them then those parts
+  should be brown, not gray blue"); the town's lamps light each by where it is. A bat beats its wings while it moves faster than 1.2 m/s, folds them hanging, and a
+  dead one's lie spread. A flying bat is sent every other snapshot (`Obj::half`) and drawn between
+  the snapshots that carried it; one farther than 120 m from every player is not sent at all, and
+  one inside a hulk or a car is no object on the pages. A burst flutters and squeaks; a bat killed
+  squeaks.
+- **What they cost** (the owner: "let's keep a close eye on impact"; measured on a busy machine,
+  its load 23 to 25, each game against another stepped in turn so the load falls on both alike).
+  - *The guard* (play's `bats_impact_is_kept_small`, which fails past 0.3 ms a tick or 10 kB/s): a
+    player 12 m south of the bridge at moon-down, 20.0 bats on the wing on average; the bats' own
+    code 0.097 ms a tick; their share of the snapshot to one page 6.7 kB/s (72.9 against 66.2); the
+    step 7.37 ms mean with them, 7.64 without (99th centile 19.18 and 18.94): no difference the
+    machine's noise lets through.
+  - *All of them, the cap lifted* (`bats_step_cost_measured`, three games: none, all 69 at home
+    asleep, every one out): the step 8.34, 8.67 and 8.79 ms mean (median 7.69, 7.87, 7.82; 99th
+    centile 21.73, 23.59, 22.15); the bats' own 0.005 ms a tick asleep, 0.276 ms with 51.4 on the
+    wing; the snapshot 65.2, 65.6 and 74.2 kB/s. Asleep they cost nothing measurable.
+  - *The page* (`train/runs/bats/cost.sh`: headless, the camera on the lamp the bats circle, 17 to 18
+    of them in view, against the same view with no bats, two runs): the frame 8.46 and 7.60 ms mean
+    with them, 7.08 and 7.86 without (median 8.1 and 7.3, 6.9 and 7.5); the render alone 1.94 and
+    2.38 ms with them, 1.46 and 1.50 without. Before they were instanced (55 bats, 31 flying in
+    view, six draws a bat) the frame was 8.28 against 7.31 and the render 2.40 against 1.63.
+  - Found while measuring and fixed: a hidden bat (inside a hulk or a car) drawn at no place was sent
+    again in every snapshot (34 kB/s); it is no object on the pages now.
+- **Pictures** (`train/runs/bats/scenes.sh`, `film.js`): `burst` by day (the sun switch on), seven
+  bats bursting from under the bridge and three zombies on the street south of it turning and
+  walking to it; `lamps` at night, the moon down, the bats circling the lamp nearest the colony; `dusk`
+  the sun setting with the moon down and a colony dropping out against the twilight; `car` (a car's
+  door opened) is there but not shot well.
+- **Not done.** The factory's dark corners were left out: a bat steers by a ray ahead, not by a
+  route, and could not find a building's doors. Alleys are where the flight is weakest: in a 6.5 m wide alley a slow bat can fall to the floor, scramble and climb; the
+  crawl up the wall to its spot is what gets the last ones home.
+- **For the owner** (one word each): bats out only near players, at most 20 in the air ("good"/"more"/
+  "fewer"); a burst calls zombies ("yes"/"no"); the eye glints ("keep"/"drop").

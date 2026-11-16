@@ -2063,6 +2063,145 @@ function unstretched(g, pts) {
   }
   if (keep.length !== b.shown) { g.setIndex(keep); b.shown = keep.length; }
 }
+// The bats (D-181): small and black, a body, a head with two ears, and two wings cut with a
+// bat's scalloped trailing edge, each on its shoulder. A bat beats its wings while it moves faster
+// than `BAT_FLIES` m/s (the server flies it by its wings' forces at `BAT_HZ` beats a second; drawn
+// here each frame, in its own phase), folds them while it hangs, and a dead one's lie spread.
+// Every bat is drawn by the same few instanced meshes, a part each (one draw a part for all of
+// them, `batParts`); black, the wings with a faint dark brown glow and two dim red eye glints within
+// `BAT_EYES` m, so one reads against the night (the owner, 2026-11-15: "the bats should be black, but
+// if you need some color to see them then those parts should be brown, not gray blue"); the town's
+// lamps light each by where it is.
+const BAT_HZ = 11, BAT_AMP = 0.95, BAT_DIHEDRAL = 0.12, BAT_FLIES = 1.2, BAT_MAX = 256, BAT_EYES = 15;
+const BAT_ALBEDO = new T.Color(0x0c0a09);
+const BAT_HEAD = new T.SphereGeometry(0.026, 8, 6), BAT_EAR = new T.ConeGeometry(0.011, 0.032, 4), BAT_BODY = new T.SphereGeometry(1, 8, 6), BAT_EYE = new T.SphereGeometry(0.0065, 6, 4);
+const batWings = new Map();
+function batWing(span, chord) {
+  const key = span + ' ' + chord;
+  if (batWings.has(key)) return batWings.get(key);
+  // in the wing's own frame: out from the shoulder along x, its leading edge forward (+z)
+  const s = new T.Shape();
+  s.moveTo(0, chord * 0.42);
+  s.lineTo(span * 0.5, chord * 0.5);
+  s.lineTo(span, chord * 0.12);
+  s.lineTo(span * 0.8, -chord * 0.22);
+  s.lineTo(span * 0.66, -chord * 0.04);
+  s.lineTo(span * 0.47, -chord * 0.46);
+  s.lineTo(span * 0.3, -chord * 0.18);
+  s.lineTo(span * 0.12, -chord * 0.5);
+  s.lineTo(0, -chord * 0.46);
+  const g = new T.ShapeGeometry(s);
+  g.rotateX(Math.PI / 2);
+  batWings.set(key, g);
+  return g;
+}
+// the instanced parts, made with the first bat: body, head, ears and wings two to a bat, eyes two
+let batParts = null;
+const BAT_Z = new T.Vector3(0, 0, 1), btZero = new T.Matrix4().makeScale(0, 0, 0), btM = new T.Matrix4(), btL = new T.Matrix4(), btQ = new T.Quaternion(), btV = new T.Vector3(), btS = new T.Vector3(), btC = new T.Color(), btLit = new T.Color();
+function batPartsFor(span, chord) {
+  if (batParts) return batParts;
+  const body = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0d0805 });
+  const wing = new T.MeshLambertMaterial({ color: 0xffffff, side: T.DoubleSide, emissive: 0x2a170b });
+  const eyes = new T.MeshBasicMaterial({ color: 0xc8582a });
+  const mk = (geo, mat, n) => {
+    const m = new T.InstancedMesh(geo, mat, n);
+    m.frustumCulled = false; m.count = n;
+    for (let i = 0; i < n; i++) { m.setMatrixAt(i, btZero); if (mat !== eyes) m.setColorAt(i, BAT_ALBEDO); }
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    scene.add(m);
+    return m;
+  };
+  batParts = {
+    body: mk(BAT_BODY, body, BAT_MAX), head: mk(BAT_HEAD, body, BAT_MAX), ears: mk(BAT_EAR, body, BAT_MAX * 2),
+    wings: mk(batWing(span, chord), wing, BAT_MAX * 2), eyes: mk(BAT_EYE, eyes, BAT_MAX * 2),
+    free: Array.from({ length: BAT_MAX }, (_, i) => BAT_MAX - 1 - i), dirty: false, used: 0,
+  };
+  // (drawn as far as the highest slot in use: the rest not drawn at all)
+  for (const m of [batParts.body, batParts.head, batParts.ears, batParts.wings, batParts.eyes]) m.count = 0;
+  return batParts;
+}
+function makeBat(group, p) {
+  const P = batPartsFor(p.d[0] - 0.03, p.d[1]);
+  const slot = P.free.length ? P.free.pop() : -1;
+  if (slot >= P.used) {
+    P.used = slot + 1;
+    P.body.count = P.head.count = P.used;
+    P.ears.count = P.wings.count = P.eyes.count = P.used * 2;
+  }
+  const dead = !!(p.c && p.c.dead);
+  return { slot, len: p.d[2], dead, phase: Math.random() * Math.PI * 2, last: new T.Vector3(NaN, 0, 0), speed: 0, open: dead ? 1 : 0, a: 0, lit: -1 };
+}
+// a bat's parts where its object is now, its wings at `open` (0 folded, 1 spread) and beat angle `a`
+function placeBat(o) {
+  const f = o.flap, P = batParts;
+  if (!P || f.slot < 0) return;
+  const G = o.group.matrix, k = f.open, i = f.slot, len = f.len;
+  const at = (mesh, j, x, y, z, rz, sx, sy, sz) => {
+    btQ.setFromAxisAngle(BAT_Z, rz);
+    btL.compose(btV.set(x, y, z), btQ, btS.set(sx, sy, sz));
+    mesh.setMatrixAt(j, btM.multiplyMatrices(G, btL));
+  };
+  at(P.body, i, 0, 0, 0, 0, 0.034, 0.03, len);
+  at(P.head, i, 0, 0.008, len + 0.012, 0, 1, 1, 1);
+  at(P.ears, i * 2, 0.013, 0.032, len + 0.016, -0.35, 1, 1, 1);
+  at(P.ears, i * 2 + 1, -0.013, 0.032, len + 0.016, 0.35, 1, 1, 1);
+  for (const side of [1, -1]) {
+    const rz = side * (k * (f.dead ? -0.35 : f.a) + (1 - k) * -1.3);
+    at(P.wings, i * 2 + (side > 0 ? 0 : 1), side * 0.03, 0.006, 0, rz, side * (0.35 + 0.65 * k), 1, 0.7 + 0.3 * k);
+  }
+  P.dirty = true;
+}
+// a bat out of sight: its parts and eyes nowhere
+function hideBat(f) {
+  const P = batParts;
+  if (!P || f.slot < 0) return;
+  const i = f.slot;
+  for (const [m, j] of [[P.body, i], [P.head, i], [P.ears, i * 2], [P.ears, i * 2 + 1], [P.wings, i * 2], [P.wings, i * 2 + 1], [P.eyes, i * 2], [P.eyes, i * 2 + 1]]) m.setMatrixAt(j, btZero);
+  P.dirty = true;
+}
+function flapBat(o, dt, id) {
+  const f = o.flap, p = o.group.position;
+  if (!Number.isNaN(f.last.x) && dt > 0) f.speed += (p.distanceTo(f.last) / dt - f.speed) * Math.min(1, dt * 8);
+  f.last.copy(p);
+  if (!f.dead) {
+    const flies = f.speed > BAT_FLIES;
+    f.open = clamp(f.open + (flies ? 1 : -1) * dt * 5, 0, 1);
+    f.phase += dt * BAT_HZ * Math.PI * 2;
+    f.a = BAT_DIHEDRAL + BAT_AMP * Math.cos(f.phase);
+  }
+  o.group.updateMatrix();
+  placeBat(o);
+  // (the town's lamps on it, now and then: its parts' colour, as `relight` lights a thing)
+  if (batParts && f.slot >= 0 && (frameN + id) % 6 === 0) {
+    lightAt(p.x, p.y + 0.3, p.z, btLit).multiplyScalar(0.5);
+    btC.copy(BAT_ALBEDO).add(btLit);
+    for (const [m, j] of [[batParts.body, f.slot], [batParts.head, f.slot], [batParts.ears, f.slot * 2], [batParts.ears, f.slot * 2 + 1], [batParts.wings, f.slot * 2], [batParts.wings, f.slot * 2 + 1]]) m.setColorAt(j, btC);
+    batParts.dirtyC = true;
+  }
+}
+// once a frame: each bat's eyes within `BAT_EYES` m of the camera (asleep or not), and the parts'
+// matrices sent if any moved
+const batObjs = new Set();
+function batsFrame() {
+  const P = batParts;
+  if (!P) return;
+  for (const o of batObjs) {
+    const f = o.flap;
+    if (f.slot < 0) continue;
+    const near = o.group.visible && camera.position.distanceToSquared(o.group.position) < BAT_EYES * BAT_EYES && !f.dead;
+    if (!near && !f.eyes) continue;
+    f.eyes = near;
+    for (const side of [1, -1]) {
+      const j = f.slot * 2 + (side > 0 ? 0 : 1);
+      if (!near) { P.eyes.setMatrixAt(j, btZero); continue; }
+      btL.makeTranslation(side * 0.011, 0.014, f.len + 0.034);
+      P.eyes.setMatrixAt(j, btM.multiplyMatrices(o.group.matrix, btL));
+    }
+    P.dirty = true;
+  }
+  if (P.dirty) { for (const m of [P.body, P.head, P.ears, P.wings, P.eyes]) m.instanceMatrix.needsUpdate = true; P.dirty = false; }
+  if (P.dirtyC) { for (const m of [P.body, P.head, P.ears, P.wings]) m.instanceColor.needsUpdate = true; P.dirtyC = false; }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
@@ -2070,7 +2209,11 @@ function addObj(o) {
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
   let rotorDisc = null, tailSpin = null;
   const glows = [], boards = [], halosOf = [];
+  let flap = null;
   for (const p of o.parts) {
+    // a bat (D-181): its body, head and ears, and two wings on their shoulders that beat while it
+    // flies, folded while it hangs, spread and still once dead
+    if (p.k === 'bat') { flap = makeBat(group, p); continue; }
     const albedo = colourOf(p.c);
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
@@ -2395,7 +2538,8 @@ function addObj(o) {
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
   const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
-  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion() });
+  objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap });
+  if (flap) batObjs.add(objs.get(o.id)); // (the bats, for their eyes each frame, D-181)
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
   if (o.fade) fadeObj(o.id, o.fade[0], o.fade[1]); // (fading out as it came, D-130's addition)
@@ -2591,6 +2735,8 @@ window.__tintMode = (m) => { if (m) { tintMode = m; paintColours(); } return tin
 window.__colours = () => ({ told: Object.fromEntries(colours), tags: [...nameTags].map(([id, sp]) => [id, sp.userData.text]), blade: '#' + bladeGlow.material.color.getHexString(), picker: colourShown, accents: accentInfo });
 function removeObj(id) {
   const o = objs.get(id); if (!o) return;
+  // (a bat's instanced parts given back, D-181)
+  if (o.flap) { hideBat(o.flap); if (o.flap.slot >= 0 && batParts) batParts.free.push(o.flap.slot); o.flap.slot = -1; batObjs.delete(o); }
   if (bodyParts.delete(id)) puppetIndex = null;
   unbatchObj(o); // (D-67)
   scene.remove(o.group);
@@ -2798,11 +2944,13 @@ function onSnapshot(buf) {
       if (q) q.worn = { gun, wand };
     }
   }
-  // (D-25: a snapshot has only what moved; the rest stand where the last one had them)
+  // (D-25: a snapshot has only what moved; the rest stand where the last one had them; what it
+  // carried itself kept, for what is sent every other snapshot: the bats, D-181)
+  const fresh = new Set(poses.keys());
   const before = snaps.length ? snaps[snaps.length - 1].poses : null;
   if (before) for (const [id, a] of before) if (!poses.has(id) && objs.has(id)) poses.set(id, a);
   const t = tick * STEP;
-  snaps.push({ t, poses, players });
+  snaps.push({ t, poses, players, fresh });
   while (snaps.length > 40) snaps.shift();
   newestT = t;
   if (renderT === null || Math.abs(renderT - (t - 0.1)) > 0.3) renderT = t - 0.1;
@@ -2908,6 +3056,28 @@ function updateRumble(ps) {
     rumbles.set(i, { c: rumP.clone(), q, d: new T.Vector3(0, 1, 0).applyQuaternion(rumQ).multiplyScalar(up), up, turn: 2 * Math.acos(Math.min(1, Math.abs(rumL.w))) });
   });
 }
+// A bat's pose between the snapshots that carried it themselves (the server sends a flying bat every
+// other snapshot, D-181): false when none in the window did.
+function poseFresh(id, pos, quat) {
+  let a = null, b = null;
+  for (let i = snaps.length - 1; i >= 0; i--) {
+    const s = snaps[i];
+    if (!s.fresh || !s.fresh.has(id)) continue;
+    if (s.t <= renderT) { a = s; break; }
+    b = s;
+  }
+  if (!a) a = b;
+  if (!a) return false;
+  if (!b) b = a;
+  const x = a.poses.get(id), y = b.poses.get(id) || x;
+  if (!x || Number.isNaN(x[0])) return false;
+  const k = b.t > a.t ? clamp((renderT - a.t) / (b.t - a.t), 0, 1) : 0;
+  pA.set(x[0], x[1], x[2]); pB.set(y[0], y[1], y[2]);
+  qA.set(x[3], x[4], x[5], x[6]); qB.set(y[3], y[4], y[5], y[6]);
+  pos.lerpVectors(pA, pB, k);
+  quat.slerpQuaternions(qA, qB, k);
+  return true;
+}
 // where object `id` is at the render time, into `pos` and `quat`; false when unknown. Shaken by
 // its vehicle's engine as drawn (`rumbles`, D-96) unless `raw`.
 function poseAt(id, pos, quat, raw) {
@@ -2916,6 +3086,8 @@ function poseAt(id, pos, quat, raw) {
   return true;
 }
 function poseRaw(id, pos, quat) {
+  const ob = objs.get(id);
+  if (ob && ob.flap && poseFresh(id, pos, quat)) return true;
   let a = null, b = null;
   for (let i = snaps.length - 1; i >= 0; i--) { if (snaps[i].t <= renderT) { a = snaps[i]; b = snaps[i + 1] || snaps[i]; break; } }
   if (!a) { a = b = snaps[0]; }
@@ -3111,6 +3283,15 @@ const SOUNDS = {
   // only written on the screen, D-103)
   'connect-mode': (out, t, e) => { const g = ac.createGain(); g.gain.value = 0.5; g.connect(out); SOUNDS.linked(g, t, e); },
   snap: (out, t) => { noise(out, t, 0.05, 'highpass', 2000, 1, 0.6); tone(out, t, 0.6, 'sawtooth', 320, 70, 0.25); },
+  // bats bursting out (D-181): their wings' flutter and squeaks, louder and longer the more of them
+  // (one to ten): a sound the zombies hear as far as it carries (D-179)
+  bats: (out, t, e) => {
+    const n = Math.min(10, Math.max(1, e.n || 1)), k = 0.3 + 0.7 * (n - 1) / 9;
+    for (let i = 0; i < 6 + n * 3; i++) noise(out, t + i * 0.035 + Math.random() * 0.02, 0.025, 'bandpass', 900 + Math.random() * 700, 2, 0.75 * k);
+    for (let i = 0; i < Math.min(5, 1 + (n >> 1)); i++) tone(out, t + 0.05 + Math.random() * 0.5, 0.06, 'sine', 7200 + Math.random() * 1500, 6000, 0.35 * k);
+  },
+  // a bat killed: a thin squeak
+  bat_dies: (out, t) => { tone(out, t, 0.09, 'sine', 8000, 5200, 0.04); noise(out, t, 0.05, 'lowpass', 400, 1, 0.15); },
   'connect-start': (out, t) => tone(out, t, 0.08, 'sine', 1400, 1800, 0.08),
   // the gravity wand's line taking hold (D-50): a thunk and a short zap
   grapple: (out, t) => { noise(out, t, 0.06, 'lowpass', 700, 1, 0.5); tone(out, t, 0.12, 'square', 1500, 500, 0.05); },
@@ -10974,7 +11155,7 @@ function render(dt) {
       if (o.aimed || selected.has(id) || ghosts.has(id) || (restMode && (engineShakes(id) || fadingObjs.has(id)))) wake(o);
       else { if ((frameN + id) % REST_LIGHT === 0) { relight(o, id); o.relit = frameN; if (restMode) placeObj(o); } continue; }
     }
-    if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; continue; }
+    if (!poseAt(id, o.group.position, o.group.quaternion)) { o.group.visible = false; if (o.flap) hideBat(o.flap); continue; }
     if (o.sheet) {
       const s = sheetPts.get(id);
       if (s && s.seq !== o.sheet.at && s.pts.length === o.sheet.n * 3) {
@@ -10989,6 +11170,7 @@ function render(dt) {
       }
     }
     o.group.visible = true;
+    if (o.flap) flapBat(o, dt, id); // (a bat's wings, D-181)
     if ((frameN + id) % 3 === 0) relight(o, id);
     // (in the scene or out of it, looked at again now and then: a part may have come to draw itself)
     if (restMode && (frameN + id) % 30 === 0) placeObj(o);
@@ -10999,6 +11181,7 @@ function render(dt) {
       if (o.still > REST_AFTER && restReady(o, id)) restObj(o);
     }
   }
+  batsFrame(); // (the bats' eyes, and their instanced parts sent, D-181)
   const ps = playersAt();
   const me = ps.find((p) => p.id === you);
   // (the others are their bodies now, D-27: objects the server poses, as everything else)
@@ -11676,6 +11859,8 @@ window.__play.robots = () => [...robotVis].map(([id, R]) => ({ id, here: R.here,
 window.__play.robotsShow = (on) => { robotsHidden = !on; };
 // (what rests, D-166: how many things, how many at rest, how many in the scene; and rest as D-102
 // had it, mode 0, against everything still, mode 1, for a comparison)
+// (the bats drawn, D-181: where, how fast, dead)
+window.__play.bats = () => [...objs.entries()].filter(([, o]) => o.flap && o.group.visible).map(([id, o]) => ({ id, at: o.group.position.toArray(), speed: o.flap.speed, dead: o.flap.dead, open: o.flap.open, dormant: !!o.dormant }));
 window.__play.restStats = () => { let dormant = 0, inScene = 0; for (const o of objs.values()) { if (o.dormant) dormant++; if (o.group.parent === scene) inScene++; } return { mode: restMode, objs: objs.size, dormant, inScene }; };
 window.__play.restMode = (m) => { if (m !== undefined && m !== restMode) { restMode = m; for (const o of objs.values()) { wake(o); placeObj(o); } } return restMode; };
 window.__play.robotsTime = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) updateRobots(1 / 60); return (performance.now() - t0) / n; };

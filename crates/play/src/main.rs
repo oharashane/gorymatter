@@ -9,6 +9,7 @@
 
 mod arms;
 mod autodrive;
+mod bats;
 mod battery;
 mod beamcar;
 mod beamtools;
@@ -898,6 +899,9 @@ struct Obj {
     /// A thing that moves and breaks (D-102): asleep, its pose is not sent again by the rolling
     /// refresh (it has not moved since it was last sent, past the snapshot's 2 mm).
     thing: bool,
+    /// Sent every other snapshot only (a bat, D-181: the page draws it between the snapshots that
+    /// carried it).
+    half: bool,
 }
 
 struct Veh {
@@ -1560,6 +1564,8 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// The bats (D-181).
+    bats: bats::Bats,
 }
 
 /// The city zombie's skills and body, loaded once for the whole horde. The policies live as
@@ -2320,6 +2326,10 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            bats: bats::Bats {
+                on: !cfg!(test),
+                ..bats::Bats::default()
+            },
             billboard: Vec::new(),
             last_things: Vec::new(),
             lap_things: Vec::new(),
@@ -5081,6 +5091,7 @@ impl Game {
             fixed: None,
             mesh: None,
             thing: false,
+            half: false,
         });
         let id = self.objs.len() - 1;
         self.added.push(id);
@@ -6472,16 +6483,20 @@ impl Game {
             if let Err(e) = self.make_loop_sign() {
                 eprintln!("play: the loop's sign: {e}");
             }
-            // (and the robot race's board by the pit lane, the last body of all, D-173)
+            // (and the robot race's board by the pit lane, D-173)
             if let Err(e) = self.make_rival_board() {
                 eprintln!("play: the robot race's board: {e}");
             }
-            // (and the robots' broadcast screens after it, the last bodies of all, D-178)
+            // (and the robots' broadcast screens after it, D-178)
             if let Err(e) = self.make_broadcast() {
                 eprintln!("play: the broadcast's screens: {e}");
             }
             // (and the centre screens' map of it all, D-178's addition)
             self.refresh_map();
+            // (and the bats in their colonies, hulks and cars, the last bodies of all, D-181)
+            if let Err(e) = self.make_bats() {
+                eprintln!("play: the bats: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6542,6 +6557,8 @@ impl Game {
         self.ears_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
+        self.bats_demo();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -6669,6 +6686,8 @@ impl Game {
         self.places();
         self.zombies();
         self.spiders();
+        // (the bats on the wing, what disturbs them, D-181)
+        self.bats_tick();
         self.rise();
         if self.tick % 30 == 0 {
             self.gun_circle();
@@ -6867,6 +6886,8 @@ impl Game {
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
         self.spider_hits();
+        // (a bat knocked past what its wings did dies, D-181)
+        self.bats_after();
         self.burn_fuses();
         self.stuck();
         self.range_step();
@@ -8511,6 +8532,8 @@ impl Game {
         // addition)
         self.blade_on_players(k);
         self.blade_on_robots(by, &sweeps);
+        // (and the bats it passes through, D-181)
+        self.blade_on_bats(k);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -9709,6 +9732,10 @@ impl Game {
             let o = &self.objs[i];
             if !o.alive {
                 self.sent[i] = None;
+                continue;
+            }
+            // (one sent every other snapshot, in its turn, D-181)
+            if o.half && !full && (i as u64 + round) % 2 == 1 {
                 continue;
             }
             let puppet = o.puppet.map(|(who, part)| {
@@ -11022,6 +11049,7 @@ mod tests {
         }
     }
 
+    mod bats;
     mod beamfix;
     mod breakables;
     mod bus;
