@@ -1483,7 +1483,7 @@ impl Game {
             let p = &self.players[k];
             let still = p.vel.with_y(0.0).length() < ROLL_STILL;
             let e = &mut self.fire.entries[i];
-            if p.mode == Mode::Walk && p.input.sneak && still {
+            if p.mode == Mode::Walk && p.input.roll && still {
                 e.rolled += dt;
                 if e.rolled >= ROLL_SECS {
                     e.lit = 0.0;

@@ -14,7 +14,7 @@
 
 use crate::{Game, RADIUS, v3};
 use glam::Vec3;
-use oxijolt::{ObjectLayer, QueryFilter, RayCast};
+use oxijolt::{ObjectLayer, PhysicsWorld, QueryFilter, RayCast};
 
 /// How near a wall must be to jump off it: from your side to its face, m.
 pub const WALL_REACH: f32 = 0.3;
@@ -60,6 +60,45 @@ impl Game {
         best.map(|(_, n)| n.with_y(0.0).normalize_or_zero())
             .filter(|n| *n != Vec3::ZERO)
     }
+}
+
+/// Sneaking, a step down no deeper than this is ground (m): what Jolt's stick to the floor follows
+/// down (`ExtendedUpdateSettings::stick_to_floor_step_down`), a kerb or a stair; deeper is an edge.
+pub const LEDGE_DROP: f32 = 0.5;
+/// Ground up to this over the feet is a step up, not a drop (m: Jolt's walk stairs step up).
+const LEDGE_UP: f32 = 0.4;
+
+/// The ledge guard (D-190; the owner: "shift is walking/sneaking (and avoid falling off
+/// ledges...)"): sneaking on the ground with your feet at `feet`, your walk `h` (level, m/s) for
+/// a tick of `dt` s is taken only where there is ground under your middle after it, within
+/// `LEDGE_DROP` under your feet (and up to `LEDGE_UP` over them); else only its x or its z, the
+/// longer that keeps ground under you, so you slide along an edge as Minecraft's sneak does;
+/// else none. Ground is anything you stand on: the town, loose things, a car's panels.
+pub fn ledge(world: &PhysicsWorld, feet: Vec3, h: Vec3, dt: f32) -> Vec3 {
+    let layers = [
+        ObjectLayer::NON_MOVING,
+        ObjectLayer::MOVING,
+        gmat::vehicle::PANEL,
+    ];
+    let filter = QueryFilter::new().object_layers(&layers);
+    let ground = |d: Vec3| {
+        let from = feet + d * dt + Vec3::Y * LEDGE_UP;
+        let ray = RayCast::new(v3(from), (Vec3::NEG_Y * (LEDGE_UP + LEDGE_DROP)).into());
+        matches!(world.cast_ray(&ray, &filter), Ok(Some(_)))
+    };
+    if h.length_squared() < 1e-8 || ground(h) {
+        return h;
+    }
+    let (x, z) = (Vec3::new(h.x, 0.0, 0.0), Vec3::new(0.0, 0.0, h.z));
+    let (long, short) = if h.x.abs() >= h.z.abs() {
+        (x, z)
+    } else {
+        (z, x)
+    };
+    [long, short]
+        .into_iter()
+        .find(|&d| d.length_squared() > 1e-8 && ground(d))
+        .unwrap_or(Vec3::ZERO)
 }
 
 /// Your velocity `vel` after a wall jump off a face looking `n` (level): up at `WALL_JUMP` and
@@ -718,6 +757,230 @@ mod tests {
         assert!(
             walked_on && stayed.iter().filter(|s| s.0 <= 0.1).all(|s| s.1),
             "fell from on it"
+        );
+    }
+
+    /// W held facing `yaw` for `secs` s, sneaking (Shift, D-190) or walking, then 1 s with nothing
+    /// held: where the feet are and how far they went along the ground, or None when they are no
+    /// longer on their feet (a fall that threw them down to roll, or killed them, D-175).
+    fn sneak_for(g: &mut Game, yaw: f32, sneak: bool, secs: f32) -> Option<(Vec3, f32)> {
+        let on_foot = |g: &Game| {
+            matches!(g.players[0].mode, Mode::Walk)
+                .then(|| g.players[0].character)
+                .flatten()
+                .and_then(|c| g.world.character(c).ok())
+                .map(|c| Vec3::from(c.position()))
+        };
+        let mut last = on_foot(g)?;
+        let mut went = 0.0;
+        for t in 0..((secs + 1.0) / DT).round() as usize {
+            let held = (t as f32) < secs / DT;
+            let p = &mut g.players[0];
+            p.input.yaw = yaw;
+            p.input.f = if held { 1.0 } else { 0.0 };
+            p.input.sneak = held && sneak;
+            p.input.run = false;
+            g.step();
+            let f = on_foot(g)?;
+            went += (f - last).with_y(0.0).length();
+            last = f;
+        }
+        g.players[0].input.sneak = false;
+        Some((last, went))
+    }
+
+    /// A roof of the town with an edge you can walk off: its top `y` over (x, z) flat for 4 m to
+    /// the edge east of it (x `edge`), and more than 2 m down past it.
+    fn a_roof_edge(g: &Game, around: Vec3) -> (f32, f32, f32, f32) {
+        // (from 40 m: a ray that starts inside something says 40)
+        let top = |x: f32, z: f32| g.floor_at(x, z, 40.0);
+        for i in 0..150 {
+            for j in 0..150 {
+                let (x, z) = (
+                    around.x - 150.0 + i as f32 * 2.0,
+                    around.z - 150.0 + j as f32 * 2.0,
+                );
+                let y = top(x, z);
+                if !(3.0..39.0).contains(&y) {
+                    continue;
+                }
+                // (east along it to where it drops away, flat all the way and 1 m to either side)
+                let flat = |x: f32| (-1..=1).all(|k| (top(x, z + k as f32) - y).abs() < 0.05);
+                let Some(n) = (1..200).find(|&n| !flat(x + n as f32 * 0.05)) else {
+                    continue;
+                };
+                let edge = x + n as f32 * 0.05;
+                if n < 80 || top(edge + 0.3, z) > y - 2.0 || top(edge - 0.05, z) < y - 0.05 {
+                    continue;
+                }
+                // (to the cm)
+                let edge = (0..5)
+                    .map(|k| edge - 0.05 + k as f32 * 0.01)
+                    .find(|&e| top(e, z) < y - 2.0)
+                    .unwrap_or(edge);
+                return (x, y, z, edge);
+            }
+        }
+        panic!("no roof with an edge to walk off");
+    }
+
+    /// What a walk at an edge came to: on it (and how far in from the edge, by `inside`), or fell
+    /// (landed on their feet below, or thrown down or killed by the landing).
+    fn at_edge(r: Option<(Vec3, f32)>, on: bool, inside: impl Fn(Vec3) -> f32) -> String {
+        match r {
+            Some((f, went)) if on => {
+                format!(
+                    "on it, {:.2} m in from its edge, {went:.2} m gone",
+                    inside(f)
+                )
+            }
+            Some((_, went)) => format!("fell, landing on their feet, {went:.2} m gone"),
+            None => "fell, thrown down or killed by the landing".into(),
+        }
+    }
+
+    #[test]
+    fn sneaking_stops_at_an_edge() {
+        // The ledge guard (D-190): Shift held on foot, you stop at an edge rather than walk off it,
+        // and still step down a kerb. Each edge sneaked at from 1.5 to 3 m back, and the same
+        // walked at, which must fall (or the place is no edge)
+        let mut lines = Vec::new();
+        let mut ok = true;
+        let east = -std::f32::consts::FRAC_PI_2;
+        let pace = |sneak: bool| if sneak { "sneaking" } else { "walking" };
+        // a block 1.2 m high (the dock's height), its north edge at the spot: at it square on, and
+        // at 45 degrees (sliding along it)
+        let block = |g: &mut Game| {
+            let floor = spot(g);
+            add_box(
+                g,
+                floor + Vec3::new(0.0, 0.6, 3.0),
+                Vec3::new(3.0, 0.6, 3.0),
+                Quat::IDENTITY,
+            );
+            floor
+        };
+        for sneak in [true, false] {
+            let mut g = game();
+            let floor = block(&mut g);
+            put(&mut g, floor + Vec3::new(0.0, 1.25, 3.0), 0.0);
+            for _ in 0..20 {
+                g.step();
+            }
+            let r = sneak_for(&mut g, 0.0, sneak, 4.0);
+            let on = r.is_some_and(|(f, _)| f.y > floor.y + 1.1);
+            ok &= on == sneak;
+            lines.push(format!(
+                "a ledge 1.2 m up, square on from 3 m back, {}: {}",
+                pace(sneak),
+                at_edge(r, on, |f| f.z - floor.z)
+            ));
+        }
+        {
+            let mut g = game();
+            let floor = block(&mut g);
+            put(&mut g, floor + Vec3::new(-2.5, 1.25, 1.5), 0.0);
+            for _ in 0..20 {
+                g.step();
+            }
+            let r = sneak_for(&mut g, -std::f32::consts::FRAC_PI_4, true, 4.0);
+            let on = r.is_some_and(|(f, _)| f.y > floor.y + 1.1);
+            let along = r.map_or(0.0, |(f, _)| f.x - (floor.x - 2.5));
+            ok &= on && along > 2.0;
+            lines.push(format!(
+                "the same ledge at 45 degrees from 1.5 m back, sneaking: {}, {along:.2} m along it",
+                at_edge(r, on, |f| f.z - floor.z)
+            ));
+        }
+        // the first kerb east of the start (a step 0.1 to 0.3 m, level 2 m either side of it), sneaked down onto the
+        // road from 3 m back
+        {
+            let mut g = game();
+            let start = feet(&g);
+            let height = |g: &Game, x: f32| g.floor_at(x, start.z, 2.0);
+            let kerb = (1..2000)
+                .map(|i| start.x + i as f32 * 0.05)
+                .find(|&x| {
+                    let (a, b) = (height(&g, x - 0.15), height(&g, x + 0.15));
+                    (0.1..0.3).contains(&(a - b).abs())
+                        && (height(&g, x - 2.0) - a).abs() < 0.02
+                        && (height(&g, x + 2.0) - b).abs() < 0.02
+                })
+                .expect("a kerb");
+            // (down it the way it steps down: east or west)
+            let way = if height(&g, kerb - 0.15) > height(&g, kerb + 0.15) {
+                1.0
+            } else {
+                -1.0
+            };
+            let (up, road) = (height(&g, kerb - way * 3.0), height(&g, kerb + way * 3.0));
+            put(&mut g, Vec3::new(kerb - way * 3.0, up + 0.05, start.z), 0.0);
+            for _ in 0..20 {
+                g.step();
+            }
+            let r = sneak_for(&mut g, -way * std::f32::consts::FRAC_PI_2, true, 4.0);
+            let down = r.is_some_and(|(f, _)| (f.x - kerb) * way > 1.0 && f.y < road + 0.05);
+            ok &= down;
+            lines.push(format!(
+                "a kerb ({:.2} m, at x {kerb:.2} z {:.1}) from 3 m back, sneaking down it: {}",
+                up - road,
+                start.z,
+                match r {
+                    Some((f, went)) => format!(
+                        "{}, {:.2} m past it, {went:.2} m gone",
+                        if down { "down on the road" } else { "held" },
+                        (f.x - kerb) * way
+                    ),
+                    None => "thrown down".into(),
+                }
+            ));
+        }
+        // a roof's edge, from 3 m back
+        for sneak in [true, false] {
+            let mut g = game();
+            let start = feet(&g);
+            let (x, y, z, edge) = a_roof_edge(&g, start);
+            put(&mut g, Vec3::new(edge - 3.0, y + 0.05, z), east);
+            for _ in 0..20 {
+                g.step();
+            }
+            let r = sneak_for(&mut g, east, sneak, 4.0);
+            let on = r.is_some_and(|(f, _)| f.y > y - 0.1);
+            ok &= on == sneak;
+            lines.push(format!(
+                "a roof's edge ({y:.2} m up, at x {edge:.2} z {z:.1}, found from x {x:.1}), from 3 m back, {}: {}",
+                pace(sneak),
+                at_edge(r, on, |f| edge - f.x)
+            ));
+        }
+        // the bridge (D-140): on its inner barrier over the open span, toward the town's side
+        // (past the barrier 1 m down to the deck's edge, its 2 cm, then the ground)
+        for sneak in [true, false] {
+            let mut g = game();
+            let half = crate::city::HW_BARRIER.0 / 2.0;
+            let h0 = g.city.half + crate::city::HW_VERGE;
+            let (x, z) = (0.0, h0 + half + 0.02);
+            let top = g.floor_at(x, z, 30.0);
+            let ground = g.floor_at(x, z - 2.0, 30.0);
+            put(&mut g, Vec3::new(x, top + 0.05, z), 0.0);
+            for _ in 0..20 {
+                g.step();
+            }
+            let r = sneak_for(&mut g, 0.0, sneak, 3.0);
+            let on = r.is_some_and(|(f, _)| f.y > top - 0.1);
+            ok &= on == sneak;
+            lines.push(format!(
+                "the bridge's barrier ({top:.2} m up, the ground beside {ground:.2}), from its middle {half:.2} m from its town side, {}: {}",
+                pace(sneak),
+                at_edge(r, on, |f| f.z - (z - half))
+            ));
+        }
+        for l in &lines {
+            eprintln!("LEDGE {l}");
+        }
+        assert!(
+            ok,
+            "a sneak walked off an edge, or a walk did not, or a kerb held"
         );
     }
 

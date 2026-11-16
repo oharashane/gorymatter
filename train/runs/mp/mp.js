@@ -217,6 +217,25 @@ class Player {
   me() { return this.ev(() => { const q = window.__play.me(); return q ? { id: q.id, mode: q.mode, veh: q.veh, feet: q.feet, rpm: q.rpm, kmh: q.kmh } : null; }); }
   mode() { return this.ev(() => window.__play.mode()); }
   keys(add, del = []) { return this.ev(([a, d]) => { const k = window.__play.keys; for (const x of d) k.delete(x); for (const x of a) k.add(x); }, [add, del]); }
+  // the run (D-190): W tapped, then pressed again 120 ms later and held, by the page's own key
+  // events; whether the page took it as a run
+  run() {
+    return this.ev(async () => {
+      const t = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW' }));
+      t('keydown'); await new Promise((r) => setTimeout(r, 60)); t('keyup');
+      await new Promise((r) => setTimeout(r, 60)); t('keydown');
+      return window.__play.sprinting();
+    });
+  }
+  // from a run to a walk: W let go a moment (the run ends) and pressed again, once
+  walkOn() {
+    return this.ev(async () => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+      await new Promise((r) => setTimeout(r, 80));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+      return window.__play.sprinting();
+    });
+  }
   async shot(file, cam) {
     fs.mkdirSync(OUT, { recursive: true });
     if (cam) await this.ev((c) => window.__play.cam(c), cam);
@@ -430,15 +449,17 @@ async function walkTo(p, id, near, most = 15) {
     return Math.hypot(dx, dz);
   }, id);
   let d = await dist();
-  // (running while far, walking the last 3 m, so as not to run into them)
-  await p.keys(d > near + 3 ? ['KeyW', 'ShiftLeft'] : ['KeyW']);
+  // (running while far, walking the last 3 m, so as not to run into them; the run is W tapped and
+  // held again, D-190)
+  let running = d > near + 3;
+  if (running) await p.run(); else await p.keys(['KeyW']);
   while (serverNow() - t0 < most && Date.now() - w0 < most * 20000) {
     d = await dist();
     if (d < near) break;
-    if (d < near + 3) await p.keys([], ['ShiftLeft']);
+    if (running && d < near + 3) { await p.walkOn(); running = false; }
     await sleep(30);
   }
-  await p.keys([], ['KeyW', 'ShiftLeft']);
+  await p.keys([], ['KeyW']);
   // (too close, past where a blade or a sight would meet them: a step back)
   if (d < near * 0.7) {
     await p.keys(['KeyS']);
@@ -488,6 +509,7 @@ async function stepTo(p, at, near, most = 6) {
 }
 // Run to within `near` m of a point (running while more than 3 m off), judged by D's latest record,
 // then the last of it by short steps (`stepTo`). The distance.
+const runs = [];
 async function walkToPoint(p, at, near, most = 25) {
   const gap = () => { const s = D.last(), a = s && s.players.find((q) => q.id === p.id); return a ? flat(a.feet, at) : Infinity; };
   const face = () => p.ev((at) => { const P = window.__play, me = P.me(); if (me) P.setYaw(Math.atan2(-(at[0] - me.feet[0]), -(at[2] - me.feet[2]))); }, at);
@@ -495,9 +517,23 @@ async function walkToPoint(p, at, near, most = 25) {
   let d = gap();
   if (d > near + 3) {
     await face();
-    await p.keys(['KeyW', 'ShiftLeft']);
-    while (serverNow() - t0 < most && Date.now() - w0 < most * 20000 && (d = gap()) > near + 3) { await face(); await sleep(40); }
-    await p.keys([], ['KeyW', 'ShiftLeft']);
+    // (the run, D-190: what the page took, and the fastest the server had them over 0.3 s or more)
+    const took = await p.run();
+    const seen = [];
+    while (serverNow() - t0 < most && Date.now() - w0 < most * 20000 && (d = gap()) > near + 3) {
+      const s = D.last(), a = s && s.players.find((q) => q.id === p.id);
+      if (a && (!seen.length || s.t > seen[seen.length - 1][0])) seen.push([s.t, a.feet]);
+      await face();
+      await sleep(40);
+    }
+    await p.keys([], ['KeyW']);
+    let fastest = 0;
+    for (let i = 0, j = 0; i < seen.length; i++) {
+      while (j < i && seen[i][0] - seen[j + 1][0] >= 0.3) j++;
+      const dt = seen[i][0] - seen[j][0];
+      if (dt >= 0.3) fastest = Math.max(fastest, flat(seen[i][1], seen[j][1]) / dt);
+    }
+    runs.push({ took, fastest, span: seen.length ? seen[seen.length - 1][0] - seen[0][0] : 0 });
     await waitServer(0.4);
   }
   return stepTo(p, at, near, 8);
@@ -635,6 +671,10 @@ async function phase(pages, track, who) {
       // (round the plaza's bench and fountain and the canopy's posts)
       if (m) for (const at of [[-10.0, 0, 156.5], [-1.5, 0, 162.0]]) await walkToPoint(A, at, 0.8);
       const walked = m ? await walkToPoint(A, m.stand, 0.5) : Infinity;
+      // (the walk's pace 4.5 m/s, the run's 8: the server's `WALK`, `RUN`; a run the server had for
+      // under half a second is too short to measure)
+      const measured = runs.filter((r) => r.span >= 0.5);
+      check('keys: W tapped and held again runs (D-190)', runs.every((r) => r.took) && measured.length > 0 && measured.every((r) => r.fastest > 6), runs.length ? runs.map((r) => `${r.took ? 'a run' : 'no run'} on the page, ${r.span >= 0.5 ? `at most ${f2(r.fastest)} m/s by the server over ${f2(r.span)} s` : `${f2(r.span)} s of it, too short to measure`}`).join('; ') : 'no run');
       let glow = null, vended = null, seen = {}, taken = null, inHand = {};
       if (m) {
         const t0 = Date.now();
