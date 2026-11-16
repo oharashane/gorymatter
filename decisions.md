@@ -11541,6 +11541,51 @@ zombie's brain in the game against the get-ups that ship, then the two were trie
 - **Tests**: play's step-up, brain and get-up tests, 5 passed, 7 ignored (the measures). To dev
   only (D-122); stable keeps the get-up it had until the owner has played this one.
 
+**Addition (getup2, 2026-11-15): why the front's edge pick died stuck, and a night for the front
+get-up face down on flat ground.** The coordinator, under the owner's standing go for overnight
+training ("as many training nights as we need to get excellent zombies and spiders"), after D-179's
+count of the town's falls (of 89 in three minutes, 29 lay face down 3 s on, and 4 of the 9 that lay
+30 s or more were on their front).
+
+- **The trace** (play's `getup_trace`, a 0.4 m step, nobody stepping up, 40 s; the held pick,
+  `edge-front/it054800.gmpl`, as `GETUP_FRONT`, against the front get-up that ships; the two the
+  same to the tick until the first get-up): the zombie walked into the step and fell across it at
+  6.9 s. With the held pick it stood at the face at 14.3 s (5.2 s up), walked straight back into
+  the step and fell across it again at 15.1 s, stood again at 22.6 s, staggered 2 m back from the
+  step and fell face down on the flat at 24.1 s, stood at 31.9 s and fell on the flat again at
+  33.4 s, 1.5 s after standing. With the shipped one it stood at 14.5 s, fell onto the step on its
+  side at 15.7 s and lay there through 12 s of its side get-up and then its front's, still down at
+  39.5 s. The stuck rule (D-61) sets its clock again only at a zombie's first get-up, and its down
+  grace (16 s) starts again at every fall: one that rises and falls again and again within 3 m is
+  standing when its 30 s are up and dies; one that lies failing is inside the grace and lives. So
+  D-123's 6 died stuck against 1 was the rule at work on a get-up that rises where the other lies,
+  with nobody stepping up (the game's own setting has every zombie step up).
+- **The lab** (20 episodes each, the held pick against the shipped `getup-140_02`): laid face down
+  in the capture's first frame, 20 and 20 (4.7 s); from a real fall onto the front, 9 and 9; the
+  walk on its feet the full 10 s after it raised a body toppled onto its front, 18 and 16; from
+  across an edge toward it, 15 and 3. A real fall onto the front is the weak spot.
+- **`LAB_TOPPLE_FRONT`** (the lab's `env.rs`, 0 to 1, none by default): of a get-up's episodes from
+  a real fall (`LAB_TOPPLE`), and of a gait's floor hand-overs (`LAB_FROM_FLOOR`), that share is
+  shoved from behind within 30° of straight, onto the front, as a brain hands its front get-up a
+  body face down. Unset, nothing is drawn differently.
+- **The night** (`train/runs/front/launch.sh`, a one-shot timer `gm-front-getup` at 2026-11-16
+  00:00 on cores 8 and 9, nice 19, ended by 08:00): two runs resumed from the front get-up that ships
+  at its own exploration (log std −1.6), `front-a` (seed 1) with half its episodes from a real fall
+  onto the front and `front-b` (seed 2) with seven tenths, the rest laid face down as it trained;
+  training to 07:15, the summary by 07:55: each run's last 20 snapshots and its end in the lab, laid
+  face down, from a real fall onto the front, the walk after it, from across an edge; the pick of
+  each, most stood from a real fall of those laid face down 19 or more of 20 and keeping the walk on
+  its feet after it as often as the shipped one (the stuck-walking failure in the checks); `picks.txt`
+  ends with the better of the two. **The smoke test** (cores 6 and 7, 4 minutes, a snapshot every 40
+  iterations): it built, trained both, checked 12 snapshots and the shipped one and wrote its summary
+  in 7 minutes; its picks stood laid face down 20 of 20, from a real fall onto the front 9 of 20 (9 as
+  it ships), the walk after them 16 of 20 (16), across an edge 4 and 2 (3): nothing gained in 4
+  minutes, nothing lost. **In the morning**, `train/runs/front/measure.sh` puts the pick in the brain
+  (`GETUP_FRONT`) against the one that ships: the lab's counts; play's `getup_at_a_face` facing steps
+  of 0.3, 0.4 and 0.5 m and its shoves on the open floor (from behind they fall on the front); and
+  D-123's stuck-walking check, `climb_measured` at 0.3 to 0.5 m with nobody stepping up and with every
+  zombie stepping up.
+
 ## D-124 — The sandbox plan's eleven questions, answered by the owner: a sun switch, the foundation first, dark magic for him alone on the local Qwen then Claude, number keys with a wand-drawing trial, records and a leader board, Lua, three vehicles and a dealership on the outskirts, a race track round the highway, wrecks that clear in time and at a restart, try-it rooms for the tailnet with a magazine's specs, factory doors that hold (2026-11-07)
 
 The owner, on the plan (the Claude Doc "Gory Matter Sandbox Plan", 2026-11-06): "i like the plan,
