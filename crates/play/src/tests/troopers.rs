@@ -358,3 +358,93 @@ fn robots_walking_cost() {
         );
     }
 }
+
+/// D-183: each walk sent 14 m down the far floor with a lamp post's pole (0.09 m across, 4 m
+/// tall) square in its way at 4 m and a motorbike parked across it at 9 m (fallen on its side, as
+/// a riderless bike does): whether it got there on its feet, its pelvis's nearest pass of the pole,
+/// and how far the pole's neighbour, the bike, was pushed.
+#[test]
+fn each_walk_steers_round_a_post_and_a_parked_bike() {
+    let mut rows = Vec::new();
+    for st in Style::ALL {
+        let mut g = floor(0);
+        let pole = AT + Vec3::Z * 4.0;
+        g.world
+            .create_body(
+                &Shape::new_cylinder(2.0, 0.045).unwrap(),
+                &BodySettings::new_static()
+                    .position(RVec3::new(pole.x, 2.0, pole.z))
+                    .friction(0.6),
+            )
+            .unwrap();
+        let mut file = vehicle::load(&repo_root().join(vehicle::model_path("motorbike"))).unwrap();
+        tune(&mut file);
+        let group = g.vehs.len() as u32 + 1;
+        let bike_at = AT + Vec3::Z * 9.0;
+        let slot = g
+            .spawn_vehicle(
+                "motorbike",
+                file,
+                group,
+                bike_at,
+                std::f32::consts::FRAC_PI_2,
+                false,
+                None,
+            )
+            .unwrap();
+        // (left 3 s to fall over and lie)
+        for _ in 0..(3.0 / DT) as usize {
+            g.step();
+        }
+        let bike0 = g.body_at(g.vehs[slot].built.chassis);
+        let t = robot(&mut g, AT, 0.0, st);
+        g.troopers.list[t].route = vec![AT + Vec3::Z * 14.0];
+        let (mut fell, mut arrived) = (false, None);
+        let mut nearest = f32::MAX;
+        for i in 0..(40.0 / DT) as usize {
+            g.step();
+            if g.troopers.list[t].life != Life::Up {
+                fell = true;
+                break;
+            }
+            let p = part(&g, t, h::PELVIS);
+            nearest = nearest.min(Vec3::new(p.x - pole.x, 0.0, p.z - pole.z).length());
+            if std::env::var_os("ROBOT_STEER_TRACE").is_some() && i % 15 == 0 {
+                let tr = &g.troopers.list[t];
+                println!(
+                    "  {} t {:.2} pelvis {:.2} {:.2} steer {:.2} heading {:.2} speed {:.2} up {:.2}",
+                    st.name,
+                    i as f32 * DT,
+                    p.x - AT.x,
+                    p.z - AT.z,
+                    tr.steer,
+                    tr.cmd.heading,
+                    tr.cmd.speed,
+                    state(&g, t).upright()
+                );
+            }
+            if arrived.is_none() && g.troopers.list[t].next >= 1 {
+                arrived = Some(i as f32 * DT);
+                break;
+            }
+        }
+        let bike1 = g.body_at(g.vehs[slot].built.chassis);
+        let pushed = Vec3::new(bike1.x - bike0.x, 0.0, bike1.z - bike0.z).length();
+        println!(
+            "steer {:<9} fell {fell} arrived {:?} nearest pass of the pole {nearest:.2} m bike pushed {pushed:.2} m (lying at y {:.2})",
+            st.name,
+            arrived.map(|a| (a * 10.0).round() / 10.0),
+            bike0.y
+        );
+        rows.push((st.name, fell, arrived, nearest, pushed));
+    }
+    for (name, fell, arrived, nearest, pushed) in rows {
+        assert!(!fell, "{name} fell steering round the post and the bike");
+        assert!(arrived.is_some(), "{name} did not get past them");
+        assert!(
+            nearest > 0.3,
+            "{name} walked into the post ({nearest:.2} m)"
+        );
+        assert!(pushed < 0.3, "{name} walked into the bike ({pushed:.2} m)");
+    }
+}

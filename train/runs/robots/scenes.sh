@@ -4,6 +4,8 @@
 # the kerb and up it, a quarter turn along the sidewalk), filmed from its side and from its front at
 # once by film.js, each made an MP4 by train/runs/robot/encode.sh: train/runs/robots/<walk>-<view>.mp4.
 #   bash train/runs/robots/scenes.sh [PORT [WALK ...]]
+# TAG=getup PLAY_ROBOT_RISE=1 PLAY_ROBOT_KNOCK=3 ...: the films named <walk>-<TAG>-<view>.mp4 (the
+# get-up's: shoved over forward 3 s after it sets off, getting up).
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/robots
 BIN=target/release/play
@@ -25,6 +27,6 @@ for w in $WALKS; do
   grep -E "robot" $OUT/server-$w.log | head -20
   for v in side front; do
     tail -2 $OUT/film-$w-$v.log
-    sh train/runs/robot/encode.sh $PWD/$OUT/frames-$w-$v $PWD/$OUT/$w-$v.mp4
+    sh train/runs/robot/encode.sh $PWD/$OUT/frames-$w-$v $PWD/$OUT/$w${TAG:+-$TAG}-$v.mp4
   done
 done

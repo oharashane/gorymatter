@@ -241,6 +241,12 @@ pub struct Tune {
     pub step: f32,
     pub double: f32,
     pub height: f32,
+    /// A step down: the body lowered by this share of the drop before the foot comes down, the
+    /// standing knee bending over the swing.
+    pub drop: f32,
+    /// Slower than the pace (after a kerb's landing): the pelvis sent on ahead by this many m per
+    /// m/s lacking, at most `PUSH_MAX`, so the standing leg pushes the body over the foot.
+    pub push: f32,
 }
 
 impl Default for Tune {
@@ -269,6 +275,8 @@ impl Default for Tune {
             step: 0.8008755,
             double: 0.9757215,
             height: -0.036141355,
+            drop: 0.0,
+            push: 0.0,
         }
     }
 }
@@ -347,6 +355,11 @@ fn lead_parts() -> [f32; 3] {
 
 /// The pelvis's height target moves at most this fast, m/s (one 15 cm kerb over a step and a half).
 const RISE_RATE: f32 = 0.35;
+/// The most the pelvis is sent on ahead when slower than the pace (`Tune::push`), m.
+const PUSH_MAX: f32 = 0.1;
+/// The steepest ground a foot is put down on (rad): the town's kerb slopes are 0.36 (0.15 m up
+/// over 0.4 m), D-183.
+const SLOPE_MAX: f32 = 0.45;
 /// The tick the height's path assumes (the game's and the lab's 60 a second).
 const DT_GUESS: f32 = 1.0 / 60.0;
 
@@ -451,6 +464,10 @@ pub struct Walker {
     /// The ground under each foot when it last came down, and its yaw then.
     planted: [f32; 2],
     feet_yaw: [f32; 2],
+    /// The ground's pitch up under each foot as it came down (rad, up ahead positive: a kerb's
+    /// slope), and under where the swinging foot will come down.
+    pitch: [f32; 2],
+    hold_pitch: f32,
     /// The speed it is walking at now (ramped toward the command's) and seconds walked.
     pace: f32,
     clock: f32,
@@ -491,6 +508,8 @@ impl Walker {
             hold_yaw: 0.0,
             planted: [0.0; 2],
             feet_yaw: [0.0; 2],
+            pitch: [0.0; 2],
+            hold_pitch: 0.0,
             pace: 0.0,
             clock: 0.0,
             steps: 0,
@@ -506,8 +525,19 @@ impl Walker {
             let a = w.ankle(&s, k);
             w.planted[k] = ground(world, a, a.y + 0.3).unwrap_or(a.y - geo.sole);
             w.feet_yaw[k] = yaw_of(s.rot[FOOT[k]]);
+            if slopes().is_some() {
+                w.pitch[k] = w
+                    .slope_at(world, a, forward(w.feet_yaw[k]), a.y + 0.3)
+                    .unwrap_or(0.0);
+            }
         }
         w
+    }
+
+    /// Standing up from where its pelvis is now (a crouch, after a get-up's keys): the pelvis's
+    /// height rises along its path at `RISE_RATE` rather than straight to standing.
+    pub fn rise_from_here(&mut self, s: &State) {
+        self.y_ref.set(s.pos[h::PELVIS].y.max(0.01));
     }
 
     /// Takes `tune`, its scales applied to the style.
@@ -635,6 +665,12 @@ impl Walker {
         lat = lat.clamp(self.tune.gap, 0.42);
         let spot = stance_at + f * along + l * (lat * sign(sw));
         let spot = self.settle(world, spot, f);
+        self.hold_pitch = if slopes().is_some() {
+            self.slope_at(world, spot, f, self.from.y + 0.8)
+                .unwrap_or(0.0)
+        } else {
+            0.0
+        };
         let g = ground(world, spot + f * 0.05, self.from.y + 0.8).unwrap_or(self.planted[sw]);
         let to = Vec3::new(spot.x, g + self.geo.sole, spot.z);
         // (eased toward a new plan, so the swinging foot is not whipped about)
@@ -663,10 +699,56 @@ impl Walker {
         self.path_top = top;
     }
 
-    /// Moves a foot's spot along `f` until heel and toe stand on one level (a kerb's edge never
-    /// under the foot), the nearest way, up to 0.3 m.
+    /// The ground's pitch up along `f` under a sole at `spot` (rad), if the sole stands on one
+    /// plane there gentle enough to stand on (`SLOPE_MAX`): level ground, or a kerb's slope; none
+    /// across an edge. Heights every 5 cm heel to toe, each within 1.5 cm of the line between
+    /// the ends.
+    fn slope_at(&self, world: &PhysicsWorld, spot: Vec3, f: Vec3, top: f32) -> Option<f32> {
+        let len = self.geo.heel + self.geo.toe;
+        let n = (len / 0.05).ceil() as usize;
+        let ys: Vec<f32> = (0..=n)
+            .map(|i| -self.geo.heel + len * i as f32 / n as f32)
+            .filter_map(|dz| ground(world, spot + f * dz, top))
+            .collect();
+        if ys.len() < n + 1 {
+            return None;
+        }
+        let (y0, y1) = (ys[0], ys[n]);
+        let off = (0..=n)
+            .map(|i| (ys[i] - (y0 + (y1 - y0) * i as f32 / n as f32)).abs())
+            .fold(0.0f32, f32::max);
+        let pitch = ((y1 - y0) / len).atan();
+        // (`MARCH_SLOPES`: which slopes a foot goes down on: "both", "up" or "down"; the level
+        // always)
+        let ok = match slopes() {
+            Some("both") => pitch.abs() <= SLOPE_MAX,
+            Some("up") => pitch.abs() < 0.03 || (pitch > 0.0 && pitch <= SLOPE_MAX),
+            Some("down") => pitch.abs() < 0.03 || (pitch < 0.0 && pitch >= -SLOPE_MAX),
+            _ => pitch.abs() < 0.03,
+        };
+        (off < 0.015 && ok).then_some(pitch)
+    }
+
+    /// Moves a foot's spot along `f` until heel and toe stand on one plane (a kerb's edge never
+    /// under the foot; its slope may be), the nearest way, up to 0.3 m.
     fn settle(&self, world: &PhysicsWorld, spot: Vec3, f: Vec3) -> Vec3 {
         let top = self.from.y + 0.8;
+        if slopes().is_some() {
+            let level = |p: Vec3| self.slope_at(world, p, f, top).is_some();
+            if level(spot) {
+                return spot;
+            }
+            for i in 1..=15 {
+                let d = i as f32 * 0.02;
+                if level(spot + f * d) {
+                    return spot + f * d;
+                }
+                if level(spot - f * d) {
+                    return spot - f * d;
+                }
+            }
+            return spot;
+        }
         // (the sole's length every 5 cm: a bar 10 cm deep must not hide between two looks)
         let n = ((self.geo.heel + self.geo.toe) / 0.05).ceil() as usize;
         let level = |p: Vec3| -> bool {
@@ -801,6 +883,7 @@ impl Walker {
                 if down || x >= 1.3 {
                     self.planted[sw] = g;
                     self.feet_yaw[sw] = self.hold_yaw;
+                    self.pitch[sw] = self.hold_pitch;
                     self.stance = sw;
                     self.steps += 1;
                     self.first = false;
@@ -901,12 +984,21 @@ impl Walker {
                 Vec3::ZERO
             } else {
                 (self.com_ref - flat(com)).clamp_length_max(self.tune.track_max)
+            } + {
+                // (slower than its pace, as after a kerb's landing: the pelvis sent on ahead of
+                // where it is, so the standing leg pushes the body over the foot)
+                let lack = self.pace - flat(v).dot(forward(yaw_p));
+                forward(yaw_p) * (self.tune.push * lack).clamp(0.0, PUSH_MAX)
             };
             if self.t < ds {
                 let w = smooth(self.t / ds.max(1e-3));
                 y_want = up_from(sw) + (up_from(self.stance) - up_from(sw)) * w;
             } else {
-                y_want = up_from(self.stance);
+                // (a step down: the standing knee bends over the swing, lowering the body by
+                // `Tune::drop` of the drop before the foot comes down, so the body is let down
+                // onto the lower foot rather than dropped on it)
+                let drop = (self.hold.y - g.sole - self.planted[self.stance]).min(0.0);
+                y_want = up_from(self.stance) + drop * self.tune.drop * smooth(x);
             }
         } else {
             let mid = match self.lift {
@@ -964,7 +1056,13 @@ impl Walker {
                 let fix = r_p * s.rot[h::PELVIS].inverse();
                 out[THIGH[k]] = fix * turn * th;
                 out[SHIN[k]] = fix * turn * sh;
-                out[FOOT[k]] = fix * turn;
+                // (pitched to the ground it will come down on over the swing's second half)
+                let tilt = if lifted {
+                    0.0
+                } else {
+                    self.hold_pitch * smooth((x - 0.5) / 0.5)
+                };
+                out[FOOT[k]] = fix * turn * Quat::from_rotation_x(-tilt);
             } else {
                 let yaw = self.feet_yaw[k];
                 let hip = p_want + r_p * g.hip[k];
@@ -975,12 +1073,13 @@ impl Walker {
                 let mut leg = ik(g, d, k);
                 // (up on its toes rather than past the ankle's range)
                 let shin = leg.hip - leg.knee;
-                leg.foot = (-shin - (g.ankle_up - 0.05)).max(0.0);
+                leg.foot = (-shin + self.pitch[k] - (g.ankle_up - 0.05)).max(0.0);
                 let turn = Quat::from_rotation_y(yaw);
                 let (th, sh, ft) = control::leg_rotations(leg, sign(k));
                 out[THIGH[k]] = turn * th;
                 out[SHIN[k]] = turn * sh;
-                out[FOOT[k]] = turn * ft;
+                // (flat on its ground: a kerb's slope pitches it)
+                out[FOOT[k]] = turn * Quat::from_rotation_x(-self.pitch[k]) * ft;
                 // (walking on one foot, the ankle as it is: no torque of its own, the foot a
                 // point the body vaults over, as SIMBICON's; `MARCH_ANKLE=1` the flat foot's)
                 if single && self.tune.ankle < 1.0 {
@@ -1091,6 +1190,12 @@ pub struct Trial {
     pub yaw: f32,
     /// On the flat: the heading turned by this much (rad) at 7 s, walking on.
     pub turn: f32,
+    /// The town's course instead (not `flat`): its own kerb, 0.15 m up a 0.4 m slope at 6 m
+    /// and down one at 10 m, then a square step 0.15 m high and 2 m deep from 13 m, as the
+    /// pictures' (D-183).
+    pub town: bool,
+    /// The town's kerb's height, m (0: 0.15).
+    pub kerb: f32,
 }
 
 /// The lab's course for a robot (D-183): stand 1.5 s; walk straight down a 200 m floor; a kerb
@@ -1119,7 +1224,29 @@ pub fn course(
             .map(|_| ())
     };
     let flat_only = trial.flat;
-    if !flat_only {
+    if trial.town && !flat_only {
+        // (the town's kerb: a flat top from the slopes' tops, each slope a box tilted as the
+        // town's sidewalk edges are, `city::KERB_SLOPE` wide)
+        let (h, w) = (if trial.kerb > 0.0 { trial.kerb } else { 0.15 }, 0.4f32);
+        slab(&mut world, 6.0 + w, 10.0 - w, h)?;
+        for (z0, dir) in [(6.0f32, 1.0f32), (10.0, -1.0)] {
+            let theta = h.atan2(w);
+            let t = 0.1;
+            let len = (w * w + h * h).sqrt();
+            // (the slope's surface from (z0, 0) to (z0 + dir w, h); the box under it)
+            let mid_z = z0 + dir * w / 2.0 + dir * t * theta.sin();
+            let mid_y = h / 2.0 - t * theta.cos();
+            let shape = Shape::new_box(glam::Vec3::new(3.0, t, len / 2.0).into()).expect("a box");
+            world.create_body(
+                &shape,
+                &BodySettings::new_static()
+                    .position(RVec3::new(0.0, mid_y, mid_z))
+                    .rotation(glam::Quat::from_rotation_x(-dir * theta).into())
+                    .friction(0.9),
+            )?;
+        }
+        slab(&mut world, 13.0, 15.0, 0.15)?;
+    } else if !flat_only {
         slab(&mut world, 6.0, 10.0, 0.15)?;
         slab(&mut world, 13.0, 13.1, 0.15)?;
     }
@@ -1162,7 +1289,9 @@ pub fn course(
         if out.kerb_up && feet.iter().all(|a| a.z > 10.3 && a.y < 0.15) {
             out.kerb_down = true;
         }
-        if feet.iter().all(|a| a.z > 13.3) {
+        if (!trial.town && feet.iter().all(|a| a.z > 13.3))
+            || (trial.town && feet.iter().all(|a| a.z > 15.3 && a.y < 0.15))
+        {
             out.bar = true;
         }
         // the flat: 1.5 to 5 m (on the flat course, the speed from 6 to 16 s)
@@ -1332,6 +1461,16 @@ pub fn course(
     Ok(out)
 }
 
+/// Which kerb slopes a foot is put down on, pitched to them (`MARCH_SLOPES`: "both", "up",
+/// "down"); none, the default: a foot goes down only on the level, as `settle` always had it
+/// (measured on the town's course, D-183: with "both" only march went further, glide and
+/// cautious fell at the slope's foot).
+fn slopes() -> Option<&'static str> {
+    static ONCE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ONCE.get_or_init(|| std::env::var("MARCH_SLOPES").ok())
+        .as_deref()
+}
+
 fn trace_every() -> i64 {
     std::env::var("MARCH_TRACE")
         .ok()
@@ -1351,11 +1490,22 @@ pub fn run(style: Option<&str>, body: Option<&str>) -> Result<(), Box<dyn std::e
         None => Style::ALL.to_vec(),
     };
     for st in styles {
+        // (`MARCH_TOWN=1`: the town's course, its sloped kerb and the pictures' step)
+        let town = std::env::var_os("MARCH_TOWN").is_some();
+        // (`MARCH_SPEED`: a pace other than the style's, m/s)
+        let speed = std::env::var("MARCH_SPEED")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        let trial = Trial {
+            town,
+            speed,
+            ..Trial::default()
+        };
         let c = course(
             spec.clone(),
             st,
             Tune::for_style(st.name),
-            Trial::default(),
+            trial,
             |_, _, _| {},
         )?;
         println!(
@@ -1490,6 +1640,23 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
         ];
         if full {
             v.push(Trial::default());
+            v.push(Trial {
+                town: true,
+                ..Trial::default()
+            });
+            // (`MARCH_TOWN3=1`: the town's kerb lower, and come at aslant, too)
+            if std::env::var_os("MARCH_TOWN3").is_some() {
+                v.push(Trial {
+                    town: true,
+                    kerb: 0.12,
+                    ..Trial::default()
+                });
+                v.push(Trial {
+                    town: true,
+                    yaw: 0.3,
+                    ..Trial::default()
+                });
+            }
         }
         v
     };
@@ -1534,6 +1701,8 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
         step: r(0.75, 1.1, draw()),
         double: r(0.6, 1.6, draw()),
         height: r(-0.03, 0.03, draw()),
+        drop: 0.0,
+        push: 0.0,
     };
     // (a random start, then rounds that nudge the best ten)
     let rounds: usize = std::env::var("MARCH_ROUNDS")
@@ -1593,6 +1762,8 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
                 j(&mut x.step, 0.7, 1.2);
                 j(&mut x.double, 0.5, 1.8);
                 j(&mut x.height, -0.04, 0.04);
+                j(&mut x.drop, 0.0, 1.0);
+                j(&mut x.push, 0.0, 0.3);
                 pool.push(x);
             }
         }
@@ -1619,6 +1790,17 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
 /// the centre of mass's distance from the standing foot, the pelvis's roll, each half second.
 pub fn test(what: &str) -> Result<(), Box<dyn std::error::Error>> {
     use crate::world::{DT, floor, new_world};
+    if what == "rise-starts" {
+        for st in rise_starts() {
+            let (ok, sc, spin) = try_rise(st, &found_keys(), &found_roll())?;
+            println!("{st:?}: stood {ok} score {sc:.2} spin {spin:.1} rad/s");
+        }
+        return Ok(());
+    }
+    if let Some(n) = what.strip_prefix("rise-search2") {
+        rise_search2(n.trim_start_matches('-').parse().unwrap_or(20))?;
+        return Ok(());
+    }
     if let Some(how) = what.strip_prefix("rise") {
         rise_test(how.trim_start_matches('-'))?;
         return Ok(());
@@ -1728,6 +1910,8 @@ impl Tune {
                 step: 1.0224419,
                 double: 1.3633999,
                 height: 0.03401282,
+                drop: 0.0,
+                push: 0.0,
             },
             "glide" => Tune {
                 kb: 1.2226219,
@@ -1751,52 +1935,58 @@ impl Tune {
                 step: 0.8832392,
                 double: 0.76026857,
                 height: -0.003886742,
+                drop: 0.0,
+                push: 0.0,
             },
             "stomp" => Tune {
-                kb: 1.8673276,
-                kc: 1.6239213,
-                swing_damp: 0.045726657,
+                kb: 1.7530777,
+                kc: 1.342944,
+                swing_damp: 0.047338583,
                 replan: 0.95,
-                ease: 0.3627156,
-                gap: 0.12384507,
-                vel_lag: 0.062694155,
-                ankle: 0.54048663,
-                kv: 0.42526197,
-                lean: -0.022533897,
+                ease: 0.46040034,
+                gap: 0.13323483,
+                vel_lag: 0.07270189,
+                ankle: 0.40583023,
+                kv: 0.602754,
+                lean: -0.054293565,
                 lead: 0.0,
                 consistent: 1.0,
-                ramp: 0.7198113,
-                sync: 1.1797476,
-                track_max: 0.118798316,
+                ramp: 0.72695553,
+                sync: 0.7706929,
+                track_max: 0.08884679,
                 stand_kp: 0.8,
                 stand_kd: 0.15,
                 stand_max: 0.06,
                 step: 0.7,
-                double: 1.4772372,
-                height: 0.008001412,
+                double: 1.5167938,
+                height: 0.011690795,
+                drop: 0.0,
+                push: 0.0,
             },
             "cautious" => Tune {
-                kb: 1.2831225,
-                kc: 2.465915,
-                swing_damp: 0.04163424,
-                replan: 0.65223634,
-                ease: 0.47795144,
-                gap: 0.09768592,
-                vel_lag: 0.05694907,
-                ankle: 0.93214875,
-                kv: 1.0419778,
-                lean: 0.006931844,
+                kb: 1.2589742,
+                kc: 3.0875568,
+                swing_damp: 0.07041537,
+                replan: 0.82367843,
+                ease: 0.376761,
+                gap: 0.11358579,
+                vel_lag: 0.024151396,
+                ankle: 0.6211025,
+                kv: 1.2770005,
+                lean: -0.0096044615,
                 lead: 0.0,
                 consistent: 1.0,
-                ramp: 0.68412703,
-                sync: 1.4200013,
-                track_max: 0.115922265,
+                ramp: 0.8772676,
+                sync: 2.1334567,
+                track_max: 0.1788961,
                 stand_kp: 0.8,
                 stand_kd: 0.15,
                 stand_max: 0.06,
-                step: 0.782219,
-                double: 0.8794932,
-                height: 0.03553801,
+                step: 0.8882614,
+                double: 1.567217,
+                height: -0.031250954,
+                drop: 0.0,
+                push: 0.0,
             },
             "patrol" => Tune {
                 kb: 0.97806346,
@@ -1820,6 +2010,8 @@ impl Tune {
                 step: 0.7251252,
                 double: 1.5935198,
                 height: 0.0020837623,
+                drop: 0.0,
+                push: 0.0,
             },
             _ => Tune::default(),
         }
@@ -1956,20 +2148,6 @@ pub const PRONE_RISE: [(Pose, f32, f32); 5] = [
     ),
 ];
 
-/// The get-up from lying face up: knees drawn up with the feet flat, a sit-up reaching for the
-/// knees, rocking forward over the feet into a squat with the arms forward, and up.
-pub const SUPINE_RISE: [(Pose, f32, f32); 5] = [
-    (
-        both(1.3, 2.1, 0.4, 0.15, 0.0, 0.4, -0.2, 1.3, 0.2),
-        0.7,
-        0.3,
-    ),
-    (both(1.5, 2.2, 0.5, 0.15, 1.0, 0.5, 1.2, 1.4, 0.2), 0.7, 0.2),
-    (both(1.9, 2.4, 0.8, 0.2, 1.1, 0.3, 1.6, 1.5, 0.1), 0.6, 0.5),
-    (both(1.4, 1.6, 0.4, 0.15, 0.6, 0.1, 1.4, 1.5, 0.2), 0.9, 0.3),
-    (both(0.2, 0.4, 0.1, 0.05, 0.1, 0.0, 0.3, 1.4, 0.3), 1.4, 0.4),
-];
-
 /// The roll from lying face up onto the front: the left leg bent and across, the left arm across
 /// the chest, the trunk twisting the same way.
 pub const ROLL: Pose = Pose {
@@ -1985,82 +2163,86 @@ pub const ROLL: Pose = Pose {
     elbow: [0.4, 0.2],
 };
 
-/// Getting up off the ground by the motors (D-183): lying face up, it rolls onto its front; face
-/// down, it plays `PRONE_RISE`; the pelvis is left to the ground and the joints aimed at each pose
-/// in turn, eased from one to the next. It is up when its chest stands upright over its feet;
-/// one that has not risen in its time gives up, lies, and tries again (`failed`).
+/// Getting up off the ground by the motors (D-183): lying face up, it rolls onto its front (`ROLL`);
+/// face down, it plays the get-up's keys (`found_keys`), the pelvis left to the ground and the
+/// joints aimed at each key's pose in turn, eased from one to the next. Once it is up, or crouched
+/// with both feet flat under it (`crouched`), it is done: the walk's standing balance rises it from
+/// there (`Walker::rise_from_here`). One that has not got there by its last key gives up, lies, and
+/// tries again (`failed`).
 #[derive(Clone, Debug, Default)]
 pub struct Rise {
     t: f32,
-    /// Which keyframe it is easing toward, and the pose it eased from.
+    /// Which key it is easing toward, and the pose it eased from.
     key: usize,
     from: Option<Pose>,
+    started: bool,
     rolling: bool,
-    supine: bool,
     gave_up: bool,
+    /// The keys and the roll it plays (a search's; none: `found_keys` and `ROLL`).
+    keys: Option<Keys>,
+    roll: Option<Pose>,
 }
 
+/// The shortest ease to a get-up key, s. A slower get-up searched for (eases of 0.6 s at least, the
+/// centre of mass's rise past 0.8 m/s penalised) never stood in 28 rounds of 24, D-183.
+pub const RISE_EASE_MIN: f32 = 0.2;
+/// Each get-up key held after its ease, s.
+const RISE_HOLD: f32 = 0.3;
+
 impl Rise {
-    /// One tick: every part's orientation, and whether it is up.
+    /// A get-up playing `keys` and rolling by `roll` (a search's candidate).
+    pub fn with(keys: Keys, roll: Pose) -> Rise {
+        Rise {
+            keys: Some(keys),
+            roll: Some(roll),
+            ..Rise::default()
+        }
+    }
+
+    /// One tick: every part's orientation, and whether it is up (or crouched) for the walk's
+    /// balance to take over.
     pub fn tick(&mut self, s: &State, _spec: &h::Spec, dt: f32) -> (Vec<Quat>, bool) {
         self.t += dt;
         let chest_fwd = (s.rot[h::CHEST] * Vec3::Z).y;
         let pelvis = s.rot[h::PELVIS];
-        // face up: the sit-up way (`SUPINE_RISE`), chosen once at the start
-        if self.key == 0 && self.t <= dt * 1.5 {
-            self.supine = chest_fwd > 0.3;
+        let lie = both(0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 1.4, 0.2);
+        // (face up: the roll first, chosen once at the start)
+        if !self.started {
+            self.started = true;
+            self.rolling = chest_fwd > 0.3;
         }
-        if self.supine {
-            let (pose, ease, hold) = SUPINE_RISE[self.key];
-            let from = self
-                .from
-                .unwrap_or(both(0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 1.4, 0.2));
-            let now = from.lerp(&pose, smooth(self.t / ease));
-            if self.t >= ease + hold {
-                if self.key + 1 < SUPINE_RISE.len() {
-                    self.key += 1;
-                    self.t = 0.0;
-                    self.from = Some(pose);
-                } else {
-                    let up = s.upright() > 0.8 && s.pos[h::HEAD].y > 1.4;
-                    if !up {
-                        self.gave_up = true;
-                    }
-                    return (now.orientations(pelvis), up);
-                }
-            }
-            return (now.orientations(pelvis), false);
-        }
+        let roll = self.roll.unwrap_or(found_roll());
         if self.rolling {
             if chest_fwd < -0.5 {
                 self.rolling = false;
                 self.t = 0.0;
-                self.from = Some(ROLL);
+                self.from = Some(roll);
             } else if self.t > 3.0 {
                 self.gave_up = true;
             }
             let k = smooth(self.t / 1.2);
-            let lie = both(0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 1.4, 0.2);
-            return (lie.lerp(&ROLL, k).orientations(pelvis), false);
+            return (lie.lerp(&roll, k).orientations(pelvis), false);
         }
-        let (pose, ease, hold) = PRONE_RISE[self.key];
-        let from = self
-            .from
-            .unwrap_or(both(0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0, 1.4, 0.2));
-        let k = smooth(self.t / ease);
-        let now = from.lerp(&pose, k);
-        if self.t >= ease + hold {
-            if self.key + 1 < PRONE_RISE.len() {
+        let from = self.from.unwrap_or(lie);
+        if s.upright() > 0.85 && s.pos[h::HEAD].y > 1.5 || crouched(s) {
+            return (from.orientations(pelvis), true);
+        }
+        let n = self.keys.as_ref().map_or(5, |k| k.len());
+        let k = match &self.keys {
+            Some(keys) => keys[self.key.min(n - 1)],
+            None => found_keys()[self.key.min(n - 1)],
+        };
+        let keys_len = n;
+        let to = key_pose(&k);
+        let ease = k[9].max(RISE_EASE_MIN);
+        let now = from.lerp(&to, smooth(self.t / ease));
+        if self.t >= ease + RISE_HOLD - dt * 0.5 {
+            if self.key + 1 < keys_len {
                 self.key += 1;
                 self.t = 0.0;
-                self.from = Some(pose);
+                self.from = Some(to);
             } else {
-                // the last pose held: up if the chest stands
-                let up = s.upright() > 0.8 && s.pos[h::HEAD].y > 1.4;
-                if !up {
-                    self.gave_up = true;
-                }
-                return (now.orientations(pelvis), up);
+                self.gave_up = true;
             }
         }
         (now.orientations(pelvis), false)
@@ -2071,7 +2253,7 @@ impl Rise {
         self.gave_up
     }
 
-    /// The keyframe it is at (for a trace).
+    /// The key it is at (for a trace).
     pub fn key(&self) -> usize {
         self.key
     }
@@ -2085,16 +2267,40 @@ pub fn rise_test(how: &str) -> Result<bool, Box<dyn std::error::Error>> {
     let mut world = new_world(1)?;
     floor(&mut world)?;
     let settings = h::settings_for(&spec, 1.0, true);
-    let body = h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0)?;
-    world.ragdoll_mut(body.id)?.stop_motors();
-    let shove = match how {
-        "back" => Vec3::new(0.0, 0.0, -250.0),
-        "side" => Vec3::new(250.0, 0.0, 0.0),
-        _ => Vec3::new(0.0, 0.0, 250.0),
+    // (`prone`/`supine`: laid face down or up from the start, 0.2 m clear of the floor; else
+    // shoved over from standing)
+    let laid = match how {
+        "prone" => Some(std::f32::consts::FRAC_PI_2),
+        "supine" => Some(-std::f32::consts::FRAC_PI_2),
+        _ => None,
     };
-    world
-        .body_mut(body.parts[h::CHEST])?
-        .add_impulse(shove.into())?;
+    let body = match laid {
+        Some(a) => {
+            let mut pose = h::bind_pose(&spec, Vec3::new(0.0, 0.2, 0.0), 0.0);
+            let turn = Quat::from_rotation_x(a);
+            pose.root_offset = (turn * Vec3::from(pose.root_offset)).into();
+            for j in pose.joints.iter_mut() {
+                let tr: Vec3 = j.translation.into();
+                let rot: Quat = j.rotation.into();
+                j.translation = (turn * tr).into();
+                j.rotation = (turn * rot).into();
+            }
+            h::spawn_posed(&mut world, spec.clone(), &settings, &pose)?
+        }
+        None => {
+            let b = h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, 0.0)?;
+            world.ragdoll_mut(b.id)?.stop_motors();
+            let shove = match how {
+                "back" => Vec3::new(0.0, 0.0, -250.0),
+                "side" => Vec3::new(250.0, 0.0, 0.0),
+                _ => Vec3::new(0.0, 0.0, 250.0),
+            };
+            world
+                .body_mut(b.parts[h::CHEST])?
+                .add_impulse(shove.into())?;
+            b
+        }
+    };
     for _ in 0..(2.5 / DT) as usize {
         let _ = world.step(DT)?;
     }
@@ -2117,8 +2323,26 @@ pub fn rise_test(how: &str) -> Result<bool, Box<dyn std::error::Error>> {
         }
         let (desired, up) = r.tick(&s, &spec, DT);
         if up {
-            stood = true;
-            println!("stood at {:.1} s", i as f32 * DT);
+            println!("crouched or up at {:.1} s", i as f32 * DT);
+            // (the walk's balance rises it and stands it 3.5 s)
+            let mut w = Walker::new(&world, &body, Style::MARCH);
+            w.set_tune(Tune::for_style("march"));
+            w.rise_from_here(&s);
+            let cmd = Command {
+                speed: 0.0,
+                heading: yaw_of(s.rot[h::PELVIS]),
+            };
+            for _ in 0..(3.5 / DT) as usize {
+                w.tick(&mut world, &body, &cmd, DT)?;
+                let _ = world.step(DT)?;
+            }
+            let s = State::read(&world, &body);
+            stood = s.upright() > 0.8 && s.pos[h::HEAD].y > 1.5;
+            println!(
+                "after 3.5 s standing: up {:.2} head y {:.2} stood {stood}",
+                s.upright(),
+                s.pos[h::HEAD].y
+            );
             break;
         }
         if r.failed() {
@@ -2160,4 +2384,363 @@ pub fn shove_test(style: Style, impulse: Vec3) -> Result<bool, Box<dyn std::erro
         let _ = world.step(DT)?;
     }
     Ok(true)
+}
+
+/// A get-up's keyframes as searched (`rise_search2`): each key's hip, knee, foot, abduction, trunk
+/// bend, neck, arm swing, arm hang and elbow (both sides alike), and seconds to ease to it.
+pub type Keys = Vec<[f32; 10]>;
+
+/// The prone get-up's keys a search found (D-183): hill-climbed from `PRONE_RISE`, judged first by
+/// the worst of three faces down (40 rounds of 24), then with the crouch's hand-over and the
+/// trunk's spin counted against it (30, and 40 with the spin past 3 rad/s costing 2 a rad/s), then
+/// by `rise_search2` over `rise_starts`, limp (40): it stands from 3 of the 9, popping up off the
+/// floor.
+pub fn found_keys() -> Keys {
+    vec![
+        [
+            0.08269608,
+            -0.33299515,
+            -0.8759354,
+            -0.0054212995,
+            -0.7584621,
+            0.875828,
+            1.2670817,
+            1.4204887,
+            2.4856768,
+            1.0513996,
+        ],
+        [
+            0.316572, 0.8270578, -1.0918468, 0.84436196, 0.6972579, -1.1220944, 1.1811249,
+            1.0321631, -0.9430275, 0.34504318,
+        ],
+        [
+            1.0286635,
+            1.1487018,
+            0.34770557,
+            -1.1479009,
+            -0.26075673,
+            -0.9988706,
+            1.1717924,
+            -0.3243761,
+            -1.179749,
+            0.47166,
+        ],
+        [
+            1.4805743,
+            1.1799562,
+            -0.76298374,
+            1.1290473,
+            0.85968316,
+            -0.3587737,
+            0.07627395,
+            1.4346303,
+            -0.7897331,
+            0.6962491,
+        ],
+        [
+            0.28694063,
+            -0.515655,
+            0.5152428,
+            -0.30786097,
+            -0.46478713,
+            -0.5081212,
+            0.66052055,
+            0.6547622,
+            0.93831646,
+            0.5746114,
+        ],
+    ]
+}
+
+/// Crouched for the standing balance to take over: both feet flat on the ground and the centre
+/// of mass over the middle of them, the chest more up than down.
+pub fn crouched(s: &State) -> bool {
+    let flat = [h::FOOT_L, h::FOOT_R]
+        .iter()
+        .all(|&f| (s.rot[f] * Vec3::Y).y > 0.85 && s.pos[f].y < 0.15);
+    let mid = (s.pos[h::FOOT_L] + s.pos[h::FOOT_R]) * 0.5;
+    let com = s.centre_of_mass();
+    let over = Vec3::new(com.x - mid.x, 0.0, com.z - mid.z).length() < 0.1;
+    flat && over && s.upright() > 0.5 && s.com_velocity().length() < 0.5
+}
+
+fn key_pose(k: &[f32; 10]) -> Pose {
+    both(k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8])
+}
+
+/// Where a get-up starts (`try_rise`): laid on the floor face down (`a` = pi/2) or up (-pi/2)
+/// turned `yaw`, or shoved over from standing by `push` at the chest; limp, left to settle.
+#[derive(Clone, Copy, Debug)]
+pub enum Start {
+    Laid { a: f32, yaw: f32 },
+    Shoved { push: Vec3, yaw: f32 },
+}
+
+/// The roll's pose as 18 numbers (each side's hip, knee, foot and abduction; bend, twist, neck;
+/// each arm's swing, hang and elbow), and back.
+pub fn roll_numbers(p: &Pose) -> [f32; 18] {
+    [
+        p.hip[0],
+        p.hip[1],
+        p.knee[0],
+        p.knee[1],
+        p.foot[0],
+        p.foot[1],
+        p.abd[0],
+        p.abd[1],
+        p.bend,
+        p.twist,
+        p.neck,
+        p.arm_fwd[0],
+        p.arm_fwd[1],
+        p.hang[0],
+        p.hang[1],
+        p.elbow[0],
+        p.elbow[1],
+        0.0,
+    ]
+}
+
+pub fn roll_pose(n: &[f32; 18]) -> Pose {
+    Pose {
+        hip: [n[0], n[1]],
+        knee: [n[2], n[3]],
+        foot: [n[4], n[5]],
+        abd: [n[6], n[7]],
+        bend: n[8],
+        twist: n[9],
+        neck: n[10],
+        arm_fwd: [n[11], n[12]],
+        hang: [n[13], n[14]],
+        elbow: [n[15], n[16]],
+    }
+}
+
+/// The roll a search found (`rise-search2`), else `ROLL`.
+pub fn found_roll() -> Pose {
+    ROLL
+}
+
+/// A get-up tried from `start`: the robot lying limp, `Rise` with `keys` and `roll` until it is
+/// crouched or up, then the walk's balance rising and standing it 3.5 s. Whether it stood at the
+/// end; a score of how high its head and chest got, 3 more if it stood, less its trunk's fastest
+/// spin past `MARCH_SPIN_FREE` (2.5 rad/s) at `MARCH_SPIN_W` (0.5) a rad/s; the spin.
+pub fn try_rise(
+    start: Start,
+    keys: &Keys,
+    roll: &Pose,
+) -> Result<(bool, f32, f32), Box<dyn std::error::Error>> {
+    use crate::world::{DT, floor, new_world};
+    let spec = h::Spec::from_name("bodies/trooper.gmbd")?;
+    let mut world = new_world(1)?;
+    floor(&mut world)?;
+    let settings = h::settings_for(&spec, 1.0, true);
+    let body = match start {
+        Start::Laid { a, yaw } => {
+            let mut pose = h::bind_pose(&spec, Vec3::new(0.0, 0.2, 0.0), yaw);
+            let turn =
+                Quat::from_rotation_y(yaw) * Quat::from_rotation_x(a) * Quat::from_rotation_y(-yaw);
+            pose.root_offset = (turn * Vec3::from(pose.root_offset)).into();
+            for j in pose.joints.iter_mut() {
+                let tr: Vec3 = j.translation.into();
+                let rot: Quat = j.rotation.into();
+                j.translation = (turn * tr).into();
+                j.rotation = (turn * rot).into();
+            }
+            h::spawn_posed(&mut world, spec.clone(), &settings, &pose)?
+        }
+        Start::Shoved { push, yaw } => {
+            let b = h::spawn_with(&mut world, spec.clone(), &settings, Vec3::ZERO, yaw)?;
+            world
+                .body_mut(b.parts[h::CHEST])?
+                .add_impulse(push.into())?;
+            b
+        }
+    };
+    world.ragdoll_mut(body.id)?.stop_motors();
+    for _ in 0..(2.5 / DT) as usize {
+        let _ = world.step(DT)?;
+    }
+    let mut r = Rise::with(keys.clone(), *roll);
+    let mut best = 0.0f32;
+    let mut spin = 0.0f32;
+    let mut handed = false;
+    for _ in 0..(12.0 / DT) as usize {
+        let s = State::read(&world, &body);
+        best = best.max(s.pos[h::HEAD].y + 0.5 * s.upright());
+        spin = spin
+            .max(s.ang[h::CHEST].length())
+            .max(s.ang[h::PELVIS].length());
+        let (desired, up) = r.tick(&s, &spec, DT);
+        if up {
+            handed = true;
+            let mut w = Walker::new(&world, &body, Style::MARCH);
+            w.set_tune(Tune::for_style("march"));
+            w.rise_from_here(&s);
+            let cmd = Command {
+                speed: 0.0,
+                heading: yaw_of(s.rot[h::PELVIS]),
+            };
+            for _ in 0..(3.5 / DT) as usize {
+                let s = State::read(&world, &body);
+                best = best.max(s.pos[h::HEAD].y + 0.5 * s.upright());
+                spin = spin
+                    .max(s.ang[h::CHEST].length())
+                    .max(s.ang[h::PELVIS].length());
+                w.tick(&mut world, &body, &cmd, DT)?;
+                let _ = world.step(DT)?;
+            }
+            break;
+        }
+        if r.failed() {
+            break;
+        }
+        control::drive(&mut world, &body, &s, &desired)?;
+        let _ = world.step(DT)?;
+    }
+    let s = State::read(&world, &body);
+    let stood = handed && s.upright() > 0.8 && s.pos[h::HEAD].y > 1.5;
+    let num = |k: &str, d: f32| -> f32 {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let cost = num("MARCH_SPIN_W", 0.5) * (spin - num("MARCH_SPIN_FREE", 2.5)).max(0.0);
+    Ok((stood, best + if stood { 3.0 } else { 0.0 } - cost, spin))
+}
+
+/// The starts `rise-search2` judges a get-up by: laid face down three ways, face up two ways,
+/// shoved over forward, back, to the side and forward-left from standing.
+pub fn rise_starts() -> Vec<Start> {
+    use std::f32::consts::FRAC_PI_2;
+    vec![
+        Start::Laid {
+            a: FRAC_PI_2,
+            yaw: 0.0,
+        },
+        Start::Laid {
+            a: FRAC_PI_2,
+            yaw: 1.3,
+        },
+        Start::Laid {
+            a: FRAC_PI_2,
+            yaw: -2.2,
+        },
+        Start::Laid {
+            a: -FRAC_PI_2,
+            yaw: 0.4,
+        },
+        Start::Laid {
+            a: -FRAC_PI_2,
+            yaw: -1.9,
+        },
+        Start::Shoved {
+            push: Vec3::new(0.0, 0.0, 250.0),
+            yaw: 0.0,
+        },
+        Start::Shoved {
+            push: Vec3::new(0.0, 0.0, -250.0),
+            yaw: 0.0,
+        },
+        Start::Shoved {
+            push: Vec3::new(250.0, 0.0, 0.0),
+            yaw: 0.0,
+        },
+        Start::Shoved {
+            push: Vec3::new(150.0, 0.0, 200.0),
+            yaw: 0.7,
+        },
+    ]
+}
+
+/// `lab march-test rise-search2-N`: the get-up's keys and its roll hill-climbed together from
+/// `found_keys` and `found_roll`, N rounds of 24, each judged over `rise_starts`: first by how many
+/// of them it stood from, then by its worst score; the best printed as code.
+pub fn rise_search2(rounds: usize) -> Result<(), Box<dyn std::error::Error>> {
+    let starts = rise_starts();
+    let judge = |keys: &Keys, roll: &Pose| -> (u32, f32) {
+        let mut stood = 0;
+        let mut worst = f32::MAX;
+        for st in &starts {
+            match try_rise(*st, keys, roll) {
+                Ok((ok, sc, _)) => {
+                    stood += ok as u32;
+                    worst = worst.min(sc);
+                }
+                Err(_) => worst = f32::MIN,
+            }
+        }
+        (stood, worst)
+    };
+    let step: f32 = std::env::var("MARCH_RISE_STEP")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.3);
+    let threads: usize = std::env::var("MARCH_THREADS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let mut best = (found_keys(), roll_numbers(&found_roll()));
+    let mut best_score = judge(&best.0, &roll_pose(&best.1));
+    println!("start: stood {} worst {:.2}", best_score.0, best_score.1);
+    let mut rng = 0x2468_ace1u32;
+    let mut draw = move || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        (rng as f32) / (u32::MAX as f32) - 0.5
+    };
+    for round in 0..rounds {
+        let cands: Vec<(Keys, [f32; 18])> = (0..24)
+            .map(|i| {
+                let mut k = best.0.clone();
+                let mut r = best.1;
+                // (half the candidates move the keys, half the roll, a few both)
+                if i % 2 == 0 || i % 5 == 0 {
+                    for key in k.iter_mut() {
+                        for v in key.iter_mut().take(9) {
+                            *v += draw() * step;
+                        }
+                        key[9] = (key[9] * (1.0 + draw() * 0.6)).clamp(0.3, 2.0);
+                    }
+                }
+                if i % 2 == 1 || i % 5 == 0 {
+                    for v in r.iter_mut().take(17) {
+                        *v += draw() * step * 1.5;
+                    }
+                }
+                (k, r)
+            })
+            .collect();
+        let results = std::sync::Mutex::new(Vec::new());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= cands.len() {
+                            break;
+                        }
+                        let r = judge(&cands[i].0, &roll_pose(&cands[i].1));
+                        results.lock().expect("results").push((r, i));
+                    }
+                });
+            }
+        });
+        for (r, i) in results.into_inner().expect("results") {
+            if (r.0, r.1) > (best_score.0, best_score.1) {
+                best_score = r;
+                best = cands[i].clone();
+            }
+        }
+        println!(
+            "round {round}: stood {} worst {:.2}",
+            best_score.0, best_score.1
+        );
+    }
+    println!("best keys: {:?}", best.0);
+    println!("best roll: {:?}", best.1);
+    Ok(())
 }

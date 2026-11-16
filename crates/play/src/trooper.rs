@@ -38,6 +38,57 @@ pub(crate) const SWORD_KNOCK: f32 = 30.0;
 /// Down (its chest tipped past `DOWN_UPRIGHT`) for `DOWN_SECS`, it starts getting up.
 const DOWN_UPRIGHT: f32 = 0.45;
 const DOWN_SECS: f32 = 1.5;
+/// It looks this far ahead for what stands in its way (m), and keeps to a way round it this long (s).
+/// (first 2.5 m, 1 s and rays 0.35 m either side: four walks of five clipped a lamp post's pole,
+/// passing 0.13 to 0.24 m from its middle, and fell, D-183)
+const STEER_REACH: f32 = 4.0;
+const STEER_HOLD: f32 = 1.5;
+/// Half the clear way it wants past something (m): its shoulders' half-width and a margin.
+const STEER_HALF: f32 = 0.5;
+
+/// How far off `want` (rad) a robot at `at` (flat), its feet at `floor`, should walk to pass what
+/// stands in its way within `reach` m: 0 when the way is clear, else the nearest of the turns
+/// either side whose way is clear for its body's width (rays at knee and chest height, its own
+/// parts left out), the widest if none is.
+pub(crate) fn steer(
+    world: &PhysicsWorld,
+    own: &[BodyId],
+    at: Vec3,
+    floor: f32,
+    want: f32,
+    reach: f32,
+) -> f32 {
+    let clear = |yaw: f32| -> bool {
+        let f = Vec3::new(yaw.sin(), 0.0, yaw.cos());
+        let side = Vec3::new(f.z, 0.0, -f.x);
+        // (a ray every 0.1 m across: three, 0.35 m apart, let a lamp's pole 0.09 m across through
+        // between them, D-183)
+        [0.45f32, 1.1].iter().all(|&y| {
+            (0..=10).all(|i| {
+                let o = STEER_HALF * (i as f32 / 5.0 - 1.0);
+                let from = at + side * o + Vec3::Y * (floor + y);
+                let ray = oxijolt::RayCast::new(v3(from), (f * reach).into());
+                world
+                    .cast_ray(&ray, &QueryFilter::new().exclude_bodies(own))
+                    .ok()
+                    .flatten()
+                    .is_none()
+            })
+        })
+    };
+    if clear(want) {
+        return 0.0;
+    }
+    for dev in [0.3f32, 0.6, 0.9, 1.2] {
+        for sgn in [1.0f32, -1.0] {
+            if clear(want + sgn * dev) {
+                return sgn * dev;
+            }
+        }
+    }
+    1.2
+}
+
 /// A route's next point more than this far round (rad) it turns to on the spot, else as it walks.
 const TURN_ON_SPOT: f32 = 2.0;
 /// Its wrecked parts lie this long before they go (s).
@@ -101,6 +152,9 @@ pub(crate) struct Trooper {
     pub(crate) lap: bool,
     /// A point of the route further round than this (rad) it turns to on the spot, else as it walks.
     pub(crate) spot_turn: f32,
+    /// How far off its way it is steering round something (rad), and until when it keeps to it.
+    pub(crate) steer: f32,
+    steer_until: u64,
     /// Its drawn parts, by part.
     pub(crate) objs: Vec<usize>,
     /// Its parts' speeds last tick, for the jolt.
@@ -112,6 +166,8 @@ pub(crate) struct Trooper {
     pub(crate) start_at: u64,
     /// Its get-up's state.
     rise: lab::march::Rise,
+    /// For pictures (`PLAY_ROBOT_KNOCK`): the tick it is shoved over forward at.
+    pub(crate) knock_at: Option<u64>,
 }
 
 /// The robots, their body and what is left of the wrecked.
@@ -224,12 +280,15 @@ impl Game {
             next: 0,
             lap: false,
             spot_turn: TURN_ON_SPOT,
+            steer: 0.0,
+            steer_until: 0,
             objs,
             last: Vec::new(),
             life: Life::Up,
             peak: vec![0.0; h::PART_COUNT],
             start_at: 0,
             rise: lab::march::Rise::default(),
+            knock_at: None,
         });
         Ok(n)
     }
@@ -273,6 +332,15 @@ impl Game {
             let tr = &mut self.troopers.list[t];
             match tr.life {
                 Life::Up => {
+                    // (for pictures: shoved over forward at the chest, as the lab's front shove)
+                    if tr.knock_at == Some(tick) {
+                        let ahead = march::yaw_of(s.rot[h::PELVIS]);
+                        let push = Vec3::new(ahead.sin(), 0.0, ahead.cos()) * 250.0;
+                        let chest = tr.body.parts[h::CHEST];
+                        if let Ok(mut b) = self.world.body_mut(chest) {
+                            let _ = b.add_impulse(push.into());
+                        }
+                    }
                     // the route: toward the next point at the walk's pace; on the spot first
                     // when it is far round; stopped at the last
                     let pelvis = s.pos[h::PELVIS];
@@ -288,6 +356,23 @@ impl Game {
                             }
                         } else {
                             let want = d.x.atan2(d.z);
+                            // (round what stands in its way: a post, a parked bike, a barrel)
+                            let floor = s.pos[h::FOOT_L].y.min(s.pos[h::FOOT_R].y) - 0.06;
+                            if tick >= tr.steer_until {
+                                let reach = (d.length() - 0.3).clamp(0.5, STEER_REACH);
+                                let dev =
+                                    steer(&self.world, &tr.body.parts, here, floor, want, reach);
+                                // (a way round kept `STEER_HOLD`; the clear way looked along again
+                                // a quarter second on)
+                                tr.steer_until = tick
+                                    + if dev != tr.steer {
+                                        (STEER_HOLD / DT) as u64
+                                    } else {
+                                        (0.25 / DT) as u64
+                                    };
+                                tr.steer = dev;
+                            }
+                            let want = want + tr.steer;
                             tr.cmd.heading = want;
                             // (it turns as it walks; a point far round it turns to on the spot)
                             let facing = march::yaw_of(s.rot[h::PELVIS]);
@@ -329,10 +414,13 @@ impl Game {
                     if up {
                         tr.life = Life::Up;
                         let yaw = march::yaw_of(s.rot[h::PELVIS]);
-                        let style = tr.walker.style;
+                        // (the style as named: the walker's own has its tune's scales in it)
+                        let style = Style::named(tr.walker.style.name).unwrap_or(tr.walker.style);
                         let tune = tr.walker.tune;
                         let mut w = Walker::new(&self.world, &tr.body, style);
                         w.set_tune(tune);
+                        // (crouched: the walk's balance rises it from there)
+                        w.rise_from_here(&s);
                         tr.walker = w;
                         tr.cmd.heading = yaw;
                         println!("play: robot {t} is up again");
@@ -673,6 +761,12 @@ impl Game {
                     tr.route = vec![end, end + kerb_dir * 0.7];
                     tr.start_at = self.tick + wait;
                     tr.spot_turn = 0.35;
+                    // (`PLAY_ROBOT_KNOCK=S`: shoved over forward S s after it sets off, for the
+                    // get-up's pictures with `PLAY_ROBOT_RISE=1`)
+                    tr.knock_at = std::env::var("PLAY_ROBOT_KNOCK")
+                        .ok()
+                        .and_then(|v| v.parse::<f32>().ok())
+                        .map(|secs| tr.start_at + (secs / DT) as u64);
                     println!(
                         "play: robot {t} ({}) at {:.1}, {:.1}, its pelvis object {}",
                         st.name,
