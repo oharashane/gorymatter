@@ -2,7 +2,8 @@
 // back and three-quarter, for the owner to pick a model by eye. No game server: the body files
 // are read here and drawn by three.js 0.149 (the game page's) in headless Chromium.
 //   node train/runs/robots/studio.js OUTDIR LABEL=bodies/FILE.gmbd [LABEL=FILE ...]
-// Writes OUTDIR/<label>-<view>.png (800 x 1000). POSE=walk draws a mid-stride pose instead.
+// Writes OUTDIR/<label>-<view>.png (800 x 1000). POSE=walk draws a mid-stride pose instead; EYES=1
+// draws the unlit eyes (14, 6, 6) red, to see where they are.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
@@ -19,7 +20,7 @@ function parse(text) {
     const at = (k, n) => w.slice(w.indexOf(k) + 1, w.indexOf(k) + 1 + n).map(Number);
     const part = { role: w[1], centre: at('centre', 3), joint: at('joint', 3), v: [], c: [], f: [] };
     const nv = +w[w.indexOf('vertices') + 1], nf = +w[w.indexOf('faces') + 1];
-    for (let k = 0; k < nv; k++) { const q = lines[i + 1 + k].split(/\s+/).map(Number); part.v.push(q[1], q[2], q[3]); part.c.push(q[4] / 255, q[5] / 255, q[6] / 255); }
+    for (let k = 0; k < nv; k++) { const q = lines[i + 1 + k].split(/\s+/).map(Number); part.v.push(q[1], q[2], q[3]); if (process.env.EYES === '1' && q[4] === 14 && q[5] === 6 && q[6] === 6) part.c.push(1, 0.08, 0.04); else part.c.push(q[4] / 255, q[5] / 255, q[6] / 255); }
     for (let k = 0; k < nf; k++) { const q = lines[i + 1 + nv + k].split(/\s+/).map(Number); part.f.push(q[1], q[2], q[3]); }
     body.parts.push(part);
     i += 1 + nv + nf;

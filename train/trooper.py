@@ -28,6 +28,10 @@ STEEL = (74, 76, 82)
 # The eyes unlit (D-183, the owner: "black by default, red when berserk"): nearly black, and a
 # colour no other vertex has, so the game finds them and lays its glow over them.
 EYE = (14, 6, 6)
+# Where the cyborg's eyes sit on its face (over its neck joint, m): down in the sockets under its
+# brow (the owner, 2026-11-16: "the red eyes need to be lowered to fit into the eye sockets right
+# under them"; they were at 0.095 up and 0.072 forward, on the brow).
+EYE_X, EYE_Y, EYE_Z = 0.032, 0.07, 0.066
 
 MASS = 200.0
 PELVIS_HEIGHT = 1.02
@@ -709,7 +713,7 @@ def tone(col):
     return BLACK
 
 
-def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
+def refit(src, path, name, eyes=True, black=False, skull_eyes=False, face_eyes=False):
     """The evil cyborg's mesh (Irondust, CC0) refitted onto the robots' own skeleton (`PARTS`: the
     shapes, joints and masses every look shares, so one walk fits them all): each part's points
     taken from the cyborg's bind pose to the robot's by a map along its bone (the legs stretched
@@ -734,16 +738,46 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
     # (a cut whose chest joint sits at its hips, its abdomen cut by position: a real skeleton's
     # short trunk, fitted by anchors instead: the lumbar spine stretched up to the shoulders'
     # height difference, the ribcage kept, the neck stretched to the robots' neck)
+    # (the owner on G, 2026-11-16: "the fingers are way too long, rib cage way too long, the ankles
+    # don't align with the feet": the trunk mapped evenly (below); the arm mapped from its own elbow
+    # and hand (below); each leg moved
+    # across, down its length, from the model's hip, knee and ankle onto the robots' upright legs)
+    skeleton = c_chest < 0.05
+    c_hip_y = cy["thigh_l"][1][1]
     lumbar = 0.16
     pieces = None
-    if c_chest < 0.05:
-        d_s = t_arm_y - c_arm_y
-        pieces = [(0.0, 0.0), (lumbar, lumbar + d_s), (c_arm_y, t_arm_y), (c_neck, t_neck)]
+    rib_dz = 0.0
+    if skeleton:
+        # (a real skeleton keeps its own proportions, the owner, 2026-11-16: "not anatomically
+        # correct": its trunk from its hip joints to its shoulders and on to its neck mapped evenly
+        # onto the robots' (Manny's 0.56 m hips to shoulders onto 0.53), so its ribcage, most of
+        # it in the cut's pelvis, keeps its height; the shoulder girdle widened from mid-trunk)
+        pieces = [(c_hip_y, 0.0), (c_arm_y, t_arm_y), (c_neck, t_neck)]
+        lumbar = 0.5 * (c_hip_y + c_arm_y)
+        # (its trunk's depth, hips to shoulders, centred on the robots' chest)
+        trunk = [to_world(r, cy[r][0], v[:3]) for r in ("pelvis", "abdomen", "chest")
+                 if r in cy for v in cy[r][2]]
+        trunk = [q for q in trunk if c_hip_y < q[1] < c_arm_y]
+        if trunk:
+            rib_dz = PARTS["chest"][1][2] - 0.5 * (min(q[2] for q in trunk) + max(q[2] for q in trunk))
+    if skeleton:
+        # (a cut that put its forearm's joint at the wrist, its radius in the upper arm's span: the
+        # elbow where the upper arm's bone ends and the forearm's begins, the tip the hand's end,
+        # from the meshes themselves, so neither the forearm nor the hand is stretched)
+        up = [to_world("upper_arm_l", cy["upper_arm_l"][0], v[:3])[0] for v in cy["upper_arm_l"][2]]
+        fore = [to_world("forearm_l", cy["forearm_l"][0], v[:3])[0] for v in cy["forearm_l"][2]]
+        if up and fore:
+            c_elbow = 0.5 * (max(up) + min(fore))
+            c_tip = max(fore)
+    c_hip_x = cy["thigh_l"][1][0]
+    c_knee_x = cy["shin_l"][1][0]
+    c_ankle_x = cy["foot_l"][1][0]
 
     def trunk_y(y):
         if pieces:
-            if y <= 0.0:
-                return y
+            (a0, b0), (a1, b1) = pieces[0], pieces[1]
+            if y <= a0:
+                return b0 + (y - a0) * (b1 - b0) / max(a1 - a0, 1e-6)
             for (a0, b0), (a1, b1) in zip(pieces, pieces[1:]):
                 if y <= a1:
                     return b0 + (y - a0) * (b1 - b0) / max(a1 - a0, 1e-6)
@@ -753,8 +787,10 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
         return t_chest + (y - c_chest) * ((t_neck - t_chest) / (c_neck - c_chest))
 
     def leg_y(y):
+        # (from the model's hip joint: a cut whose pelvis sits above its hips, as Manny's, keeps its
+        # thigh's length; the cyborg's hip joint is at its pelvis, as before)
         if y > c_knee:
-            return y * (t_knee / c_knee)
+            return (y - c_hip_y) * (t_knee / (c_knee - c_hip_y))
         if y > c_ankle:
             return t_knee + (y - c_knee) * ((t_ankle - t_knee) / (c_ankle - c_knee))
         return y + (t_ankle - c_ankle)
@@ -768,10 +804,32 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
             b = t_elbow + (a - c_elbow) * ((t_tip - t_elbow) / (c_tip - c_elbow))
         return s * b
 
+    def leg_x(x, y):
+        # (the model's leg line at this height: hip to knee to ankle, its x)
+        if y > c_knee:
+            line = c_hip_x + (c_knee_x - c_hip_x) * ((y - c_hip_y) / (c_knee - c_hip_y))
+        elif y > c_ankle:
+            line = c_knee_x + (c_ankle_x - c_knee_x) * ((y - c_knee) / (c_ankle - c_knee))
+        else:
+            line = c_ankle_x
+        return x - line + 0.10
+
+    def girdle(x, y):
+        # (a real skeleton's narrow shoulders, its shoulder joints inside the robots' 0.21 m: the
+        # ribcage widened toward the shoulders' height so the arms hang from the girdle's ends,
+        # not beside it; nothing for a body whose own shoulders are as wide)
+        if not pieces or c_shoulder >= t_shoulder:
+            return x
+        k = min(max((y - lumbar) / max(c_arm_y - lumbar, 1e-6), 0.0), 1.0)
+        k = k * k * (3.0 - 2.0 * k)
+        return x * (1.0 + (t_shoulder / c_shoulder - 1.0) * k)
+
     def place(role, p):
         x, y, z = p
-        if role in ("pelvis", "abdomen", "chest"):
-            return (x, trunk_y(y), z)
+        if role == "chest":
+            return (girdle(x, y), trunk_y(y), z + rib_dz)
+        if role in ("pelvis", "abdomen"):
+            return (girdle(x, y) if skeleton else x, trunk_y(y), z + rib_dz)
         if role == "head":
             return (x, y + (t_neck - c_neck), z)
         if role in ARMS:
@@ -779,9 +837,15 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
         if role.startswith("foot"):
             cx = cy[role][0][0]
             tx = PARTS[role][1][0]
+            if skeleton:
+                # (the foot under its ankle: across about the model's ankle, not the foot's middle)
+                side = 1.0 if role.endswith("_l") else -1.0
+                return (side * 0.10 + (x - side * c_ankle_x) * (t_foot_hw / c_foot_hw), leg_y(y), z)
             return (tx + (x - cx) * (t_foot_hw / c_foot_hw), leg_y(y), z)
         # thighs and shins
         side = 1.0 if role.endswith("_l") else -1.0
+        if skeleton:
+            return (side * leg_x(side * x, y), leg_y(y), z)
         return (x + side * (0.10 - 0.0985), leg_y(y), z)
 
     out = [f"gmbd 1 name {name} mass {MASS:.3f} pelvis_height {PELVIS_HEIGHT:.4f} "
@@ -798,6 +862,21 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
                 w = place(role, to_world(role, c_centre, (vx, vy, vz)))
                 pts.append((to_local(role, centre, w), DARK if black else tone(col)))
             tris.append(pts)
+        if role == "head" and face_eyes and tris:
+            # two eye sockets on a helmet's face, found from the head's own extent (the chin to the
+            # crown, its width, its face): the unlit eye's colour, just behind the face's front
+            pts = [to_world_local(role, centre, p) for t in tris for (p, _) in t]
+            ys = [p[1] for p in pts]
+            lo, hi = min(ys), max(ys)
+            front = max(p[2] for p in pts)
+            halfw = max(abs(p[0]) for p in pts)
+            ey = lo + 0.62 * (hi - lo)
+            m = Mesh()
+            for sx in (1, -1):
+                m.box((sx * 0.3 * halfw, ey, front - 0.01), (0.016, 0.007, 0.012), EYE)
+            for (a, b, c, col) in m.tris:
+                tris.append([(to_local(role, centre, a), col), (to_local(role, centre, b), col),
+                             (to_local(role, centre, c), col)])
         if role == "head" and skull_eyes and tris:
             # a skull's eyes: deep in its orbits, found from the skull's own extent (the chin to the
             # crown, its width, its face), each a small ball of the unlit eye's colour
@@ -809,7 +888,7 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
             ey = lo + 0.6 * (hi - lo)
             m = Mesh()
             for sx in (1, -1):
-                m.ball((sx * 0.3 * halfw, ey, front - 0.04), 0.007, EYE, n=6, m=4)
+                m.ball((sx * 0.3 * halfw, ey, front - 0.025), 0.009, EYE, n=6, m=4)
             for (a, b, c, col) in m.tris:
                 tris.append([(to_local(role, centre, a), col), (to_local(role, centre, b), col),
                              (to_local(role, centre, c), col)])
@@ -817,7 +896,7 @@ def refit(src, path, name, eyes=True, black=False, skull_eyes=False):
             # two eye sockets on the face, at the brow's height (the cyborg's own has none lit)
             m = Mesh()
             for sx in (1, -1):
-                m.box((sx * 0.032, t_neck + 0.095, 0.072), (0.016, 0.007, 0.012), EYE)
+                m.box((sx * EYE_X, t_neck + EYE_Y, EYE_Z), (0.016, 0.007, 0.012), EYE)
             for (a, b, c, col) in m.tris:
                 tris.append([(to_local(role, centre, a), col), (to_local(role, centre, b), col),
                              (to_local(role, centre, c), col)])
@@ -850,11 +929,12 @@ def main():
                     "skeleton instead of the evil cyborg, without eye sockets: a candidate's still")
     ap.add_argument("--black", action="store_true", help="with --model: every point black metal")
     ap.add_argument("--skull", action="store_true", help="with --model: eyes deep in a skull's orbits")
+    ap.add_argument("--eyes", action="store_true", help="with --model: two eye sockets on its face")
     args = ap.parse_args()
     if args.model:
         out = os.path.normpath(args.out or os.path.join(bodies, "trooper-candidate.gmbd"))
         refit(args.model, out, os.path.splitext(os.path.basename(out))[0], eyes=False,
-              black=args.black, skull_eyes=args.skull)
+              black=args.black, skull_eyes=args.skull, face_eyes=args.eyes)
         return
     name = {"skeleton": "trooper", "bones": "trooper-bones", "cyborg": "trooper-cyborg"}[args.look]
     out = os.path.normpath(args.out or os.path.join(bodies, name + ".gmbd"))

@@ -27,6 +27,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 args.get(2).map(String::as_str),
             ),
             "march-test" => lab::march::test(args.get(1).map_or("lift", String::as_str)),
+            "march-policy" => lab::march::policy_courses(
+                args.get(1).map_or("", String::as_str),
+                args.get(2).map(String::as_str),
+            ),
             "march-search" => lab::march::search(
                 args.get(1).map_or("march", String::as_str),
                 args.get(2).and_then(|n| n.parse().ok()).unwrap_or(200),

@@ -19,7 +19,8 @@
 //! - **How the foot gets there.** The ankle follows a path from where it lifted to the spot,
 //!   flat-footed, its yaw turning with it; it rises first by `Style::lift` over the highest ground
 //!   on the way (a kerb, a bar), and comes down last, so it steps up onto a kerb and over a low
-//!   obstacle rather than into it. The leg's hip, knee and abduction come from the ankle's place
+//!   obstacle rather than into it. On gentle ground (`GENTLE`, a hill) the foot is pitched and
+//!   rolled flat to it, swinging and standing. The leg's hip, knee and abduction come from the ankle's place
 //!   by the two-segment leg's geometry, aimed against the pelvis as it actually is, so the foot
 //!   lands where it was sent whatever the trunk is doing.
 //! - **What holds it up.** The pelvis is asked to be level, facing between the feet, its hips at
@@ -295,6 +296,8 @@ struct Geometry {
     sole: f32,
     toe: f32,
     heel: f32,
+    /// Half the sole's width, m.
+    half_w: f32,
     /// The ankle's dorsiflexion and the hip's extension, the body's own (`Spec::ankle_up`).
     ankle_up: f32,
     hip_back: f32,
@@ -318,6 +321,7 @@ impl Geometry {
             sole: a.y + half.y,
             toe: half.z - a.z,
             heel: half.z + a.z,
+            half_w: half.x,
             ankle_up: spec.ankle_up,
             hip_back: spec.hip_back,
         }
@@ -357,9 +361,13 @@ fn lead_parts() -> [f32; 3] {
 const RISE_RATE: f32 = 0.35;
 /// The most the pelvis is sent on ahead when slower than the pace (`Tune::push`), m.
 const PUSH_MAX: f32 = 0.1;
-/// The steepest ground a foot is put down on (rad): the town's kerb slopes are 0.36 (0.15 m up
-/// over 0.4 m), D-183.
+/// The steepest ground a foot is put down on with `MARCH_SLOPES` (rad): the town's kerb slopes are
+/// 0.36 (0.15 m up over 0.4 m), D-183.
 const SLOPE_MAX: f32 = 0.45;
+/// Ground this gentle (rad, about 10%) a foot always stands on, pitched and rolled flat to it: the
+/// hills (D-186) rise 4.5% at most. Held level on a 2% slope, a foot stood on one edge and one walk
+/// of five fell; at 3%, all five (the hills' measure, D-183).
+const GENTLE: f32 = 0.1;
 /// The tick the height's path assumes (the game's and the lab's 60 a second).
 const DT_GUESS: f32 = 1.0 / 60.0;
 
@@ -468,6 +476,9 @@ pub struct Walker {
     /// slope), and under where the swinging foot will come down.
     pitch: [f32; 2],
     hold_pitch: f32,
+    /// The same across the foot (rad, its left side up positive: a hill walked along).
+    roll: [f32; 2],
+    hold_roll: f32,
     /// The speed it is walking at now (ramped toward the command's) and seconds walked.
     pace: f32,
     clock: f32,
@@ -510,6 +521,8 @@ impl Walker {
             feet_yaw: [0.0; 2],
             pitch: [0.0; 2],
             hold_pitch: 0.0,
+            roll: [0.0; 2],
+            hold_roll: 0.0,
             pace: 0.0,
             clock: 0.0,
             steps: 0,
@@ -525,11 +538,10 @@ impl Walker {
             let a = w.ankle(&s, k);
             w.planted[k] = ground(world, a, a.y + 0.3).unwrap_or(a.y - geo.sole);
             w.feet_yaw[k] = yaw_of(s.rot[FOOT[k]]);
-            if slopes().is_some() {
-                w.pitch[k] = w
-                    .slope_at(world, a, forward(w.feet_yaw[k]), a.y + 0.3)
-                    .unwrap_or(0.0);
-            }
+            w.pitch[k] = w
+                .slope_at(world, a, forward(w.feet_yaw[k]), a.y + 0.3)
+                .unwrap_or(0.0);
+            w.roll[k] = w.roll_at(world, a, left(w.feet_yaw[k]), a.y + 0.3);
         }
         w
     }
@@ -562,6 +574,16 @@ impl Walker {
     /// The seconds into the current step.
     pub fn step_time(&self) -> f32 {
         self.t
+    }
+
+    /// How far through its swing the swinging foot is (0 on both feet or standing, 1 at its
+    /// time, up to 1.3 late).
+    pub fn swing_share(&self) -> f32 {
+        let ds = self.double_time();
+        if self.mode != Mode::Walk || self.t < ds {
+            return 0.0;
+        }
+        ((self.t - ds) / (self.style.step - ds).max(1e-3)).clamp(0.0, 1.3)
     }
 
     /// Plans the step that starts now: the swinging foot's yaw at touchdown.
@@ -665,12 +687,10 @@ impl Walker {
         lat = lat.clamp(self.tune.gap, 0.42);
         let spot = stance_at + f * along + l * (lat * sign(sw));
         let spot = self.settle(world, spot, f);
-        self.hold_pitch = if slopes().is_some() {
-            self.slope_at(world, spot, f, self.from.y + 0.8)
-                .unwrap_or(0.0)
-        } else {
-            0.0
-        };
+        self.hold_pitch = self
+            .slope_at(world, spot, f, self.from.y + 0.8)
+            .unwrap_or(0.0);
+        self.hold_roll = self.roll_at(world, spot, l, self.from.y + 0.8);
         let g = ground(world, spot + f * 0.05, self.from.y + 0.8).unwrap_or(self.planted[sw]);
         let to = Vec3::new(spot.x, g + self.geo.sole, spot.z);
         // (eased toward a new plan, so the swinging foot is not whipped about)
@@ -724,32 +744,34 @@ impl Walker {
             Some("both") => pitch.abs() <= SLOPE_MAX,
             Some("up") => pitch.abs() < 0.03 || (pitch > 0.0 && pitch <= SLOPE_MAX),
             Some("down") => pitch.abs() < 0.03 || (pitch < 0.0 && pitch >= -SLOPE_MAX),
-            _ => pitch.abs() < 0.03,
-        };
+            _ => false,
+        } || pitch.abs() <= GENTLE;
         (off < 0.015 && ok).then_some(pitch)
+    }
+
+    /// The ground's tilt across a sole at `spot` (rad, up toward `side` positive), if gentle
+    /// (`GENTLE`), else none: its height either edge of the sole's middle.
+    fn roll_at(&self, world: &PhysicsWorld, spot: Vec3, side: Vec3, top: f32) -> f32 {
+        let w = self.geo.half_w - 0.01;
+        match (
+            ground(world, spot + side * w, top),
+            ground(world, spot - side * w, top),
+        ) {
+            (Some(a), Some(b)) => {
+                let r = ((a - b) / (2.0 * w)).atan();
+                if r.abs() <= GENTLE { r } else { 0.0 }
+            }
+            _ => 0.0,
+        }
     }
 
     /// Moves a foot's spot along `f` until heel and toe stand on one plane (a kerb's edge never
     /// under the foot; its slope may be), the nearest way, up to 0.3 m.
     fn settle(&self, world: &PhysicsWorld, spot: Vec3, f: Vec3) -> Vec3 {
         let top = self.from.y + 0.8;
-        if slopes().is_some() {
-            let level = |p: Vec3| self.slope_at(world, p, f, top).is_some();
-            if level(spot) {
-                return spot;
-            }
-            for i in 1..=15 {
-                let d = i as f32 * 0.02;
-                if level(spot + f * d) {
-                    return spot + f * d;
-                }
-                if level(spot - f * d) {
-                    return spot - f * d;
-                }
-            }
-            return spot;
-        }
-        // (the sole's length every 5 cm: a bar 10 cm deep must not hide between two looks)
+        // (the sole's length every 5 cm: a bar 10 cm deep must not hide between two looks; heel
+        // to toe within 3 cm, which takes ground up to 11% too, or a kerb's slope with
+        // `MARCH_SLOPES`)
         let n = ((self.geo.heel + self.geo.toe) / 0.05).ceil() as usize;
         let level = |p: Vec3| -> bool {
             let ys: Vec<f32> = (0..=n)
@@ -761,7 +783,7 @@ impl Walker {
             }
             let hi = ys.iter().copied().fold(f32::MIN, f32::max);
             let lo = ys.iter().copied().fold(f32::MAX, f32::min);
-            hi - lo < 0.03
+            hi - lo < 0.03 || (slopes().is_some() && self.slope_at(world, p, f, top).is_some())
         };
         if level(spot) {
             return spot;
@@ -884,6 +906,7 @@ impl Walker {
                     self.planted[sw] = g;
                     self.feet_yaw[sw] = self.hold_yaw;
                     self.pitch[sw] = self.hold_pitch;
+                    self.roll[sw] = self.hold_roll;
                     self.stance = sw;
                     self.steps += 1;
                     self.first = false;
@@ -1062,7 +1085,13 @@ impl Walker {
                 } else {
                     self.hold_pitch * smooth((x - 0.5) / 0.5)
                 };
-                out[FOOT[k]] = fix * turn * Quat::from_rotation_x(-tilt);
+                let lean = if lifted {
+                    0.0
+                } else {
+                    self.hold_roll * smooth((x - 0.5) / 0.5)
+                };
+                out[FOOT[k]] =
+                    fix * turn * Quat::from_rotation_z(lean) * Quat::from_rotation_x(-tilt);
             } else {
                 let yaw = self.feet_yaw[k];
                 let hip = p_want + r_p * g.hip[k];
@@ -1079,7 +1108,10 @@ impl Walker {
                 out[THIGH[k]] = turn * th;
                 out[SHIN[k]] = turn * sh;
                 // (flat on its ground: a kerb's slope pitches it)
-                out[FOOT[k]] = turn * Quat::from_rotation_x(-self.pitch[k]) * ft;
+                out[FOOT[k]] = turn
+                    * Quat::from_rotation_z(self.roll[k])
+                    * Quat::from_rotation_x(-self.pitch[k])
+                    * ft;
                 // (walking on one foot, the ankle as it is: no torque of its own, the foot a
                 // point the body vaults over, as SIMBICON's; `MARCH_ANKLE=1` the flat foot's)
                 if single && self.tune.ankle < 1.0 {
@@ -1196,6 +1228,9 @@ pub struct Trial {
     pub town: bool,
     /// The town's kerb's height, m (0: 0.15).
     pub kerb: f32,
+    /// On the flat: the floor rising this much a metre along +z (0.045: the hills' steepest,
+    /// D-186; negative falls), the walk going up it, down it or, turned, across.
+    pub slope: f32,
 }
 
 /// The lab's course for a robot (D-183): stand 1.5 s; walk straight down a 200 m floor; a kerb
@@ -1206,29 +1241,58 @@ pub fn course(
     style: Style,
     tune: Tune,
     trial: Trial,
+    frame: impl FnMut(&PhysicsWorld, &Body, f32),
+) -> Result<Course, Box<dyn std::error::Error>> {
+    course_with(spec, style, tune, trial, None, frame)
+}
+
+/// `course` with the walk corrected by a policy (`march_env`, the overnight training's).
+pub fn course_with(
+    spec: std::sync::Arc<h::Spec>,
+    style: Style,
+    tune: Tune,
+    trial: Trial,
+    policy: Option<&crate::policy::Policy>,
     mut frame: impl FnMut(&PhysicsWorld, &Body, f32),
 ) -> Result<Course, Box<dyn std::error::Error>> {
     use crate::world::{DT, floor, new_world};
     let mut world = new_world(1)?;
-    floor(&mut world)?;
-    let slab = |world: &mut PhysicsWorld, z0: f32, z1: f32, hgt: f32| -> Result<(), BodyError> {
-        let half = glam::Vec3::new(3.0, hgt / 2.0, (z1 - z0) / 2.0);
-        let shape = Shape::new_box(half.into()).expect("a box");
-        world
-            .create_body(
+    // (the static bodies a foot may stand on, for a policy's observation)
+    let mut ground: Vec<BodyId> = Vec::new();
+    if trial.slope != 0.0 && trial.flat {
+        // (a floor tilted about x through the start, its top there at 0)
+        let q = glam::Quat::from_rotation_x(-trial.slope.atan());
+        let c = q * glam::Vec3::new(0.0, -0.5, 0.0);
+        let shape = Shape::new_box(glam::Vec3::new(100.0, 0.5, 100.0).into()).expect("a box");
+        ground.push(
+            world.create_body(
+                &shape,
+                &BodySettings::new_static()
+                    .position(RVec3::new(c.x, c.y, c.z))
+                    .rotation(q.into())
+                    .friction(0.9),
+            )?,
+        );
+    } else {
+        ground.push(floor(&mut world)?);
+    }
+    let slab =
+        |world: &mut PhysicsWorld, z0: f32, z1: f32, hgt: f32| -> Result<BodyId, BodyError> {
+            let half = glam::Vec3::new(3.0, hgt / 2.0, (z1 - z0) / 2.0);
+            let shape = Shape::new_box(half.into()).expect("a box");
+            world.create_body(
                 &shape,
                 &BodySettings::new_static()
                     .position(RVec3::new(0.0, hgt / 2.0, (z0 + z1) / 2.0))
                     .friction(0.9),
             )
-            .map(|_| ())
-    };
+        };
     let flat_only = trial.flat;
     if trial.town && !flat_only {
         // (the town's kerb: a flat top from the slopes' tops, each slope a box tilted as the
         // town's sidewalk edges are, `city::KERB_SLOPE` wide)
         let (h, w) = (if trial.kerb > 0.0 { trial.kerb } else { 0.15 }, 0.4f32);
-        slab(&mut world, 6.0 + w, 10.0 - w, h)?;
+        ground.push(slab(&mut world, 6.0 + w, 10.0 - w, h)?);
         for (z0, dir) in [(6.0f32, 1.0f32), (10.0, -1.0)] {
             let theta = h.atan2(w);
             let t = 0.1;
@@ -1237,19 +1301,23 @@ pub fn course(
             let mid_z = z0 + dir * w / 2.0 + dir * t * theta.sin();
             let mid_y = h / 2.0 - t * theta.cos();
             let shape = Shape::new_box(glam::Vec3::new(3.0, t, len / 2.0).into()).expect("a box");
-            world.create_body(
-                &shape,
-                &BodySettings::new_static()
-                    .position(RVec3::new(0.0, mid_y, mid_z))
-                    .rotation(glam::Quat::from_rotation_x(-dir * theta).into())
-                    .friction(0.9),
-            )?;
+            ground.push(
+                world.create_body(
+                    &shape,
+                    &BodySettings::new_static()
+                        .position(RVec3::new(0.0, mid_y, mid_z))
+                        .rotation(glam::Quat::from_rotation_x(-dir * theta).into())
+                        .friction(0.9),
+                )?,
+            );
         }
-        slab(&mut world, 13.0, 15.0, 0.15)?;
+        ground.push(slab(&mut world, 13.0, 15.0, 0.15)?);
     } else if !flat_only {
-        slab(&mut world, 6.0, 10.0, 0.15)?;
-        slab(&mut world, 13.0, 13.1, 0.15)?;
+        ground.push(slab(&mut world, 6.0, 10.0, 0.15)?);
+        ground.push(slab(&mut world, 13.0, 13.1, 0.15)?);
     }
+    let mut act = vec![0.0f32; crate::learn::ACT_LEN];
+    let mut ticks = 0u32;
     let settings = h::settings_for(&spec, 1.0, true);
     let body = h::spawn_with(&mut world, spec, &settings, Vec3::ZERO, trial.yaw)?;
     let mut w = Walker::new(&world, &body, style);
@@ -1428,7 +1496,18 @@ pub fn course(
                 (s.rot[h::PELVIS] * Vec3::X).y
             );
         }
-        w.tick(&mut world, &body, &cmd, DT)?;
+        match policy {
+            Some(p) => {
+                // (a decision every `repeat` ticks, held between, as it trained)
+                if ticks % p.repeat.max(1) == 0 {
+                    let obs = crate::march_env::observe(&world, &body, &s, &ground, &w, &cmd, &act);
+                    act = p.act(&obs);
+                }
+                crate::march_env::drive(&mut world, &body, &s, &mut w, &cmd, &act, p.share);
+            }
+            None => w.tick(&mut world, &body, &cmd, DT)?,
+        }
+        ticks += 1;
         let _ = world.step(DT)?;
         t += DT;
         frame(&world, &body, t);
@@ -1462,9 +1541,9 @@ pub fn course(
 }
 
 /// Which kerb slopes a foot is put down on, pitched to them (`MARCH_SLOPES`: "both", "up",
-/// "down"); none, the default: a foot goes down only on the level, as `settle` always had it
-/// (measured on the town's course, D-183: with "both" only march went further, glide and
-/// cautious fell at the slope's foot).
+/// "down"); none, the default: a foot goes down only on ground within `GENTLE` (measured on the
+/// town's course, D-183: with "both" only march went further, glide and cautious fell at the
+/// slope's foot).
 fn slopes() -> Option<&'static str> {
     static ONCE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     ONCE.get_or_init(|| std::env::var("MARCH_SLOPES").ok())
@@ -1496,9 +1575,20 @@ pub fn run(style: Option<&str>, body: Option<&str>) -> Result<(), Box<dyn std::e
         let speed = std::env::var("MARCH_SPEED")
             .ok()
             .and_then(|v| v.parse().ok());
+        // (`MARCH_SLOPE=0.045`: 16 s on a floor sloping that much, `MARCH_YAW` the way across)
+        let num = |k: &str| -> f32 {
+            std::env::var(k)
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0)
+        };
+        let slope = num("MARCH_SLOPE");
         let trial = Trial {
             town,
             speed,
+            slope,
+            flat: slope != 0.0,
+            yaw: num("MARCH_YAW"),
             ..Trial::default()
         };
         let c = course(
@@ -1533,6 +1623,127 @@ pub fn run(style: Option<&str>, body: Option<&str>) -> Result<(), Box<dyn std::e
     Ok(())
 }
 
+/// `lab march-policy FILE [STYLE]`: a robot walk with the learned correction in FILE (`""`: the
+/// walk alone, for comparison; STYLE: the walk, else the policy's own) on the courses the training
+/// aims at, each a line, then one line to pick snapshots by: how many it finished (on its feet to
+/// the end) and how far it got in all. The courses: the lab's (kerb, bar, stop, turn), the town's
+/// (its sloped kerb and the square step), the town's kerb 0.12 m high and come at aslant, the hills
+/// (D-186: 2.3% as dev has them and 4.5%, each up, down and across), and the flat with a shove.
+pub fn policy_courses(path: &str, style: Option<&str>) -> Result<(), Box<dyn std::error::Error>> {
+    let policy = if path.is_empty() {
+        None
+    } else {
+        Some(crate::policy::Policy::load(std::path::Path::new(path))?)
+    };
+    let name = style
+        .map(str::to_string)
+        .or_else(|| policy.as_ref().map(|p| p.body.clone()))
+        .unwrap_or_else(|| "march".into());
+    let st = Style::named(&name).ok_or(format!("no walk {name}"))?;
+    let spec = h::Spec::from_name("bodies/trooper.gmbd")?;
+    let mut trials: Vec<(&str, Trial)> = vec![
+        ("lab course", Trial::default()),
+        (
+            "town course",
+            Trial {
+                town: true,
+                ..Trial::default()
+            },
+        ),
+        (
+            "town kerb 0.12 m",
+            Trial {
+                town: true,
+                kerb: 0.12,
+                ..Trial::default()
+            },
+        ),
+        (
+            "town aslant 0.3 rad",
+            Trial {
+                town: true,
+                yaw: 0.3,
+                ..Trial::default()
+            },
+        ),
+    ];
+    for (label, slope, yaw) in [
+        ("hill 2.3% up", 0.023f32, 0.0f32),
+        ("hill 2.3% down", -0.023, 0.0),
+        ("hill 2.3% across", 0.023, 1.2),
+        ("hill 4.5% up", 0.045, 0.0),
+        ("hill 4.5% down", -0.045, 0.0),
+        ("hill 4.5% across", 0.045, 1.2),
+    ] {
+        trials.push((
+            label,
+            Trial {
+                flat: true,
+                slope,
+                yaw,
+                ..Trial::default()
+            },
+        ));
+    }
+    trials.push((
+        "flat, shoved 60 N s from the side",
+        Trial {
+            flat: true,
+            push: Some((8.0, Vec3::new(60.0, 0.0, 0.0))),
+            ..Trial::default()
+        },
+    ));
+    let (mut finished, mut far_all) = (0, 0.0f32);
+    for (label, tr) in &trials {
+        let c = course_with(
+            spec.clone(),
+            st,
+            Tune::for_style(st.name),
+            *tr,
+            policy.as_ref(),
+            |_, _, _| {},
+        )?;
+        // (how far: down the course to where it fell, or all of it; on the flat, its seconds up
+        // at its pace)
+        let far = match c.fell {
+            Some((_, p)) if !tr.flat => p.z.clamp(0.0, 16.0),
+            None if !tr.flat => 16.0,
+            Some((t, _)) => (t - 1.5).max(0.0) * st.speed,
+            None => 14.5 * st.speed,
+        };
+        if c.fell.is_none() {
+            finished += 1;
+        }
+        far_all += far;
+        println!(
+            "{label:<34} fell {:<14} far {far:5.1} m  speed {:.2} m/s{}",
+            c.fell
+                .map(|(t, p)| format!("{t:.1}s z{:.1}", p.z))
+                .unwrap_or("no".into()),
+            c.flat_speed,
+            if tr.flat {
+                String::new()
+            } else {
+                format!(
+                    "  kerb up {} down {}  bar {}",
+                    c.kerb_up, c.kerb_down, c.bar
+                )
+            }
+        );
+    }
+    println!(
+        "march-policy {}: {} {finished} of {} finished, {far_all:.1} m in all",
+        if path.is_empty() {
+            "(the walk alone)"
+        } else {
+            path
+        },
+        st.name,
+        trials.len()
+    );
+    Ok(())
+}
+
 impl Course {
     /// One number for the search: seconds on its feet, metres made down the course, each part of
     /// the course done, less the pace missed.
@@ -1546,21 +1757,18 @@ impl Course {
             };
             return t - 20.0 * (speed - trial.speed.unwrap_or(style.speed)).abs();
         }
-        // (on the whole course: its seconds up scaled to the flat's 16, each part done 1.5, the
-        // pace missed as on the flat)
-        let t = self.fell.map_or(40.0, |f| f.0) * 0.4;
+        // (on a course with kerbs: how far down it got, half a point a metre (all of it, 16 m, if
+        // it never fell), each part done 1.5, its seconds up a fifth each; its pace is the flat
+        // trials' to judge, as here the ramp up to it is in the measure)
+        let far = self.fell.map_or(16.0, |f| f.1.z.clamp(0.0, 16.0));
+        let t = self.fell.map_or(40.0, |f| f.0) * 0.2;
         let parts = [self.kerb_up, self.kerb_down, self.bar]
             .iter()
             .filter(|&&b| b)
             .count() as f32;
         let stopped = if self.stop_secs > 0.0 { 1.0 } else { 0.0 };
         let turned = if self.turn_secs > 0.0 { 1.0 } else { 0.0 };
-        let pace = if self.flat_speed > 0.0 {
-            (self.flat_speed - style.speed).abs() * 20.0
-        } else {
-            20.0
-        };
-        t + 1.5 * (parts + stopped + turned) - pace
+        0.5 * far + t + 1.5 * (parts + stopped + turned)
     }
 }
 
@@ -1644,6 +1852,17 @@ pub fn search(style: &str, n: usize, body: Option<&str>) -> Result<(), Box<dyn s
                 town: true,
                 ..Trial::default()
             });
+            // (`MARCH_HILLS=1`: the hills' steepest, 4.5%, up, down and across)
+            if std::env::var_os("MARCH_HILLS").is_some() {
+                for (slope, yaw) in [(0.045f32, 0.0f32), (-0.045, 0.0), (0.045, 1.2)] {
+                    v.push(Trial {
+                        flat: true,
+                        slope,
+                        yaw,
+                        ..Trial::default()
+                    });
+                }
+            }
             // (`MARCH_TOWN3=1`: the town's kerb lower, and come at aslant, too)
             if std::env::var_os("MARCH_TOWN3").is_some() {
                 v.push(Trial {
@@ -1939,29 +2158,29 @@ impl Tune {
                 push: 0.0,
             },
             "stomp" => Tune {
-                kb: 1.7530777,
-                kc: 1.342944,
-                swing_damp: 0.047338583,
-                replan: 0.95,
-                ease: 0.46040034,
-                gap: 0.13323483,
-                vel_lag: 0.07270189,
-                ankle: 0.40583023,
-                kv: 0.602754,
-                lean: -0.054293565,
+                kb: 1.6623071,
+                kc: 1.7109365,
+                swing_damp: 0.051975586,
+                replan: 0.86309016,
+                ease: 0.39430225,
+                gap: 0.13245109,
+                vel_lag: 0.08341859,
+                ankle: 0.33590096,
+                kv: 0.73773843,
+                lean: -0.03742474,
                 lead: 0.0,
                 consistent: 1.0,
-                ramp: 0.72695553,
-                sync: 0.7706929,
-                track_max: 0.08884679,
+                ramp: 0.9978239,
+                sync: 0.7764035,
+                track_max: 0.03,
                 stand_kp: 0.8,
                 stand_kd: 0.15,
                 stand_max: 0.06,
                 step: 0.7,
-                double: 1.5167938,
-                height: 0.011690795,
-                drop: 0.0,
-                push: 0.0,
+                double: 1.465068,
+                height: 0.021700965,
+                drop: 0.08638823,
+                push: 0.01885495,
             },
             "cautious" => Tune {
                 kb: 1.2589742,
@@ -2533,7 +2752,25 @@ pub fn try_rise(
     use crate::world::{DT, floor, new_world};
     let spec = h::Spec::from_name("bodies/trooper.gmbd")?;
     let mut world = new_world(1)?;
-    floor(&mut world)?;
+    // (`MARCH_RISE_SLOPE=0.023`: on a floor sloping that much along z, a hill's, D-186)
+    let slope: f32 = std::env::var("MARCH_RISE_SLOPE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    if slope != 0.0 {
+        let q = Quat::from_rotation_x(-slope.atan());
+        let c = q * Vec3::new(0.0, -0.5, 0.0);
+        let shape = Shape::new_box(Vec3::new(100.0, 0.5, 100.0).into()).expect("a box");
+        world.create_body(
+            &shape,
+            &BodySettings::new_static()
+                .position(RVec3::new(c.x, c.y, c.z))
+                .rotation(q.into())
+                .friction(0.9),
+        )?;
+    } else {
+        floor(&mut world)?;
+    }
     let settings = h::settings_for(&spec, 1.0, true);
     let body = match start {
         Start::Laid { a, yaw } => {

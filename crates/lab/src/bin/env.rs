@@ -3,7 +3,8 @@
 //!
 //! The trainer writes a header — `u32` envs, `u32` task (0 stand, 1 climb, 2 walk, 3 steer,
 //! 4 getup, 5 crawl, 6 the spider's walk, `lab::spider`: its build from `LAB_SPIDER_BODY`,
-//! in track mode a correction of `LAB_SHARE` on gmgof's walk), `u32`
+//! in track mode a correction of `LAB_SHARE` on gmgof's walk; 7 the black robots' walk,
+//! `lab::march_env`, a correction of `LAB_SHARE` on `march::Walker`), `u32`
 //! repeat (physics ticks per decision), `u32` mode (0 targets, 1 residual, 2 track), `u64`
 //! seed — and reads `u32` obs_len, `u32` act_len, then
 //! `envs × obs_len` f32: the first observations. Then, per round, it writes one `u8`
@@ -22,6 +23,7 @@ use std::io::{Read, Write};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use lab::env::{Env, Step, Task};
+use lab::march_env::TrooperEnv;
 use lab::policy::Mode;
 use lab::spider::SpiderEnv;
 
@@ -30,12 +32,16 @@ use lab::spider::SpiderEnv;
 enum Which {
     Human(Task),
     Spider,
+    /// The black robots' walk with a learned correction (D-183): its body `LAB_BODY`, its style
+    /// `LAB_ROBOT_STYLE`, the correction's reach `LAB_SHARE`.
+    Trooper,
 }
 
 impl Which {
     fn from_code(code: u32) -> Option<Self> {
         match code {
             6 => Some(Which::Spider),
+            7 => Some(Which::Trooper),
             c => Task::from_code(c).map(Which::Human),
         }
     }
@@ -44,6 +50,7 @@ impl Which {
         match self {
             Which::Human(_) => lab::learn::ACT_LEN,
             Which::Spider => lab::spider::ACT_LEN,
+            Which::Trooper => lab::learn::ACT_LEN,
         }
     }
 }
@@ -51,6 +58,7 @@ impl Which {
 enum Gym {
     Human(Env),
     Spider(SpiderEnv),
+    Trooper(Box<TrooperEnv>),
 }
 
 impl Gym {
@@ -68,6 +76,11 @@ impl Gym {
                 mode,
                 lab::motion::default_share(),
             )),
+            Which::Trooper => Gym::Trooper(Box::new(TrooperEnv::new(
+                seed,
+                repeat,
+                lab::motion::default_share(),
+            ))),
         }
     }
 
@@ -75,6 +88,7 @@ impl Gym {
         match self {
             Gym::Human(e) => e.observe(),
             Gym::Spider(e) => e.observe(),
+            Gym::Trooper(e) => e.observe(),
         }
     }
 
@@ -82,6 +96,7 @@ impl Gym {
         match self {
             Gym::Human(e) => e.step(act),
             Gym::Spider(e) => e.step(act),
+            Gym::Trooper(e) => e.step(act),
         }
     }
 
@@ -89,6 +104,7 @@ impl Gym {
         match self {
             Gym::Human(e) => e.reset(seed),
             Gym::Spider(e) => e.reset(seed),
+            Gym::Trooper(e) => e.reset(seed),
         }
     }
 }
@@ -273,7 +289,7 @@ fn write_rows(out: &mut impl Write, rows: &[Vec<f32>]) {
 
 fn serve() {
     let n = read_u32().expect("header: envs") as usize;
-    let task = Which::from_code(read_u32().expect("header: task")).expect("a task of 0 to 6");
+    let task = Which::from_code(read_u32().expect("header: task")).expect("a task of 0 to 7");
     let repeat = read_u32().expect("header: repeat").clamp(1, 60);
     let mode = Mode::from_code(read_u32().expect("header: mode")).expect("a mode of 0 to 2");
     let seed = read_exact(8)
@@ -318,6 +334,8 @@ fn main() {
         let secs = args.get(at + 1).and_then(|s| s.parse().ok()).unwrap_or(5.0);
         let task = if args.iter().any(|a| a == "spider") {
             Which::Spider
+        } else if args.iter().any(|a| a == "trooper") {
+            Which::Trooper
         } else {
             Which::Human(
                 args.iter()

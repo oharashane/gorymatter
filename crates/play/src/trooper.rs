@@ -9,9 +9,12 @@
 //!   the game is (no car's wheel stands on it: a tyre presses it softly, D-93), drawn in its own
 //!   colours, its parts sounding of metal. A vehicle meets it at its full weight (it is not in the
 //!   flesh the contact listener softens).
+//! - **Two types** (`Kind`): the trooper (look A) and the enforcer (look D,
+//!   `bodies/trooper-enforcer.gmbd`), one skeleton, so one walk and one damage for both.
 //! - **The walk** is `lab::march`: a hand-written controller on its joint motors, no learning; each
 //!   robot has one of its styles and walks a route of points, turning on the spot where the next
-//!   point is far round.
+//!   point is far round, and steering round what stands in its way (`steer`: rays every 0.1 m across
+//!   its width at knee and chest height, the gentlest way round first).
 //! - **Damage** (the owner, 2026-11-15: "only big sword hits to the head, or big physics to the
 //!   head should kill it. and only big hits to a limb should remove the limb, not typical sword
 //!   hits"): rounds spark off it and push it, as off any metal (`round_hits`). A part's speed
@@ -20,8 +23,9 @@
 //!   off. The sword: a stroke whose blade goes through it faster than `SWORD_BIG` takes the limb or,
 //!   at the head, wrecks it; slower, a spark and a knock. Wrecked, it comes apart into its metal
 //!   parts, each a body of its own.
-//! - **Down**: knocked over, it lies (its motors off after `DOWN_SECS`); `lab::march::Rise` is where a
-//!   get-up goes, and does not stand it yet (D-183).
+//! - **Down**: knocked over, it lies (its motors off after `DOWN_SECS`). With `PLAY_ROBOT_RISE=1` it
+//!   tries `lab::march::Rise` (searched keys, then the walk's balance from a crouch), which stands it
+//!   from some falls by popping up off the floor, not steadily (D-183); off otherwise.
 //! - **Eyes** (`Mood`): black, lit red while berserk (the later parts set it).
 
 use super::*;
@@ -79,7 +83,8 @@ pub(crate) fn steer(
     if clear(want) {
         return 0.0;
     }
-    for dev in [0.3f32, 0.6, 0.9, 1.2] {
+    // (the gentlest way round first: a walk turning hard as it walks can fall, D-183)
+    for dev in [0.15f32, 0.3, 0.45, 0.6, 0.9, 1.2] {
         for sgn in [1.0f32, -1.0] {
             if clear(want + sgn * dev) {
                 return sgn * dev;
@@ -168,13 +173,16 @@ pub(crate) struct Trooper {
     rise: lab::march::Rise,
     /// For pictures (`PLAY_ROBOT_KNOCK`): the tick it is shoved over forward at.
     pub(crate) knock_at: Option<u64>,
+    /// Its type.
+    pub(crate) kind: Kind,
 }
 
 /// The robots, their body and what is left of the wrecked.
 #[derive(Default)]
 pub(crate) struct Troopers {
     pub(crate) list: Vec<Trooper>,
-    spec: Option<Arc<h::Spec>>,
+    /// Each type's body, as loaded.
+    specs: Vec<(Kind, Arc<h::Spec>)>,
     /// Its parts' meshes in the table every welcome carries.
     pub(crate) meshes: Vec<u32>,
     /// The parts of wrecked robots: their objects and when they came apart.
@@ -187,8 +195,41 @@ pub(crate) struct Troopers {
 }
 
 /// The robots' body file: `PLAY_ROBOT_BODY`, else the trooper.
-fn body_file() -> String {
-    std::env::var("PLAY_ROBOT_BODY").unwrap_or_else(|_| "bodies/trooper-cyborg.gmbd".into())
+fn body_file(kind: Kind) -> String {
+    match kind {
+        Kind::Trooper => {
+            std::env::var("PLAY_ROBOT_BODY").unwrap_or_else(|_| "bodies/trooper-cyborg.gmbd".into())
+        }
+        Kind::Enforcer => "bodies/trooper-enforcer.gmbd".into(),
+    }
+}
+
+/// The two types of one style (the owner on look D, 2026-11-15: "close enough to robot a that they
+/// could be two types of the same style"): the same skeleton, joints, mass and walks, each its own
+/// mesh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// Look A, the evil cyborg's mesh refitted (`trooper-cyborg`): the default.
+    Trooper,
+    /// Look D, Irondust's sci-fi soldier refitted (`trooper-enforcer`).
+    Enforcer,
+}
+
+impl Kind {
+    pub(crate) fn named(name: &str) -> Option<Kind> {
+        match name {
+            "trooper" => Some(Kind::Trooper),
+            "enforcer" => Some(Kind::Enforcer),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Kind::Trooper => "trooper",
+            Kind::Enforcer => "enforcer",
+        }
+    }
 }
 
 /// Whether part `i` is an arm's or a leg's (a limb that can come off).
@@ -197,27 +238,40 @@ fn limb_part(i: usize) -> bool {
 }
 
 impl Game {
-    /// The robots' body, loaded once, its meshes in the table.
-    fn trooper_spec(&mut self) -> Result<Arc<h::Spec>, Box<dyn std::error::Error>> {
-        if let Some(s) = &self.troopers.spec {
+    /// A type's body, loaded once, its meshes in the table.
+    fn trooper_spec(&mut self, kind: Kind) -> Result<Arc<h::Spec>, Box<dyn std::error::Error>> {
+        if let Some((_, s)) = self.troopers.specs.iter().find(|(k, _)| *k == kind) {
             return Ok(s.clone());
         }
-        let spec = h::Spec::from_name(&body_file())?;
-        self.troopers.meshes = (0..h::PART_COUNT)
+        let spec = h::Spec::from_name(&body_file(kind))?;
+        let meshes: Vec<u32> = (0..h::PART_COUNT)
             .filter_map(|i| self.zrec.mesh_index(&spec, i))
             .collect();
-        self.troopers.spec = Some(spec.clone());
+        self.troopers.meshes.extend(meshes);
+        self.troopers.specs.push((kind, spec.clone()));
         Ok(spec)
     }
 
-    /// A robot standing with its soles at `feet`, facing `yaw`, walking `style`. Its index.
+    /// A robot (a trooper) standing with its soles at `feet`, facing `yaw`, walking `style`. Its
+    /// index.
     pub(crate) fn spawn_trooper(
         &mut self,
         feet: Vec3,
         yaw: f32,
         style: Style,
     ) -> Result<usize, Box<dyn std::error::Error>> {
-        let spec = self.trooper_spec()?;
+        self.spawn_trooper_as(feet, yaw, style, Kind::Trooper)
+    }
+
+    /// A robot of type `kind`, as `spawn_trooper`.
+    pub(crate) fn spawn_trooper_as(
+        &mut self,
+        feet: Vec3,
+        yaw: f32,
+        style: Style,
+        kind: Kind,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
+        let spec = self.trooper_spec(kind)?;
         let settings = flesh_settings(&spec);
         let body = h::spawn_with(&mut self.world, spec.clone(), &settings, feet, yaw)?;
         let mut objs = Vec::with_capacity(h::PART_COUNT);
@@ -231,7 +285,7 @@ impl Game {
         let eyes: Vec<[f32; 3]> = eye_points(&spec).iter().map(|e| e.to_array()).collect();
         for (i, &b) in body.parts.iter().enumerate() {
             let mesh = self.zrec.mesh_index(&spec, i);
-            let mut colour = json!({"p": spec.parts[i].colour, "part": h::PARTS[i].name, "robot": n, "walk": style.name});
+            let mut colour = json!({"p": spec.parts[i].colour, "part": h::PARTS[i].name, "robot": n, "walk": style.name, "kind": kind.name()});
             if i == h::HEAD && !eyes.is_empty() {
                 colour["eyes"] = json!(eyes);
                 colour["lit"] = json!(mood == Mood::Berserk);
@@ -289,6 +343,7 @@ impl Game {
             start_at: 0,
             rise: lab::march::Rise::default(),
             knock_at: None,
+            kind,
         });
         Ok(n)
     }
@@ -676,6 +731,42 @@ impl Game {
         self.knock(b, at, along * SWORD_KNOCK);
     }
 
+    /// The town's nearest kerb edge from `from` along one of the four axes within `most` m: where
+    /// the ground rises or falls 0.1 to 0.2 m within 0.6 m. The edge's foot on the lower side, the
+    /// way from the lower side up, and the lower ground's height.
+    fn kerb_near(&self, from: Vec3, most: f32) -> Option<(Vec3, Vec3, f32)> {
+        let mut best: Option<(f32, Vec3, Vec3, f32)> = None;
+        for dir in [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z] {
+            let n = (most / 0.05) as usize;
+            let hs: Vec<f32> = (0..n)
+                .map(|i| {
+                    let p = from + dir * (i as f32 * 0.05);
+                    self.floor_at(p.x, p.z, 3.0)
+                })
+                .collect();
+            for i in 0..n.saturating_sub(12) {
+                let d = hs[i + 12] - hs[i];
+                // (a steady rise or fall, nothing taller between: a kerb, not a post or a car)
+                let smooth = hs[i..=i + 12].iter().all(|&h| {
+                    h >= hs[i].min(hs[i + 12]) - 0.02 && h <= hs[i].max(hs[i + 12]) + 0.02
+                });
+                if (0.1..=0.2).contains(&d.abs()) && smooth {
+                    let dist = i as f32 * 0.05;
+                    if best.is_none_or(|b| dist < b.0) {
+                        let (foot, up, low) = if d > 0.0 {
+                            (from + dir * dist, dir, hs[i])
+                        } else {
+                            (from + dir * (dist + 0.6), -dir, hs[i + 12])
+                        };
+                        best = Some((dist, foot, up, low));
+                    }
+                    break;
+                }
+            }
+        }
+        best.map(|b| (b.1, b.2, b.3))
+    }
+
     /// `PLAY_ROBOT_DEMO` (D-183's pictures): at the server's first seconds, the five walks on the
     /// open paving by the start, each walking north, up a square kerb step laid across its way and
     /// down off it, then a quarter turn on the spot to the east; `PLAY_ROBOT_STYLES` some of them by name, comma-separated;
@@ -718,6 +809,45 @@ impl Game {
             .and_then(|v| v.parse::<f32>().ok())
             .unwrap_or(4.0)
             / DT) as u64;
+        // (`PLAY_ROBOT_KIND=enforcer`: look D's type)
+        let kind = std::env::var("PLAY_ROBOT_KIND")
+            .ok()
+            .and_then(|k| Kind::named(&k))
+            .unwrap_or(Kind::Trooper);
+        // (`PLAY_ROBOT_KERB=1`: on the town's own kerb nearest the start instead: 5 m out on the
+        // lower side, up the kerb's slope 4 m onto the higher, round on the spot, and back down
+        // 4 m past it; one robot)
+        if std::env::var_os("PLAY_ROBOT_KERB").is_some() {
+            let Some((foot, up, low)) = self.kerb_near(base, 40.0) else {
+                eprintln!("play: no kerb near the robots' demo");
+                return;
+            };
+            let Some(&st) = styles.first() else {
+                return;
+            };
+            let start = foot - up * 5.0;
+            let feet = Vec3::new(start.x, low, start.z);
+            println!(
+                "play: the robots' demo on the town's kerb at {:.1}, {:.1}, up toward {:?}",
+                foot.x, foot.z, up
+            );
+            match self.spawn_trooper_as(feet, up.x.atan2(up.z), st, kind) {
+                Ok(t) => {
+                    let tr = &mut self.troopers.list[t];
+                    tr.route = vec![foot + up * 4.0, foot - up * 4.0];
+                    tr.start_at = self.tick + wait;
+                    println!(
+                        "play: robot {t} ({}) at {:.1}, {:.1}, its pelvis object {}",
+                        st.name,
+                        feet.x,
+                        feet.z,
+                        tr.objs[h::PELVIS]
+                    );
+                }
+                Err(e) => eprintln!("play: a robot for the demo: {e}"),
+            }
+            return;
+        }
         for (n, st) in styles.into_iter().enumerate() {
             let start = base + along * (n as f32 * gap);
             let feet = Vec3::new(start.x, self.floor_at(start.x, start.z, 2.0), start.z);
@@ -752,7 +882,7 @@ impl Game {
                 );
                 self.objs[o].mat = "concrete";
             }
-            match self.spawn_trooper(feet, yaw, st) {
+            match self.spawn_trooper_as(feet, yaw, st, kind) {
                 Ok(t) => {
                     let tr = &mut self.troopers.list[t];
                     // along the street, up the step and down off it, on to 11 m, then a quarter

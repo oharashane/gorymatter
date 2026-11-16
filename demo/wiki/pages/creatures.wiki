@@ -60,7 +60,11 @@ The owner's opposition once people were no longer to be victims: "All-black Term
 - **Its eyes.** The owner: "robot eyes should reflect the mood, black by default, red when berserk ... when targeting player for termination" [D-183]. Lit, "the page lays a red dot and its glow over each" [D-183].
 - **How it walks.** Nothing is trained: "Each tick it chooses every part's orientation and aims the joint motors at the rotations between them." [D-183] The next foot "goes where the capture point" [D-183] says, and "a foot never lands across an edge" [D-183], so "it steps up a kerb and over a bar" [D-183]. There are five walks to choose from: march, glide, stomp, cautious and patrol [D-183]. Their constants were searched, not felt: "This tunes a hand-written controller; no policy is trained." [D-183]
 - **What hurts it.** The owner: "only big sword hits to the head, or big physics to the head should kill it. and only big hits to a limb should remove the limb, not typical sword hits" [D-183]. So "Rounds spark off it and push it as off any metal" [D-183]; a limb jolted hard enough "comes off (a piece of its own)" [D-183]; wrecked, "it comes apart into its fourteen metal parts" [D-183].
-- **Not yet.** "Down and getting up: not done." [D-183]
+- **Its types and looks.** "Two types of one style" [D-183]: the trooper and the enforcer, whose look the owner kept: "D enforcer could be useful for something later so dont toss it, but it isn't the main robot" [D-183]. The trooper's eyes were moved down into its sockets, and then: "robot eyes are great" [D-183]. A realistic skeleton is being worked on as a look: "don't give up on it yet" [D-183].
+- **Hills and kerbs.** On a hill "each foot is pitched and rolled flat to it, swinging and standing" [D-183]. Kerbs are harder: "No walk is yet safe at a kerb." [D-183]
+- **Round things in its way.** It casts "Rays across its width at knee and chest height, the gentlest way round first" [D-183].
+- **Getting up.** "a get-up that stands it from some falls, not steady" [D-183]: it is off in the game.
+- **Training.** The owner: "yes train walking" [D-183]. "A learned correction on top of march's walk" [D-183] is built and waits to be run.
 
 ## The spider
 

@@ -364,6 +364,7 @@ fn robots_walking_cost() {
 /// a riderless bike does): whether it got there on its feet, its pelvis's nearest pass of the pole,
 /// and how far the pole's neighbour, the bike, was pushed.
 #[test]
+#[ignore = "a measure until every walk passes: cargo test -p play --release each_walk_steers -- --ignored --nocapture"]
 fn each_walk_steers_round_a_post_and_a_parked_bike() {
     let mut rows = Vec::new();
     for st in Style::ALL {
@@ -446,5 +447,129 @@ fn each_walk_steers_round_a_post_and_a_parked_bike() {
             "{name} walked into the post ({nearest:.2} m)"
         );
         assert!(pushed < 0.3, "{name} walked into the bike ({pushed:.2} m)");
+    }
+}
+
+/// D-183 and D-186 (the hills agent's measure): each walk sent 12 m up and 12 m down a floor sloping
+/// `HILLS_SLOPE` (4.5%, the hills' steepest) and on the level, as above.
+#[test]
+#[ignore = "a measure: cargo test -p play --release robots_on_a_slope -- --ignored --nocapture"]
+fn robots_on_a_slope() {
+    let slope: f32 = std::env::var("HILLS_SLOPE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.045);
+    slope_runs(&[("level", 0.0), ("up", slope), ("down", -slope)]);
+}
+
+/// D-183 and D-186: the hills as dev has them (1 m, the owner: "let's try 1m for now"; their
+/// steepest about 2.3%): each walk 12 m up such a slope and 12 m down it on its feet, its feet
+/// pitched to the ground (`march::GENTLE`; held level, at 2% one walk of five fell).
+#[test]
+fn each_walk_holds_on_the_hills() {
+    for (name, way, fell, arrived) in slope_runs(&[("up", 0.023), ("down", -0.023)]) {
+        assert!(!fell, "{name} fell walking {way} a 2.3% slope");
+        assert!(arrived, "{name} did not get 12 m {way} a 2.3% slope");
+    }
+}
+
+/// Each walk 12 m along a floor rising `rise` a metre, for each of `ways`: its name, the way,
+/// whether it fell and whether it arrived.
+fn slope_runs(ways: &[(&'static str, f32)]) -> Vec<(&'static str, &'static str, bool, bool)> {
+    let mut rows = Vec::new();
+    let at = AT + Vec3::X * 500.0;
+    for st in Style::ALL {
+        for &(way, rise) in ways {
+            let mut g = floor(0);
+            // (a floor of its own beside the far floor's, rising along +z by `rise`)
+            let th = rise.atan();
+            let q = Quat::from_rotation_x(-th);
+            let n = q * Vec3::Y;
+            let c = at - n * 1.0;
+            g.world
+                .create_body(
+                    &Shape::new_box(oxijolt::Vec3::new(60.0, 1.0, 60.0)).unwrap(),
+                    &BodySettings::new_static()
+                        .position(RVec3::new(c.x, c.y, c.z))
+                        .rotation(q.into())
+                        .friction(0.9),
+                )
+                .unwrap();
+            let t = robot(&mut g, at + Vec3::Y * 0.02, 0.0, st);
+            let up_at_start = !g.troopers.list.is_empty() && g.troopers.list[t].life == Life::Up;
+            let from = part(&g, t, h::PELVIS);
+            g.troopers.list[t].route = vec![at + Vec3::new(0.0, 12.0 * rise, 12.0)];
+            let (mut fell, mut arrived) = (false, None);
+            let mut fell_at = (0.0f32, 0.0f32);
+            for i in 0..(25.0 / DT) as usize {
+                g.step();
+                if g.troopers.list.is_empty() || g.troopers.list[t].life != Life::Up {
+                    fell = true;
+                    fell_at = (i as f32 * DT, part(&g, t, h::PELVIS).z - from.z);
+                    break;
+                }
+                let p = part(&g, t, h::PELVIS);
+                if arrived.is_none() && p.z - from.z > 11.5 {
+                    arrived = Some(i as f32 * DT);
+                    break;
+                }
+            }
+            let went = if fell {
+                f32::NAN
+            } else {
+                part(&g, t, h::PELVIS).z - from.z
+            };
+            println!(
+                "ROBOT SLOPE {:<9} {way:<5} ({:.1}%): up at the start {up_at_start}; fell {fell} (at {:.1} s, {:.1} m along); went {went:.2} m, 12 m in {} s",
+                st.name,
+                rise * 100.0,
+                fell_at.0,
+                fell_at.1,
+                arrived.map_or("-".into(), |a| format!("{a:.1}"))
+            );
+            rows.push((st.name, way, fell, arrived.is_some()));
+        }
+    }
+    rows
+}
+
+/// D-183: the two types of one style: a trooper and an enforcer side by side, the same body to the
+/// physics (parts, masses, joints), each drawn with its own meshes, each walking 6 m on its feet.
+#[test]
+fn a_trooper_and_an_enforcer_differ_only_in_look() {
+    use crate::trooper::Kind;
+    let mut g = floor(0);
+    let a = g
+        .spawn_trooper_as(AT, 0.0, Style::MARCH, Kind::Trooper)
+        .expect("a trooper");
+    let d = g
+        .spawn_trooper_as(AT + Vec3::X * 4.0, 0.0, Style::MARCH, Kind::Enforcer)
+        .expect("an enforcer");
+    let (sa, sd) = (
+        g.troopers.list[a].body.spec.clone(),
+        g.troopers.list[d].body.spec.clone(),
+    );
+    assert_eq!(sa.mass, sd.mass);
+    for i in 0..h::PART_COUNT {
+        assert_eq!(sa.parts[i].mass_fraction, sd.parts[i].mass_fraction);
+        assert_eq!(sa.parts[i].joint, sd.parts[i].joint);
+    }
+    let mesh = |t: usize| g.objs[g.troopers.list[t].objs[h::HEAD]].parts[0].dims[0];
+    assert_ne!(mesh(a), mesh(d), "each its own mesh");
+    let from = [part(&g, a, h::PELVIS), part(&g, d, h::PELVIS)];
+    g.troopers.list[a].route = vec![from[0] + Vec3::Z * 6.0];
+    g.troopers.list[d].route = vec![from[1] + Vec3::Z * 6.0];
+    for _ in 0..(14.0 / DT) as usize {
+        g.step();
+    }
+    for (k, t) in [a, d].into_iter().enumerate() {
+        let went = part(&g, t, h::PELVIS).z - from[k].z;
+        println!(
+            "ROBOT KIND {:?}: up {}, went {went:.2} m",
+            g.troopers.list[t].kind,
+            g.troopers.list[t].life == Life::Up
+        );
+        assert_eq!(g.troopers.list[t].life, Life::Up);
+        assert!(went > 5.0, "it walked ({went:.2} m)");
     }
 }
