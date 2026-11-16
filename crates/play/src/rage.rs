@@ -42,12 +42,38 @@ const ON_IT: f32 = 3.0;
 const STRIKE_NEAR: f32 = 1.6;
 const AT_WINDOW: f32 = 1.3;
 const STAND_NEAR: f32 = 1.0;
-/// Reaching in it goes at `REACH_SPEED` of its top speed; its jaws not `CAUGHT_GAIN` m nearer them
-/// in `CAUGHT_FOR` s, it is caught and backs out `CAUGHT_BACK` s.
+/// Reaching in, its jaws not `CAUGHT_GAIN` m nearer them in `CAUGHT_FOR` s, it is caught and lines
+/// up again (D-187); as D-182 had it (the den's `poised` off), it walked its head in at
+/// `REACH_SPEED` of its top speed and backed out `CAUGHT_BACK` s when caught.
 const REACH_SPEED: f32 = 0.3;
 const CAUGHT_GAIN: f32 = 0.05;
 const CAUGHT_FOR: f32 = 3.0;
 const CAUGHT_BACK: f32 = 1.0;
+/// Reaching in through an opening poised (D-187): its body turned square to the opening, its nose up
+/// `REACH_PITCH` rad, lined up with its jaws `STANDOFF` m outside the point of them it goes for at
+/// `LINE_UP_SPEED` m/s, then in at `REACH_IN_SPEED` until its jaws are `DEEP` m past it; lined up
+/// within `LINED_UP` m, or after `LINE_UP_MOST` s, it goes in. The point it goes for is on the seat
+/// body nearest a point `REACH_LOW` m under the opening's middle (its fangs come in over the sill);
+/// its feet are re-planted as it goes, each more than `RESTEP_FAR` m from where it would stand under
+/// the goal, drawn in to `RESTEP_OUT` of its reach.
+const REACH_PITCH: f32 = 0.35;
+const STANDOFF: f32 = 0.35;
+const DEEP: f32 = 0.08;
+const LINE_UP_SPEED: f32 = 0.5;
+const REACH_IN_SPEED: f32 = 0.25;
+const LINED_UP: f32 = 0.12;
+const LINE_UP_MOST: f32 = 3.0;
+const REACH_LOW: f32 = 0.0;
+const REACH_EDGE: f32 = 0.04;
+/// While it reaches in its front pair are held up out of the way (in its own frame, m), raised over
+/// `RAISE_TIME` s.
+const RAISED: Vec3 = Vec3::new(1.3, 1.0, 0.2);
+const RAISE_TIME: f32 = 0.6;
+const RESTEP_FAR: f32 = 0.5;
+const RESTEP_OUT: f32 = 0.75;
+/// Its eyes are told hot to every page when it goes berserk and calm when it stops (D-187), and
+/// told again every `EYES_AGAIN` s while it lasts, so a page that joined since catches up.
+const EYES_AGAIN: f32 = 3.0;
 
 /// A spider's rage: the car it goes for (its slot) until a tick, since when, the window it strikes
 /// at (a point on it) and how far into the strikes it is, and how often it went berserk.
@@ -67,12 +93,159 @@ pub(crate) struct Rage {
     pub(crate) backing: bool,
     pub(crate) rages: u32,
     pub(crate) tries: u32,
+    /// When its eyes were last told hot (D-187).
+    eyes_told: u64,
+    /// Reaching in poised (D-187): lining up outside the opening (0) or going in (1), and since when.
+    pub(crate) reach_in: Option<(u8, u64)>,
+    /// Ripping a roof (D-187, `rip`), the car whose roof it gave up on, and what each rip came to.
+    pub(crate) rip: Option<crate::rip::Rip>,
+    pub(crate) rip_done: Option<usize>,
+    pub(crate) ripped: Vec<crate::rip::Ripped>,
+}
+
+/// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
+/// a test that sets one beside a car, D-187).
+pub(crate) fn set_berserk(g: &mut Game, i: usize, slot: usize) {
+    let tick = g.tick;
+    let r = &mut g.spiders[i].rage;
+    r.car = Some(slot);
+    r.until = tick + (FOR / DT) as u64;
+    r.since = tick;
+    r.rages += 1;
 }
 
 impl Game {
     /// Whether anyone sits in car `slot` (at its wheel or riding).
     pub(crate) fn peopled(&self, slot: usize) -> bool {
         self.vehs[slot].driver.is_some() || !self.sitting_in(slot).is_empty()
+    }
+
+    /// Spider `i`'s eyes told hot (berserk) or calm to every page (D-187; the owner, 2026-11-15: "the
+    /// spider eyes should glow brighter when berserk too"): its cephalothorax's object, which carries
+    /// them.
+    pub(crate) fn tell_eyes(&mut self, i: usize, on: bool) {
+        let torso = self.spiders[i].spider.torso;
+        self.spiders[i].rage.eyes_told = if on { self.tick.max(1) } else { 0 };
+        let Some(obj) = self
+            .objs
+            .iter()
+            .position(|o| o.alive && o.body == Some(torso))
+        else {
+            return;
+        };
+        let at = pose(&self.world, torso).map_or(Vec3::ZERO, |p| p.0);
+        self.event_unheard("berserk", at, json!({"obj": obj, "on": on}));
+    }
+
+    /// The point of whoever sits in car `slot` its fangs go for through the opening `pane` left: on
+    /// the body that stands for them on their seat (D-171), its face toward the opening, nearest a
+    /// point `REACH_LOW` m under the opening's middle and along it no nearer its ends than its head's
+    /// half width and `REACH_EDGE` (so its head comes in clear of them) where the body allows.
+    pub(crate) fn seat_target(&self, slot: usize, pane: &crate::windows::Pane) -> Option<Vec3> {
+        let k = (0..self.players.len())
+            .find(|&k| self.aboard(k) == Some(crate::seats::Car::Jolt(slot)))?;
+        let body = self
+            .seat_of_player(k)
+            .and_then(|(car, n)| self.seat_body(car, n))?;
+        let (p, q) = pose(&self.world, body)?;
+        let half = Vec3::from(DRIVER_HALF);
+        let at = |from: Vec3| p + q * (q.inverse() * (from - p)).clamp(-half, half);
+        let low = pane.c - Vec3::Y * REACH_LOW;
+        let first = at(low);
+        // (along the opening, kept clear of its ends)
+        let (lu, du) = (pane.u.length(), pane.u.normalize_or_zero());
+        let room = (lu - lab::spider::CEPH_HALF.x - REACH_EDGE).max(0.0);
+        let along = (first - pane.c).dot(du).clamp(-room, room);
+        let from = low + du * along;
+        let second = at(from);
+        Some(if (second - from).dot(du).abs() < 0.02 {
+            second
+        } else {
+            first
+        })
+    }
+
+    /// Where spider `i` would stand lined up to reach in through the opening of car `slot`'s pane
+    /// `panel` at whoever sits there (as `reach_poised` lines up: square to it, its jaws `STANDOFF` m
+    /// short of the point it goes for), on the ground under that, and the way it faces (yaw): for a
+    /// scene or a test that sets it there.
+    pub(crate) fn reach_stand(&self, slot: usize, panel: usize) -> Option<(Vec3, f32)> {
+        let pane = self
+            .panes(slot)
+            .into_iter()
+            .find(|p| p.glass == crate::windows::Glass::Panel(panel))?;
+        let target = self.seat_target(slot, &pane)?;
+        let inward = -pane.n.with_y(0.0).normalize_or(-pane.n);
+        let yaw = inward.x.atan2(inward.z);
+        let stand = target - Quat::from_rotation_y(yaw) * crate::poise::jaws() - inward * STANDOFF;
+        Some((stand, yaw))
+    }
+
+    /// Spider `i` reaching in through `pane`'s opening at `target` poised (D-187): lined up square to
+    /// it outside, its jaws `STANDOFF` m short of the target, then in until they are `DEEP` past it;
+    /// its jaws not `CAUGHT_GAIN` m nearer in `CAUGHT_FOR` s, it is caught and lines up again.
+    fn reach_poised(&mut self, i: usize, pane: &crate::windows::Pane, target: Vec3) {
+        let tick = self.tick;
+        if self.spiders[i].poise.is_none() {
+            self.poise_begin(i);
+            // (its front pair held up out of the way of the car, D-187: with them on the ground the
+            // knees of the pair pressed on the car's side and it got its jaws in 4 times of 5 lined
+            // up at the opening, held up 5 of 5)
+            let mut keep = [false; lab::spider::LEGS];
+            keep[0] = true;
+            keep[4] = true;
+            if let Some(p) = self.spiders[i].poise.as_mut() {
+                p.restep = Some(crate::poise::Restep {
+                    far: RESTEP_FAR,
+                    out: RESTEP_OUT,
+                    keep,
+                });
+            }
+            let b = self.spiders[i].spider.build;
+            for (leg, side) in [(0usize, 1.0f32), (4, -1.0)] {
+                let to = b.hip(leg) + Vec3::new(side * RAISED.x, RAISED.y, RAISED.z);
+                self.poise_raise(i, leg, to, RAISE_TIME);
+            }
+            let r = &mut self.spiders[i].rage;
+            r.reach_in = Some((0, tick));
+            r.best = (f32::INFINITY, tick);
+        }
+        let inward = -pane.n.with_y(0.0).normalize_or(-pane.n);
+        let rot =
+            Quat::from_rotation_y(inward.x.atan2(inward.z)) * Quat::from_rotation_x(-REACH_PITCH);
+        let jaws = crate::poise::jaws();
+        let stand = target - rot * jaws - inward * STANDOFF;
+        let deep = target - rot * jaws + inward * DEEP;
+        let (pos, now, _, _) = self.spiders[i].spider.torso_state(&self.world);
+        let jaws_now = pos + now * jaws;
+        let (phase, since) = self.spiders[i].rage.reach_in.unwrap_or((0, tick));
+        let Some(p) = self.spiders[i].poise.as_mut() else {
+            return;
+        };
+        match phase {
+            0 => {
+                p.goal = (stand, rot);
+                p.speed = LINE_UP_SPEED;
+                let lined = (p.at - stand).length() < 0.02 && (pos - stand).length() < LINED_UP;
+                if lined || tick > since + (LINE_UP_MOST / DT) as u64 {
+                    let r = &mut self.spiders[i].rage;
+                    r.reach_in = Some((1, tick));
+                    r.best = (jaws_now.distance(target), tick);
+                }
+            }
+            _ => {
+                p.goal = (deep, rot);
+                p.speed = REACH_IN_SPEED;
+                let d = jaws_now.distance(target);
+                let r = &mut self.spiders[i].rage;
+                if d < r.best.0 - CAUGHT_GAIN {
+                    r.best = (d, tick);
+                } else if tick > r.best.1 + (CAUGHT_FOR / DT) as u64 {
+                    r.reach_in = Some((0, tick));
+                    r.tries += 1;
+                }
+            }
+        }
     }
 
     /// Car `slot`'s middle, turn, velocity and half size.
@@ -133,8 +306,18 @@ impl Game {
         if tick >= r.until || slot >= self.vehs.len() {
             r.car = None;
             r.strike = None;
+            r.reach_in = None;
+            r.rip = None;
             self.spiders[i].climb.sticky = false;
+            if self.spiders[i].poise.is_some() {
+                self.poise_end(i);
+            }
+            self.tell_eyes(i, false);
             return None;
+        }
+        // (its eyes hot, told now and again while it lasts, D-187)
+        if r.eyes_told == 0 || tick >= r.eyes_told + (EYES_AGAIN / DT) as u64 {
+            self.tell_eyes(i, true);
         }
         let (c, _, v, _) = self.car_box(slot)?;
         // (at the car with someone still in it, it keeps at it: the chase's while runs from when
@@ -173,6 +356,25 @@ impl Game {
         let mut strike = None;
         let mut reach = None;
         let mut speed = 1.0;
+        let mut poised = false;
+        // (at a car with a roof, someone in it: the roof first, ripped off by its legs, D-187)
+        if on_it
+            && let Some(head) = inside
+            && let Some((dir, speed)) = self.rip_way(i, slot, pos, head)
+        {
+            let r = &mut self.spiders[i].rage;
+            r.strike = None;
+            r.reach = None;
+            r.backing = false;
+            return Some((dir, speed));
+        }
+        // (a rip that ended without the roof: no longer poised for it)
+        if self.spiders[i].rage.rip.is_some() && !on_it {
+            self.spiders[i].rage.rip = None;
+            if self.spiders[i].poise.is_some() {
+                self.poise_end(i);
+            }
+        }
         let dir = match (on_it, inside, window) {
             (true, Some(head), Some(pane)) => {
                 let out = pane.n.with_y(0.0).normalize_or_zero();
@@ -191,8 +393,8 @@ impl Game {
                         strike = Some(pane.nearest(head, 0.08));
                         speed = 0.5;
                         (head - pos).normalize_or_zero()
-                    } else {
-                        // (the glass gone: its head along the line through the hole to their head
+                    } else if !self.den.tune.poised {
+                        // (as D-182 had it: its head along the line through the hole to their head
                         // and chest; caught, it backs out a moment and comes again)
                         let at = head - Vec3::Y * 0.2;
                         reach = Some(at);
@@ -215,6 +417,17 @@ impl Game {
                             speed = REACH_SPEED;
                         }
                         (at - pos).normalize_or_zero()
+                    } else {
+                        // (the glass gone: poised, its body moved by its legs to bring its fangs in
+                        // through the hole at the body that stands for them in their seat, D-187)
+                        let at = self
+                            .seat_target(slot, &pane)
+                            .unwrap_or(head - Vec3::Y * 0.2);
+                        reach = Some(at);
+                        self.reach_poised(i, &pane, at);
+                        poised = true;
+                        speed = 0.0;
+                        (at - pos).with_y(0.0).normalize_or_zero()
                     }
                 }
             }
@@ -227,9 +440,14 @@ impl Game {
                 (aim - pos).with_y(0.0).normalize_or_zero()
             }
         };
+        // (out of reach of the opening, its poise is over, D-187)
+        if !poised && self.spiders[i].poise.is_some() {
+            self.poise_end(i);
+            self.spiders[i].rage.reach_in = None;
+        }
         self.spiders[i].rage.strike = strike;
         self.spiders[i].rage.reach = reach;
-        if reach.is_none() {
+        if reach.is_none() && !poised {
             self.spiders[i].rage.best = (f32::INFINITY, 0);
         }
         let backing = tick < self.spiders[i].rage.back_until;

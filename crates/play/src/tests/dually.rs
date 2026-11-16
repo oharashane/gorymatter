@@ -1582,6 +1582,8 @@ fn curl(f: &mut VehicleFile, more: f32, h: f32) {
             mass: 100.0 * h,
             breaks: p.breaks,
             twist: None,
+            seam: None,
+            twist_arm: None,
             crush: None,
             on: None,
             tilt: [a.to_degrees(), b.to_degrees(), c.to_degrees()],

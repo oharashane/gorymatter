@@ -385,7 +385,20 @@ pub(crate) struct Hunter {
     pub(crate) rage: crate::rage::Rage,
     /// Spinning silk (D-182, for the webs to come): none.
     pub(crate) spin: Option<Spin>,
+    /// Moving its body by its legs with its feet held (D-187, `poise`), and the angles a poise last
+    /// set with how much of them its walk still takes (eased out over `UNPOISE` s).
+    pub(crate) poise: Option<crate::poise::Poise>,
+    pub(crate) unpoise: Option<([f32; sp::JOINTS], f32)>,
+    /// Getting from what it stands on onto a wall ahead (D-187, `wall`), how often it got on and
+    /// how often it gave up.
+    pub(crate) mount: Option<crate::wall::Mount>,
+    pub(crate) mounted: u32,
+    pub(crate) mount_failed: u32,
 }
+
+/// After a poise its walk takes its legs back from the poise's angles over this long (s, D-187):
+/// leg targets move along paths, never in steps.
+pub(crate) const UNPOISE: f32 = 0.5;
 
 /// Where its silk comes from (D-182, ready for the webs, the next item): the tip of its abdomen,
 /// in the abdomen's own frame (its rear end, a little under its middle).
@@ -469,14 +482,14 @@ pub(crate) fn looks(spider: &Spider) -> Vec<(BodyId, Vec<Vis>)> {
             [c.x * 0.8, 0.045, 0.035],
             eye_at,
             Quat::IDENTITY,
-            json!({"glow": EYE_RED}),
+            json!({"glow": EYE_RED, "eyes": true}),
         ),
         plain(
             "box",
             [c.x * 0.8 + 0.05, 0.09, 0.06],
             eye_at,
             Quat::IDENTITY,
-            json!({"glow": EYE_RED, "halo": true}),
+            json!({"glow": EYE_RED, "halo": true, "eyes": true}),
         ),
     ];
     // its fangs, as solid as drawn
@@ -768,6 +781,11 @@ impl Game {
             climb: Climb::default(),
             rage: crate::rage::Rage::default(),
             spin: None,
+            poise: None,
+            unpoise: None,
+            mount: None,
+            mounted: 0,
+            mount_failed: 0,
             foot_probe: Shape::new_sphere(build.tibia.1 + STICK_GAP)?,
         });
         Ok(())
@@ -1186,6 +1204,15 @@ impl Game {
     /// Spider `i`'s targets this tick: its last decision outright (spider3's), or gmgof's walk
     /// steered the way it is told with its last correction on it (`lab::spider::drive`).
     fn walk_spider(&mut self, i: usize) {
+        // (getting onto a wall, D-187)
+        if self.spiders[i].mount.is_some() {
+            self.mount_tick(i);
+        }
+        // (poised: its body moved by its legs, its feet held, D-187)
+        if self.spiders[i].poise.is_some() {
+            self.poise_tick(i);
+            return;
+        }
         if self.spiders[i].climb.on() && self.spiders[i].walker.tracks() {
             self.walk_climbing(i);
             return;
@@ -1202,9 +1229,27 @@ impl Game {
                 &s.last,
                 share,
             );
+            // (just out of a poise: from its angles to the walk's, along a path, D-187)
+            if s.unpoise.is_some() {
+                let q = s.gait.angles(&s.spider.build);
+                let q = Self::unpoised(s, q);
+                s.spider.set_angles(&mut self.world, &q);
+            }
         } else {
             s.spider.set_targets(&mut self.world, &s.last);
         }
+    }
+
+    /// The walk's angles `q` with what is left of the last poise's (D-187), that share easing out.
+    fn unpoised(s: &mut Hunter, mut q: [f32; sp::JOINTS]) -> [f32; sp::JOINTS] {
+        if let Some((from, k)) = s.unpoise {
+            for j in 0..sp::JOINTS {
+                q[j] += (from[j] - q[j]) * k;
+            }
+            let k = k - DT / UNPOISE;
+            s.unpoise = (k > 0.0).then_some((from, k));
+        }
+        q
     }
 
     /// Spider `i`'s planted feet stuck to what they stand on while it chooses to stick (D-182):
@@ -1239,11 +1284,12 @@ impl Game {
         for (leg, &foot) in feet.iter().enumerate() {
             let keep = was[leg] && planted_stuck < knob("KEEP", STICK_KEEP as f32) as u32;
             let striking = s.rage.strike_in > 0.0 && (leg == 0 || leg == 4);
-            if !s.spider.has_joint(leg * 3 + 2)
-                || !(s.gait.planted(leg) || keep)
-                || !foot.is_finite()
-                || striking
-            {
+            // (poised, the feet it holds stick and the ones it swings do not, D-187)
+            let planted = match &s.poise {
+                Some(p) => p.holds(leg),
+                None => (s.gait.planted(leg) || keep) && !striking,
+            };
+            if !s.spider.has_joint(leg * 3 + 2) || !planted || !foot.is_finite() {
                 continue;
             }
             let query = oxijolt::CollideShape::new(&s.foot_probe, v3(foot), Quat::IDENTITY.into())
@@ -1454,6 +1500,8 @@ impl Game {
                 }
             }
         }
+        // (just out of a poise, D-187)
+        let q = Self::unpoised(s, q);
         s.spider.set_angles(&mut self.world, &q);
     }
 
@@ -1612,6 +1660,12 @@ impl Game {
         s.spider.set_targets(&mut self.world, &rest);
         s.down = 0;
         s.wait = 0;
+        // (no move of its legs carried over, D-187)
+        if s.poise.take().is_some() {
+            s.climb.held = None;
+        }
+        s.unpoise = None;
+        s.mount = None;
     }
 
     /// Every body of spider `i` put in its standing pose about `at` (on the ground there),
@@ -1645,6 +1699,12 @@ impl Game {
         s.spider.set_targets(&mut self.world, &rest);
         s.down = 0;
         s.wait = 0;
+        // (no move of its legs carried over, D-187)
+        if s.poise.take().is_some() {
+            s.climb.held = None;
+        }
+        s.unpoise = None;
+        s.mount = None;
     }
 
     /// After the step: a player on foot (or in an open vehicle, D-86) its cephalothorax touches,
@@ -2016,6 +2076,17 @@ impl Game {
         s.dead = Some(self.tick);
         s.deaths += 1;
         s.closing.clear();
+        // (no longer poised or berserk: its eyes calm again, D-187)
+        s.poise = None;
+        s.mount = None;
+        s.unpoise = None;
+        s.climb.held = None;
+        if s.rage.car.take().is_some() {
+            s.rage.strike = None;
+            s.rage.reach = None;
+            self.tell_eyes(i, false);
+        }
+        let s = &mut self.spiders[i];
         // (limp, or its legs curled as it lies, D-182)
         s.spider.curl(&mut self.world);
         let at = s.spider.torso_state(&self.world).0;
