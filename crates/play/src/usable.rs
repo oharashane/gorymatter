@@ -115,6 +115,8 @@ pub(crate) enum Use {
     Garage,
     /// A race track gate's leaves swung open or shut (D-129): gate `i`, by its leaf `l`.
     Gate(usize, usize),
+    /// A door of the robots' base (D-189): a cell's (from outside) or the command tower's.
+    BaseDoor(usize),
     /// A zombie source's manhole cover swung shut or open (D-140's addition).
     Cover(usize),
     /// The range's lane `i`'s board cleared.
@@ -377,6 +379,7 @@ impl Game {
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
+            Use::BaseDoor(i) => self.base_door_use(k, i),
             Use::Cover(i) => self.cover_use(k, i),
             Use::Lane(i) => self.clear_lane(i, Some(id)),
             Use::Sun => self.flip_sun(k),
@@ -1014,6 +1017,29 @@ impl Game {
                 );
             }
         }
+        // (the robots' base's doors by their leaves: a cell's only from outside, D-189)
+        for (i, d) in self.base.doors.iter().enumerate() {
+            if d.hinge.is_none() || d.spec.hinge.distance(s.eye) > d.spec.wide + USE_REACH + 2.0 {
+                continue;
+            }
+            if d.spec
+                .bolt
+                .is_some_and(|b| (s.eye - d.spec.hinge).dot(b) < 0.0)
+            {
+                continue;
+            }
+            let Some((at, turn)) = pose(&self.world, d.body) else {
+                continue;
+            };
+            let half = Vec3::new(d.spec.wide / 2.0, d.spec.high / 2.0, 0.08);
+            self.see(
+                s,
+                Form::Block(at, turn, half),
+                Owner::Body(d.body),
+                Use::BaseDoor(i),
+                pick,
+            );
+        }
         // (the factory's crane's pendant, D-149)
         if self.crane.is_some() {
             let c = Vec3::from(crate::crane::PENDANT);
@@ -1318,6 +1344,10 @@ impl Game {
             }),
             // (on the leaf looked at, by its latch, D-129)
             Use::Gate(i, l) => self.gate_glow(i, l),
+            Use::BaseDoor(i) => self.base.doors.get(i).map_or(
+                Value::Null,
+                |d| json!({"k": "part", "obj": d.obj, "at": [d.spec.wide / 2.0 - 0.1, 0.0, 0.0]}),
+            ),
             Use::Cover(i) => self.cover_glow(i),
             Use::Lane(i) => self.range.lanes.get(i).map_or(
                 Value::Null,

@@ -154,6 +154,11 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
 .lock .who .name-hint { display: block; margin-top: 4px; color: #ffd36a; font-size: 0.85em; }
 .lock .who .name-hint[hidden] { display: none; }
 .bake { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); color: var(--ice); font-size: 22px; pointer-events: none; white-space: nowrap; }
+/* targeted for termination by the robots' base (D-189, the owner's HUD exception): a robot's skull
+   high on the right, glowing red, while it lasts */
+.skull { position: fixed; top: 14px; right: 18px; width: 54px; height: 62px; pointer-events: none; filter: drop-shadow(0 0 6px rgba(255, 40, 30, 0.85)); animation: skullpulse 1.4s ease-in-out infinite; }
+.skull[hidden] { display: none; }
+@keyframes skullpulse { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.6; } }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 35%, rgba(150, 0, 0, 0.85) 100%); }
 .turnfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: rgb(150, 0, 0); mix-blend-mode: multiply; }
 .err { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); top: 30%; padding: 12px 14px; background: #2a0710; border: 1px solid #ff3a3a; color: #ffd6d6; }
@@ -238,7 +243,13 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["H", "this help"],
    ["N", "a new build, when one is up"],
    ["P", "a screenshot, saved by the browser"],
-   ["Shift+1 2 3", "colour treatments"]]}
+   ["Shift+1 2 3", "colour treatments"]]},
+  {"title": "The robots' base", "rows": [
+   ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
+   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
+   ["E", "on a cell's door from outside: open it (a friend's way out)"],
+   ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
+   ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill."]]}
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
@@ -367,6 +378,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
  ]
 ]
 </script>
+<div class="skull" id="skull" hidden title="targeted for termination"><svg viewBox="0 0 54 62" width="54" height="62" aria-hidden="true"><path d="M27 2C13 2 4 11 4 24c0 8 3 13 7 16v9h7v6h6v-6h6v6h6v-6h7v-9c4-3 7-8 7-16C50 11 41 2 27 2z" fill="#121316" stroke="#ff3a2e" stroke-width="2"/><rect x="11" y="21" width="12" height="7" rx="1" fill="#ff2a1f"/><rect x="31" y="21" width="12" height="7" rx="1" fill="#ff2a1f"/><path d="M27 31l-3 6h6z" fill="#ff3a2e"/><path d="M16 43h22M20 40v6M27 40v6M34 40v6" stroke="#ff3a2e" stroke-width="1.6" fill="none"/></svg></div>
 <div class="hurt" id="hurt"></div>
 <div class="turnfx" id="turnfx"></div>
 <div id="err" class="err" role="alert" hidden></div>
@@ -443,6 +455,10 @@ defSlot('copwhite', '#cfcfcf');
 defSlot('copblack', '#1e1e1e');
 defSlot('stainless', '#9fa3a7'); // the cyber truck's brushed steel (D-52)
 defSlot('hazard', '#8a8470', '#9a8a3a', '#d8a82a');
+// the robots' base (D-189): black walls, a gunmetal cap and bars, the motorbikes' pad
+defSlot('basewall', '#141518', '#141518', '#17181c');
+defSlot('basetrim', '#2a2c31', '#2a2c31', '#33363c');
+defSlot('basepad', '#232326', '#232326', '#29292d');
 // the auto shop and the burger place (D-36)
 defSlot('ceiling', '#4a4844', '#4a4844', '#5c5852');
 defSlot('shopwall', '#6e6c66', '#62665f', '#8a9488');
@@ -6844,6 +6860,9 @@ function connect() {
       shotHurt = { v: Number(m.v) || 0, until: performance.now() + (Number(m.for) || 0) * 1000 };
       // bitten (D-139): the turn comes in `for` s, the view reddening and warping toward it
       turnFx = m.bite ? { t0: performance.now(), dur: (Number(m.for) || 20) * 1000 } : null;
+    } else if (m.t === 'skull') {
+      // targeted for termination by the robots' base, or no longer (D-189)
+      $('skull').hidden = !m.on;
     } else if (m.t === 'healed') {
       // healed at the hospital (D-84): the red clears (the chime is the 'healed' event's)
       shotHurt = null; turnFx = null;

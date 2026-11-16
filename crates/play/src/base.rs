@@ -1,0 +1,2032 @@
+//! The robots' base at work (D-189; the owner's design of 2026-11-14 and after): "slow, diligent,
+//! tough and stable, 'opposite of the zombies'. Neutral unless you interfere with their work".
+//!
+//! - **Made** at the end of the first step (`make_base`), after every other body: the compound's
+//!   solids (`city::base`, the town's parts drawn by the page), its doors (the cells' and the
+//!   tower's, each a leaf on a hinge with a motor and a latch), the row of black motorbikes at the
+//!   gate, the Trump robot behind the console at the top of the tower (D-154's robot, drawn) and the
+//!   black robots (D-183's troopers, march) at their duties: two guards at the gate, one at the
+//!   tower's door, one at the range's gate, a patrol round the north yard and one up the range's
+//!   path. A test's game makes none of it unless it sets `g.base.on` before its first step.
+//! - **Their work** (`base_tick`, every `THINK` ticks): a guard stands at its post facing out, a
+//!   patrol walks its round, always the walk (D-183: "robots never run"). Zombies are an annoyance:
+//!   a zombie inside the walls or near a gate is gone after by the nearest robot free to, and
+//!   struck; one in a walking robot's way is struck too. Zombies ignore robots (they go after
+//!   players only, as they always have).
+//! - **A blow** (`Strike`) is its arm's joints aimed up and back, then through the target: its
+//!   motors swing it (D-03); what it meets is what physics did. A zombie's part jolted past
+//!   `gore::CAR_LIMB_DV` by it comes off, the head too (D-88's rule for a vehicle's jolt); a player's
+//!   head or chest met by its fist faster than `BLOW_KILLS` kills, an arm or a leg injures (D-84,
+//!   the sword's 5 m/s line of D-83).
+//! - **Provoked** (`provoke`): hit or shot, a police car taken, a robot driver pulled out, the tower
+//!   entered, a base motorbike taken. Robots within `ALERT` go after you on foot; one that sees you
+//!   within `SEE` joins. Out of every robot's sight `COOL` s, it is over.
+//! - **Caught**: a robot's fist reaching you takes hold (`Player::robot_hold`): you are slowed and
+//!   drawn to its hand. You break free as from a zombie (D-185): running away from it for
+//!   `BREAK_RUN` s, or striking it. Held, it walks you to a free cell, opens its door, throws you in
+//!   and shuts it; once it latches with you inside your guns are taken and your wand is laid on the
+//!   table before the first cell. E on a cell's door from outside opens it (a friend); from inside,
+//!   force it (its latch gives past `LATCH_HOLDS`).
+//! - **Termination**: killing a black robot (wrecking it) or getting out of a cell makes you a
+//!   target until you die: a robot-skull on your screen (`skull`), their eyes red, and they come to
+//!   kill with their blows.
+//! - **Resting**: with no player within `REST_FAR`, a robot standing at its work stops thinking and
+//!   its body sleeps until someone comes.
+
+use super::*;
+use crate::city::base::Door as DoorSpec;
+use crate::trooper::{Life, Mood};
+use lab::march::{self, Style};
+use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How often a robot of the base thinks (ticks).
+const THINK: u64 = 6;
+/// With no player within this (m) a robot at its work rests.
+pub(crate) const REST_FAR: f32 = 120.0;
+/// Robots within this of a provocation go after the one who did it (m); a robot sees a player
+/// within `SEE` (a ray from its head to their chest, nothing in the way); out of every robot's sight
+/// `COOL` s, the chase is over (the owner: "60 s out of sight cools it").
+pub(crate) const ALERT: f32 = 40.0;
+pub(crate) const SEE: f32 = 40.0;
+pub(crate) const COOL: f32 = 60.0;
+/// A zombie inside the walls, or within `GATE_NEAR` of a gate, is gone after by the nearest robot
+/// free within `CLEAR_NEAR` (m).
+const GATE_NEAR: f32 = 8.0;
+const CLEAR_NEAR: f32 = 30.0;
+/// A walking robot strikes a zombie this near ahead of it (m, its pelvis to the zombie's).
+const IN_THE_WAY: f32 = 1.4;
+/// It strikes what it goes after from this near (m, across the ground, its pelvis to the target's
+/// middle), and stops to there.
+pub(crate) const STRIKE_FROM: f32 = 0.85;
+/// A blow: the arm up and back, then swung through, then let fall back to the walk's (s).
+pub(crate) const WIND: f32 = 0.3;
+pub(crate) const SWING: f32 = 0.35;
+const RECOVER: f32 = 0.5;
+/// The robots' arm (`bodies/trooper-cyborg.gmbd`): its upper arm's middle from its shoulder, the
+/// shoulder to the elbow, the elbow to the fist's end (m); a blow drives the fist this far past
+/// what it is aimed at.
+const UPPER: f32 = 0.135;
+const ARM_A: f32 = 0.27;
+const ARM_B: f32 = 0.435;
+const OVERSHOOT: f32 = 0.25;
+/// It strikes at what is within this of its right shoulder (m): the fist driven past it.
+pub(crate) const STRIKE_REACH: f32 = 0.78;
+/// It holds its arm wound up for what it goes after within this (m, across the ground).
+const ARM_FROM: f32 = 1.8;
+/// The base's robots' arms may use this many times the torque their body file gives (D-183's 2.5
+/// times a person's, for a 200 kg body): their blows (the owner: "worthy opponents", "big blows").
+pub(crate) const ARMS: f32 = 3.0;
+/// A blow has met what is beside its forearm (within `MET` of its axis, m: the forearm's radius
+/// and a head's) when its fist gives up this much momentum in a tick (N·s).
+const MET: f32 = 0.2;
+/// A blow giving a zombie's head this much takes it (N·s): a shotgun pellet's push, the least of
+/// the rounds that take a head (D-88: "any round or the blade takes it").
+const HEAD_TAKES: f32 = guns::SHOTGUN.push;
+const BLOW_MEETS: f32 = 12.0;
+/// Its fist meeting a player's head or chest faster than this kills (m/s; the sword's line, D-83).
+pub(crate) const BLOW_KILLS: f32 = 5.0;
+/// A robot's fist within this of a player it goes after takes hold of them (m, the fist to their
+/// capsule's surface), and only while it is within `HOLD_FROM` of them (its pelvis to their feet).
+const GRAB_REACH: f32 = 0.35;
+const HOLD_FROM: f32 = 1.6;
+/// Held, you walk at this share of your pace and are drawn toward its hand to within `HOLD_TO` m;
+/// running from it `BREAK_RUN` s breaks its hold (D-185's 0.3 s is a zombie's), and the robot holds
+/// nobody for `SHAKEN` s after.
+pub(crate) const HELD_PACE: f32 = 0.2;
+pub(crate) const HOLD_TO: f32 = 0.7;
+pub(crate) const PULL: f32 = 2.2;
+pub(crate) const BREAK_RUN: f32 = 1.0;
+const SHAKEN: f32 = 1.5;
+/// At a cell's front it throws whoever it holds in at this speed (m/s).
+const THROW_IN: f32 = 4.5;
+/// A door: its leaf's mass (kg), how far it swings open (degrees), its motor (N·m, rad/s), and its
+/// latch: it gives past `LATCH_HOLDS` N·m held against opening, averaged over `LATCH_TICKS`; a
+/// given latch is mended `MEND` s later, its door shut.
+const LEAF_KG: f32 = 60.0;
+const DOOR_SWING: f32 = 95.0;
+const DOOR_TORQUE: f32 = 600.0;
+const DOOR_SPEED: f32 = 1.4;
+pub(crate) const LATCH_HOLDS: f32 = 450.0;
+const LATCH_TICKS: usize = 15;
+const MEND: f32 = 120.0;
+const LATCH: f32 = 0.002;
+const LATCHES: f32 = 0.02;
+/// The doors' collision groups (a leaf never meets its hinge post).
+const GROUP: u32 = 0x7fff_0400;
+
+/// A door of the base: its leaf, its hinge, its latch and what it carried.
+pub(crate) struct BaseDoor {
+    pub(crate) spec: DoorSpec,
+    pub(crate) body: BodyId,
+    pub(crate) obj: usize,
+    pub(crate) hinge: Option<ConstraintId<HingeConstraint>>,
+    pub(crate) open: bool,
+    pub(crate) latched: bool,
+    /// The tick its latch gave, if it is given and not mended.
+    pub(crate) given: Option<u64>,
+    carried: VecDeque<f32>,
+    /// The most its latch carried, averaged so (N·m), for the tests' measures.
+    pub(crate) peak: f32,
+    /// A cell's (only from outside does E open it), or the tower's.
+    pub(crate) cell: bool,
+}
+
+/// A robot's standing work.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Duty {
+    Guard { at: Vec3, facing: f32 },
+    Patrol { round: usize },
+}
+
+/// What a robot is doing about something now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Task {
+    /// About its duty.
+    Duty,
+    /// Going after a zombie last seen at this place.
+    Clear { at: Vec3 },
+    /// Going after a provoker (by id) to take them.
+    Chase { who: u32 },
+    /// Taking someone it holds to cell `cell`; since the tick it got there (0 on the way).
+    Escort { who: u32, cell: usize, at: u64 },
+    /// Going after someone to kill them.
+    Terminate { who: u32 },
+    /// Back to its post or its round.
+    Back,
+}
+
+/// What a blow is aimed at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Aim {
+    Zombie,
+    Player(u32),
+    /// Not a blow: the arm reached out straight at someone to take hold of them.
+    Reach,
+}
+
+/// A blow under way: when it began, where it is aimed (the world), at what, and what it has done.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Strike {
+    pub(crate) from: u64,
+    pub(crate) target: Vec3,
+    pub(crate) aim: Aim,
+    pub(crate) landed: bool,
+    /// The fist's fastest speed in the swing (m/s), and the hardest jolt it gave a zombie's head or
+    /// limb near it (m/s in a tick), for the tests.
+    pub(crate) fastest: f32,
+    pub(crate) jolt: f32,
+    /// Held wound up, waiting for what it is aimed at to come within reach.
+    pub(crate) armed: bool,
+}
+
+/// A base robot's mind (`Trooper::brain`).
+pub(crate) struct Brain {
+    pub(crate) duty: Duty,
+    pub(crate) task: Task,
+    pub(crate) strike: Option<Strike>,
+    /// Who it holds (a player's id).
+    pub(crate) holding: Option<u32>,
+    shaken_until: u64,
+    pub(crate) resting: bool,
+    /// Who last hit it and when (a wreck within `BLAME` s is theirs).
+    pub(crate) last_hit: Option<(u32, u64)>,
+    /// Its fist last tick (for the blow's sweep) and how fast it moved then.
+    fist_was: Option<Vec3>,
+    fist_speed: f32,
+    /// The robot's index on the round it walks to next.
+    leg: usize,
+}
+
+/// A robot's right shoulder: its upper arm's end toward its chest.
+pub(crate) fn shoulder_of(s: &h::State) -> Vec3 {
+    let (ua, ur) = (s.pos[h::UPPER_ARM_R], s.rot[h::UPPER_ARM_R]);
+    let (e0, e1) = (ua + ur * Vec3::Y * UPPER, ua - ur * Vec3::Y * UPPER);
+    let chest = s.pos[h::CHEST];
+    if e0.distance(chest) < e1.distance(chest) {
+        e0
+    } else {
+        e1
+    }
+}
+
+/// The upper arm's and the forearm's ways for a fist at `goal` from a shoulder at `shoulder` (two
+/// links, `ARM_A` and `ARM_B`; out of reach, straight at it), the elbow bent toward `pole`.
+fn reach(shoulder: Vec3, goal: Vec3, pole: Vec3) -> (Vec3, Vec3) {
+    let d = goal - shoulder;
+    let len = d.length().max(1e-3);
+    let u = d / len;
+    let len = len.clamp((ARM_B - ARM_A) + 0.02, ARM_A + ARM_B - 0.005);
+    let cos_a =
+        ((ARM_A * ARM_A + len * len - ARM_B * ARM_B) / (2.0 * ARM_A * len)).clamp(-1.0, 1.0);
+    let sin_a = (1.0 - cos_a * cos_a).sqrt();
+    let v = (pole - u * pole.dot(u)).normalize_or(Vec3::NEG_Y);
+    let elbow = shoulder + (u * cos_a + v * sin_a) * ARM_A;
+    let fist = shoulder + u * len;
+    (
+        (elbow - shoulder).normalize_or(u),
+        (fist - elbow).normalize_or(u),
+    )
+}
+
+/// Each robot's walk by its duty, in the order the base gives them (`city::base::Base::posts`, then
+/// `rounds`): the gate's two guards, the tower's, the range's gate's, the yard's patrol, the range's.
+pub(crate) const WALKS: [&str; 6] = ["stomp", "stomp", "cautious", "march", "patrol", "march"];
+
+/// A wreck this soon after a player hit it is theirs (s).
+const BLAME: f32 = 10.0;
+
+impl Brain {
+    pub(crate) fn new(duty: Duty) -> Brain {
+        Brain {
+            duty,
+            task: Task::Duty,
+            strike: None,
+            holding: None,
+            shaken_until: 0,
+            resting: false,
+            last_hit: None,
+            fist_was: None,
+            fist_speed: 0.0,
+            leg: 0,
+        }
+    }
+
+    /// The arm's targets for a blow under way, laid over the walk's (`desired`, world orientations
+    /// by part): the right arm straight out to its side and back, then swung round across its front
+    /// at the target's height (a backhand through whatever stands within its reach there).
+    pub(crate) fn pose_arms(&self, tick: u64, s: &h::State, desired: &mut [Quat]) {
+        let Some(st) = self.strike else {
+            return;
+        };
+        let t = (tick.saturating_sub(st.from)) as f32 * DT;
+        if t > WIND + SWING && !st.armed {
+            return;
+        }
+        let yaw = march::yaw_of(s.rot[h::PELVIS]);
+        let trunk = Quat::from_rotation_y(yaw);
+        let fwd = trunk * Vec3::Z;
+        let side = -1.0; // the right arm
+        let out = trunk * Vec3::new(side, 0.0, 0.0);
+        let shoulder = shoulder_of(s);
+        let t_dir = trunk * Vec3::new(side, 0.0, 0.0);
+        if st.aim == Aim::Reach {
+            let dir = (st.target - shoulder).normalize_or(fwd);
+            let r = Quat::from_rotation_arc(t_dir, dir) * trunk;
+            desired[h::UPPER_ARM_R] = r * h::bind_rotation(h::UPPER_ARM_R);
+            desired[h::FOREARM_R] = r * h::bind_rotation(h::FOREARM_R);
+            return;
+        }
+        // (the height the arm sweeps at: level with the target, within limits)
+        let d = st.target - shoulder;
+        let lift = d.y.atan2(d.with_y(0.0).length().max(0.2)).clamp(-0.45, 0.6);
+        let flat = if t < WIND || st.armed {
+            (out * 0.75 - fwd * 0.65).normalize()
+        } else {
+            (-out * 0.85 + fwd * 0.5).normalize()
+        };
+        let dir = (flat * lift.cos() + Vec3::Y * lift.sin()).normalize();
+        let r = Quat::from_rotation_arc(t_dir, dir) * trunk;
+        desired[h::UPPER_ARM_R] = r * h::bind_rotation(h::UPPER_ARM_R);
+        desired[h::FOREARM_R] = r * h::bind_rotation(h::FOREARM_R);
+    }
+
+    /// Whether a blow is under way (winding or swinging), and whether it is swinging.
+    fn striking(&self, tick: u64) -> (bool, bool) {
+        let Some(st) = self.strike else {
+            return (false, false);
+        };
+        if st.armed {
+            return (true, false);
+        }
+        let t = (tick.saturating_sub(st.from)) as f32 * DT;
+        (t <= WIND + SWING + RECOVER, t >= WIND && t <= WIND + SWING)
+    }
+}
+
+/// A player wanted by the base: since when, when last seen by a robot, and where.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wanted {
+    pub(crate) since: u64,
+    pub(crate) seen: u64,
+    pub(crate) at: Vec3,
+}
+
+/// The base's state in the game.
+#[derive(Default)]
+pub(crate) struct BaseState {
+    /// Made at the first step (a test's game only when it sets this before its first step).
+    pub(crate) on: bool,
+    pub(crate) made: bool,
+    /// For pictures: when the first player joined, and whether the demo has been done.
+    pub(crate) demo_join: Option<u64>,
+    pub(crate) demo_done: bool,
+    /// The cells' doors in order, then the tower's.
+    pub(crate) doors: Vec<BaseDoor>,
+    /// The motorbikes' vehicle slots.
+    pub(crate) bikes: Vec<usize>,
+    /// The Trump robot at the top of the tower (D-154's robot's index).
+    pub(crate) leader: Option<usize>,
+    pub(crate) wanted: BTreeMap<u32, Wanted>,
+    /// Those targeted for termination (by id).
+    pub(crate) doomed: BTreeSet<u32>,
+    /// Those in a cell (by id) and which, since its door latched on them.
+    pub(crate) jailed: BTreeMap<u32, usize>,
+    /// Those inside the tower now, and what each drove last tick (for "taken").
+    pub(crate) in_tower: BTreeSet<u32>,
+    pub(crate) driving: BTreeMap<u32, usize>,
+    /// Running from the robot that holds them: since when (by id).
+    pub(crate) running: BTreeMap<u32, u64>,
+    /// What happened, for the tests and the log: (tick, player id, what).
+    pub(crate) log: Vec<(u64, u32, String)>,
+    /// Zombies' parts the robots' blows took off (heads among them), and blows that met a player.
+    pub(crate) zombie_parts: u32,
+    pub(crate) zombie_heads: u32,
+    pub(crate) blows: u32,
+    pub(crate) kills: u32,
+}
+
+impl BaseState {
+    fn note(&mut self, tick: u64, who: u32, what: impl Into<String>) {
+        let what = what.into();
+        println!("play: the base: player {who}: {what}");
+        self.log.push((tick, who, what));
+    }
+}
+
+impl Game {
+    // ------------------------------------------------------------ making it
+    /// The base's solids, doors, motorbikes, the Trump robot and the robots (see the module's note),
+    /// at the end of the first step, after every other body. `PLAY_NO_BASE=1` leaves it out.
+    pub(crate) fn make_base(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.base.made || !self.base.on || std::env::var_os("PLAY_NO_BASE").is_some() {
+            return Ok(());
+        }
+        let Some(b) = self.city.base.clone() else {
+            return Ok(());
+        };
+        self.base.made = true;
+        // the solids: its parts, the last of the range's, as static compounds by place
+        let end = self.city.parts.len()
+            - self.city.track_parts
+            - self.city.last_parts
+            - self.city.raised_parts
+            - self.city.alley_parts;
+        let mut solids = Vec::new();
+        for p in &self.city.parts[end - self.city.base_parts..end] {
+            match p {
+                city::Part::Box { b, .. } => {
+                    let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
+                    let c = Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) / 2.0;
+                    solids.push((
+                        Shape::new_box(half.max(Vec3::splat(0.02)).into())?,
+                        c,
+                        Quat::IDENTITY,
+                    ));
+                }
+                city::Part::Rbox { c, h, q, .. } => solids.push((
+                    Shape::new_box(Vec3::from(*h).max(Vec3::splat(0.02)).into())?,
+                    Vec3::from(*c),
+                    Quat::from_xyzw(q[0], q[1], q[2], q[3]).normalize(),
+                )),
+                _ => {}
+            }
+        }
+        let n = solids.len();
+        self.compounds(solids)?;
+        // the doors: the cells', then the tower's
+        for (i, c) in b.cells.iter().enumerate() {
+            self.hang_base_door(i, c.door.clone(), true)?;
+        }
+        self.hang_base_door(b.cells.len(), b.tower_door.clone(), false)?;
+        // the motorbikes at the gate, black
+        for &(at, heading) in &b.bikes {
+            let mut file = vehicle::load(&self.root.join(vehicle::model_path("motorbike")))
+                .map_err(|e| e.join("; "))?;
+            tune(&mut file);
+            let group = self.vehs.len() as u32 + 1;
+            let slot = self.spawn_vehicle(
+                "motorbike",
+                file,
+                group,
+                at + Vec3::Y * 0.05,
+                heading,
+                false,
+                Some("#202020".into()),
+            )?;
+            self.base.bikes.push(slot);
+        }
+        // the Trump robot behind the console at the top of the tower (D-154, drawn)
+        self.base.leader = Some(self.window_robot(b.top.0, b.top.1));
+        // the robots at their work
+        let mut duties: Vec<Duty> = b
+            .posts
+            .iter()
+            .map(|&(at, facing)| Duty::Guard { at, facing })
+            .collect();
+        duties.extend((0..b.rounds.len()).map(|round| Duty::Patrol { round }));
+        // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks":
+        // the gate's guards stomp, the tower's is cautious, the yard's patrol walks as a patrol,
+        // the range's two march, the default; each kept only where it stays up, `WALKS`)
+        let mut made = 0;
+        for (n, duty) in duties.into_iter().enumerate() {
+            let style =
+                Style::named(WALKS.get(n).copied().unwrap_or("march")).unwrap_or(Style::ALL[0]);
+            let (feet, yaw) = match duty {
+                Duty::Guard { at, facing } => (at, facing),
+                Duty::Patrol { round } => {
+                    let r = &b.rounds[round];
+                    let d = r[1 % r.len()] - r[0];
+                    (r[0], d.x.atan2(d.z))
+                }
+            };
+            let feet = Vec3::new(feet.x, self.floor_at(feet.x, feet.z, 2.0), feet.z);
+            let t =
+                self.spawn_trooper_with(feet, yaw, style, crate::trooper::Kind::Trooper, ARMS)?;
+            self.troopers.list[t].brain = Some(Box::new(Brain::new(duty)));
+            made += 1;
+        }
+        println!(
+            "play: the robots' base: {n} solid parts, {} doors, {} motorbikes, {made} robots and the leader",
+            self.base.doors.len(),
+            self.base.bikes.len()
+        );
+        Ok(())
+    }
+
+    /// A door of the base (`spec`): a barred leaf from its hinge along `spec.along`, on a hinge at a
+    /// post with a motor holding it shut and latched; `cell` for a cell's.
+    fn hang_base_door(
+        &mut self,
+        i: usize,
+        spec: DoorSpec,
+        cell: bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
+        let group = oxijolt::CollisionGroup::new(&table, GROUP + i as u32, 0)?;
+        let (along, out) = (spec.along, spec.out);
+        let long = spec.wide - 0.03;
+        let high = spec.high;
+        let thick = 0.06;
+        let hinge_at = spec.hinge + Vec3::Y * (0.04 + high / 2.0);
+        // the hinge post: a thin static body in the frame's line (drawn by the town's stile)
+        let post = self.world.create_body(
+            &Shape::new_box(Vec3::new(0.02, high / 2.0, 0.02).into())?,
+            &BodySettings::new_static()
+                .position(v3(hinge_at - along * 0.03))
+                .collision_group(group.clone()),
+        )?;
+        let mid = hinge_at + along * (long / 2.0 + 0.01);
+        let rot = Quat::from_mat3(&glam::Mat3::from_cols(along, Vec3::Y, along.cross(Vec3::Y)));
+        // the leaf as bars a ray passes between: stiles, rails and bars, one body
+        let (hl, hh, ht) = (long / 2.0, high / 2.0, thick / 2.0);
+        let mut pieces: Vec<(Vec3, Vec3)> = vec![
+            (Vec3::new(-hl + 0.03, 0.0, 0.0), Vec3::new(0.03, hh, ht)),
+            (Vec3::new(hl - 0.03, 0.0, 0.0), Vec3::new(0.03, hh, ht)),
+            (Vec3::new(0.0, hh - 0.04, 0.0), Vec3::new(hl, 0.04, ht)),
+            (Vec3::new(0.0, -hh + 0.04, 0.0), Vec3::new(hl, 0.04, ht)),
+            (Vec3::new(0.0, 0.0, 0.0), Vec3::new(hl, 0.03, ht * 0.8)),
+        ];
+        let bars = ((long - 0.12) / 0.16).floor() as i32;
+        for k in 1..bars {
+            let x = -hl + 0.06 + k as f32 * (long - 0.12) / bars as f32;
+            pieces.push((Vec3::new(x, 0.0, 0.0), Vec3::new(0.02, hh - 0.06, 0.02)));
+        }
+        let shapes: Vec<Shape> = pieces
+            .iter()
+            .map(|(_, h)| Shape::new_box((*h).into()))
+            .collect::<Result<_, _>>()?;
+        let children: Vec<oxijolt::CompoundChild> = pieces
+            .iter()
+            .zip(&shapes)
+            .map(|((at, _), shape)| oxijolt::CompoundChild {
+                shape,
+                position: (*at).into(),
+                rotation: Quat::IDENTITY.into(),
+                user_data: 0,
+            })
+            .collect();
+        let body = self.world.create_body(
+            &Shape::new_compound(&children)?,
+            &BodySettings::new_dynamic()
+                .position(v3(mid))
+                .rotation(rot.into())
+                .mass(LEAF_KG)
+                .friction(0.5)
+                .collision_group(group),
+        )?;
+        let vis = pieces
+            .iter()
+            .map(|(at, h)| Vis {
+                kind: "box",
+                dims: h.to_array(),
+                at: *at,
+                rot: Quat::IDENTITY,
+                colour: json!({"s": "basetrim"}),
+            })
+            .collect();
+        let obj = self.add_obj(Some(body), None, vis);
+        self.objs[obj].mat = "metal";
+        // opening: the free end out (a turn about `axis` takes `along` to `out`)
+        let axis = along.cross(out);
+        let hinge = self.world.create_constraint(
+            post,
+            body,
+            &HingeConstraintSettings::new(v3(hinge_at), axis.into(), along.into())
+                .limits(0.0, LATCH),
+        )?;
+        if let Ok(mut h) = self.world.constraint_mut(hinge) {
+            let _ = h.set_motor_settings(
+                MotorSettings::default().torque_limits(-DOOR_TORQUE, DOOR_TORQUE),
+            );
+            let _ = h.set_target_angular_velocity(-DOOR_SPEED);
+            h.set_motor_state(MotorState::Velocity);
+        }
+        self.base.doors.push(BaseDoor {
+            spec,
+            body,
+            obj,
+            hinge: Some(hinge),
+            open: false,
+            latched: true,
+            given: None,
+            carried: VecDeque::new(),
+            peak: 0.0,
+            cell,
+        });
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ the doors
+    /// Door `i` swung open (its latch lifted) or shut.
+    pub(crate) fn set_base_door(&mut self, i: usize, open: bool) {
+        let Some(d) = self.base.doors.get_mut(i) else {
+            return;
+        };
+        let Some(h) = d.hinge else {
+            return;
+        };
+        d.open = open;
+        if let Ok(mut c) = self.world.constraint_mut(h) {
+            if open {
+                d.latched = false;
+                let _ = c.set_limits(0.0, DOOR_SWING.to_radians());
+            }
+            let _ = c.set_target_angular_velocity(if open { DOOR_SPEED } else { -DOOR_SPEED });
+        }
+        let body = d.body;
+        if let Ok(mut b) = self.world.body_mut(body) {
+            b.activate();
+        }
+        let at = self.body_at(body);
+        self.event("gate", at, json!({"open": open, "name": "base"}));
+    }
+
+    /// How far door `i` stands open (degrees).
+    pub(crate) fn base_door_angle(&self, i: usize) -> Option<f32> {
+        let h = self.base.doors.get(i)?.hinge?;
+        self.world
+            .constraint(h)
+            .ok()
+            .map(|c| c.current_angle().to_degrees())
+    }
+
+    /// E looking at door `i`'s leaf (`usable`) by player `k`: a cell's only from outside it (its bolt
+    /// is on the outside), the tower's from anywhere; it swings open, or shut.
+    pub(crate) fn base_door_use(&mut self, k: usize, i: usize) {
+        let Some(d) = self.base.doors.get(i) else {
+            return;
+        };
+        if let Some(bolt) = d.spec.bolt {
+            let Some(eye) = self.eye_of(k) else {
+                return;
+            };
+            if (eye - d.spec.hinge).dot(bolt) < 0.0 {
+                println!(
+                    "play: player {} tried a cell's door from inside",
+                    self.players[k].id
+                );
+                return;
+            }
+        }
+        let open = !d.open;
+        self.set_base_door(i, open);
+        let id = self.players[k].id;
+        println!(
+            "play: player {id} {} the base's door {i}",
+            if open { "opened" } else { "shut" }
+        );
+    }
+
+    /// Player `k`'s eyes, on foot.
+    fn eye_of(&self, k: usize) -> Option<Vec3> {
+        let c = self.players[k].character?;
+        let feet = Vec3::from(self.world.character(c).ok()?.position());
+        Some(feet + Vec3::Y * (HEIGHT - 0.18))
+    }
+
+    /// Each tick, each door: coming shut it latches; latched, it gives past `LATCH_HOLDS` held
+    /// against opening (averaged over `LATCH_TICKS`); a given latch is mended `MEND` s on, shut.
+    fn tend_base_doors(&mut self) {
+        let tick = self.tick;
+        let mut said = Vec::new();
+        for (i, d) in self.base.doors.iter_mut().enumerate() {
+            let Some(h) = d.hinge else {
+                continue;
+            };
+            let Ok(c) = self.world.constraint(h) else {
+                continue;
+            };
+            let angle = c.current_angle();
+            let held = if d.latched && angle > LATCH / 2.0 {
+                c.total_lambda_rotation_limits().abs() / DT
+            } else {
+                0.0
+            };
+            d.carried.push_back(held);
+            if d.carried.len() > LATCH_TICKS {
+                d.carried.pop_front();
+            }
+            let full = d.carried.len() == LATCH_TICKS;
+            let mean = d.carried.iter().sum::<f32>() / d.carried.len() as f32;
+            if full {
+                d.peak = d.peak.max(mean);
+            }
+            if full && d.latched && mean > LATCH_HOLDS {
+                d.latched = false;
+                d.given = Some(tick);
+                d.carried.clear();
+                if let Ok(mut c) = self.world.constraint_mut(h) {
+                    let _ = c.set_limits(0.0, DOOR_SWING.to_radians());
+                }
+                said.push((i, mean));
+                continue;
+            }
+            if let Some(at) = d.given
+                && (tick - at) as f32 * DT > MEND
+                && !d.open
+            {
+                d.given = None;
+            }
+            if !d.open && !d.latched && d.given.is_none() && angle < LATCHES {
+                d.latched = true;
+                if let Ok(mut c) = self.world.constraint_mut(h) {
+                    let _ = c.set_limits(0.0, LATCH);
+                }
+            }
+        }
+        for (i, n) in said {
+            let at = self.body_at(self.base.doors[i].body);
+            println!("play: the base's door {i} was forced ({n:.0} N·m)");
+            self.event("crash", at, json!({"v": 6.0}));
+        }
+    }
+
+    // ------------------------------------------------------------ the players
+    /// Where player `k` is now: on foot their feet, in a vehicle its chassis; none while dead.
+    pub(crate) fn base_player_at(&self, k: usize) -> Option<Vec3> {
+        let p = &self.players[k];
+        match p.mode {
+            Mode::Walk => {
+                let c = p.character?;
+                Some(Vec3::from(self.world.character(c).ok()?.position()))
+            }
+            Mode::Drive { veh } => self
+                .vehs
+                .get(veh)
+                .and_then(|v| pose(&self.world, v.built.chassis))
+                .map(|p| p.0),
+            Mode::Beam { car } => self.beams.get(car).map(|c| c.body.frame().0),
+            Mode::Ride { .. } | Mode::Thrown { .. } => p
+                .character
+                .and_then(|c| self.world.character(c).ok())
+                .map(|c| Vec3::from(c.position())),
+            Mode::Dead { .. } => None,
+        }
+    }
+
+    fn player_index(&self, id: u32) -> Option<usize> {
+        self.players.iter().position(|p| p.id == id)
+    }
+
+    /// Player `id` interfered with the robots' work (`why`), at `at` (where it happened): wanted,
+    /// and every robot within `ALERT` of it or of them goes after them. In a cell already, or
+    /// targeted for termination, nothing more.
+    pub(crate) fn provoke(&mut self, id: u32, why: &str, at: Vec3) {
+        if !self.base.made || self.base.jailed.contains_key(&id) {
+            return;
+        }
+        let Some(k) = self.player_index(id) else {
+            return;
+        };
+        let Some(me) = self.base_player_at(k) else {
+            return;
+        };
+        let tick = self.tick;
+        let fresh = !self.base.wanted.contains_key(&id);
+        let w = self.base.wanted.entry(id).or_insert(Wanted {
+            since: tick,
+            seen: tick,
+            at: me,
+        });
+        w.seen = tick;
+        w.at = me;
+        if fresh {
+            self.base
+                .note(tick, id, format!("provoked the robots: {why}"));
+        }
+        if self.base.doomed.contains(&id) {
+            return;
+        }
+        for t in 0..self.troopers.list.len() {
+            let tr = &self.troopers.list[t];
+            if tr.life != Life::Up {
+                continue;
+            }
+            let pelvis = self.body_at(tr.body.parts[h::PELVIS]);
+            let near = pelvis.distance(at).min(pelvis.distance(me));
+            let Some(b) = self.troopers.list[t].brain.as_deref_mut() else {
+                continue;
+            };
+            if near <= ALERT && matches!(b.task, Task::Duty | Task::Clear { .. } | Task::Back) {
+                b.task = Task::Chase { who: id };
+                b.resting = false;
+            }
+        }
+    }
+
+    /// Robot `t` struck by player `by` (a round, a fist, the sword, the wand): it lets go of whoever
+    /// it holds (D-185: fighting breaks a hold), it remembers who, and they have provoked it.
+    pub(crate) fn robot_struck_by(&mut self, t: usize, by: u32, why: &str) {
+        let tick = self.tick;
+        let Some(tr) = self.troopers.list.get_mut(t) else {
+            return;
+        };
+        let at = tr.body.parts[h::CHEST];
+        let Some(b) = tr.brain.as_deref_mut() else {
+            return;
+        };
+        b.last_hit = Some((by, tick));
+        if let Some(who) = b.holding.take() {
+            b.shaken_until = tick + (SHAKEN / DT) as u64;
+            if let Task::Escort { .. } = b.task {
+                b.task = Task::Chase { who };
+            }
+            self.robot_lets_go(who);
+            self.base
+                .note(tick, who, "struck the robot holding them and broke free");
+        }
+        let at = self.body_at(at);
+        self.provoke(by, why, at);
+    }
+
+    /// Player `id` no longer held by any robot.
+    fn robot_lets_go(&mut self, id: u32) {
+        if let Some(k) = self.player_index(id) {
+            self.players[k].robot_hold = None;
+        }
+        self.base.running.remove(&id);
+    }
+
+    /// Robot `t` wrecked (`trooper_wreck`): whoever hit it within `BLAME` s, or drove into it, killed
+    /// a black robot: termination.
+    pub(crate) fn base_robot_wrecked(&mut self, t: usize) {
+        let tick = self.tick;
+        let Some(tr) = self.troopers.list.get(t) else {
+            return;
+        };
+        let Some(b) = tr.brain.as_deref() else {
+            return;
+        };
+        let holding = b.holding;
+        let by = b
+            .last_hit
+            .filter(|&(_, at)| (tick - at) as f32 * DT <= BLAME)
+            .map(|(id, _)| id);
+        if let Some(who) = holding {
+            self.robot_lets_go(who);
+        }
+        if let Some(id) = by {
+            self.doom(id, "killed a black robot");
+        }
+    }
+
+    /// Player `id` targeted for termination: the skull on their screen; every robot that sees them
+    /// comes to kill.
+    pub(crate) fn doom(&mut self, id: u32, why: &str) {
+        if !self.base.doomed.insert(id) {
+            return;
+        }
+        let tick = self.tick;
+        self.base
+            .note(tick, id, format!("targeted for termination: {why}"));
+        self.base.jailed.remove(&id);
+        let at = self
+            .player_index(id)
+            .and_then(|k| self.base_player_at(k))
+            .unwrap_or(Vec3::ZERO);
+        let w = self.base.wanted.entry(id).or_insert(Wanted {
+            since: tick,
+            seen: tick,
+            at,
+        });
+        w.seen = tick;
+        w.at = at;
+        if let Some(k) = self.player_index(id) {
+            let msg = json!({"t": "skull", "on": true});
+            let _ = self.players[k].tx.send(Out::Text(msg.to_string()));
+        }
+        for t in 0..self.troopers.list.len() {
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } if who == id)
+            {
+                b.task = Task::Terminate { who: id };
+                if b.holding == Some(id) {
+                    b.holding = None;
+                }
+            }
+        }
+        self.robot_lets_go(id);
+    }
+
+    /// Player `id` is no longer wanted, nor targeted (dead, or gone).
+    fn forgive(&mut self, id: u32, why: &str) {
+        let had = self.base.wanted.remove(&id).is_some();
+        let doomed = self.base.doomed.remove(&id);
+        self.base.jailed.remove(&id);
+        self.robot_lets_go(id);
+        if doomed && let Some(k) = self.player_index(id) {
+            let msg = json!({"t": "skull", "on": false});
+            let _ = self.players[k].tx.send(Out::Text(msg.to_string()));
+        }
+        if had || doomed {
+            let tick = self.tick;
+            self.base.note(tick, id, format!("no longer wanted: {why}"));
+        }
+        for tr in self.troopers.list.iter_mut() {
+            if let Some(b) = tr.brain.as_deref_mut() {
+                match b.task {
+                    Task::Chase { who } | Task::Terminate { who } | Task::Escort { who, .. }
+                        if who == id =>
+                    {
+                        b.task = Task::Back;
+                        if b.holding == Some(id) {
+                            b.holding = None;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// Whether robot `t` sees `at` (a ray from its head, nothing but itself and what is at `at`
+    /// within `SEE`).
+    fn robot_sees(&self, t: usize, at: Vec3) -> bool {
+        let tr = &self.troopers.list[t];
+        let head = self.body_at(tr.body.parts[h::HEAD]);
+        let d = at - head;
+        if d.length() > SEE || d.length() < 0.01 {
+            return d.length() < 0.01;
+        }
+        let ray = oxijolt::RayCast::new(v3(head), d.into());
+        match self
+            .world
+            .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&tr.body.parts))
+        {
+            Ok(Some(hit)) => hit.fraction > 0.97,
+            _ => true,
+        }
+    }
+
+    /// Each tick, before the robots walk: the provocations seen (the tower entered, a police car or
+    /// a base motorbike taken), who is seen, who is cooled or dead, and every base robot's mind.
+    pub(crate) fn base_tick(&mut self) {
+        if !self.base.made {
+            return;
+        }
+        let tick = self.tick;
+        self.tend_base_doors();
+        // ---- the players: dead or gone, provocations by what they do, holds, the jail
+        let ids: Vec<u32> = self.players.iter().map(|p| p.id).collect();
+        let tracked: Vec<u32> = self
+            .base
+            .wanted
+            .keys()
+            .chain(self.base.doomed.iter())
+            .chain(self.base.jailed.keys())
+            .copied()
+            .collect();
+        for id in tracked {
+            match self.player_index(id) {
+                None => self.forgive(id, "gone"),
+                Some(k) if matches!(self.players[k].mode, Mode::Dead { .. }) => {
+                    self.forgive(id, "dead")
+                }
+                _ => {}
+            }
+        }
+        let Some(b) = self.city.base.clone() else {
+            return;
+        };
+        for id in ids {
+            let Some(k) = self.player_index(id) else {
+                continue;
+            };
+            let Some(at) = self.base_player_at(k) else {
+                continue;
+            };
+            // the tower entered
+            let inside = self.players[k].mode == Mode::Walk && b.in_tower(at);
+            if inside && self.base.in_tower.insert(id) {
+                self.provoke(id, "entered the command tower", at);
+            } else if !inside {
+                self.base.in_tower.remove(&id);
+            }
+            // a police car or a base motorbike taken
+            let driving = match self.players[k].mode {
+                Mode::Drive { veh } => Some(veh),
+                _ => None,
+            };
+            match driving {
+                Some(veh) if self.base.driving.get(&id) != Some(&veh) => {
+                    self.base.driving.insert(id, veh);
+                    if self.base.bikes.contains(&veh) {
+                        self.provoke(id, "took a base motorbike", at);
+                    } else if self.vehs.get(veh).is_some_and(|v| v.model == "police") {
+                        self.provoke(id, "took a police car", at);
+                    }
+                }
+                None => {
+                    self.base.driving.remove(&id);
+                }
+                _ => {}
+            }
+            // out of a cell: escaped
+            if let Some(&cell) = self.base.jailed.get(&id)
+                && b.cell_at(at) != Some(cell)
+            {
+                self.base.jailed.remove(&id);
+                self.doom(id, "escaped a cell");
+            }
+        }
+        // ---- seen by a robot: still wanted; out of sight long enough, cooled
+        let wanted: Vec<(u32, Wanted)> = self.base.wanted.iter().map(|(k, v)| (*k, *v)).collect();
+        if tick % THINK == 0 {
+            for (id, w) in wanted {
+                let Some(k) = self.player_index(id) else {
+                    continue;
+                };
+                let Some(at) = self.base_player_at(k) else {
+                    continue;
+                };
+                let chest = at + Vec3::Y * 1.3;
+                let mut seen_by = Vec::new();
+                for t in 0..self.troopers.list.len() {
+                    let tr = &self.troopers.list[t];
+                    if tr.brain.is_none() || tr.life != Life::Up {
+                        continue;
+                    }
+                    let pelvis = self.body_at(tr.body.parts[h::PELVIS]);
+                    if pelvis.distance(at) <= SEE && self.robot_sees(t, chest) {
+                        seen_by.push(t);
+                    }
+                }
+                if !seen_by.is_empty() {
+                    if let Some(w) = self.base.wanted.get_mut(&id) {
+                        w.seen = tick;
+                        w.at = at;
+                    }
+                    let doomed = self.base.doomed.contains(&id);
+                    for t in seen_by {
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                            && matches!(b.task, Task::Duty | Task::Back | Task::Clear { .. })
+                        {
+                            b.task = if doomed {
+                                Task::Terminate { who: id }
+                            } else {
+                                Task::Chase { who: id }
+                            };
+                            b.resting = false;
+                        }
+                    }
+                } else if (tick - w.seen) as f32 * DT > COOL && !self.base.doomed.contains(&id) {
+                    self.forgive(id, "out of sight for a minute");
+                } else if (tick - w.seen) as f32 * DT > COOL {
+                    // (the doomed stay doomed; the robots go back to their work)
+                    for tr in self.troopers.list.iter_mut() {
+                        if let Some(b) = tr.brain.as_deref_mut()
+                            && b.task == (Task::Terminate { who: id })
+                        {
+                            b.task = Task::Back;
+                        }
+                    }
+                }
+            }
+        }
+        // ---- every base robot's mind
+        let players: Vec<Vec3> = (0..self.players.len())
+            .filter_map(|k| self.base_player_at(k))
+            .collect();
+        for t in 0..self.troopers.list.len() {
+            if self.troopers.list[t].brain.is_none() {
+                continue;
+            }
+            self.robot_mind(t, &b, &players);
+        }
+    }
+
+    /// Robot `t`'s mind this tick (see the module's note).
+    fn robot_mind(&mut self, t: usize, base: &city::base::Base, players: &[Vec3]) {
+        let tick = self.tick;
+        let (pelvis, life) = {
+            let tr = &self.troopers.list[t];
+            (self.body_at(tr.body.parts[h::PELVIS]), tr.life)
+        };
+        let here = pelvis.with_y(0.0);
+        if life != Life::Up {
+            // (down, it lets go of whoever it held)
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                && let Some(who) = b.holding.take()
+            {
+                self.robot_lets_go(who);
+            }
+            return;
+        }
+        // rest with nobody near and nothing to do
+        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR);
+        {
+            let tr = &mut self.troopers.list[t];
+            let b = tr.brain.as_deref_mut().expect("a brain");
+            let idle = b.task == Task::Duty && b.strike.is_none() && b.holding.is_none();
+            if !near && idle {
+                if !b.resting {
+                    b.resting = true;
+                    tr.route.clear();
+                    tr.next = 0;
+                    tr.cmd.speed = 0.0;
+                    for &p in &tr.body.parts {
+                        if let Ok(mut body) = self.world.body_mut(p) {
+                            let _ = body.deactivate();
+                        }
+                    }
+                }
+                return;
+            }
+            if b.resting {
+                b.resting = false;
+                if let Ok(mut r) = self.world.ragdoll_mut(tr.body.id) {
+                    r.activate();
+                }
+            }
+        }
+        // the hold: keep drawing them to its hand, or lose them
+        self.hold_tick(t);
+        // its blow under way: done
+        {
+            let b = self.troopers.list[t].brain.as_deref_mut().expect("a brain");
+            if let Some(st) = b.strike
+                && !st.armed
+                && (tick - st.from) as f32 * DT > WIND + SWING + RECOVER
+            {
+                b.strike = None;
+            }
+        }
+        // (wound up: it swings the tick what it is aimed at comes within its reach)
+        self.swing_check(t);
+        if tick % THINK != 0 {
+            return;
+        }
+        // a zombie in its way, or in the base, is struck
+        let task = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .expect("a brain")
+            .task;
+        let busy = matches!(task, Task::Escort { .. });
+        if !busy {
+            if let Some(z) = self.zombie_to_clear(t, base) {
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                    && matches!(b.task, Task::Duty | Task::Back | Task::Clear { .. })
+                {
+                    b.task = Task::Clear { at: z };
+                }
+            }
+        }
+        let task = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .expect("a brain")
+            .task;
+        match task {
+            Task::Duty => self.do_duty(t, base),
+            Task::Back => {
+                let home = self.duty_home(t, base);
+                if here.distance(home.with_y(0.0)) < 0.8 {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                        b.task = Task::Duty;
+                    }
+                } else {
+                    self.walk_to(t, home, 0.5);
+                }
+            }
+            Task::Clear { at } => {
+                // the nearest whole zombie near where it was seen, else back
+                let Some((z, zat)) = self.nearest_zombie(at, 3.0) else {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                        b.task = Task::Back;
+                    }
+                    return;
+                };
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.task = Task::Clear { at: zat };
+                }
+                let zv = self
+                    .world
+                    .body(self.zombies[z].body.parts[h::PELVIS])
+                    .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+                self.close_and_strike(t, zat, self.zombie_head(z), zv, Aim::Zombie);
+            }
+            Task::Chase { who } => {
+                let Some(k) = self.player_index(who) else {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                        b.task = Task::Back;
+                    }
+                    return;
+                };
+                let Some(w) = self.base.wanted.get(&who).copied() else {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                        b.task = Task::Back;
+                    }
+                    return;
+                };
+                // (on foot it can take them; in a vehicle it walks after it)
+                let at = if self.robot_sees(t, w.at + Vec3::Y * 1.3) {
+                    self.base_player_at(k).unwrap_or(w.at)
+                } else {
+                    w.at
+                };
+                let shaken = self.troopers.list[t]
+                    .brain
+                    .as_deref()
+                    .is_some_and(|b| tick < b.shaken_until);
+                let held = self.troopers.list[t]
+                    .brain
+                    .as_deref()
+                    .and_then(|b| b.holding);
+                if held == Some(who) {
+                    let cell = self.free_cell(base);
+                    if let (Some(cell), Some(b)) =
+                        (cell, self.troopers.list[t].brain.as_deref_mut())
+                    {
+                        b.task = Task::Escort { who, cell, at: 0 };
+                    }
+                    return;
+                }
+                self.walk_to(t, at, STRIKE_FROM * 0.8);
+                if !shaken && self.players[k].mode == Mode::Walk {
+                    self.try_grab(t, k);
+                }
+            }
+            Task::Escort { who, cell, at } => self.escort(t, who, cell, at, base),
+            Task::Terminate { who } => {
+                let Some(k) = self.player_index(who) else {
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                        b.task = Task::Back;
+                    }
+                    return;
+                };
+                let w = self.base.wanted.get(&who).copied();
+                let Some(target) = self
+                    .base_player_at(k)
+                    .filter(|p| self.robot_sees(t, *p + Vec3::Y * 1.3))
+                    .or(w.map(|w| w.at))
+                else {
+                    return;
+                };
+                let head = target + Vec3::Y * (HEIGHT - 0.15);
+                let pv = if self.players[k].mode == Mode::Walk {
+                    self.players[k].vel
+                } else {
+                    Vec3::ZERO
+                };
+                self.close_and_strike(t, target, head, pv, Aim::Player(who));
+            }
+        }
+    }
+
+    /// Where robot `t`'s duty is: its post, or its round's next point.
+    fn duty_home(&self, t: usize, base: &city::base::Base) -> Vec3 {
+        let b = self.troopers.list[t].brain.as_deref().expect("a brain");
+        match b.duty {
+            Duty::Guard { at, .. } => at,
+            Duty::Patrol { round } => {
+                let r = &base.rounds[round];
+                r[b.leg % r.len()]
+            }
+        }
+    }
+
+    /// Robot `t` about its duty: at its post facing out, or on to its round's next point.
+    fn do_duty(&mut self, t: usize, base: &city::base::Base) {
+        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+        let duty = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .expect("a brain")
+            .duty;
+        match duty {
+            Duty::Guard { at, facing } => {
+                if pelvis.with_y(0.0).distance(at.with_y(0.0)) > 0.8 {
+                    self.walk_to(t, at, 0.5);
+                } else {
+                    let tr = &mut self.troopers.list[t];
+                    tr.route.clear();
+                    tr.next = 0;
+                    tr.cmd.heading = facing;
+                }
+            }
+            Duty::Patrol { round } => {
+                let r = &base.rounds[round];
+                let b = self.troopers.list[t].brain.as_deref_mut().expect("a brain");
+                let to = r[b.leg % r.len()];
+                if pelvis.with_y(0.0).distance(to.with_y(0.0)) < 0.8 {
+                    b.leg = (b.leg + 1) % r.len();
+                }
+                let to = r[b.leg % r.len()];
+                self.walk_to(t, to, 0.5);
+            }
+        }
+    }
+
+    /// Robot `t` walks toward `to`, stopping `short` m before it.
+    fn walk_to(&mut self, t: usize, to: Vec3, short: f32) {
+        let tr = &mut self.troopers.list[t];
+        let pelvis = self.world.body(tr.body.parts[h::PELVIS]).ok();
+        let here = pelvis.map_or(Vec3::ZERO, |b| Vec3::from(b.position()));
+        let d = (to - here).with_y(0.0);
+        let goal = if d.length() > short {
+            to - d.normalize_or_zero() * short
+        } else {
+            here
+        };
+        tr.route = vec![goal.with_y(0.0)];
+        tr.next = 0;
+        tr.lap = false;
+        tr.start_at = 0;
+        // (it turns as it walks to what it goes after, and on the spot only when far round)
+        tr.spot_turn = 1.2;
+        if d.length() > 0.01 {
+            tr.cmd.heading = d.x.atan2(d.z);
+        }
+    }
+
+    /// Robot `t` closes on `at` (across the ground); within `ARM_FROM` of it, it holds its arm
+    /// wound up, and with `target` within its reach of its right shoulder it swings. What comes
+    /// toward it, it stands and waits for.
+    fn close_and_strike(&mut self, t: usize, at: Vec3, target: Vec3, tv: Vec3, aim: Aim) {
+        let tick = self.tick;
+        let (pelvis, shoulder, facing) = {
+            let tr = &self.troopers.list[t];
+            let s = h::State::read(&self.world, &tr.body);
+            (
+                s.pos[h::PELVIS],
+                shoulder_of(&s),
+                march::yaw_of(s.rot[h::PELVIS]),
+            )
+        };
+        let d = (at - pelvis).with_y(0.0);
+        let strike = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .and_then(|b| b.strike);
+        let fwd = Vec3::new(facing.sin(), 0.0, facing.cos());
+        let f = (target - shoulder).with_y(0.0);
+        let in_reach =
+            f.length() <= STRIKE_REACH && f.dot(fwd) > -0.1 && (target.y - shoulder.y).abs() < 0.5;
+        let coming = tv.with_y(0.0).dot(-d.normalize_or_zero()) > 0.3;
+        let swinging = strike.is_some_and(|st| !st.armed);
+        let tr = &mut self.troopers.list[t];
+        if swinging {
+            // (the swing under way: stand)
+            tr.route.clear();
+            tr.next = 0;
+            return;
+        }
+        if d.length() <= ARM_FROM {
+            // near: wound up, square to it; in reach, the swing
+            tr.route.clear();
+            tr.next = 0;
+            tr.cmd.heading = d.x.atan2(d.z);
+            let Some(b) = tr.brain.as_deref_mut() else {
+                return;
+            };
+            let off = march::angle_diff(f.x.atan2(f.z), facing).abs();
+            if in_reach && off < 0.9 && strike.is_some_and(|st| st.armed) {
+                b.strike = Some(Strike {
+                    from: tick.saturating_sub((WIND / DT) as u64),
+                    target,
+                    aim,
+                    landed: false,
+                    fastest: 0.0,
+                    jolt: 0.0,
+                    armed: false,
+                });
+            } else if strike.is_none() {
+                b.strike = Some(Strike {
+                    from: tick,
+                    target,
+                    aim,
+                    landed: false,
+                    fastest: 0.0,
+                    jolt: 0.0,
+                    armed: true,
+                });
+            } else if let Some(st) = b.strike.as_mut() {
+                st.target = target;
+            }
+            // (what is not coming to it, it steps in on)
+            if !coming && !in_reach {
+                self.walk_to(t, at, 0.0);
+            }
+        } else if coming && d.length() < 3.5 {
+            // (it comes to it: it stands square to it and waits)
+            tr.route.clear();
+            tr.next = 0;
+            tr.cmd.heading = d.x.atan2(d.z);
+        } else {
+            // (on toward it: the walk stops within half a metre of where it is sent, so it is sent
+            // to the target itself and stopped above when in reach)
+            if let Some(b) = tr.brain.as_deref_mut()
+                && b.strike.is_some_and(|st| st.armed)
+            {
+                b.strike = None;
+            }
+            self.walk_to(t, at, 0.0);
+        }
+    }
+
+    /// Robot `t` wound up (its blow armed): swung, if what it is aimed at (its target kept fresh: a
+    /// zombie's head near it, or the player's) is within its reach of its right shoulder.
+    fn swing_check(&mut self, t: usize) {
+        let tick = self.tick;
+        let Some(st) = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .and_then(|b| b.strike)
+        else {
+            return;
+        };
+        if !st.armed {
+            return;
+        }
+        let target = match st.aim {
+            Aim::Player(id) => self
+                .player_index(id)
+                .and_then(|k| self.base_player_at(k))
+                .map(|f| f + Vec3::Y * (HEIGHT - 0.15)),
+            _ => self
+                .nearest_zombie(st.target, 1.0)
+                .map(|(z, _)| self.zombie_head(z)),
+        };
+        let Some(target) = target else {
+            return;
+        };
+        let (shoulder, facing) = {
+            let s = h::State::read(&self.world, &self.troopers.list[t].body);
+            (shoulder_of(&s), march::yaw_of(s.rot[h::PELVIS]))
+        };
+        let fwd = Vec3::new(facing.sin(), 0.0, facing.cos());
+        let f = (target - shoulder).with_y(0.0);
+        let reach =
+            f.length() <= STRIKE_REACH && f.dot(fwd) > 0.0 && (target.y - shoulder.y).abs() < 0.5;
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+            && let Some(s) = b.strike.as_mut()
+        {
+            s.target = target;
+            if reach {
+                s.armed = false;
+                s.from = tick.saturating_sub((WIND / DT) as u64);
+            }
+        }
+    }
+
+    /// The zombie robot `t` should go after now: inside the walls or near a gate within
+    /// `CLEAR_NEAR` of it, or in its way; where it is.
+    fn zombie_to_clear(&self, t: usize, base: &city::base::Base) -> Option<Vec3> {
+        let tr = &self.troopers.list[t];
+        let pelvis = self.body_at(tr.body.parts[h::PELVIS]);
+        let facing = march::yaw_of(
+            self.world
+                .body(tr.body.parts[h::PELVIS])
+                .map_or(Quat::IDENTITY, |b| Quat::from(b.rotation())),
+        );
+        let ahead = Vec3::new(facing.sin(), 0.0, facing.cos());
+        let walking = tr.cmd.speed > 0.0;
+        let mut best: Option<(f32, Vec3)> = None;
+        for z in 0..self.zombies.len() {
+            if !self.zombie_alive(z) {
+                continue;
+            }
+            let at = self.body_at(self.zombies[z].body.parts[h::PELVIS]);
+            let d = (at - pelvis).with_y(0.0);
+            let dist = d.length();
+            if dist > CLEAR_NEAR {
+                continue;
+            }
+            let in_base = base.inside(at)
+                || base
+                    .gates
+                    .iter()
+                    .any(|g| g.0.with_y(0.0).distance(at.with_y(0.0)) < GATE_NEAR);
+            let in_way = walking && dist < IN_THE_WAY && d.dot(ahead) > 0.3 * dist;
+            if (in_base || in_way) && best.is_none_or(|b| dist < b.0) {
+                best = Some((dist, at));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// The nearest zombie alive within `within` of `at`: its index and its pelvis.
+    fn nearest_zombie(&self, at: Vec3, within: f32) -> Option<(usize, Vec3)> {
+        let mut best: Option<(f32, usize, Vec3)> = None;
+        for z in 0..self.zombies.len() {
+            if !self.zombie_alive(z) {
+                continue;
+            }
+            let p = self.body_at(self.zombies[z].body.parts[h::PELVIS]);
+            let d = p.with_y(0.0).distance(at.with_y(0.0));
+            if d <= within && best.is_none_or(|b| d < b.0) {
+                best = Some((d, z, p));
+            }
+        }
+        best.map(|b| (b.1, b.2))
+    }
+
+    /// Zombie `z`'s head (its chest if its head is off).
+    fn zombie_head(&self, z: usize) -> Vec3 {
+        let zb = &self.zombies[z];
+        let part = if zb.body.spec.parts[h::HEAD].cut {
+            h::CHEST
+        } else {
+            h::HEAD
+        };
+        self.body_at(zb.body.parts[part])
+    }
+
+    /// Robot `t`'s right fist: the end of its forearm away from its elbow.
+    pub(crate) fn robot_fist(&self, t: usize) -> Option<Vec3> {
+        let tr = self.troopers.list.get(t)?;
+        if tr.body.spec.parts[h::FOREARM_R].cut {
+            return None;
+        }
+        let (at, rot) = pose(&self.world, tr.body.parts[h::FOREARM_R])?;
+        let half = match tr.body.spec.parts[h::FOREARM_R].geometry {
+            h::Geometry::Capsule {
+                half_height,
+                radius,
+            } => half_height + radius,
+            h::Geometry::Box(b) => b.y,
+        };
+        let elbow = self.body_at(tr.body.parts[h::UPPER_ARM_R]);
+        let a = at + rot * Vec3::Y * half;
+        let b = at - rot * Vec3::Y * half;
+        Some(if a.distance(elbow) > b.distance(elbow) {
+            a
+        } else {
+            b
+        })
+    }
+
+    /// A cell whose door is whole and nobody in it, the first.
+    fn free_cell(&self, base: &city::base::Base) -> Option<usize> {
+        (0..base.cells.len()).find(|&c| {
+            !self.base.jailed.values().any(|&j| j == c)
+                && self
+                    .base
+                    .doors
+                    .get(c)
+                    .is_some_and(|d| d.given.is_none() && d.hinge.is_some())
+        })
+    }
+
+    /// Robot `t` going after player `k`: its fist within `GRAB_REACH` of them, it takes hold.
+    fn try_grab(&mut self, t: usize, k: usize) {
+        let Some(fist) = self.robot_fist(t) else {
+            return;
+        };
+        let Some(feet) = self.base_player_at(k) else {
+            return;
+        };
+        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+        if pelvis.with_y(0.0).distance(feet.with_y(0.0)) > HOLD_FROM {
+            return;
+        }
+        // (the fist to the capsule's surface: the gap from its axis less its radius)
+        let y = fist.y.clamp(feet.y + RADIUS, feet.y + HEIGHT - RADIUS);
+        let gap = fist.distance(Vec3::new(feet.x, y, feet.z)) - RADIUS;
+        if gap > GRAB_REACH {
+            // (it reaches for them: the arm out toward their chest)
+            let tick = self.tick;
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                && b.strike.is_none()
+            {
+                b.strike = Some(Strike {
+                    from: tick.saturating_sub((WIND / DT) as u64),
+                    target: feet + Vec3::Y * 1.2,
+                    aim: Aim::Reach,
+                    landed: true,
+                    fastest: 0.0,
+                    jolt: 0.0,
+                    armed: false,
+                });
+            }
+            return;
+        }
+        let id = self.players[k].id;
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            b.holding = Some(id);
+            b.strike = None;
+        }
+        self.players[k].robot_hold = Some(fist);
+        let tick = self.tick;
+        self.base.note(tick, id, "taken hold of by a robot");
+        self.event("robot_grab", fist, json!({"player": id}));
+    }
+
+    /// Robot `t`'s hold on whoever it holds this tick: their pull toward its hand set, or let go
+    /// (they ran from it `BREAK_RUN` s, or are out of reach).
+    fn hold_tick(&mut self, t: usize) {
+        let tick = self.tick;
+        let Some(who) = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .and_then(|b| b.holding)
+        else {
+            return;
+        };
+        let Some(k) = self.player_index(who) else {
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.holding = None;
+            }
+            return;
+        };
+        let fist = self.robot_fist(t);
+        let feet = self.base_player_at(k);
+        let (Some(fist), Some(feet)) = (fist, feet) else {
+            self.drop_hold(t, who);
+            return;
+        };
+        if self.players[k].mode != Mode::Walk || fist.with_y(0.0).distance(feet.with_y(0.0)) > 2.5 {
+            self.drop_hold(t, who);
+            return;
+        }
+        self.players[k].robot_hold = Some(fist);
+        // running from it breaks its hold (D-185's rule, its own time)
+        let p = &self.players[k];
+        let fwd = Vec3::new(-p.input.yaw.sin(), 0.0, -p.input.yaw.cos());
+        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
+        let wish = (fwd * p.input.f + right * p.input.s).normalize_or_zero();
+        let away = (feet - fist).with_y(0.0).normalize_or_zero();
+        if p.input.run && wish.dot(away) > 0.3 {
+            let since = *self.base.running.entry(who).or_insert(tick);
+            if (tick - since) as f32 * DT >= BREAK_RUN {
+                self.drop_hold(t, who);
+                self.base
+                    .note(tick, who, "ran and broke free of a robot's hold");
+            }
+        } else {
+            self.base.running.remove(&who);
+        }
+    }
+
+    /// Robot `t` lets go of `who`, and holds nobody a while.
+    fn drop_hold(&mut self, t: usize, who: u32) {
+        let tick = self.tick;
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            b.holding = None;
+            b.shaken_until = tick + (SHAKEN / DT) as u64;
+            if let Task::Escort { .. } = b.task {
+                b.task = Task::Chase { who };
+            }
+        }
+        self.robot_lets_go(who);
+    }
+
+    /// Robot `t` taking `who` (held) to cell `cell`: to its front, its door opened, them thrown
+    /// in, the door shut on them.
+    fn escort(&mut self, t: usize, who: u32, cell: usize, at: u64, base: &city::base::Base) {
+        let tick = self.tick;
+        let Some(c) = base.cells.get(cell) else {
+            return;
+        };
+        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+        let holding = self.troopers.list[t]
+            .brain
+            .as_deref()
+            .and_then(|b| b.holding);
+        if at == 0 {
+            if holding != Some(who) {
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.task = Task::Chase { who };
+                }
+                return;
+            }
+            if pelvis.with_y(0.0).distance(c.front.with_y(0.0)) > 0.9 {
+                self.walk_to(t, c.front, 0.3);
+                return;
+            }
+            // there: face the door, open it
+            let tr = &mut self.troopers.list[t];
+            tr.route.clear();
+            tr.next = 0;
+            let to = (c.front - c.door.hinge).with_y(0.0) * -1.0;
+            tr.cmd.heading = to.x.atan2(to.z);
+            if let Some(b) = tr.brain.as_deref_mut() {
+                b.task = Task::Escort {
+                    who,
+                    cell,
+                    at: tick,
+                };
+            }
+            self.set_base_door(cell, true);
+            return;
+        }
+        let secs = (tick - at) as f32 * DT;
+        let open = self.base_door_angle(cell).unwrap_or(0.0);
+        let Some(k) = self.player_index(who) else {
+            return;
+        };
+        if holding == Some(who) && (open > 70.0 || secs > 3.0) {
+            // thrown in, straight through the doorway toward the cell's back (clear of its open
+            // leaf, along the doorway's side)
+            let inside = Vec3::new((c.inside[0] + c.inside[2]) / 2.0, 0.0, c.front.z);
+            let feet = self.base_player_at(k).unwrap_or(c.front);
+            let way = (inside - feet).with_y(0.0).normalize_or_zero();
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.holding = None;
+            }
+            self.robot_lets_go(who);
+            // (a shove their footing works off, as a punch's is, D-172)
+            if self.players[k].mode == Mode::Walk {
+                self.players[k].bare.knock += way * THROW_IN;
+            }
+            // (and the robot takes the throw back on its chest)
+            let chest = self.troopers.list[t].body.parts[h::CHEST];
+            let at = self.body_at(chest);
+            self.knock(chest, at, -way * THROW_IN * PLAYER_MASS * 0.5);
+            self.base
+                .note(tick, who, format!("thrown into cell {cell}"));
+            return;
+        }
+        if holding.is_none() {
+            // once they are in, the door shut on them; latched with them inside, they are jailed
+            let feet = self.base_player_at(k);
+            let inside = feet.is_some_and(|f| base.cell_at(f) == Some(cell));
+            if inside && self.base.doors.get(cell).is_some_and(|d| d.open) && secs > 0.8 {
+                self.set_base_door(cell, false);
+            }
+            let latched = self.base.doors.get(cell).is_some_and(|d| d.latched);
+            if inside && latched {
+                self.jail(k, cell, base);
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.task = Task::Back;
+                }
+            } else if !inside && secs > 6.0 {
+                // (they got away from the door before it shut: after them again)
+                self.set_base_door(cell, false);
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.task = Task::Chase { who };
+                }
+            }
+        }
+    }
+
+    /// Player `k` shut in cell `cell`: jailed, no longer wanted; their guns taken, their wand laid on
+    /// the table before the first cell (the owner: "guns are taken; the wand is taken but left on a
+    /// table within reach of the cell, so you can get it back").
+    fn jail(&mut self, k: usize, cell: usize, base: &city::base::Base) {
+        let id = self.players[k].id;
+        let tick = self.tick;
+        self.base.jailed.insert(id, cell);
+        self.base.wanted.remove(&id);
+        let p = &mut self.players[k];
+        let guns = p.gun.take().is_some() as u32 + p.arms.slung.take().is_some() as u32;
+        p.arms.pump_at = 0;
+        p.arms.loading = false;
+        let had_wand = p.has_wand && !p.sword_away;
+        let feet = self.base_player_at(k).unwrap_or(base.table);
+        let news = self.gun_news(k);
+        self.event("gun", feet, news);
+        if had_wand {
+            self.lose_wand(k);
+            self.lay_wand(
+                base.table + Vec3::Y * 0.05,
+                Quat::from_rotation_y(0.3),
+                Vec3::ZERO,
+                Vec3::ZERO,
+                Some(id),
+                "jail",
+                None,
+            );
+        }
+        self.base.note(
+            tick,
+            id,
+            format!(
+                "jailed in cell {cell}: {guns} gun(s) taken{}",
+                if had_wand {
+                    ", the wand on the table"
+                } else {
+                    ""
+                }
+            ),
+        );
+        // (the robots that were after them go back to their work)
+        for tr in self.troopers.list.iter_mut() {
+            if let Some(b) = tr.brain.as_deref_mut()
+                && matches!(b.task, Task::Chase { who } if who == id)
+            {
+                b.task = Task::Back;
+            }
+        }
+    }
+
+    /// After the step: each base robot's blow (what its fist met: a zombie's part jolted, a player's
+    /// head or chest), its fist kept for the next.
+    pub(crate) fn base_after(&mut self) {
+        if !self.base.made {
+            return;
+        }
+        let tick = self.tick;
+        for t in 0..self.troopers.list.len() {
+            let Some(b) = self.troopers.list[t].brain.as_deref() else {
+                continue;
+            };
+            let (_, swinging) = b.striking(tick);
+            let strike = b.strike;
+            let was = b.fist_was;
+            let fist = self.robot_fist(t);
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.fist_was = fist;
+            }
+            let (Some(st), Some(fist), Some(was)) = (strike, fist, was) else {
+                continue;
+            };
+            if !swinging || st.landed {
+                continue;
+            }
+            let speed = fist.distance(was) / DT;
+            let speed_was = self.troopers.list[t]
+                .brain
+                .as_deref()
+                .map_or(0.0, |b| b.fist_speed);
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.fist_speed = speed;
+            }
+            // (what its forearm gave up this tick, N·s: its own mass times the speed its fist lost)
+            let forearm = {
+                let spec = &self.troopers.list[t].body.spec;
+                spec.mass * spec.parts[h::FOREARM_R].mass_fraction
+            };
+            let gave = forearm * (speed_was - speed).max(0.0);
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                && let Some(s) = b.strike.as_mut()
+            {
+                s.fastest = s.fastest.max(speed);
+            }
+            // a zombie's parts near the forearm jolted past the rule's: off
+            let elbow = self.troopers.list[t]
+                .body
+                .parts
+                .get(h::FOREARM_R)
+                .map(|&b| self.body_at(b))
+                .map_or(fist, |mid| mid * 2.0 - fist);
+            let near_arm = |p: Vec3| -> f32 {
+                let ab = fist - elbow;
+                let k = ((p - elbow).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                p.distance(elbow + ab * k)
+            };
+            let mut took = None;
+            let trace = std::env::var_os("BASE_TRACE").is_some();
+            for z in 0..self.zombies.len() {
+                let zb = &self.zombies[z];
+                if zb.gibbed || zb.last.len() != zb.body.parts.len() {
+                    continue;
+                }
+                for i in 0..zb.body.parts.len() {
+                    if zb.body.spec.parts[i].cut {
+                        continue;
+                    }
+                    let Some((at, _)) = pose(&self.world, zb.body.parts[i]) else {
+                        continue;
+                    };
+                    if trace && i == h::HEAD {
+                        let now = self
+                            .world
+                            .body(zb.body.parts[i])
+                            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+                        let j = (now - zb.last[i] - Vec3::new(0.0, -9.81 * DT, 0.0)).length();
+                        println!(
+                            "BASE TRACE tick {tick}: fist {speed:.1} m/s at {:.2},{:.2},{:.2}, elbow {:.2},{:.2},{:.2}; head {:.2},{:.2},{:.2}, {:.2} m off the forearm, jolt {j:.1}",
+                            fist.x,
+                            fist.y,
+                            fist.z,
+                            elbow.x,
+                            elbow.y,
+                            elbow.z,
+                            at.x,
+                            at.y,
+                            at.z,
+                            near_arm(at)
+                        );
+                    }
+                    let off = near_arm(at);
+                    if off > MET {
+                        continue;
+                    }
+                    if (i == h::HEAD || gore::limb(i))
+                        && took.is_none_or(|(_, i0, o, _): (usize, usize, f32, Vec3)| {
+                            (i == h::HEAD && i0 != h::HEAD) || off < o
+                        })
+                    {
+                        took = Some((z, i, off, at));
+                    }
+                }
+            }
+            // (met: the fist stopped against it this tick)
+            let met = took.filter(|_| gave >= BLOW_MEETS);
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                && let Some(s) = b.strike.as_mut()
+                && met.is_some()
+            {
+                s.jolt = s.jolt.max(gave);
+            }
+            // the head off at a shotgun pellet's push or more (D-88: any round takes it, the
+            // pellet the least of them); a limb as rounds wear it (`wears_off`)
+            let off = met.filter(|&(z, part, _, _)| {
+                let b = self.zombies[z].body.parts[part];
+                if part == h::HEAD {
+                    gave >= HEAD_TAKES
+                } else {
+                    self.wears_off(b, part, gave)
+                }
+            });
+            if let Some((z, part, _, at)) = met
+                && off.is_none()
+            {
+                // (short of it: a knock along the swing, what physics did already)
+                let _ = (z, part, at);
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                    && let Some(s) = b.strike.as_mut()
+                {
+                    s.landed = true;
+                }
+                println!(
+                    "play: a robot's blow met a zombie's {} ({gave:.0} N·s, its fist at {speed_was:.1} m/s)",
+                    h::PARTS[part].name
+                );
+                continue;
+            }
+            if let Some((z, part, _, at)) = off {
+                let along = (fist - was).normalize_or_zero();
+                println!(
+                    "play: a robot's blow took a zombie's {} off ({gave:.0} N·s, its fist at {speed_was:.1} m/s)",
+                    h::PARTS[part].name
+                );
+                let e = self.cut_news(&self.zombies[z].body, part, at, along, None);
+                self.event("cut", at, e);
+                let was_alive = self.zombie_alive(z);
+                if let Err(e) = self.cut_zombie(z, part) {
+                    eprintln!("play: a robot's blow: {e}");
+                }
+                self.tally_zombie(z, was_alive, "zombies_other", None);
+                self.base.zombie_parts += 1;
+                if part == h::HEAD {
+                    self.base.zombie_heads += 1;
+                }
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                    && let Some(s) = b.strike.as_mut()
+                {
+                    s.landed = true;
+                }
+                continue;
+            }
+            // a player's body met by the fist's sweep, fast enough
+            if let Aim::Player(id) = st.aim
+                && speed >= BLOW_KILLS
+                && let Some(j) = self.player_index(id)
+                && self.struck_able(j)
+            {
+                let body = self.body_of(j, None);
+                if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
+                    let along = (fist - was).normalize_or_zero();
+                    println!(
+                        "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
+                        zone.word()
+                    );
+                    self.base.blows += 1;
+                    let died = self.wound(
+                        j,
+                        zone,
+                        at,
+                        along * 2.0,
+                        None,
+                        Cause::Other,
+                        wounds::Hit::Round,
+                    );
+                    if died {
+                        self.base.kills += 1;
+                        self.base.note(tick, id, "killed by a robot's blow");
+                    }
+                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                        && let Some(s) = b.strike.as_mut()
+                    {
+                        s.landed = true;
+                    }
+                }
+            }
+        }
+        // the eyes: red on those after someone to kill
+        for t in 0..self.troopers.list.len() {
+            let Some(b) = self.troopers.list[t].brain.as_deref() else {
+                continue;
+            };
+            let mood = if matches!(b.task, Task::Terminate { .. }) {
+                Mood::Berserk
+            } else {
+                Mood::Calm
+            };
+            if self.troopers.list[t].mood != mood {
+                self.set_trooper_mood(t, mood);
+            }
+        }
+    }
+}
+
+impl Game {
+    /// For pictures (D-189), `PLAY_BASE_DEMO=zombie|caught|breakout|doom`, `PLAY_BASE_AT=secs` after
+    /// the first player joins (6 unless given): a zombie let in at the main gate, coming for the
+    /// first player (who stands inside, `PLAY_START`); the first player provoking the robots; the
+    /// first player jailed in the first cell, the wand on the table; the first player targeted for
+    /// termination. The zombies find players by telepathy for it (D-179's switch).
+    pub(crate) fn base_demo(&mut self) {
+        let Ok(what) = std::env::var("PLAY_BASE_DEMO") else {
+            return;
+        };
+        if !self.base.made || self.players.is_empty() || self.base.demo_done {
+            return;
+        }
+        let secs: f32 = std::env::var("PLAY_BASE_AT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(6.0);
+        let joined = *self.base.demo_join.get_or_insert(self.tick);
+        if ((self.tick - joined) as f32 * DT) < secs {
+            return;
+        }
+        self.base.demo_done = true;
+        self.smart_tune.telepathy = true;
+        let id = self.players[0].id;
+        let Some(b) = self.city.base.clone() else {
+            return;
+        };
+        match what.as_str() {
+            "zombie" => {
+                let at = b.gates[0].0 + b.gates[0].1 * 9.0;
+                let feet = Vec3::new(at.x, self.floor_at(at.x, at.z, 2.0), at.z);
+                match self.spawn_zombie_of(0, feet, 0.0) {
+                    Ok(()) => println!("play: the base's demo: a zombie at the gate"),
+                    Err(e) => eprintln!("play: the base's demo: {e}"),
+                }
+            }
+            "caught" => {
+                if let Some(at) = self.base_player_at(0) {
+                    self.provoke(id, "the base's demo", at);
+                }
+            }
+            "breakout" => {
+                let c = &b.cells[0];
+                let mid = Vec3::new(
+                    (c.inside[0] + c.inside[2]) / 2.0 + 1.2,
+                    0.0,
+                    (c.inside[1] + c.inside[3]) / 2.0,
+                );
+                if let Some(cid) = self.players[0].character
+                    && let Ok(mut ch) = self.world.character_mut(cid)
+                {
+                    let _ = ch.set_position(v3(mid + Vec3::Y * 0.05));
+                }
+                self.players[0].vel = Vec3::ZERO;
+                self.set_base_door(0, false);
+                if let Some(d) = self.base.doors.get_mut(0) {
+                    d.latched = true;
+                    d.open = false;
+                }
+                self.jail(0, 0, &b);
+            }
+            "doom" => self.doom(id, "the base's demo"),
+            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout or doom"),
+        }
+    }
+}

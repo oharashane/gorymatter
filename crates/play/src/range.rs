@@ -189,7 +189,8 @@ impl Game {
             - self.city.last_parts
             - self.city.raised_parts
             - self.city.alley_parts;
-        for p in &self.city.parts[end - self.city.range_parts..end] {
+        // (the robots' base's, the last of them, are made at the first step, D-189)
+        for p in &self.city.parts[end - self.city.range_parts..end - self.city.base_parts] {
             match p {
                 city::Part::Box { b, .. } => {
                     let half = Vec3::new(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2.0;
