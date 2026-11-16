@@ -1,18 +1,20 @@
 #!/bin/bash
-# D-185's learned bite, trained through a night: the lab's `bite` task (crates/lab/src/bite.rs),
+# D-185's learned bite, round two (bite4): from round one's pick, half its episodes from any way
+# round and from 0.6 m, more of the window and of a player lying (lab::bite::Kind::draw).
+# Round one's note follows. D-185's learned bite, trained through a night: the lab's `bite` task (crates/lab/src/bite.rs),
 # a correction on the city zombie's steerable walk (walk-16_15, share 0.5) told toward a player
 # standing (any way round), in an open jeep, on an e-bike, behind a sedan's broken front window or
 # lying at its feet, and paid for its head on their body (the game's 5 cm contact, its 1.2 s hold).
 #
-#   /home/shane/gorymatter-worktrees/bite2/train/runs/bite/launch.sh           the night's run
-#   /home/shane/gorymatter-worktrees/bite2/train/runs/bite/launch.sh summary   the summary again
+#   /home/shane/gorymatter-worktrees/bite4/train/runs/bite/launch.sh           the night's run
+#   /home/shane/gorymatter-worktrees/bite4/train/runs/bite/launch.sh summary   the summary again
 #
 # Each run resumes from the steer policy's checkpoint widened for the bite's observation
 # (train/runs/bite/widen.py: zero weights on the target's 11 numbers, so it starts walking as the
 # steer policy does), in from/steer-16_15-bite.pt, made from the main checkout's
 # train/runs/steer-city-zombie-16_15/checkpoint.pt if it is not there:
-#   bite-a  seed 1, exploration log std -1.2 (the steer policy's was -1.75)
-#   bite-b  seed 2, exploration log std -1.0
+#   round2-a  seed 1, exploration log std -1.2 (round one: bite-a, from the steer policy)
+#   round2-b  seed 2, exploration log std -1.0
 # (the reward's knobs at their defaults, `lab::bite::close_k`, `touch_pay`, `pose_share`: of two
 # 45-minute tries, paying its head on them twice as much, at -0.9, bit less and fell more)
 # Two runs, each on a core of its own (taskset, BITE_CPUS "8,9"), nice 19, the trainer on the CPU,
@@ -22,8 +24,8 @@
 # end and its last 10 snapshots in the lab, 20 episodes of each target (`lab policy FILE bite`
 # with LAB_BITE_KIND): bitten of 20 (by contact), seconds to the first bite, stayed up the full
 # 10 s. The pick of each run: most bitten over the five targets, ties by stayed up, then by
-# seconds to the bite. In summary.txt (its first line the summary) and picks.txt (bite-a's, then
-# bite-b's, then the better of the two). The game's hand-over to it is not built (D-185).
+# seconds to the bite. In summary.txt (its first line the summary) and picks.txt (round2-a's, then
+# round2-b's, then the better of the two). The game hands over with PLAY_BITE_POLICY (D-185).
 # Logs: launch.log, and each run's bite-*.log; each run's files in bite-*/.
 #
 # Safe from a systemd timer: absolute paths, its environment set here, nothing read from a
@@ -31,12 +33,13 @@
 # (Smoke test only: BITE_MIN, BITE_SNAPSHOT and BITE_CPUS shorten or move it.)
 
 set -u
-ROOT=/home/shane/gorymatter-worktrees/bite2
+ROOT=/home/shane/gorymatter-worktrees/bite4
 OUT=$ROOT/train/runs/bite
 PY=/home/shane/Desktop/gorymatter/train/.venv/bin/python
 LAB=$ROOT/target/release/lab
 STEER=/home/shane/Desktop/gorymatter/train/runs/steer-city-zombie-16_15/checkpoint.pt
-FROM=$OUT/from/steer-16_15-bite.pt
+FROM=$OUT/from/bite-a-18500.pt
+PICK=/home/shane/gorymatter-worktrees/bite2/train/runs/bite/bite-a
 KINDS="standing jeep bike window lying"
 
 export HOME=/home/shane
@@ -55,7 +58,7 @@ CPUS=${BITE_CPUS:-8,9}
 IFS=, read -r -a CPU <<< "$CPUS"
 SNAP=${BITE_SNAPSHOT:-500}
 # name, seed, the exploration's log std
-RUNS=("bite-a 1 -1.2" "bite-b 2 -1.0")
+RUNS=("round2-a 1 -1.2" "round2-b 2 -1.0")
 
 log() { echo "$(date '+%F %T') $*" >> "$OUT/launch.log"; }
 
@@ -122,7 +125,7 @@ def say(r):
     return ", ".join(f"{k} {r['per'][k][0]}/20 ({r['per'][k][1]:.1f} s, up {r['per'][k][2]})" for k in kinds) + \
         f"; {r['bitten']}/{20 * len(kinds)} bitten, {r['up']} stayed up"
 lines, picks, table, best_all = [], [], [], []
-for name in ("bite-a", "bite-b"):
+for name in ("round2-a", "round2-b"):
     got = rows(name)
     if not got:
         lines.append(f"{name}: nothing trained")
@@ -136,7 +139,7 @@ if best_all:
     top = max(best_all, key=lambda r: (r["bitten"], r["up"], -r["secs"]))
     picks.append(top["file"])
 when = f"{began} to {ended}" if began else "summary made again"
-head = f"Bite night ({when}): " + " || ".join(lines) + ". Lab only, 20 episodes of each target."
+head = f"Bite round two ({when}): " + " || ".join(lines) + ". Lab only, 20 episodes of each target."
 with open(os.path.join(out, "summary.txt"), "w") as fh:
     fh.write(head + "\n\n" + "\n".join(table) + "\n")
 with open(os.path.join(out, "picks.txt"), "w") as fh:
@@ -167,7 +170,7 @@ SUMMARY_BY=$((END + 40 * 60))
 began=$(date -d "@$START" '+%F %H:%M')
 log "start: training until $(date -d "@$END" '+%F %H:%M'), the summary by $(date -d "@$SUMMARY_BY" '+%H:%M'); cores $CPUS"
 # (anything an earlier start left is moved aside, so each run starts from the widened steer)
-old=$(ls -d "$OUT"/bite-a "$OUT"/bite-b "$OUT"/bite-*.log "$OUT"/checks-*.tsv "$OUT"/summary.txt "$OUT"/picks.txt 2>/dev/null)
+old=$(ls -d "$OUT"/round2-a "$OUT"/round2-b "$OUT"/round2-*.log "$OUT"/checks-*.tsv "$OUT"/summary.txt "$OUT"/picks.txt 2>/dev/null)
 if [ -n "$old" ]; then
   aside=$OUT/before-$(date -d "@$START" '+%Y%m%d-%H%M%S')
   mkdir -p "$aside"
@@ -181,14 +184,14 @@ stop() {
   k=$(kids $$)
   log "stopped by a signal; killing $(echo $k | wc -w) processes: $(echo $k)"
   [ -n "$k" ] && kill $k 2>/dev/null
-  echo "Bite night ($began to $(date '+%H:%M')): stopped by a signal before the end; see launch.log and the runs' logs." > "$OUT/summary.txt"
+  echo "Bite round two ($began to $(date '+%H:%M')): stopped by a signal before the end; see launch.log and the runs' logs." > "$OUT/summary.txt"
   exit 143
 }
 trap stop TERM INT HUP
 
 fail() {
   log "did not start: $*"
-  echo "Bite night ($began): did not start: $*" > "$OUT/summary.txt"
+  echo "Bite round two ($began): did not start: $*" > "$OUT/summary.txt"
   exit 1
 }
 
@@ -196,10 +199,10 @@ for f in "$PY" clips/walk-16_15.gmcl bodies/city-zombie.gmbd bodies/lq-player.gm
   [ -e "$f" ] || fail "$f is missing"
 done
 if [ ! -e "$FROM" ]; then
-  [ -e "$STEER" ] || fail "$STEER is missing"
+  [ -e "$PICK/it018500.gmpl" ] || fail "$PICK/it018500.gmpl is missing"
   mkdir -p "$OUT/from"
-  taskset -c "$CPUS" nice -n 19 "$PY" "$OUT/widen.py" "$STEER" "$FROM" 11 >> "$OUT/launch.log" 2>&1 \
-    || fail "widen.py failed (launch.log)"
+  taskset -c "$CPUS" nice -n 19 "$PY" train/unfold.py "$PICK/it018500.gmpl" "$PICK/checkpoint.pt" "$FROM" \
+    >> "$OUT/launch.log" 2>&1 || fail "unfold.py failed (launch.log)"
 fi
 # (a no-op when the binaries are up to date; nice 19, on the run's cores)
 if ! taskset -c "$CPUS" nice -n 19 cargo build --release -p lab --bins >> "$OUT/launch.log" 2>&1; then
@@ -213,7 +216,7 @@ run() { # name seed log_std cpu
     log "$1: no time left"
     return
   fi
-  log "$1: from the widened steer policy, seed $2, log std $3, $m min on core $4"
+  log "$1: from round one's pick (bite-a it018500), seed $2, log std $3, $m min on core $4"
   timeout --signal=TERM --kill-after=60 "$left" taskset -c "$4" nice -n 19 "$PY" train/ppo.py \
     --task bite --mode track --motion clips/walk-16_15.gmcl --share 0.5 \
     --body bodies/city-zombie.gmbd --envs 16 --snapshot-every "$SNAP" --minutes "$m" \
@@ -240,7 +243,7 @@ wait $!
 rc=$?
 if [ "$rc" != 0 ]; then
   log "summary did not finish ($rc)"
-  [ -s "$OUT/summary.txt" ] || echo "Bite night ($began to $ended): trained; the summary did not finish by $(date -d "@$SUMMARY_BY" '+%H:%M'): run launch.sh summary" > "$OUT/summary.txt"
+  [ -s "$OUT/summary.txt" ] || echo "Bite round two ($began to $ended): trained; the summary did not finish by $(date -d "@$SUMMARY_BY" '+%H:%M'): run launch.sh summary" > "$OUT/summary.txt"
 fi
 log "$(head -1 "$OUT/summary.txt")"
 log "end"

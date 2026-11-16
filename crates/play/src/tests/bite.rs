@@ -712,3 +712,58 @@ fn the_learned_bite_takes_the_body_near_and_gives_it_back() {
     assert!(d <= crate::bite::HAND_OVER + 0.3, "{d}");
     assert!(gave.is_some_and(|k| k <= t + 2), "{gave:?} after {t}");
 }
+
+/// The lab-to-game gap for seated riders (bite4): a zombie set down beside a seated driver
+/// (`BITE_SEATED`: jeep2, ebike, sedan) as D-86's test sets it, the learned bite on
+/// (`PLAY_BITE_POLICY`); every quarter second what the hand-over sees.
+#[test]
+#[ignore = "a probe: PLAY_BITE_POLICY=... cargo test -p play --release bite_seated_probe -- --ignored --nocapture"]
+fn bite_seated_probe() {
+    let model = std::env::var("BITE_SEATED").unwrap_or_else(|_| "jeep2".into());
+    let (mut g, _slot) = if model == "ebike" {
+        crate::tests::ebike::riding("ebike", 0.0)
+    } else {
+        let mut g = crate::arms::tests::far(1);
+        let slot = crate::windows::tests::at_wheel(&mut g, &model, Vec3::new(1000.0, 0.0, 0.0));
+        (g, slot)
+    };
+    let chest = g.body_points(0).first().copied().unwrap_or(Vec3::ZERO);
+    let (p, r) = g.car_pose(g.aboard(0).unwrap()).unwrap();
+    let side = (chest - p).dot(r * Vec3::X).signum();
+    let at = chest.with_y(0.0) + r * Vec3::X * side * 0.9;
+    g.spawn_zombie(at, 0.0).expect("a zombie");
+    let z = g.zombies.len() - 1;
+    let key = g.zombies[z].body.parts[h::PELVIS];
+    eprintln!("SEATED {model}: learned {}", g.bite.learned.is_some());
+    for t in 0..(10.0 / DT) as u32 {
+        g.step();
+        if g.injured(0) {
+            eprintln!("SEATED bitten at {:.2} s", t as f32 * DT);
+            break;
+        }
+        if t % 15 != 0 {
+            continue;
+        }
+        let Some(zi) = g
+            .zombies
+            .iter()
+            .position(|q| q.body.parts[h::PELVIS] == key)
+        else {
+            break;
+        };
+        let aims = g.lunge_aims();
+        let zb = &g.zombies[zi];
+        let br = zb.brain.as_ref();
+        eprintln!(
+            "SEATED {:.2} s: on {:?}, now {:?} biting {:?} can {:?}, aim {:?}, near {:?}, target {:?}",
+            t as f32 * DT,
+            zb.eyes.on.map(|o| o.k),
+            br.map(|b| b.now),
+            br.map(|b| b.biting()),
+            br.map(|b| b.can_bite()),
+            aims[zi].map(|l| (l.dist, l.speed, l.extra)),
+            g.head_near(zi, 0),
+            g.lunge_target_probe(0)
+        );
+    }
+}

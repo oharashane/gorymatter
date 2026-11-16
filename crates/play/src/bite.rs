@@ -702,6 +702,14 @@ impl Game {
         out
     }
 
+    #[cfg(test)]
+    pub(crate) fn lunge_target_probe(
+        &self,
+        j: usize,
+    ) -> Option<(lab::bite::Kind, Vec3, Option<Vec3>)> {
+        self.lunge_target(j)
+    }
+
     /// Player `j` as the learned bite sees them: the kind, where it is told to go (on the ground),
     /// and a closed car's broken window's middle; none where its head cannot reach them (a closed
     /// car with its glass whole, the refuge).

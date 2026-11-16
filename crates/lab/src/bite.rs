@@ -4,7 +4,7 @@
 //! targets written by hand (`gore::lean_by`); here a correction on the steerable walk is
 //! trained toward one of five targets the game has, and paid for its head on their body.
 //!
-//! Each episode draws a target (`Kind::draw`) and sets it 1 to 2 m before the zombie, the zombie
+//! Each episode draws a target (`Kind::draw`) and sets it 0.6 to 2.5 m before the zombie, half the time any way round, the zombie
 //! told toward it (the steer task's command: its way, and a speed falling to standing still as
 //! it arrives, `Scene::command`):
 //!
@@ -102,8 +102,8 @@ impl Kind {
     }
 
     /// `LAB_BITE_KIND` (standing, jeep, bike, window, lying) for a measure of one; else drawn:
-    /// standing 0.45 (the game's most common), the window, the jeep and the bike 0.15 each, and
-    /// lying 0.1.
+    /// round two (bite4) standing and the window 0.25 each, the jeep and the bike 0.15, lying 0.2
+    /// (round one: standing 0.45, the window, jeep and bike 0.15, lying 0.1).
     fn draw(r: f32) -> Self {
         if let Some(k) = std::env::var("LAB_BITE_KIND")
             .ok()
@@ -112,10 +112,10 @@ impl Kind {
             return k;
         }
         match r {
-            r if r < 0.45 => Kind::Standing,
-            r if r < 0.60 => Kind::Window,
-            r if r < 0.75 => Kind::Jeep,
-            r if r < 0.90 => Kind::Bike,
+            r if r < 0.25 => Kind::Standing,
+            r if r < 0.50 => Kind::Window,
+            r if r < 0.65 => Kind::Jeep,
+            r if r < 0.80 => Kind::Bike,
             _ => Kind::Lying,
         }
     }
@@ -264,8 +264,14 @@ impl Scene {
     /// observation's probes see).
     pub fn build(world: &mut PhysicsWorld, ground: &mut Vec<BodyId>, r: [f32; 5]) -> Self {
         let kind = Kind::draw(r[0]);
-        let near = 1.0 + 1.0 * r[1];
-        let way = (r[2] - 0.5) * 1.2;
+        // (round two, bite4: from 0.6 m, and half the episodes from any way round, as the game hands
+        // it bodies: set down side on 0.9 m off a seated rider, round one's fell or circled)
+        let near = 0.6 + 1.9 * r[1];
+        let way = if r[2] < 0.5 {
+            (r[2] / 0.5 - 0.5) * 1.2
+        } else {
+            ((r[2] - 0.5) / 0.5 - 0.5) * std::f32::consts::TAU
+        };
         let toward = Vec3::new(way.sin(), 0.0, way.cos());
         let at = toward * near;
         let spin = (r[3] - 0.5) * 0.8;
@@ -655,7 +661,10 @@ mod tests {
             let scene = env.bite_scene().expect("a target");
             let kind = scene.kind;
             let (dir, speed) = scene.command(Vec3::ZERO);
-            assert!(dir.z > 0.5 && speed > 0.0, "{kind:?}: {dir} {speed}");
+            assert!(
+                dir.is_finite() && (0.0..=1.0).contains(&speed),
+                "{kind:?}: {dir} {speed}"
+            );
             assert_eq!(env.observe().len(), env.obs_len(), "{kind:?}");
             if seen.insert(kind) {
                 let zero = vec![0.0; env.act_len()];

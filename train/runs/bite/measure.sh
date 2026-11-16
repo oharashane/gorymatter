@@ -4,7 +4,7 @@
 # the lab and in the game. By day, within the machine's rules: nice 19, three threads, cores 0-7.
 # Writes measure-<stamp>.txt here.
 #
-#   /home/shane/gorymatter-worktrees/bite2/train/runs/bite/measure.sh [BITE.gmpl]
+#   /home/shane/gorymatter-worktrees/bite4/train/runs/bite/measure.sh [BITE.gmpl]
 #
 # - The lab, 20 episodes of each target (`lab policy FILE bite`, LAB_BITE_KIND): bitten of 20 by
 #   contact, seconds to the first bite, stayed up.
@@ -18,7 +18,7 @@
 # - The eight bite tests D-185 left failing, with the learned bite on: pass or fail each.
 
 set -u
-ROOT=/home/shane/gorymatter-worktrees/bite2
+ROOT=/home/shane/gorymatter-worktrees/bite4
 OUT=$ROOT/train/runs/bite
 cd "$ROOT" || exit 1
 export GORYMATTER_ROOT=$ROOT
