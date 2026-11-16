@@ -99,6 +99,214 @@ pub fn block_of(c: &City, k: usize) -> [f32; 4] {
     c.gen_blocks[k / 4]
 }
 
+/// A plot in a frame of its own (D-180's layouts): its rect and its block's rect in that frame (x
+/// along its block's long side, z in from it), where the frame's corner stands and its turn (radians
+/// from +x toward +z); the outline of the block it stands in among `City::layout_blocks`, if a
+/// layout's. The grid's plots stand square, their frame the world's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plot {
+    pub rect: [f32; 4],
+    pub block: [f32; 4],
+    pub origin: Vec3,
+    pub turn: f32,
+    pub outline: Option<usize>,
+}
+
+impl Plot {
+    /// A grid plot: square, in the world's frame.
+    pub fn square(rect: [f32; 4], block: [f32; 4]) -> Plot {
+        Plot {
+            rect,
+            block,
+            origin: Vec3::ZERO,
+            turn: 0.0,
+            outline: None,
+        }
+    }
+
+    /// Whether it stands in the world's frame.
+    pub fn is_square(&self) -> bool {
+        self.turn == 0.0 && self.origin == Vec3::ZERO
+    }
+
+    /// Its frame's point (x, z) in the world.
+    pub fn world(&self, x: f32, z: f32) -> Vec3 {
+        let (c, s) = (self.turn.cos(), self.turn.sin());
+        self.origin + Vec3::new(x * c - z * s, 0.0, x * s + z * c)
+    }
+
+    /// The world's point `p` in its frame (x, z).
+    pub fn local(&self, p: Vec3) -> [f32; 2] {
+        let d = p - self.origin;
+        let (c, s) = (self.turn.cos(), self.turn.sin());
+        [d.x * c + d.z * s, -d.x * s + d.z * c]
+    }
+
+    /// Whether `p` stands on it.
+    pub fn contains(&self, p: Vec3) -> bool {
+        let l = self.local(p);
+        inside(self.rect, l[0], l[1])
+    }
+
+    /// Its corners in the world (x, z), anticlockwise.
+    pub fn outline(&self) -> Vec<[f32; 2]> {
+        let r = self.rect;
+        [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
+            .iter()
+            .map(|&(x, z)| {
+                let p = self.world(x, z);
+                [p.x, p.z]
+            })
+            .collect()
+    }
+
+    /// Its middle in the world.
+    pub fn middle(&self) -> Vec3 {
+        self.world(
+            (self.rect[0] + self.rect[2]) / 2.0,
+            (self.rect[1] + self.rect[3]) / 2.0,
+        )
+    }
+}
+
+/// Every plot of the town: the grid's quarters square, a layout's in their frames.
+pub fn plot_list(c: &City) -> Vec<Plot> {
+    if !c.layout_plots.is_empty() {
+        return c.layout_plots.clone();
+    }
+    plots(c)
+        .into_iter()
+        .enumerate()
+        .map(|(k, r)| Plot::square(r, block_of(c, k)))
+        .collect()
+}
+
+/// Everything in city `c` turned by `turn` (radians from +x toward +z) about the world's origin and
+/// moved to `origin` (D-180: a plot's town made square in its frame, set down in the world): its
+/// boxes turned boxes, its flats and surfaces and lights and glow and signs turned, its things'
+/// anchors, its cars, barrels, alleys and raised places with them.
+pub fn turn_city(c: &mut City, origin: Vec3, turn: f32) {
+    let q = Quat::from_rotation_y(-turn);
+    let pt = |p: Vec3| origin + q * p;
+    let v3 = |a: [f32; 3]| Vec3::from(a);
+    let aabb = |lo: Vec3, hi: Vec3| -> (Vec3, Vec3) {
+        let mut a = Vec3::splat(f32::MAX);
+        let mut b = Vec3::splat(f32::MIN);
+        for k in 0..8 {
+            let p = Vec3::new(
+                if k & 1 == 0 { lo.x } else { hi.x },
+                if k & 2 == 0 { lo.y } else { hi.y },
+                if k & 4 == 0 { lo.z } else { hi.z },
+            );
+            let w = pt(p);
+            a = a.min(w);
+            b = b.max(w);
+        }
+        (a, b)
+    };
+    for part in c.parts.iter_mut() {
+        match part {
+            Part::Box { b, s, .. } => {
+                let lo = Vec3::new(b[0], b[1], b[2]);
+                let hi = Vec3::new(b[3], b[4], b[5]);
+                let half = (hi - lo).abs() / 2.0;
+                *part = Part::Rbox {
+                    c: pt((lo + hi) / 2.0).into(),
+                    h: half.into(),
+                    q: [q.x, q.y, q.z, q.w],
+                    s: std::mem::take(s),
+                    skin: [0.0; 3],
+                };
+            }
+            Part::Rbox { c: cc, q: qq, .. } => {
+                *cc = pt(v3(*cc)).into();
+                let n = q * Quat::from_xyzw(qq[0], qq[1], qq[2], qq[3]);
+                *qq = [n.x, n.y, n.z, n.w];
+            }
+            Part::Quad { p0, u, v, n, .. } => {
+                *p0 = pt(v3(*p0)).into();
+                *u = (q * v3(*u)).into();
+                *v = (q * v3(*v)).into();
+                *n = (q * v3(*n)).into();
+            }
+            Part::Cyl { x, y, z, .. } | Part::Cone { x, y, z, .. } => {
+                let p = pt(Vec3::new(*x, *y, *z));
+                (*x, *y, *z) = (p.x, p.y, p.z);
+            }
+            Part::Surface { v, .. } => {
+                for p in v.iter_mut() {
+                    *p = pt(v3(*p)).into();
+                }
+            }
+            Part::Corner { x, z, a0, .. } => {
+                let p = pt(Vec3::new(*x, 0.0, *z));
+                (*x, *z) = (p.x, p.z);
+                *a0 += turn;
+            }
+            Part::Gone => {}
+        }
+    }
+    for l in c.lights.iter_mut() {
+        let p = pt(Vec3::new(l.x, l.y, l.z));
+        (l.x, l.y, l.z) = (p.x, p.y, p.z);
+        if let Some(d) = l.dir.as_mut() {
+            *d = (q * v3(*d)).into();
+        }
+    }
+    for e in c.emis.iter_mut() {
+        for p in e.p.chunks_mut(3) {
+            let w = pt(Vec3::new(p[0], p[1], p[2]));
+            (p[0], p[1], p[2]) = (w.x, w.y, w.z);
+        }
+    }
+    for h in c.halos.iter_mut() {
+        for p in h.p.chunks_mut(3) {
+            let w = pt(Vec3::new(p[0], p[1], p[2]));
+            (p[0], p[1], p[2]) = (w.x, w.y, w.z);
+        }
+    }
+    for s in c.signs.iter_mut() {
+        let p = pt(Vec3::new(s.x, s.y, s.z));
+        (s.x, s.y, s.z) = (p.x, p.y, p.z);
+        let n = q * Vec3::new(s.nx, 0.0, s.nz);
+        (s.nx, s.nz) = (n.x, n.z);
+    }
+    for g in c.glow_boxes.iter_mut() {
+        let (a, b) = aabb(Vec3::new(g[0], g[1], g[2]), Vec3::new(g[3], g[4], g[5]));
+        *g = [a.x, a.y, a.z, b.x, b.y, b.z];
+    }
+    for f in c.foot.iter_mut() {
+        let (a, b) = aabb(Vec3::new(f[0], 0.0, f[1]), Vec3::new(f[2], 0.0, f[3]));
+        *f = [a.x, a.z, b.x, b.z];
+    }
+    for t in c.things.iter_mut() {
+        t.anchor = t.anchor.map(pt);
+    }
+    for k in c.cars.iter_mut() {
+        k.at = pt(k.at);
+        k.yaw -= turn;
+    }
+    for b in c.barrels.iter_mut() {
+        b.at = pt(b.at);
+    }
+    for a in c.alleys.iter_mut() {
+        a.ends = a.ends.map(pt);
+        for w in a.walls.iter_mut() {
+            let (lo, hi) = aabb(Vec3::new(w[0], w[1], w[2]), Vec3::new(w[3], w[4], w[5]));
+            *w = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z];
+        }
+    }
+    for r in c.raised.iter_mut() {
+        let (lo, hi) = aabb(
+            Vec3::new(r.rect[0], 0.0, r.rect[1]),
+            Vec3::new(r.rect[2], 0.0, r.rect[3]),
+        );
+        r.rect = [lo.x, lo.z, hi.x, hi.z];
+        r.face = pt(r.face);
+        r.out = q * r.out;
+    }
+}
+
 /// The sides of plot `p` on its block `b`'s edge, a street before each.
 pub fn fronts(p: [f32; 4], b: [f32; 4]) -> Vec<&'static str> {
     let mut f = Vec::new();
@@ -124,11 +332,16 @@ pub fn lots_on(c: &City, p: [f32; 4]) -> Vec<usize> {
         .collect()
 }
 
-/// What the town keeps standing on plot `p` whatever it becomes: the spell circle (its middle).
-pub fn keeps(c: &City, p: [f32; 4]) -> Vec<Vec3> {
+/// What the town keeps standing on plot `p` whatever it becomes, in its frame: the spell circle
+/// (its middle).
+pub fn keeps(c: &City, p: &Plot) -> Vec<Vec3> {
     c.crystal
-        .filter(|m| inside(p, m[0], m[2]))
         .map(|m| Vec3::new(m[0], 0.0, m[2]))
+        .filter(|m| p.contains(*m))
+        .map(|m| {
+            let l = p.local(m);
+            Vec3::new(l[0], 0.0, l[1])
+        })
         .into_iter()
         .collect()
 }
@@ -166,6 +379,35 @@ pub struct Plan {
     /// Plots pinned against the change (dark magic's curses will set it): skipped every day.
     #[serde(default)]
     pub pinned: Vec<usize>,
+    /// The town's layout (D-180), when it began (seconds since 1970) and when anyone was last on;
+    /// a full regeneration makes the next layout from a fresh seed (`regen_due`).
+    #[serde(default)]
+    pub layout: layouts::Layout,
+    #[serde(default)]
+    pub since: i64,
+    #[serde(default)]
+    pub seen: i64,
+    /// The world's seed the rotation began from: another set in the world's settings begins it again.
+    #[serde(default)]
+    pub base: u32,
+}
+
+/// How long a layout stands at most (a week), and how long nobody may have been on before the town
+/// is fair game sooner (48 hours): the owner, "every week, or if it's been 48+ hours since some one
+/// joined, then the server is fair game to completely clear out and regenerate".
+pub const REGEN_AFTER: i64 = 7 * 86_400;
+pub const REGEN_EMPTY: i64 = 48 * 3_600;
+
+/// Whether the town of `plan` is due its full regeneration at `now` (seconds since 1970): a week on
+/// from when it began, or 48 hours on from when anyone was last on. Only ever done with nobody on.
+pub fn regen_due(plan: &Plan, now: i64) -> bool {
+    plan.since > 0
+        && (now - plan.since >= REGEN_AFTER || now - plan.seen.max(plan.since) >= REGEN_EMPTY)
+}
+
+/// The seed of the town a full regeneration makes after the town of `seed`, at `now`.
+pub fn regen_seed(seed: u32, now: i64) -> u32 {
+    ((mix(seed as u64, now as u64, 0x7265_6765) % 16_000_000) as u32).max(1)
 }
 
 impl Plan {
@@ -177,6 +419,10 @@ impl Plan {
             clock: None,
             plots: vec![PlotDay::default(); n],
             pinned: Vec::new(),
+            layout: layouts::Layout::Grid,
+            since: 0,
+            seen: 0,
+            base: 0,
         }
     }
 
@@ -234,9 +480,9 @@ impl Plan {
 /// marked as the plot's, its lights and things indexed in it alone. Generated off the town's own
 /// random numbers, from the plot's place and seed alone, so a restart makes it again the same.
 pub fn plot_town(c: &City, k: usize, seed: u32) -> City {
-    let r = plots(c)[k];
-    let blk = block_of(c, k);
-    let keep = keeps(c, r);
+    let p = plot_list(c)[k];
+    let (r, blk) = (p.rect, p.block);
+    let keep = keeps(c, &p);
     let mut g = Gen {
         r: Rng(seed),
         c: City {
@@ -260,6 +506,10 @@ pub fn plot_town(c: &City, k: usize, seed: u32) -> City {
         owner: Some(Owner::Plot(k as u16)),
     };
     g.plot(r, blk, &keep);
+    // (a layout's plot made square in its frame, set down turned in the world, D-180)
+    if !p.is_square() {
+        turn_city(&mut g.c, p.origin, p.turn);
+    }
     g.c
 }
 

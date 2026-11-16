@@ -120,6 +120,44 @@ impl Roads {
                 r.nodes.push(Vec3::new(x, 0.0, z));
             }
         }
+        // (a layout's streets, D-180: its plan's graph, the grid's crossings first, numbered as the
+        // grid's, wherever its streets pass them, so the whole town's roads join where they did)
+        if let Some(g) = &c.layout_graph {
+            let lattice = r.nodes.len();
+            let mut map: Vec<usize> = Vec::with_capacity(g.nodes.len());
+            for p in &g.nodes {
+                match (0..lattice).find(|&k| r.nodes[k].distance(*p) < 0.1) {
+                    Some(k) => map.push(k),
+                    None => {
+                        r.nodes.push(*p);
+                        map.push(r.nodes.len() - 1);
+                    }
+                }
+            }
+            for ([a, b], half) in &g.edges {
+                let (a, b) = (map[*a], map[*b]);
+                let (pa, pb) = (r.nodes[a], r.nodes[b]);
+                // (a crossing of the grid's this street runs through: a node on it there)
+                let mut on: Vec<(f32, usize)> = (0..lattice)
+                    .filter(|&k| k != a && k != b)
+                    .filter_map(|k| {
+                        let d = pb - pa;
+                        let t = (r.nodes[k] - pa).dot(d) / d.length_squared().max(1e-9);
+                        ((0.0..1.0).contains(&t) && (pa + d * t).distance(r.nodes[k]) < 0.1)
+                            .then_some((t, k))
+                    })
+                    .collect();
+                on.sort_by(|x, y| x.0.total_cmp(&y.0));
+                let mut prev = a;
+                for (_, k) in on {
+                    r.join(prev, k, *half);
+                    prev = k;
+                }
+                r.join(prev, b, *half);
+            }
+            r.patrolled = r.nodes.len();
+            return r;
+        }
         for i in 0..n {
             for j in 0..n {
                 if i + 1 < n {
@@ -143,6 +181,9 @@ impl Roads {
     pub(crate) fn whole(c: &city::City, highway: f32) -> Roads {
         use city::{HW_CORNER, HW_VERGE, HW_WIDTH, STREET};
         let mut r = Roads::town(c);
+        // (the town's own: its crossings and its bent stretches' bends, D-180)
+        let town_nodes = r.nodes.len();
+        let town_edges = r.edges.len();
         r.hilly = true;
         let st = &c.streets;
         let n = st.len();
@@ -240,12 +281,18 @@ impl Roads {
         let road = STREET / 2.0 - city::SIDEWALK;
         for e in 0..r.edges.len() {
             let [a, b] = r.edges[e];
-            let town = |k: usize| k < n * n || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
-            if r.speed[e].is_none() && r.half[e] == half && town(a) && town(b) {
-                r.half[e] = road;
+            let town = |k: usize| k < town_nodes || r.nodes[k].z > 0.0 && r.nodes[k].x.abs() < 50.0;
+            // (a layout's wider street, its boulevard, or narrower, its lane, D-180: its road its
+            // width less the sidewalks)
+            if r.speed[e].is_none() && (r.half[e] >= half || e < town_edges) && town(a) && town(b) {
+                r.half[e] = if r.half[e] == half {
+                    road
+                } else {
+                    r.half[e] - city::SIDEWALK
+                };
             }
         }
-        r.patrolled = n * n;
+        r.patrolled = town_nodes;
         r
     }
 

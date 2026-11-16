@@ -648,6 +648,12 @@ impl Gen {
 
     /// The police round the town's tallest building near the middle (see the module's note).
     fn police_homes(&mut self, blocks: &[[f32; 4]]) {
+        // (a layout's blocks are built on later, plot by plot, D-180: the police along the longest
+        // side of its blocks instead, in its kerb lane)
+        if !self.c.layout_blocks.is_empty() {
+            self.police_side();
+            return;
+        }
         let n = (blocks.len() as f64).sqrt().round() as usize;
         let middle = |k: usize| (k / n, k % n) == (n / 2, n / 2);
         let shop = |b: &[f32; 4]| {
@@ -701,6 +707,51 @@ impl Gen {
             }
         }
         self.c.homes.extend(best);
+    }
+
+    /// A layout's police (D-180): up to `POLICE` homes in the kerb lane along the longest side of
+    /// its blocks, nosed in toward the block every other one the other way, as round a building.
+    fn police_side(&mut self) {
+        let mut sides: Vec<(f32, Vec3, Vec3, Vec3)> = Vec::new();
+        for poly in &self.c.layout_blocks {
+            let n = poly.len();
+            for i in 0..n {
+                let a = Vec3::new(poly[i][0], 0.0, poly[i][1]);
+                let b = Vec3::new(poly[(i + 1) % n][0], 0.0, poly[(i + 1) % n][1]);
+                let u = (b - a).normalize_or_zero();
+                // (outward: to the right of an anticlockwise outline)
+                sides.push((a.distance(b), a, u, Vec3::new(u.z, 0.0, -u.x)));
+            }
+        }
+        sides.sort_by(|x, y| y.0.total_cmp(&x.0));
+        let kerb = SIDEWALK + POLICE_OUT;
+        for (len, a, along, out) in sides {
+            let mut homes: Vec<Home> = Vec::new();
+            let mut s = POLICE_END + 4.0;
+            while s <= len - POLICE_END - 4.0 && homes.len() < POLICE {
+                let at = a + along * s + out * kerb;
+                let base = if homes.len() % 2 == 0 { along } else { -along };
+                let r = POLICE_SKEW.to_radians();
+                let u = (base * r.cos() - out * r.sin()).normalize();
+                if self.street_clear(at, u, CAR_HALF, 0.6) {
+                    homes.push(Home {
+                        model: "police",
+                        name: "police car",
+                        kind: HomeKind::Police,
+                        at: [at.x, 0.0, at.z],
+                        heading: u.x.atan2(u.z).to_degrees(),
+                        late: !homes.is_empty(),
+                    });
+                    s += POLICE_APART;
+                } else {
+                    s += 0.5;
+                }
+            }
+            if homes.len() >= 3 {
+                self.c.homes.extend(homes);
+                return;
+            }
+        }
     }
 
     /// Where the police would stand round footprint `f` on block `b`: up to `POLICE` homes.

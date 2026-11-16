@@ -332,6 +332,62 @@ fn sides_of(b: [f32; 4], bi: usize, bj: usize) -> [Side; 4] {
     ]
 }
 
+/// A layout's blocks' square sides (D-180): each side of an outline that runs along x or z, whose
+/// line stands on the map's grid, from its first point on the grid along it; which of the grid's
+/// streets it fronts, if one (else 4).
+fn layout_sides(c: &City) -> Vec<Side> {
+    let mut out = Vec::new();
+    let on_grid = |v: f32| ((v / GRID) - (v / GRID).round()).abs() < 0.01;
+    for poly in &c.layout_blocks {
+        let n = poly.len();
+        for i in 0..n {
+            let a = Vec3::new(poly[i][0], 0.0, poly[i][1]);
+            let b = Vec3::new(poly[(i + 1) % n][0], 0.0, poly[(i + 1) % n][1]);
+            let d = b - a;
+            let len = d.length();
+            if len < 16.0 {
+                continue;
+            }
+            let u = d / len;
+            if u.x.abs().max(u.z.abs()) < 0.9999 {
+                continue;
+            }
+            let along = Vec3::new(u.x.round(), 0.0, u.z.round());
+            // (outward: to the right of an anticlockwise outline)
+            let out_way = Vec3::new(along.z, 0.0, -along.x);
+            let line = if along.x != 0.0 { a.z } else { a.x };
+            if !on_grid(line) {
+                continue;
+            }
+            // (its corners in order along +x or +z, the first on the grid)
+            let (lo, hi) = if along.x + along.z > 0.0 {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            let way = along.abs();
+            let s0 = (lo.dot(way) / GRID).ceil() * GRID;
+            let s1 = hi.dot(way);
+            let start = lo + way * (s0 - lo.dot(way));
+            let street_at =
+                line + if along.x != 0.0 { out_way.z } else { out_way.x } * STREET / 2.0;
+            let street = c
+                .streets
+                .iter()
+                .position(|s| (s - street_at).abs() < 0.5)
+                .unwrap_or(4);
+            out.push(Side {
+                start,
+                along: way,
+                out: out_way,
+                len: s1 - s0,
+                street,
+            });
+        }
+    }
+    out
+}
+
 /// The rectangle (x0, z0, x1, z1) on `side` from `a0` to `a1` along it and `o0` to `o1` out from
 /// the block's edge.
 fn rect_on(side: &Side, a0: f32, a1: f32, o0: f32, o1: f32) -> [f32; 4] {
@@ -353,7 +409,13 @@ impl Gen {
         let mut way = InTheWay::of(&self.c);
         let ground = KERB_HEIGHT;
         let n = (blocks.len() as f64).sqrt().round() as usize;
-        let skip = |b: &[f32; 4]| {
+        // (a layout's blocks but the places' two are its plan's, D-180: their square sides below)
+        let layout = !self.c.layout_blocks.is_empty();
+        let gone = move |k: usize| layout && k != 1 && k != n + 1;
+        let skip = |k: usize, b: &[f32; 4]| {
+            if gone(k) {
+                return true;
+            }
             let inside = |q: [f32; 4]| q[0] >= b[0] && q[2] <= b[2] && q[1] >= b[1] && q[3] <= b[3];
             inside(PLACES_BLOCK) || inside(CAR_LOT) || inside(HOSPITAL)
         };
@@ -364,7 +426,7 @@ impl Gen {
         // edge, as `building` makes it)
         let mut fronts: Vec<(usize, Side, f32, f32, String)> = Vec::new();
         for (k, b) in blocks.iter().enumerate() {
-            if skip(b) {
+            if skip(k, b) {
                 continue;
             }
             let sides = sides_of(*b, k / n, k % n);
@@ -509,7 +571,7 @@ impl Gen {
             })
             .collect();
         for (k, b) in blocks.iter().enumerate() {
-            if skip(b) {
+            if skip(k, b) {
                 continue;
             }
             for lot in parks.iter().filter(|l| {
@@ -567,7 +629,7 @@ impl Gen {
 
         // ---- planters along the sidewalks
         for (k, b) in blocks.iter().enumerate() {
-            if skip(b) {
+            if skip(k, b) {
                 continue;
             }
             for side in sides_of(*b, k / n, k % n) {
@@ -601,10 +663,41 @@ impl Gen {
             }
         }
 
+        // (and along a layout's blocks' square sides, D-180)
+        for side in layout_sides(&self.c) {
+            if r.next() >= PLANTER_CHANCE {
+                continue;
+            }
+            let long = [2.0, 2.5, 3.0][(r.next() * 3.0) as usize];
+            let rise = [0.3, 0.35, 0.4, 0.45][(r.next() * 4.0) as usize];
+            for _ in 0..8 {
+                let a = snap(6.0 + r.next() as f32 * (side.len - 12.0 - long));
+                let foot = rect_on(&side, a, a + long, PLANTER_O[0], PLANTER_O[1]);
+                if !way.clear(foot, ground, &[]) {
+                    continue;
+                }
+                self.bed(foot, ground, rise, "concrete");
+                way.add(foot, ground, ground + rise);
+                marks.push(RaisedMark {
+                    kind: RaisedKind::Planter,
+                    rect: foot,
+                    ground,
+                    rises: vec![rise],
+                    face: side.start
+                        + side.along * (a + long / 2.0)
+                        + side.out * PLANTER_O[1]
+                        + Vec3::Y * ground,
+                    out: side.out,
+                    width: long,
+                });
+                break;
+            }
+        }
+
         // ---- bus stops on the main streets: a platform out to the road's edge
         let mut sides: Vec<Side> = Vec::new();
         for (k, b) in blocks.iter().enumerate() {
-            if skip(b) {
+            if skip(k, b) {
                 continue;
             }
             for side in sides_of(*b, k / n, k % n) {
@@ -613,6 +706,11 @@ impl Gen {
                 }
             }
         }
+        sides.extend(
+            layout_sides(&self.c)
+                .into_iter()
+                .filter(|s| (s.street == 1 || s.street == 2) && s.len >= 24.0),
+        );
         let mut stops = 0;
         let mut used: Vec<usize> = Vec::new();
         let mut tries = 0;

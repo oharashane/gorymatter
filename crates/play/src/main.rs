@@ -706,6 +706,8 @@ enum Cmd {
 
 /// How long without a step finishing before the server stops itself (ms; a step takes 5 to 16).
 const STUCK_MS: u64 = 10_000;
+/// The watchdog's grace while the town is made again (ms, D-180).
+const REGEN_GRACE_MS: u64 = 60_000;
 /// A release no longer current, with nobody on it this many ticks, stops (D-33).
 const RETIRE_EMPTY: u64 = 3600;
 
@@ -2030,6 +2032,15 @@ impl Game {
         Self::with_city(seed, root, city::generate(seed))
     }
 
+    /// The game in the town of `seed` as `layout` (D-180); its plots are made by `town_begin`.
+    fn new_layout(
+        seed: u32,
+        layout: city::layouts::Layout,
+        root: &Path,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::with_city(seed, root, city::generate_layout(seed, layout))
+    }
+
     /// The game in `city` (the city of `seed`, made some other way: a test's level corners).
     fn with_city(
         seed: u32,
@@ -2817,6 +2828,8 @@ impl Game {
             (Vec3::new(st[3], 0.0, mid(st[1], st[2])), Vec3::Z),
             (Vec3::new(st[1], 0.0, city::FOUNTAIN[1] - 26.0), Vec3::Z),
         ] {
+            // (a layout's on its nearest street to where the grid's stood, D-180)
+            let (at, along) = game.city.on_street(at).unwrap_or((at, along));
             let clear = (0..20)
                 .map(|i| at + along * (if i % 2 == 0 { 1.0 } else { -1.0 }) * (i / 2) as f32 * 3.0)
                 .find(|p| cars.iter().all(|c| (*c - *p).with_y(0.0).length() > 6.0));
@@ -10318,20 +10331,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // (the town's seed: `--seed`, else the world's setting, D-76)
     let seed = seed
         .unwrap_or_else(|| settings::Live::open(settings::path_from_env()).n(settings::K::Seed));
-    let mut game = Game::new(seed, &root)?;
+    // the town's day frozen (the world's `town_day`, or `PLAY_TOWN_DAY` for a scene, D-176)
+    let frozen = std::env::var("PLAY_TOWN_DAY")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .unwrap_or_else(|| {
+            settings::Live::open(settings::path_from_env()).get(settings::K::TownDay)
+        });
+    let frozen = (frozen >= 0.0).then(|| frozen.round() as u32);
+    // the town's layout and seed (D-180): the kept plan's since its last full regeneration, or
+    // `PLAY_TOWN_LAYOUT`'s for a scene, else the grid of the world's seed
+    let (town_seed, layout) = daily::town_to_start(
+        seed,
+        frozen.is_some(),
+        std::env::var("PLAY_TOWN_LAYOUT")
+            .ok()
+            .and_then(|v| city::layouts::Layout::named(&v)),
+        daily::kept_plan().as_ref(),
+    );
+    println!(
+        "play: the town of seed {town_seed} as the {}",
+        layout.name()
+    );
+    let mut game = Game::new_layout(town_seed, layout, &root)?;
     // deaths by name, kept across sessions and builds (D-72)
     game.stats = stats::Stats::open(stats::path_from_env());
     // (written by a thread of its own, D-159)
     game.stats.write_off_thread();
     // and the race track's lap records (D-135)
     game.records = laps::Records::open(laps::path_from_env());
-    // the town's day (D-176): the plan kept and caught up to today (or the world's `town_day`, or
-    // `PLAY_TOWN_DAY` for a scene, frozen), every plot re-made since made again before anyone joins
-    let frozen = std::env::var("PLAY_TOWN_DAY")
-        .ok()
-        .and_then(|v| v.trim().parse::<f32>().ok())
-        .unwrap_or_else(|| game.settings.get(settings::K::TownDay));
-    let frozen = (frozen >= 0.0).then(|| frozen.round() as u32);
+    // the town's day (D-176): the plan kept and caught up to today (or frozen), every plot re-made
+    // since made again before anyone joins
     // (`PLAY_TOWN_SKIP=secs,...`, for pictures: a day passes at each of those seconds, as at 4 am)
     let mut town_skips: Vec<u64> = std::env::var("PLAY_TOWN_SKIP")
         .ok()
@@ -10351,6 +10381,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let t0 = Instant::now();
         game.town_begin(frozen, frozen.is_none().then(daily::today));
+        // (the rotation's week counted from now, if it had not begun, D-180)
+        game.town_since(seed, daily::now_secs());
         println!(
             "play: the town's day {}{}, {} plots re-made, in {:.0} ms; next due: {}",
             game.town.plan.day,
@@ -10367,7 +10399,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // pages to fetch (D-159)
     // (its meshes kept, for the town's new file when it changes, D-176: the meshes made since go
     // with each welcome as before)
-    let world_meshes = Arc::new(serde_json::to_string(&game.meshes_json(0)).unwrap_or_default());
+    let mut world_meshes =
+        Arc::new(serde_json::to_string(&game.meshes_json(0)).unwrap_or_default());
     {
         let (json, meshes) = game.world_json();
         let mb = json.len() as f64 / 1e6;
@@ -10399,6 +10432,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut told: Vec<u32> = Vec::new();
     let mut empty_since: Option<u64> = None;
+    // (since when nobody has been on, for the town's full regeneration, D-180; how long that must
+    // be, `PLAY_TOWN_EMPTY` seconds for a scene)
+    let mut town_empty: Option<u64> = None;
+    let regen_empty = std::env::var("PLAY_TOWN_EMPTY")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .map_or(daily::REGEN_EMPTY_FOR, |s| (s / DT) as u64);
     let mut next = Instant::now();
     let mut stepping = Duration::ZERO;
     let dt = Duration::from_secs_f32(DT);
@@ -10465,6 +10505,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("play: PLAY_TOWN_SKIP: a day passes");
             }
             game.town.clock = Some(daily::today() + town_skipped);
+        }
+        // the town's full regeneration (D-180): someone on is noted; with nobody on a while, a week
+        // on from when the town began or 48 hours on from when anyone was last on, the whole town is
+        // cleared out and made again as the next layout from a fresh seed, its new world file set
+        if game.tick % 60 == 0 && game.town.frozen.is_none() {
+            let now = daily::now_secs();
+            if !game.players.is_empty() {
+                town_empty = None;
+                game.town_seen(now);
+            } else {
+                let since = *town_empty.get_or_insert(game.tick);
+                let empty =
+                    game.tick.saturating_sub(since) * daily::REGEN_EMPTY_FOR / regen_empty.max(1);
+                if game.town_regen_due(now, empty) {
+                    // (the watchdog given a minute: no step finishes while the town is made)
+                    alive.store(
+                        born.elapsed().as_millis() as u64 + REGEN_GRACE_MS,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                    let (from, day) = (game.city.layout.name(), game.town.plan.day);
+                    let t0 = Instant::now();
+                    game = game.regenerated(now)?;
+                    world_meshes =
+                        Arc::new(serde_json::to_string(&game.meshes_json(0)).unwrap_or_default());
+                    let (json, meshes) = game.world_json();
+                    let key = lines.world.set(json);
+                    game.world_file = Some((key, meshes));
+                    (town_job, town_empty, empty_since) = (None, None, None);
+                    town_skips.clear();
+                    println!(
+                        "play: the town regenerated: the {from} on day {day} gone, the {} of seed {} made in {:.0} ms, {} plots",
+                        game.city.layout.name(),
+                        game.city.seed,
+                        t0.elapsed().as_secs_f64() * 1000.0,
+                        game.town.log.len()
+                    );
+                    next = Instant::now();
+                    continue;
+                }
+            }
         }
         // the commands waiting and each page's latest input (D-159)
         game.take_commands(&cmd_rx);
@@ -10975,6 +11055,7 @@ mod tests {
     mod kits;
     mod lamps;
     mod laps;
+    mod layouts;
     mod limo;
     mod loopcars;
     mod lotbays;
@@ -11005,6 +11086,7 @@ mod tests {
     mod spells;
     mod sportcars;
     pub(crate) mod stepup;
+    mod streets;
     mod sun;
     mod track;
     mod trackbend;

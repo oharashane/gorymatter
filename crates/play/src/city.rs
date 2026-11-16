@@ -22,6 +22,7 @@ mod helipads;
 mod homes;
 mod hospital;
 mod laps;
+pub mod layouts;
 mod lot;
 mod north;
 mod pits;
@@ -30,6 +31,7 @@ mod raised;
 mod range;
 mod smallcars;
 mod sportbays;
+pub mod streets;
 mod surfaces;
 mod track;
 pub use alleys::AlleyMark;
@@ -289,6 +291,10 @@ fn upright(a: Vec3, b: Vec3) -> (Vec3, Quat, Vec3) {
     (x, Quat::from_mat3(&glam::Mat3::from_cols(x, up, z)), up)
 }
 
+fn is_quarter(v: &f32) -> bool {
+    (*v - std::f32::consts::FRAC_PI_2).abs() < 1e-6
+}
+
 fn is_zero(v: &[f32; 3]) -> bool {
     *v == [0.0; 3]
 }
@@ -384,6 +390,10 @@ pub enum Part {
         a0: f32,
         sides: u32,
         s: String,
+        /// How far round it turns (radians): a quarter turn at a square corner, another where the
+        /// block's corner is not square (a layout's, D-180).
+        #[serde(skip_serializing_if = "is_quarter")]
+        span: f32,
     },
     /// What stood here is gone (D-176): a plot re-made took it away. Kept in its place so no
     /// index into the town's parts moves while the world runs; nothing is drawn or made of it.
@@ -688,6 +698,24 @@ pub struct City {
     /// What a plot's own town is (`daily::kind_name`), in a city made by `plot_town`.
     #[serde(skip)]
     pub plot_kind: Option<usize>,
+    /// Each block's outline (the nine in the generator's order, anticlockwise from its south-west
+    /// corner; D-180).
+    #[serde(skip)]
+    pub block_polys: Vec<Vec<[f32; 2]>>,
+    /// The layout it was made as (D-180), its blocks' outlines (each a plan's face inset) and plots
+    /// in their frames, and its streets' graph; empty for the grid.
+    #[serde(skip)]
+    pub layout: layouts::Layout,
+    #[serde(skip)]
+    pub layout_blocks: Vec<Vec<[f32; 2]>>,
+    #[serde(skip)]
+    pub layout_plots: Vec<daily::Plot>,
+    /// A layout's islands: faces of its streets too small for a block, paved a metre in from the
+    /// road's edge (their outlines, the paving's inner edge).
+    #[serde(skip)]
+    pub layout_islands: Vec<Vec<[f32; 2]>>,
+    #[serde(skip)]
+    pub layout_graph: Option<layouts::Graph>,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -1618,6 +1646,7 @@ impl Gen {
                 a0,
                 sides: 8,
                 s: s.into(),
+                span: std::f32::consts::FRAC_PI_2,
             });
         }
     }
@@ -3790,10 +3819,57 @@ pub const PLACES_BLOCK: [f32; 4] = [-112.0, -30.0, -52.0, 30.0];
 /// dealership (`DEALER_LOT`).
 pub const CAR_LOT: [f32; 4] = [-30.0, -30.0, 30.0, 0.0];
 
+impl City {
+    /// The town's blocks as they stand (each outline the lots' edge, its sidewalk a band outside
+    /// it): the grid's every block; a layout's the places' two and its own (D-180).
+    pub fn outlines(&self) -> Vec<Vec<[f32; 2]>> {
+        if self.layout == layouts::Layout::Grid {
+            return self.block_polys.clone();
+        }
+        // (the court house's block (0, 1) and the middle block (1, 1), numbered as the grid's)
+        let n = self.streets.len().saturating_sub(1);
+        [1, n + 1]
+            .iter()
+            .filter_map(|&k| self.block_polys.get(k).cloned())
+            .chain(self.layout_blocks.iter().cloned())
+            .collect()
+    }
+
+    /// The nearest point to `p` on a layout's streets' middle lines and the way along that street
+    /// there (D-180), none for the grid.
+    pub fn on_street(&self, p: Vec3) -> Option<(Vec3, Vec3)> {
+        let g = self.layout_graph.as_ref()?;
+        let mut best: Option<(f32, Vec3, Vec3)> = None;
+        for (e, _) in &g.edges {
+            let (a, b) = (g.nodes[e[0]].with_y(0.0), g.nodes[e[1]].with_y(0.0));
+            let d = b - a;
+            let t = ((p.with_y(0.0) - a).dot(d) / d.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let q = a + d * t;
+            let dist = q.distance(p.with_y(0.0));
+            if best.is_none_or(|x| dist < x.0) {
+                best = Some((dist, q, d.normalize_or_zero()));
+            }
+        }
+        best.map(|b| (b.1, b.2))
+    }
+}
+
 /// The city of `seed`, its highway banked `bank` degrees, with the auto shop and the burger
 /// place, the shops' insides, the car lot, the hospital and the outskirts (`places`), or as it
 /// was before them.
 pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
+    generate_layout_with(seed, bank, places, layouts::Layout::Grid)
+}
+
+/// The town of `seed` as `layout` (D-180): the grid as it always was; another layout the grid's
+/// places, highway, outskirts and district, its generated blocks and street marks the plan's.
+pub fn generate_layout(seed: u32, layout: layouts::Layout) -> City {
+    generate_layout_with(seed, HW_BANK, true, layout)
+}
+
+/// `generate_with` as `layout`.
+pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts::Layout) -> City {
+    let grid = layout == layouts::Layout::Grid;
     let mut g = Gen {
         r: Rng(seed),
         c: City {
@@ -3840,6 +3916,13 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             let bz0 = -half + ST + bj as f32 * p;
             let (bx1, bz1) = (bx0 + B, bz0 + B);
             blocks.push([bx0, bz0, bx1, bz1]);
+            g.c.block_polys
+                .push(vec![[bx0, bz0], [bx1, bz0], [bx1, bz1], [bx0, bz1]]);
+            // (a layout's generated block is the plan's, made after this loop, D-180: nothing of it
+            // here, and nothing the grid would place on it)
+            if !grid && (bi, bj) != (0, 1) && (bi, bj) != (1, 1) {
+                continue;
+            }
             g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
@@ -4041,10 +4124,15 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
         }
     }
+    // a layout's blocks, their sidewalks, lamps and plots, from its plan (D-180)
+    if !grid {
+        g.c.layout = layout;
+        g.layout_blocks(layout, seed);
+    }
     // lane dashes (short of the crosswalks, which they ran over and fought, D-94), crosswalks
-    // and traffic signals
+    // and traffic signals (a layout's along its plan's streets, D-180)
     let in_x = |v: f32| streets.iter().any(|s| (v - s).abs() < ST / 2.0 + 2.7);
-    for &sc in &streets {
+    for &sc in streets.iter().filter(|_| grid) {
         let mut v = -half;
         while v < half {
             if !in_x(v) && !in_x(v + 3.0) {
@@ -4138,8 +4226,11 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
             }
         }
     }
-    // cars along the streets
-    for &sc in &streets {
+    // cars along the streets (a layout's along its plan's, D-180)
+    if !grid {
+        g.layout_marks_and_cars();
+    }
+    for &sc in streets.iter().filter(|_| grid) {
         for k in 0..N {
             let m = -half + ST + k as f32 * p + B / 2.0;
             let n = g.ri(0, 2);
@@ -4195,7 +4286,17 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
         0.15,
     );
     // a spell circle, burning purple
-    let mc = g.park.unwrap_or([streets[2], streets[2]]);
+    // (a layout's on the plot nearest the middle block's north-east corner, D-180)
+    let mc = match g.c.layout_plots.iter().min_by(|a, b| {
+        let at = Vec3::new(streets[2], 0.0, streets[2]);
+        a.middle().distance(at).total_cmp(&b.middle().distance(at))
+    }) {
+        Some(p) if !grid => {
+            let m = p.middle();
+            [m.x, m.z]
+        }
+        _ => g.park.unwrap_or([streets[2], streets[2]]),
+    };
     g.e_ring(MAGIC, mc[0], 0.2, mc[1], 2.6, 3.0, 32, "#c06aff");
     g.e_ring(MAGIC, mc[0], 0.2, mc[1], 1.35, 1.55, 24, "#c06aff");
     for k in 0..6 {
@@ -4374,7 +4475,16 @@ pub fn generate_with(seed: u32, bank: f32, places: bool) -> City {
     // two dark alleys for the spiders, after everything (D-100)
     if places {
         let before = g.c.parts.len();
-        g.alleys(&blocks, SW);
+        // (a layout's on the places' two blocks and its own square blocks' ground, its plots then
+        // cut back off them, D-180)
+        if grid {
+            g.alleys(&blocks, SW);
+        } else {
+            let mut ground = vec![blocks[1], blocks[N as usize + 1]];
+            ground.extend(g.layout_inners());
+            g.alleys(&ground, SW);
+            g.cut_plots_off_alleys();
+        }
         g.c.alley_parts = g.c.parts.len() - before;
     }
     // the raised places to step up onto, after everything (D-116)

@@ -73,7 +73,7 @@ pub(crate) struct Half {
     k: usize,
     f: city::City,
     r: Remake,
-    area: Vec<[f32; 4]>,
+    area: Vec<Vec<[f32; 2]>>,
     rehouse: bool,
 }
 
@@ -107,12 +107,35 @@ pub(crate) struct Town {
     /// A plot half re-made (taken away this tick, stood the next).
     pub(crate) half: Option<Half>,
     /// What today's plots took away (their areas), for the spells' daily hook (D-177).
-    pub(crate) day_areas: Vec<[f32; 4]>,
+    pub(crate) day_areas: Vec<Vec<[f32; 2]>>,
 }
 
 /// Whether `at` stood on one of `areas`, the plots re-made today (the spells' daily hook, D-177).
-pub(crate) fn block_was_remade(areas: &[[f32; 4]], at: Vec3) -> bool {
-    areas.iter().any(|a| city::daily::inside(*a, at.x, at.z))
+pub(crate) fn block_was_remade(areas: &[Vec<[f32; 2]>], at: Vec3) -> bool {
+    on_area(areas, at)
+}
+
+/// Whether `p` stands on one of `area`'s outlines (x, z).
+pub(crate) fn on_area(area: &[Vec<[f32; 2]>], p: Vec3) -> bool {
+    area.iter().any(|a| city::streets::in_poly(a, [p.x, p.z]))
+}
+
+/// A rect (x0, z0, x1, z1) as an outline.
+fn rect_outline(r: [f32; 4]) -> Vec<[f32; 2]> {
+    vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]
+}
+
+/// An outline's bounds (x0, z0, x1, z1).
+fn bounds(a: &[[f32; 2]]) -> [f32; 4] {
+    a.iter()
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |m, p| {
+            [
+                m[0].min(p[0]),
+                m[1].min(p[1]),
+                m[2].max(p[0]),
+                m[3].max(p[1]),
+            ]
+        })
 }
 
 /// Where the plan is kept: `GORYMATTER_TOWN`, else `town.json` in `GORYMATTER_STATE`; none in tests
@@ -166,11 +189,44 @@ fn utc_offset(secs: i64) -> i64 {
 
 /// The clock's day now.
 pub(crate) fn today() -> i64 {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    clock_day(secs)
+    clock_day(now_secs())
 }
+
+/// The clock now (seconds since 1970).
+pub(crate) fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// The plan kept, whatever town it is for (D-180: which layout and seed the server starts in).
+pub(crate) fn kept_plan() -> Option<Plan> {
+    path_from_env()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Plan>(&t).ok())
+}
+
+/// Which town the server starts as (D-180): the layout asked for (`PLAY_TOWN_LAYOUT`, a scene's) of
+/// the world's seed; else the kept plan's layout and seed, if its rotation began from the world's
+/// seed and the town is not frozen; else the grid of the world's seed.
+pub(crate) fn town_to_start(
+    seed: u32,
+    frozen: bool,
+    asked: Option<city::layouts::Layout>,
+    kept: Option<&Plan>,
+) -> (u32, city::layouts::Layout) {
+    if let Some(l) = asked {
+        return (seed, l);
+    }
+    match kept {
+        Some(p) if !frozen && p.since > 0 && p.base == seed => (p.town, p.layout),
+        _ => (seed, city::layouts::Layout::Grid),
+    }
+}
+
+/// A full regeneration waits for the server to have stood empty this long (ticks): the court
+/// house's kiosks' ten minutes (D-146), so a page loaded again never finds the town gone.
+pub(crate) const REGEN_EMPTY_FOR: u64 = crate::court::EMPTY_FOR;
 
 impl Town {
     /// The plan kept at `path` for the town of `seed` with `n` plots, or a new one (none kept, or
@@ -199,20 +255,97 @@ impl Town {
 }
 
 impl Game {
-    /// The town's plots (each generated block's quarters).
-    pub(crate) fn plots(&self) -> Vec<[f32; 4]> {
-        city::daily::plots(&self.city)
+    /// Someone on at `now` (seconds since 1970): the plan's last time anyone was on, kept once a
+    /// minute (D-180's 48 hours count from it).
+    pub(crate) fn town_seen(&mut self, now: i64) {
+        if self.town.frozen.is_none() && now - self.town.plan.seen >= 60 {
+            self.town.plan.seen = now;
+            self.town.save();
+        }
     }
 
-    /// Where plot `k` re-made would take things away: the plot and every lot as generated still
-    /// standing on it.
-    pub(crate) fn plot_area(&self, k: usize) -> Vec<[f32; 4]> {
-        let r = self.plots()[k];
-        std::iter::once(r)
+    /// Whether the town is due its full regeneration at `now` (D-180): not frozen, nobody on for
+    /// `REGEN_EMPTY_FOR` ticks (`empty`), and a week on from when it began or 48 hours on from when
+    /// anyone was last on.
+    pub(crate) fn town_regen_due(&self, now: i64, empty: u64) -> bool {
+        self.town.frozen.is_none()
+            && self.players.is_empty()
+            && empty >= REGEN_EMPTY_FOR
+            && city::daily::regen_due(&self.town.plan, now)
+    }
+
+    /// The rotation's bookkeeping begun if it has not been (D-180): the world's seed it began from,
+    /// and the week and the 48 hours counted from `now`.
+    pub(crate) fn town_since(&mut self, base: u32, now: i64) {
+        if self.town.frozen.is_none() && self.town.plan.since == 0 {
+            self.town.plan.base = base;
+            self.town.plan.since = now;
+            self.town.plan.seen = now;
+            self.town.save();
+        }
+    }
+
+    /// The town cleared out and made again (D-180): the next layout in the rotation from a fresh
+    /// seed, a new game in it, nothing of the old town kept (its pinned plots and curses, its
+    /// things, its vehicles, its dead); what the players keep carried over (the deaths board, the
+    /// lap records, the world's settings with the court house's kiosks' changes, the lab's notes).
+    /// The highway ring, the track, the spawn and the hospital stand where they stood.
+    pub(crate) fn regenerated(self, now: i64) -> Result<Game, Box<dyn std::error::Error>> {
+        let plan = self.town.plan.clone();
+        let (layout, seed) = (plan.layout.next(), city::daily::regen_seed(plan.town, now));
+        let root = self.root.clone();
+        let path = self.town.path.clone();
+        let (stats, records, settings, lab) = {
+            let Game {
+                stats,
+                records,
+                settings,
+                lab,
+                ..
+            } = self;
+            (stats, records, settings, lab)
+        };
+        let mut g = Game::new_layout(seed, layout, &root)?;
+        g.town.path = path;
+        let before = g.settings.v;
+        g.settings = settings;
+        g.settings_applied(before);
+        g.stats = stats;
+        g.records = records;
+        g.lab = lab;
+        let n = g.plots().len();
+        let today = clock_day(now);
+        g.town.plan = Plan {
+            layout,
+            since: now,
+            seen: now,
+            base: plan.base,
+            clock: Some(today),
+            ..Plan::new(seed, n)
+        };
+        g.town.save();
+        g.town_begin(None, Some(today));
+        Ok(g)
+    }
+
+    /// The town's plots (the grid's blocks' quarters; a layout's in their frames, D-180).
+    pub(crate) fn plots(&self) -> Vec<city::daily::Plot> {
+        city::daily::plot_list(&self.city)
+    }
+
+    /// Where plot `k` re-made would take things away (outlines, x and z): the plot and every lot as
+    /// generated still standing on it.
+    pub(crate) fn plot_area(&self, k: usize) -> Vec<Vec<[f32; 2]>> {
+        let p = self.plots()[k];
+        let lots = if p.is_square() {
+            city::daily::lots_on(&self.city, p.rect)
+        } else {
+            Vec::new()
+        };
+        std::iter::once(p.outline())
             .chain(
-                city::daily::lots_on(&self.city, r)
-                    .into_iter()
-                    .map(|i| self.city.lots[i].rect),
+                lots.into_iter()
+                    .map(|i| rect_outline(self.city.lots[i].rect)),
             )
             .collect()
     }
@@ -221,7 +354,7 @@ impl Game {
     /// pinned thing in it.
     pub(crate) fn plot_held(&self, k: usize) -> Option<&'static str> {
         let area = self.plot_area(k);
-        let in_area = |p: Vec3| area.iter().any(|r| city::daily::inside(*r, p.x, p.z));
+        let in_area = |p: Vec3| on_area(&area, p);
         if (0..self.players.len()).any(|j| self.player_spot(j).is_some_and(in_area)) {
             return Some("a player");
         }
@@ -256,12 +389,8 @@ impl Game {
             .into_iter()
             .take(city::daily::PER_DAY)
             .map(|k| {
-                let r = rects[k];
-                format!(
-                    "{k} at ({:.0}, {:.0})",
-                    (r[0] + r[2]) / 2.0,
-                    (r[1] + r[3]) / 2.0
-                )
+                let m = rects[k].middle();
+                format!("{k} at ({:.0}, {:.0})", m.x, m.z)
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -294,11 +423,20 @@ impl Game {
     /// were. Nothing at day 0.
     pub(crate) fn town_begin(&mut self, frozen: Option<u32>, clock: Option<i64>) {
         let n = self.plots().len();
+        let layout = self.city.layout;
         self.town.frozen = frozen;
         self.town.plan = match frozen {
-            Some(d) => Plan::after(self.city.seed, n, d),
+            Some(d) => Plan {
+                layout,
+                ..Plan::after(self.city.seed, n, d)
+            },
             None => Town::open(self.town.path.as_ref(), self.city.seed, n),
         };
+        // (a plan kept for another layout is not this town's, D-180)
+        if self.town.plan.layout != layout {
+            self.town.plan = Plan::new(self.city.seed, n);
+        }
+        self.town.plan.layout = layout;
         if frozen.is_none() {
             if let Some(today) = clock {
                 let last = *self.town.plan.clock.get_or_insert(today);
@@ -311,16 +449,22 @@ impl Game {
             self.town.clock = clock;
             self.town.save();
         }
+        // (a layout's plots have no town as generated, D-180: each made from its day-0 seed unless
+        // re-made since)
+        let made = layout != city::layouts::Layout::Grid;
         let mut order: Vec<usize> = (0..n)
-            .filter(|&k| self.town.plan.plots[k].seed != 0)
+            .filter(|&k| made || self.town.plan.plots[k].seed != 0)
             .collect();
         order.sort_by_key(|&k| (self.town.plan.plots[k].since, k));
         for k in order {
-            let seed = self.town.plan.plots[k].seed;
+            let seed = match self.town.plan.plots[k].seed {
+                0 => Plan::seed_for(self.city.seed, 0, k),
+                s => s,
+            };
             let r = self.remake_plot(k, seed);
             self.town.log.push(r);
         }
-        if self.town.plan.day > 0 {
+        if self.town.plan.day > 0 || made {
             self.town_settled();
             self.town.changed = false;
             self.town.told.clear();
@@ -466,7 +610,7 @@ impl Game {
         r.gen_us = t0.elapsed().as_secs_f64() * 1e6;
         let t1 = std::time::Instant::now();
         let area = self.plot_area(k);
-        self.town.day_areas.extend(area.iter().copied());
+        self.town.day_areas.extend(area.iter().cloned());
         let rehouse = self.garage_off(&area);
         self.plot_clear(k, &area, &mut r);
         r.gone_us = t1.elapsed().as_secs_f64() * 1e6;
@@ -500,7 +644,7 @@ impl Game {
         }
         // (the smart zombies' map looks again where it changed)
         for a in &area {
-            self.nav.forget(*a);
+            self.nav.forget(bounds(a));
         }
         r.made_us = t2.elapsed().as_secs_f64() * 1e6;
         r.bodies_after = self.world.body_count() as usize;
@@ -510,8 +654,8 @@ impl Game {
     /// The track car's lock-up garage (D-110) taken down if it stands on `area`: its walls, its
     /// door and hinge, its home (no fresh track car comes back where it stood) and the track car
     /// parked in it. Whether it was (and is to be built again where there is room).
-    fn garage_off(&mut self, area: &[[f32; 4]]) -> bool {
-        let in_area = |p: Vec3| area.iter().any(|a| city::daily::inside(*a, p.x, p.z));
+    fn garage_off(&mut self, area: &[Vec<[f32; 2]>]) -> bool {
+        let in_area = |p: Vec3| on_area(area, p);
         let Some(g) = self.garage.as_ref() else {
             return false;
         };
@@ -573,9 +717,13 @@ impl Game {
     }
 
     /// Everything on plot `k`'s `area` taken away or set aside (see the module's note).
-    fn plot_clear(&mut self, k: usize, area: &[[f32; 4]], r: &mut Remake) {
-        let rect = self.plots()[k];
-        let lots = city::daily::lots_on(&self.city, rect);
+    fn plot_clear(&mut self, k: usize, area: &[Vec<[f32; 2]>], r: &mut Remake) {
+        let plot = self.plots()[k];
+        let lots = if plot.is_square() {
+            city::daily::lots_on(&self.city, plot.rect)
+        } else {
+            Vec::new()
+        };
         r.lots = lots.len();
         let mine: Vec<Owner> = lots
             .iter()
@@ -644,7 +792,7 @@ impl Game {
                 }
                 _ => return false,
             };
-            area.iter().any(|a| city::daily::inside(*a, c.x, c.z))
+            on_area(area, c)
         };
         for j in alley0..len {
             if on(&self.city.parts[j]) {
@@ -656,7 +804,7 @@ impl Game {
                 r.parts_gone += 1;
             }
         }
-        let in_area = |p: Vec3| area.iter().any(|a| city::daily::inside(*a, p.x, p.z));
+        let in_area = |p: Vec3| on_area(area, p);
         let before = self.city.alleys.len();
         self.city.alleys.retain(|a| !in_area(a.middle()));
         r.alleys = before - self.city.alleys.len();
@@ -721,8 +869,8 @@ impl Game {
 
     /// Whatever moves on `area` that is not the plot's own: creatures and the dead taken away,
     /// vehicles erased (back home, or to the kerb), anything loose set down on the sidewalk.
-    fn plot_sweep(&mut self, k: usize, area: &[[f32; 4]], r: &mut Remake) {
-        let in_area = |p: Vec3| area.iter().any(|a| city::daily::inside(*a, p.x, p.z));
+    fn plot_sweep(&mut self, k: usize, area: &[Vec<[f32; 2]>], r: &mut Remake) {
+        let in_area = |p: Vec3| on_area(area, p);
         // zombies, the dead and the pieces: quietly, as the eraser takes them
         let gone_objs = |g: &Game, bodies: &[BodyId]| -> Vec<usize> {
             (0..g.objs.len())
@@ -807,6 +955,7 @@ impl Game {
         // by the world's own broad phase, not by looking at every object)
         let mut near: HashSet<BodyId> = HashSet::new();
         for a in area {
+            let a = bounds(a);
             let half = Vec3::new((a[2] - a[0]) / 2.0, 40.0, (a[3] - a[1]) / 2.0);
             let c = Vec3::new((a[0] + a[2]) / 2.0, 38.0, (a[1] + a[3]) / 2.0);
             if let Ok(shape) = Shape::new_box(half.into()) {
@@ -864,7 +1013,34 @@ impl Game {
     /// The nearest place to `at` on the street side of plot `k`: on the sidewalk beside it, and
     /// facing along the street there (degrees, 0 along +z), for a car its kerb lane.
     fn plot_edge(&self, k: usize, at: Vec3) -> (Vec3, f32) {
-        let rect = self.plots()[k];
+        let plot = self.plots()[k];
+        // (a layout's plot, D-180: the nearest place 1.5 m out over its block's outline, facing
+        // along that side)
+        if let Some(poly) = plot.outline.and_then(|i| self.city.layout_blocks.get(i)) {
+            let n = poly.len();
+            let mut best = (Vec3::ZERO, 0.0, f32::MAX);
+            for i in 0..n {
+                let (a, b) = (
+                    Vec3::new(poly[i][0], 0.0, poly[i][1]),
+                    Vec3::new(poly[(i + 1) % n][0], 0.0, poly[(i + 1) % n][1]),
+                );
+                let d = b - a;
+                let t =
+                    ((at.with_y(0.0) - a).dot(d) / d.length_squared().max(1e-9)).clamp(0.1, 0.9);
+                let u = d.normalize_or_zero();
+                let p = a + d * t + Vec3::new(u.z, 0.0, -u.x) * 1.5;
+                let dist = p.distance(at.with_y(0.0));
+                if dist < best.2 {
+                    best = (
+                        p.with_y(city::KERB_HEIGHT),
+                        u.x.atan2(u.z).to_degrees(),
+                        dist,
+                    );
+                }
+            }
+            return (best.0, best.1);
+        }
+        let rect = plot.rect;
         let blk = city::daily::block_of(&self.city, k);
         let mut best = (Vec3::ZERO, 0.0, f32::MAX);
         for s in city::daily::fronts(rect, blk) {
