@@ -32,10 +32,11 @@
 
 use super::*;
 
-/// The wait (s at the car with the roof still on) before it goes for the roof on purpose: beyond
-/// the climbing's own usual tears (D-187's addition: 9 of 11 within 3.2 to 10.6 s of reaching the
-/// car, the other two 30.8 and 37.1 s).
-pub(crate) const PULL_AFTER: f32 = 20.0;
+/// The wait (s at the car with the roof still on) before it goes for the roof on purpose: just
+/// beyond the climbing's own usual tears (D-187's addition: 9 of 11 within 3.2 to 10.6 s of reaching
+/// the car, the other two 30.8 and 37.1 s); 20 s at first, shortened (the owner, 2026-11-16: "ok, but
+/// shorter would be better").
+pub(crate) const PULL_AFTER: f32 = 11.0;
 /// Where it stands at an end: its middle this far out from the roof's edge along the car (m), within
 /// `STAND_NEAR` of there; how long it tries to get there (s).
 const END_OUT: f32 = 2.6;
