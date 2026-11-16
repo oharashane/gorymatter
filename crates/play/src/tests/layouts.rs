@@ -92,6 +92,12 @@ fn layout_the_crescent_plots_stand_in_their_frames_and_change() {
     plots_stand(Layout::Crescent);
 }
 
+/// D-180's stage 3: the same of the old town's.
+#[test]
+fn layout_the_old_town_plots_stand_in_their_frames_and_change() {
+    plots_stand(Layout::OldTown);
+}
+
 fn plots_stand(layout: Layout) {
     let mut g = Game::new_layout(1987, layout, &repo_root()).expect("a game");
     g.step();
@@ -199,7 +205,7 @@ fn plots_stand(layout: Layout) {
 /// D-180: a full regeneration makes the next layout from a fresh seed, its plots made, its plan
 /// begun anew (its pins gone) and kept; the deaths board, the lap records and the world's settings
 /// carried over; started again, the server is that town; the rotation goes on to the crescent and
-/// comes round to the grid.
+/// the old town and comes round to the grid.
 #[test]
 fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
     let dir = std::env::temp_dir().join(format!("gm-regen-{}", std::process::id()));
@@ -252,17 +258,21 @@ fn layout_a_full_regen_makes_the_next_layout_and_keeps_the_records() {
         crate::daily::town_to_start(1987, false, None, Some(&kept)),
         (b.city.seed, Layout::Avenue)
     );
-    // then the crescent, and round to the grid, each from another fresh seed
+    // then the crescent, the old town, and round to the grid, each from another fresh seed
     let c = b.regenerated(t + 16 * DAY).expect("the next town");
     assert_eq!(c.city.layout, Layout::Crescent);
     assert!(c.city.seed != 1987 && c.city.seed != kept.town);
     assert_eq!(c.town.log.len(), c.plots().len(), "its plots made");
     let crescent = c.city.seed;
-    let d = c.regenerated(t + 24 * DAY).expect("the next town");
+    let o = c.regenerated(t + 24 * DAY).expect("the next town");
+    assert_eq!(o.city.layout, Layout::OldTown);
+    assert_eq!(o.town.log.len(), o.plots().len(), "its plots made");
+    let old = o.city.seed;
+    let d = o.regenerated(t + 32 * DAY).expect("the next town");
     assert_eq!(d.city.layout, Layout::Grid);
-    assert!(![1987, kept.town, crescent].contains(&d.city.seed));
+    assert!(![1987, kept.town, crescent, old].contains(&d.city.seed));
     println!(
-        "LAYOUT regen: the grid of 1987, then the avenue of {}, the crescent of {crescent}, the grid of {}",
+        "LAYOUT regen: the grid of 1987, then the avenue of {}, the crescent of {crescent}, the old town of {old}, the grid of {}",
         kept.town, d.city.seed
     );
     let _ = std::fs::remove_dir_all(&dir);
