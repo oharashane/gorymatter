@@ -20727,6 +20727,79 @@ with the same measures and pictures." Built in `crates/play/src/city/layouts.rs`
   wedges; whether the court house should move in B or C (stage 4(a)'s site work for its block, about
   2 days more); more and smaller plots in every layout (from 14 by 15 m).
 
+### Stage 4(a): places as sites; the court house's block and the middle block moved, B as sketched (2026-11-16)
+
+The coordinator, starting stage 4: "(a) the places as sites with an origin and a turn (day 0 bit for
+bit), (b) the track as one rigid site turned in quarter turns with one set of records, (c) the
+adjacency picker (hospital by the spawn, factory by the track's garages, dealership by the factory,
+everything reachable) ... The owner's open question about moving the court house in B or C gets
+answered by (a) anyway." Built in `crates/play/src/city/sites.rs` (new), the generator's hooks in
+`city.rs`, and the places' records and the game's readers (`court.rs`, `places.rs`, `homes.rs`,
+`billboard.rs`, `alleys.rs`, `cab.rs`, `ebike.rs`, `show.rs`, `fastcars.rs`, `autodrive.rs`);
+measured in `city::layouts`'s tests and play's `tests/streets.rs` and `tests/layouts.rs`.
+
+- **A place is built at home and set down on its site** (`Site`: quarter turns about the world's
+  origin, then a shift on the half metre). Everything it made goes with it (`Gen::move_since`): its
+  parts (a box stays a box, square to the town, so the light map, the raised places, the zombies'
+  map and the screens' map read it as any other), its lights, glows, halos and signs, its things'
+  anchors, its posts, barrels, cars, crates, loose things, hulls, footprints, homes, parked and
+  wrecked cars, chargers, helipads, help buttons, alleys and raised places; with a rect given, only
+  what stands in it, so a place made in the town's order in the middle of another (the auto shop in
+  the north district while the court house's block is made, the car lot at the dealership while the
+  middle block is) stays where it is. Its records go too (`Court::moved`, `Diner::moved`). With no
+  site moved nothing of it runs: the grid comes out to the bit (`the_town_is_as_it_was`,
+  `the_props_come_out_as_they_were`, master's prints).
+- **The court house's block** (`Sites::court`): the burger place, the court house and its kiosks,
+  the limo's home at its front, its sidewalk and lamps; the broadcast's screen on its roof, the fast
+  cars' keep-out and the alleys' room for its plot follow it. **The middle block**
+  (`Sites::middle`): the corner building and its furniture, the billboard (made on the block where
+  its site set it down), the paving where the hospital stood, the lowrider's home at its south kerb,
+  the downtown cab ranks at its east kerb; the second bike rack stands on its own east sidewalk once
+  it has moved. A crossing of the grid's that no street of a plan passes stands in for the drivers a
+  metre off the plan's nearest point, joined to it, so the whole town's joins by the grid's numbers
+  still hold.
+- **Layout B as the owner's sketch has it** (`layouts::sites`): the court house's block moved north
+  onto the block between the north district's two streets (82 m north and 82 east of where it
+  stood), the middle block east across its street (82 m east), the plaza where the middle block
+  stood with its five streets (two from the court house's block's corners, one in from the west
+  mouth at z −41, one up from the middle block's south-west corner, one in from its west street),
+  the big crescent from the west mouth at z 41 round the south-west to the south mouth, bowed 26 to
+  34 m toward the corner, and a street across the south-east corner. Two streets of different widths
+  meeting nearly in line (a lane's ring and a street run into it) are inset as one side, at the
+  wider's half width; their moved lines met 100 m off and turned a block inside out.
+- **Measured: B builds** (six towns): 6 or 7 blocks of 22,654 to 23,141 m²; 29 to 34 plots, 12 to 15
+  of them turned off square, covering 61 to 74%; 3 to 5 islands; 2 alleys; 9 to 18 raised places
+  (its blocks have few square sides; the test asks 8 of it); 6 to 15 street cars. The drivers reach
+  everything: the whole town's roads 191 nodes and 214 edges, one piece; 1,788 to 1,806 points
+  along its streets, each lane clear of every sidewalk; the 18 homes, ranks and manholes on the
+  roads. The crescent of 1987 at day 0: 31 plots made, 227 bodies, still within 4.4 s.
+- **What (b) and (c) meet** (stage 4's later parts, not done here): since D-140 the pits are not a
+  place apart: the pit lane lies on the grass inside the north straight, the garage's bays stand
+  under the highway's north bridge's deck, the north district's fence and gates hang under it, and
+  the bridge is there so the band north of the town runs under the highway to them; the factory's
+  deliveries drive under it to the garage. A quarter turn of the track would set the garage under
+  the west straight, a road on the ground. Turning the track means turning which straight is the
+  bridge, with the town's joins to the highway on that side: the highway's variations, (d). The
+  coordinator has the choice (the town's places alone for now; the bridge turned with the track; or
+  a garage of its own on a side with no bridge).
+- **Tests and checks.** The build tests check a layout's blocks against the places where their sites
+  set them down, and the middle block's crossings only while it stands at home; the raised places
+  each layout's build test asks are its own (12, 8, 12). On this branch merged with master f25f7fe: play's tests
+  filtered by dually, comeback, sheet_bonnet, jeep, town_, streets_, layout_, _builds, city::daily,
+  city::layouts, the prints, raised, alley, spider, bats, cab, trash, factory, map, homes, manhole,
+  dark, police, court, diner, billboard, corner, broadcast, ebike and fastcar: 219 passed, 0 failed,
+  86 ignored. The grid's prints stand. The page check on the crescent: 40 snapshots, no errors. The
+  multiplayer check on the crescent: 41 passed, 0 failed, 0 waived (and once before the merge 40
+  and 1, a seat's camera in a ride while the machine's load stood at 32, then 41 again).
+- **Pictures** (`train/runs/city2/`, `LAYOUT=crescent bash train/runs/city2/scenes.sh`, gm-name
+  `film`, no page errors): the crescent's overheads of days 0, 7 and 14, its plaza from the south-west
+  (`crescent-plaza.png`), north from the plaza to the court house (`crescent-court.png`), east from it
+  to the corner building and the billboard (`crescent-corner.png`), the crescent from its west end
+  (`crescent-crescent.png`), and the town from high (`crescent-high.png`).
+- **For the owner to feel or decide**: B with the court house north of the plaza and the corner
+  building east of it, as his sketch had them; whether C should move its court house too (its ring
+  would then go round the middle block whole).
+
 ## D-181 — Bats: small black bats hanging asleep in the dark under the bridge and on the dark alleys' walls, a few inside the junk yard's hulks and some abandoned cars; out all night near players, most while the moon is down, swooping round the lamps; home under the sun; a burst squeaks loud enough for zombies to hear; a body that flies on its two wings' forces and dies of a blow (2026-11-15)
 
 The owner, 2026-11-14: "Bats: small simple black bats hiding in dark places and abandoned cars, flying at night." Bats are harmless; spiders will spin webs to catch and eat them (spiders v2, later). Asked whether they should fly only while the moon is down, the owner (2026-11-15): "bats should be out all night, maybe most active during darkest part of the night, and go away during sun". Shown the first cost, he second-guessed them, "they probably serve no purpose other than wasting cpu and network", and then: "keep the bats for now, but let's keep a close eye on impact". Built in `crates/play/src/bats.rs` and `crates/play/src/bats/flight.rs` (new), the page (`index.html`: the bats instanced, their wings beating, their eyes, their sounds; a flying bat drawn between the snapshots that carried it), `hear.rs` (the bats hear what the zombies hear, and the zombies hear a burst), `loud.rs` (the burst's loudness), `guns.rs` (a knock on a bat), `daily.rs` (the day's plots), play's `main.rs` (made, stepped, the blade, a bat sent every other snapshot); measured in play's `tests/bats.rs` (new); pictures by `train/runs/bats/`.
