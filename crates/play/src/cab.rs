@@ -1544,6 +1544,14 @@ impl Game {
         rows
     }
 
+    /// Where cab `n` is taking its rider (x, z), while it is.
+    pub(crate) fn cab_dest(&self, n: usize) -> Option<[f32; 2]> {
+        match self.cabs.cabs.get(n)?.job {
+            Job::Ride(i) => Some([PLACES[i].at[0], PLACES[i].at[2]]),
+            _ => None,
+        }
+    }
+
     /// Cab `n`'s screen: made again, and sent to every page if it changed.
     fn cab_screen(&mut self, n: usize, slot: usize) {
         let rows = self.cab_rows(n, slot);
@@ -1556,6 +1564,11 @@ impl Game {
             let mut msg = json!({"veh": slot, "rows": rows_json(&rows)});
             if let Some(p) = play.as_ref().filter(|_| new_play) {
                 msg["play"] = p.json();
+            }
+            // (driving its rider somewhere: its screen shows the map, the place marked, D-178's
+            // addition)
+            if let Some(to) = self.cab_dest(n) {
+                msg["map"] = json!(to);
             }
             self.cabs.cabs[n].rows = rows;
             if new_play {
@@ -1576,6 +1589,9 @@ impl Game {
                     (self.standing(slot) && self.vehs[slot].model == MODEL)
                         .then(|| {
                             let mut o = json!({"veh": slot, "cols": COLS, "lines": LINES, "rows": rows_json(&c.rows)});
+                            if let Some(to) = self.cab_dest(self.cabs.cabs.iter().position(|x| x.slot == Some(slot)).unwrap_or(0)) {
+                                o["map"] = json!(to);
+                            }
                             // (its welcome still running, D-178)
                             if let Some(p) = c.play.as_ref().filter(|p| p.running(self.tick)) {
                                 o["play"] = p.json();

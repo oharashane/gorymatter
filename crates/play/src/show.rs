@@ -54,7 +54,7 @@ pub(crate) enum Spot {
 }
 
 /// The broadcast's animations between its messages (each `screens/<name>.txt`).
-pub(crate) const BROADCAST: [&str; 7] = [
+pub(crate) const BROADCAST: [&str; 10] = [
     "eye",
     "robot",
     "scan",
@@ -62,6 +62,10 @@ pub(crate) const BROADCAST: [&str; 7] = [
     "tower",
     "standby",
     "ticker",
+    // (the town as a stage, D-178's addition; the owner: "a truman show vibe too")
+    "on-air",
+    "sky",
+    "clapper",
 ];
 /// The broadcast's minute: when each part of it shows, seconds into it (from, to), on the
 /// billboard and on the other city screens.
@@ -106,8 +110,37 @@ pub(crate) struct Shows {
     /// stare-downs won (the screen, the tick, their name).
     pub(crate) stares: Vec<(usize, u32, u64)>,
     pub(crate) stared: Vec<(usize, u64, String)>,
+    /// The centre screens' map's key as last made (D-178's addition, `map.rs`).
+    pub(crate) map_key: String,
     /// The broadcast screens' things as made at the first step (for the tests).
     pub(crate) made: Vec<(city::Thing, Vec3, Vec<usize>)>,
+}
+
+/// How a race with the robot came out, as the boards tell it (D-178's addition).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Verdict {
+    /// No robot in it, or nobody over the line yet: as it was.
+    Plain,
+    /// The robot over the line first.
+    Robot,
+    /// A player over the line first and the robot not yet: the review's end at this tick.
+    Pending(u64),
+    /// A player first by no more than `CLOSE` of their time: the robot claims the win, from the
+    /// tick it crossed.
+    Claimed(u64),
+    /// A player first by more: the result under review, from this tick. Never a congratulation.
+    Review(u64),
+}
+
+/// A player's win over the robot that the robot claims (D-178's addition): by no more than this
+/// share of the player's time (1.5%: 0.75 s on a lap of 50 s, the roadster's on hard; 2.25 s over
+/// three laps of 150 s).
+pub(crate) const CLOSE: f64 = 0.015;
+
+/// The time the robot claims, a hundredth under the player's `ticks` (as `laps::lap_time` reads).
+pub(crate) fn claimed_time(ticks: f64) -> String {
+    let cs = ((ticks * 100.0 / 60.0).round() as i64 - 1).max(0) as u64;
+    format!("{}:{:02}.{:02}", cs / 6000, cs / 100 % 60, cs % 100)
 }
 
 /// A hash of a few numbers (FNV-1a over their bytes): the broadcast's choices.
@@ -168,7 +201,7 @@ impl Game {
             if !(racey(s.feed).is_some() || (city && second) || booted) {
                 continue;
             }
-            let want = self.want_play(i, race.as_ref());
+            let want = self.want_play(i, &race);
             let cur = &self.screens[i].play;
             let changed = match (cur, &want) {
                 (None, None) => false,
@@ -185,7 +218,7 @@ impl Game {
     }
 
     /// What screen `i` should show now over its rows, if anything.
-    fn want_play(&self, i: usize, race: Option<&(Play, bool)>) -> Option<Play> {
+    fn want_play(&self, i: usize, race: &(Option<Play>, Option<Play>)) -> Option<Play> {
         let cur = self.screens[i].play.as_ref();
         let s = &self.screens[i];
         // stood up again: it boots first
@@ -205,31 +238,105 @@ impl Game {
             }
         }
         match racey(s.feed) {
-            Some(end) => race.filter(|(_, all)| end || *all).map(|(p, _)| p.clone()),
+            Some(true) => race.0.clone(),
+            Some(false) => race.1.clone(),
             None if matches!(s.feed, Feed::Deaths | Feed::Broadcast(_)) => self.city_show(i, cur),
             None => None,
         }
     }
 
-    /// The race's showing on the track's boards now, and whether the photo board shows it too.
-    fn race_show(&self) -> Option<(Play, bool)> {
+    /// How a race with the robot came out, as the boards tell it (D-178's addition; the owner,
+    /// 2026-11-15: "even races, it should always record real times for players but i'd be ok with
+    /// robots cheating, in case of a close finish, claiming that it won, and any evidence otherwise
+    /// was just a glitch that had been resolved"): the verdict, the first over the line and the
+    /// robot (indices into the race's entrants).
+    pub(crate) fn verdict(&self) -> (Verdict, Option<usize>, Option<usize>) {
+        let r = &self.race;
+        let first = (0..r.entrants.len())
+            .filter(|&i| r.entrants[i].finish.is_some())
+            .min_by(|&a, &b| {
+                r.entrants[a]
+                    .finish
+                    .unwrap_or(f64::MAX)
+                    .total_cmp(&r.entrants[b].finish.unwrap_or(f64::MAX))
+            });
+        let robot = r
+            .entrants
+            .iter()
+            .position(|e| e.id == crate::rival::ROBOT_ID);
+        let (Some(f), Some(rb), Some(go)) = (first, robot, r.went_at) else {
+            return (Verdict::Plain, first, robot);
+        };
+        if f == rb {
+            return (Verdict::Robot, first, robot);
+        }
+        let pf = r.entrants[f].finish.unwrap_or(0.0);
+        let margin = pf * CLOSE;
+        let deadline = go + (pf + margin).ceil() as u64;
+        let e = &r.entrants[rb];
+        let v = match e.finish.filter(|_| !e.out) {
+            Some(rf) if rf - pf <= margin => Verdict::Claimed(go + rf.ceil() as u64),
+            Some(_) => Verdict::Review(deadline),
+            // (crashed out: nothing to claim with)
+            None if e.out => Verdict::Review(r.won_at.unwrap_or(deadline)),
+            None if self.tick < deadline => Verdict::Pending(deadline),
+            None => Verdict::Review(deadline),
+        };
+        (v, first, robot)
+    }
+
+    /// The race's winner as the boards and the broadcast give it: the robot's claim stands.
+    pub(crate) fn claimed_winner(&self) -> Option<String> {
+        let (v, first, robot) = self.verdict();
+        let i = match v {
+            Verdict::Robot | Verdict::Claimed(_) => robot,
+            _ => first,
+        }?;
+        Some(self.race.entrants[i].name.clone())
+    }
+
+    /// The race's showings on the track's boards now: the boards' and the photo board's (the same
+    /// before the go; after it the photo board shows its photo, or, while the robot's claim stands,
+    /// the photo breaking up).
+    fn race_show(&self) -> (Option<Play>, Option<Play>) {
         use race::Phase;
         let tick = self.tick;
         let r = &self.race;
+        let lib = gmat::anim::library();
+        let len = |n: &str| lib.ticks(n).unwrap_or(0);
         let laps = |n: u32| format!("{n} {}", if n == 1 { "LAP" } else { "LAPS" });
-        // the winner's finish, from the tick they crossed
-        let finish = r.won_at.and_then(|w| {
-            let e = r.entrants.iter().find(|e| e.finish.is_some())?;
-            Some(
-                Play::new("race-finish", w)
+        let (verdict, first, _) = self.verdict();
+        let t = |f: f64| laps::lap_time(f.round() as u64);
+        // the winner's finish: as it was; a review (a player first, the robot awaited); the robot's
+        // claim; or under review
+        let finish = r.won_at.zip(first).map(|(w, f)| {
+            let e = &r.entrants[f];
+            let pf = e.finish.unwrap_or(0.0);
+            let car = laps::label(e.model).to_uppercase();
+            match verdict {
+                Verdict::Pending(_) => Play::new("race-photo", w),
+                Verdict::Claimed(at) => Play::new("race-claim", at)
+                    .with("player", e.name.to_uppercase())
+                    .with("ptime", t(pf))
+                    .with("rtime", claimed_time(pf))
+                    .with("car", car),
+                Verdict::Review(at) => Play::new("race-review", at)
+                    .with("player", e.name.to_uppercase())
+                    .with("ptime", t(pf))
+                    .with("car", car),
+                Verdict::Plain | Verdict::Robot => Play::new("race-finish", w)
                     .with("winner", e.name.to_uppercase())
-                    .with("car", laps::label(e.model).to_uppercase())
-                    .with(
-                        "time",
-                        laps::lap_time(e.finish.unwrap_or(0.0).round() as u64),
-                    ),
-            )
+                    .with("car", car)
+                    .with("time", t(pf)),
+            }
         });
+        let claimed = matches!(verdict, Verdict::Claimed(_));
+        let claim_at = match verdict {
+            Verdict::Claimed(at) => at,
+            _ => 0,
+        };
+        let glitch = || claimed.then(|| Play::new("photo-glitch", claim_at));
+        let both = |p: Play| (Some(p.clone()), Some(p));
         let shown = match r.phase() {
             Phase::Waiting(t0) => {
                 let n = if r.robot {
@@ -237,33 +344,53 @@ impl Game {
                 } else {
                     self.next_laps()
                 };
-                Some((Play::new("race-ready", t0).with("laps", laps(n)), true))
+                both(Play::new("race-ready", t0).with("laps", laps(n)))
             }
-            Phase::Lights(l0) => Some((Play::new("race-count", l0), true)),
+            Phase::Lights(l0) => both(Play::new("race-count", l0)),
             Phase::Racing(go) => {
                 let p = Play::new("race-go", go).with("laps", laps(r.laps));
                 if p.running(tick) {
-                    Some((p, true))
+                    both(p)
                 } else {
-                    finish.filter(|p| p.running(tick)).map(|p| (p, false))
+                    // (a pending review loops until it is decided; a finish from its own tick)
+                    let f = finish
+                        .filter(|p| tick >= p.t0 && (p.anim == "race-photo" || p.running(tick)));
+                    (f, glitch().filter(|_| tick >= claim_at))
                 }
             }
             Phase::Done(d) => {
                 // (the finish plays out first: a race of one ends as its winner crosses)
                 if let Some(f) = finish.as_ref().filter(|p| p.running(tick)) {
-                    return Some((f.clone(), false));
+                    return (Some(f.clone()), glitch());
                 }
-                let from = finish.as_ref().map_or(d, |f| {
-                    d.max(f.t0 + gmat::anim::library().ticks("race-finish").unwrap_or(0))
-                });
-                let mut p =
-                    Play::new("race-results", from).with("race", format!("RACE {}", r.count));
-                let order = self.race_order_pub();
+                let from = finish.as_ref().map_or(d, |f| d.max(f.t0 + len(&f.anim)));
+                let title = match verdict {
+                    Verdict::Claimed(_) => format!("RACE {} · OFFICIAL", r.count),
+                    Verdict::Review(_) => format!("RACE {} · PROVISIONAL", r.count),
+                    _ => format!("RACE {}", r.count),
+                };
+                let mut p = Play::new("race-results", from).with("race", title);
+                let mut order = self.race_order_pub();
+                // (the robot's claim: first, a hundredth under the player it claims to have beaten)
+                if let (true, Some(f)) = (claimed, first) {
+                    if let Some(k) = order
+                        .iter()
+                        .position(|&i| r.entrants[i].id == crate::rival::ROBOT_ID)
+                    {
+                        let rb = order.remove(k);
+                        let at = order.iter().position(|&i| i == f).unwrap_or(0);
+                        order.insert(at, rb);
+                    }
+                }
+                let first_time = first.and_then(|f| r.entrants[f].finish).unwrap_or(0.0);
                 for k in 0..6 {
                     let line = match order.get(k).map(|&i| &r.entrants[i]) {
                         Some(e) => {
                             let time = match e.finish {
-                                Some(f) => laps::lap_time(f.round() as u64),
+                                _ if claimed && e.id == crate::rival::ROBOT_ID => {
+                                    claimed_time(first_time)
+                                }
+                                Some(f) => t(f),
                                 None if e.out => "OUT".into(),
                                 None => "DNF".into(),
                             };
@@ -279,22 +406,41 @@ impl Game {
                     };
                     p = p.with(&format!("p{}", k + 1), line);
                 }
-                p.running(tick).then_some((p, false))
+                if p.running(tick) {
+                    (Some(p), glitch())
+                } else if claimed {
+                    // (and then the glitch that never was, resolved)
+                    let q = Play::new("race-resolved", from + len("race-results"))
+                        .with("rtime", claimed_time(first_time));
+                    if q.running(tick) {
+                        (Some(q), glitch())
+                    } else {
+                        (None, None)
+                    }
+                } else {
+                    (None, None)
+                }
             }
             // (the reds out on nobody: the boards say GO all the same, and that nobody went)
-            Phase::Idle => r
+            Phase::Idle => match r
                 .went_at
                 .map(|w| Play::new("race-go", w).with("laps", "NOBODY ON THE GRID"))
                 .filter(|p| p.running(tick))
-                .map(|p| (p, true)),
+            {
+                Some(p) => both(p),
+                None => (None, None),
+            },
         };
-        shown.or_else(|| {
-            self.shows
-                .record
-                .as_ref()
-                .filter(|p| p.running(tick))
-                .map(|p| (p.clone(), false))
-        })
+        if shown.0.is_some() {
+            return shown;
+        }
+        let rec = self
+            .shows
+            .record
+            .as_ref()
+            .filter(|p| p.running(tick))
+            .cloned();
+        (rec, shown.1)
     }
 
     /// The robots' broadcast on city screen `i` now: an animation or a message in its part of the
@@ -1011,6 +1157,15 @@ impl Game {
                 let id = self.players[0].id;
                 self.crank(seats::Car::Jolt(slot), Some(id));
                 println!("play: the welcome demo: the key on");
+            }
+        }
+        // (`PLAY_WELCOME_DRIVE=1`: 8 s after the key it is handed over to drive itself, for a
+        // picture of its map on the move, D-178's addition)
+        if since == at_tick + 660 && std::env::var_os("PLAY_WELCOME_DRIVE").is_some() {
+            let slot = SLOT.load(std::sync::atomic::Ordering::Relaxed);
+            if slot < self.vehs.len() {
+                self.allow_self_drive(slot, true);
+                println!("play: the welcome demo: handed over to drive itself");
             }
         }
     }

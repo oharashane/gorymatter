@@ -458,6 +458,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   more things; `PLAY_NO_BROADCAST=1` leaves them out. They are lit by themselves (`Screen::own`, a
   sign with `own` on the page), told dark by a `screen` event (`dark`) when they fall.
   `PLAY_WELCOME_DEMO`, `PLAY_EYE_DEMO` and `PLAY_BROADCAST_DEMO` are for pictures.
+- D-178's addition: a race with the robot is told by `show::verdict` (`Plain`, `Robot`, `Pending`,
+  `Claimed`, `Review`): a player first by no more than `show::CLOSE` of their time is beaten on
+  every board, the photo board, the timing tower, the robot race's board and the broadcast
+  (`claimed_winner`), never in `laps.json`; anything that says who won a race asks it, not
+  `race_order`. The centre screens' map is `map.rs`: the road graph, the track's middle, a 2 m mask
+  of what is built and the places, sent once a page at `/map/<key>.json` and made again in
+  `town_settled` (a `map` event); a screen's file draws it with `@map ROWS`. `PLAY_RACE_DEMO=claim@S`
+  and `PLAY_WELCOME_DRIVE=1` are for pictures.
 - The car lot is at the dealership on the outskirts (D-128, `city/dealer.rs`): its parts are made where
   they always were in the town's list (`car_lot`, the middle block's turn), only placed out there, so
   its solids are made in the same order. The showroom and the paving, then the corner building on the

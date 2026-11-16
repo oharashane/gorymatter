@@ -1,0 +1,368 @@
+# The robots' broadcast (D-178; the owner, 2026-11-15: "the city screens need some hl2 big
+# brother watching you and techno fascist messages from the robots"): original, a calm machine
+# state's broadcast, nobody's words but ours.
+#
+# The town as a stage (the owner, 2026-11-15: "a truman show vibe too").
+anim = clapper
+about = A clapperboard: today's scene and the citizen as its star, the sticks clap, ACTION, then CONTINUITY: AS YOU WERE.
+size = 40 20
+ms = 200
+vars = citizen
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink
+
+
+            ffffffffffffffff
+         fffffffffffffff
+         ffffffffffffffffffffff
+         f                    f
+         f fffff  ffff        f
+         f                    f
+         f ffff   f           f
+         f                    f
+         f                    f
+         f                    f
+         f                    f
+         ffffffffffffffffffffff
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   1           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame ms=400
+
+
+            ▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+ink same
+
+frame bg=15
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@mid center c ACTION
+ink
+
+
+
+         ffffffffffffffffffffff
+         ffffffffffffffffffffff
+         f                    f
+         f fffff  ffff        f
+         f                    f
+         f ffff   f           f
+         f                    f
+         f                    f
+         f                    f
+         f                    f
+         ffffffffffffffffffffff
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   2           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@mid center c ACTION
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@mid center c ACTION
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@mid center c ACTION
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@text center f CONTINUITY: AS YOU WERE
+
+@text center 7 YESTERDAY NEVER HAPPENED DIFFERENTLY
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@text center f CONTINUITY: AS YOU WERE
+
+@text center 7 YESTERDAY NEVER HAPPENED DIFFERENTLY
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@text center f CONTINUITY: AS YOU WERE
+
+@text center 7 YESTERDAY NEVER HAPPENED DIFFERENTLY
+ink same
+
+frame
+
+
+
+         ▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀▄▄▀▀
+         ██████████████████████
+         █                    █
+         █ SCENE  CITY        █
+         █                    █
+         █ TAKE   3           █
+         █                    █
+@text 11 e STAR   {citizen:16}
+         █                    █
+         █                    █
+         ██████████████████████
+
+@text center f CONTINUITY: AS YOU WERE
+
+@text center 7 YESTERDAY NEVER HAPPENED DIFFERENTLY
+ink same

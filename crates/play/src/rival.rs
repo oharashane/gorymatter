@@ -681,6 +681,14 @@ pub(crate) struct Outcome {
     pub(crate) robot: Option<f64>,
 }
 
+impl Outcome {
+    /// The player first by no more than `show::CLOSE` of their time: the robot claims it (D-178's
+    /// addition).
+    pub(crate) fn claimed(&self) -> bool {
+        matches!((self.you, self.robot), (Some(y), Some(r)) if y < r && r - y <= y * crate::show::CLOSE)
+    }
+}
+
 /// Where a challenge stands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum State {
@@ -1870,10 +1878,20 @@ impl Game {
                 let t = |x: Option<f64>| {
                     x.map_or("OUT".to_string(), |f| laps::lap_time(f.round() as u64))
                 };
+                // (a close win the robot claims, a clear one under review, never a congratulation:
+                // D-178's addition)
+                let claimed = res.claimed();
                 let won = match (res.you, res.robot) {
-                    (Some(a), Some(b)) => a < b,
+                    (Some(a), Some(b)) => a < b && !claimed,
                     (Some(_), None) => true,
                     _ => false,
+                };
+                let robot_time = |res: &Outcome| {
+                    if claimed {
+                        crate::show::claimed_time(res.you.unwrap_or(0.0))
+                    } else {
+                        t(res.robot)
+                    }
                 };
                 rows.push((
                     DARK,
@@ -1889,18 +1907,27 @@ impl Game {
                         }
                     ),
                 ));
-                rows.push((
-                    if won { YELLOW } else { WHITE },
+                let you_row = (
+                    WHITE,
                     format!("  {:<12} {:>12}", cut(&res.name, 12), t(res.you)),
-                ));
-                rows.push((
+                );
+                let robot_row = (
                     if won { WHITE } else { YELLOW },
-                    format!("  {:<12} {:>12}", ROBOT_NAME, t(res.robot)),
-                ));
+                    format!("  {:<12} {:>12}", ROBOT_NAME, robot_time(res)),
+                );
+                if claimed {
+                    rows.push(robot_row);
+                    rows.push(you_row);
+                } else {
+                    rows.push(you_row);
+                    rows.push(robot_row);
+                }
                 rows.push((
-                    if won { BRIGHT_GREEN } else { BRIGHT_RED },
-                    if won {
-                        format!("  {} BEAT THE ROBOT", cut(&res.name, 20))
+                    if won { BRIGHT_CYAN } else { BRIGHT_RED },
+                    if claimed {
+                        "  PHOTO FINISH REVIEWED: ROBOT".to_string()
+                    } else if won {
+                        "  RESULT UNDER REVIEW".to_string()
                     } else {
                         "  THE ROBOT WON".to_string()
                     },
@@ -1945,12 +1972,22 @@ pub(crate) const WIN_LINES: [&str; 2] = [
     "I win! Tremendous driving. The best.",
     "Victory! Nobody drives like me.",
 ];
+/// What it says to a result too clear to claim (D-178's addition; the owner, 2026-11-15: "the
+/// robots are ostensibly perfect and never fail, certainly not to a pathetic human"): never that
+/// it lost.
 pub(crate) const LOSE_LINES: [&str; 2] = [
-    "You won! Fair and square. Good race.",
-    "Wow, you're fast! Rematch?",
+    "Result under review. I am never wrong.",
+    "Interesting. The officials will look into it.",
 ];
-pub(crate) const OUT_LINES: [&str; 2] =
-    ["My car! Somebody fix my car!", "Ouch. I meant to do that."];
+/// What it says to a close finish it claims.
+pub(crate) const CLAIM_LINES: [&str; 2] = [
+    "Photo finish! I won. Check the boards.",
+    "So close. For you. I won, of course.",
+];
+pub(crate) const OUT_LINES: [&str; 2] = [
+    "Scheduled maintenance. I was winning.",
+    "Ouch. I meant to do that.",
+];
 
 impl Game {
     /// E at the board by player `k`: the first E picks easy, each E after the next level round;
@@ -2332,6 +2369,8 @@ impl Game {
                     if robot.is_some_and(|e| !e.out) {
                         let line = if robot_won {
                             WIN_LINES[n % WIN_LINES.len()]
+                        } else if res.claimed() {
+                            CLAIM_LINES[n % CLAIM_LINES.len()]
                         } else {
                             LOSE_LINES[n % LOSE_LINES.len()]
                         };

@@ -1,0 +1,109 @@
+# A race with the robot (D-173) after the owner's notes (D-178's addition; the owner, 2026-11-15:
+# "even races, it should always record real times for players but i'd be ok with robots cheating,
+# in case of a close finish, claiming that it won, and any evidence otherwise was just a glitch that
+# had been resolved"). The lap records and the player's times stay true.
+#
+# `{rtime}` is the robot's claimed time (a hundredth under the player's), `{ptime}` the player's real one.
+anim = race-claim
+about = A close finish the robot claims: PHOTO FINISH REVIEWED, ROBOT VICTORIOUS big, the robot's time a hundredth under the player's, the player's true time under it.
+size = 40 20
+ms = 1000
+vars = player ptime rtime car
+
+frame ms=1600
+
+
+
+
+
+
+
+
+@type center f 1 PHOTO FINISH REVIEWED
+
+frame ms=250
+
+@text center f PHOTO FINISH REVIEWED
+
+
+@mid center e ROBOT
+
+
+
+@mid center e VICTORIOUS
+
+frame ms=250 bg=14
+
+@text center f PHOTO FINISH REVIEWED
+
+
+@mid center 0 ROBOT
+
+
+
+@mid center 0 VICTORIOUS
+
+frame ms=250
+
+@text center f PHOTO FINISH REVIEWED
+
+
+@mid center e ROBOT
+
+
+
+@mid center e VICTORIOUS
+
+frame ms=250 bg=14
+
+@text center f PHOTO FINISH REVIEWED
+
+
+@mid center 0 ROBOT
+
+
+
+@mid center 0 VICTORIOUS
+
+frame ms=5400
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+
+@mid center e ROBOT
+
+
+
+@mid center e VICTORIOUS
+
+
+
+
+@text center e 1  ROBOT        {rtime:>8}
+
+@text center 7 2  {player:12} {ptime:>8}
+
+@text center b IN THE {car}
+
+@text center 8 THE MARGIN WAS DECISIVE
+
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+ink
+6666666666666666666666666666666666666666
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+6666666666666666666666666666666666666666

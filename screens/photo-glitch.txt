@@ -1,0 +1,361 @@
+# A race with the robot (D-173) after the owner's notes (D-178's addition; the owner, 2026-11-15:
+# "even races, it should always record real times for players but i'd be ok with robots cheating,
+# in case of a close finish, claiming that it won, and any evidence otherwise was just a glitch that
+# had been resolved"). The lap records and the player's times stay true.
+#
+# On the photo board's two screens while a claimed result is shown; it loops until it is over.
+anim = photo-glitch
+about = The photo board while the robot's claim stands: the picture breaking up, IMAGE CORRUPTED, EVIDENCE NOT FOUND, RESULT CONFIRMED.
+size = 40 20
+ms = 200
+loop = yes
+
+frame noise=15
+@text center 4 IMAGE CORRUPTED
+
+  ▓   ▓█                            █▒
+                      ░█
+       ▒            ░  ▒             ░
+         ▓       █             ▒▒▒
+ ░█                    ░  ░▒  ▓  ░  ▒█▒
+  ▒              █                ▓  ▒
+▒ ▓     ░          ░             █
+░   ░         ▓  ░   ▒                █
+ ░                            ░
+ █    ▒        ▓        ▓         █  ▒
+█                    █     ▓          ▓
+  ░                  ▓   ░            ▒
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+  9   19                            98
+                      77
+       7            8  1             1
+         9       8             977
+ 98                    1  91  7  1  879
+  1              1                8  7
+8 7     9          1             1
+7   8         8  9   1                8
+ 8                            9
+ 8    1        1        8         7  7
+7                    1     1          1
+  1                  9   7            9
+
+frame
+@text center c IMAGE CORRUPTED
+
+        █ ▒▒       ▒
+ ░                      ▓  █     █▓    ▒
+        █      ▓ █       ▓
+         ░    █ ▓▓    ▓ ▓  ░    ░
+     ▒         ░       ▓             █
+ ▒        █    ░              █    ▓
+    █                              ██  █
+    █  █              ▒░  █
+             ▒  ░               ░   ▓
+                       ░     █        ▒
+                        ░
+      ▒       ▒           ░    ░   █ ▓ ░
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+        8 78       9
+ 1                      8  8     97    7
+        1      9 9       8
+         8    7 11    8 1  7    7
+     8         8       1             8
+ 9        1    7              8    8
+    9                              91  1
+    8  9              88  7
+             8  8               1   8
+                       1     9        7
+                        1
+      8       9           7    9   8 7 1
+
+frame
+@text center 4 IMAGE CORRUPTED
+
+             ▓          ▓░
+    ▓            ░  █ ▒      █ ▓     █
+                            ░  ██
+▒▓  ▓                █   ▓
+            ▒               ▒       ▓
+           ░    ▒   ▒           ▒░
+                                      ▒
+ ░       ▓              █▒   ▒ █
+      ▓ ▒  ░▓       ▒       █ ▒█
+ ▓   █ ▓               ▓
+      ▓      ░       █          ░▒
+  █        ▓             ▓ ▓     ▒  ▓░
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+             9          89
+    9            8  9 1      8 1     8
+                            8  87
+18  9                7   7
+            1               8       7
+           8    9   7           97
+                                      7
+ 9       7              79   7 9
+      1 8  78       9       1 71
+ 8   8 9               8
+      9      1       9          89
+  7        9             7 9     1  79
+
+frame noise=15
+@text center c IMAGE CORRUPTED
+
+     ░                ▒               █
+▓        ░   █  █           ▓█         █
+ █▓▓             ░     ░
+  ▓▒   ▒              ░░ █        ░
+     ▓   █        █
+      ▒      ▓         ▒      ░
+  ▒                   ░░       █
+         ▒       ▒      ▓ ██▒▓
+       ░  █   ░▒        ▒
+    ▓  █       █  ░  █               █
+ █                   ▒            ░▒
+             ░     █        ░▓
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+     8                7               7
+9        1   9  9           71         8
+ 888             9     1
+  17   7              89 9        7
+     9   9        9
+      8      7         7      1
+  9                   87       1
+         9       9      7 7111
+       1  9   18        7
+    7  1       8  9  1               8
+ 8                   1            79
+             9     1        11
+
+frame
+@text center 4 IMAGE CORRUPTED
+
+  ░▓       ▒▒    ▓       ▓    ▒  ░  ▓
+        ▓  ▓            ░ ░
+  ░      ▓  █      ▒        ░    ▒
+           ░     █ ▓          █
+        ▒   ▒    ░          ▒▒
+                      █   ░█
+    ▒   ▒               ▒      ▒    ░
+ █   ░        ▒                   █
+  ░▓                      ▒  ▒
+         ▓▓ ▒       ░    ▒▓
+       █                 █ █     ▓
+            █
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+  89       87    8       7    9  9  8
+        1  8            9 7
+  1      9  8      1        9    7
+           7     1 7          1
+        8   7    1          78
+                      9   98
+    9   8               8      1    1
+ 9   1        8                   1
+  97                      7  1
+         17 7       1    18
+       1                 7 1     1
+            8
+
+frame
+@text center c IMAGE CORRUPTED
+
+            █ ▒        █       ▓       ▓
+             ▒    █      █
+                            ░  ░  ░ ▓▒▒
+   ░       ░ ▒          ▓            ▒
+▒             ░░  ▒
+░░           ▓  ▒ ░         █        ▒
+    ░   ▓                        ░
+      █     ▓ ▓     ▓    ▒        ▒  ▓
+   ░              ▓     ░       ▓
+       ▓ ▒ █▒       ▓    ░
+      ▒    ░                         ▒
+   ░   ░             █     ░▒
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+            1 8        9       1       8
+             7    8      8
+                            1  1  8 919
+   1       9 7          1            7
+1             71  7
+98           8  8 7         9        1
+    1   9                        7
+      9     7 1     9    8        7  1
+   8              8     1       8
+       1 8 91       9    7
+      9    9                         9
+   1   1             7     18
+
+frame noise=15
+@text center 4 IMAGE CORRUPTED
+
+░               ▒       ░
+      ▓ █    ░   ░█    █
+  ░ ░  ▓     ▓  █   ▓      ▒   ░ ▒
+                    ▒
+           ▓   ▒           ▒   ▓
+▓  ▒   ▓      ▒          █    ▓
+          ░ ▒                  ▒ ░   ▓
+    █       ▒ ░        █
+      █▒  ▓  ░        ▓            ▒
+ ▒ ░        █     ▓
+                  ░        ▒  ▓      ▒
+   ░           ░  ▓       ▒ ░
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+8               7       1
+      8 8    1   19    7
+  8 8  8     1  8   8      1   9 7
+                    8
+           7   1           1   1
+7  1   1      8          7    7
+          8 8                  7 9   8
+    9       9 7        1
+      97  8  1        1            9
+ 7 7        1     9
+                  7        9  9      1
+   8           8  9       8 9
+
+frame
+@text center c IMAGE CORRUPTED
+
+                           ▒  █       ▓
+  ▓▒      ▒           ▒        ▒
+ ▒   ░   ▓                         ░  ▓
+ █                   █▓          ░
+       ▓██          ░              ▓
+           █       █      ▒   ▒░  ░
+     ▒       ▓            ▒  ▒█   ▒    ▓
+                       ▒  ▓▒  ▒░▒ █
+              █ █   ░    █
+      ▓     █             ▒
+                                ▒
+    ▒           █      ░      ▒    ░
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+                           9  7       8
+  78      8           9        9
+ 1   7   9                         9  1
+ 7                   18          9
+       891          1              7
+           7       8      8   88  9
+     9       7            7  87   1    9
+                       9  18  179 9
+              7 1   7    8
+      1     9             9
+                                7
+    7           8      1      7    8
+
+frame
+@text center 4 IMAGE CORRUPTED
+
+       ▓             █         ░
+  ▓       ░    ▓   █
+█                 ░                    ▓
+▓▒  ▓░          ▓          █      ▒
+  ▒   █                  ░          ▓
+░    █    █       █     ▒
+                 ▒          ▓█       ▓
+                                       ░
+                   ░   █ ░  ░
+        ▒             ░▓       █ ░
+   ░ █▒                ▓   ▒ █  █
+           ▒    ▓       ▒ █ ▒      █  ▒
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+       8             9         9
+  1       1    8   9
+9                 9                    1
+97  18          9          9      7
+  7   1                  9          1
+1    7    7       7     1
+                 1          78       1
+                                       7
+                   1   1 7  9
+        1             79       1 7
+   1 78                8   9 1  8
+           1    1       9 9 1      8  9
+
+frame noise=15
+@text center c IMAGE CORRUPTED
+
+                          █
+               ░   ▒              ▓
+           █░                    ▒
+     ▒ █ ▓  ░  ░          █  █   ▓
+           █    ░       █    █       ░ ▒
+      ▓     ▓  ▒▓ ▒░  █
+          ░                       ▓█ ██▒
+    █▓  ░
+        ▒    ▓                 ▓
+                   ▒  █
+         ▒   █▒  ▓░      █    ░█    ░
+     ▒ █    ░             ░ █
+
+@text center 7 EVIDENCE: NOT FOUND
+
+@text center e RESULT CONFIRMED · ROBOT
+ink
+
+
+                          8
+               7   7              1
+           97                    7
+     8 7 8  9  1          8  1   9
+           8    9       7    8       7 8
+      9     8  91 78  8
+          8                       81 179
+    79  8
+        7    1                 7
+                   7  8
+         8   18  18      7    19    8
+     8 8    7             8 1

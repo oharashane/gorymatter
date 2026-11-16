@@ -20,9 +20,10 @@ use serde_json::{Value, json};
 pub const INKS: usize = 16;
 /// The looks an eye may take, left to right (`look=-2` .. `look=2`).
 pub const LOOKS: std::ops::RangeInclusive<i8> = -2..=2;
-/// The directives a frame's line may hold, and the fonts.
-pub const DIRECTIVES: [&str; 8] = [
-    "@text", "@big", "@mid", "@huge", "@wrap", "@type", "@marquee", "@bar",
+/// The directives a frame's line may hold, and the fonts; `@map ROWS` the town's map round the car
+/// whose screen it is (D-178's addition: the page draws it from the server's road graph).
+pub const DIRECTIVES: [&str; 9] = [
+    "@text", "@big", "@mid", "@huge", "@wrap", "@type", "@marquee", "@bar", "@map",
 ];
 /// The longest and shortest a frame may last (ms).
 pub const MS_MOST: u32 = 60_000;
@@ -362,6 +363,18 @@ pub fn parse(text: &str, name: &str) -> Result<Anim, Vec<String>> {
                     continue;
                 }
                 let parts: Vec<&str> = d.split_whitespace().collect();
+                // (the map: its lines down, nothing else)
+                if word == "@map" {
+                    match parts.get(1).and_then(|n| n.parse::<usize>().ok()) {
+                        Some(n) if n >= 2 && r + n <= rows => taken = taken.max(r + n),
+                        _ => errors.push(format!(
+                            "frame {}: line {}: @map ROWS, 2 or more lines that fit the screen",
+                            k + 1,
+                            r + 1
+                        )),
+                    }
+                    continue;
+                }
                 let need = match word.as_str() {
                     "@marquee" => 3,
                     "@wrap" | "@type" | "@bar" => 4,

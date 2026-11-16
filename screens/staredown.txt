@@ -3,8 +3,10 @@
 # state's broadcast, nobody's words but ours.
 #
 # Played when a player stands still in front of a broadcast screen looking at it for 20 s.
+# The owner, 2026-11-15: "it should say that YOU (i mean the player) blinked first. the robots are
+# ostensibly perfect and never fail".
 anim = staredown
-about = Stared down for 20 s: the eye looks away and blinks first, and concedes to the citizen, noting it.
+about = Stared at for 20 s: the eye never blinks; the citizen did, and is told so, and it is noted.
 size = 40 20
 ms = 500
 vars = player
@@ -40,140 +42,144 @@ ink
          ffff    cccccc    ffff
              ffffffffffffff
 
-frame
+frame ms=900
 
              ▄▄▄█▀▀▀▀▀▀█▄▄▄
-         ▄▄▀▀▄███▄▄        ▀▀▄▄
-      ▄▄▀ ▄█████████           ▀▄▄
-    ▄█▀  ▄████▀▀█████            ▀█▄
-   ▄▀    ██████  ▀████             ▀▄
-  █      ████     ████               █
-   ▀▄    ████    ▄████             ▄▀
-    ▀█▄  ▀████▄▄█████            ▄█▀
-      ▀▀▄ ▀█████████           ▄▀▀
-         ▀▀▄▀▀███▀▀        ▄▄▀▀
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
              ▀▀▀█▄▄▄▄▄▄█▀▀▀
 
 
 
-@text center f ...
-ink
+@text center f . . .
+ink same
 
-             ffffffffffffff
-         ffffcccccc        ffff
-      fff cccccccccc           fff
-    fff  cccccccccccc            fff
-   ff    ccccff  ccccc             ff
-  f      cccc     cccc               f
-   ff    cccc    ccccc             ff
-    fff  cccccccccccc            fff
-      fff cccccccccc           fff
-         fffccccccc        ffff
-             ffffffffffffff
+frame ms=150
 
-frame ms=600
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+ink same
 
+frame ms=350
 
-            ▄▄▄▄█▀▀▀▀▀▀█▄▄▄▄
-        ▄▄▀▀▀██▄           ▀▀▀▄▄
-     ▄█▀██▀▀████▄               ▀█▄
-   ▄▀███▀█   ████                  ▀▄
-  █ ████     ████                    █
-   ▀▀███▄    ████                  ▄▀
-     ▀█▀██▄▄████▀               ▄█▀
-        ▀▀▀▀▀██▀           ▄▄▄▀▀
-            ▀▀▀▀█▄▄▄▄▄▄█▀▀▀▀
-
-
-
-
-@text center f ...
-ink
-
-
-            ffffffffffffffff
-        fffffccc           fffff
-     fffccccccccc               fff
-   ffccccf   cccc                  ff
-  f cccc     cccc                    f
-   fccccc    cccc                  ff
-     ffcccccccccc               fff
-        ffcccccc           fffff
-            ffffffffffffffff
-
-frame ms=120
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
 
 
 
+@text center f WE DO NOT BLINK
+ink same
 
-                ▄▄▄▄▄▄▄▄
-     ▄▄▄██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄▄▄
-  ██████     ████                  ███
-     ▀▀▀█▄▄▄▄▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▀▀▀
-                ▀▀▀▀▀▀▀▀
-ink
+frame ms=150
 
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+ink same
 
+frame ms=350
 
-
-                ffffffff
-     ffffffffffffffffffffffffffffff
-  fffccc     cccc                  fff
-     ffffffffccccffffffffffffffffff
-                ffffffff
-
-frame ms=200
-
-
-
-
-
-
-   ██████████████████████████████████
-ink
-
-
-
-
-
-
-   ffffffffffffffffffffffffffffffffff
-
-frame ms=120
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
 
 
 
+@text center f WE DO NOT BLINK
+ink same
 
-                ▄▄▄▄▄▄▄▄
-     ▄▄▄██▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀█▄▄▄
-  ██████     ████                  ███
-     ▀▀▀█▄▄▄▄▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄█▀▀▀
-                ▀▀▀▀▀▀▀▀
-ink
+frame ms=150
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
+ink same
+
+frame ms=350
+
+             ▄▄▄█▀▀▀▀▀▀█▄▄▄
+         ▄▄▀▀    ▄████▄    ▀▀▄▄
+      ▄▄▀      ▄████████▄      ▀▄▄
+    ▄█▀       █████▀▀█████       ▀█▄
+   ▄▀        ▄███▀█   ▀███▄        ▀▄
+  █          ████      ████          █
+   ▀▄        ▀███▄    ▄███▀        ▄▀
+    ▀█▄       █████▄▄█████       ▄█▀
+      ▀▀▄      ▀████████▀      ▄▀▀
+         ▀▀▄▄    ▀████▀    ▄▄▀▀
+             ▀▀▀█▄▄▄▄▄▄█▀▀▀
 
 
 
+@text center f WE DO NOT BLINK
+ink same
 
-                ffffffff
-     ffffffffffffffffffffffffffffff
-  fffccc     cccc                  fff
-     ffffffffccccffffffffffffffffff
-                ffffffff
-
-frame ms=4000
-
-
-
-@text center f YOU WIN THIS ROUND,
-
+frame ms=4200
 
 @big center e {player}
 
 
 
 
+@mid center f YOU
 
-@text center f WE BLINKED FIRST.
 
+@mid center f BLINKED
+
+
+@mid center f FIRST.
+
+
+
+@text center 7 WE DO NOT BLINK.
 
 @text center 8 (THIS HAS BEEN NOTED)
