@@ -195,6 +195,8 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the capture's. From the floor alone the policy meets only the rise's first half and
   learns to sit up (2026-10-28: three hour-long runs, pelvis at most 0.33 of standing).
   Never set it for `lab policy` or `select.py`: every number is from the floor.
+- `LAB_TOPPLE_FRONT` (with `LAB_TOPPLE`, or a gait's `LAB_FROM_FLOOR`) shoves that share of those
+  falls from behind, onto the front, for the front get-up (D-123's addition).
 - `LAB_TOPPLE` starts that share of a floor get-up's episodes from a real fall instead
   (standing, motors off, shoved over, left to rest), for training and measuring alike: a
   brain hands its get-up a body that fell (2026-10-29: getup-140_08 stood in 20 of 20 laid
