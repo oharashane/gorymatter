@@ -114,6 +114,8 @@ mod van;
 mod wand;
 mod wander;
 mod wands;
+mod webdemo;
+mod webs;
 mod windows;
 mod works;
 mod wounds;
@@ -1326,6 +1328,9 @@ struct Game {
     ears_demo: eyes::EarsDemo,
     /// For pictures, the spiders v2 (D-182).
     spider_demo: spiderdemo::SpiderDemo,
+    /// The spiders' webs (D-184), and their pictures.
+    webs: webs::Webs,
+    webs_demo: webdemo::WebsDemo,
     /// The bitten ones' bodies lying before they rise as zombies (D-84's addition).
     turnings: Vec<wounds::Turning>,
     /// What gore keeps: rounds taken by each part, players' bloody parts (D-88).
@@ -2201,6 +2206,8 @@ impl Game {
             fall_demo: falls::FallDemo::default(),
             ears_demo: eyes::EarsDemo::default(),
             spider_demo: spiderdemo::SpiderDemo::default(),
+            webs: webs::Webs::default(),
+            webs_demo: webdemo::WebsDemo::default(),
             turnings: Vec::new(),
             gore: gore::Gore::default(),
             windows: windows::Windows::default(),
@@ -5783,7 +5790,7 @@ impl Game {
         };
         let meshes = self.meshes_json(from);
         format!(
-            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{}}}",
+            "{{\"t\":\"welcome\",\"you\":{you},\"world\":{world},\"city\":{city},\"objs\":{},\"vehicles\":{},\"meshes\":{},\"sources\":{},\"shut\":{},\"dead_lights\":{},\"fires_out\":{},\"build\":{},\"arms\":{},\"garage\":{},\"screens\":{},\"cabs\":{},\"glass\":{},\"anims\":{},\"carplays\":{},\"map\":{},\"webs\":{}}}",
             serde_json::to_string(&objs).unwrap_or_default(),
             serde_json::to_string(&vehicles).unwrap_or_default(),
             serde_json::to_string(&meshes).unwrap_or_default(),
@@ -5816,7 +5823,9 @@ impl Game {
             json!(gmat::anim::library().key),
             self.car_plays_json(),
             // (the centre screens' map's key, `/map/<key>.json`, D-178's addition)
-            json!(self.shows.map_key)
+            json!(self.shows.map_key),
+            // (the spiders' webs as they hang, D-184)
+            self.webs_json()
         )
     }
 
@@ -6570,6 +6579,10 @@ impl Game {
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
         self.spider_demo();
+        // (for pictures, the webs, D-184)
+        self.webs_demo();
+        // (the webs catch what touches them and pull on what they hold, D-184)
+        self.webs_tick();
         #[cfg(test)]
         let players_from = Instant::now();
         // (the players touching side on push each other, before anyone walks, D-170)
@@ -7109,6 +7122,8 @@ impl Game {
         // (the players touching you push you this tick, D-170: for this move only, not kept as
         // your own pace)
         let shove = p.shove.with_y(0.0);
+        // (held in a web: your legs against its strands, D-184)
+        let vel = webs::web_walk(self.webs.held.get(&p.id).copied(), vel);
         if let Ok(mut cm) = self.world.character_mut(cid) {
             let _ = cm.set_linear_velocity((vel + shove).into());
         }
@@ -8545,6 +8560,8 @@ impl Game {
         self.blade_on_robots(by, &sweeps);
         // (and the bats it passes through, D-181)
         self.blade_on_bats(k);
+        // (and through the webs' strands, D-184)
+        self.blade_on_webs(k);
     }
 
     /// The blade passes through `body`: a zombie loses the part, a vehicle the panel, and
@@ -11142,6 +11159,7 @@ mod tests {
     pub(crate) mod trash;
     mod trucks2;
     mod tyres;
+    mod webs;
     mod workcars;
     mod works;
 

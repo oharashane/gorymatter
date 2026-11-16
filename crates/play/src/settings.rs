@@ -164,8 +164,10 @@ pub(crate) enum K {
     TyreDebris,
     // (D-176: the town's day)
     TownDay,
+    // (D-184: the webs' creeping glue)
+    WebCreep,
 }
-pub(crate) const COUNT: usize = 84;
+pub(crate) const COUNT: usize = 85;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
@@ -467,6 +469,10 @@ pub(crate) const SPECS: [Spec; COUNT] = [
     row(K::TownDay, "town_day", "World", "the town's day", "", Int, (-1.0, -1.0, 3650.0, 1.0),
         "The town changes at 4 am, two of its 28 plots a day, all new in 14 days: -1 follows the clock (the plots' seeds kept in the state folder), a number freezes the town on that day (0: the town as generated; 7, 14: as the days would have made it, nobody in the way).",
         "D-176", Restart),
+    // (D-184: the owner, "if you find a way to get the creeping glue idea working then maybe")
+    row(K::WebCreep, "web_creep", "Spider", "a web's glue creeps", "", Bool, (0.0, 0.0, 1.0, 1.0),
+        "Off, a spider's web holds a player, a bike or a bat until its strands are cut (the sword, a round) or torn (a car). On, what a strand holds slips through its glue at its pull (the strand's pull over 500 N·s/m) and is let go once it has slipped 1.2 m, the strand whole. Applies at once.",
+        "D-184", Now),
 ];
 
 /// One value of each setting, in `K`'s order.

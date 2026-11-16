@@ -289,6 +289,13 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   the ground onto a wall is not solved (D-182). Berserk at cars is `rage.rs`; `PLAY_SPIDER_DEMO`
   (`spiderdemo.rs`) films them; play's `tests/spiders2.rs` measures (`S2K_*` turns the climbing
   numbers in a test build).
+- Webs (D-184) are `crates/play/src/webs.rs`: strands are springs between their anchors, not bodies;
+  what moves near one is stuck to it by a query each tick (the layers it looks at: moving, panels,
+  flesh, blades; a player by their character), and its pull is a force at that point. A strand
+  holds one thing. Rounds (`rounds_on_webs`), fists (`fist_on_webs`) and the blade
+  (`blade_on_webs`) part strands; nothing else touches them. A test's game has no spiders and so
+  spins none (`make_n_spiders`); `PLAY_WEBS_DEMO` (`webdemo.rs`) films them; play's `tests/webs.rs`
+  measures (`WEB_K`, `WEB_C`, `WEB_BREAKS`, `WEB_RETURN` turn the strand numbers in a test build).
 - The world's settings (D-75) are `crates/play/src/settings.rs`: a tunable is a row of `SPECS`
   (default, range, what it does, decision, when it applies) read as `self.settings.get(K::..)`
   (`settings::now` in the two free functions no game is handed). Anyone reads them at
