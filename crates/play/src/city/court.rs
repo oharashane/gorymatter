@@ -116,6 +116,23 @@ pub struct Court {
     pub doors: Vec<Vec3>,
 }
 
+impl Court {
+    /// Set down with its block on `site` (D-180's stage 4).
+    pub fn moved(&mut self, site: sites::Site) {
+        for k in self.kiosks.iter_mut() {
+            k.screen = site.at(k.screen);
+            k.face = site.yaw(k.face);
+        }
+        self.switch = site.point(self.switch);
+        self.face = site.way(self.face);
+        self.sky = site.rect(self.sky);
+        self.hall = site.rect(self.hall);
+        for d in self.doors.iter_mut() {
+            *d = site.point(*d);
+        }
+    }
+}
+
 impl Gen {
     /// The court house (see the module's note).
     pub(super) fn court_house(&mut self) {

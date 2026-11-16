@@ -182,6 +182,17 @@ pub(crate) const RANKS: [([f32; 3], [f32; 3]); 4] = [
     ([34.3, 0.0, -17.0], [0.0, 0.0, 1.0]),
 ];
 
+/// The ranks as they stand (D-180's stage 4): downtown's two set down with the middle block, on the
+/// kerb of the street east of it, where its site has moved it.
+pub(crate) fn ranks(c: &city::City) -> [([f32; 3], [f32; 3]); 4] {
+    let mut r = RANKS;
+    for k in [1, 3] {
+        let site = c.sites.middle;
+        r[k] = (site.at(r[k].0), site.way(Vec3::from(r[k].1)).into());
+    }
+    r
+}
+
 /// A rider's pick from a cab's screen, as the page sends it (`{"cab": "3"}`, or `"stop"`).
 #[derive(Deserialize)]
 pub(crate) struct Pick {
@@ -445,7 +456,7 @@ impl Game {
     /// kerb round each place, and the pad that fills a cab's battery, a dark square with a cyan
     /// ring.
     fn make_ranks(&mut self) {
-        for (at, way) in RANKS {
+        for (at, way) in ranks(&self.city) {
             let at = Vec3::from(at);
             let floor = self.floor_at(at.x, at.z, 2.0);
             let flat = |x: f32, z: f32, hx: f32, hz: f32, y: f32, colour: Value| Vis {
@@ -494,8 +505,8 @@ impl Game {
     }
 
     /// A rank's place as a home a vehicle is made at.
-    fn rank_home(n: usize) -> city::Home {
-        let (at, way) = RANKS[n];
+    fn rank_home(&self, n: usize) -> city::Home {
+        let (at, way) = ranks(&self.city)[n];
         city::Home {
             model: MODEL,
             name: "cybercab",
@@ -510,7 +521,7 @@ impl Game {
     /// an erased one.
     pub(crate) fn make_cab(&mut self, n: usize) -> Result<(), Box<dyn std::error::Error>> {
         let rank = self.cabs.cabs[n].rank;
-        let h = Self::rank_home(rank);
+        let h = self.rank_home(rank);
         let slot = self.cabs.cabs[n].slot.unwrap_or(self.vehs.len());
         if slot < self.vehs.len() && self.standing(slot) {
             self.despawn_vehicle(slot);
@@ -1418,7 +1429,7 @@ impl Game {
 
     /// Whether cab `n`'s rank place is clear of vehicles and players.
     fn rank_clear(&self, n: usize) -> bool {
-        let at = Vec3::from(RANKS[self.cabs.cabs[n].rank].0);
+        let at = Vec3::from(ranks(&self.city)[self.cabs.cabs[n].rank].0);
         let cars = self.vehs.iter().enumerate().all(|(k, v)| {
             Some(k) == self.cabs.cabs[n].slot
                 || pose(&self.world, v.built.chassis)

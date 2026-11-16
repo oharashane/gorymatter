@@ -29,6 +29,7 @@ mod pits;
 mod places;
 mod raised;
 mod range;
+pub mod sites;
 mod smallcars;
 mod sportbays;
 pub mod streets;
@@ -716,6 +717,9 @@ pub struct City {
     pub layout_islands: Vec<Vec<[f32; 2]>>,
     #[serde(skip)]
     pub layout_graph: Option<layouts::Graph>,
+    /// Where the places that may move stand (D-180's stage 4): each at home in the grid.
+    #[serde(skip)]
+    pub sites: sites::Sites,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -3828,9 +3832,18 @@ impl City {
         }
         // (the court house's block (0, 1) and the middle block (1, 1), numbered as the grid's)
         let n = self.streets.len().saturating_sub(1);
-        [1, n + 1]
+        [(1, self.sites.court), (n + 1, self.sites.middle)]
             .iter()
-            .filter_map(|&k| self.block_polys.get(k).cloned())
+            .filter_map(|&(k, site)| {
+                self.block_polys.get(k).map(|poly| {
+                    poly.iter()
+                        .map(|p| {
+                            let w = site.point(Vec3::new(p[0], 0.0, p[1]));
+                            [w.x, w.z]
+                        })
+                        .collect()
+                })
+            })
             .chain(self.layout_blocks.iter().cloned())
             .collect()
     }
@@ -3870,6 +3883,12 @@ pub fn generate_layout(seed: u32, layout: layouts::Layout) -> City {
 /// `generate_with` as `layout`.
 pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts::Layout) -> City {
     let grid = layout == layouts::Layout::Grid;
+    // (where the places that may move stand: at home in the grid, D-180's stage 4)
+    let sites = if grid {
+        sites::Sites::default()
+    } else {
+        layouts::sites(layout, seed)
+    };
     let mut g = Gen {
         r: Rng(seed),
         c: City {
@@ -3899,6 +3918,7 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     let streets: Vec<f32> = (0..=N).map(|i| -half + ST / 2.0 + i as f32 * p).collect();
     g.c.streets = streets.clone();
     let mut hospital_ground = Vec::new();
+    g.c.sites = sites;
     let mut blocks = Vec::new();
 
     g.flat(
@@ -3923,6 +3943,9 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
             if !grid && (bi, bj) != (0, 1) && (bi, bj) != (1, 1) {
                 continue;
             }
+            // (a place's block made at home, then set down on its site with what stands on it and
+            // its sidewalk, D-180's stage 4)
+            let block_since = g.since();
             g.sidewalk(bx0, bz0, bx1, bz1, SW);
             for side in ["-z", "+z", "-x", "+x"] {
                 let f = face_of(bx0, bz0, bx1, bz1, side);
@@ -4121,6 +4144,22 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
                         gone: false,
                     });
                 }
+            }
+            // (the places' blocks on their sites: what stands on the block and its sidewalk, not the
+            // auto shop or the car lot made here in the town's order in their own places)
+            let near = [
+                bx0 - SW - 1.5,
+                bz0 - SW - 1.5,
+                bx1 + SW + 1.5,
+                bz1 + SW + 1.5,
+            ];
+            if (bi, bj) == (0, 1) {
+                g.move_since(&block_since, Some(near), sites.court);
+                if let Some(d) = g.c.diner.as_mut() {
+                    d.moved(sites.court);
+                }
+            } else if (bi, bj) == (1, 1) {
+                g.move_since(&block_since, Some(near), sites.middle);
             }
         }
     }
@@ -4441,12 +4480,14 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     // the billboard downtown (D-126): a thing, lifted out with the others, so its parts stand
     // among the town's, before the places made last (whose parts are counted from the end)
     if places {
-        g.billboard(&blocks, SW);
+        g.billboard(sites.middle.rect(blocks[N as usize + 1]), SW);
         // (and the dealership's pylon and flags, things too, D-128, and the corner building's
         // furniture, D-131: made at the first step, after what they stand on)
         g.last = true;
         g.dealer_things();
+        let corner_since = g.since();
         g.corner_things();
+        g.move_since(&corner_since, None, sites.middle);
         // (the north district's plaza's benches and trees, D-140's addition)
         g.plaza_things();
         g.last = false;
@@ -4458,7 +4499,20 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     // the charging posts and the range
     if places {
         let before = g.c.parts.len();
+        let paving_since = g.since();
+        let middle = blocks[N as usize + 1];
         g.hospital(hospital_ground);
+        // (the paving where it stood downtown goes with the middle block, D-180's stage 4)
+        g.move_since(
+            &paving_since,
+            Some([
+                middle[0] - 1.0,
+                middle[1] - 1.0,
+                middle[2] + 1.0,
+                middle[3] + 1.0,
+            ]),
+            sites.middle,
+        );
         // (and the north district's blocks round it, its plaza and fountain, D-140)
         g.north_blocks();
         g.c.hospital_parts = g.c.parts.len() - before;
@@ -4499,11 +4553,18 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
         let before = g.c.parts.len();
         g.dealership();
         let corner = g.c.parts.len();
+        let corner_since = g.since();
         g.corner_building();
+        g.move_since(&corner_since, None, sites.middle);
         g.c.corner_parts = g.c.parts.len() - corner;
         // (and the court house on the plot D-140 kept for it, the last of them, D-146)
         let court = g.c.parts.len();
+        let court_since = g.since();
         g.court_house();
+        g.move_since(&court_since, None, sites.court);
+        if let Some(c) = g.c.court.as_mut() {
+            c.moved(sites.court);
+        }
         g.c.court_parts = g.c.parts.len() - court;
         g.c.last_parts = g.c.parts.len() - before;
         // (and where the vehicles that left the lot stand, D-131: places, no parts)

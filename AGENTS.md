@@ -967,7 +967,10 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   `City::layout`, and for a layout other than the grid its plan's graph (`City::layout_graph`), its
   blocks' outlines (`layout_blocks`, its islands `layout_islands`) and its plots in frames
   (`layout_plots`; `city::daily::plot_list` gives every plot as a `Plot`, the grid's square; a
-  layout's plot may front no street, its `fronts` empty). Tests
+  layout's plot may front no street, its `fronts` empty). A place that may move (the court house's
+  block, the middle block: `City::sites`, `city::sites`) is built at home and set down on its site
+  by `Gen::move_since`; anything the game reads of it by a fixed number goes through its site
+  (`cab::ranks`, `ebike::racks`, the broadcast's roof, the fast cars' keep-out). Tests
   build the grid (`Game::new`) unless they ask for a layout (`Game::new_layout`). Anything placed in a
   street by the grid's coordinates goes onto a layout's nearest street (`City::on_street`); a block's
   outline is `City::outlines()`. `town.json` keeps the layout, the seed and the rotation's times; the

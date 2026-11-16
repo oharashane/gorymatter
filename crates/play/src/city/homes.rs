@@ -512,12 +512,14 @@ impl Gen {
                 self.street_clear(mid, u, LIMO_HALF, 0.3)
             })
             .unwrap_or(LIMO_ZS[0]);
+        // (at the court house's front where its block's site set it down, D-180's stage 4)
+        let site = self.c.sites.court;
         self.c.homes.push(Home {
             model: crate::limo::FRONT,
             name: "stretch limo",
             kind: HomeKind::Limo,
-            at: [x, 0.0, z],
-            heading,
+            at: site.at([x, 0.0, z]),
+            heading: site.heading(heading),
             late: true,
         });
     }
@@ -580,12 +582,14 @@ impl Gen {
                 self.street_clear(mid, u, LOWRIDER_HALF, 0.3)
             })
             .unwrap_or(LOWRIDER_XS[0]);
+        // (on the middle block's south kerb where its site set it down, D-180's stage 4)
+        let site = self.c.sites.middle;
         self.c.homes.push(Home {
             model: "lowrider",
             name: "lowrider",
             kind: HomeKind::Lowrider,
-            at: [x, 0.0, z],
-            heading,
+            at: site.at([x, 0.0, z]),
+            heading: site.heading(heading),
             late: true,
         });
     }

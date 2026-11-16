@@ -328,9 +328,14 @@ fn town_overhead() {
 
 /// The town from above as a PPM: x east to the right, z north up, `PX` pixels a metre over
 /// `SPAN` m either way of the middle.
+#[allow(non_snake_case)]
 fn overhead(g: &Game, day: u32) -> Vec<u8> {
-    const SPAN: f32 = 145.0;
-    const PX: f32 = 4.0;
+    // (`TOWN_SPAN=300` for the outskirts too, D-180's stage 4)
+    let wide = std::env::var("TOWN_SPAN")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok());
+    let SPAN: f32 = wide.unwrap_or(145.0);
+    let PX: f32 = if wide.is_some() { 2.0 } else { 4.0 };
     let n = (2.0 * SPAN * PX) as usize;
     let mut img = vec![[34u8, 34, 38]; n * n];
     let to_px = |x: f32, z: f32| ((x + SPAN) * PX, (SPAN - z) * PX);

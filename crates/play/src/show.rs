@@ -903,13 +903,15 @@ impl Game {
             return Ok(());
         }
         // the court house's roof: a screen on two short legs over its front wall, to the street
+        // (where the court house's block's site set it down, D-180's stage 4)
         let [_, z0, x1, z1] = city::COURT;
-        let roof = Vec3::new(x1 + 2.0, 0.0, (z0 + z1) / 2.0);
+        let site = self.city.sites.court;
+        let roof = site.point(Vec3::new(x1 + 2.0, 0.0, (z0 + z1) / 2.0));
         let y = self.floor_at(roof.x, roof.z, 30.0);
         self.broadcast_thing(
             city::Thing::BroadcastRoof,
             roof.with_y(y),
-            Vec3::X,
+            site.way(Vec3::X),
             &[(0.0, 4.3, 0.36)],
             [6.4, 4.8],
             Spot::Court,

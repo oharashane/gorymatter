@@ -155,6 +155,25 @@ impl Roads {
                 }
                 r.join(prev, b, *half);
             }
+            // (a crossing of the grid's that no street of the plan passes, where a place's block
+            // stood before its site moved it, D-180's stage 4: it stands in at the plan's nearest
+            // point, joined to it, so the whole town's joins by the grid's numbers still hold)
+            for k in 0..lattice {
+                if r.edges.iter().any(|e| e[0] == k || e[1] == k) {
+                    continue;
+                }
+                let p = r.nodes[k];
+                let near = (lattice..r.nodes.len())
+                    .chain((0..lattice).filter(|&j| j != k))
+                    .filter(|&j| r.edges.iter().any(|e| e[0] == j || e[1] == j))
+                    .min_by(|&a, &b| r.nodes[a].distance(p).total_cmp(&r.nodes[b].distance(p)));
+                if let Some(j) = near {
+                    // (a metre off the plan's point toward where it was, so its join has a way)
+                    let q = r.nodes[j];
+                    r.nodes[k] = q + (p - q).normalize_or(Vec3::X) * 1.0;
+                    r.join(k, j, city::STREET / 2.0);
+                }
+            }
             r.patrolled = r.nodes.len();
             return r;
         }
