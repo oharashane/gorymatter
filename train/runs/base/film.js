@@ -2,7 +2,10 @@
 // CAM="ex,ey,ez,tx,ty,tz" a fixed camera, or CAM2 too for a straight move from CAM to CAM2 over the
 // film; FOLLOW="dx,dy,dz" a camera that follows your own player from that offset (looking at them);
 // DUR seconds (20); SUN=1 the sun pinned up. ACTS: what your player does, "secs:what;..." where what
-// is yaw=R, look=R (pitch), E, slot=N, grab=1|0 (both hands), key=KeyW+ (held) or key=KeyW- (let go).
+// is yaw=R, look=R (pitch), E, slot=N, grab=1|0 (both hands), key=KeyW+ (held) or key=KeyW- (let go),
+// face=X,Z (turn to a place), goto=X,Z (turn to it and walk until within 0.35 m of it).
+// FOLLOW_ID=N follows player N instead of your own. NOSHOT=1 takes no frames (a page that only plays
+// its part, ACTS, for another to film).
 // Frames OUTDIR/f*.png and times.txt (each frame's server second from the first), for encode.sh.
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +15,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DUR = Number(process.env.DUR || 20), SUN = process.env.SUN === '1';
 const num = (v) => (v ? v.split(',').map(Number) : null);
 const CAM = num(process.env.CAM), CAM2 = num(process.env.CAM2), FOLLOW = num(process.env.FOLLOW);
+const FOLLOW_ID = process.env.FOLLOW_ID ? Number(process.env.FOLLOW_ID) : null, NOSHOT = process.env.NOSHOT === '1';
+let going = null;
 const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { const [t, w] = a.split(':'); return { t: Number(t), w, done: false }; });
 (async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -42,12 +47,29 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
         else if (k === 'slot') P.slot(Number(v));
         else if (k === 'grab') P.grab(v === '1');
         else if (k === 'key') { const code = v.slice(0, -1); if (v.endsWith('+')) P.keys.add(code); else P.keys.delete(code); }
+        else if (k === 'face' || k === 'goto') {
+          const [x, z] = v.split(',').map(Number); const f = P.me().feet;
+          P.setYaw(Math.atan2(-(x - f[0]), -(z - f[2])));
+          if (k === 'goto') P.keys.add('KeyW');
+        }
       }, a.w);
+      if (a.w.startsWith('goto=')) going = a.w.slice(5).split(',').map(Number);
     }
-    await page.evaluate(([cam, cam2, follow, k]) => {
+    if (going) {
+      const done = await page.evaluate(([x, z]) => {
+        const P = window.__play; const f = P.me().feet;
+        const d = Math.hypot(x - f[0], z - f[2]);
+        if (d < 0.35) { P.keys.delete('KeyW'); return true; }
+        P.setYaw(Math.atan2(-(x - f[0]), -(z - f[2])));
+        return false;
+      }, going);
+      if (done) going = null;
+    }
+    if (NOSHOT) { await sleep(40); continue; }
+    await page.evaluate(([cam, cam2, follow, k, fid]) => {
       const P = window.__play;
       if (follow) {
-        const me = P.me();
+        const me = fid == null ? P.me() : P.players().find((q) => q.id === fid);
         if (!me) return;
         const f = me.feet;
         P.cam([f[0] + follow[0], f[1] + follow[1], f[2] + follow[2], f[0], f[1] + 1.1, f[2]]);
@@ -55,7 +77,7 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
         const c = cam2 ? cam.map((v, i) => v + (cam2[i] - v) * k) : cam;
         P.cam(c);
       }
-    }, [CAM, CAM2, FOLLOW, Math.min(1, s / DUR)]);
+    }, [CAM, CAM2, FOLLOW, Math.min(1, s / DUR), FOLLOW_ID]);
     await page.screenshot({ path: path.join(out, `f${String(n).padStart(4, '0')}.png`) });
     fs.appendFileSync(path.join(out, 'times.txt'), `${n} ${s.toFixed(3)}\n`);
     n++;

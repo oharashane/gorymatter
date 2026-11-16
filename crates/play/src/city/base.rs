@@ -177,7 +177,15 @@ impl Gen {
             red,
         );
         self.base_wall(true, [rx0 - t, rx1 + t], [rz1, rz1 + t], &[], 1.0, red);
-        self.base_wall(false, [rz0, rz1], [rx0 - t, rx0], &[], -1.0, red);
+        // (its west wall from past the range gate's pylon at the corner)
+        self.base_wall(
+            false,
+            [rz0 + PYLON - t / 2.0, rz1],
+            [rx0 - t, rx0],
+            &[],
+            -1.0,
+            red,
+        );
         self.base_wall(false, [rz0, rz1], [rx1, rx1 + t], &[], 1.0, red);
         // ---- the gates: pylons either side, a gantry over, a red line under it, lights; the main
         // gate's gatehouse
@@ -186,10 +194,19 @@ impl Gen {
         self.gatehouse([gate[1] + 3.5, yz0 + 0.5, gate[1] + 7.5, yz0 + 4.5], red);
         // the motorbikes' pad, its lines
         let [px0, pz0, px1, pz1] = BIKE_PAD;
-        self.flat(px0, pz0, px1, pz1, 0.03, "basepad", 3.0);
+        // (over the factory's paving, `lot::PAVE`, a centimetre and two)
+        self.flat(px0, pz0, px1, pz1, lot::PAVE + 0.01, "basepad", 3.0);
         for k in 0..=BIKES {
             let x = px0 + (px1 - px0) * k as f32 / BIKES as f32;
-            self.flat(x - 0.05, pz0, x + 0.05, pz1, 0.035, "hazard", 9.0);
+            self.flat(
+                x - 0.05,
+                pz0,
+                x + 0.05,
+                pz1,
+                lot::PAVE + 0.02,
+                "hazard",
+                9.0,
+            );
         }
         // ---- the command tower and the cell block
         self.tower(red);
@@ -312,6 +329,12 @@ impl Gen {
         out: f32,
         red: &str,
     ) {
+        // (a gate's pylons stand either side of its hole: the wall stops at their outer faces)
+        let holes: Vec<[f32; 2]> = holes
+            .iter()
+            .map(|h| [h[0] - 2.0 * PYLON, h[1] + 2.0 * PYLON])
+            .collect();
+        let holes = &holes[..];
         let hs: Vec<([f32; 4], bool)> = holes
             .iter()
             .map(|h| ([h[0], h[1], 0.0, WALL_H + CAP + 0.01], false))
@@ -334,16 +357,37 @@ impl Gen {
                 continue;
             }
             let (c0, c1) = (c[0] - 0.05, c[1] + 0.05);
+            // (where two walls meet, their caps overlap: those along z sit a centimetre higher, so
+            // their tops are not in one plane, D-94)
+            let lift = if along_x { 0.0 } else { 0.012 };
             let (l0, l1) = if out < 0.0 {
                 (face - 0.015, face)
             } else {
                 (face, face + 0.015)
             };
             if along_x {
-                self.bx(r0, WALL_H, c0, r1, WALL_H + CAP, c1, "basetrim", 3.0);
+                self.bx(
+                    r0,
+                    WALL_H + lift,
+                    c0,
+                    r1,
+                    WALL_H + CAP + lift,
+                    c1,
+                    "basetrim",
+                    3.0,
+                );
                 self.e_box(STEADY, r0, WALL_H - 0.4, l0, r1, WALL_H - 0.33, l1, red);
             } else {
-                self.bx(c0, WALL_H, r0, c1, WALL_H + CAP, r1, "basetrim", 3.0);
+                self.bx(
+                    c0,
+                    WALL_H + lift,
+                    r0,
+                    c1,
+                    WALL_H + CAP + lift,
+                    r1,
+                    "basetrim",
+                    3.0,
+                );
                 self.e_box(STEADY, l0, WALL_H - 0.4, r0, l1, WALL_H - 0.33, r1, red);
             }
         }
@@ -384,11 +428,11 @@ impl Gen {
             );
         }
         self.bx(
-            x[0] - 0.01,
+            x[0],
             GANTRY,
             z - 0.45,
-            x[1] + 0.01,
-            PYLON_H,
+            x[1],
+            PYLON_H - 0.02,
             z + 0.45,
             "basewall",
             3.0,
@@ -520,21 +564,28 @@ impl Gen {
         ] {
             self.bx(bx0, 0.0, bz0, bx1, 1.2, bz1, "basetrim", 3.0);
         }
-        // the shaft's walls, the door in the west one
+        // the shaft's walls, the door in the west one, up to the leader's room's floor
         self.wall(
             false,
             [z0, z1],
             [x0, x0 + w],
-            [0.0, top],
+            [0.0, top - 0.3],
             &[([TOWER_DOOR[0], TOWER_DOOR[1], 0.0, DOOR_HIGH], false)],
             "basewall",
         );
-        self.wall(false, [z0, z1], [x1 - w, x1], [0.0, top], &[], "basewall");
+        self.wall(
+            false,
+            [z0, z1],
+            [x1 - w, x1],
+            [0.0, top - 0.3],
+            &[],
+            "basewall",
+        );
         self.wall(
             true,
             [x0 + w, x1 - w],
             [z0, z0 + w],
-            [0.0, top],
+            [0.0, top - 0.3],
             &[],
             "basewall",
         );
@@ -542,7 +593,7 @@ impl Gen {
             true,
             [x0 + w, x1 - w],
             [z1 - w, z1],
-            [0.0, top],
+            [0.0, top - 0.3],
             &[],
             "basewall",
         );
@@ -563,7 +614,7 @@ impl Gen {
             } else {
                 (cz - 0.6, cz + f)
             };
-            self.bx(fx0, 1.2, fz0, fx1, top + 1.4, fz1, "basetrim", 3.0);
+            self.bx(fx0, 1.2, fz0, fx1, top - 0.3, fz1, "basetrim", 3.0);
             let (lx0, lx1) = if ax < 0.0 {
                 (fx0 - 0.015, fx0)
             } else {
@@ -575,8 +626,8 @@ impl Gen {
                 (fz1, fz1 + 0.015)
             };
             let (mz, mx) = ((fz0 + fz1) / 2.0, (fx0 + fx1) / 2.0);
-            self.e_box(STEADY, lx0, 2.0, mz - 0.04, lx1, top + 0.8, mz + 0.04, red);
-            self.e_box(STEADY, mx - 0.04, 2.0, lz0, mx + 0.04, top + 0.8, lz1, red);
+            self.e_box(STEADY, lx0, 2.0, mz - 0.04, lx1, top - 0.9, mz + 0.04, red);
+            self.e_box(STEADY, mx - 0.04, 2.0, lz0, mx + 0.04, top - 0.9, lz1, red);
         }
         // red bands round the shaft every third of the way up
         for k in 1..3 {
@@ -722,7 +773,11 @@ impl Gen {
         // than the shaft, a red band at its foot
         let o = 0.9;
         let (cx0, cz0, cx1, cz1) = (x0 - o, z0 - o, x1 + o, z1 + o);
-        self.bx(cx0, top - 0.3, cz0, cx1, top, cz1, "basetrim", 3.0);
+        // (its floor a ring round the shaft's inside, whose own top floor it meets)
+        self.bx(cx0, top - 0.3, cz0, cx1, top, iz0, "basetrim", 3.0);
+        self.bx(cx0, top - 0.3, iz1, cx1, top, cz1, "basetrim", 3.0);
+        self.bx(cx0, top - 0.3, iz0, ix0, top, iz1, "basetrim", 3.0);
+        self.bx(ix1, top - 0.3, iz0, cx1, top, iz1, "basetrim", 3.0);
         for (along_x, a, c) in [
             (true, [cx0, cx1], [cz0, cz0 + 0.2]),
             (true, [cx0, cx1], [cz1 - 0.2, cz1]),
@@ -757,23 +812,21 @@ impl Gen {
             CAB_ROOF,
             "ceiling",
         );
-        for (lx0, lz0, lx1, lz1) in [
-            (cx0 - 0.015, cz0, cx0, cz1),
-            (cx1, cz0, cx1 + 0.015, cz1),
-            (cx0, cz0 - 0.015, cx1, cz0),
-            (cx0, cz1, cx1, cz1 + 0.015),
+        // (its red bands: one round its foot on its walls, one round the roof's edge; each side's
+        // short of the corners, so no band's end lies on a face)
+        for (g, y0, y1) in [
+            (0.0, top + 0.2, top + 0.32),
+            (0.4, CAB_ROOF + 0.12, CAB_ROOF + 0.22),
         ] {
-            self.e_box(STEADY, lx0, top + 0.2, lz0, lx1, top + 0.32, lz1, red);
-            self.e_box(
-                STEADY,
-                lx0,
-                CAB_ROOF + 0.12,
-                lz0,
-                lx1,
-                CAB_ROOF + 0.22,
-                lz1,
-                red,
-            );
+            let (ax0, az0, ax1, az1) = (cx0 - g, cz0 - g, cx1 + g, cz1 + g);
+            for (lx0, lz0, lx1, lz1) in [
+                (ax0 - 0.015, az0 + 0.03, ax0, az1 - 0.03),
+                (ax1, az0 + 0.03, ax1 + 0.015, az1 - 0.03),
+                (ax0 + 0.03, az0 - 0.015, ax1 - 0.03, az0),
+                (ax0 + 0.03, az1, ax1 - 0.03, az1 + 0.015),
+            ] {
+                self.e_box(STEADY, lx0, y0, lz0, lx1, y1, lz1, red);
+            }
         }
         self.ceiling_light(
             (cx0 + cx1) / 2.0,
@@ -800,10 +853,10 @@ impl Gen {
         self.e_box(
             STEADY,
             mx - 1.2,
-            top + 1.0,
+            top + 1.012,
             mz - 1.0,
             mx + 1.2,
-            top + 1.02,
+            top + 1.03,
             mz - 0.6,
             "#ff4a3a",
         );
@@ -898,7 +951,7 @@ impl Gen {
             let (bx0, bx1) = (x1, x1 + BAR);
             self.bx(bx0, RAIL, za, bx1, RAIL + 0.12, zb, "basetrim", 3.0);
             self.bx(bx0, RAIL + 0.12, za, bx1, CELL_H, zb, "basewall", 3.0);
-            self.bx(bx0, 0.0, za, bx1, 0.08, d0 - 0.02, "basetrim", 3.0);
+            self.bx(bx0, 0.0, za, bx1, 0.08, d0 - 0.1, "basetrim", 3.0);
             // (a stile each side of the doorway, the door's latch post and its hinge post)
             self.bx(bx0, 0.0, d0 - 0.1, bx1, RAIL, d0 - 0.06, "basetrim", 3.0);
             self.bx(bx0, 0.0, zb - CELL_DOOR[0], bx1, RAIL, zb, "basetrim", 3.0);
@@ -930,7 +983,7 @@ impl Gen {
         }
         // the roof and its canopy over the fronts, a red line along its edge
         self.bx(
-            x0 - 0.5,
+            x0,
             CELL_H,
             CELL_Z0 - 0.6,
             CANOPY_X,

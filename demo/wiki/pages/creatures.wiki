@@ -66,6 +66,16 @@ The owner's opposition once people were no longer to be victims: "All-black Term
 - **Getting up.** "a get-up that stands it from some falls, not steady" [D-183]: it is off in the game.
 - **Training.** The owner: "yes train walking" [D-183]. "A learned correction on top of march's walk" [D-183] is built and waits to be run.
 
+## The robots' base
+
+The owner: "They run a top-secret high-tech military compound that contains the factory (keeps a back entrance to the race track) and the shooting range; more to be added later." [D-189] The town's last street runs between the two, so "the base is two walled yards facing across it" [D-189]; the owner: "two walls is fine" [D-189].
+
+- **What stands there.** A gate with "a gatehouse of dark glass inside it" [D-189] and the base's motorbikes, "five of the town's motorbike painted black" [D-189]; the command tower, "a black shaft 10 m square on a plinth" [D-189] with "ramps up the inside walls round and round" [D-189] to "the leader's room 21 m up" [D-189], where "Trump is the secret leader" [D-189]; four cells against the north yard's west wall, each door "a barred leaf (rays and the look pass between its bars) on a hinge with a motor and a latch" [D-189].
+- **At their work.** Two guards at the gate, one at the tower's door, one at the range's gate and two patrols [D-189]. "Robots aren't afraid of zombies and wipe them out as an annoyance; zombies ignore robots and only want players." [D-189] A blow is the arm "swung round across its front at the target's height" [D-189], and "a head comes off at 20 N·s or more, a shotgun pellet's push" [D-189].
+- **Provoked.** By "hitting/shooting one, taking a police car, pulling a robot driver out, entering the command tower" [D-189], and a base motorbike: "stealing one counts as interfering" [D-189]. "A chase ends in death or jail; 60 s out of sight cools it." [D-189] Held, "Running away from it 1 s breaks its hold" [D-189], as does striking it.
+- **The cells.** "Jail: guns are taken; the wand is taken but left on a table within reach of the cell, so you can get it back." [D-189] A cell's door "swings into the cell, so pushing on it from inside shuts it harder; its bolt is outside, so E opens it only from outside (a friend)" [D-189].
+- **Termination.** "Robot termination mode: triggered if you ever kill a black robot (not the Trump dummies) or escape jail" [D-189]; the skull is "an inline robot skull, red, high on the right" [D-189].
+
 ## The spider
 
 [[body/spider]]. The design: "Huge spiders: car-sized hunters that climb anything, hate light and string webs." [D-18] It has no model: "Drawn as its bodies: the two body masses boxes, the legs capsules, near-black with rust at the hips." [D-38]

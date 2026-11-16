@@ -281,7 +281,9 @@ fn reach(shoulder: Vec3, goal: Vec3, pole: Vec3) -> (Vec3, Vec3) {
 /// them, the east one in two, and both in the walks' 120 s, at 19.9 and 39.4 s; the tower's on
 /// cautious fell walking toward the gate every time, 8.6 to 12.2 s in, 9.9 s in the walks'; so those
 /// march, the robots' default.)
-pub(crate) const WALKS: [&str; 6] = ["march", "march", "march", "march", "march", "patrol"];
+/// The range's patrol on patrol fell on its own path 59.6 s into the walks' 120 s, the same in two
+/// runs, nothing near it; on march it never fell there. So every robot marches for now.
+pub(crate) const WALKS: [&str; 6] = ["march", "march", "march", "march", "march", "march"];
 
 /// A base robot down this long (s) has another made in its place at the factory's door; the fallen
 /// one lies this long before it goes (D-183's wrecks' ten minutes).
@@ -483,9 +485,8 @@ impl Game {
             .map(|&(at, facing)| Duty::Guard { at, facing })
             .collect();
         duties.extend((0..b.rounds.len()).map(|round| Duty::Patrol { round }));
-        // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks":
-        // the range's quiet patrol walks as a patrol, the rest march, the default; each kept only
-        // where it stays up, `WALKS`)
+        // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks";
+        // each kept only where it stays up, `WALKS`: march, the default, for all of them now)
         let mut made = 0;
         for (n, duty) in duties.into_iter().enumerate() {
             let style =
@@ -2238,7 +2239,12 @@ impl Game {
         let Ok(what) = std::env::var("PLAY_BASE_DEMO") else {
             return;
         };
-        if !self.base.made || self.players.is_empty() || self.base.demo_done {
+        // (`PLAY_BASE_WHO=2`: the clock starts once a second page, the camera's, has joined)
+        let need: usize = std::env::var("PLAY_BASE_WHO")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1);
+        if !self.base.made || self.players.len() < need.max(1) || self.base.demo_done {
             return;
         }
         let secs: f32 = std::env::var("PLAY_BASE_AT")
