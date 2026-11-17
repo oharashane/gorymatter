@@ -94,6 +94,35 @@ fn the_racing_line_keeps_inside_the_track_and_bends_less_than_its_middle() {
 /// One robot's laps at `level` in `model`, from a standstill in the grid's second box, `laps` laps
 /// (an electric's battery filled at each line crossing when `fill`): each lap's ticks, easy's
 /// mistakes, ticks off the track, and its pit stops.
+thread_local! {
+    /// The robot's motor at its hottest in the last `robot_laps_with` (°C, fire4).
+    static LAST_MOTOR: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// fire4: a robot never overheats its car (the coordinator: "robots are perfect"; the owner's
+/// motor overheats at 95% of the pedal in about 30 s): racing hard three laps from the grid, its
+/// battery kept full, the roadster's and the cyber truck's motors stay under the warning.
+#[test]
+fn a_robot_never_overheats_its_car() {
+    for model in ["roadster", "cyber"] {
+        let (ticks, _, _, _, _, upright) = robot_laps(model, Level::Hard, 3, true);
+        let most = LAST_MOTOR.with(|m| m.get());
+        println!(
+            "RIVAL hard {model}: laps {:?} s, its motor at most {most:.0} °C (the warning {:.0} °C)",
+            ticks
+                .iter()
+                .map(|t| (*t as f32 * DT * 100.0).round() / 100.0)
+                .collect::<Vec<_>>(),
+            crate::battery::MOTOR_WARN
+        );
+        assert!(upright && ticks.len() >= 3, "{model} did not finish");
+        assert!(
+            most < crate::battery::MOTOR_WARN,
+            "{model}'s motor at {most} °C"
+        );
+    }
+}
+
 fn robot_laps(
     model: &'static str,
     level: Level,
@@ -179,6 +208,12 @@ fn robot_laps_with(
             upright = false;
             break;
         }
+    }
+    // (the robot's motor at its hottest, fire4: a robot never overheats its car)
+    let most = g.vehs[slot].battery.motor_most;
+    LAST_MOTOR.with(|m| m.set(most));
+    if g.vehs[slot].file.engine.electric {
+        println!("RIVAL {model}: its motor at most {most:.0} °C");
     }
     let r = g.rival.racer.as_ref().unwrap();
     (

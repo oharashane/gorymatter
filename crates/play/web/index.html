@@ -3478,6 +3478,15 @@ const SOUNDS = {
     else clank(out, t + 0.04, 0.7, 150);
   },
   fire_out: (out, t) => noise(out, t, 0.8, 'highpass', 1800, 0.7, 0.18, 4000),
+  // (fire4: the owner, "most things should have a sound effect": an electric's motor nearing failure,
+  // a crackle and fizz; a thing catching by heat, a soft whump; a petrol tank tearing, a metal rip
+  // and the gush; a pack's cells venting as they run away, a hiss and pops; a zombie burnt to death,
+  // a sizzle)
+  motor_sparks: (out, t) => { for (let i = 0; i < 5; i++) noise(out, t + Math.random() * 0.15, 0.015, 'highpass', 3000 + Math.random() * 4000, 1, 0.5); noise(out, t, 0.25, 'highpass', 6000, 0.7, 0.18, 2500); },
+  catch: (out, t) => { noise(out, t, 0.5, 'lowpass', 260, 0.7, 0.22); noise(out, t + 0.03, 0.35, 'bandpass', 800, 0.9, 0.08, 1600); },
+  tank_tore: (out, t) => { noise(out, t, 0.12, 'bandpass', 900, 1.2, 0.6); tone(out, t, 0.2, 'sawtooth', 180, 60, 0.15); noise(out, t + 0.08, 1.2, 'lowpass', 500, 0.7, 0.3, 200); },
+  cells_vent: (out, t) => { noise(out, t, 1.2, 'highpass', 2500, 0.7, 0.35, 6000); for (let i = 0; i < 6; i++) noise(out, t + Math.random() * 1.0, 0.02, 'bandpass', 1500 + Math.random() * 2000, 2, 0.6); },
+  burnt: (out, t) => { noise(out, t, 0.9, 'highpass', 4000, 0.7, 0.12, 1500); tone(out, t, 0.4, 'sine', 90, 50, 0.08); },
   // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
   // or taken over: one note up or down
   // a cybercab hailed (D-148's third addition): two quick chirps from it, as a car answers its key
@@ -5858,6 +5867,9 @@ function onEvent(e) {
   if (e.k === 'burn') { onBurn(e); return; } // (fire, D-188)
   // (an electric's motor nearing failure: a burst of hot sparks from under it, fire3)
   if (e.k === 'motor_sparks') { burst(sparks, e.at, 24, 3.5, [0, 1.5, 0], 1, [1, 0.8, 0.4], 0.6, 9.8, { size: 0.04 }); burst(gore, e.at, 3, 0.5, [0, 1, 0], 0.6, [0.4, 0.4, 0.42], 1.2, -0.5, { size: 0.12, drag: 1.4 }); }
+  // (a pack's cells venting as it catches, as a fire's catching looks; a tank tearing: its petrol in dark drops, fire4)
+  if (e.k === 'cells_vent') { burst(sparks, e.at, 50, 3.0, [0, 1.0, 0], 1, [1, 0.7, 0.3], 0.7, 2, { size: 0.05, drag: 1.0 }); flare(e.at, 0xffa040); }
+  if (e.k === 'tank_tore') burst(gore, e.at, 18, 1.5, [0, -0.2, 0], 0.8, [0.18, 0.15, 0.1], 0.8, 9.8, { size: 0.06, drag: 0.8 });
   if (e.k === 'ignite') { burst(sparks, e.at, 40, 2.4, [0, 0.8, 0], 1, [1, 0.55, 0.15], 0.6, -0.8, { size: 0.05, drag: 1.2 }); flare(e.at, 0xff8030); if (Array.isArray(e.from)) { const a = e.from, b = e.at, n = 24; for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 2, 0.4, null, 1, [1, 0.5 + 0.3 * t, 0.15], 0.2 + 0.35 * t, 0, { size: 0.035 }); } } }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'cover') shutSource(e.source, e.shut);

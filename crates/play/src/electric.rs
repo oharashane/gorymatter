@@ -163,6 +163,13 @@ impl Game {
         };
         // its battery (D-74): low, the motor limps
         let forward = battery::throttle(&v.file, &v.battery, forward, motor);
+        // (a robot at the wheel, the race's or a cab's, eases off before its motor overheats,
+        // fire4; a player is given no such help)
+        let forward = if k.is_none() {
+            battery::robot_eases(&v.battery, forward)
+        } else {
+            forward
+        };
         // (its current heats the motor and the pack, fire2's `Battery::warm`)
         if running && !free {
             v.battery.load += forward.clamp(0.0, 1.0).powi(2) * DT;
@@ -307,7 +314,7 @@ mod tests {
     #[test]
     fn the_cyber_truck_pulls_away_and_stops() {
         let (mut g, slot) = on_the_floor("cyber");
-        // (the motor's pull alone: W held, its motor overheats and catches at about 59 s, fire3)
+        // (the motor's pull alone: W held, its motor overheats and catches at about 20 s, fire4)
         g.fire.off = true;
         g.players[0].input.f = 1.0;
         let (mut to100, mut to150, mut most_rpm) = (None, None, 0.0f32);
@@ -367,6 +374,8 @@ mod tests {
     #[test]
     fn the_cyber_truck_never_blows_from_revs() {
         let (mut g, slot) = on_the_floor("cyber");
+        // (the revs alone: W held this long, its motor overheats and catches at about 20 s, fire4)
+        g.fire.off = true;
         let mut gears = std::collections::BTreeSet::new();
         let mut most_strain = 0.0f32;
         let mut run = |g: &mut Game, f: f32, hb: bool, mash: u32, secs: f32| {

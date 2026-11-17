@@ -224,8 +224,25 @@ pub(crate) fn throttle(file: &VehicleFile, b: &Battery, forward: f32, rpm: f32) 
 pub(crate) const MOTOR_FAILS: f32 = 180.0;
 pub(crate) const MOTOR_WARN: f32 = 172.0;
 pub(crate) const MOTOR_AT: f32 = 0.86;
-pub(crate) const MOTOR_SECS: f32 = 30.0;
+pub(crate) const MOTOR_SECS: f32 = 10.0;
 pub(crate) const MOTOR_REARM: f32 = 20.0;
+/// A robot at the wheel (the race's, a cab's, D-154's) never overheats its car (fire4: "robots
+/// are perfect"): from `ROBOT_EASE_FROM` it holds the pedal to the share that would settle the motor
+/// at `ROBOT_HOLD`, under the warning, eased in on the way there. Players get no such help.
+pub(crate) const ROBOT_EASE_FROM: f32 = 160.0;
+pub(crate) const ROBOT_HOLD: f32 = 168.0;
+
+/// The pedal a robot at the wheel gives for `forward` (`ROBOT_EASE_FROM`, fire4).
+pub(crate) fn robot_eases(b: &Battery, forward: f32) -> f32 {
+    if b.motor < ROBOT_EASE_FROM {
+        return forward;
+    }
+    // (eased in over the way from `ROBOT_EASE_FROM` to `ROBOT_HOLD`, not all at once)
+    let air = crate::fire::AMBIENT;
+    let hold = (MOTOR_AT * (ROBOT_HOLD - air) / (MOTOR_FAILS - air)).sqrt();
+    let k = ((b.motor - ROBOT_EASE_FROM) / (ROBOT_HOLD - ROBOT_EASE_FROM)).clamp(0.0, 1.0);
+    forward.min(1.0 - (1.0 - hold) * k)
+}
 
 /// The pack's heat (fire2): it sparks from `SPARKS_AT` (°C) and its cells run away from
 /// `RUNAWAY_AT` (a lithium-ion cell's separator gives about there); at full power its heat would

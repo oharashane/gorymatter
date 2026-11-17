@@ -873,7 +873,13 @@ impl Game {
             light_up(e, SPELL_START);
             self.fire.fresh = true;
             let at = e.at;
-            self.event("ignite", at, json!({"part": format!("{part:?}")}));
+            // (a pack's cells venting as they run away, hissing and popping; a motor's whoosh as the
+            // spell's, fire4)
+            if part == VehPart::Battery {
+                self.event("cells_vent", at, json!({}));
+            } else {
+                self.event("ignite", at, json!({"part": format!("{part:?}")}));
+            }
         }
     }
 
@@ -1594,12 +1600,19 @@ impl Game {
 
     /// Each entry's surface heats and cools, catches, burns and goes out.
     fn fire_burn(&mut self, dt: f32) {
-        let mut lit_now = false;
+        let mut caught = Vec::new();
         for e in &mut self.fire.entries {
-            lit_now |= step_entry(e, dt);
+            if step_entry(e, dt) {
+                caught.push(e.at);
+            }
         }
-        if lit_now {
+        if !caught.is_empty() {
             self.fire.fresh = true;
+        }
+        // (each catching by heat is heard: a soft whump, fire4; the owner, "most things should have
+        // a sound effect")
+        for at in caught {
+            self.event("catch", at, json!({}));
         }
     }
 
@@ -2003,6 +2016,8 @@ impl Game {
         if litres <= 0.0 {
             return;
         }
+        // (the tank tearing open and the petrol gushing out, heard, fire4)
+        self.event("tank_tore", at, json!({"lit": lit}));
         let flow = litres / SPILL_SECS;
         let first = (flow * EVERY as f32 * DT).min(litres);
         {
