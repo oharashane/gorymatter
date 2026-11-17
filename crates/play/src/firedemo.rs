@@ -4,7 +4,7 @@
 //! - `alley`: a stack of ten crates (four, three, two, one, as the town's stack by the start) across
 //!   the darker of the spiders' alleys, a pallet and a carton behind it; the first player stands
 //!   10 m off with the wand on 6 and the fire spell, looking at the stack's foot, and casts.
-//! - `zombie`: a zombie walking at the player down a street 25 m off, set alight by the spell.
+//! - `zombie`: a zombie walking at the player down a street 14 m off, the spell cast at its chest.
 //! - `car`: a sedan parked in the street 9 m ahead, its tyre lit by the spell; then it burns.
 //!
 //! - `crash`: a sedan set going at a wall nose first at `PLAY_FIRE_DEMO_KMH` (80 unless set), its
@@ -12,6 +12,13 @@
 //!
 //! - `rearend`: the hatchback parked in the open and a sedan set going into its tail at
 //!   `PLAY_FIRE_DEMO_KMH` (50 unless set): its tank behind its rear axle tears (D-188's addition).
+//!
+//! - `cyber` (fire2): the cyber truck with the player at its wheel, its nose to a wall, W held
+//!   down until its pack sparks and burns (its wheels spinning against the wall: the motor at full
+//!   current); `PLAY_FIRE_DEMO_BATTERY` sets the world's `battery` (kWh) first.
+//!
+//! - `wind` (fire2): the player on the bridge's east ramp, set alight, running down it (the film
+//!   presses W twice and holds it, as the page's run is).
 //!
 //! `PLAY_FIRE_DEMO_AT=s` waits that long after the page is in (20 s unless set).
 
@@ -28,6 +35,9 @@ pub(crate) struct FireDemo {
     told: u64,
     zombie: Option<usize>,
     slot: Option<usize>,
+    /// The player's pedal held down (`cyber`), and the player followed (`wind`).
+    floor_it: bool,
+    follow: bool,
 }
 
 impl Game {
@@ -44,6 +54,16 @@ impl Game {
             .and_then(|s| s.parse::<f32>().ok())
             .unwrap_or(20.0);
         let first = *self.fire_demo.from.get_or_insert(self.tick);
+        if self.fire_demo.floor_it {
+            let burning = self.fire_demo.slot.is_some_and(|s| {
+                self.vehs[s].burning
+                    || self
+                        .fire
+                        .get(Key::Veh(s, fire::VehPart::Battery))
+                        .is_some_and(|e| e.burning())
+            });
+            self.players[0].input.f = if burning { 0.0 } else { 1.0 };
+        }
         if !self.fire_demo.cast {
             if self.tick < first + (wait * 60.0) as u64 {
                 return;
@@ -58,6 +78,7 @@ impl Game {
         if self.tick >= self.fire_demo.told + 30 {
             self.fire_demo.told = self.tick;
             let at = match (self.fire_demo.zombie, self.fire_demo.slot) {
+                _ if self.fire_demo.follow => self.player_at(0),
                 (Some(z), _) => self
                     .zombies
                     .get(z)
@@ -71,6 +92,14 @@ impl Game {
                 _ => self.fire_demo.at,
             };
             if let Some(p) = at {
+                if let Some(s) = self.fire_demo.slot {
+                    let b = self.vehs[s].battery;
+                    println!(
+                        "play: the fire demo: pack {:.0} °C, charge {:.0}%",
+                        b.heat,
+                        b.charge * 100.0
+                    );
+                }
                 let burning = self.fire.burning();
                 let heat: f32 = self
                     .fire
@@ -152,17 +181,14 @@ impl Game {
                 let z = self.zombies.len() - 1;
                 self.fire_demo.zombie = Some(z);
                 self.smart_tune.telepathy = true;
-                // (lit at once: the spell on its chest)
-                let first = self.zombies[z].body.parts[0];
-                let id = self.players[k].id;
-                self.fire_bodies();
-                self.ignite(Key::Flesh(first), Some(id));
-                let from = self.wand_tip(k).unwrap_or(at + Vec3::Y * 1.5);
-                self.event(
-                    "ignite",
-                    p + Vec3::Y,
-                    json!({"by": id, "from": [from.x, from.y, from.z]}),
-                );
+                // (the spell cast at its chest, as a click would: fire2)
+                let chest = self
+                    .zombies
+                    .get(z)
+                    .and_then(|z| pose(&self.world, z.body.parts[h::PELVIS]))
+                    .map_or(p + Vec3::Y, |q| q.0 + Vec3::Y * 0.35);
+                self.aim_player(k, chest);
+                self.fire_demo_cast(k);
                 println!(
                     "play: the fire demo: zombie: at ({:.2}, {:.2}, {:.2}) player at ({:.2}, {:.2}, {:.2})",
                     p.x, p.y, p.z, at.x, at.y, at.z
@@ -337,9 +363,132 @@ impl Game {
                     sedan_at.z
                 );
             }
-            _ => return Err("scene: alley, zombie, car, crash or rearend".into()),
+            "cyber" => {
+                // the cyber truck nose to the first wall 8 to 60 m off along a street, a metre off it
+                if let Some(kwh) = std::env::var("PLAY_FIRE_DEMO_BATTERY")
+                    .ok()
+                    .and_then(|s| s.parse::<f32>().ok())
+                {
+                    self.settings_cmd(Some(settings::Change::Set(vec![(
+                        settings::K::Battery,
+                        kwh,
+                    )])));
+                }
+                let at = self.player_at(k).ok_or("no player")?;
+                let (w, d) = self.wall_round(at).ok_or("no wall in reach")?;
+                let file = vehicle::load(&self.root.join(vehicle::model_path("cyber")))
+                    .map_err(|e| e.join("; "))?;
+                // (its nose a metre short of the wall: W takes it there)
+                let p = at + w * (d - 4.0);
+                let p = p.with_y(self.floor_at(p.x, p.z, p.y + 2.0));
+                let slot = self.vehs.len();
+                let slot = self.spawn_vehicle(
+                    "cyber",
+                    file,
+                    (slot + 1) as u32,
+                    p,
+                    w.x.atan2(w.z).to_degrees(),
+                    false,
+                    None,
+                )?;
+                // (its nose to the wall, `spawn_vehicle`'s heading in degrees; made turned about if its file
+                // faces the other way)
+                let nose = pose(&self.world, self.vehs[slot].built.chassis)
+                    .map_or(Vec3::Z, |(_, q)| q * Vec3::Z);
+                println!(
+                    "play: the fire demo: the cyber's nose ({:.2}, {:.2}), the wall's way ({:.2}, {:.2})",
+                    nose.x, nose.z, w.x, w.z
+                );
+                let slot = if nose.dot(w) < 0.0 {
+                    self.despawn_vehicle(slot);
+                    let file = vehicle::load(&self.root.join(vehicle::model_path("cyber")))
+                        .map_err(|e| e.join("; "))?;
+                    let s = self.vehs.len();
+                    self.spawn_vehicle(
+                        "cyber",
+                        file,
+                        (s + 1) as u32,
+                        p,
+                        w.x.atan2(w.z).to_degrees() + 180.0,
+                        false,
+                        None,
+                    )?
+                } else {
+                    slot
+                };
+                // (in, its motor on, as E and E again would have it)
+                self.enter_vehicle(k, slot)?;
+                self.vehs[slot].ign.run = ignition::Run::On;
+                self.fire_demo.slot = Some(slot);
+                self.fire_demo.floor_it = true;
+                println!(
+                    "play: the fire demo: cyber: a cyber at ({:.2}, {:.2}, {:.2}) player at ({:.2}, {:.2}, {:.2}) its nose to a wall {:.1} m off",
+                    p.x, p.y, p.z, at.x, at.y, at.z, d
+                );
+            }
+            "wind" => {
+                // the bridge's east ramp (D-140): its road's middle, where it is steepest and down
+                let x0 = city::HW_CORNER - city::BRIDGE_RAMP * 0.68;
+                let (mut lo, mut hi) = (None, None);
+                for i in 0..600 {
+                    let z = city::HW_CORNER + i as f32 * 0.5;
+                    let lift = city::bridge_lift(Vec3::new(x0, 0.0, z));
+                    let y = self.floor_at(x0, z, lift + 1.0);
+                    if lift > 1.0 && (y - lift).abs() < 0.3 {
+                        lo.get_or_insert(z);
+                        hi = Some(z);
+                    }
+                }
+                let (lo, hi) = (lo.ok_or("no bridge")?, hi.ok_or("no bridge")?);
+                let z = (lo + hi) / 2.0;
+                let y = self.floor_at(x0, z, city::bridge_lift(Vec3::new(x0, 0.0, z)) + 1.0);
+                let start = Vec3::new(x0, y + 0.05, z);
+                self.world.character_mut(cid)?.set_position(v3(start))?;
+                self.players[k].vel = Vec3::ZERO;
+                // (down the ramp is +x; yaw such that the look is +x)
+                let yaw = -std::f32::consts::FRAC_PI_2;
+                self.players[k].input.yaw = yaw;
+                self.fire_demo.follow = true;
+                let id = self.players[k].id;
+                self.fire_bodies();
+                self.ignite(Key::Player(id), None);
+                println!(
+                    "play: the fire demo: wind: player at ({:.2}, {:.2}, {:.2}) yaw {yaw:.3} down the bridge's ramp, alight",
+                    start.x, start.y, start.z
+                );
+            }
+            _ => return Err("scene: alley, zombie, car, crash, rearend, cyber or wind".into()),
         }
         Ok(())
+    }
+
+    /// The first of 32 ways round `at` with a wall 8 to 60 m off and
+    /// nothing before it: the way and how far.
+    fn wall_round(&self, at: Vec3) -> Option<(Vec3, f32)> {
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        for i in 0..32 {
+            let a = i as f32 / 32.0 * std::f32::consts::TAU;
+            let w = Vec3::new(a.sin(), 0.0, a.cos());
+            let from = at + Vec3::Y * 0.8;
+            let ray = oxijolt::RayCast::new(v3(from), (w * 60.0).into());
+            let hit = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new().object_layers(&layers))
+                .ok()
+                .flatten();
+            let all = self
+                .world
+                .cast_ray(&ray, &QueryFilter::new())
+                .ok()
+                .flatten();
+            if let (Some(h), Some(any)) = (hit, all) {
+                let d = 60.0 * h.fraction;
+                if (8.0..60.0).contains(&d) && (any.fraction - h.fraction).abs() < 1e-4 {
+                    return Some((w, d));
+                }
+            }
+        }
+        None
     }
 
     /// The first of sixteen ways round `at` along which nothing stands for `far` m (rays at knee and

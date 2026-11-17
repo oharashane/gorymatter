@@ -535,7 +535,8 @@ struct Input {
     /// hear (D-179), that stops at an edge instead of walking off it (`footing::ledge`).
     #[serde(default)]
     sneak: bool,
-    /// C held on foot: stop, drop and roll when on fire (D-188; sneaking did it until D-190).
+    /// Q held on foot: stop, drop and roll when on fire (D-188; sneaking did it until D-190, C until
+    /// fire2).
     #[serde(default)]
     roll: bool,
     #[serde(default)]

@@ -7,6 +7,7 @@
 name = "tuktuk"
 weld_window = 0.05
 about = "A tuk tuk: three wheels, one at the front under handlebars; 366 kg, a 7,500 rpm single of 15 N·m driving the rear pair through four gears; a canopy on posts, open sides, the driver up front, a bench for two behind."
+open = true                      # (fire2) its riders sit in the open air: the wind of its speed reaches them
 
 [chassis]
 size = [1.0, 0.14, 2.3]           # the floor, full extents, metres

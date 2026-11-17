@@ -22,6 +22,7 @@
 name = "open-top jeep"
 weld_window = 0.05                # seconds a weld's force is averaged over
 about = "An open-top 4x4: 1,164 kg, 150 N·m, four gears, its body in 25 pieces, its nose a crumple zone."
+open = true                      # (fire2) its riders sit in the open air: the wind of its speed reaches them
 
 [chassis]
 size = [1.1, 0.35, 2.6]          # the frame and floor, full extents, metres

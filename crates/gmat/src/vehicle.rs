@@ -172,6 +172,11 @@ pub struct VehicleFile {
     /// the game puts one under the rear of its floor, torn by a hard enough crash.
     #[serde(default)]
     pub tank: Option<TankSpec>,
+    /// Whoever rides it sits in the open air (fire2: the wind of its speed reaches them, play's
+    /// `fire`): an open-top or open-sided car. A bike is open whatever this says; a car whose roof
+    /// panels have all come off is open too.
+    #[serde(default)]
+    pub open: bool,
 }
 
 /// A vehicle's petrol tank (D-188's addition): what it holds full (litres), its middle against the

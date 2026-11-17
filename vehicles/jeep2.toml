@@ -26,6 +26,7 @@
 name = "open-top jeep, v2"
 weld_window = 0.05
 about = "The open-top 4x4 rebuilt: a bending frame, a crumpling nose, a bonnet of sheet metal, a folding windscreen, a drop tailgate; 35 pieces and a sheet, five gears."
+open = true                      # (fire2) its riders sit in the open air: the wind of its speed reaches them
 
 [chassis]
 # The tub's floor: its ends at z = ±1.0, the frame's ends beyond.

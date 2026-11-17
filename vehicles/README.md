@@ -608,3 +608,17 @@ guard = 0.25                    # m a crumple panel round it (within 0.6 m, no h
 
 A file that places its tank tears it by its crumple, not by the crash's change: the hatchback's
 sits behind its rear axle with only its rear bumper's crumple mount behind it.
+
+The petrol runs out over 4 s onto the road under the tank, where it stays (fire2): a car still
+moving leaves a trail of pools a metre or more apart, at most twelve, each catching from the next.
+
+An electric's pack (fire2) sits under its floor: it heats with what its motor gives (held at or
+near full power about a minute, it sparks, then its cells run away and burn, hot and long), and a
+crash past one and a half times `crash_fire` crushes it, shorting its cells. Nothing in its file
+sets this: the motor's `power` sizes its cooling.
+
+```toml
+open = true                     # its riders sit in the open air (an open top, open sides): the wind
+                                # of its speed reaches them and puts out a fire on them (fire2);
+                                # a bike is open anyway, a car whose roof panels are all gone too
+```
