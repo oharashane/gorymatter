@@ -1161,84 +1161,111 @@ fn a_leaking_tank_leaves_its_petrol_where_it_ran_out() {
     assert!(first_at.len() <= 12);
 }
 
-/// fire2: an electric held at full throttle on a long floor (the owner: "if you "red line" full
-/// thrust (or nearly so) an electric engine for a minute, maybe it should spark and start a fire
-/// too"), and at nine tenths, which must never: the motor's power as a share of its rating every
-/// 10 s, when its pack sparks and when it catches; then how long it burns.
+/// fire3: an electric held at a share of its pedal on a long floor (the owner: "it should be tied
+/// to engine heat basically, so only sustained 95% full throttle should make it overheat. it should
+/// spark briefly to let you know you are close"): when its motor warns with its burst of sparks and
+/// how many sparks there were, when it catches, and then, parked, whether its fire reaches the pack
+/// and how long the car burns. At 90% it must never warn or catch; at 95% and 100% it must, the
+/// warning first.
 #[test]
 fn an_electric_held_flat_out_sparks_then_burns() {
     // (`FIRE_EV_MODELS=cab` measures one)
     let models = std::env::var("FIRE_EV_MODELS").unwrap_or("cyber,roadster,cab".into());
     for model in models.split(',') {
         let model: &'static str = Box::leak(model.to_string().into_boxed_str());
-        for f in [1.0f32, 0.9] {
+        for f in [1.0f32, 0.95, 0.9] {
             let (mut g, slot) = crate::battery::tests::on_a_long_floor_in(model);
-            let rated = g.vehs[slot].file.engine.power;
             g.players[0].input.f = f;
-            let (mut sparks, mut caught, mut out_at) = (None, None, None);
-            let mut shares = Vec::new();
-            let (mut sum, mut n) = (0.0f32, 0u32);
-            let mut most_heat = 0.0f32;
+            let (mut warned, mut caught, mut sparks) = (None, None, 0u32);
+            let mut limped = None;
+            let mut most = 0.0f32;
             let mut t = 0.0f32;
-            let mut given0 = g.vehs[slot].battery.drawn;
-            while t < 150.0 {
+            while t < 180.0 && caught.is_none() {
                 crate::battery::tests::step(&mut g, slot);
-                g.events.clear();
                 t += DT;
-                n += 1;
-                if n % 600 == 0 {
-                    let drawn = g.vehs[slot].battery.drawn;
-                    let kw = (drawn - given0) * 3600.0 / 10.0 * crate::battery::EFFICIENCY;
-                    given0 = drawn;
-                    shares.push((kw / rated * 100.0).round() as i32);
-                    sum += kw / rated;
+                for e in g.events.drain(..) {
+                    if e["k"] == "motor_sparks" {
+                        sparks += 1;
+                        warned.get_or_insert(t);
+                    }
                 }
-                let b = g.vehs[slot].battery;
-                most_heat = most_heat.max(b.heat);
-                if sparks.is_none() && b.heat >= crate::battery::SPARKS_AT {
-                    sparks = Some(t);
+                most = most.max(g.vehs[slot].battery.motor);
+                if limped.is_none() && g.vehs[slot].battery.limp {
+                    limped = Some(t);
                 }
-                if caught.is_none()
-                    && entry(&g, Key::Veh(slot, VehPart::Battery)).is_some_and(|e| e.burning())
-                {
+                if entry(&g, Key::Veh(slot, VehPart::Motor)).is_some_and(|e| e.burning()) {
                     caught = Some(t);
-                    g.players[0].input.f = 0.0;
                 }
             }
-            // its pack burning on, parked
-            let mut most_kw = 0.0f32;
+            let charge = g.vehs[slot].battery.charge;
+            // parked, burning on
+            g.players[0].input.f = 0.0;
+            let (mut pack_at, mut out_at, mut most_kw) = (None, None, 0.0f32);
             if caught.is_some() {
                 let mut t2 = 0.0f32;
                 while t2 < 3600.0 {
                     g.step();
                     g.events.clear();
                     t2 += DT;
-                    let e = entry(&g, Key::Veh(slot, VehPart::Battery));
-                    most_kw = most_kw.max(e.map_or(0.0, |e| e.heat));
-                    if e.is_none_or(|e| !e.burning()) {
+                    if g.tick % fire::EVERY != 0 {
+                        continue;
+                    }
+                    let kw: f32 = g
+                        .fire
+                        .entries
+                        .iter()
+                        .filter(|e| matches!(e.key, Key::Veh(s, _) if s == slot))
+                        .map(|e| e.heat)
+                        .sum();
+                    most_kw = most_kw.max(kw);
+                    if pack_at.is_none()
+                        && entry(&g, Key::Veh(slot, VehPart::Battery)).is_some_and(|e| e.burning())
+                    {
+                        pack_at = Some(t2);
+                    }
+                    let any = g
+                        .fire
+                        .entries
+                        .iter()
+                        .any(|e| e.burning() && matches!(e.key, Key::Veh(s, _) if s == slot));
+                    if !any {
                         out_at = Some(t2);
                         break;
                     }
                 }
             }
-            let _ = sum;
             println!(
-                "FIRE {model} held at {:.0}% throttle: its power each 10 s {shares:?} % of {rated:.0} kW; the pack at most {most_heat:.0} °C; sparks {}, caught {}; its pack {} kW at most, burnt for {}",
+                "FIRE {model} held at {:.0}% of its pedal: its motor at most {most:.0} °C; warned {} ({sparks} sparks), caught {}, {:.0}% charge left, the battery limping {}; then parked: its pack {}, {:.0} kW at most, all out {}",
                 f * 100.0,
-                sparks.map_or("never".into(), |t| format!("at {t:.1} s")),
+                warned.map_or("never".into(), |t| format!("at {t:.1} s")),
                 caught.map_or("never".into(), |t| format!("at {t:.1} s")),
-                most_kw.round(),
+                charge * 100.0,
+                limped.map_or("never".into(), |t| format!("from {t:.1} s")),
+                pack_at.map_or("never caught".into(), |t| format!("caught {t:.0} s on")),
+                most_kw,
                 out_at.map_or(
                     if caught.is_some() {
-                        "more than an hour".into()
+                        "after more than an hour".into()
                     } else {
                         "-".into()
                     },
-                    |t| format!("{t:.0} s")
+                    |t| format!("after {t:.0} s")
                 )
             );
             if f < 0.95 {
-                assert!(caught.is_none(), "{model} caught at {f}");
+                assert!(caught.is_none() && warned.is_none(), "{model} at {f}");
+            } else {
+                // (held at 95% its battery may limp first and the motor cool: the coordinator's
+                // "it's fine if the battery limps first at 95%", fire3)
+                let limped_first = limped.is_some_and(|l| caught.is_none_or(|c| l < c));
+                assert!(
+                    caught.is_some() || (f < 1.0 && limped_first),
+                    "{model} never caught at {f}"
+                );
+                if caught.is_some() {
+                    assert!(warned.is_some_and(|w| Some(w) < caught), "no warning first");
+                }
+                assert!(sparks <= 12, "the warning went on: {sparks} sparks");
             }
         }
     }
@@ -1480,4 +1507,147 @@ fn the_burnt_out_cars_are_cold() {
     );
     assert!(!wrecks.is_empty());
     assert_eq!(lit, 0);
+}
+
+/// fire3: the wind puts out a burning loose thing (a crate flung fast through the air) but never a
+/// car's fire (the owner: "speed/wind should affect creates but not cars since that is more of a
+/// gas/electric fire"): the open jeep rolling free at 20 m/s with its inside alight.
+#[test]
+fn the_wind_puts_out_a_crate_but_never_a_car() {
+    let mut g = floor(0);
+    let o = thing(&mut g, "crate", AT + Vec3::new(0.0, 0.5, 0.0));
+    steps(&mut g, 30);
+    assert!(g.ignite(Key::Obj(o), None));
+    steps(&mut g, 60);
+    let body = g.objs[o].body.expect("a body");
+    if let Ok(mut b) = g.world.body_mut(body) {
+        b.activate();
+        let _ = b.set_linear_velocity(oxijolt::Vec3::new(14.0, 10.0, 0.0));
+    }
+    let (mut t, mut out) = (0.0f32, None);
+    while t < 6.0 {
+        g.step();
+        g.events.clear();
+        t += DT;
+        if out.is_none() && entry(&g, Key::Obj(o)).is_some_and(|e| !e.burning()) {
+            out = Some(t);
+        }
+    }
+    // the jeep
+    let file = vehicle::load(&repo_root().join(vehicle::model_path("jeep"))).expect("a jeep");
+    let s = g.vehs.len();
+    let car = g
+        .spawn_vehicle(
+            "jeep",
+            file,
+            (s + 1) as u32,
+            AT + Vec3::new(0.0, 0.0, 60.0),
+            0.0,
+            false,
+            None,
+        )
+        .expect("made");
+    steps(&mut g, 30);
+    assert!(g.ignite(Key::Veh(car, VehPart::Inside), None));
+    {
+        let veh = &mut g.vehs[car];
+        veh.built.set_input(&mut g.world, DriverInput::default());
+        let veh = &g.vehs[car];
+        let bodies: Vec<BodyId> = std::iter::once(veh.built.chassis)
+            .chain(veh.built.panels.iter().map(|p| p.body))
+            .collect();
+        for b in bodies {
+            if let Ok(mut b) = g.world.body_mut(b) {
+                b.activate();
+                let _ = b.set_linear_velocity(oxijolt::Vec3::new(0.0, 0.0, 20.0));
+            }
+        }
+    }
+    let (mut t2, mut fast, mut car_out) = (0.0f32, 0.0f32, false);
+    while t2 < 6.0 {
+        g.step();
+        g.events.clear();
+        t2 += DT;
+        let v = g
+            .world
+            .body(g.vehs[car].built.chassis)
+            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+        if v > fire::OUT_SPEED {
+            fast += DT;
+        }
+        car_out |= entry(&g, Key::Veh(car, VehPart::Inside)).is_some_and(|e| !e.burning());
+    }
+    println!(
+        "FIRE the wind: a burning crate flung at 17 m/s: out {}; the open jeep rolling at 20 m/s with its inside alight, {fast:.1} s past 8 m/s: its fire out {car_out}",
+        out.map_or("never".into(), |t| format!("after {t:.1} s"))
+    );
+    assert!(out.is_some(), "the flung crate burned on");
+    assert!(fast >= 2.0 && !car_out, "the car's fire blew out");
+}
+
+/// fire3: a car burning at the hospital's doors (the cyber truck's film had one there, and the
+/// player, starting again in the lobby beside it, burned to death four more times): the player
+/// dies of its fire, starts again out of its heat, and is not set alight again within 30 s.
+#[test]
+fn a_player_never_starts_again_beside_a_fire() {
+    let mut g = Game::new(1987, &repo_root()).expect("a game");
+    let (tx, rx) = mpsc::channel();
+    std::mem::forget(rx);
+    g.join(tx);
+    crate::tests::smart::clear(&mut g);
+    g.step();
+    let h = g.city.hospital.clone().expect("a hospital");
+    let door = Vec3::new(h.doors[0], h.doors[1], h.doors[2]);
+    let out = Vec3::new(-h.facing.sin(), 0.0, -h.facing.cos());
+    // a sedan blown up 4 m out of the doors, its fire at its height
+    let file = vehicle::load(&repo_root().join(vehicle::model_path("sedan"))).expect("a sedan");
+    let s = g.vehs.len();
+    let at = door + out * 4.0;
+    let at = at.with_y(g.floor_at(at.x, at.z, at.y + 2.0));
+    let car = g
+        .spawn_vehicle("sedan", file, (s + 1) as u32, at, 0.0, false, None)
+        .expect("made");
+    steps(&mut g, 30);
+    g.blow_up_vehicle(car, None);
+    steps(&mut g, 20 * 60);
+    let lobby_hot = !g.fire_cool_at(Vec3::from(h.spawns[0]));
+    // the player stands by it, alight, and dies
+    stand_at(&mut g, 0, door + out * 1.5 + Vec3::Y * 0.05);
+    let id = g.players[0].id;
+    assert!(g.ignite(Key::Player(id), None));
+    let died = (0..30 * 60).find(|_| {
+        g.step();
+        g.events.clear();
+        matches!(g.players[0].mode, Mode::Dead { .. })
+    });
+    let back = (0..20 * 60).find(|_| {
+        g.step();
+        g.events.clear();
+        g.players[0].mode == Mode::Walk
+    });
+    let start = feet(&g, 0);
+    let mut caught = None;
+    for i in 0..30 * 60 {
+        g.step();
+        g.events.clear();
+        if caught.is_none() && entry(&g, Key::Player(id)).is_some_and(|e| e.burning()) {
+            caught = Some(i as f32 * DT);
+        }
+    }
+    let alive = g.players[0].mode == Mode::Walk;
+    println!(
+        "FIRE a car burning at the hospital's doors: the lobby too hot {lobby_hot}; the player died {}, started again {} at ({:.1}, {:.1}, {:.1}), {:.1} m from the fire; alight again {}; alive after 30 s {alive}",
+        died.map_or("never".into(), |t| format!("after {:.1} s", t as f32 * DT)),
+        back.map_or("never".into(), |t| format!("{:.1} s on", t as f32 * DT)),
+        start.x,
+        start.y,
+        start.z,
+        start.with_y(0.0).distance(at.with_y(0.0)),
+        caught.map_or("never".into(), |t| format!("after {t:.1} s"))
+    );
+    assert!(died.is_some() && back.is_some());
+    assert!(
+        caught.is_none() && alive,
+        "set alight again where they started"
+    );
 }

@@ -14,8 +14,8 @@
 //!   `PLAY_FIRE_DEMO_KMH` (50 unless set): its tank behind its rear axle tears (D-188's addition).
 //!
 //! - `cyber` (fire2): the cyber truck with the player at its wheel, its nose to a wall, W held
-//!   down until its pack sparks and burns (its wheels spinning against the wall: the motor at full
-//!   current); `PLAY_FIRE_DEMO_BATTERY` sets the world's `battery` (kWh) first.
+//!   down until its motor warns with a burst of sparks and catches (fire3; its wheels spinning
+//!   against the wall: the motor at full current); `PLAY_FIRE_DEMO_BATTERY` sets the world's `battery` (kWh) first.
 //!
 //! - `wind` (fire2): the player on the bridge's east ramp, set alight, running down it (the film
 //!   presses W twice and holds it, as the page's run is).
@@ -61,8 +61,18 @@ impl Game {
                         .fire
                         .get(Key::Veh(s, fire::VehPart::Battery))
                         .is_some_and(|e| e.burning())
+                    || self
+                        .fire
+                        .get(Key::Veh(s, fire::VehPart::Motor))
+                        .is_some_and(|e| e.burning())
             });
-            self.players[0].input.f = if burning { 0.0 } else { 1.0 };
+            // (only while at its wheel: started again on foot, the player is let be)
+            let at_wheel = matches!(self.players[0].mode, Mode::Drive { .. });
+            if at_wheel {
+                self.players[0].input.f = if burning { 0.0 } else { 1.0 };
+            } else {
+                self.fire_demo.floor_it = false;
+            }
         }
         if !self.fire_demo.cast {
             if self.tick < first + (wait * 60.0) as u64 {
@@ -95,7 +105,8 @@ impl Game {
                 if let Some(s) = self.fire_demo.slot {
                     let b = self.vehs[s].battery;
                     println!(
-                        "play: the fire demo: pack {:.0} °C, charge {:.0}%",
+                        "play: the fire demo: motor {:.0} °C, pack {:.0} °C, charge {:.0}%",
+                        b.motor,
                         b.heat,
                         b.charge * 100.0
                     );

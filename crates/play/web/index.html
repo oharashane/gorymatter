@@ -5850,6 +5850,8 @@ function onEvent(e) {
   if (e.k === 'gave' && (e.lights || []).length) burst(sparks, e.at, 40, 4, [0, 1, 0], 1, [1, 0.85, 0.5], 0.7, 9.8, { size: 0.03 });
   if (e.k === 'post_down') { burst(sparks, [e.at[0], e.at[1] + 4, e.at[2]], 70, 5, [0, 1, 0], 1, [1, 0.85, 0.5], 0.8, 9.8, { size: 0.03 }); if (near < 8) shake = Math.max(shake, 0.12); }
   if (e.k === 'burn') { onBurn(e); return; } // (fire, D-188)
+  // (an electric's motor nearing failure: a burst of hot sparks from under it, fire3)
+  if (e.k === 'motor_sparks') { burst(sparks, e.at, 24, 3.5, [0, 1.5, 0], 1, [1, 0.8, 0.4], 0.6, 9.8, { size: 0.04 }); burst(gore, e.at, 3, 0.5, [0, 1, 0], 0.6, [0.4, 0.4, 0.42], 1.2, -0.5, { size: 0.12, drag: 1.4 }); }
   if (e.k === 'ignite') { burst(sparks, e.at, 40, 2.4, [0, 0.8, 0], 1, [1, 0.55, 0.15], 0.6, -0.8, { size: 0.05, drag: 1.2 }); flare(e.at, 0xff8030); if (Array.isArray(e.from)) { const a = e.from, b = e.at, n = 24; for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 2, 0.4, null, 1, [1, 0.5 + 0.3 * t, 0.15], 0.2 + 0.35 * t, 0, { size: 0.035 }); } } }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'cover') shutSource(e.source, e.shut);
