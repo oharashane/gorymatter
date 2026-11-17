@@ -127,6 +127,23 @@ impl Gen {
                 self.flat(well[0] - 0.15, well[3], ix1, iz1, up, "roof", 3.0);
             }
         }
+        // (its three doors, for the hills to meet the street with, D-186's addition: the store's
+        // on the street you start in, the restaurant's on the cross street, the stair's east)
+        let f0 = F[0];
+        self.room(
+            CORNER,
+            f0,
+            vec![
+                hills::Doorway::new(Vec3::new(-10.0, f0, z0), -Vec3::Z, 1.6, 0.0),
+                hills::Doorway::new(Vec3::new(x0, f0, -24.6), -Vec3::X, 1.6, 0.0),
+                hills::Doorway::new(Vec3::new(x1, f0, -22.1), Vec3::X, 1.6, 0.0),
+            ],
+        );
+        // (one walks in the store, the restaurant and the stair hall, south of the back wall; the
+        // back rooms behind it are shut)
+        if let Some(r) = self.c.rooms.last_mut() {
+            r.open = Some([x0, z0, x1, BACK]);
+        }
         // ---- the stair: two flights a storey and the half landing, from the ground to the roof
         self.corner_stair();
         // ---- the ground floor

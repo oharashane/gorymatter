@@ -146,6 +146,24 @@ impl Gen {
             let (a, b) = (px1 + i as f32 * TREAD, px1 + (i + 1) as f32 * TREAD);
             self.bx(a, G, pz0, b, top, pz1, "marble", 3.0);
         }
+        // (the podium, the steps and the hall on them one room, its three doorways reached from
+        // the street up the steps, for the hills to meet the street with, D-186's addition)
+        let foot = px1 + STEPS as f32 * TREAD;
+        self.room(
+            [px0, pz0, foot, pz1],
+            FLOOR,
+            DOORS
+                .iter()
+                .map(|d| {
+                    hills::Doorway::new(
+                        Vec3::new(x1, FLOOR, (d[0] + d[1]) / 2.0),
+                        Vec3::X,
+                        d[1] - d[0],
+                        foot - x1,
+                    )
+                })
+                .collect(),
+        );
         // the floors drawn: the hall's terrazzo, the portico's stone
         self.flat(ix0, iz0, ix1, iz1, FLOOR + FLOOR_UP, "terrazzo", 2.0);
         self.flat(x1, pz0, px1, pz1, FLOOR + FLOOR_UP, "marble", 3.0);

@@ -139,12 +139,15 @@ pub(crate) struct Tune {
     pub(crate) squeeze: bool,
     /// Berserk at a moving car with people in it (D-182, `rage`).
     pub(crate) rage: bool,
-    /// Berserk, a roof ripped off first by a grip and a pull (D-187, `rip`: off, its grip never
-    /// landed in the measures, and the climbing at the car tears roofs off as it is), and the head
-    /// brought in through an opening by its legs, poised (D-187, `poise`); both off: berserk as D-182
-    /// had it.
+    /// Berserk, a roof its climbing did not tear off pulled off on purpose after a while at the car
+    /// (D-187's addition, `rip`; D-187's grip and pull from beside the car never landed and is gone),
+    /// and the head brought in through an opening by its legs, poised (D-187, `poise`); both off:
+    /// berserk as D-182 had it.
     pub(crate) rip: bool,
     pub(crate) poised: bool,
+    /// How long it is at a car with the roof still on before it pulls the roof off on purpose (s,
+    /// `rip::PULL_AFTER`; a scene or a test that starts there sets 0).
+    pub(crate) pull_after: f32,
 }
 
 impl Default for Tune {
@@ -161,8 +164,9 @@ impl Default for Tune {
             // (`PLAY_SPIDER_TODAY` in a test build: the spider before D-182's wits, for a measure)
             squeeze: !(cfg!(test) && std::env::var("PLAY_SPIDER_TODAY").is_ok()),
             rage: !(cfg!(test) && std::env::var("PLAY_SPIDER_TODAY").is_ok()),
-            rip: false,
+            rip: true,
             poised: true,
+            pull_after: crate::rip::PULL_AFTER,
         }
     }
 }

@@ -97,10 +97,13 @@ pub(crate) struct Rage {
     eyes_told: u64,
     /// Reaching in poised (D-187): lining up outside the opening (0) or going in (1), and since when.
     pub(crate) reach_in: Option<(u8, u64)>,
-    /// Ripping a roof (D-187, `rip`), the car whose roof it gave up on, and what each rip came to.
+    /// The roof pulled off on purpose (D-187's addition, `rip`), the car whose roof it pulled off or
+    /// gave up on, and what each pull came to; the car it is at and since when (the tick it came
+    /// within `ON_IT` of it), for the wait before it pulls.
     pub(crate) rip: Option<crate::rip::Rip>,
     pub(crate) rip_done: Option<usize>,
     pub(crate) ripped: Vec<crate::rip::Ripped>,
+    pub(crate) at_car: Option<(usize, u64)>,
 }
 
 /// Spider `i` berserk at car `slot` from now, as a car driven past would set it off (for a scene or
@@ -308,6 +311,7 @@ impl Game {
             r.strike = None;
             r.reach_in = None;
             r.rip = None;
+            r.at_car = None;
             self.spiders[i].climb.sticky = false;
             if self.spiders[i].poise.is_some() {
                 self.poise_end(i);
@@ -357,9 +361,24 @@ impl Game {
         let mut reach = None;
         let mut speed = 1.0;
         let mut poised = false;
-        // (at a car with a roof, someone in it: the roof first, ripped off by its legs, D-187)
-        if on_it
-            && let Some(head) = inside
+        // (at the car since when: the wait before it pulls the roof off on purpose runs from there)
+        let at_car = match self.spiders[i].rage.at_car {
+            Some((c, t)) if c == slot => Some(t),
+            _ if on_it => {
+                self.spiders[i].rage.at_car = Some((slot, tick));
+                Some(tick)
+            }
+            _ => None,
+        };
+        // (at a car whose roof its climbing did not tear off, someone in it, a while: it pulls the
+        // roof off on purpose, by its legs and its sticky feet, D-187's addition)
+        let waited = at_car.is_some_and(|t| tick >= t + (self.den.tune.pull_after / DT) as u64)
+            || self.spiders[i].rage.rip.is_some();
+        // (whoever sits inside, or the car's middle while someone is still in it: a tick without
+        // their points does not end the pull)
+        let them = inside.or_else(|| self.peopled(slot).then_some(c));
+        if waited
+            && let Some(head) = them
             && let Some((dir, speed)) = self.rip_way(i, slot, pos, head)
         {
             let r = &mut self.spiders[i].rage;
@@ -368,8 +387,8 @@ impl Game {
             r.backing = false;
             return Some((dir, speed));
         }
-        // (a rip that ended without the roof: no longer poised for it)
-        if self.spiders[i].rage.rip.is_some() && !on_it {
+        // (a pull that ended without the roof, or with nobody left inside: no longer poised for it)
+        if self.spiders[i].rage.rip.is_some() {
             self.spiders[i].rage.rip = None;
             if self.spiders[i].poise.is_some() {
                 self.poise_end(i);

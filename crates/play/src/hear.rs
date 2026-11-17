@@ -70,7 +70,7 @@ const PAN_REF: f32 = 4.0;
 const PAN_ROLL: f32 = 1.2;
 /// A footstep's loudness by its pace (m/s; times the step every pace had before D-179, which is
 /// a run's now), in a line between: the page's `STEP_LOUD` (held equal by play's
-/// `the_page_steps_as_loud_as_the_zombies_hear_them`). A sneak (C, `SNEAK_PACE`) is under the
+/// `the_page_steps_as_loud_as_the_zombies_hear_them`). A sneak (Shift, `SNEAK_PACE`) is under the
 /// threshold, a walk heard about 8 m, a run about 20, a sprint about 30.
 pub(crate) const STEP_LOUD: [(f32, f32); 5] =
     [(0.0, 0.4), (1.8, 0.6), (4.5, 2.5), (8.0, 6.5), (12.0, 10.0)];

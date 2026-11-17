@@ -126,6 +126,7 @@ pub(super) struct Since {
     help: usize,
     alleys: usize,
     raised: usize,
+    rooms: usize,
 }
 
 /// Whether `p` stands in `within` (x0, z0, x1, z1), or there is no `within`.
@@ -170,6 +171,7 @@ impl Gen {
             help: self.c.help.len(),
             alleys: self.c.alleys.len(),
             raised: self.c.raised.len(),
+            rooms: self.c.rooms.len(),
         }
     }
 
@@ -422,6 +424,22 @@ impl Gen {
             r.rect = site.rect(r.rect);
             r.face = site.point(r.face);
             r.out = site.way(r.out);
+        }
+        // the rooms and their doors (D-186's addition)
+        for i in from.rooms..now.rooms {
+            {
+                let f = self.c.rooms[i].rect;
+                if !inside(within, Vec3::new(f[0] + f[2], 0.0, f[1] + f[3]) * 0.5) {
+                    continue;
+                }
+            }
+            let r = &mut self.c.rooms[i];
+            r.rect = site.rect(r.rect);
+            r.open = r.open.map(|o| site.rect(o));
+            for d in r.doors.iter_mut() {
+                d.at = site.point(d.at);
+                d.out = site.way(d.out);
+            }
         }
     }
 }

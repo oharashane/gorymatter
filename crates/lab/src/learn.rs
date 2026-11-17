@@ -702,6 +702,11 @@ pub struct Episodes {
     pub climbed: u32,
     /// In a walk, how many had a kerb's slab across the way (`env::kerb_share`).
     pub kerbs: u32,
+    /// In a walk, how many were on a slope (`env::slope_share`, D-186's addition), and of those
+    /// how many stayed up the full ten seconds and how far they went on average (m, along +Z).
+    pub slopes: u32,
+    pub slopes_full: u32,
+    pub slopes_distance: f32,
     /// How many climbed and were still up at the end of the ten seconds (D-108).
     pub climbed_up: u32,
     /// Mean distance the pelvis made along the world's +Z, metres.
@@ -766,6 +771,7 @@ pub fn episodes_with(
     let mut full = 0;
     let mut climbed = 0;
     let mut kerbs = 0;
+    let (mut slopes, mut slopes_full, mut slopes_distance) = (0, 0, 0.0);
     let mut climbed_up = 0;
     let mut total = 0.0;
     let mut distance = 0.0;
@@ -869,6 +875,13 @@ pub fn episodes_with(
         if env.kerb().is_some() {
             kerbs += 1;
         }
+        if env.slope().is_some() {
+            slopes += 1;
+            slopes_distance += went;
+            if stayed {
+                slopes_full += 1;
+            }
+        }
         if let Some(secs) = env.got_up() {
             stood += 1;
             stood_secs += secs;
@@ -879,6 +892,9 @@ pub fn episodes_with(
         mean_secs: total / n as f32,
         climbed,
         kerbs,
+        slopes,
+        slopes_full,
+        slopes_distance: slopes_distance / slopes.max(1) as f32,
         climbed_up,
         distance: distance / n as f32,
         pose_error: pose / n as f32,

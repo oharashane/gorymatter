@@ -305,6 +305,14 @@ pub fn turn_city(c: &mut City, origin: Vec3, turn: f32) {
         r.face = pt(r.face);
         r.out = q * r.out;
     }
+    // (the rooms keep their rects in their frame, D-186's addition)
+    for r in c.rooms.iter_mut() {
+        r.frame = Some((origin, turn));
+        for d in r.doors.iter_mut() {
+            d.at = pt(d.at);
+            d.out = q * d.out;
+        }
+    }
 }
 
 /// The sides of plot `p` on its block `b`'s edge, a street before each.

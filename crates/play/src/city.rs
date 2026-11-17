@@ -732,6 +732,19 @@ pub struct City {
     /// The town's ground when it has hills (D-186), everything set on it.
     #[serde(skip)]
     pub hills: Option<hills::Hills>,
+    /// The buildings one walks into and their doors (D-186's addition): what the hills set down
+    /// level with the street at their doors, steps up where not.
+    #[serde(skip)]
+    pub rooms: Vec<hills::Room>,
+    /// The hulls under a lot's rooms and their steps on hills (D-186's addition), each list with
+    /// the index of a part of that lot's that has no body of its own, so the hulls' body goes with
+    /// the lot when a plot is re-made over it.
+    #[serde(skip)]
+    pub room_solids: Vec<(usize, Vec<Vec<[f32; 3]>>)>,
+    /// The laid asphalt's surfaces on hills (D-186's addition), drawn only: the hulls under them
+    /// are what collides (by their parts' indices, remapped in `take_props`).
+    #[serde(skip)]
+    pub mesh_off: Vec<usize>,
 }
 
 /// Parts of the highway as they stood before the race track's gates were cut through them
@@ -1226,6 +1239,13 @@ pub fn take_props(c: &mut City) -> Props {
     // each, what was lifted out of it taken from its ends and middle)
     {
         let kept_before = |gone: &[bool], i: usize| i - gone[..i].iter().filter(|g| **g).count();
+        // (and the lots' rooms' hulls kept with a part of theirs, D-186's addition)
+        for (k, _) in c.room_solids.iter_mut() {
+            *k = kept_before(&gone_parts, *k);
+        }
+        for k in c.mesh_off.iter_mut() {
+            *k = kept_before(&gone_parts, *k);
+        }
         for l in c.lots.iter_mut() {
             let m = &mut l.made;
             m.parts = (
@@ -4617,23 +4637,21 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     g.c
 }
 
-/// The town of `seed` as `layout`, on gentle hills if `hills` (D-186): everything made as on level
-/// ground, then set on the ground where it stands (`Gen::drape`).
-pub fn generate_town(seed: u32, layout: layouts::Layout, hills: bool) -> City {
+/// The town of `seed` as `layout`, on gentle hills `high` m high (D-186 and its addition; 0, level):
+/// everything made as on level ground, then set on the ground where it stands (`Gen::drape`).
+pub fn generate_town(seed: u32, layout: layouts::Layout, high: f32) -> City {
     let c = generate_layout(seed, layout);
-    if !hills {
+    if high <= 0.0 {
         return c;
     }
-    let mut ground = hills::Hills::of(seed);
-    // (`PLAY_HILLS_HIGH=m`, a measure's: the same ground scaled to `m` m at its highest; 0, the
-    // town laid as on hills but level)
+    let mut ground = hills::Hills::of_height(seed, high);
+    // (`PLAY_HILLS_HIGH=m`, a measure's: the same ground scaled to `m` m at its highest whatever
+    // the height asked; 0, the town laid as on hills but level)
     if let Some(m) = std::env::var("PLAY_HILLS_HIGH")
         .ok()
         .and_then(|v| v.trim().parse::<f32>().ok())
     {
-        for b in ground.bumps.iter_mut() {
-            b[2] *= m / hills::HIGHEST;
-        }
+        ground = hills::Hills::of_height(seed, m.max(0.0));
     }
     let mut g = Gen {
         r: Rng(seed),
