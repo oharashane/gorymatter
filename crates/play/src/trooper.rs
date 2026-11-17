@@ -175,6 +175,8 @@ pub(crate) struct Trooper {
     pub(crate) knock_at: Option<u64>,
     /// Its type.
     pub(crate) kind: Kind,
+    /// A robot of the base: its mind (D-189).
+    pub(crate) brain: Option<Box<crate::base::Brain>>,
 }
 
 /// The robots, their body and what is left of the wrecked.
@@ -271,7 +273,29 @@ impl Game {
         style: Style,
         kind: Kind,
     ) -> Result<usize, Box<dyn std::error::Error>> {
+        self.spawn_trooper_with(feet, yaw, style, kind, 1.0)
+    }
+
+    /// A robot of type `kind` whose arms' motors may use `arms` times the torque its body file
+    /// gives them (the base's robots strike with theirs, D-189), as `spawn_trooper`.
+    pub(crate) fn spawn_trooper_with(
+        &mut self,
+        feet: Vec3,
+        yaw: f32,
+        style: Style,
+        kind: Kind,
+        arms: f32,
+    ) -> Result<usize, Box<dyn std::error::Error>> {
         let spec = self.trooper_spec(kind)?;
+        let spec = if arms != 1.0 {
+            let mut s = (*spec).clone();
+            for i in [h::UPPER_ARM_L, h::UPPER_ARM_R, h::FOREARM_L, h::FOREARM_R] {
+                s.parts[i].strength *= arms;
+            }
+            Arc::new(s)
+        } else {
+            spec
+        };
         let settings = flesh_settings(&spec);
         let body = h::spawn_with(&mut self.world, spec.clone(), &settings, feet, yaw)?;
         let mut objs = Vec::with_capacity(h::PART_COUNT);
@@ -344,6 +368,7 @@ impl Game {
             rise: lab::march::Rise::default(),
             knock_at: None,
             kind,
+            brain: None,
         });
         Ok(n)
     }
@@ -383,6 +408,14 @@ impl Game {
     pub(crate) fn troopers_tick(&mut self) {
         let tick = self.tick;
         for t in 0..self.troopers.list.len() {
+            // (a base robot resting: its body asleep, no walk, D-189)
+            if self.troopers.list[t]
+                .brain
+                .as_deref()
+                .is_some_and(|b| b.resting)
+            {
+                continue;
+            }
             let s = h::State::read(&self.world, &self.troopers.list[t].body);
             let tr = &mut self.troopers.list[t];
             match tr.life {
@@ -448,7 +481,11 @@ impl Game {
                         continue;
                     }
                     let cmd = tr.cmd;
-                    let desired = tr.walker.decide(&self.world, &s, &cmd, DT);
+                    let mut desired = tr.walker.decide(&self.world, &s, &cmd, DT);
+                    // (a base robot's blow: its arm's targets over the walk's, D-189)
+                    if let Some(b) = tr.brain.as_deref() {
+                        b.pose_arms(tick, &s, &mut desired);
+                    }
                     let _ = lab::control::drive(&mut self.world, &tr.body, &s, &desired);
                 }
                 Life::Down(since) => {
@@ -655,6 +692,8 @@ impl Game {
         if t >= self.troopers.list.len() {
             return;
         }
+        // (whoever killed a robot of the base is targeted for termination, D-189)
+        self.base_robot_wrecked(t);
         let tr = self.troopers.list.remove(t);
         let mut moving = Vec::new();
         for (i, &p) in tr.body.parts.iter().enumerate() {
@@ -716,6 +755,8 @@ impl Game {
             "play: player {by}'s blade through robot {t}'s {} at {speed:.1} m/s",
             h::PARTS[part].name
         );
+        // (it lets go of whoever it holds, and is provoked, D-189)
+        self.robot_struck_by(t, by, "struck a robot with the sword");
         if speed > SWORD_BIG && part == h::HEAD {
             self.event("strike", at, json!({"by": by, "robot": true}));
             self.trooper_wreck(t);

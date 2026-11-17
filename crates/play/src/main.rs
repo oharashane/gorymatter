@@ -9,6 +9,7 @@
 
 mod arms;
 mod autodrive;
+mod base;
 mod bats;
 mod battery;
 mod beamcar;
@@ -1134,6 +1135,8 @@ struct Player {
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
+    /// Held by a robot of the base: where its hand holds you from (D-189).
+    robot_hold: Option<Vec3>,
     /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
     posed: bool,
     /// The siren presses seen (D-29).
@@ -1603,6 +1606,8 @@ struct Game {
     doors: doors::Doors,
     /// The black robots (D-183).
     troopers: trooper::Troopers,
+    /// The robots' base: its doors, bikes, the wanted, the jailed and the doomed (D-189).
+    base: base::BaseState,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2451,6 +2456,10 @@ impl Game {
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
             troopers: trooper::Troopers::default(),
+            base: base::BaseState {
+                on: !cfg!(test),
+                ..base::BaseState::default()
+            },
             bats: bats::Bats {
                 on: !cfg!(test),
                 ..bats::Bats::default()
@@ -6306,6 +6315,7 @@ impl Game {
             swished: 0,
             grabbed: 0.0,
             grabber: None,
+            robot_hold: None,
             posed: false,
             use_told: Value::Null,
             sirens: 0,
@@ -6671,6 +6681,11 @@ impl Game {
             if let Err(e) = self.make_bats() {
                 eprintln!("play: the bats: {e}");
             }
+            // (and the robots' base: its solids, doors, bikes, leader and robots, after them all,
+            // D-189)
+            if let Err(e) = self.make_base() {
+                eprintln!("play: the robots' base: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6731,6 +6746,8 @@ impl Game {
         self.ears_demo();
         // (the black robots' pictures, D-183)
         self.trooper_demo();
+        // (for pictures, the robots' base at work, D-189)
+        self.base_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
@@ -6941,6 +6958,8 @@ impl Game {
         // (a body loose in a car's cabin stands on its floor, D-171)
         self.cabin_floors();
         // (the black robots walk, D-183)
+        // (the robots' base: who is wanted, every base robot's mind, D-189)
+        self.base_tick();
         self.troopers_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
@@ -7072,6 +7091,7 @@ impl Game {
         self.thrown_landings();
         // (the robots' jolts: a limb off, a head wrecked, D-183)
         self.troopers_after();
+        self.base_after();
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
@@ -7189,6 +7209,16 @@ impl Game {
                 // (not into it, D-88: walked into it, you shoved it over)
                 if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
+                }
+            }
+        }
+        // held by a robot of the base: slowed hard and drawn to its hand (D-189)
+        if let Some(r) = p.robot_hold {
+            wish *= base::HELD_PACE;
+            if let Ok(c) = self.world.character(cid) {
+                let to = (r - Vec3::from(c.position())).with_y(0.0);
+                if to.length() > base::HOLD_TO {
+                    wish += to.normalize_or_zero() * base::PULL;
                 }
             }
         }
@@ -11269,6 +11299,7 @@ mod tests {
         }
     }
 
+    mod base;
     mod bats;
     mod beamfix;
     mod breakables;
@@ -12520,10 +12551,18 @@ mod tests {
         // the measure, D-149; `=2`, made and standing)
         let factory = std::env::var("STEP_FACTORY").unwrap_or_default();
         g.factory.on = !factory.is_empty();
+        // (`STEP_BASE=1`: the robots' base made, D-189; `STEP_AT=x,z` where the player stands)
+        g.base.on = std::env::var_os("STEP_BASE").is_some();
         let (tx, _rx) = mpsc::channel();
         std::mem::forget(_rx);
         g.join(tx);
         g.step();
+        if let Ok(v) = std::env::var("STEP_AT") {
+            let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            if n.len() == 2 {
+                crate::guns::tests::put(&mut g, Vec3::new(n[0], 0.0, n[1]));
+            }
+        }
         if factory == "1" {
             g.factory.queue.push_back(crate::factory::Job {
                 by: 0,
@@ -12574,13 +12613,19 @@ mod tests {
             }
         }
         eprintln!(
-            "STEP: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} objects, {} bodies, {} awake on average; the city {:.0} kB, a full snapshot {:.1} kB, then {:.1} kB/s",
+            "STEP: {ms:.2} ms a step ({user:.2} ms of CPU in the process, {sys:.2} in the kernel), {} objects, {} bodies, {} awake on average; the city {:.0} kB, a full snapshot {:.1} kB, then {:.1} kB/s; robots {} ({} resting)",
             g.objs.iter().filter(|o| o.alive).count(),
             g.world.body_count(),
             awake / 10,
             g.city_json.len() as f64 / 1000.0,
             full as f64 / 1000.0,
-            sent as f64 / 10.0 / 1000.0
+            sent as f64 / 10.0 / 1000.0,
+            g.troopers.list.len(),
+            g.troopers
+                .list
+                .iter()
+                .filter(|t| t.brain.as_deref().is_some_and(|b| b.resting))
+                .count()
         );
     }
 

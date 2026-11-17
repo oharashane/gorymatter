@@ -717,6 +717,14 @@ impl Game {
         for &(body, _, _) in hits {
             self.tidy.hit(body);
         }
+        // (a black robot shot: it lets go of whoever it holds, and is provoked, D-189)
+        let robots: Vec<usize> = hits
+            .iter()
+            .filter_map(|&(body, _, _)| self.trooper_of(body).map(|r| r.0))
+            .collect();
+        if let Some(&t) = robots.first() {
+            self.robot_struck_by(t, by, "shot a robot");
+        }
         let mut seen: Vec<BodyId> = Vec::new();
         let mut burst: Vec<BodyId> = Vec::new();
         let mut struck: Vec<(usize, Vec<(usize, Vec3, Vec3)>)> = Vec::new();

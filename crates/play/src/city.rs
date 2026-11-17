@@ -10,6 +10,7 @@ use gmat::thing;
 use serde::Serialize;
 
 mod alleys;
+pub mod base;
 mod billboard;
 mod bridge;
 mod charger;
@@ -597,6 +598,13 @@ pub struct City {
     pub charger_parts: usize,
     #[serde(skip)]
     pub range_solids: Vec<Vec<[f32; 3]>>,
+    /// The robots' base round the factory and the range (D-189), and how many of `parts` are its:
+    /// the last of the range's (counted in `range_parts` too). The game makes their solids at the
+    /// end of the first step (`play::base`), not with the range's.
+    #[serde(skip)]
+    pub base: Option<base::Base>,
+    #[serde(skip)]
+    pub base_parts: usize,
     /// The range's paper faces and lanes' boards, which the page draws itself (D-70).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range_view: Option<RangeView>,
@@ -4539,6 +4547,13 @@ pub fn generate_layout_with(seed: u32, bank: f32, places: bool, layout: layouts:
     if places {
         let before = g.c.parts.len();
         g.range();
+        // (and the robots' base round it and the factory, the last of its parts, D-189)
+        let base0 = g.c.parts.len();
+        // (`PLAY_NO_BASE=1` leaves it out, for comparing what it costs)
+        if std::env::var_os("PLAY_NO_BASE").is_none() {
+            g.base();
+        }
+        g.c.base_parts = g.c.parts.len() - base0;
         g.c.range_parts = g.c.parts.len() - before;
     }
     // two dark alleys for the spiders, after everything (D-100)

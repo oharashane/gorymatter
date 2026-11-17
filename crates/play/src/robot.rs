@@ -470,6 +470,10 @@ impl Game {
         }
         if let Some((eye, rot)) = frame {
             self.pull_out(slot, eye, rot, by, hurt, askew);
+            // (a robot driver pulled out provokes the base's robots, D-189)
+            if let Some(by) = by {
+                self.provoke(by, "pulled a robot driver out", eye);
+            }
         }
     }
 

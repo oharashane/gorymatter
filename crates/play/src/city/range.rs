@@ -748,7 +748,7 @@ impl Gen {
     /// The face under a roof or a ceiling at `y` over x0..x1 by z0..z1, looking down, in its
     /// own colour: a centimetre under the box's own underside (2 mm under it, the two fought
     /// once boxes standing on nothing drew theirs, D-94).
-    fn underside(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str) {
+    pub(super) fn underside(&mut self, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, s: &str) {
         self.c.parts.push(Part::Quad {
             p0: [x0, y - 0.01, z0],
             u: [x1 - x0, 0.0, 0.0],
