@@ -107,7 +107,9 @@ impl Game {
                 v3(at + Vec3::Y * (HEIGHT / 2.0 + 0.05)),
                 Quat::IDENTITY.into(),
             );
+            // (and no fire's heat on it, fire3)
             !crowded
+                && self.fire_cool_at(at)
                 && self
                     .world
                     .collide_shape(&q, &QueryFilter::new())
@@ -156,8 +158,19 @@ impl Game {
                 .map(|z| (*z - *p).with_y(0.0).length())
                 .fold(f32::MAX, f32::min)
         };
-        spots
+        // (out of any fire's heat first, fire3; if every start is in one, the furthest from the
+        // zombies all the same)
+        let cool: Vec<Vec3> = spots
             .iter()
+            .copied()
+            .filter(|&p| self.fire_cool_at(p.with_y(self.floor_at(p.x, p.z, 2.0))))
+            .collect();
+        let from = if cool.is_empty() {
+            &spots[..]
+        } else {
+            &cool[..]
+        };
+        from.iter()
             .copied()
             .max_by(|a, b| far(a).total_cmp(&far(b)))
             .unwrap_or(spots[0])

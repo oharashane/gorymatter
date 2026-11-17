@@ -83,6 +83,11 @@ pub(crate) struct Battery {
     /// whether it has said it sparks.
     pub(crate) heat: f32,
     pub(crate) load: f32,
+    /// Its motor's windings (°C, fire3), and whether it has given its warning sparks since it was
+    /// last cool, and the rounds of the burst still to come.
+    pub(crate) motor: f32,
+    pub(crate) warned: bool,
+    pub(crate) burst: u8,
     pub(crate) fault: f32,
     pub(crate) sparked: bool,
 }
@@ -100,6 +105,9 @@ impl Default for Battery {
             driven: false,
             heat: crate::fire::AMBIENT,
             load: 0.0,
+            motor: crate::fire::AMBIENT,
+            warned: false,
+            burst: 0,
             fault: 0.0,
             sparked: false,
         }
@@ -120,24 +128,30 @@ impl Battery {
         }
     }
 
-    /// Its motor and pack over `secs` (fire2): the motor's current heats its windings, its
-    /// electronics and the cells as its square (the pedal's share, after the battery's limp: below
-    /// its base speed that current is its torque, above it the controller's field weakening holds
-    /// it up while the torque falls, so a motor held at its red line with the pedal down heats as
-    /// one pulling hard), what `EFFICIENCY` loses of its rated power at the most, with a crushed
-    /// pack's short; its cooling sheds heat by how much hotter than the air it is. Sized by the
-    /// motor's rating `rated` kW, so each electric is alike: with the pedal held down the heat would
-    /// settle `HOT_MARGIN` past `RUNAWAY_AT`, `HOT_SECS` the time it takes to come most of the way,
-    /// so it sparks after about half a minute and runs away after about a minute; under about 95% of
-    /// the pedal it never does.
+    /// Its pack over `secs` (fire3): only a crushed pack's short heats it (fire2's crash rule); its
+    /// cooling sheds heat by how much hotter than the air it is. Its motor is its own
+    /// (`Battery::motor_warm`).
     pub(crate) fn warm(&mut self, secs: f32, rated: f32) {
+        let air = crate::fire::AMBIENT;
+        let cool = cooling(rated);
+        self.heat += (self.fault - cool * (self.heat - air)) / (cool * HOT_SECS) * secs;
+        self.heat = self.heat.max(air);
+    }
+
+    /// Its motor over `secs` (fire3; the owner: "it should be tied to engine heat basically, so
+    /// only sustained 95% full throttle should make it overheat"): its windings heat with the square
+    /// of its current (the pedal's share, after the battery's limp) and shed heat to its coolant at
+    /// all times by how much hotter than the air they are. Alike in every electric: held at a
+    /// share `p` of the pedal it would settle `p² / MOTOR_AT` of the way from the air to
+    /// `MOTOR_FAILS`, so under about 93% of the pedal it never gets there; `MOTOR_SECS` the time it
+    /// takes to come most of the way.
+    pub(crate) fn motor_warm(&mut self, secs: f32) {
         let share = (self.load / secs.max(1e-3)).clamp(0.0, 1.0);
         self.load = 0.0;
         let air = crate::fire::AMBIENT;
-        let cool = cooling(rated);
-        let loss = share * (1.0 / EFFICIENCY - 1.0) * rated * 1000.0 + self.fault;
-        self.heat += (loss - cool * (self.heat - air)) / (cool * HOT_SECS) * secs;
-        self.heat = self.heat.max(air);
+        let settle = air + share / MOTOR_AT * (MOTOR_FAILS - air);
+        self.motor += (settle - self.motor) * (secs / MOTOR_SECS).min(1.0);
+        self.motor = self.motor.max(air);
     }
 
     /// Charged by a post for `secs`, one that fills it from empty in `full_in` s.
@@ -197,7 +211,19 @@ pub(crate) fn throttle(file: &VehicleFile, b: &Battery, forward: f32, rpm: f32) 
     }
 }
 
-/// The motor and pack's heat (fire2): it sparks from `SPARKS_AT` (°C) and its cells run away from
+/// The motor's heat (fire3): its windings fail (their insulation's class H, 180 °C) at
+/// `MOTOR_FAILS` and it catches; it warns from `MOTOR_WARN` with a burst of sparks; held at the
+/// pedal's full share it would settle `1 / MOTOR_AT` of the way from the air to failing (the pedal's
+/// share whose square is `MOTOR_AT` would settle at failing: 0.927, between 90% which never fails
+/// and 95% which does), coming most of the way in `MOTOR_SECS` (s); it cools below `MOTOR_WARN`
+/// less `MOTOR_REARM` before it warns again.
+pub(crate) const MOTOR_FAILS: f32 = 180.0;
+pub(crate) const MOTOR_WARN: f32 = 172.0;
+pub(crate) const MOTOR_AT: f32 = 0.86;
+pub(crate) const MOTOR_SECS: f32 = 20.0;
+pub(crate) const MOTOR_REARM: f32 = 20.0;
+
+/// The pack's heat (fire2): it sparks from `SPARKS_AT` (°C) and its cells run away from
 /// `RUNAWAY_AT` (a lithium-ion cell's separator gives about there); at full power its heat would
 /// settle `HOT_MARGIN` times as far over the air as `RUNAWAY_AT` is, and it comes most of the way in
 /// `HOT_SECS` (s).

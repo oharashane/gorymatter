@@ -130,6 +130,9 @@ pub(crate) const SPELL_HEAT: f32 = 400.0;
 pub(crate) const BATTERY_CRASH: f32 = 1.5;
 /// While its pack is hot enough to spark, it sparks every this many rounds (0.5 s).
 const SPARK_EVERY: u64 = 5;
+/// A motor nearing failure warns once with sparks over this many rounds (1 s, fire3: "it should
+/// spark briefly to let you know you are close").
+const WARN_BURST: u8 = 10;
 /// A burning player or creature going through the air faster than this (m/s) for `OUT_SECS` goes
 /// out (fire2; the owner: "maybe if you go past 8m/s for a while, that can put out a fire"): the
 /// wind of it strips the flames from their clothes. Not in a closed car.
@@ -355,6 +358,8 @@ pub(crate) enum VehPart {
     Body,
     /// An electric's pack under its floor (fire2).
     Battery,
+    /// An electric's motor at its driven axle (fire3).
+    Motor,
 }
 
 /// What an entry is.
@@ -756,10 +761,13 @@ impl Game {
         c.2 += 1;
     }
 
-    /// Every electric car's motor and pack heat by what they give (`Battery::warm`, fire2; the
-    /// owner: "if you "red line" full thrust (or nearly so) an electric engine for a minute, maybe it
-    /// should spark and start a fire too"): hot enough, the pack sparks under the car; hotter, its
-    /// cells run away and it burns.
+    /// Every electric car's motor and pack (fire3; the owner: "the electric engine fire, couldn't be
+    /// the same algorithm as the battery, it should be tied to engine heat basically, so only
+    /// sustained 95% full throttle should make it overheat. it should spark briefly to let you know
+    /// you are close"): the motor heats with its load and cools at all times (`Battery::motor_warm`);
+    /// nearing failure it gives one brief burst of sparks (`WARN_BURST` rounds), and failing it
+    /// catches; its fire may spread to the pack by heat, as any fire does. A crushed pack heats by its
+    /// short (fire2) and sparks, then runs away.
     fn fire_motors(&mut self) {
         let secs = EVERY as f32 * DT;
         let ticks = self.tick / EVERY;
@@ -770,46 +778,90 @@ impl Game {
             }
             let rated = v.file.engine.power;
             v.battery.warm(secs, rated);
-            let heat = v.battery.heat;
+            v.battery.motor_warm(secs);
+            let (heat, motor, model) = (v.battery.heat, v.battery.motor, v.model);
+            let Some((p, q)) = pose(&self.world, self.vehs[slot].built.chassis) else {
+                continue;
+            };
+            let (lo, hi) = self.vehs[slot].bounds;
+            let under = p + q * Vec3::new((lo.x + hi.x) / 2.0, lo.y + 0.1, (lo.z + hi.z) / 2.0);
+            // the motor
+            let motor_lit = self
+                .fire
+                .get(Key::Veh(slot, VehPart::Motor))
+                .is_some_and(|e| e.burning() || e.out);
+            if !motor_lit {
+                let b = &mut self.vehs[slot].battery;
+                if motor < battery::MOTOR_WARN - battery::MOTOR_REARM {
+                    b.warned = false;
+                }
+                if motor >= battery::MOTOR_WARN && !b.warned {
+                    b.warned = true;
+                    b.burst = WARN_BURST;
+                    println!("play: a {model}'s motor sparks at {motor:.0} °C: it is near failing");
+                }
+                let spark = b.burst > 0;
+                b.burst = b.burst.saturating_sub(1);
+                if spark {
+                    // (out over it at the motor's axle, venting through its body, where they are
+                    // seen from any side)
+                    let m = self.fire_part_at(slot, VehPart::Motor).unwrap_or(under);
+                    let local = q.inverse() * (m - p);
+                    let at = p + q * Vec3::new((lo.x + hi.x) / 2.0, hi.y + 0.1, local.z);
+                    self.event("motor_sparks", at, json!({}));
+                }
+                if motor >= battery::MOTOR_FAILS {
+                    self.fire_light_part(slot, VehPart::Motor, motor);
+                    println!("play: a {model}'s motor caught at {motor:.0} °C");
+                }
+            }
+            // the pack (crushed)
             if heat < battery::SPARKS_AT {
-                v.battery.sparked = false;
+                self.vehs[slot].battery.sparked = false;
                 continue;
             }
-            let model = v.model;
-            let lit = self
+            let pack_lit = self
                 .fire
                 .get(Key::Veh(slot, VehPart::Battery))
                 .is_some_and(|e| e.burning() || e.out);
-            if lit {
+            if pack_lit {
                 continue;
             }
-            let Some(at) = pose(&self.world, self.vehs[slot].built.chassis).map(|(p, q)| {
-                let (lo, hi) = self.vehs[slot].bounds;
-                p + q * Vec3::new((lo.x + hi.x) / 2.0, lo.y + 0.1, (lo.z + hi.z) / 2.0)
-            }) else {
-                continue;
-            };
             if !self.vehs[slot].battery.sparked {
                 self.vehs[slot].battery.sparked = true;
                 println!("play: a {model}'s battery sparks at {heat:.0} °C");
             }
             if ticks % SPARK_EVERY == 0 {
-                self.event("smoke", at, json!({"battery": true}));
+                self.event("smoke", under, json!({"battery": true}));
             }
             if heat >= battery::RUNAWAY_AT {
-                if self.fire.entries.is_empty() {
-                    self.fire_bodies();
-                }
-                self.fire_vehicle(slot);
-                if let Some(&i) = self.fire.index.get(&Key::Veh(slot, VehPart::Battery)) {
-                    let e = &mut self.fire.entries[i];
-                    e.temp = e.temp.max(heat);
-                    light_up(e, SPELL_START);
-                    self.fire.fresh = true;
-                    println!("play: a {model}'s battery caught at {heat:.0} °C");
-                    self.event("ignite", at, json!({"battery": true}));
-                }
+                self.fire_light_part(slot, VehPart::Battery, heat);
+                println!("play: a {model}'s battery caught at {heat:.0} °C");
             }
+        }
+    }
+
+    /// Where vehicle `slot`'s `part` is now, if it is an entry or can be made one.
+    fn fire_part_at(&self, slot: usize, part: VehPart) -> Option<Vec3> {
+        self.fire
+            .get(Key::Veh(slot, part))
+            .map(|e| e.at)
+            .or_else(|| self.fire_vehicle_part(slot, part).map(|e| e.at))
+    }
+
+    /// Vehicle `slot`'s `part` catches at `temp` °C (its motor failing, its pack running away).
+    fn fire_light_part(&mut self, slot: usize, part: VehPart, temp: f32) {
+        if self.fire.entries.is_empty() {
+            self.fire_bodies();
+        }
+        self.fire_vehicle(slot);
+        if let Some(&i) = self.fire.index.get(&Key::Veh(slot, part)) {
+            let e = &mut self.fire.entries[i];
+            e.temp = e.temp.max(temp);
+            light_up(e, SPELL_START);
+            self.fire.fresh = true;
+            let at = e.at;
+            self.event("ignite", at, json!({"part": format!("{part:?}")}));
         }
     }
 
@@ -1244,6 +1296,31 @@ impl Game {
                 e.local = local;
                 e
             }
+            VehPart::Motor => {
+                if !electric || v.file.kind == "bike" {
+                    return None;
+                }
+                // (at its driven axle, the rear one for all four: its windings' insulation, its
+                // oil and its inverter's plastics, a hundredth of the car's mass)
+                let z = if v.file.wheels.drive == "front" {
+                    hi.z - 0.7_f32.min(half.z)
+                } else {
+                    lo.z + 0.7_f32.min(half.z)
+                };
+                let local = Vec3::new(mid.x, lo.y + 0.35, z);
+                let m = (mass / 100.0).clamp(3.0, 60.0);
+                let mut e = Entry::new(
+                    key,
+                    Some(Fuel::Plastic),
+                    p + q * local,
+                    0.35,
+                    0.25,
+                    m / 6.0,
+                    m,
+                );
+                e.local = local;
+                e
+            }
             VehPart::Body => {
                 let mut e = Entry::new(
                     key,
@@ -1275,6 +1352,7 @@ impl Game {
             VehPart::Tank,
             VehPart::Body,
             VehPart::Battery,
+            VehPart::Motor,
         ] {
             self.fire_entry(Key::Veh(slot, part));
         }
@@ -1557,7 +1635,12 @@ impl Game {
                 let e = &self.fire.entries[i];
                 (e.key, e.at, e.last, e.burning())
             };
-            if !matches!(key, Key::Player(_) | Key::Flesh(_) | Key::Spider(_)) {
+            // (and loose things, fire3: the owner, "speed/wind should affect creates but not cars
+            // since that is more of a gas/electric fire")
+            if !matches!(
+                key,
+                Key::Player(_) | Key::Flesh(_) | Key::Spider(_) | Key::Obj(_)
+            ) {
                 continue;
             }
             self.fire.entries[i].last = Some(at);
@@ -1772,11 +1855,18 @@ impl Game {
             }
             // (its pack alight: its motor is dead, fire2; not `burning`, which is a blown-up car's,
             // D-30, and draws its engine bay's flames)
-            VehPart::Battery if self.fire.entries[i].burning() && self.vehs[slot].engine > 0.0 => {
+            VehPart::Battery | VehPart::Motor
+                if self.fire.entries[i].burning() && self.vehs[slot].engine > 0.0 =>
+            {
                 self.vehs[slot].engine = 0.0;
                 println!(
-                    "play: a {}'s battery burns: its motor is dead",
-                    self.vehs[slot].model
+                    "play: a {}'s {} burns: its motor is dead",
+                    self.vehs[slot].model,
+                    if part == VehPart::Motor {
+                        "motor"
+                    } else {
+                        "battery"
+                    }
                 );
             }
             // (its engine bay burnt out: dead, as a blown-up car's, D-30; a wreck to the tidying)
@@ -2431,6 +2521,32 @@ impl Game {
             self.fire.fresh = true;
         }
         self.fire.statics_made = false;
+    }
+
+    /// Whether a person may start again at `feet` (fire3: a respawn beside a burning car burned the
+    /// player to death again and again): no fire's heat there reaches `HURTS_FROM`, and no flame is
+    /// near enough to light their clothes. Walls are not counted (heat passes them here, as
+    /// everywhere in fire), so a spot behind a wall from a big fire is too hot too.
+    pub(crate) fn fire_cool_at(&self, feet: Vec3) -> bool {
+        let probe = Entry::new(
+            Key::Player(u32::MAX),
+            Some(Fuel::Cloth),
+            feet + Vec3::Y * 0.9,
+            0.3,
+            0.9,
+            0.6,
+            2.0,
+        );
+        let (mut q, mut pilot) = (0.0f32, false);
+        for e in &self.fire.entries {
+            if !e.burning() || e.at.distance(probe.at) > REACH_MOST + e.r {
+                continue;
+            }
+            let (f, p) = flux(e, &probe);
+            q += f;
+            pilot |= p;
+        }
+        q < HURTS_FROM && !pilot
     }
 
     /// The fires the zombies hear (D-179): each giving off more than 50 kW, its crackle as the page
