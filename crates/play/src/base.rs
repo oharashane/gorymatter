@@ -42,8 +42,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// How often a robot of the base thinks (ticks).
 const THINK: u64 = 6;
-/// With no player within this (m) a robot at its work rests.
-pub(crate) const REST_FAR: f32 = 120.0;
+/// With no player within this (m) a robot at its work rests. (120 m first: the yard's patrol stayed
+/// awake for players where they start, 98 m off, and for the multiplayer check's whole run round the
+/// hospital and the dealership, which failed its drive two runs in three on the coordinator's
+/// staging; 60 m keeps every robot asleep there.)
+pub(crate) const REST_FAR: f32 = 60.0;
 /// Robots within this of a provocation go after the one who did it (m); a robot sees a player
 /// within `SEE` (a ray from its head to their chest, nothing in the way); out of every robot's sight
 /// `COOL` s, the chase is over (the owner: "60 s out of sight cools it").
