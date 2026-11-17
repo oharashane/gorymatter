@@ -320,7 +320,7 @@ impl Game {
         // reaches anyone in it, D-86; while its doors are shut, D-172's addition: an open one
         // leaves its doorway open)
         if let Some(Car::Jolt(slot)) = self.aboard(j) {
-            if self.vehs[slot].model == "cyber"
+            if matches!(self.vehs[slot].model, "cyber" | "cybercop")
                 && by.is_none_or(|k| !self.same_car(j, k))
                 && self.doors_all_shut(slot)
             {

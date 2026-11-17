@@ -69,6 +69,7 @@ mod paint;
 mod pickup;
 mod plow;
 mod poise;
+mod police;
 mod prowl;
 mod pulse;
 mod puncture;
@@ -1608,6 +1609,9 @@ struct Game {
     troopers: trooper::Troopers,
     /// The robots' base: its doors, bikes, the wanted, the jailed and the doomed (D-189).
     base: base::BaseState,
+    /// The robots' traffic: police cars and motorbikes about their business, and what they answer
+    /// (D-191).
+    police: police::Police,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2459,6 +2463,10 @@ impl Game {
             base: base::BaseState {
                 on: !cfg!(test),
                 ..base::BaseState::default()
+            },
+            police: police::Police {
+                on: !cfg!(test),
+                ..police::Police::default()
             },
             bats: bats::Bats {
                 on: !cfg!(test),
@@ -4638,7 +4646,7 @@ impl Game {
         ];
         let v = &mut self.vehs[slot];
         // (nothing comes off the cyber truck, its doors neither, D-52, D-172's addition)
-        let steel = v.model == "cyber";
+        let steel = v.model == "cyber" || v.model == police::CYBER;
         for p in v.built.panels.iter_mut() {
             if p.weld.is_some() && !steel && !keep.iter().any(|k| p.id.starts_with(k)) {
                 p.detach(&mut self.world);
@@ -4716,7 +4724,11 @@ impl Game {
             self.tally_zombie(z, was, "zombies_blast", by);
         }
         // the loose panels of cars near it (none of the cyber truck's, D-52, D-172's addition)
-        for v in self.vehs.iter_mut().filter(|v| v.model != "cyber") {
+        for v in self
+            .vehs
+            .iter_mut()
+            .filter(|v| v.model != "cyber" && v.model != police::CYBER)
+        {
             let keep = [
                 "frame", "side", "seat", "roof", "pillar", "firewall", "roll_bar", "rider", "plow",
             ];
@@ -6686,6 +6698,10 @@ impl Game {
             if let Err(e) = self.make_base() {
                 eprintln!("play: the robots' base: {e}");
             }
+            // (and the robots' police cars and motorbikes after it, D-191)
+            if let Err(e) = self.make_police() {
+                eprintln!("play: the robots' traffic: {e}");
+            }
             // (for pictures, a gun lying where `PLAY_GUN_AT` says, D-115)
             self.test_gun_at();
             // (a probe, D-160: bodies of no account made last, `PLAY_PROBE_BOXES`)
@@ -6833,6 +6849,8 @@ impl Game {
         self.roadsters_drive();
         // (the robot race: its challenge and the robot at its wheel, D-173)
         self.rival_tick();
+        // (the robots' police cars and bikes, what they answer, D-191)
+        self.police_tick();
         // (for pictures, the limo T-boned or jumping, D-155: its gas for this tick before the
         // engines are driven)
         self.limo_demo();
@@ -9563,6 +9581,10 @@ impl Game {
     /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
     /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
+        // (held by a robot across its bike or in its car's seat: E is a struggle, D-191)
+        if self.police_struggle(k) {
+            return;
+        }
         // (E holding the crane's controls lets go of them, D-149)
         if self.players[k].crane {
             return self.crane_let_go();
@@ -9579,6 +9601,8 @@ impl Game {
         // (a robot at its wheel is pulled out onto the road, where it goes haywire and blows
         // itself up, D-154's addition)
         self.robot_makes_way(slot, Some(id));
+        // (a police bike's robot thrown off it, after them: taking it is an attack, D-191)
+        self.police_robot_pulled(slot, Some(id));
         if self.vehs[slot].file.kind == "bike" {
             // A riderless bike lies where it fell: getting on stands it up with you on it,
             // where it lay, facing the way it faced (the one shortcut here, D-16).
@@ -9911,6 +9935,10 @@ impl Game {
             self.players[k].mode = Mode::Walk;
             return;
         };
+        // (held across a robot's bike: not let up while held, D-191)
+        if self.police_carried(k) {
+            return;
+        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
@@ -11097,7 +11125,7 @@ fn tune(file: &mut VehicleFile) {
 /// Whether `model` is a police car: its light bar, its siren on L, its doors and roof white (D-29;
 /// the police roadster too, D-145's addition).
 fn is_police(model: &str) -> bool {
-    model == "police" || model == roadster::POLICE
+    police::is_police_model(model)
 }
 
 /// What a vehicle is drawn with that its physics does not have: the faces of its nose and tail,
@@ -11137,7 +11165,7 @@ fn dress(model: &str, part: &str, centre: Vec3, veh: usize) -> Vec<Vis> {
         return ebike::dress(part, centre, veh);
     }
     // (the cyber truck is drawn whole, over its one body, D-52)
-    if model == "cyber" {
+    if model == "cyber" || (model == police::CYBER && part != "lightbar") {
         return cyber::dress(part, veh);
     }
     // (the cybercab in D-144's look, D-148)
@@ -11348,6 +11376,7 @@ mod tests {
     mod north;
     mod paint;
     mod pits;
+    mod police;
     mod print;
     mod prowl;
     mod race;

@@ -1,0 +1,161 @@
+# The police cyber truck (D-191; the owner, 2026-11-14: "robots drive the police cars (incl. the
+# rare police roadster and police cyber truck)"): the cyber truck (`cyber.toml`), every piece of it,
+# its motor and its battery, black with its doors white as the police car's (D-29), a light bar on
+# its roof's back slope that flashes red and blue as the police car's does until it tears off, its
+# siren on L. No badge. The bar's 6 kg are taken off the chassis, so it weighs what the cyber truck
+# does. Not on any list: the robots drive it, now and then (`police::RARE`).
+name = "cybercop"
+weld_window = 0.1
+about = "The cyber truck as a police car (D-191): the same stainless wedge, its motor and battery, black and white, a light bar on its roof that flashes red and blue, its siren on L."
+# its own keys while you drive it, listed as you get in (D-162)
+keys = [["R, C", "drive, reverse (no gears, no neutral)"], ["L", "the siren on, off"]]
+
+[chassis]
+size = [2.0, 1.4, 5.68]           # its width (the hull's), and the box it fills, metres
+mass = 2958                       # (3,068 until its doors, 40 kg each, and their windows, 12 kg each, were their own, D-172's addition)
+# (low: the battery is its floor; the game lowers it 0.2 m more, as every car's; and lower
+# again, D-60, the owner: "cyberstruck and duallie need lower centers of gravity": its pack,
+# its motors and its 35-inch wheels are its weight, and Jolt's wheels weigh nothing. It was
+# 0.75: the truck's centre of mass 0.565 m up, standing; now 0.475)
+centre_of_mass = [0, 0.65, 0]
+colour = "steel"
+# the side view, [along, up]: the underside 0.40 m up, rising to the nose's foot and its top
+# edge (where the light bar is), one straight line up the bonnet and the windscreen to the
+# peak over the front seats, one straight line down the roof and the covered bed to the tail
+hull = [
+  [2.50, 0.40],
+  [2.70, 0.50],
+  [2.84, 1.06],
+  [0.55, 1.79],
+  [-2.84, 1.22],
+  [-2.80, 0.60],
+  [-2.50, 0.40],
+]
+# its front doorways (D-172's addition: "pull them out with hands or the gravity wand"), cut out of
+# the hull from each side in to 0.15 m of its middle, from the sill up through the side window to
+# under the roof's bevel and from behind the front arch to the B pillar: shut, a door closes each
+# (`door_l` and its window `window_l`, the right's the same); open, a hand, the wand, a round or a
+# bite reaches in
+doorways = [
+  { at = [0.575, 0.975, 0.63], size = [0.85, 0.95, 1.14] },
+  { at = [-0.575, 0.975, 0.63], size = [0.85, 0.95, 1.14] },
+]
+
+[wheels]
+radius = 0.445                    # (35-inch tyres)
+width = 0.29
+track = 1.75
+wheelbase = 3.81
+attach = 0.64
+suspension = [0.10, 0.30]
+frequency = 1.5
+damping = 0.6
+steer = 32
+drive = "all"                     # (the owner: "jeep and cyber truck should be 4wd")
+brake = 2000
+hand_brake = 3500
+anti_roll = 3000
+inertia = 5.0                     # each wheel and tyre's turning parts, kg·m² (a car's is 0.9)
+shared_tyre = { peak_along = 0.13 }  # (every car sharing its grip, D-110: a 35-inch all-terrain, gripping most slipping 13%)
+
+[engine]
+electric = true
+# (D-74, the owner: "the cyber truck actually might need to accelerate faster 0-60 in 3s?":
+# it was 1,250 N·m and 520 kW, 60 mph in 4.32 s; more than this spins its wheels for little)
+torque = 2000                     # N·m at the motor, through 9 to 1 at the wheels
+power = 800                       # kW, held above the speed where it meets the torque
+rpm = [0, 10300]                  # the motor's top
+inertia = 0.1
+
+[gearbox]
+ratios = [1.0]                    # one fixed reduction, all of it in the differentials
+reverse = [-1.0]
+final = 9.0
+
+# Panels: the seats, inside (the driver sits on `seat_l`), and the front doors (D-172's addition,
+# the owner: "why are cyber truck and semi included in list of cars without doors?"): steel slabs
+# over the hull's flat sides from the sill to the beltline, from behind the front arch to the B
+# pillar, closing its doorways, each hung on a hinge at its front edge and latched, which E opens.
+# They are strong: its latch holds 40 kN and the door 400 kN, so a crash leaves them on as it leaves
+# the rest of the truck. Everything else is the hull.
+[[panel]]
+id = "seat_l"
+at = [0.42, 0.80, 0.39]
+size = [0.5, 0.12, 0.5]
+mass = 10
+breaks = 32000
+colour = "black"
+
+[[panel]]
+id = "seat_r"
+at = [-0.42, 0.80, 0.39]
+size = [0.5, 0.12, 0.5]
+mass = 10
+breaks = 32000
+colour = "black"
+
+[[panel]]
+id = "seatback_l"
+at = [0.42, 1.10, 0.10]
+size = [0.5, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "seatback_r"
+at = [-0.42, 1.10, 0.10]
+size = [0.5, 0.5, 0.08]
+mass = 6
+breaks = 19200
+colour = "black"
+
+[[panel]]
+id = "door_l"
+at = [0.98, 0.78, 0.63]
+size = [0.04, 0.62, 1.22]
+mass = 40
+breaks = 400000
+hinge = { at = [0.98, 0.78, 1.24], axis = [0, 1, 0], limits = [-70, 0], bends = 20, latch = 40000 }
+colour = "steel"
+
+[[panel]]
+id = "door_r"
+at = [-0.98, 0.78, 0.63]
+size = [0.04, 0.62, 1.22]
+mass = 40
+breaks = 400000
+hinge = { at = [-0.98, 0.78, 1.24], axis = [0, 1, 0], limits = [0, 70], bends = 20, latch = 40000 }
+colour = "steel"
+
+# each door's window, on it: the side window over the doorway from the beltline up the bevel to
+# under the roof's (its glass as the body's, D-86: tinted, bulletproof)
+[[panel]]
+id = "window_l"
+on = "door_l"
+at = [0.94, 1.27, 0.63]
+size = [0.02, 0.38, 1.14]
+tilt = [0, 0, 18.4]
+mass = 12
+breaks = 400000
+colour = "steel"
+
+[[panel]]
+id = "window_r"
+on = "door_r"
+at = [-0.94, 1.27, 0.63]
+size = [0.02, 0.38, 1.14]
+tilt = [0, 0, -18.4]
+mass = 12
+breaks = 400000
+colour = "steel"
+
+# --- the light bar, on the roof's back slope behind its peak (welded to the body, which is one
+# piece: there is no roof panel)
+[[panel]]
+id = "lightbar"
+at = [0, 1.78, 0.2]
+size = [1.3, 0.1, 0.3]
+mass = 6
+breaks = 2500
+colour = "black"

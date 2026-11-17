@@ -1547,7 +1547,7 @@ impl Game {
     }
 
     /// The throttle, brake and gear for a wanted speed (m/s, along its way), and the wheel.
-    fn pedals(
+    pub(crate) fn pedals(
         &mut self,
         slot: usize,
         d: &mut Driver,

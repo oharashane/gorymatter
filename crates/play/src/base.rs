@@ -162,8 +162,18 @@ pub(crate) struct BaseDoor {
 /// A robot's standing work.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Duty {
-    Guard { at: Vec3, facing: f32 },
-    Patrol { round: usize },
+    Guard {
+        at: Vec3,
+        facing: f32,
+    },
+    Patrol {
+        round: usize,
+    },
+    /// A police vehicle's robot out on foot (D-191, `police.rs`): its unit's index. Its home is
+    /// its vehicle's door while that waits for it, else the base.
+    Police {
+        unit: usize,
+    },
 }
 
 /// What a robot is doing about something now.
@@ -179,6 +189,11 @@ pub(crate) enum Task {
     Escort { who: u32, cell: usize, at: u64 },
     /// Going after someone to kill them.
     Terminate { who: u32 },
+    /// A police robot taking someone out of their car `slot` (D-191): to their door, opened (since
+    /// the tick, 0 not yet), they pulled out and taken hold of.
+    Fetch { who: u32, slot: usize, at: u64 },
+    /// A police robot taking someone it holds to its car's passenger seat (D-191).
+    Load { who: u32 },
     /// Back to its post or its round.
     Back,
 }
@@ -441,6 +456,8 @@ pub(crate) struct BaseState {
     pub(crate) zombie_heads: u32,
     pub(crate) blows: u32,
     pub(crate) kills: u32,
+    /// Players met by a blow aimed at a zombie (D-191).
+    pub(crate) collateral: u32,
     /// Robots after someone to kill walk at their walk's own pace (a measure's switch).
     pub(crate) no_run: bool,
 }
@@ -537,6 +554,7 @@ impl Game {
                     let d = r[1 % r.len()] - r[0];
                     (r[0], d.x.atan2(d.z))
                 }
+                Duty::Police { .. } => continue,
             };
             let feet = Vec3::new(feet.x, self.floor_at(feet.x, feet.z, 2.0), feet.z);
             let t =
@@ -942,7 +960,7 @@ impl Game {
         }
         for t in 0..self.troopers.list.len() {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } if who == id)
+                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } | Task::Fetch { who, .. } | Task::Load { who } if who == id)
             {
                 b.task = Task::Terminate { who: id };
                 if b.holding == Some(id) {
@@ -970,7 +988,11 @@ impl Game {
         for tr in self.troopers.list.iter_mut() {
             if let Some(b) = tr.brain.as_deref_mut() {
                 match b.task {
-                    Task::Chase { who } | Task::Terminate { who } | Task::Escort { who, .. }
+                    Task::Chase { who }
+                    | Task::Terminate { who }
+                    | Task::Escort { who, .. }
+                    | Task::Fetch { who, .. }
+                    | Task::Load { who }
                         if who == id =>
                     {
                         b.task = Task::Back;
@@ -1059,7 +1081,12 @@ impl Game {
                     self.base.driving.insert(id, veh);
                     if self.base.bikes.contains(&veh) {
                         self.provoke(id, "took a base motorbike", at);
-                    } else if self.vehs.get(veh).is_some_and(|v| v.model == "police") {
+                    } else if self
+                        .vehs
+                        .get(veh)
+                        .is_some_and(|v| crate::police::is_police_model(v.model))
+                    {
+                        // (a robot's car, any police car, anywhere: D-191's addition, Q185)
                         self.provoke(id, "took a police car", at);
                     }
                 }
@@ -1168,7 +1195,11 @@ impl Game {
             }
             let down = (tick - since) as f32 * DT;
             let whole = !tr.body.spec.parts.iter().any(|p| p.cut);
-            if !b.replaced && down >= REPLACE && (b.no_place || !whole) {
+            if !b.replaced
+                && down >= REPLACE
+                && (b.no_place || !whole)
+                && !matches!(b.duty, Duty::Police { .. })
+            {
                 b.replaced = true;
                 make.push((b.duty, b.walk));
             }
@@ -1248,7 +1279,8 @@ impl Game {
                     }
                     Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
                         let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
-                        let stuck = tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        let stuck =
+                            tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
                         stuck
@@ -1310,7 +1342,10 @@ impl Game {
         });
         let others: Vec<Vec3> = (0..self.troopers.list.len())
             .filter(|&o| o != t)
-            .map(|o| self.body_at(self.troopers.list[o].body.parts[h::PELVIS]).with_y(0.0))
+            .map(|o| {
+                self.body_at(self.troopers.list[o].body.parts[h::PELVIS])
+                    .with_y(0.0)
+            })
             .collect();
         for (_, p) in spots {
             if others.iter().any(|o| o.distance(p) < ZAP_APART) {
@@ -1359,7 +1394,11 @@ impl Game {
             )
         };
         let d = (toward - spot).with_y(0.0);
-        let yaw = if d.length() > 0.1 { d.x.atan2(d.z) } else { 0.0 };
+        let yaw = if d.length() > 0.1 {
+            d.x.atan2(d.z)
+        } else {
+            0.0
+        };
         let style = if style_name == "run" {
             Style::RUN
         } else {
@@ -1407,11 +1446,7 @@ impl Game {
             spot.y,
             spot.z
         );
-        self.event(
-            "robot_zap",
-            from,
-            json!({"to": [spot.x, spot.y, spot.z]}),
-        );
+        self.event("robot_zap", from, json!({"to": [spot.x, spot.y, spot.z]}));
     }
 
     /// Robot `t`'s mind this tick (see the module's note).
@@ -1436,7 +1471,11 @@ impl Game {
             return;
         }
         // rest with nobody near and nothing to do
-        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR);
+        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR)
+            || matches!(
+                self.troopers.list[t].brain.as_deref().map(|b| b.duty),
+                Some(Duty::Police { .. })
+            );
         {
             let tr = &mut self.troopers.list[t];
             let b = tr.brain.as_deref_mut().expect("a brain");
@@ -1485,7 +1524,10 @@ impl Game {
             .as_deref()
             .expect("a brain")
             .task;
-        let busy = matches!(task, Task::Escort { .. });
+        let busy = matches!(
+            task,
+            Task::Escort { .. } | Task::Fetch { .. } | Task::Load { .. }
+        );
         if !busy {
             if let Some(z) = self.zombie_to_clear(t, base) {
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
@@ -1572,6 +1614,22 @@ impl Game {
                     .as_deref()
                     .and_then(|b| b.holding);
                 if held == Some(who) {
+                    // (a police robot with its car waiting takes them to it, D-191; at the base,
+                    // to a cell)
+                    if let Some(Duty::Police { unit }) =
+                        self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                        && !base.inside(pelvis)
+                        && self
+                            .police
+                            .units
+                            .get(unit)
+                            .is_some_and(|u| u.gone.is_none() && u.kind == crate::police::Kind::Car)
+                    {
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                            b.task = Task::Load { who };
+                        }
+                        return;
+                    }
                     let cell = self.free_cell(base);
                     if let (Some(cell), Some(b)) =
                         (cell, self.troopers.list[t].brain.as_deref_mut())
@@ -1586,6 +1644,21 @@ impl Game {
                 }
             }
             Task::Escort { who, cell, at } => self.escort(t, who, cell, at, base),
+            Task::Fetch { who, slot, at } => {
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_fetch(t, unit, who, slot, at);
+                }
+            }
+            Task::Load { who } => {
+                self.hold_tick(t);
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_load(t, unit, who);
+                }
+            }
             Task::Terminate { who } => {
                 let Some(k) = self.player_index(who) else {
                     if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
@@ -1621,6 +1694,18 @@ impl Game {
                 let r = &base.rounds[round];
                 r[b.leg % r.len()]
             }
+            Duty::Police { unit } => {
+                let waits = self
+                    .police
+                    .units
+                    .get(unit)
+                    .is_some_and(|u| u.gone.is_none() && u.job == crate::police::Job::Out);
+                if waits {
+                    self.police_door(unit).unwrap_or(base.factory_door)
+                } else {
+                    base.factory_door
+                }
+            }
         }
     }
 
@@ -1653,7 +1738,16 @@ impl Game {
                 let to = r[b.leg % r.len()];
                 self.walk_to(t, to, 0.5);
             }
+            Duty::Police { .. } => {
+                let home = self.duty_home(t, base);
+                self.walk_to(t, home, 0.3);
+            }
         }
+    }
+
+    /// Robot `t` walks toward `to`, stopping `short` m before it (for `police.rs`).
+    pub(crate) fn trooper_walk(&mut self, t: usize, to: Vec3, short: f32) {
+        self.walk_to(t, to, short);
     }
 
     /// Robot `t` walks toward `to`, stopping `short` m before it.
@@ -2429,37 +2523,56 @@ impl Game {
                 }
                 continue;
             }
-            // a player's body met by the fist's sweep, fast enough
-            if let Aim::Player(id) = st.aim
-                && speed >= BLOW_KILLS
-                && let Some(j) = self.player_index(id)
-                && self.struck_able(j)
-            {
-                let body = self.body_of(j, None);
-                if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
-                    let along = (fist - was).normalize_or_zero();
-                    println!(
-                        "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
-                        zone.word()
-                    );
-                    self.base.blows += 1;
-                    let died = self.wound(
-                        j,
-                        zone,
-                        at,
-                        along * 2.0,
-                        None,
-                        Cause::Other,
-                        wounds::Hit::Round,
-                    );
-                    if died {
-                        self.base.kills += 1;
-                        self.base.note(tick, id, "killed by a robot's blow");
-                    }
-                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                        && let Some(s) = b.strike.as_mut()
-                    {
-                        s.landed = true;
+            // a player's body met by the fist's sweep, fast enough: whoever it is aimed at, and
+            // whoever stands in the way of a blow at a zombie (the owner, 2026-11-17: players
+            // "neutral, not targeted, but not really care if they accidentally kill then either")
+            let in_reach: Vec<u32> = match st.aim {
+                Aim::Player(id) => vec![id],
+                Aim::Zombie => self
+                    .players
+                    .iter()
+                    .filter(|p| p.mode == Mode::Walk)
+                    .map(|p| p.id)
+                    .collect(),
+                Aim::Reach => Vec::new(),
+            };
+            for id in in_reach {
+                if speed >= BLOW_KILLS
+                    && let Some(j) = self.player_index(id)
+                    && self.struck_able(j)
+                {
+                    let body = self.body_of(j, None);
+                    if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
+                        let along = (fist - was).normalize_or_zero();
+                        println!(
+                            "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
+                            zone.word()
+                        );
+                        self.base.blows += 1;
+                        let died = self.wound(
+                            j,
+                            zone,
+                            at,
+                            along * 2.0,
+                            None,
+                            Cause::Other,
+                            wounds::Hit::Round,
+                        );
+                        if died {
+                            self.base.kills += 1;
+                            self.base.note(tick, id, "killed by a robot's blow");
+                        }
+                        if st.aim == Aim::Zombie {
+                            self.base.collateral += 1;
+                            self.base
+                                .note(tick, id, "met by a robot's blow at a zombie");
+                        }
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                            && let Some(s) = b.strike.as_mut()
+                        {
+                            s.landed = true;
+                        }
+                        break;
                     }
                 }
             }

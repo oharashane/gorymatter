@@ -449,6 +449,10 @@ impl Game {
                 self.tow_gone(n);
                 continue;
             }
+            // (taken over by a robot in termination, D-191: driven by `police.rs` meanwhile)
+            if self.police.hijacked(slot) {
+                continue;
+            }
             self.hook_judged(n);
             // the towed car, rolling free behind
             if let Some((_, car)) = self.tow.trucks[n].hook

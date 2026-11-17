@@ -753,6 +753,10 @@ impl Game {
                 self.cab_gone(n);
                 continue;
             }
+            // (taken over by a robot in termination, D-191: driven by `police.rs` meanwhile)
+            if self.police.hijacked(slot) {
+                continue;
+            }
             if self.wrecked(slot) || self.vehs[slot].burning {
                 self.cab_bad(n, slot);
                 continue;
