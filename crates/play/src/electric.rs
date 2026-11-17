@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn the_cyber_truck_pulls_away_and_stops() {
         let (mut g, slot) = on_the_floor("cyber");
-        // (the motor's pull alone: W held, its motor overheats and catches at about 40 s, fire3)
+        // (the motor's pull alone: W held, its motor overheats and catches at about 59 s, fire3)
         g.fire.off = true;
         g.players[0].input.f = 1.0;
         let (mut to100, mut to150, mut most_rpm) = (None, None, 0.0f32);

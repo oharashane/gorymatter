@@ -771,6 +771,18 @@ impl Game {
     fn fire_motors(&mut self) {
         let secs = EVERY as f32 * DT;
         let ticks = self.tick / EVERY;
+        // (`FIRE_MOTOR_TRACE`: every electric's hottest motor so far, each 30 s, for the measures)
+        if self.tick % (30 * 60) == 0 && std::env::var("FIRE_MOTOR_TRACE").is_ok() {
+            for v in self.vehs.iter().filter(|v| v.file.engine.electric) {
+                println!(
+                    "FIRE_MOTOR {} at {:.0} s: its motor at most {:.0} °C ({:.0} now)",
+                    v.model,
+                    self.tick as f32 * DT,
+                    v.battery.motor_most,
+                    v.battery.motor
+                );
+            }
+        }
         for slot in 0..self.vehs.len() {
             let v = &mut self.vehs[slot];
             if !v.file.engine.electric || v.file.kind == "bike" {

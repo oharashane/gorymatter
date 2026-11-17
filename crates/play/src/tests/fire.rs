@@ -1177,6 +1177,7 @@ fn an_electric_held_flat_out_sparks_then_burns() {
             let (mut g, slot) = crate::battery::tests::on_a_long_floor_in(model);
             g.players[0].input.f = f;
             let (mut warned, mut caught, mut sparks) = (None, None, 0u32);
+            let mut limped = None;
             let mut most = 0.0f32;
             let mut t = 0.0f32;
             while t < 180.0 && caught.is_none() {
@@ -1189,6 +1190,9 @@ fn an_electric_held_flat_out_sparks_then_burns() {
                     }
                 }
                 most = most.max(g.vehs[slot].battery.motor);
+                if limped.is_none() && g.vehs[slot].battery.limp {
+                    limped = Some(t);
+                }
                 if entry(&g, Key::Veh(slot, VehPart::Motor)).is_some_and(|e| e.burning()) {
                     caught = Some(t);
                 }
@@ -1231,11 +1235,12 @@ fn an_electric_held_flat_out_sparks_then_burns() {
                 }
             }
             println!(
-                "FIRE {model} held at {:.0}% of its pedal: its motor at most {most:.0} °C; warned {} ({sparks} sparks), caught {}, {:.0}% charge left; then parked: its pack {}, {:.0} kW at most, all out {}",
+                "FIRE {model} held at {:.0}% of its pedal: its motor at most {most:.0} °C; warned {} ({sparks} sparks), caught {}, {:.0}% charge left, the battery limping {}; then parked: its pack {}, {:.0} kW at most, all out {}",
                 f * 100.0,
                 warned.map_or("never".into(), |t| format!("at {t:.1} s")),
                 caught.map_or("never".into(), |t| format!("at {t:.1} s")),
                 charge * 100.0,
+                limped.map_or("never".into(), |t| format!("from {t:.1} s")),
                 pack_at.map_or("never caught".into(), |t| format!("caught {t:.0} s on")),
                 most_kw,
                 out_at.map_or(
@@ -1250,8 +1255,16 @@ fn an_electric_held_flat_out_sparks_then_burns() {
             if f < 0.95 {
                 assert!(caught.is_none() && warned.is_none(), "{model} at {f}");
             } else {
-                assert!(caught.is_some(), "{model} never caught at {f}");
-                assert!(warned.is_some_and(|w| Some(w) < caught), "no warning first");
+                // (held at 95% its battery may limp first and the motor cool: the coordinator's
+                // "it's fine if the battery limps first at 95%", fire3)
+                let limped_first = limped.is_some_and(|l| caught.is_none_or(|c| l < c));
+                assert!(
+                    caught.is_some() || (f < 1.0 && limped_first),
+                    "{model} never caught at {f}"
+                );
+                if caught.is_some() {
+                    assert!(warned.is_some_and(|w| Some(w) < caught), "no warning first");
+                }
                 assert!(sparks <= 12, "the warning went on: {sparks} sparks");
             }
         }

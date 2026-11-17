@@ -86,6 +86,8 @@ pub(crate) struct Battery {
     /// Its motor's windings (°C, fire3), and whether it has given its warning sparks since it was
     /// last cool, and the rounds of the burst still to come.
     pub(crate) motor: f32,
+    /// The hottest its motor has been (°C), for the measures.
+    pub(crate) motor_most: f32,
     pub(crate) warned: bool,
     pub(crate) burst: u8,
     pub(crate) fault: f32,
@@ -106,6 +108,7 @@ impl Default for Battery {
             heat: crate::fire::AMBIENT,
             load: 0.0,
             motor: crate::fire::AMBIENT,
+            motor_most: crate::fire::AMBIENT,
             warned: false,
             burst: 0,
             fault: 0.0,
@@ -152,6 +155,7 @@ impl Battery {
         let settle = air + share / MOTOR_AT * (MOTOR_FAILS - air);
         self.motor += (settle - self.motor) * (secs / MOTOR_SECS).min(1.0);
         self.motor = self.motor.max(air);
+        self.motor_most = self.motor_most.max(self.motor);
     }
 
     /// Charged by a post for `secs`, one that fills it from empty in `full_in` s.
@@ -220,7 +224,7 @@ pub(crate) fn throttle(file: &VehicleFile, b: &Battery, forward: f32, rpm: f32) 
 pub(crate) const MOTOR_FAILS: f32 = 180.0;
 pub(crate) const MOTOR_WARN: f32 = 172.0;
 pub(crate) const MOTOR_AT: f32 = 0.86;
-pub(crate) const MOTOR_SECS: f32 = 20.0;
+pub(crate) const MOTOR_SECS: f32 = 30.0;
 pub(crate) const MOTOR_REARM: f32 = 20.0;
 
 /// The pack's heat (fire2): it sparks from `SPARKS_AT` (°C) and its cells run away from
