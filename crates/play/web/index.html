@@ -248,7 +248,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
-   ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill."]]}
+   ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
+   ["", "Knocked over or stuck, a robot zaps a few metres to a place it can stand, with a flash and a crack."]]}
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
@@ -3433,6 +3434,8 @@ const SOUNDS = {
   // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
+  // a base robot zapping to a spot near by (D-189's addition): a crack and a falling whine
+  robot_zap: (out, t) => { noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, 0.25, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, 0.18, 'square', 220, 90, 0.08); },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
   // pulled out (a thump and a whine running down), fritzing (a crackle), D-154's addition
@@ -5784,6 +5787,14 @@ function onEvent(e) {
   if (e.k === 'repair') burst(sparks, e.at, 6, 2.5, [0, 1.2, 0], 1.2, SPARK, 0.35, 6, { size: 0.025 });
   if (e.k === 'repaired') { burst(sparks, e.at, 40, 3.5, [0, 1.5, 0], 1, SPARK, 0.5, 6, { size: 0.03 }); soundReload(); }
   if (e.k === 'say') say(e.text, e.at, e.robot);
+  // a base robot's zap (D-189's addition): a blue-white flash where it was and where it is
+  if (e.k === 'robot_zap') {
+    for (const p of [e.at, e.to]) {
+      if (!p) continue;
+      burst(sparks, [p[0], p[1] + 1.0, p[2]], 80, 3.2, [0, 0.6, 0], 1, [0.7, 0.9, 1], 0.5, -0.4, { size: 0.04, drag: 1.4 });
+      burst(sparks, [p[0], p[1] + 0.2, p[2]], 40, 2.0, [0, 1.2, 0], 0.6, [1, 1, 1], 0.35, 1, { size: 0.03 });
+    }
+  }
   if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds

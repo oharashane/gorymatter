@@ -2,7 +2,7 @@
 # D-189's pictures: for each scene, a server of this build on PORT (8532 unless given) and one page
 # filming it (film.js; its player is the one the scene is about), each made an MP4 by
 # train/runs/robot/encode.sh: train/runs/base/<scene>.mp4.
-#   bash train/runs/base/scenes.sh [PORT [SCENE ...]]     scenes: above zombie caught breakout doom
+#   bash train/runs/base/scenes.sh [PORT [SCENE ...]]     scenes: above zombie caught breakout doom zap
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/base
 BIN=target/release/play
@@ -16,7 +16,8 @@ for s in $SCENES; do
     caught) DEMO=caught; AT=10; SUBJECT=1; WHO=2; START="74,153;100,190"; CAM="79,4.5,157,63,1,146"; DUR=85 ;;
     breakout) DEMO=breakout; AT=3; WAND=1; SUBJECT=1; START="74,153;100,190"; CAM="65.5,2.6,147.5,60.5,1.2,144";
       ACTS="5:yaw=-1.5708;5:look=-0.47;6:E;7:yaw=2.31;7:look=0;7.2:key=KeyW+;7.8:key=KeyW-;8.5:slot=3;9:yaw=-1.515;9:look=-0.15;9.5:grab=1;10:key=KeyS+;12.5:key=KeyS-;12.5:grab=0;13.5:look=0;13.5:goto=58.8,145.5;16:goto=63.8,145.45"; DUR=30 ;;
-    doom) DEMO=doom; AT=15; SUBJECT=1; WHO=2; START="104,151;100,190"; FOLLOW="4.5,3.2,-5.5"; DUR=50 ;;
+    zap) DEMO=zap; AT=8; START=121,151; CAM="125.5,2.8,147.5,121,1.3,139"; DUR=20 ;;
+    doom) DEMO=doom; AT=10; SUBJECT=1; WHO=2; START="110,148;100,190"; FOLLOW="-5.5,3.2,-4.5"; DUR=60 ;;
   esac
   rm -rf $OUT/frames-$s
   env PLAY_HORDE=- PLAY_SPIDERS=0 PLAY_NO_CABS=1 GORYMATTER_STATE= PLAY_START=$START ${DEMO:+PLAY_BASE_DEMO=$DEMO PLAY_BASE_AT=$AT} ${WHO:+PLAY_BASE_WHO=$WHO} ${WAND:+PLAY_WAND=1} \

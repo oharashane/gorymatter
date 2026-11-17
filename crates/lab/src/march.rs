@@ -187,6 +187,29 @@ impl Style {
         turn_step: 0.45,
     };
 
+    /// A run (D-189's addition, termination only): march's body with shorter, quicker steps, little
+    /// time on both feet, the trunk leaning into it and the arms pumping. Its constants are march's
+    /// tune's; tried, not searched.
+    pub const RUN: Style = Style {
+        name: "run",
+        speed: 2.2,
+        step: 0.38,
+        double: 0.08,
+        lift: 0.12,
+        boxy: 3.0,
+        height: 0.84,
+        width: 0.07,
+        lean: 0.12,
+        arm_swing: 0.45,
+        arm_fwd: 0.05,
+        arm_hang: 1.35,
+        elbow: 1.1,
+        scan: 0.0,
+        scan_period: 1.0,
+        head_pitch: 0.02,
+        turn_step: 0.35,
+    };
+
     pub fn named(name: &str) -> Option<Style> {
         Style::ALL.iter().copied().find(|s| s.name == name)
     }

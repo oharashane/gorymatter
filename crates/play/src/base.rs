@@ -227,6 +227,14 @@ pub(crate) struct Brain {
     leg: usize,
     /// Down and lying, another made in its place.
     pub(crate) replaced: bool,
+    /// When it last zapped (D-189's addition), whether it last looked for a place and found none,
+    /// and where it was and since when it has been trying to walk (for being stuck).
+    pub(crate) zapped: Option<u64>,
+    pub(crate) no_place: bool,
+    track: Option<(u64, Vec3)>,
+    walking: u32,
+    /// How many times it has zapped, for the tests.
+    pub(crate) zaps: u32,
     /// Its walk's name, for the one made in its place.
     pub(crate) walk: &'static str,
 }
@@ -293,6 +301,27 @@ pub(crate) const WALKS: [&str; 6] = ["march", "march", "march", "march", "march"
 const REPLACE: f32 = 60.0;
 const LIES: f32 = 600.0;
 
+/// The zap (D-189's addition; the owner: "maybe they have simple short range teleportation, a quick
+/// zap to a near by spot back to upright posture, even different elevation"): a robot fallen and
+/// lying `ZAP_DOWN` s, or trying to walk most of `STUCK_SECS` s and making less than `STUCK_GO` m of
+/// way, zaps to a standing place within `ZAP_REACH` m (a kerb's top or a ledge among them, up to
+/// `ZAP_UP` m over or under it, one it can see from where it is), the nearest such place toward where
+/// it was going; at most once in
+/// `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one missing a limb lies as before).
+const ZAP_DOWN: f32 = 2.0;
+const STUCK_SECS: f32 = 4.0;
+const STUCK_GO: f32 = 0.3;
+const ZAP_REACH: f32 = 4.0;
+const ZAP_UP: f32 = 2.5;
+pub(crate) const ZAP_GAP: f32 = 8.0;
+/// After a zap it stands this long before it walks (s), and lands no nearer another robot than
+/// `ZAP_APART` (m).
+const ZAP_SETTLE: f32 = 0.6;
+const ZAP_APART: f32 = 1.2;
+/// After someone to kill it walks at this pace (m/s asked; march's walk at 2.0 holds on the flat and
+/// goes 0.81 m/s against 0.66 at its own 1.2, D-189's addition; the run fell from 1.6).
+pub(crate) const TERMINATE_PACE: f32 = 2.0;
+
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
 
@@ -311,6 +340,11 @@ impl Brain {
             leg: 0,
             replaced: false,
             walk: "march",
+            zapped: None,
+            no_place: false,
+            track: None,
+            walking: 0,
+            zaps: 0,
         }
     }
 
@@ -407,6 +441,8 @@ pub(crate) struct BaseState {
     pub(crate) zombie_heads: u32,
     pub(crate) blows: u32,
     pub(crate) kills: u32,
+    /// Robots after someone to kill walk at their walk's own pace (a measure's switch).
+    pub(crate) no_run: bool,
 }
 
 impl BaseState {
@@ -1131,7 +1167,8 @@ impl Game {
                 continue;
             }
             let down = (tick - since) as f32 * DT;
-            if !b.replaced && down >= REPLACE {
+            let whole = !tr.body.spec.parts.iter().any(|p| p.cut);
+            if !b.replaced && down >= REPLACE && (b.no_place || !whole) {
                 b.replaced = true;
                 make.push((b.duty, b.walk));
             }
@@ -1172,6 +1209,211 @@ impl Game {
         }
     }
 
+    /// Robot `t` fallen, or stuck, and due a zap (see `ZAP_DOWN`): zapped to a standing place near by,
+    /// upright. Whether it zapped.
+    fn zap_check(&mut self, t: usize, base: &city::base::Base) -> bool {
+        let tick = self.tick;
+        let (life, pelvis, walking, whole) = {
+            let tr = &self.troopers.list[t];
+            (
+                tr.life,
+                self.body_at(tr.body.parts[h::PELVIS]),
+                tr.cmd.speed > 0.0 && tr.next < tr.route.len(),
+                !tr.body.spec.parts.iter().any(|p| p.cut),
+            )
+        };
+        let Some(b) = self.troopers.list[t].brain.as_deref_mut() else {
+            return false;
+        };
+        if !whole || b.resting {
+            return false;
+        }
+        if b.zapped.is_some_and(|z| ((tick - z) as f32) * DT < ZAP_GAP) {
+            b.track = None;
+            return false;
+        }
+        let due = match life {
+            Life::Down(since) => since <= tick && ((tick - since) as f32) * DT >= ZAP_DOWN,
+            Life::Rising(_) => false,
+            Life::Up => {
+                // (stuck: trying to walk most of the while, little way made)
+                if walking {
+                    b.walking += 1;
+                }
+                match b.track {
+                    None => {
+                        b.track = Some((tick, pelvis));
+                        b.walking = 0;
+                        false
+                    }
+                    Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
+                        let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
+                        let stuck = tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        b.track = Some((tick, pelvis));
+                        b.walking = 0;
+                        stuck
+                    }
+                    _ => false,
+                }
+            }
+        };
+        if !due {
+            return false;
+        }
+        // toward where it was going: its route's next point, else its post or round
+        let toward = {
+            let tr = &self.troopers.list[t];
+            tr.route.get(tr.next).copied()
+        }
+        .unwrap_or_else(|| self.duty_home(t, base));
+        let fallen = life != Life::Up;
+        match self.zap_place(t, pelvis, toward, fallen) {
+            Some(spot) => {
+                self.zap_trooper(t, spot, toward, if fallen { "fallen" } else { "stuck" });
+                true
+            }
+            None => {
+                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                    b.no_place = true;
+                    b.zapped = Some(tick);
+                }
+                false
+            }
+        }
+    }
+
+    /// A standing place within `ZAP_REACH` of robot `t` at `at` for it to zap to: fallen, the nearest
+    /// to where it lies first (then toward `toward`), so the zap is short and no faster than walking;
+    /// stuck, the nearest to `toward` first, to get past what stopped it. Ground or a top within `ZAP_UP` over or under its feet, head room over it and
+    /// nothing within its body's width round it (rays across at a shin's and a chest's height).
+    fn zap_place(&self, t: usize, at: Vec3, toward: Vec3, fallen: bool) -> Option<Vec3> {
+        let own = &self.troopers.list[t].body.parts;
+        let feet = self.floor_at(at.x, at.z, at.y + 0.5);
+        let filter = QueryFilter::new().exclude_bodies(own);
+        let hits = |from: Vec3, d: Vec3| -> bool {
+            let ray = oxijolt::RayCast::new(v3(from), d.into());
+            self.world.cast_ray(&ray, &filter).ok().flatten().is_some()
+        };
+        let mut spots = Vec::new();
+        for (ring, r) in [1.5f32, 2.5, ZAP_REACH].into_iter().enumerate() {
+            for k in 0..16 {
+                let a = k as f32 * std::f32::consts::TAU / 16.0;
+                let x = at.x + r * a.sin();
+                let z = at.z + r * a.cos();
+                spots.push((ring, Vec3::new(x, 0.0, z)));
+            }
+        }
+        let goal = toward.with_y(0.0);
+        spots.sort_by(|(rp, p), (rq, q)| {
+            let by = p.distance(goal).total_cmp(&q.distance(goal));
+            if fallen { rp.cmp(rq).then(by) } else { by }
+        });
+        let others: Vec<Vec3> = (0..self.troopers.list.len())
+            .filter(|&o| o != t)
+            .map(|o| self.body_at(self.troopers.list[o].body.parts[h::PELVIS]).with_y(0.0))
+            .collect();
+        for (_, p) in spots {
+            if others.iter().any(|o| o.distance(p) < ZAP_APART) {
+                continue;
+            }
+            let top = self.floor_at(p.x, p.z, feet + ZAP_UP + 0.5);
+            if (top - feet).abs() > ZAP_UP || top < -5.0 {
+                continue;
+            }
+            let base = Vec3::new(p.x, top, p.z);
+            // (a place it can see from where it is: no zap through a wall)
+            let chest = Vec3::new(at.x, feet + 1.2, at.z);
+            if hits(chest, base + Vec3::Y * 1.2 - chest) {
+                continue;
+            }
+            // (head room, and not inside anything: a ray up from just over the top meets nothing)
+            if hits(base + Vec3::Y * 0.05, Vec3::Y * 2.1) {
+                continue;
+            }
+            let clear = [0.35f32, 1.2].iter().all(|&y| {
+                (0..8).all(|k| {
+                    let a = k as f32 * std::f32::consts::TAU / 8.0;
+                    !hits(base + Vec3::Y * y, Vec3::new(a.sin(), 0.0, a.cos()) * 0.5)
+                })
+            });
+            if clear {
+                return Some(base);
+            }
+        }
+        None
+    }
+
+    /// Robot `t` zapped to `spot` (its feet), upright there facing `toward`: the same robot, its mind
+    /// and walk kept, its body made again standing; a flash and a crack where it was and where it is,
+    /// heard as the page plays it (`robot_zap`).
+    fn zap_trooper(&mut self, t: usize, spot: Vec3, toward: Vec3, why: &str) {
+        let tick = self.tick;
+        let (kind, style_name, tune, from, pace) = {
+            let tr = &self.troopers.list[t];
+            (
+                tr.kind,
+                tr.walker.style.name,
+                tr.walker.tune,
+                self.body_at(tr.body.parts[h::PELVIS]),
+                tr.pace,
+            )
+        };
+        let d = (toward - spot).with_y(0.0);
+        let yaw = if d.length() > 0.1 { d.x.atan2(d.z) } else { 0.0 };
+        let style = if style_name == "run" {
+            Style::RUN
+        } else {
+            Style::named(style_name).unwrap_or(Style::MARCH)
+        };
+        let Ok(nt) = self.spawn_trooper_with(spot, yaw, style, kind, ARMS) else {
+            return;
+        };
+        let mut fresh = self.troopers.list.remove(nt);
+        fresh.walker.set_tune(tune);
+        // (it stands a moment on the spot before it walks on: from a standstill straight into a
+        // stride it fell)
+        fresh.start_at = fresh.start_at.max(tick + (ZAP_SETTLE / DT) as u64);
+        fresh.pace = pace;
+        fresh.mood = self.troopers.list[t].mood;
+        let mut old = std::mem::replace(&mut self.troopers.list[t], fresh);
+        if let Some(mut b) = old.brain.take() {
+            b.zapped = Some(tick);
+            b.no_place = false;
+            b.track = None;
+            b.strike = None;
+            b.fist_was = None;
+            b.zaps += 1;
+            if let Some(who) = b.holding.take() {
+                self.robot_lets_go(who);
+            }
+            self.troopers.list[t].brain = Some(b);
+        }
+        let _ = self.world.remove_ragdoll(old.body.id);
+        for o in old.objs.drain(..) {
+            self.remove_obj(o);
+        }
+        if self.troopers.list[t].mood == Mood::Berserk {
+            // (its eyes as they were: the head's object is new)
+            self.troopers.list[t].mood = Mood::Calm;
+            self.set_trooper_mood(t, Mood::Berserk);
+        }
+        println!(
+            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1})",
+            tick as f32 * DT,
+            from.x,
+            from.y,
+            from.z,
+            spot.x,
+            spot.y,
+            spot.z
+        );
+        self.event(
+            "robot_zap",
+            from,
+            json!({"to": [spot.x, spot.y, spot.z]}),
+        );
+    }
+
     /// Robot `t`'s mind this tick (see the module's note).
     fn robot_mind(&mut self, t: usize, base: &city::base::Base, players: &[Vec3]) {
         let tick = self.tick;
@@ -1180,6 +1422,10 @@ impl Game {
             (self.body_at(tr.body.parts[h::PELVIS]), tr.life)
         };
         let here = pelvis.with_y(0.0);
+        // fallen or stuck: a zap to a standing place near by (D-189's addition)
+        if self.zap_check(t, base) {
+            return;
+        }
         if life != Life::Up {
             // (down, it lets go of whoever it held)
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
@@ -1424,7 +1670,10 @@ impl Game {
         tr.route = vec![goal.with_y(0.0)];
         tr.next = 0;
         tr.lap = false;
-        tr.start_at = 0;
+        // (a robot just zapped keeps its moment on the spot, `ZAP_SETTLE`)
+        if tr.start_at <= self.tick {
+            tr.start_at = 0;
+        }
         // (it turns as it walks to what it goes after, and on the spot only when far round)
         tr.spot_turn = 1.2;
         if d.length() > 0.01 {
@@ -2228,6 +2477,9 @@ impl Game {
             if self.troopers.list[t].mood != mood {
                 self.set_trooper_mood(t, mood);
             }
+            // (after someone to kill, its fastest walk that holds, D-189's addition)
+            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(TERMINATE_PACE);
+            self.troopers.list[t].pace = pace;
         }
     }
 }
@@ -2299,7 +2551,25 @@ impl Game {
                 self.jail(0, 0, &b);
             }
             "doom" => self.doom(id, "the base's demo"),
-            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout or doom"),
+            // (the base robot nearest the first player shoved over at its chest: it lies, then zaps)
+            "zap" => {
+                let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                let near = (0..self.troopers.list.len())
+                    .filter(|&t| self.troopers.list[t].brain.is_some())
+                    .min_by(|&a, &b| {
+                        let pa = self.body_at(self.troopers.list[a].body.parts[h::PELVIS]);
+                        let pb = self.body_at(self.troopers.list[b].body.parts[h::PELVIS]);
+                        pa.distance(me).total_cmp(&pb.distance(me))
+                    });
+                if let Some(t) = near {
+                    let chest = self.troopers.list[t].body.parts[h::CHEST];
+                    let at = self.body_at(chest);
+                    let way = (at - me).with_y(0.0).normalize_or(Vec3::Z);
+                    self.knock(chest, at, way * 400.0);
+                    println!("play: the base's demo: robot {t} shoved over");
+                }
+            }
+            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout, doom or zap"),
         }
     }
 }

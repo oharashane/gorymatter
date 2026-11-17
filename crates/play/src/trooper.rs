@@ -177,6 +177,8 @@ pub(crate) struct Trooper {
     pub(crate) kind: Kind,
     /// A robot of the base: its mind (D-189).
     pub(crate) brain: Option<Box<crate::base::Brain>>,
+    /// The pace it walks its route at, if not its walk's own (m/s).
+    pub(crate) pace: Option<f32>,
 }
 
 /// The robots, their body and what is left of the wrecked.
@@ -369,6 +371,7 @@ impl Game {
             knock_at: None,
             kind,
             brain: None,
+            pace: None,
         });
         Ok(n)
     }
@@ -466,7 +469,7 @@ impl Game {
                             let facing = march::yaw_of(s.rot[h::PELVIS]);
                             let off = march::angle_diff(want, facing).abs();
                             if off < tr.spot_turn {
-                                speed = tr.walker.style.speed;
+                                speed = tr.pace.unwrap_or(tr.walker.style.speed);
                             }
                         }
                     }

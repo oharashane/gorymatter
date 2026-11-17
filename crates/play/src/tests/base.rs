@@ -243,6 +243,8 @@ fn robot_blows_measured() {
         }
         let alive = z < g.zombies.len() && g.zombie_alive(z);
         let up = g.troopers.list.get(t).is_some_and(|tr| tr.life == Life::Up);
+        let zaps = g.troopers.list.get(t).and_then(|tr| tr.brain.as_deref()).map_or(0, |b| b.zaps);
+        println!("ROBOT BLOW {k} zaps: {zaps}");
         println!(
             "ROBOT BLOW {k} (zombie {dx:.1}, {dz:.1} m off): {blows} blows, parts off {}, heads {}, first at {}, fist fastest {fastest:.1} m/s, hardest jolt near it {hardest:.1} m/s, zombie alive {alive}, robot up {up} (fell at {fell:?})",
             g.base.zombie_parts,
@@ -257,37 +259,88 @@ fn robot_blows_measured() {
 #[test]
 #[ignore = "a measure: cargo test -p play --release termination_measured -- --ignored --nocapture"]
 fn termination_measured() {
-    for robots in [1usize, 3] {
+    for run in [false, true] {
+        for (robots, off) in [(1usize, 4.0f32), (3, 4.0), (1, 12.0), (3, 12.0)] {
+            let mut g = floor(1);
+            g.base.no_run = !run;
+            put(&mut g, 0, AT + Vec3::new(0.0, 0.0, off));
+            let ts: Vec<usize> = (0..robots)
+                .map(|r| {
+                    guard(
+                        &mut g,
+                        AT + Vec3::new(r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0, 0.0, 0.0),
+                        0.0,
+                    )
+                })
+                .collect();
+            let id = g.players[0].id;
+            g.doom(id, "a measure");
+            let mut died = None;
+            for i in 0..(60.0 / DT) as usize {
+                g.players[0].input = Input::default();
+                g.step();
+                if matches!(g.players[0].mode, Mode::Dead { .. }) {
+                    died = Some(i as f32 * DT);
+                    break;
+                }
+            }
+            let fallen = ts
+                .iter()
+                .filter(|&&t| t >= g.troopers.list.len() || g.troopers.list[t].life != Life::Up)
+                .count();
+            let zaps: u32 = ts
+                .iter()
+                .filter_map(|&t| g.troopers.list.get(t).and_then(|tr| tr.brain.as_deref()))
+                .map(|b| b.zaps)
+                .sum();
+            println!(
+                "TERMINATION {} {robots} robot(s), standing still {off:.0} m off: dead at {}, blows {}, robots down at the end {fallen}, zaps {zaps}",
+                if run { "pace 2.0" } else { "own pace" },
+                died.map_or("never (60 s)".into(), |s| format!("{s:.1} s")),
+                g.base.blows
+            );
+        }
+    }
+}
+
+/// D-189's addition, the zap with zombies pressing: a guard on the far floor with player 0 close
+/// behind it (1 m, so the zombies crowd against the robot to reach them) and five zombies coming for
+/// the player from 8 to 12 m in front, for 60 s (or until the player is dead): how often it fell
+/// and zapped, and what it did to the zombies.
+#[test]
+#[ignore = "a measure: cargo test -p play --release zombies_pressing_measured -- --ignored --nocapture"]
+fn zombies_pressing_measured() {
+    for k in 0..3u32 {
         let mut g = floor(1);
-        put(&mut g, 0, AT + Vec3::new(0.0, 0.0, 4.0));
-        let ts: Vec<usize> = (0..robots)
-            .map(|r| {
-                guard(
-                    &mut g,
-                    AT + Vec3::new(r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0, 0.0, 0.0),
-                    0.0,
-                )
-            })
-            .collect();
-        let id = g.players[0].id;
-        g.doom(id, "a measure");
-        let mut died = None;
+        put(&mut g, 0, AT + Vec3::new(0.0, 0.0, -1.0));
+        let t = guard(&mut g, AT, 0.0);
+        for z in 0..5 {
+            let a = (z as f32 - 2.0) * 0.35 + k as f32 * 0.1;
+            let r = 8.0 + z as f32;
+            g.spawn_zombie_of(0, AT + Vec3::new(r * a.sin(), 0.0, r * a.cos()), std::f32::consts::PI)
+                .expect("a zombie");
+        }
+        let (mut downs, mut was_up, mut died) = (0, true, None);
         for i in 0..(60.0 / DT) as usize {
-            g.players[0].input = Input::default();
             g.step();
+            let up = g.troopers.list[t].life == Life::Up;
+            if was_up && !up {
+                downs += 1;
+            }
+            was_up = up;
             if matches!(g.players[0].mode, Mode::Dead { .. }) {
                 died = Some(i as f32 * DT);
                 break;
             }
         }
-        let fallen = ts
-            .iter()
-            .filter(|&&t| t >= g.troopers.list.len() || g.troopers.list[t].life != Life::Up)
-            .count();
+        let b = g.troopers.list[t].brain.as_deref().unwrap();
         println!(
-            "TERMINATION {robots} robot(s), standing still 4 m off: dead at {}, blows {}, robots fallen {fallen}",
-            died.map_or("never (60 s)".into(), |s| format!("{s:.1} s")),
-            g.base.blows
+            "ZOMBIES PRESSING {k}: the guard went down {downs} times and zapped {} times in {}; zombies' heads off {}, parts {}; {:?} at the end",
+            b.zaps,
+            died.map_or("60 s".into(), |s| format!("{s:.1} s (the player killed)")),
+            g.base.zombie_heads,
+            g.base.zombie_parts,
+            g.troopers.list[t].life
         );
     }
 }
@@ -599,10 +652,13 @@ fn base_walks_measured() {
     for (t, tr) in g.troopers.list.iter().enumerate().take(fell.len()) {
         let br = tr.brain.as_deref().unwrap();
         println!(
-            "BASE WALKS robot {t} ({}, {:?}): fell at {:?}",
-            br.walk, br.duty, fell[t]
+            "BASE WALKS robot {t} ({}, {:?}): first down at {:?}, zapped {} times, {:?} at the end",
+            br.walk, br.duty, fell[t], br.zaps, tr.life
         );
     }
+    let zaps: u32 = g.troopers.list.iter().filter_map(|t| t.brain.as_deref()).map(|b| b.zaps).sum();
+    let up = g.troopers.list.iter().filter(|t| t.life == Life::Up).count();
+    println!("BASE WALKS: {zaps} zaps in 120 s among {} robots, {up} up at the end", g.troopers.list.len());
     println!(
         "BASE WALKS: {} of {} fell in 120 s; zombies' heads off {}, parts {}",
         fell.iter().filter(|f| f.is_some()).count(),
@@ -670,4 +726,127 @@ fn getting_out_of_a_cell_dooms_you() {
     assert!(g.base.doomed.contains(&id), "doomed");
     assert!(skull, "the skull on their screen");
     assert!(red >= 1, "some robot's eyes red");
+}
+
+/// D-189's addition (the owner: "maybe in terminator mode they could run"): a robot told to walk 25 m
+/// down the far floor at a pace, on march's walk and on the run: whether it stays up and how fast it
+/// goes.
+#[test]
+#[ignore = "a measure: cargo test -p play --release robot_paces_measured -- --ignored --nocapture"]
+fn robot_paces_measured() {
+    for (style, tune) in [(Style::MARCH, "march"), (Style::RUN, "march")] {
+        for pace in [1.2f32, 1.6, 2.0, 2.5, 3.0] {
+            let mut g = floor(0);
+            let t = g.spawn_trooper(AT, 0.0, Style::MARCH).expect("a robot");
+            {
+                let tr = &mut g.troopers.list[t];
+                let mut w = lab::march::Walker::new(&g.world, &tr.body, style);
+                w.set_tune(lab::march::Tune::for_style(tune));
+                tr.walker = w;
+                tr.pace = Some(pace);
+            }
+            for _ in 0..60 {
+                g.step();
+            }
+            let from = pelvis(&g, t);
+            g.troopers.list[t].route = vec![AT + Vec3::Z * 40.0];
+            let (mut fell, mut at20) = (None, None);
+            for i in 0..(30.0 / DT) as usize {
+                g.step();
+                if g.troopers.list[t].life != Life::Up {
+                    fell = Some(i as f32 * DT);
+                    break;
+                }
+                if at20.is_none() && pelvis(&g, t).z - from.z > 20.0 {
+                    at20 = Some(i as f32 * DT);
+                    break;
+                }
+            }
+            let went = pelvis(&g, t).z - from.z;
+            println!(
+                "ROBOT PACE {} at {pace:.1} m/s asked: {}, went {went:.1} m{}",
+                style.name,
+                fell.map_or("up".into(), |s| format!("fell at {s:.1} s")),
+                at20.map_or(String::new(), |s| format!(", 20 m in {s:.1} s ({:.2} m/s, {:.1} mph)", 20.0 / s, 20.0 / s * 2.237))
+            );
+        }
+    }
+}
+
+/// D-189's addition, the zap: a base robot on the far floor shoved over lies, then zaps to a
+/// standing place near by and is up there at once; when, how far, and the flash and crack sent.
+#[test]
+fn a_fallen_robot_zaps_back_upright() {
+    let mut g = floor(1);
+    put(&mut g, 0, AT + Vec3::new(0.0, 0.0, 20.0));
+    let t = guard(&mut g, AT, 0.0);
+    let chest = g.troopers.list[t].body.parts[h::CHEST];
+    let at = g.body_at(chest);
+    g.knock(chest, at, Vec3::Z * 400.0);
+    let (mut down, mut zapped, mut event) = (None, None, false);
+    let from = pelvis(&g, t);
+    for i in 0..(10.0 / DT) as usize {
+        g.step();
+        let tr = &g.troopers.list[t];
+        if down.is_none() && tr.life != Life::Up {
+            down = Some(i as f32 * DT);
+        }
+        if g.events.iter().any(|e| e["k"] == "robot_zap") {
+            event = true;
+        }
+        g.events.clear();
+        if zapped.is_none() && tr.brain.as_deref().is_some_and(|b| b.zaps > 0) {
+            zapped = Some(i as f32 * DT);
+        }
+    }
+    let to = pelvis(&g, t);
+    let life = g.troopers.list[t].life;
+    println!(
+        "ROBOT ZAP: down at {down:?} s, zapped at {zapped:?} s, {:.2} m from where it stood, {life:?} 10 s on, the zap sent {event}",
+        (to - from).with_y(0.0).length()
+    );
+    assert!(down.is_some(), "it went down");
+    assert!(zapped.is_some() && event, "it zapped");
+    assert_eq!(life, Life::Up, "up after the zap");
+}
+
+/// D-189's addition, the zap up a ledge: a guard whose post is on a platform 0.8 m high (too high to
+/// step up) walks to its edge and is stopped there, or falls against it, and zaps onto its top.
+#[test]
+fn a_stopped_robot_zaps_up_onto_a_ledge() {
+    let mut g = floor(1);
+    put(&mut g, 0, AT + Vec3::new(6.0, 0.0, 0.0));
+    g.world
+        .create_body(
+            &oxijolt::Shape::new_box(Vec3::new(4.0, 0.4, 3.0).into()).expect("a box"),
+            &oxijolt::BodySettings::new_static()
+                .position(v3(AT + Vec3::new(0.0, 0.4, 4.5)))
+                .friction(0.8),
+        )
+        .expect("the platform");
+    let t = guard(&mut g, AT, 0.0);
+    if let Some(b) = g.troopers.list[t].brain.as_deref_mut() {
+        b.duty = Duty::Guard {
+            at: AT + Vec3::new(0.0, 0.0, 4.0),
+            facing: 0.0,
+        };
+    }
+    let mut zapped = None;
+    for i in 0..(20.0 / DT) as usize {
+        g.step();
+        if zapped.is_none() && g.troopers.list[t].brain.as_deref().is_some_and(|b| b.zaps > 0) {
+            zapped = Some(i as f32 * DT);
+        }
+    }
+    let p = pelvis(&g, t);
+    let life = g.troopers.list[t].life;
+    println!(
+        "ROBOT LEDGE: zapped at {zapped:?} s, its pelvis at ({:.2}, {:.2}, {:.2}) 20 s on, {life:?}",
+        p.x - AT.x,
+        p.y,
+        p.z - AT.z
+    );
+    assert!(zapped.is_some(), "it zapped");
+    assert!(p.y > 1.3 && p.z - AT.z > 1.5, "on the platform");
+    assert_eq!(life, Life::Up, "up there");
 }
