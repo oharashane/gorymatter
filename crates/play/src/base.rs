@@ -318,9 +318,22 @@ pub(crate) const ZAP_GAP: f32 = 8.0;
 /// `ZAP_APART` (m).
 const ZAP_SETTLE: f32 = 0.6;
 const ZAP_APART: f32 = 1.2;
-/// After someone to kill it walks at this pace (m/s asked; march's walk at 2.0 holds on the flat and
-/// goes 0.81 m/s against 0.66 at its own 1.2, D-189's addition; the run fell from 1.6).
-pub(crate) const TERMINATE_PACE: f32 = 2.0;
+/// After someone to kill it walks at this pace (m/s asked, D-189's addition: march's walk at 1.6 goes
+/// 0.75 m/s against 0.66 at its own 1.2; the run fell from 1.6; at 2.0, 0.81 m/s, it held 20 m
+/// but a third of robots walking the yard's legs and 90 m straight fell within two minutes, at 1.6
+/// none).
+pub(crate) const TERMINATE_PACE: f32 = 1.6;
+
+/// The pace after someone to kill: `TERMINATE_PACE`, or `PLAY_TERMINATE_PACE` for a measure.
+pub(crate) fn terminate_pace() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("PLAY_TERMINATE_PACE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(TERMINATE_PACE)
+    })
+}
 
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
@@ -2478,7 +2491,7 @@ impl Game {
                 self.set_trooper_mood(t, mood);
             }
             // (after someone to kill, its fastest walk that holds, D-189's addition)
-            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(TERMINATE_PACE);
+            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(terminate_pace());
             self.troopers.list[t].pace = pace;
         }
     }
