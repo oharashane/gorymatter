@@ -15,8 +15,10 @@
 // her spot; that Bo's walk is got and drawn as the server had it (the error and the lag measured); Cy
 // buying a car in a paint and the others drawing that paint; Ann at the wheel with Bo riding, every
 // page drawing the same car pose; Bo then at the wheel backing it out while the others watch; Ann
-// shooting Bo (a leg: injured) and cutting him with the sword, Bo dead and starting again; and Bo
-// leaving, the others seeing him go. Every wait is in
+// shooting Bo (a leg: injured) and cutting him with the sword, Bo dead and starting again; Bo
+// leaving, the others seeing him go; and last, a horde climbing out across the town, A, C and D
+// getting and drawing every zombie part alike (until then the world has no zombies and no spiders,
+// `CALM`: a bite at random is not what this checks, mpflake). Every wait is in
 // the server's own time, so a loaded machine slows it but does not fail it; the timing checks (the
 // lag) are waived below 90% of real time. Prints PASS, FAIL or WAIVED for each check with what it
 // measured, a last line `mp: N passed, M failed, K waived`, and exits 1 if anything failed. Pictures
@@ -90,12 +92,29 @@ function qdeg(a, b) {
 
 // ---------------------------------------------------------------- the server
 let server = null;
+// The world's settings for the check: no zombies at the start or kept (none climb out after), no
+// spiders. A zombie climbing out after the reversing car had run down others hunted Ann while she
+// stood by the dealership's wall and bit her: she started again at the start with no gun and no
+// wand, and the fight, its shot, its cut and Bo's death, could not happen (mpflake). What is
+// checked here is the players and the network; a bite by chance is not. What the horde covered,
+// its bodies got and drawn alike under the load of a crowd, has its own phase, last.
+const CALM = { horde: 0, horde_start: 0, spiders: 0 };
+// the settings file, written whole and moved into place (the server reads it again when it changes)
+function writeSettings(set) {
+  fs.mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, 'settings.json');
+  fs.writeFileSync(file + '.tmp', JSON.stringify({ settings: set }));
+  fs.renameSync(file + '.tmp', file);
+  return file;
+}
 function startServer(env) {
+  const settings = writeSettings(CALM);
   return new Promise((resolve, reject) => {
     const child = spawn('nice', ['-n', '19', 'taskset', '-c', '0-7', BIN, '--bind', `127.0.0.1:${PORT}`], {
       cwd: ROOT,
-      // (no state folder: deaths, laps and settings in memory only)
-      env: Object.assign({}, process.env, { GORYMATTER_STATE: '', GORYMATTER_STATS: '', GORYMATTER_LAPS: '', GORYMATTER_SETTINGS: '' }, env),
+      // (no state folder: deaths, laps and stats in memory only; the settings, `CALM`, from the
+      // run's folder)
+      env: Object.assign({}, process.env, { GORYMATTER_STATE: '', GORYMATTER_STATS: '', GORYMATTER_LAPS: '', GORYMATTER_SETTINGS: settings }, env),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     server = child;
@@ -162,12 +181,14 @@ function sampler() {
   if (window.__mp) return;
   const P = window.__play;
   const mp = (window.__mp = { on: false, frames: [], recv: [], ev: [], track: [], who: [] });
+  // (mpflake diag: the whole event for shots, strikes and cuts)
+  const process_raw = (e) => (e && (e.k === 'shot' || e.k === 'strike' || e.k === 'cut' || e.k === 'swing') ? JSON.stringify(e).slice(0, 400) : undefined);
   const rec = (ps) => ps.map((p) => [p.id, p.mode, p.veh, p.feet[0], p.feet[1], p.feet[2], p.kmh]);
   P.tap((s) => {
     if (!mp.on) return;
     mp.recv.push({ w: Date.now(), t: s.t, ps: rec(s.players), cars: mp.track.map((id) => { const a = s.poses.get(id); return a ? Array.from(a) : null; }) });
   }, (e) => {
-    try { mp.ev.push({ w: Date.now(), k: e.k, player: e.player, zone: e.zone }); } catch (_) { /* none */ }
+    try { mp.ev.push({ w: Date.now(), k: e.k, player: e.player, zone: e.zone, raw: process_raw(e) }); } catch (_) { /* none */ }
   });
   const frame = () => {
     requestAnimationFrame(frame);
@@ -219,11 +240,22 @@ class Player {
   keys(add, del = []) { return this.ev(([a, d]) => { const k = window.__play.keys; for (const x of d) k.delete(x); for (const x of a) k.add(x); }, [add, del]); }
   // the run (D-190): W tapped, then pressed again 120 ms later and held, by the page's own key
   // events; whether the page took it as a run
+  // (a page busy on a loaded machine can run its 60 ms timers late: two presses that its own clock
+  // had more than 300 ms apart were not a double tap (the page's `SPRINT_TAP` is 350 ms), and the
+  // tap is made again, up to three times; a fair double tap not taken is not, mpflake)
   run() {
     return this.ev(async () => {
       const t = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyW' }));
-      t('keydown'); await new Promise((r) => setTimeout(r, 60)); t('keyup');
-      await new Promise((r) => setTimeout(r, 60)); t('keydown');
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        t('keydown'); await new Promise((r) => setTimeout(r, 60)); t('keyup');
+        await new Promise((r) => setTimeout(r, 60));
+        const gap = performance.now() - t0;
+        t('keydown');
+        (window.__mpRun = window.__mpRun || []).push({ gap: Math.round(gap), took: window.__play.sprinting(), mode: window.__play.mode(), shop: window.__play.shopOpen(), kits: window.__play.kitsOpen(), court: window.__play.courtOpen() });
+        if (window.__play.sprinting() || gap <= 300) return window.__play.sprinting();
+        t('keyup'); await new Promise((r) => setTimeout(r, 400));
+      }
       return window.__play.sprinting();
     });
   }
@@ -439,6 +471,11 @@ async function outByDoor(p, slot) {
   return !!(await until(2, async () => (await p.mode()) === 0));
 }
 // run toward player `id` as drawn until within `near` m, `most` s of the server's at most
+// the flat distance between players `a` and `b` in D's latest record (the server's)
+function gapOf(a, b) {
+  const s = D.last(), x = s && s.players.find((q) => q.id === a), y = s && s.players.find((q) => q.id === b);
+  return x && y ? flat(x.feet, y.feet) : Infinity;
+}
 async function walkTo(p, id, near, most = 15) {
   const t0 = serverNow(), w0 = Date.now();
   const dist = () => p.ev((id) => {
@@ -452,14 +489,38 @@ async function walkTo(p, id, near, most = 15) {
   // (running while far, walking the last 3 m, so as not to run into them; the run is W tapped and
   // held again, D-190)
   let running = d > near + 3;
-  if (running) await p.run(); else await p.keys(['KeyW']);
+  const took = running ? await p.run() : (await p.keys(['KeyW']), false);
+  // (mpflake diag: every half second of the server's, where D had them and whether the page ran)
+  const trail = [], prog = [];
+  let lastT = -1, sides = 0;
   while (serverNow() - t0 < most && Date.now() - w0 < most * 20000) {
     d = await dist();
+    if (serverNow() - lastT >= 0.5) {
+      lastT = serverNow();
+      const s = D.last(), a = s && s.players.find((q) => q.id === p.id);
+      const pg = await p.ev(() => ({ run: window.__play.sprinting(), w: window.__play.keys.has('KeyW'), mode: window.__play.mode() }));
+      trail.push(`${f2(lastT - t0)}s ${a ? `(${f2(a.feet[0])},${f2(a.feet[1])},${f2(a.feet[2])}) ${f2(a.kmh / 3.6)}m/s` : '?'} run ${pg.run} W ${pg.w} m${pg.mode} d ${f2(d)}`);
+    }
     if (d < near) break;
     if (running && d < near + 3) { await p.walkOn(); running = false; }
+    // (held up: a parked car on the line between them, as the town's jeep in the lot can be,
+    // depending on where B's step away took him, mpflake; a step to the side, as a player does,
+    // and on: each time the other side)
+    const g = gapOf(p.id, id), now = serverNow();
+    prog.push([now, g]);
+    while (prog.length > 1 && now - prog[1][0] >= 0.6) prog.shift();
+    if (now - prog[0][0] >= 0.6 && prog[0][1] - g < 0.4 && g > near + 1) {
+      const side = sides++ % 2 ? 'KeyA' : 'KeyD';
+      trail.push(`held up at ${f2(g)} m: a step ${side === 'KeyD' ? 'right' : 'left'}`);
+      await p.keys([side]);
+      await waitServer(0.6);
+      await p.keys([], [side]);
+      prog.length = 0;
+    }
     await sleep(30);
   }
   await p.keys([], ['KeyW']);
+  note(`walkTo ${p.label} -> ${id} near ${near}: run taken ${took}; ${trail.join(' | ')}`);
   // (too close, past where a blade or a sight would meet them: a step back)
   if (d < near * 0.7) {
     await p.keys(['KeyS']);
@@ -534,6 +595,7 @@ async function walkToPoint(p, at, near, most = 25) {
       if (dt >= 0.3) fastest = Math.max(fastest, flat(seen[i][1], seen[j][1]) / dt);
     }
     runs.push({ took, fastest, span: seen.length ? seen[seen.length - 1][0] - seen[0][0] : 0 });
+    note(`the run's taps on ${p.label}'s page: ${JSON.stringify(await p.ev(() => { const r = window.__mpRun || []; window.__mpRun = []; return r; }))}`);
     await waitServer(0.4);
   }
   return stepTo(p, at, near, 8);
@@ -564,6 +626,40 @@ function carPoint(p, slot, l) {
 function lookAtPart(p, id, part) {
   return p.ev(([id, part]) => { const P = window.__play, at = P.part(id, part); return at ? P.lookAt(at) : null; }, [id, part]);
 }
+// (mpflake diag) the state of the pvp scene: each page's own record of itself and the other, the
+// gun and blade as A's page has them, what A's view meets first (the page's ray), D's latest
+// records, the car's chassis and its nearness to the line from A's eye to B, and the events A heard.
+const pvpDiags = [];
+async function pvpDiag(tag, A, B, chassis, since) {
+  const pageOf = (p, other) => p.ev(([other]) => {
+    const P = window.__play, me = P.me(), o = P.players().find((q) => q.id === other);
+    const cut = (q) => (q ? { id: q.id, mode: q.mode, veh: q.veh, tool: q.tool, slot: q.slot, held: q.held, feet: q.feet.map((v) => +v.toFixed(3)), yaw: q.yaw, pitch: q.pitch } : null);
+    const v = P.view(), cam = P.camPos();
+    return { me: cut(me), other: cut(o), view: v, cam, hitAt: P.hitAt(v[0], v[1], 40), guns: P.guns(), gun: P.gun(), blade: P.blade(), swordAway: P.swordAway(), hurt: P.hurt(), mode: P.mode(),
+      shin: P.part(other, 'shin_l'), chest: P.part(other, 'chest'), lastShot: P.lastShot() };
+  }, [other]);
+  const a = await pageOf(A, B.id), b = await pageOf(B, A.id);
+  const s = D.last();
+  const rec = (id) => { const q = s && s.players.find((x) => x.id === id); return q ? JSON.parse(JSON.stringify(q, (k, v) => (typeof v === 'number' ? +v.toFixed(3) : v))) : null; };
+  const car = chassis != null ? (() => { for (let i = D.snaps.length - 1; i >= 0; i--) { const p = D.snaps[i].poses.get(chassis); if (p) return Array.from(p).map((v) => +v.toFixed(3)); } return null; })() : null;
+  // the car's centre against the segment from A's camera to B's shin as A's page draws them
+  let carToLine = null;
+  if (car && a.cam && a.shin) {
+    const p = a.cam, q = a.shin, d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], L = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const t = Math.max(0, Math.min(1, ((car[0] - p[0]) * d[0] + (car[1] - p[1]) * d[1] + (car[2] - p[2]) * d[2]) / L));
+    carToLine = +dist(car, [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t]).toFixed(3);
+  }
+  const hitGap = a.hitAt && a.cam ? +dist(a.hitAt, a.cam).toFixed(3) : null, shinGap = a.shin && a.cam ? +dist(a.shin, a.cam).toFixed(3) : null;
+  const evs = (await A.ev(() => window.__mp.ev.slice())).filter((e) => e.w >= since && e.raw);
+  const near = [];
+  if (tag === 'start' && s) for (const [slot, v] of D.welcome.vehicles.entries()) { let p = null; for (let i = D.snaps.length - 1; i >= 0 && !p; i--) p = D.snaps[i].poses.get(v.chassis); if (p && flat(p, s.players.find((x) => x.id === B.id).feet) < 40) near.push([slot, v.model, +p[0].toFixed(2), +p[2].toFixed(2)]); }
+  if (near.length) note(`vehicles within 40 m of B: ${JSON.stringify(near)}`);
+  const d = { tag, t: s ? s.t : null, near, A: a, B: b, dA: rec(A.id), dB: rec(B.id), car, carToLine, hitGap, shinGap, evs };
+  pvpDiags.push(d);
+  note(`diag ${tag}: A mode ${a.mode} tool ${a.me && a.me.tool} slot ${a.me && a.me.slot} at ${JSON.stringify(a.me && a.me.feet)}; B mode ${b.mode} at ${JSON.stringify(b.me && b.me.feet)}; A's view meets something ${hitGap} m off (B's shin ${shinGap} m); the car ${carToLine} m off the line; gun ${JSON.stringify(a.gun)}; blade ${a.blade}; ${evs.length} shot/strike events`);
+  try { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, 'pvp-diag.json'), JSON.stringify(pvpDiags, null, 1)); } catch (_) { /* none */ }
+  return d;
+}
 // player `id` as this page draws them: [mode, veh, feet]
 function drawnPlayer(p, id) {
   return p.ev((id) => { const q = window.__play.players().find((x) => x.id === id); return q ? [q.mode, q.veh, q.feet] : null; }, id);
@@ -585,14 +681,19 @@ async function until(secs, f) {
 }
 // a phase: every page and D sampled from now until `stop`
 let phases = 0;
+// (D's reference spans every page's sampling: from a second before the first page starts, as D may
+// hear a page's first snapshot a little before the page does, to after the last page stops. Taken
+// between the last start and the first stop, on a loaded machine a page started or stopped a second
+// or two apart from the others kept snapshots D's reference did not have, and C, stopped last,
+// matched 176 of 221, under the check's 80%, mpflake.)
 async function phase(pages, track, who) {
+  const w0 = Date.now() - 1000;
   for (const p of pages) await p.start(track, who);
-  const w0 = Date.now();
   return {
     async stop() {
-      const w1 = Date.now();
       const out = [];
       for (const p of pages) out.push(await p.stop());
+      const w1 = Date.now();
       const ref = refFrom(D, w0, w1, track);
       // (each phase's samples kept beside the pictures, to look into a failure)
       try { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, `phase-${++phases}.json`), JSON.stringify({ labels: pages.map((p) => p.label), track, who, pages: out, ref })); } catch (_) { /* only for looking into */ }
@@ -678,8 +779,21 @@ async function phase(pages, track, who) {
       let glow = null, vended = null, seen = {}, taken = null, inHand = {};
       if (m) {
         const t0 = Date.now();
-        await A.ev((b) => window.__play.lookAt(b), m.button);
-        glow = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'switch' ? u : null; });
+        // (looked at from where her page draws her eyes, once she has come to rest there, and again
+        // at each look for the glow, as a player keeps the crosshair on it: looked at once, the
+        // moment the walk ended, from where her page drew her eyes a tenth of a second and more
+        // behind, the look was 0.3 to 0.4 rad above or below the button, mpflake)
+        await waitServer(0.5);
+        const usesSeen = new Set();
+        glow = await until(2, async () => { await A.ev((b) => window.__play.lookAt(b), m.button); await waitServer(0.1); const u = await A.ev(() => window.__play.eUse()); usesSeen.add(JSON.stringify(u)); return u && u.k === 'switch' ? u : null; });
+        if (!glow) {
+          // (mpflake diag: what E offered instead, where she stood and looked, what her view meets
+          // first against the button)
+          const why = await A.ev((b) => { const P = window.__play, me = P.me(), v = P.view(), cam = P.camPos(), hit = P.hitAt(v[0], v[1], 5); const d = (x) => (x ? Math.hypot(x[0] - cam[0], x[1] - cam[1], x[2] - cam[2]) : null); return { feet: me && me.feet, mode: P.mode(), view: v, cam, button: b, toButton: d(b), hitAt: hit, toHit: d(hit) }; }, m.button);
+          note(`wand: no glow on the button: E offered ${[...usesSeen].join(' ')}; ${JSON.stringify(why)}`);
+          await A.shot('wand-a-no-glow.png', null);
+          if (why.feet) await C.shot('wand-c-no-glow.png', [why.feet[0] + 3, why.feet[1] + 2.5, why.feet[2] + 3, why.feet[0], why.feet[1] + 1, why.feet[2]]);
+        }
         await A.ev(() => window.__play.press('KeyE'));
         // (each page draws a new wand lying in the tray)
         await until(3, async () => {
@@ -693,8 +807,7 @@ async function phase(pages, track, who) {
         });
         vended = seen.A || null;
         await waitServer(0.8);
-        await A.ev((t) => window.__play.lookAt(t), m.tray);
-        const g2 = await until(2, async () => { const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'thing' ? u : null; });
+        const g2 = await until(2, async () => { await A.ev((t) => window.__play.lookAt(t), m.tray); await waitServer(0.1); const u = await A.ev(() => window.__play.eUse()); return u && u.k === 'thing' ? u : null; });
         if (g2) {
           const t1 = Date.now();
           await A.ev(() => window.__play.press('KeyE'));
@@ -793,6 +906,15 @@ async function phase(pages, track, who) {
       const bGap = bDoor ? await stepTo(B, bDoor, 0.4) : null;
       const inB = inA !== null ? await getIn(B, slot, -1, 4) : null;
       check('ride: B gets in beside A', inB !== null, inB !== null ? `in ${ms(inB)}, the engine at ${Math.round(rpm)} rpm (from ${f2(bGap)} m off the spot by his door)` : `not in after 6 s of the server's; E offered ${offered(B)} (${f2(bGap)} m off the spot by his door)`);
+      // (each page draws at its render time, eased toward 0.1 s behind the newest snapshot it has,
+      // from either side: read once every page's render time, and where it eases to, have passed
+      // the first snapshot D had B riding in; read at once, a page could still be drawing him at the
+      // door, and one a little ahead of its newest snapshot eases back before it, mpflake)
+      const rodeAt = (D.snaps.find((x) => x.players.some((q) => q.id === B.id && q.mode === 4)) || {}).t;
+      const caught = rodeAt !== undefined ? await until(1, async () => { for (const p of everyone) { const [rt, nt] = await p.ev(() => [window.__play.renderT(), window.__play.serverT()]); if (rt === null || rt < rodeAt || nt - 0.1 < rodeAt) return false; } return true; }) : null;
+      const clocks = [];
+      for (const p of everyone) clocks.push(await p.ev(() => [window.__play.renderT(), window.__play.serverT()]));
+      note(`ride: D first had B riding at ${f3(rodeAt)} s; the pages caught up ${!!caught}; render and newest times ${clocks.map((c, i) => `${['A', 'B', 'C'][i]} ${f3(c[0])}/${f3(c[1])}`).join(', ')}; D's newest ${f3(serverNow())}`);
       const modes = [];
       for (const p of everyone) modes.push(await p.ev(([a, b]) => { const ps = window.__play.players(); const f = (id) => { const q = ps.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; }; return [f(a), f(b)]; }, [A.id, B.id]));
       const dl = D.last().players, dm = (id) => { const q = dl.find((x) => x.id === id); return q ? [q.mode, q.veh] : null; };
@@ -801,14 +923,16 @@ async function phase(pages, track, who) {
       check('ride: every page and D have A driving and B riding in that car', okModes, modes.map((m, i) => `${['A', 'B', 'C', 'D'][i]}: A ${JSON.stringify(m[0])} B ${JSON.stringify(m[1])}`).join('; '));
       const ph = await phase(everyone, [chassis], [A.id, B.id]);
       // (2.5 s of the gas: 4 s took it 30 m, into the dealership's wall, and the crash moved its seats)
-      const going = drive(A, 2.5, 0);
-      await waitServer(2.5);
+      await drive(A, 2.5, 0);
+      await waitServer(0.5);
+      const { pages: [a, b, c], ref, speed } = await ph.stop();
+      // (the pictures once the samples are in, the car stopped with both still in it: taken during
+      // the drive, a page's picture and its camera moved held its frames back 0.1 to 0.2 s, its
+      // clock fell behind and its car with it, up to 1.5 m from the driver's at 10 m/s, and the
+      // check of the same moment failed on what the test had done, mpflake)
       const carAt = await C.ev((id) => { const c = window.__play.drawnPose(id); return c ? c.slice(0, 3) : null; }, chassis);
       if (carAt) await C.shot('ride-c-sees-a-drive-b-ride.png', [carAt[0] + 4, carAt[1] + 2.5, carAt[2] - 7, carAt[0], carAt[1] + 0.5, carAt[2]]);
       await B.shot('ride-b-in-a-car.png', null);
-      await going;
-      await waitServer(0.5);
-      const { pages: [a, b, c], ref, speed } = await ph.stop();
       note(`the ride: the server at ${Math.round(speed * 100)}% of real time`);
       const r = carTracking([a, b, c], ref, 0);
       check('ride: every page gets the car\'s pose as D does at each tick', r.common > 20 && r.tickDiff === 0, `${r.common} snapshots matched, largest difference ${r.tickDiff}`);
@@ -864,26 +988,47 @@ async function phase(pages, track, who) {
       const dRec = () => D.last().players.find((q) => q.id === B.id) || {};
       const deadYet = () => D.snaps.some((x) => x.at >= pw0 && x.players.some((q) => q.id === B.id && q.mode === 3));
       const outB = (await B.mode()) === 0;
+      await pvpDiag('start', A, B, chassis, pw0);
+      const deaths = server.log().split('\n').filter((l) => /died|zombie climbed/.test(l));
+      if (deaths.length) note(`the server: ${deaths.join(' | ')}`);
+      // (mpflake diag: every change of A's and B's mode in D's snapshots, the whole run)
+      for (const who of [A, B]) {
+        const ch = [];
+        let was = null;
+        for (const x of D.snaps) { const q = x.players.find((r) => r.id === who.id); const m = q ? `${q.mode}/${q.veh}` : 'gone'; if (m !== was) { ch.push(`${f2(x.t)}s ${m}${q ? ` (${f2(q.feet[0])},${f2(q.feet[2])})` : ''}`); was = m; } }
+        note(`modes of ${who.label}: ${ch.join(', ')}`);
+      }
       // (B steps away from the car, out in the open, so nothing of it is between them)
       await B.ev((id) => { const P = window.__play, c = P.drawnPose(id), me = P.me(); if (c && me) P.setView(Math.atan2(-(me.feet[0] - c[0]), -(me.feet[2] - c[2])), 0); }, chassis);
       await B.keys(['KeyW']);
       await waitServer(1.5);
       await B.keys([], ['KeyW']);
       await walkTo(A, B.id, 5);
+      // (down the sights, as a player aiming at a knee does: from the hip a round goes up to 0.035
+      // rad either way of the look (`HIP_SPREAD`), 15 cm at 4 m, and a shin is 10 cm across; a
+      // shot from the hip at it could go either way, and did, mpflake)
       await A.ev(() => window.__play.slot(1));
+      await A.ev(() => window.__play.aim(true));
       await lookAtPart(A, B.id, 'shin_l');
-      await waitServer(1.2); // (the gun's swing settles after the look)
+      await waitServer(1.2); // (the gun's swing settles after the look, and the sights come up)
       const aim = await lookAtPart(A, B.id, 'shin_l');
       await waitServer(0.2);
       await A.shot('pvp-a-aims.png', null);
+      const dg = await pvpDiag('aimed', A, B, chassis, pw0);
+      if (dg.dA && dg.dB) { const m = [(dg.dA.feet[0] + dg.dB.feet[0]) / 2, (dg.dA.feet[1] + dg.dB.feet[1]) / 2, (dg.dA.feet[2] + dg.dB.feet[2]) / 2]; await C.shot('pvp-c-overhead.png', [m[0] + 0.01, m[1] + 14, m[2] + 0.01, m[0], m[1], m[2]]); await C.shot('pvp-c-side.png', [m[0] + 6, m[1] + 3, m[2] + 6, m[0], m[1] + 0.8, m[2]]); }
       await A.ev(() => window.__play.click());
       await waitServer(0.8);
+      await A.ev(() => window.__play.aim(false));
       const hurtB = !!(await until(2, async () => (await B.ev(() => window.__play.hurt())) || dRec().mode === 3)) && (await B.ev(() => window.__play.hurt()));
       const strikes = async () => (await A.ev(() => window.__mp.ev.slice())).filter((e) => e.k === 'strike' && e.player === B.id);
       const shot = (await strikes())[0];
+      await pvpDiag('shot', A, B, chassis, pw0);
       check('pvp: A shoots B and B takes it', !!shot && (hurtB || dRec().mode === 3), `from ${aim ? f2(aim[2]) : '?'} m at B's knee: A's page heard the strike ${shot ? `in B's ${shot.zone}` : 'not at all'}; B's page ${hurtB ? 'hurt' : dRec().mode === 3 ? 'dead' : 'not hurt'}${outB ? '' : ' (B was not on foot)'}`);
       // the sword: up close, lit looking away, swept across B's chest
       let near = null, cut = null;
+      // (the cut is the first strike on B heard after the blade is out, whatever the shot did: the
+      // second strike heard counted a missed shot's blade as no cut, mpflake)
+      const swordFrom = Date.now();
       if (!deadYet()) {
         await walkTo(A, B.id, 3, 6);
         near = await closeTo(A, B.id, 0.8, 1.1);
@@ -894,15 +1039,22 @@ async function phase(pages, track, who) {
         for (let sweep = 0; sweep < 3 && !cut && !deadYet(); sweep++) {
           if (sweep) near = await closeTo(A, B.id, 0.8, 1.1);
           const toward = await lookAtPart(A, B.id, 'chest');
-          if (!toward) break;
+          if (!toward) {
+            // (mpflake diag: why A's page has no chest of B's to look at)
+            const why = await A.ev((id) => { const P = window.__play; const parts = ['pelvis', 'chest', 'head', 'shin_l', 'shin_r'].map((n) => [n, P.partId(id, n), P.partId(id, n) != null ? P.hasObj(P.partId(id, n)) : null, P.part(id, n)]); const o = P.players().find((q) => q.id === id); return { parts, rec: o ? { mode: o.mode, feet: o.feet } : null, rt: P.renderT(), nt: P.serverT() }; }, B.id);
+            note(`no chest: ${JSON.stringify(why)}`);
+            await pvpDiag(`no chest ${sweep}`, A, B, chassis, pw0);
+            break;
+          }
           const from = sweep ? -1.4 : 1.4;
           await A.ev((y) => { window.__play.setYaw(y); window.__play.hold(true); }, toward[0] + from);
           await waitServer(0.6);
           lit = Math.max(lit, await A.ev(() => window.__play.blade()));
+          await pvpDiag(`sword ${sweep}`, A, B, chassis, pw0);
           for (let k = 0; k <= 30; k++) { await A.ev(([y, p]) => window.__play.setView(y, p), [toward[0] + from - (2 * from * k) / 30, toward[1]]); await waitServer(1 / 30); }
           await A.ev(() => window.__play.hold(false));
           await waitServer(0.5);
-          cut = (await strikes())[1] || null;
+          cut = (await strikes()).find((e) => e.w >= swordFrom) || null;
         }
         check('pvp: A cuts B with the sword', !!cut, cut ? `from ${f2(near)} m, struck in B's ${cut.zone}` : `from ${f2(near)} m, no second strike on B (the blade drawn out to ${f2(lit)})`);
       }
@@ -947,6 +1099,50 @@ async function phase(pages, track, who) {
       const removed = D.messages.filter((m) => m.t === 'objs' && m.at >= left).flatMap((m) => m.remove || []);
       check('leave: D (a raw socket) is told B left', gone.D !== undefined && ids.every((x) => x === null || removed.includes(x)), `B out of the names and the snapshot ${gone.D !== undefined ? ms(gone.D) : 'never'} after; ${ids.filter((x) => x !== null && removed.includes(x)).length} of B's ${ids.filter((x) => x !== null).length} body parts looked at removed`);
     }
+    // ---- the horde, last (the players' checks are done): zombies climb out across the town, and
+    // A, C and D get and draw their bodies alike, under the load of a crowd of ragdolls. The rest of
+    // the check runs with none (`CALM`); here the server is told, by its settings file read again,
+    // to keep 12 and raise one a second. They come out of the town's sources, the nearest 25 m and
+    // more from A and C, and hunt; 4 s of the server's are sampled once six are up.
+    {
+      // (D's objects of zombies' parts: a mesh part named, of no player and no robot)
+      const zombieParts = () => {
+        const ids = new Set();
+        const isZombie = (o) => (o.parts || []).some((q) => q.k === 'mesh' && q.c && q.c.part && q.c.who === undefined && q.c.robot === undefined && !q.c.human);
+        for (const o of D.welcome.objs || []) if (isZombie(o)) ids.add(o.id);
+        for (const m of D.messages) if (m.t === 'objs') { for (const o of m.add || []) if (isZombie(o)) ids.add(o.id); for (const r of m.remove || []) ids.delete(r); }
+        return [...ids];
+      };
+      const calm = zombieParts().length;
+      writeSettings(Object.assign({}, CALM, { horde: 12, rise_every: 1 }));
+      const t0 = serverNow();
+      const up = await until(30, async () => zombieParts().length >= 6 * 14);
+      const ids = zombieParts();
+      note(`the horde: ${calm} zombie parts before; ${ids.length} (${Math.floor(ids.length / 14)} zombies) after ${f2(serverNow() - t0)} s of the server's`);
+      if (up) {
+        const ph = await phase([A, C], ids, []);
+        await waitServer(4);
+        const { pages: [a, c], ref, speed } = await ph.stop();
+        writeSettings(CALM);
+        note(`the horde: the server at ${Math.round(speed * 100)}% of real time`);
+        let tickDiff = 0, common = 0, moved = 0;
+        const err = [[], []], deg = [[], []], lag = [[], []];
+        for (let k = 0; k < ids.length; k++) {
+          const r = carTracking([a, c], ref, k);
+          tickDiff = Math.max(tickDiff, r.tickDiff); common += r.common; moved = Math.max(moved, r.moved);
+          r.out.forEach((o, i) => { err[i].push(o.errRt.p95); deg[i].push(o.degRt.p95); lag[i].push(o.lag.med); });
+        }
+        const worst = (xs) => Math.max(...xs.filter(Number.isFinite));
+        check('horde: A and C get every zombie part\'s pose as D does at each tick', common > 20 * ids.length && tickDiff === 0, `${ids.length} parts of ${Math.floor(ids.length / 14)} zombies, ${common} poses matched, largest difference ${tickDiff}`);
+        check('horde: A and C draw the zombies where the server had them', moved > 1 && [0, 1].every((i) => worst(err[i]) < 0.02 && worst(deg[i]) < 0.5),
+          `the most a part went ${f2(moved)} m; ${['A', 'C'].map((l, i) => `${l} at most ${f3(worst(err[i]))} m and ${f2(worst(deg[i]))} deg (a part's p95) from its pose at the time shown`).join(', ')}`);
+        const lagA = stats(a.frames.length ? lag[0] : []), lagC = stats(lag[1]);
+        timed('horde: A and C draw the zombies soon after', speed, lagA.max < 200 && lagC.max < 200, `the median lag of a part at most A ${ms(lagA.max)}, C ${ms(lagC.max)} after D heard it`);
+      } else {
+        writeSettings(CALM);
+        check('horde: zombies climb out', false, `${ids.length} zombie parts after 30 s of the server's`);
+      }
+    }
     const errs = everyone.flatMap((p) => p.errors.map((e) => `${p.label}: ${e}`));
     check('pages: no page errors', !errs.length, errs.length ? errs.slice(0, 5).join(' | ') : 'none on any page');
   } catch (e) {
@@ -954,6 +1150,8 @@ async function phase(pages, track, who) {
   } finally {
     if (D) D.close();
     if (browser) await browser.close().catch(() => null);
+    // (the server's own lines kept beside the pictures: deaths and their causes among them)
+    try { if (server) fs.writeFileSync(path.join(OUT, 'server.log'), server.log()); } catch (_) { /* only for looking into */ }
     await stopServer();
   }
   const n = (w) => results.filter((r) => r.word === w).length;
