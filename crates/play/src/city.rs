@@ -4765,7 +4765,10 @@ mod tests {
         // the code wrote the corner outright; an awning's turned box is written the other way
         // round), so the prints are new to the bit and the same to 2 mm, which
         // `tests::print::the_props_come_out_as_they_were` holds against the prints from before.
-        for (seed, was) in [(1987, 0x96e8_82bd_f379_2a0du64), (7, 0x82c8_5a78_5581_5a50)] {
+        // Since fire2 seed 1987's burnt-out car has no baked flames or light (its draws kept: the
+        // same file with only that car's flames and light put back gives the old print, seed 7
+        // has none and is as it was).
+        for (seed, was) in [(1987, 0x6ff6_71c0_19c5_ba05u64), (7, 0x82c8_5a78_5581_5a50)] {
             let plain = generate_with(seed, HW_BANK, false);
             assert!(plain.town_parts > 0 && plain.parts.len() > plain.town_parts);
             assert_eq!(town_print(&plain), was, "seed {seed}");

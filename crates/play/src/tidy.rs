@@ -804,7 +804,13 @@ impl Game {
                     spheres.push((pa, r));
                 }
             }
-            let used = self.occupied(s) || bodies.iter().any(in_use);
+            // (someone dead in its seat keeps it too, D-171: they stay there until pulled out or
+            // their time is up, and the wreck with them; fire2, where a fire first killed someone
+            // in a wreck's seat)
+            let dead_aboard = self.crash.seated.iter().any(|d| {
+                d.slot == s && d.chassis == v.built.chassis && !d.pulled && d.fading.is_none()
+            });
+            let used = self.occupied(s) || dead_aboard || bodies.iter().any(in_use);
             let on = v.built.panels.iter().filter(|p| p.weld.is_some()).count();
             out.push(Found {
                 what: What::Wreck(s, v.built.chassis),
@@ -1194,6 +1200,9 @@ mod tests {
     #[test]
     fn an_occupied_wreck_never_goes() {
         let mut g = scene(3.0);
+        // (the tidying alone: a blown-up car burns since D-188, and whoever sits in it burns to
+        // death in its seat, which `a_wreck_with_the_dead_in_its_seat_stays` measures, fire2)
+        g.fire.off = true;
         let slot = wreck_at(&mut g, W);
         for _ in 0..120 {
             g.step();
@@ -1220,6 +1229,31 @@ mod tests {
         assert!(wrecked && driving && inside.is_none());
         assert!(age.is_some_and(|a| a <= EVERY));
         assert!(out.is_some_and(|t| t >= 3.0 - EVERY as f32 * DT));
+    }
+
+    /// fire2: a wreck burning with someone at its wheel: they burn to death in the seat, and the
+    /// wreck stays with them in it (D-171: the dead stay in their seat until pulled out or their
+    /// time is up), however long it is unseen.
+    #[test]
+    fn a_wreck_with_the_dead_in_its_seat_stays() {
+        let mut g = scene(3.0);
+        let slot = wreck_at(&mut g, W);
+        for _ in 0..120 {
+            g.step();
+        }
+        g.enter_vehicle(0, slot).expect("in");
+        g.players[0].input.look = [2.2, 0.0];
+        let died = until(&mut g, 30.0, |g| {
+            matches!(g.players[0].mode, Mode::Dead { .. })
+        });
+        let seated = g.crash.seated.iter().any(|d| d.slot == slot);
+        // unseen 10 s after: still there
+        let gone = until(&mut g, 10.0, |g| !standing(g, slot));
+        println!(
+            "TIDY: a burning wreck with you at its wheel: dead after {died:?} s, your body in its seat {seated}; gone in the 10 s after {gone:?}"
+        );
+        assert!(died.is_some() && seated);
+        assert!(gone.is_none(), "the wreck went with the dead in it");
     }
 
     /// D-130: hit by a round, a wreck's clock starts again; shoved, again.
