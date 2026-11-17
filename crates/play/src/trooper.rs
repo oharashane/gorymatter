@@ -96,6 +96,17 @@ pub(crate) fn steer(
 
 /// A route's next point more than this far round (rad) it turns to on the spot, else as it walks.
 const TURN_ON_SPOT: f32 = 2.0;
+/// Turning on the spot, it walks on once its feet face within this of the way (rad; D-189's
+/// addition: it walked on once its pelvis was within `spot_turn`, its feet still as much as 1.9 rad
+/// round, and fell).
+const TURN_DONE: f32 = 0.3;
+
+/// The old way, for a measure (`PLAY_TURN_AT_ONCE=1`): walking on once its pelvis is within
+/// `spot_turn` of the way.
+fn turn_at_once() -> bool {
+    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| std::env::var_os("PLAY_TURN_AT_ONCE").is_some())
+}
 /// Its wrecked parts lie this long before they go (s).
 const WRECK_SECS: f32 = 600.0;
 
@@ -157,6 +168,8 @@ pub(crate) struct Trooper {
     pub(crate) lap: bool,
     /// A point of the route further round than this (rad) it turns to on the spot, else as it walks.
     pub(crate) spot_turn: f32,
+    /// Turning on the spot to a point far round (`spot_turn`), not yet facing it.
+    pub(crate) spot_turning: bool,
     /// How far off its way it is steering round something (rad), and until when it keeps to it.
     pub(crate) steer: f32,
     steer_until: u64,
@@ -360,6 +373,7 @@ impl Game {
             next: 0,
             lap: false,
             spot_turn: TURN_ON_SPOT,
+            spot_turning: false,
             steer: 0.0,
             steer_until: 0,
             objs,
@@ -468,8 +482,24 @@ impl Game {
                             // (it turns as it walks; a point far round it turns to on the spot)
                             let facing = march::yaw_of(s.rot[h::PELVIS]);
                             let off = march::angle_diff(want, facing).abs();
-                            if off < tr.spot_turn {
-                                speed = tr.pace.unwrap_or(tr.walker.style.speed);
+                            if turn_at_once() {
+                                if off < tr.spot_turn {
+                                    speed = tr.pace.unwrap_or(tr.walker.style.speed);
+                                }
+                            } else {
+                                // (far round: it stands and turns on the spot until its feet face
+                                // within `TURN_DONE` of the way, then walks; walking on with its
+                                // feet still far round, its legs crossed and it fell)
+                                let feet_off =
+                                    march::angle_diff(want, tr.walker.feet_facing()).abs();
+                                if off >= tr.spot_turn {
+                                    tr.spot_turning = true;
+                                } else if feet_off < TURN_DONE {
+                                    tr.spot_turning = false;
+                                }
+                                if !tr.spot_turning {
+                                    speed = tr.pace.unwrap_or(tr.walker.style.speed);
+                                }
                             }
                         }
                     }
