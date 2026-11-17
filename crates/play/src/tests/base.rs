@@ -813,7 +813,8 @@ fn a_fallen_robot_zaps_back_upright() {
 }
 
 /// D-189's addition, the zap up a ledge: a guard whose post is on a platform 0.8 m high (too high to
-/// step up) walks to its edge and is stopped there, or falls against it, and zaps onto its top.
+/// step up) walks to its edge and is stopped there, or falls against it, and zaps onto its top
+/// within 40 s (fallen, a zap takes the nearest ring first, 1.5 m, so it may take more than one).
 #[test]
 fn a_stopped_robot_zaps_up_onto_a_ledge() {
     let mut g = floor(1);
@@ -834,7 +835,7 @@ fn a_stopped_robot_zaps_up_onto_a_ledge() {
         };
     }
     let mut zapped = None;
-    for i in 0..(20.0 / DT) as usize {
+    for i in 0..(40.0 / DT) as usize {
         g.step();
         if zapped.is_none() && g.troopers.list[t].brain.as_deref().is_some_and(|b| b.zaps > 0) {
             zapped = Some(i as f32 * DT);
@@ -843,7 +844,8 @@ fn a_stopped_robot_zaps_up_onto_a_ledge() {
     let p = pelvis(&g, t);
     let life = g.troopers.list[t].life;
     println!(
-        "ROBOT LEDGE: zapped at {zapped:?} s, its pelvis at ({:.2}, {:.2}, {:.2}) 20 s on, {life:?}",
+        "ROBOT LEDGE: first zapped at {zapped:?} s, zapped {} times, its pelvis at ({:.2}, {:.2}, {:.2}) 40 s on, {life:?}",
+        g.troopers.list[t].brain.as_deref().map_or(0, |b| b.zaps),
         p.x - AT.x,
         p.y,
         p.z - AT.z

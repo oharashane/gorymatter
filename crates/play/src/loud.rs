@@ -5,7 +5,7 @@
 //! where its loudness depends on what the event says, or a loop the page plays. Made again when a
 //! page sound changes; play's `every_page_sound_has_a_loudness` says when one has none. The rows
 //! `fire` (a fire's crackle) and `ignite` (the fire spell's whoosh) were made by the same script on
-//! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap) the same way (D-189's addition),
+//! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap, stretched over its transfer since) the same way (D-189's additions),
 //! the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
@@ -119,7 +119,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("robot_hit", 0.0979, 4.0, 1.2),
     ("robot_honk", 0.0830, 4.0, 1.2),
     ("robot_pulled", 0.0384, 4.0, 1.2),
-    ("robot_zap", 0.3095, 4.0, 1.2),
+    ("robot_zap", 0.3093, 4.0, 1.2),
     ("search", 0.0998, 4.0, 1.2),
     ("sever", 0.0454, 4.0, 1.2),
     ("shift", 0.0698, 4.0, 1.2),
