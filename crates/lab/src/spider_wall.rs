@@ -87,6 +87,22 @@ const SUSTAIN_SECS: f32 = 25.0;
 pub const HIGH_UP: f32 = 1.5;
 pub const DOWN_AT: f32 = 1.0;
 
+/// The mount's lie handed to the climbing walk early (D-187's second addition, `LAB_CLIMB_LIE_UP=S`):
+/// once it has been on the face (`WallEnv::on_face`) `S` s running while the mount lies it on, it
+/// is on, as if the mount had said so. Without it the mount waits for five feet on the face and its
+/// back within 0.85 of the face's way out, and measured in the game and the lab the spider held
+/// its whole body about 1.3 m up for 7 to 10 s in that phase, then the mount gave up at
+/// `spider_climb::WALL_MOST` s and let it drop to the floor. None: as the first night trained.
+pub fn lie_up() -> Option<f32> {
+    static S: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_CLIMB_LIE_UP")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|s| *s > 0.0)
+    })
+}
+
 /// The lower of the spider's two parts' middles (its cephalothorax's and its abdomen's), m over
 /// y = 0: how high its whole body is. Rearing at a wall's foot lifts the front alone and counts
 /// for little; lying on the face counts it all.
@@ -272,6 +288,8 @@ pub struct WallEnv {
     low_most: f32,
     sustain: bool,
     pub fell_off: bool,
+    /// Ticks running it has been on the face while the mount lies it on (`lie_up`).
+    lie_on: u64,
 }
 
 impl WallEnv {
@@ -332,6 +350,7 @@ impl WallEnv {
             low_most: 0.0,
             sustain: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "sustain"),
             fell_off: false,
+            lie_on: 0,
         };
         e.start();
         e
@@ -384,6 +403,7 @@ impl WallEnv {
         self.high_secs = 0.0;
         self.low_most = 0.0;
         self.fell_off = false;
+        self.lie_on = 0;
         // (it settles a moment on its feet first, told to stand)
         self.settling = true;
         for _ in 0..30 {
@@ -565,6 +585,24 @@ impl WallEnv {
                     self.since = self.tick;
                     self.retry = self.tick + (RETRY / DT) as u64;
                 }
+            }
+        }
+        // (on the face a while as the mount lies it on: on, `lie_up`)
+        if let Some(need) = lie_up() {
+            self.lie_on = if self.phase == Phase::Lie && self.on_face() {
+                self.lie_on + 1
+            } else {
+                0
+            };
+            if let Some(m) = self.mount
+                && self.lie_on as f32 * DT >= need
+            {
+                self.climb.seen = Some((m.n, self.tick));
+                self.unpoised();
+                self.climb.held = Some(true);
+                self.phase = Phase::Up;
+                self.since = self.tick;
+                self.lie_on = 0;
             }
         }
         // (not mounting: up by the climbing walk once its feet hold it on the face; fallen back onto

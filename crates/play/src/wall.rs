@@ -143,6 +143,8 @@ pub(crate) struct Learn {
     /// The ground it set out from, and how often the mount gave up or it came back down since.
     pub(crate) ground: f32,
     pub(crate) downs: u32,
+    /// Ticks running on the face while the mount lies it on (`lab::spider_wall::lie_up`).
+    lie_on: u64,
 }
 
 impl Learn {
@@ -175,6 +177,7 @@ impl Game {
             on_at: None,
             ground: f32::NAN,
             downs: 0,
+            lie_on: 0,
         });
     }
 
@@ -302,6 +305,28 @@ impl Game {
         let (pos, rot, _, _) = s.spider.torso_state(&self.world);
         let n = l.n;
         let on_face = (rot * Vec3::Y).dot(n) > 0.7 && s.climb.stuck_on(n) >= 3;
+        // (on the face a while as the mount lies it on: on, `lab::spider_wall::lie_up`)
+        if let Some(need) = lab::spider_wall::lie_up() {
+            l.lie_on = if l.phase == Phase::Lie && on_face {
+                l.lie_on + 1
+            } else {
+                0
+            };
+            if let Some(m) = s.mount
+                && l.lie_on as f32 * DT >= need
+            {
+                s.climb.seen = Some((m.n, tick));
+                if let Some(p) = s.poise.take() {
+                    s.unpoise = Some((p.q, 1.0));
+                }
+                s.mount = None;
+                s.climb.held = Some(true);
+                s.mounted += 1;
+                l.phase = Phase::Up;
+                l.since = tick;
+                l.lie_on = 0;
+            }
+        }
         let holding = s
             .climb
             .feet
