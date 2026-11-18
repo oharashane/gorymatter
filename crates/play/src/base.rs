@@ -66,6 +66,10 @@ const LEAD_MOST: f32 = 3.0;
 /// A guard goes after a zombie only within this of its post (m).
 const GUARD_CLEAR: f32 = 12.0;
 /// A guard steps no further than this off its post after a zombie (m).
+/// (D-191, measured: `gate_fight_measured`, four guards and a horde of eight: at 1.5 m 2, 1 and 2
+/// of the eight dead in 60 s, at 3 m 3, 3 and 4, at 5 m 3, 1 and 3; but at 3 m the single zombie of
+/// `the_gate_guards_smash_a_zombie` was killed in 1 run of 3, the guards stepping out past it, at
+/// 1.5 m in all 3. Kept at 1.5.)
 const GUARD_STEP: f32 = 1.5;
 /// A walking robot strikes a zombie this near ahead of it (m, its pelvis to the zombie's).
 const IN_THE_WAY: f32 = 1.4;
@@ -100,6 +104,16 @@ const MET: f32 = 0.2;
 /// the rounds that take a head (D-88: "any round or the blade takes it").
 const HEAD_TAKES: f32 = guns::SHOTGUN.push;
 const BLOW_MEETS: f32 = 12.0;
+/// A zombie's head this far or more under a robot's shoulder (m) is below its blow's sweep
+/// (`swing_check`'s 0.5 of height, and a little): the robot walks over it instead, aimed
+/// `TREAD_PAST` m beyond it, and its weight on a foot that stands on the zombie's head or trunk
+/// crushes it as a tyre's does (D-93's `roadkill::CRUSH`). Measured (`gate_fight_measured`): a
+/// horde at the gate is on the ground most of the time, fallen over one another (18 to 21 falls
+/// in 60 s among eight, one to four of them with a robot within a metre), and guards that went
+/// after the nearest stood over one lying there, their swings passing above it: 3, 1 and 1 heads
+/// off in 60 s with two guards, 3, 2 and 1 with four.
+const TREAD_LOW: f32 = 0.6;
+const TREAD_PAST: f32 = 0.6;
 /// Its fist meeting a player's head or chest faster than this kills (m/s; the sword's line, D-83).
 pub(crate) const BLOW_KILLS: f32 = 5.0;
 /// A robot's fist within this of a player it goes after takes hold of them (m, the fist to their
@@ -164,8 +178,18 @@ pub(crate) struct BaseDoor {
 /// A robot's standing work.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Duty {
-    Guard { at: Vec3, facing: f32 },
-    Patrol { round: usize },
+    Guard {
+        at: Vec3,
+        facing: f32,
+    },
+    Patrol {
+        round: usize,
+    },
+    /// A police vehicle's robot out on foot (D-191, `police.rs`): its unit's index. Its home is
+    /// its vehicle's door while that waits for it, else the base.
+    Police {
+        unit: usize,
+    },
 }
 
 /// What a robot is doing about something now.
@@ -181,6 +205,11 @@ pub(crate) enum Task {
     Escort { who: u32, cell: usize, at: u64 },
     /// Going after someone to kill them.
     Terminate { who: u32 },
+    /// A police robot taking someone out of their car `slot` (D-191): to their door, opened (since
+    /// the tick, 0 not yet), they pulled out and taken hold of.
+    Fetch { who: u32, slot: usize, at: u64 },
+    /// A police robot taking someone it holds to its car's passenger seat (D-191).
+    Load { who: u32 },
     /// Back to its post or its round.
     Back,
 }
@@ -389,6 +418,40 @@ pub(crate) fn terminate_pace() -> f32 {
     })
 }
 
+/// `GUARD_STEP`, or `GUARD_STEP=` for a measure's comparison.
+fn guard_step() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("GUARD_STEP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(GUARD_STEP)
+    })
+}
+
+/// The main gate's outer guards (D-191): this far (m) either side of its middle, on its two
+/// guards' line (`city::base::Base::posts`, 2.5 m either side), so that the four cover its 14 m
+/// (`GATE_FLANKS=0` leaves them out: the measure's comparison). Measured (`gate_fight_measured`):
+/// with two, a horde of eight let in on a player standing among them lost 3, 1 and 1 heads in
+/// 60 s and the player died at 31 s each run.
+const GATE_FLANK: f32 = 6.0;
+
+/// The main gate's outer guards' posts and facings (`GATE_FLANK`).
+pub(crate) fn gate_flanks(b: &city::base::Base) -> Vec<(Vec3, f32)> {
+    if std::env::var("GATE_FLANKS").is_ok_and(|v| v == "0") {
+        return Vec::new();
+    }
+    let (Some(&(w, facing)), Some(&(e, _))) = (b.posts.first(), b.posts.get(1)) else {
+        return Vec::new();
+    };
+    let mid = (w + e) / 2.0;
+    let along = (e - w).with_y(0.0).normalize_or(Vec3::X);
+    vec![
+        (mid - along * GATE_FLANK, facing),
+        (mid + along * GATE_FLANK, facing),
+    ]
+}
+
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
 
@@ -512,6 +575,14 @@ pub(crate) struct BaseState {
     pub(crate) zombie_heads: u32,
     pub(crate) blows: u32,
     pub(crate) kills: u32,
+    /// Players met by a blow aimed at a zombie (D-191).
+    pub(crate) collateral: u32,
+    /// Blows at zombies swung, and those that met one short of taking anything (D-191's gate
+    /// measure).
+    pub(crate) zombie_swings: u32,
+    pub(crate) zombie_short: u32,
+    /// Zombies crushed under a robot's foot (`robots_tread`).
+    pub(crate) trodden: u32,
     /// Robots after someone to kill walk at their walk's own pace (a measure's switch).
     pub(crate) no_run: bool,
     /// Old bodies a zap left sinking into its puddle: when each goes, its ragdoll, its objects.
@@ -597,6 +668,12 @@ impl Game {
             .map(|&(at, facing)| Duty::Guard { at, facing })
             .collect();
         duties.extend((0..b.rounds.len()).map(|round| Duty::Patrol { round }));
+        // (and the main gate's outer two, D-191, after every other: its 14 m held by four)
+        duties.extend(
+            gate_flanks(&b)
+                .into_iter()
+                .map(|(at, facing)| Duty::Guard { at, facing }),
+        );
         // (walks by role, the owner, 2026-11-16: "i think the robots can have different walks";
         // each kept only where it stays up, `WALKS`: march, the default, for all of them now)
         let mut made = 0;
@@ -610,6 +687,7 @@ impl Game {
                     let d = r[1 % r.len()] - r[0];
                     (r[0], d.x.atan2(d.z))
                 }
+                Duty::Police { .. } => continue,
             };
             let feet = Vec3::new(feet.x, self.floor_at(feet.x, feet.z, 2.0), feet.z);
             let t =
@@ -1015,7 +1093,7 @@ impl Game {
         }
         for t in 0..self.troopers.list.len() {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } if who == id)
+                && matches!(b.task, Task::Chase { who } | Task::Escort { who, .. } | Task::Fetch { who, .. } | Task::Load { who } if who == id)
             {
                 b.task = Task::Terminate { who: id };
                 if b.holding == Some(id) {
@@ -1043,7 +1121,11 @@ impl Game {
         for tr in self.troopers.list.iter_mut() {
             if let Some(b) = tr.brain.as_deref_mut() {
                 match b.task {
-                    Task::Chase { who } | Task::Terminate { who } | Task::Escort { who, .. }
+                    Task::Chase { who }
+                    | Task::Terminate { who }
+                    | Task::Escort { who, .. }
+                    | Task::Fetch { who, .. }
+                    | Task::Load { who }
                         if who == id =>
                     {
                         b.task = Task::Back;
@@ -1143,7 +1225,12 @@ impl Game {
                     self.base.driving.insert(id, veh);
                     if self.base.bikes.contains(&veh) {
                         self.provoke(id, "took a base motorbike", at);
-                    } else if self.vehs.get(veh).is_some_and(|v| v.model == "police") {
+                    } else if self
+                        .vehs
+                        .get(veh)
+                        .is_some_and(|v| crate::police::is_police_model(v.model))
+                    {
+                        // (a robot's car, any police car, anywhere: D-191's addition, Q185)
                         self.provoke(id, "took a police car", at);
                     }
                 }
@@ -1252,7 +1339,11 @@ impl Game {
             }
             let down = (tick - since) as f32 * DT;
             let whole = !tr.body.spec.parts.iter().any(|p| p.cut);
-            if !b.replaced && down >= REPLACE && (b.no_place || !whole) {
+            if !b.replaced
+                && down >= REPLACE
+                && (b.no_place || !whole)
+                && !matches!(b.duty, Duty::Police { .. })
+            {
                 b.replaced = true;
                 make.push((b.duty, b.walk));
             }
@@ -1736,7 +1827,11 @@ impl Game {
             return;
         }
         // rest with nobody near and nothing to do
-        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR);
+        let near = players.iter().any(|p| p.distance(pelvis) < REST_FAR)
+            || matches!(
+                self.troopers.list[t].brain.as_deref().map(|b| b.duty),
+                Some(Duty::Police { .. })
+            );
         {
             let tr = &mut self.troopers.list[t];
             let b = tr.brain.as_deref_mut().expect("a brain");
@@ -1771,6 +1866,9 @@ impl Game {
                 && !st.armed
                 && (tick - st.from) as f32 * DT > WIND + SWING + RECOVER
             {
+                if st.aim == Aim::Zombie {
+                    self.base.zombie_swings += 1;
+                }
                 b.strike = None;
             }
         }
@@ -1785,7 +1883,10 @@ impl Game {
             .as_deref()
             .expect("a brain")
             .task;
-        let busy = matches!(task, Task::Escort { .. });
+        let busy = matches!(
+            task,
+            Task::Escort { .. } | Task::Fetch { .. } | Task::Load { .. }
+        );
         if !busy {
             if let Some(z) = self.zombie_to_clear(t, base) {
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
@@ -1838,8 +1939,8 @@ impl Game {
                     self.troopers.list[t].brain.as_deref().map(|b| b.duty)
                 {
                     let off = (lead - post).with_y(0.0);
-                    if off.length() > GUARD_STEP {
-                        lead = post + off.normalize_or_zero() * GUARD_STEP;
+                    if off.length() > guard_step() {
+                        lead = post + off.normalize_or_zero() * guard_step();
                     }
                 }
                 self.close_and_strike(t, lead, self.zombie_head(z), zv, Aim::Zombie);
@@ -1872,6 +1973,22 @@ impl Game {
                     .as_deref()
                     .and_then(|b| b.holding);
                 if held == Some(who) {
+                    // (a police robot with its car waiting takes them to it, D-191; at the base,
+                    // to a cell)
+                    if let Some(Duty::Police { unit }) =
+                        self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                        && !base.inside(pelvis)
+                        && self
+                            .police
+                            .units
+                            .get(unit)
+                            .is_some_and(|u| u.gone.is_none() && u.kind == crate::police::Kind::Car)
+                    {
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                            b.task = Task::Load { who };
+                        }
+                        return;
+                    }
                     let cell = self.free_cell(base);
                     if let (Some(cell), Some(b)) =
                         (cell, self.troopers.list[t].brain.as_deref_mut())
@@ -1886,6 +2003,21 @@ impl Game {
                 }
             }
             Task::Escort { who, cell, at } => self.escort(t, who, cell, at, base),
+            Task::Fetch { who, slot, at } => {
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_fetch(t, unit, who, slot, at);
+                }
+            }
+            Task::Load { who } => {
+                self.hold_tick(t);
+                if let Some(Duty::Police { unit }) =
+                    self.troopers.list[t].brain.as_deref().map(|b| b.duty)
+                {
+                    self.police_load(t, unit, who);
+                }
+            }
             Task::Terminate { who } => {
                 let Some(k) = self.player_index(who) else {
                     if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
@@ -1921,6 +2053,18 @@ impl Game {
                 let r = &base.rounds[round];
                 r[b.leg % r.len()]
             }
+            Duty::Police { unit } => {
+                let waits = self
+                    .police
+                    .units
+                    .get(unit)
+                    .is_some_and(|u| u.gone.is_none() && u.job == crate::police::Job::Out);
+                if waits {
+                    self.police_door(unit).unwrap_or(base.factory_door)
+                } else {
+                    base.factory_door
+                }
+            }
         }
     }
 
@@ -1953,7 +2097,16 @@ impl Game {
                 let to = r[b.leg % r.len()];
                 self.walk_to(t, to, 0.5);
             }
+            Duty::Police { .. } => {
+                let home = self.duty_home(t, base);
+                self.walk_to(t, home, 0.3);
+            }
         }
+    }
+
+    /// Robot `t` walks toward `to`, stopping `short` m before it (for `police.rs`).
+    pub(crate) fn trooper_walk(&mut self, t: usize, to: Vec3, short: f32) {
+        self.walk_to(t, to, short);
     }
 
     /// Robot `t` walks toward `to`, stopping `short` m before it.
@@ -2015,6 +2168,15 @@ impl Game {
                 && (target.y - shoulder.y).abs() < 0.5);
         let coming = tv.with_y(0.0).dot(-d.normalize_or_zero()) > 0.3;
         let swinging = strike.is_some_and(|st| !st.armed);
+        // (one lying or crawling: walked over, its weight on it)
+        if aim == Aim::Zombie && !swinging && target.y < shoulder.y - TREAD_LOW {
+            let past = target + d.normalize_or(fwd) * TREAD_PAST;
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.strike = None;
+            }
+            self.walk_to(t, past, 0.0);
+            return;
+        }
         let tr = &mut self.troopers.list[t];
         if swinging {
             // (the swing under way: stand)
@@ -2189,8 +2351,93 @@ impl Game {
         best.map(|b| (b.1, b.2))
     }
 
+    /// Each base robot standing on a zombie (D-191, `TREAD_LOW`): a foot of a robot up that touched
+    /// a zombie's head or trunk in the last step from above it bears its share of the robot's weight
+    /// (all of it with the other foot higher, else half) on it; more than `roadkill::CRUSH` crushes
+    /// it as a tyre does: its head popped, or dead where it lies.
+    fn robots_tread(&mut self) {
+        const TRUNK: [usize; 4] = [h::PELVIS, h::ABDOMEN, h::CHEST, h::HEAD];
+        let mut crushed: Vec<(usize, usize, f32)> = Vec::new();
+        for tr in &self.troopers.list {
+            if tr.brain.is_none() || tr.life != Life::Up {
+                continue;
+            }
+            let feet = [tr.body.parts[h::FOOT_L], tr.body.parts[h::FOOT_R]];
+            let fy = [self.body_at(feet[0]).y, self.body_at(feet[1]).y];
+            let weight = tr.body.spec.mass * 9.81;
+            let near = self.body_at(tr.body.parts[h::PELVIS]);
+            for z in 0..self.zombies.len() {
+                if !self.zombie_alive(z) || crushed.iter().any(|c| c.0 == z) {
+                    continue;
+                }
+                let zb = &self.zombies[z];
+                if self.body_at(zb.body.parts[h::PELVIS]).distance(near) > 2.5 {
+                    continue;
+                }
+                'parts: for &p in &TRUNK {
+                    if zb.body.spec.parts[p].cut {
+                        continue;
+                    }
+                    let part = zb.body.parts[p];
+                    let py = self.body_at(part).y;
+                    for k in 0..2 {
+                        if fy[k] <= py
+                            || !self
+                                .world
+                                .were_bodies_in_contact(feet[k], part)
+                                .unwrap_or(false)
+                        {
+                            continue;
+                        }
+                        let n = if fy[1 - k] > fy[k] + 0.05 {
+                            weight
+                        } else {
+                            weight / 2.0
+                        };
+                        if n > crate::roadkill::CRUSH {
+                            crushed.push((z, p, n));
+                            break 'parts;
+                        }
+                    }
+                }
+            }
+        }
+        for (z, part, n) in crushed {
+            let Some((at, _)) = pose(&self.world, self.zombies[z].body.parts[part]) else {
+                continue;
+            };
+            let was = self.zombie_alive(z);
+            println!(
+                "play: a robot stood on a zombie's {} and crushed it ({n:.0} N)",
+                h::PARTS[part].name
+            );
+            if part == h::HEAD {
+                let e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Y, None);
+                self.event("cut", at, e);
+                if let Err(e) = self.cut_zombie(z, part) {
+                    eprintln!("play: a robot's tread: {e}");
+                }
+                self.base.zombie_heads += 1;
+            } else {
+                if let Ok(mut r) = self.world.ragdoll_mut(self.zombies[z].body.id) {
+                    r.stop_motors();
+                }
+                self.zombies[z].brain = None;
+                let floor = self.floor_under(at);
+                self.event(
+                    "crush",
+                    at,
+                    json!({"part": h::PARTS[part].name, "floor": floor}),
+                );
+            }
+            self.base.zombie_parts += 1;
+            self.base.trodden += 1;
+            self.tally_zombie(z, was, "zombies_other", None);
+        }
+    }
+
     /// Zombie `z`'s head (its chest if its head is off).
-    fn zombie_head(&self, z: usize) -> Vec3 {
+    pub(crate) fn zombie_head(&self, z: usize) -> Vec3 {
         let zb = &self.zombies[z];
         let part = if zb.body.spec.parts[h::HEAD].cut {
             h::CHEST
@@ -2694,6 +2941,7 @@ impl Game {
             {
                 // (short of it: a knock along the swing, what physics did already)
                 let _ = (z, part, at);
+                self.base.zombie_short += 1;
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
                     && let Some(s) = b.strike.as_mut()
                 {
@@ -2729,41 +2977,62 @@ impl Game {
                 }
                 continue;
             }
-            // a player's body met by the fist's sweep, fast enough
-            if let Aim::Player(id) = st.aim
-                && speed >= BLOW_KILLS
-                && let Some(j) = self.player_index(id)
-                && self.struck_able(j)
-            {
-                let body = self.body_of(j, None);
-                if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
-                    let along = (fist - was).normalize_or_zero();
-                    println!(
-                        "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
-                        zone.word()
-                    );
-                    self.base.blows += 1;
-                    let died = self.wound(
-                        j,
-                        zone,
-                        at,
-                        along * 2.0,
-                        None,
-                        Cause::Other,
-                        wounds::Hit::Round,
-                    );
-                    if died {
-                        self.base.kills += 1;
-                        self.base.note(tick, id, "killed by a robot's blow");
-                    }
-                    if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                        && let Some(s) = b.strike.as_mut()
-                    {
-                        s.landed = true;
+            // a player's body met by the fist's sweep, fast enough: whoever it is aimed at, and
+            // whoever stands in the way of a blow at a zombie (the owner, 2026-11-17: players
+            // "neutral, not targeted, but not really care if they accidentally kill then either")
+            let in_reach: Vec<u32> = match st.aim {
+                Aim::Player(id) => vec![id],
+                Aim::Zombie => self
+                    .players
+                    .iter()
+                    .filter(|p| p.mode == Mode::Walk)
+                    .map(|p| p.id)
+                    .collect(),
+                Aim::Reach => Vec::new(),
+            };
+            for id in in_reach {
+                if speed >= BLOW_KILLS
+                    && let Some(j) = self.player_index(id)
+                    && self.struck_able(j)
+                {
+                    let body = self.body_of(j, None);
+                    if let Some((_, at, zone)) = wounds::segment_worst(&body, was, fist) {
+                        let along = (fist - was).normalize_or_zero();
+                        println!(
+                            "play: a robot's blow met player {id} in the {} at {speed:.1} m/s",
+                            zone.word()
+                        );
+                        self.base.blows += 1;
+                        let died = self.wound(
+                            j,
+                            zone,
+                            at,
+                            along * 2.0,
+                            None,
+                            Cause::Other,
+                            wounds::Hit::Round,
+                        );
+                        if died {
+                            self.base.kills += 1;
+                            self.base.note(tick, id, "killed by a robot's blow");
+                        }
+                        if st.aim == Aim::Zombie {
+                            self.base.collateral += 1;
+                            self.base
+                                .note(tick, id, "met by a robot's blow at a zombie");
+                        }
+                        if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
+                            && let Some(s) = b.strike.as_mut()
+                        {
+                            s.landed = true;
+                        }
+                        break;
                     }
                 }
             }
         }
+        // a robot's weight on a zombie's head or trunk
+        self.robots_tread();
         // the eyes: red on those after someone to kill
         for t in 0..self.troopers.list.len() {
             let Some(b) = self.troopers.list[t].brain.as_deref() else {

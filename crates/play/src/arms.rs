@@ -704,7 +704,7 @@ pub(crate) fn wheel_of(model: &str) -> Option<(Vec3, f32, f32)> {
         // (the bus's big wheel laid back 1 rad, D-111; D-153's third round: near its old place, 4 cm
         // higher and 5 cm further on, before its cluster, which is 10 cm further on)
         "bus" => (v(0.62, 1.09, 2.17), 0.25, 1.0),
-        "cyber" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
+        "cyber" | "cybercop" => (v(0.42, 1.14, 0.88), 0.18, 0.45),
         // (the 18-wheeler's big wheel, lying flatter, D-112)
         "semi" => (v(0.55, 0.95, 1.9), 0.24, 0.55),
         "jeep3" => (v(0.38, 0.68, 0.5), 0.19, 0.5),

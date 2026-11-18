@@ -8,7 +8,8 @@
 //! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap, stretched over its transfer since) the same way (D-189's additions),
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
-//! engine overheating, D-188's fourth addition) the same way later that day, the rest left as made.
+//! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
+//! `police_*`, on 2026-11-17 (D-191), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -101,6 +102,13 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("pane:1", 0.2639, 4.0, 1.2),
     ("plate_down", 0.0657, 4.0, 1.2),
     ("plate_up", 0.0330, 4.0, 1.2),
+    ("police_bail", 0.0529, 4.0, 1.2),
+    ("police_chase", 0.0410, 4.0, 1.2),
+    ("police_free", 0.2147, 4.0, 1.2),
+    ("police_grab", 0.1985, 4.0, 1.2),
+    ("police_hijack", 0.0410, 4.0, 1.2),
+    ("police_out", 0.0738, 4.0, 1.2),
+    ("police_struggle", 0.0390, 4.0, 1.2),
     ("pop", 0.1882, 4.0, 1.2),
     ("pop_down", 0.0410, 4.0, 1.2),
     ("pop_up", 0.0360, 4.0, 1.2),

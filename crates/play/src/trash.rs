@@ -1017,6 +1017,10 @@ impl Game {
                 continue;
             }
             self.arm_tick(n);
+            // (taken over by a robot in termination, D-191: driven by `police.rs` meanwhile)
+            if self.police.hijacked(slot) {
+                continue;
+            }
             if self.wrecked(slot) || self.vehs[slot].burning {
                 self.trash_bad(n, slot);
                 continue;

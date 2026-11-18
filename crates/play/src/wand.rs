@@ -431,6 +431,9 @@ impl Game {
             return;
         };
         self.fling_by(body, look, c);
+        // (a thing flung at a robot is an attack, D-191)
+        let by = self.players[k].id;
+        self.police_thrown(body, by);
     }
 
     /// `body` flung along `look`, charged `c` (0 to 1): the wand's fling as D-28 has it (0.6 of

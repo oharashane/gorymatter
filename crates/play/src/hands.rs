@@ -361,6 +361,8 @@ impl Game {
         }
         let by = p.id;
         let at = self.body_at(body);
+        // (a thing thrown at a robot is an attack, D-191)
+        self.police_thrown(body, by);
         self.event(
             "throw",
             at,

@@ -245,11 +245,17 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["Shift+1 2 3", "colour treatments"]]},
   {"title": "The robots' base", "rows": [
    ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
+   ["", "Four guards hold the main gate against the zombies: their fists take heads, and one on the ground is stood on. You are not their target, but a blow at a zombie beside you lands on you all the same."],
    ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
-   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]}
+   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
+  {"title": "The robots on the roads", "rows": [
+   ["", "Black robots drive police cars (now and then a police roadster or a police cyber truck) and black motorbikes round the town on their own business. They watch nobody and stop for nobody: in their way you may be run over."],
+   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out and drives you to a cell. A robot on a bike can grab you as it rides past and carry you off across it."],
+   ["E", "held across a robot's bike or in its car: mash E to struggle free (you fall and roll at its speed)"],
+   ["", "A robot may jump out of its car and let the car run at you. Targeted, they also take over the cybercabs and city trucks to run you down."]]}
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
@@ -1628,6 +1634,8 @@ HEADLIGHTS.dump = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the dump truck's,
 HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowrider's, either side of its grille, D-141)
 HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
 HEADLIGHTS.roadcop = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the police roadster's, the roadster's, D-145's addition)
+// (the police cyber truck's, the cyber truck's, D-191)
+EYE.cybercop = EYE.cyber; HEADLIGHTS.cybercop = HEADLIGHTS.cyber;
 HEADLIGHTS.limo = [[0.47, 0.42, 2.34], [-0.47, 0.42, 2.34]]; // (the stretch limo's slit of lamps over its grille, D-155)
 HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)
@@ -1643,6 +1651,7 @@ ENGINE_AT.dump = [0, 0.9, 2.45]; // (the dump truck's, under its long bonnet, D-
 ENGINE_AT.lowrider = [0, 0.2, 2.05]; // (the lowrider's big V8 under its long bonnet, D-141)
 ENGINE_AT.roadster = [0, 0.1, -1.55]; // (the roadster's drive unit between its rear wheels, D-145)
 ENGINE_AT.roadcop = ENGINE_AT.roadster;
+ENGINE_AT.cybercop = ENGINE_AT.cyber; // (D-191)
 ENGINE_AT.limo = [0, 0.25, 1.45]; // (the stretch limo's big V8 under its sloped bonnet, D-155)
 ENGINE_AT.trash = ENGINE_AT.dump; // (the trash truck's, the same, D-143)
 ENGINE_AT.loader = ENGINE_AT.dump; // (the front loader's, D-143's addition)
@@ -2979,7 +2988,8 @@ function onSnapshot(buf) {
     for (let i = 0; i < nr && o + 3 <= dv.byteLength; i++) {
       const id = dv.getUint16(o, true), kind = dv.getUint8(o + 2); o += 3;
       const r = { id, kind };
-      if (kind === 0) { r.veh = dv.getUint16(o, true); o += 2; }
+      // (3: a black robot at a police car's wheel, D-191)
+      if (kind === 0 || kind === 3) { r.veh = dv.getUint16(o, true); o += 2; }
       // (pulled out, D-154's addition: its body's place and turn)
       else if (kind === 2) { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.q = [dv.getFloat32(o + 12, true), dv.getFloat32(o + 16, true), dv.getFloat32(o + 20, true), dv.getFloat32(o + 24, true)]; o += 28; }
       else { r.at = [dv.getFloat32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true)]; r.facing = dv.getFloat32(o + 12, true); o += 16; }
@@ -2989,7 +2999,7 @@ function onSnapshot(buf) {
       r.arm = dv.getUint8(o + 6) / 255; r.talk = dv.getUint8(o + 7); r.anim = dv.getUint8(o + 8); o += 9;
       robotRecs.push(r);
       // (the wheel it turns, on the dash too)
-      if (kind === 0 && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
+      if ((kind === 0 || kind === 3) && engineDials.has(r.veh)) engineDials.get(r.veh).steer = r.steer;
     }
   }
   // each vehicle with a flat tyre (D-165, past the robots' length, the snapshot's last): its slot,
@@ -3441,6 +3451,17 @@ const SOUNDS = {
   // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
+  // the police (D-191): a robot's car or bike after someone (the siren's yelp), a robot out of its
+  // car (a heavy door's clunk), taking someone across its bike (a metal clamp and a grunt of air),
+  // their struggle (a scuffle on metal), breaking free (a wrench and a thump), a robot bailing out
+  // (a door flung open and a rush of air), a cab or truck taken over (a glitching beep)
+  police_chase: (out, t) => { for (let i = 0; i < 3; i++) tone(out, t + i * 0.18, 0.17, 'sawtooth', 700, 1500, 0.09); },
+  police_out: (out, t) => { noise(out, t, 0.09, 'lowpass', 700, 1, 0.45); tone(out, t, 0.12, 'square', 110, 70, 0.1); },
+  police_grab: (out, t) => { noise(out, t, 0.06, 'highpass', 1800, 1, 0.6); tone(out, t, 0.14, 'square', 260, 120, 0.12); noise(out, t + 0.05, 0.2, 'lowpass', 500, 1, 0.4); },
+  police_struggle: (out, t) => { noise(out, t, 0.08, 'bandpass', 900, 1.5, 0.35); tone(out, t + 0.02, 0.06, 'square', 180 + Math.random() * 80, 120, 0.06); },
+  police_free: (out, t) => { noise(out, t, 0.12, 'highpass', 1200, 0.8, 0.55); noise(out, t + 0.1, 0.25, 'lowpass', 300, 1, 0.6); },
+  police_bail: (out, t) => { noise(out, t, 0.08, 'lowpass', 800, 1, 0.5); noise(out, t + 0.05, 0.6, 'bandpass', 600, 0.7, 0.35); },
+  police_hijack: (out, t) => { for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 0.05, 'square', 1800 - i * 300 + Math.random() * 200, 900, 0.07); },
   // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
   // it goes, the whine and the hum falling, a liquid burble and a low falling tone as it sinks, a
   // hiss running with the puddle, a burble and a rising tone as it rises, a softer crack as it is
@@ -4052,6 +4073,7 @@ ENGINES.cyber = { ev: true, div: 20, t1: 'sine', t2: 'triangle', second: 2.0, cu
 // (the roadster's two motors, D-145: a higher, thinner whine than the cyber truck's, to 20,000 rpm)
 ENGINES.roadster = { ev: true, div: 34, t1: 'sine', t2: 'sawtooth', second: 2.0, cut: 2800, perRpm: 0.15, lope: 0.0, lopeDiv: 4, gain: 0.4, red: 20000, whineX: 5 };
 ENGINES.roadcop = ENGINES.roadster; // (the police roadster's, D-145's addition)
+ENGINES.cybercop = ENGINES.cyber; // (the police cyber truck's, D-191)
 // A vehicle's engine as heard (D-153's addition): the model's, or, for a car the factory built with
 // another power unit (the server's `dash`), an electric motor's whine (the cyber truck's, whose
 // motor tops out where a fitted one does, 10,000 rpm) or a turbo diesel's note (the dually's diesel,
@@ -4494,7 +4516,7 @@ function updateSound(me, dt) {
     for (const q of playersAt()) {
       if (q.mode !== 1) continue;
       const v = vehicles[q.veh];
-      if (!v || (v.model !== 'police' && v.model !== 'roadcop') || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
+      if (!v || (v.model !== 'police' && v.model !== 'roadcop' && v.model !== 'cybercop') || !v.siren || v.chassis == null || !poseAt(v.chassis, tmpP, tmpQ)) continue;
       const d = tmpP.distanceTo(camera.position);
       if (d < bd) { bd = d; best = tmpP.clone(); }
     }
@@ -6106,6 +6128,7 @@ VIEW_DIP.dump = -0.06; // (the dump truck, D-133)
 VIEW_DIP.lowrider = -0.06; // (the lowrider, D-141)
 VIEW_DIP.roadster = -0.06; // (the roadster, D-145)
 VIEW_DIP.roadcop = -0.06;
+VIEW_DIP.cybercop = VIEW_DIP.cyber; // (D-191)
 VIEW_DIP.limo = -0.06; // (the stretch limo, D-155)
 VIEW_DIP.cab = -0.1; // (the cybercab, D-148: the road and its screen in view)
 VIEW_DIP.trash = -0.06; // (the trash truck, D-143)
@@ -6135,6 +6158,7 @@ MPH_TOP.dump = 80; // (the dump truck's speedometer, D-133)
 MPH_TOP.lowrider = 120; // (the lowrider's, D-141)
 MPH_TOP.roadster = 220; // (the roadster's, past its 211 mph, D-145)
 MPH_TOP.roadcop = 220;
+if (MPH_TOP.cyber) MPH_TOP.cybercop = MPH_TOP.cyber; // (D-191)
 MPH_TOP.limo = 120; // (the stretch limo's, D-155)
 MPH_TOP.trash = 80; // (the trash truck's, D-143)
 MPH_TOP.loader = 80; // (the front loader's, D-143's addition)
@@ -6217,7 +6241,7 @@ const DASH = {
   // (the steamroller, D-142: high on its deck over its tyres, the drum ahead)
   roller: { eye: [0, 1.897, 0.231], at: [0, 1.605, 0.8], drop: 0.105, w: 0.28, wheel: [0, 1.4, 0.65], r: 0.18, tilt: 0.75, shelf: [[0, 1.5, 0.75], [0.7, 0.08, 0.2]] },
 };
-DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster;
+DASH.police = DASH.sedan; DASH.jeep2 = DASH.jeep; DASH.wagon = DASH.sedan; DASH.roadcop = DASH.roadster; DASH.cybercop = DASH.cyber;
 // (the cybercab's, D-153: no wheel, D-148's screen in the middle of its dash; its speed alone, on a
 // small cluster before the left seat (`speed`: one dial in the middle, no revs and no gear: the owner,
 // it is electric, with no gears and a battery that never runs down)
@@ -6268,6 +6292,7 @@ DASH_FACES.dump = 22; // (the dump truck's, the cell before it, D-133)
 DASH_FACES.lowrider = 18; // (the lowrider's, a cell free since D-117, D-141)
 DASH_FACES.roadster = 21; // (the roadster's, a cell free, D-145)
 DASH_FACES.roadcop = 21; // (the police roadster's, the roadster's cluster)
+DASH_FACES.cybercop = DASH_FACES.cyber; // (the police cyber truck's, the cyber truck's, D-191)
 DASH_FACES.limo = 20; // (the stretch limo's, a cell free, D-155)
 DASH_FACES.trash = 22; // (the trash truck's cab and dash are the dump truck's, D-143)
 DASH_FACES.loader = 22; // (the front loader's, D-143's addition)
@@ -6380,7 +6405,7 @@ const dashAtlas = (() => {
     if (g.roundRect) g.roundRect(L, T0, bw, bh, 8); else g.rect(L, T0, bw, bh);
     g.stroke(); g.fillStyle = '#f2efe8'; g.fillRect(L + bw + 4, T0 + bh / 2 - 10, 8, 20);
   }
-  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon' && model !== 'roadcop') cluster(p, model);
+  for (const [model, p] of Object.entries(DASH_FACES)) if (model !== 'police' && model !== 'jeep4' && model !== 'wagon' && model !== 'roadcop' && model !== 'cybercop') cluster(p, model);
   GLYPHS.forEach((s, i) => {
     const x = (i % 16) * GLYPH, y = GLYPH_Y + Math.floor(i / 16) * GLYPH;
     if (s === 'bolt') {
@@ -7875,9 +7900,41 @@ function mergeParts(group, skip) {
   const one = new T.Mesh(geo, robotVC); one.castShadow = true; group.add(one);
   return one;
 }
+// a black robot at a police car's wheel (D-191): the base's robots' look (D-183), a metal skeleton
+// in black and gunmetal, drawn as the driver is (its torso, its skull on a pivot at the neck, its
+// arms laid to the wheel each frame); its eyes black, as theirs are unless berserk
+function makeBlackRobot() {
+  const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
+  root.add(body); body.add(pivot); pivot.add(head);
+  pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
+  const black = rMat('bblack', 0x131418), gun = rMat('bgun', 0x3b3f47), steel = rMat('bsteel', 0x5d626b), eye = rMat('beye', 0x0e0606);
+  // the torso: a spine, ribs as plates round a dark core, a collar, the shoulders' balls, the hips
+  rPart(body, 'box', black, [0, -0.44, -0.13], [0.3, 0.46, 0.18]);
+  for (let i = 0; i < 4; i++) rPart(body, 'box', gun, [0, -0.3 - i * 0.075, -0.035], [0.36 - i * 0.03, 0.035, 0.05]);
+  rPart(body, 'cyl', steel, [0, -0.44, -0.23], [0.04, 0.46, 0.04]);
+  rPart(body, 'box', gun, [0, -0.215, -0.12], [0.38, 0.05, 0.2]);
+  for (const sx of [1, -1]) rPart(body, 'ball', gun, [sx * 0.2, -0.235, -0.12], [0.075, 0.075, 0.08]);
+  rPart(body, 'cyl', steel, [0, -0.15, -0.11], [0.035, 0.09, 0.035]);
+  rPart(body, 'box', black, [0, -0.79, 0.04], [0.36, 0.13, 0.4]);
+  // the skull: a black dome, a gunmetal brow and cheeks, a jaw, two dark sockets
+  rPart(head, 'ball', black, [0, 0.01, 0], [0.105, 0.125, 0.12]);
+  rPart(head, 'box', gun, [0, 0.035, 0.1], [0.17, 0.028, 0.04]);
+  for (const sx of [1, -1]) {
+    rPart(head, 'ball', eye, [sx * 0.042, 0.005, 0.105], [0.026, 0.02, 0.012]);
+    rPart(head, 'box', gun, [sx * 0.07, -0.04, 0.085], [0.04, 0.05, 0.04]);
+  }
+  rPart(head, 'box', steel, [0, -0.095, 0.06], [0.11, 0.035, 0.08]);
+  for (let i = -2; i <= 2; i++) rPart(head, 'box', gun, [i * 0.018, -0.07, 0.1], [0.01, 0.025, 0.01]);
+  const face = new T.Group(); head.add(face);
+  mergeParts(body, [pivot]); mergeParts(head, []);
+  const arms = [1, -1].map((sx) => ({ sx, up: rPart(root, 'limb', black, [0, 0, 0], [0.035, 1, 0.035]), fore: rPart(root, 'limb', gun, [0, 0, 0], [0.03, 1, 0.03]), wrist: rPart(root, 'ball', steel, [0, 0, 0], [0.03, 0.03, 0.03]), hand: rPart(root, 'ball', black, [0, 0, 0], [0.042, 0.035, 0.055]), aim: null }));
+  scene.add(root);
+  return { root, body, pivot, head, face, arms, kind: 3, show: 0, here: false, seenAt: 0, steer: 0, steerTo: 0, steerAt: 0, yaw: 0, pitch: 0, lookTo: [0, 0], lookAt: 0, talk0: null, rec: null, smokeT: 0 };
+}
 // one robot's meshes: the root at its eyes (x its left, y up, z ahead), the head on a pivot at the
 // neck, the arms laid each frame
 function makeRobot(kind) {
+  if (kind === 3) return makeBlackRobot();
   const root = new T.Group(), body = new T.Group(), pivot = new T.Group(), head = new T.Group();
   root.add(body); body.add(pivot); pivot.add(head);
   pivot.position.fromArray(ROBOT_NECK); head.position.set(0, ROBOT_HEAD_UP, 0);
@@ -7979,7 +8036,7 @@ function updateRobots(dt) {
     if (R.here) R.seenAt = now;
     const r = R.rec;
     let model = null;
-    if (r.kind === 0) {
+    if (r.kind === 0 || r.kind === 3) {
       const v = vehicles[r.veh];
       if (!v || v.chassis == null || !DASH[v.model] || !poseAt(v.chassis, robotP, robotQ)) { R.root.visible = false; continue; }
       model = v.model;
@@ -8023,7 +8080,7 @@ function updateRobots(dt) {
     // the jaw flapping and the brows going while it talks
     const talking = tt !== null && tt < ROBOT_TALK_SECS - 0.3;
     const open = hay ? Math.random() < 0.5 : talking && Math.sin(tt * 44) > 0, brows = hay ? Math.random() < 0.5 : talking && ((R.talkAnim === 3 || R.talkAnim === 2) ? Math.sin(tt * 26) > 0 : Math.sin(tt * 9) > 0.3);
-    R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
+    if (R.kind !== 3) R.face.material = robotFaceMats()[(open ? 1 : 0) + (brows ? 2 : 0)];
     // the hands: on the wheel's rim at ten and two, turning with it (they slip past a third of a
     // turn); behind a counter, resting on it, the right one out with the burger as it serves
     for (const arm of R.arms) {
@@ -11409,6 +11466,7 @@ HANDLE.dump = [1.17, 0.9, 0.36]; // (the dump truck's driver's door, at its back
 HANDLE.lowrider = [1.015, 0.36, -0.42]; // (the lowrider's driver's door, at its back, D-141)
 HANDLE.roadster = [1.0, 0.24, -0.4]; // (the roadster's driver's door, at its back, D-145)
 HANDLE.roadcop = HANDLE.roadster;
+if (HANDLE.cyber) HANDLE.cybercop = HANDLE.cyber; // (D-191)
 HANDLE.limo = [1.015, 0.6, -0.45]; // (the stretch limo's driver's door, at its back, D-155)
 HANDLE.cab = [0.885, 0.4, -0.35]; // (the cybercab's left door, flush at its back, D-148)
 HANDLE.trash = [1.17, 0.9, 0.36]; // (the trash truck's, the dump truck's door, D-143)

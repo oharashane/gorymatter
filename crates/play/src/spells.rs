@@ -62,12 +62,16 @@ const SINK_MOST: f32 = 0.02;
 /// thing waiting for its place to clear.
 const EVERY: u64 = 30;
 /// The vehicle files not in the spawn list, and why.
-pub(crate) const NOT_SPAWNED: [(&str, &str); 5] = [
+pub(crate) const NOT_SPAWNED: [(&str, &str); 6] = [
     (
         "cab",
         "the cybercab drives itself and has no wheel or pedals (D-148)",
     ),
     ("roadcop", "the police roadster is on no list (D-145)"),
+    (
+        "cybercop",
+        "the police cyber truck is the robots' own (D-191)",
+    ),
     (
         "limo_rear",
         "the limo's back half: the limo is made whole, both halves welded",

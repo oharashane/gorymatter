@@ -44,7 +44,7 @@ pub(crate) fn eye_on_seat(model: &str) -> Vec3 {
         "dually" | "semi" | "bus" => Vec3::new(0.0, 0.522, 0.081),
         "jeep" | "jeep2" => Vec3::new(0.0, 0.62, 0.06),
         "jeep3" | "jeep4" => Vec3::new(0.0, 0.45, 0.06),
-        "cyber" => Vec3::new(0.0, 0.408, 0.012),
+        "cyber" | "cybercop" => Vec3::new(0.0, 0.408, 0.012),
         // (D-148: the cybercab's riders sit as the sedan's)
         "sedan" | "police" | "wagon" | "cab" => Vec3::new(0.0, 0.316, -0.035),
         "muscle" => Vec3::new(0.0, 0.24, -0.04),
@@ -164,7 +164,7 @@ pub(crate) fn sit(model: &str) -> Sit {
             ahead: 0.08,
             knee: -0.5,
         },
-        "cyber" => Sit {
+        "cyber" | "cybercop" => Sit {
             drop: 0.28,
             recline: 0.20,
             ahead: 0.10,
@@ -190,7 +190,7 @@ pub(crate) fn sit(model: &str) -> Sit {
 
 /// D-27's seated pose (`seated`) for a sitting `s`: the thighs level whatever the lean, the
 /// knees as `s` bends them.
-fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
+pub(crate) fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
     use lab::motion::{slot, unspan};
     let mut pose = seated(stand);
     let mut set = |part: usize, axis: usize, radians: f32| {
@@ -1405,7 +1405,7 @@ pub(crate) mod tests {
             return f32::NAN;
         };
         let v = &g.vehs[slot];
-        if v.model == "cyber" {
+        if v.model == "cyber" || v.model == "cybercop" {
             return cyber::top(z);
         }
         v.file
