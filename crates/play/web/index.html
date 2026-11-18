@@ -249,7 +249,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
-   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (up or down a level, a stream of light carries it)."]]}
+   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]}
  ],
  [
   {"title": "1 · Hands and guns", "rows": [
@@ -3240,13 +3240,17 @@ function register(src) {
   voiceList.push(src); voicePeak = Math.max(voicePeak, voiceList.length);
   src.addEventListener('ended', () => { const i = voiceList.indexOf(src); if (i >= 0) voiceList.splice(i, 1); });
 }
-function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
+// (`swell`: rising to its loudest at its end and stopping there, where a sound otherwise starts loud
+// and dies away)
+function noise(out, t0, dur, type, freq, q, gain, sweepTo, swell) {
   if (!Number.isFinite(gain + freq + dur) || !admit(gain)) return;
   const src = ac.createBufferSource(); src.buffer = noiseBuf; register(src);
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
-  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0);
+  const top = swell ? t0 + Math.max(dur / 2, dur - 0.03) : t0 + Math.min(0.02, dur / 4);
+  g.gain.exponentialRampToValueAtTime(gain, top); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(f); f.connect(g); g.connect(out);
   src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
 }
@@ -3434,19 +3438,24 @@ const SOUNDS = {
   // the robot driver (D-154): struck (a clank, a fizz of sparks), blinking away or back (a rising
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
-  // a base robot zapping to a spot near by (D-189's additions): a crack as it goes, the whine and
-  // the hum falling over the transfer (`ZAP_MS`), a softer crack as it is made again
-  // (by the puddle, over its whole length: a liquid burble as it sinks and as it rises, a hiss
-  // running with the puddle)
+  // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
+  // it goes, the whine and the hum falling, a liquid burble and a low falling tone as it sinks, a
+  // hiss running with the puddle, a burble and a rising tone as it rises, a softer crack as it is
+  // made again. Fading (the server's `fade`), the sound fades with the puddle: the whine, the hum
+  // and the hiss die away as it fades out, and the hiss swells back as it fades in
   robot_zap: (out, t, e) => {
-    const d = e && e.dur > 0 ? e.dur : ZAP_MS / 1000;
-    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, d, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, d, 'square', 220, 90, 0.08);
-    noise(out, t + 0.05, d - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
-    if (e && e.mode === 'puddle') {
-      noise(out, t + 0.05, e.sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, e.sink, 'sine', 160, 60, 0.08);
-      noise(out, t + e.sink, e.run, 'bandpass', 2000, 1.5, 0.1, 5000);
-      noise(out, t + e.sink + e.run, e.rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + e.sink + e.run, e.rise, 'sine', 60, 180, 0.08);
+    const d = e && e.dur > 0 ? e.dur : 1.4, sink = e && e.sink > 0 ? e.sink : 0.5, run = e && e.run > 0 ? e.run : 0.3, rise = e && e.rise > 0 ? e.rise : 0.6;
+    const fade = e && Array.isArray(e.at) && Array.isArray(e.to) ? zapFadeTimes({ ...e, run }) : null;
+    const hum = fade ? Math.max(0.2, sink + fade[0]) : d;
+    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, hum, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, hum, 'square', 220, 90, 0.08);
+    noise(out, t + 0.05, hum - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
+    noise(out, t + 0.05, sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, sink, 'sine', 160, 60, 0.08);
+    if (!fade) noise(out, t + sink, run, 'bandpass', 2000, 1.5, 0.1, 5000);
+    else {
+      if (fade[0] > 0.02) noise(out, t + sink, fade[0], 'bandpass', 2000, 1.5, 0.1, 3500);
+      if (run - fade[1] > 0.02) noise(out, t + sink + fade[1], run - fade[1], 'bandpass', 3500, 1.5, 0.1, 5000, true);
     }
+    noise(out, t + sink + run, rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + sink + run, rise, 'sine', 60, 180, 0.08);
   },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
@@ -10116,25 +10125,24 @@ function drawRings(now) {
   }
 }
 // A base robot's zap (D-189's additions; the owner: "the teleport zap should zap from the source to
-// the destination, simulating the transfer of energy"), over `ZAP_MS`: where it stood, a column of
-// motes rising off where its body was, the body gone; a stream of light from there to where it
-// lands, jagged and flickering, with packets of motes running along it from the one end to the
-// other; there, motes drawn in from round it into its shape, and its new body (`e.objs`) hidden
-// until they gather, then flickering in. A flash at each end, as before.
-const ZAP_MS = 700;
+// the destination, simulating the transfer of energy"), always by the puddle (the owner: "a robot
+// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground, then
+// the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the robot";
+// then "it should always use the puddle process but the puddle should fade as it moves, and so
+// essentially also disappears and reappears fades back in as it arrives to the destination"): a pool
+// of dark bright metal with a live blue rim grows at its feet as its old body (`e.old`) sinks into
+// it; the pool runs over the ground (`e.ground`, its heights along the way) to where it lands, drawn
+// long the way it goes, a wake of sparks behind it; there it pools again and the new body rises out
+// of it while it shrinks. Close and direct (the server's `mode` "puddle") it is seen the whole way;
+// else ("fade") it fades out over the first `e.fade[0]` m and back in over the last `e.fade[1]` m,
+// unseen between, so a step or a wall crossed is never seen. Times from the server (`sink`, `run`,
+// `rise`). A flash of sparks as it goes.
 const zaps = [];
 const ZAP_COL = [0.62, 0.86, 1], ZAP_WHITE = [1, 1, 1];
 function zapMote(p, v, c, life, size, drag) {
   if (sparks.live.length >= MAXP) return;
   sparks.live.push({ p, v, c: c.slice(), life, age: 0, grav: 0, size, stain: false, drag, fl: -1e9, vh: null, reach: 0, o: null });
 }
-// The puddle (the owner: "a robot disappearing by sinking down into an electric puddle, the puddle
-// shooting over on the ground, then the robot rising out of the puddle, as if the puddle was liquid
-// metal, reforming into the robot"), when it lands at about the height it stood at (the server's
-// `mode`): a pool of dark bright metal with a live blue rim grows at its feet as its old body
-// (`e.old`) sinks into it; the pool runs over the ground to where it lands, drawn long the way it
-// goes, a wake of sparks behind it; there it pools again and the new body rises out of it while it
-// shrinks. Times from the server (`sink`, `run`, `rise`).
 const PUDDLE_GEO = new T.CircleGeometry(1, 28), PUDDLE_RIM = new T.RingGeometry(0.86, 1, 28);
 const PUDDLE_DEEP = 2.0;
 function puddleMeshes() {
@@ -10144,85 +10152,73 @@ function puddleMeshes() {
   g.frustumCulled = false; g.visible = false; scene.add(g);
   return g;
 }
+// the running pool's share of the way at a share `k` of its time: easing off and easing in
+const zapEase = (k) => k * k * (3 - 2 * k);
+// the share of its time at which it has gone a share `u` of the way
+function zapWhen(u) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (zapEase(m) < u) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+// a zap's fades (m from each end) checked, or null if it is seen the whole way
+function zapFades(e, d) {
+  if (!Array.isArray(e.fade) || !(d > 1e-3)) return null;
+  const o = Math.min(d / 2, Math.max(0.05, +e.fade[0] || 0)), i = Math.min(d / 2, Math.max(0.05, +e.fade[1] || 0));
+  return [o, i];
+}
+// when the running pool has faded out and when it starts to fade in (s from the run's start)
+function zapFadeTimes(e) {
+  const d = Math.hypot(e.to[0] - e.at[0], e.to[2] - e.at[2]), f = zapFades(e, d);
+  return f ? [zapWhen(f[0] / d) * e.run, zapWhen((d - f[1]) / d) * e.run] : null;
+}
+// how much of the running pool is seen, gone `s` m of its way
+function zapSeen(z, s) {
+  if (!z.fade) return 1;
+  const [o, i] = z.fade;
+  if (s < o) return 1 - s / o;
+  if (s > z.d - i) return Math.min(1, (s - (z.d - i)) / i);
+  return 0;
+}
+// the ground's height gone `s` m of the way (the server's `ground`, evenly along it)
+function zapGround(z, s) {
+  const g = z.ground, u = z.d > 1e-3 ? Math.min(1, Math.max(0, s / z.d)) : 1;
+  if (!g || g.length < 2) return z.a.y + (z.b.y - z.a.y) * u;
+  const f = u * (g.length - 1), k = Math.min(g.length - 2, Math.floor(f));
+  return g[k] + (g[k + 1] - g[k]) * (f - k);
+}
 function zapStart(e) {
   const foot = Number.isFinite(e.foot) ? e.foot : e.at[1] - 0.9;
   const a = new T.Vector3(e.at[0], foot, e.at[2]), b = new T.Vector3(e.to[0], e.to[1], e.to[2]);
-  if (e.mode === 'puddle') {
-    zaps.push({ puddle: true, a, b, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, g: puddleMeshes() });
-    burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
-    return;
-  }
-  const pts = new Float32Array(16 * 3), g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(pts, 3));
-  const mk = (col, op) => { const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })); l.frustumCulled = false; l.renderOrder = 5; scene.add(l); return l; };
-  zaps.push({ a, b, t: performance.now(), objs: e.objs || [], g, lines: [mk(0xd8f4ff, 1), mk(0x5fb8ff, 0.6)], seed: Math.random() * 100 });
-  for (const p of [a, b]) burst(sparks, [p.x, p.y + 1.0, p.z], 50, 2.6, [0, 0.6, 0], 1, ZAP_COL, 0.45, -0.4, { size: 0.035, drag: 1.4 });
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  const ground = Array.isArray(e.ground) && e.ground.every(Number.isFinite) ? e.ground : null;
+  zaps.push({ a, b, d, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, ground, fade: zapFades(e, d), g: puddleMeshes() });
+  burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
 }
 const zapP = new T.Vector3(), zapQ = new T.Vector3();
 function drawZaps(now) {
-  for (let i = zaps.length - 1; i >= 0; i--) {
-    if (zaps[i].puddle) { if (drawPuddle(zaps[i], now)) zaps.splice(i, 1); continue; }
-    const z = zaps[i], f = (now - z.t) / ZAP_MS;
-    if (f >= 1.25) { for (const l of z.lines) { scene.remove(l); l.material.dispose(); } z.g.dispose(); zaps.splice(i, 1); continue; }
-    const d = z.a.distanceTo(z.b), lift = 0.12 * d + 0.2;
-    // (the stream's path: chest to chest, arched a little, jagged anew each frame)
-    const along = (u, out) => out.set(z.a.x + (z.b.x - z.a.x) * u, z.a.y + 1.15 + (z.b.y - z.a.y) * u + Math.sin(Math.PI * u) * lift, z.a.z + (z.b.z - z.a.z) * u);
-    const live = f > 0.08 && f < 0.9, pts = z.g.attributes.position.array;
-    for (let k = 0; k < 16; k++) {
-      const u = k / 15; along(u, zapP);
-      const j = (k === 0 || k === 15) ? 0 : (0.06 + 0.025 * Math.sqrt(d)) * Math.sin(Math.PI * u);
-      pts[k * 3] = zapP.x + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 1] = zapP.y + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 2] = zapP.z + (Math.random() - 0.5) * 2 * j;
-    }
-    z.g.attributes.position.needsUpdate = true;
-    const glow = live ? Math.sin(Math.PI * (f - 0.08) / 0.82) * (0.7 + 0.3 * Math.random()) : 0;
-    z.lines[0].material.opacity = glow; z.lines[1].material.opacity = glow * 0.6;
-    for (const l of z.lines) l.visible = glow > 0.02;
-    // (where it stood: motes rising off its shape, the first half)
-    if (f < 0.5) for (let n = 0; n < 7; n++) {
-      const r = 0.12 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2;
-      zapMote(new T.Vector3(z.a.x + Math.cos(q) * r, z.a.y + 0.1 + 1.8 * Math.random(), z.a.z + Math.sin(q) * r), new T.Vector3(0, 0.6 + Math.random(), 0), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.5);
-    }
-    // (the stream itself thick with motes: a line is one pixel wide however near)
-    if (glow > 0.05) for (let n = 0; n < 14 + Math.min(30, d * 2); n++) {
-      along(Math.random(), zapP);
-      const j = 0.05;
-      zapMote(new T.Vector3(zapP.x + (Math.random() - 0.5) * j, zapP.y + (Math.random() - 0.5) * j, zapP.z + (Math.random() - 0.5) * j), new T.Vector3(0, 0, 0), Math.random() < 0.5 ? ZAP_WHITE : ZAP_COL, 0.07, 0.05 * glow + 0.015, 0);
-    }
-    // (packets of motes running along the stream, from the one end to the other)
-    if (live) for (let n = 0; n < 3; n++) {
-      const u = Math.min(1, Math.max(0, (f - 0.1) / 0.7 + (Math.random() - 0.5) * 0.25));
-      along(u, zapP); along(Math.min(1, u + 0.02), zapQ);
-      zapMote(zapP.clone(), zapQ.sub(zapP).normalize().multiplyScalar(2 + d * 1.2), ZAP_WHITE, 0.18, 0.035, 0.5);
-    }
-    // (where it lands: motes drawn in from round its shape, the second half)
-    if (f > 0.4 && f < 0.95) for (let n = 0; n < 7; n++) {
-      const r = 0.55 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2, y = z.b.y + 0.1 + 1.8 * Math.random();
-      zapMote(new T.Vector3(z.b.x + Math.cos(q) * r, y, z.b.z + Math.sin(q) * r), new T.Vector3(-Math.cos(q) * r * 3, 0, -Math.sin(q) * r * 3), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.28, 0.03, 0.2);
-    }
-    // (its new body hidden until the motes gather, then flickering in)
-    const show = f >= 1 || (f > 0.6 && Math.floor((now - z.t) / 45) % 2 === 0);
-    if (f < 1.05) for (const id of z.objs) { const o = objs.get(id); if (o && !show) o.group.visible = false; }
-  }
+  for (let i = zaps.length - 1; i >= 0; i--) if (drawPuddle(zaps[i], now)) zaps.splice(i, 1);
 }
-// one puddle zap this frame; true once done
+// one zap's puddle this frame; true once done
 function drawPuddle(z, now) {
   const ms = now - z.t, s1 = z.sink, s2 = z.sink + z.run, s3 = s2 + z.rise;
   if (ms >= s3 + 150) { scene.remove(z.g); z.g.children.forEach((m) => m.material.dispose()); return true; }
   const g = z.g, pool = g.children[0], rim = g.children[1];
-  g.visible = true;
   const wob = 1 + 0.06 * Math.sin(ms * 0.031) + 0.04 * Math.sin(ms * 0.057);
-  let r, at, stretch = 1, yaw = 0;
-  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = dir.length(); if (d > 1e-3) dir.multiplyScalar(1 / d);
+  let r, at, stretch = 1, yaw = 0, seen = 1;
+  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = z.d; if (d > 1e-3) dir.multiplyScalar(1 / d);
   if (ms < s1) {
     // (sinking: the pool grows round its feet, its old body going down into it)
     const k = ms / s1; r = 0.15 + 0.5 * Math.sqrt(k); at = z.a;
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.position.y -= PUDDLE_DEEP * k * k; }
   } else if (ms < s2) {
-    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks)
-    const k = (ms - s1) / z.run, e = k * k * (3 - 2 * k);
-    at = zapQ.copy(z.a).lerp(z.b, e); r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
+    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks; fading
+    // out as it leaves and in as it arrives unless close and direct)
+    const k = (ms - s1) / z.run, e = zapEase(k), s = e * d;
+    seen = zapSeen(z, s);
+    at = zapQ.copy(z.a).lerp(z.b, e); at.y = zapGround(z, s);
+    r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.visible = false; }
-    for (let n = 0; n < 4; n++) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
+    for (let n = 0; n < 4; n++) if (Math.random() < seen) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
   } else {
     // (rising: the new body coming up out of the pool as it shrinks into it)
     const k = Math.min(1, (ms - s2) / z.rise); r = 0.65 * (1 - k) + 0.02; at = z.b;
@@ -10230,13 +10226,16 @@ function drawPuddle(z, now) {
   }
   // (the new body unseen until it rises)
   if (ms < s2) for (const id of z.objs) { const o = objs.get(id); if (o) o.group.visible = false; }
+  g.visible = seen > 0.01;
   g.position.set(at.x, at.y + 0.012, at.z);
   g.rotation.set(-Math.PI / 2, 0, yaw);
   g.scale.set(r * wob, r * stretch / wob, 1);
   pool.material.color.setHSL(0.58, 0.12, 0.5 + 0.12 * Math.sin(ms * 0.02));
-  rim.material.opacity = 0.6 + 0.4 * Math.random();
-  // (live sparks round its rim, all the while)
+  pool.material.opacity = 0.95 * seen;
+  rim.material.opacity = (0.6 + 0.4 * Math.random()) * seen;
+  // (live sparks round its rim, all the while it is seen)
   if (ms < s3) for (let n = 0; n < 3; n++) {
+    if (Math.random() >= seen) continue;
     const q = Math.random() * Math.PI * 2, rr = r * (0.9 + 0.2 * Math.random());
     zapMote(new T.Vector3(at.x + Math.cos(q) * rr, at.y + 0.04, at.z + Math.sin(q) * rr), new T.Vector3(0, 0.3 + Math.random() * 0.5, 0), ZAP_COL, 0.25, 0.025, 1);
   }

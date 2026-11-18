@@ -328,18 +328,30 @@ const ZAP_STEP: f32 = 1.5;
 /// How it goes (the owner, 2026-11-17: "the zap should follow the ground, i'm envisioning a robot
 /// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground,
 /// then the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the
-/// robot. however as cool as that sounds, that wouldn't work if the elevation changes, and in that
-/// case a direct line would be better than following surfaces"): landing within `ZAP_FLAT` m of
-/// the height it stood at, by the puddle: it sinks `ZAP_SINK` s, the puddle runs over the ground at
-/// `ZAP_RUN` m/s (`ZAP_RUN_MIN` s at least), it rises `ZAP_RISE` s; else by the stream of light,
-/// `ZAP_BEAM` s. Its old body lies there while it sinks; it stands still, minding nothing, until
-/// it has risen (and `ZAP_SETTLE` after).
-const ZAP_FLAT: f32 = 0.3;
+/// robot"; then "it should always use the puddle process but the puddle should fade as it moves,
+/// and so essentially also disappears and reappears fades back in as it arrives to the destination
+/// / that gives the motion effect i'm looking for while still solving for obstacles / maybe if the
+/// destination is close enough and direct though, it can keep a continuous motion without
+/// fading"): always by the puddle. It sinks `ZAP_SINK` s, the puddle runs to where it lands at
+/// `ZAP_RUN` m/s (`ZAP_RUN_MIN` s at least), it rises `ZAP_RISE` s. Close and direct (within
+/// `ZAP_CLOSE` m, the ground between running on with no step (see `zap_ground`) and nothing across
+/// it), the puddle is seen the whole way; else it fades out as it leaves and in as it arrives, each
+/// within the stretch of direct ground at its end (`ZAP_FADE` m at most), so a step, a ledge or a
+/// wall between is never seen crossed. Its old body lies there while it sinks; it stands still,
+/// minding nothing, until it has risen (and `ZAP_SETTLE` after).
 const ZAP_SINK: f32 = 0.5;
 const ZAP_RUN: f32 = 18.0;
 const ZAP_RUN_MIN: f32 = 0.25;
 const ZAP_RISE: f32 = 0.6;
-const ZAP_BEAM: f32 = 0.7;
+const ZAP_CLOSE: f32 = 6.0;
+const ZAP_FADE: f32 = 2.5;
+/// The ground between, looked at every `ZAP_PROBE` m (`zap_ground`): direct while each step rises or
+/// falls no more than `ZAP_SLOPE` of its length and `ZAP_ROUGH` m (a 31 degree ramp, not a 0.15 m
+/// kerb), and a ray `ZAP_SHIN` m over it meets nothing (a wall, a car, a body).
+const ZAP_PROBE: f32 = 0.1;
+const ZAP_SLOPE: f32 = 0.6;
+const ZAP_ROUGH: f32 = 0.02;
+const ZAP_SHIN: f32 = 0.25;
 /// Fallen again within `ZAP_AGAIN` s and `ZAP_AGAIN_NEAR` m of where it last zapped from fallen
 /// (falling against a ledge it cannot step up, zapping the shortest way to just short of it,
 /// walking into it and falling again), it zaps as a stuck one does: to the place nearest where it
@@ -1067,8 +1079,9 @@ impl Game {
         let tick = self.tick;
         self.tend_base_doors();
         // ---- old bodies sunk into a zap's puddle: gone
-        let (due, keep): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut self.base.sinking).into_iter().partition(|s| s.0 <= tick);
+        let (due, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.base.sinking)
+            .into_iter()
+            .partition(|s| s.0 <= tick);
         self.base.sinking = keep;
         for (_, id, objs) in due {
             let _ = self.world.remove_ragdoll(id);
@@ -1311,7 +1324,8 @@ impl Game {
                     }
                     Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
                         let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
-                        let stuck = tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        let stuck =
+                            tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
                         stuck
@@ -1331,12 +1345,14 @@ impl Game {
         .unwrap_or_else(|| self.duty_home(t, base));
         let fallen = life != Life::Up;
         let again = fallen
-            && self.troopers.list[t].brain.as_deref().and_then(|b| b.fell_zap).is_some_and(
-                |(at, p)| {
+            && self.troopers.list[t]
+                .brain
+                .as_deref()
+                .and_then(|b| b.fell_zap)
+                .is_some_and(|(at, p)| {
                     ((tick - at) as f32) * DT < ZAP_AGAIN
                         && p.with_y(0.0).distance(pelvis.with_y(0.0)) < ZAP_AGAIN_NEAR
-                },
-            );
+                });
         if fallen && let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.fell_zap = Some((tick, pelvis));
         }
@@ -1391,7 +1407,10 @@ impl Game {
         });
         let others: Vec<Vec3> = (0..self.troopers.list.len())
             .filter(|&o| o != t)
-            .map(|o| self.body_at(self.troopers.list[o].body.parts[h::PELVIS]).with_y(0.0))
+            .map(|o| {
+                self.body_at(self.troopers.list[o].body.parts[h::PELVIS])
+                    .with_y(0.0)
+            })
             .collect();
         for (_, p) in spots {
             if others.iter().any(|o| o.distance(p) < ZAP_APART) {
@@ -1424,6 +1443,38 @@ impl Game {
         None
     }
 
+    /// The ground from `a` (its height `a.y`) toward `b` over the level, looked at every
+    /// `ZAP_PROBE` m (see `ZAP_SLOPE`): how far it runs direct from `a`, and its heights at each
+    /// look up to there (`a.y` first). `skip`'s bodies (the robot's own) are not in the way.
+    fn zap_ground(&self, a: Vec3, b: Vec3, skip: &[oxijolt::BodyId]) -> (f32, Vec<f32>) {
+        let flat = (b - a).with_y(0.0);
+        let far = flat.length();
+        let mut heights = vec![a.y];
+        if far < 1e-3 {
+            return (far, heights);
+        }
+        let n = (far / ZAP_PROBE).ceil() as usize;
+        let step = far / n as f32;
+        let filter = QueryFilter::new().exclude_bodies(skip);
+        let (mut was, mut h) = (a.with_y(0.0), a.y);
+        for i in 1..=n {
+            let p = a.with_y(0.0) + flat * (i as f32 / n as f32);
+            // (from just over where it is: a wall's foot reads as a step up to the ray's start)
+            let next = self.floor_at(p.x, p.z, h + 0.5);
+            if (next - h).abs() > ZAP_SLOPE * step + ZAP_ROUGH {
+                return (step * (i - 1) as f32, heights);
+            }
+            let from = was.with_y(h + ZAP_SHIN);
+            let ray = oxijolt::RayCast::new(v3(from), (p.with_y(next + ZAP_SHIN) - from).into());
+            if self.world.cast_ray(&ray, &filter).ok().flatten().is_some() {
+                return (step * (i - 1) as f32, heights);
+            }
+            heights.push(next);
+            (was, h) = (p, next);
+        }
+        (far, heights)
+    }
+
     /// Robot `t` zapped to `spot` (its feet), upright there facing `toward`: the same robot, its mind
     /// and walk kept, its body made again standing; a flash and a crack where it was and where it is,
     /// heard as the page plays it (`robot_zap`).
@@ -1440,18 +1491,64 @@ impl Game {
             )
         };
         let d = (toward - spot).with_y(0.0);
-        let yaw = if d.length() > 0.1 { d.x.atan2(d.z) } else { 0.0 };
+        let yaw = if d.length() > 0.1 {
+            d.x.atan2(d.z)
+        } else {
+            0.0
+        };
         let style = if style_name == "run" {
             Style::RUN
         } else {
             Style::named(style_name).unwrap_or(Style::MARCH)
         };
-        // (by the puddle on the level, by the stream up or down: see `ZAP_FLAT`)
+        // (always by the puddle; seen the whole way when close and direct, else fading out as it
+        // leaves and in as it arrives: see `ZAP_CLOSE`)
         let foot = self.floor_at(from.x, from.z, from.y + 0.5);
         let far = (spot - from).with_y(0.0).length();
-        let puddle = (spot.y - foot).abs() <= ZAP_FLAT;
+        let start = Vec3::new(from.x, foot, from.z);
+        let skip = self.troopers.list[t].body.parts.clone();
+        let (out, ahead) = self.zap_ground(start, spot, &skip);
+        let direct = far <= ZAP_CLOSE
+            && out >= far - 1e-3
+            && ahead.last().is_some_and(|&y| (y - spot.y).abs() <= 0.15);
+        let (back, behind) = if direct {
+            (far, Vec::new())
+        } else {
+            self.zap_ground(spot, start, &skip)
+        };
+        // (the fades, m from each end: within its direct ground, the running puddle's half length
+        // (the page's: 0.42 m round, drawn 1.6 to 3 times as long) and a little short of where that
+        // ends, and not over half the way)
+        let reach = 0.42 * (1.6 + (0.1 * far).min(1.4)) + 0.1;
+        let fade = |clear: f32| {
+            (clear - reach)
+                .min(ZAP_FADE)
+                .min(0.45 * far)
+                .max(0.3_f32.min(0.45 * far))
+        };
+        let fades = (!direct).then(|| (fade(out), fade(back)));
+        // (the ground's heights along the way, every half metre or so, for the page to lay it on: from
+        // each end over its direct ground, straight across between)
+        let at_probe = |hs: &[f32], s: f32| -> Option<f32> {
+            let k = (s / far * ((far / ZAP_PROBE).ceil())).round() as usize;
+            hs.get(k).copied()
+        };
+        let pts = ((far / 0.5).ceil() as usize).clamp(1, 32);
+        let ground: Vec<f32> = (0..=pts)
+            .map(|i| {
+                let s = far * i as f32 / pts as f32;
+                if direct {
+                    return at_probe(&ahead, s).unwrap_or(spot.y);
+                }
+                match (at_probe(&ahead, s), at_probe(&behind, far - s)) {
+                    (Some(y), _) if s <= out => y,
+                    (_, Some(y)) if far - s <= back => y,
+                    _ => foot + (spot.y - foot) * s / far.max(1e-3),
+                }
+            })
+            .collect();
         let run = (far / ZAP_RUN).max(ZAP_RUN_MIN);
-        let dur = if puddle { ZAP_SINK + run + ZAP_RISE } else { ZAP_BEAM };
+        let dur = ZAP_SINK + run + ZAP_RISE;
         let Ok(nt) = self.spawn_trooper_with(spot, yaw, style, kind, ARMS) else {
             return;
         };
@@ -1476,36 +1573,37 @@ impl Game {
             }
             self.troopers.list[t].brain = Some(b);
         }
-        // (by the puddle, its old body lies there while it sinks into it; by the stream it goes at
-        // once)
+        // (its old body lies there while it sinks into the puddle)
         let old_objs = old.objs.clone();
-        if puddle {
-            self.base
-                .sinking
-                .push((tick + (ZAP_SINK / DT) as u64, old.body.id, std::mem::take(&mut old.objs)));
-        } else {
-            let _ = self.world.remove_ragdoll(old.body.id);
-            for o in old.objs.drain(..) {
-                self.remove_obj(o);
-            }
-        }
+        self.base.sinking.push((
+            tick + (ZAP_SINK / DT) as u64,
+            old.body.id,
+            std::mem::take(&mut old.objs),
+        ));
         if self.troopers.list[t].mood == Mood::Berserk {
             // (its eyes as they were: the head's object is new)
             self.troopers.list[t].mood = Mood::Calm;
             self.set_trooper_mood(t, Mood::Berserk);
         }
         println!(
-            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1})",
+            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {:.1} m, {}",
             tick as f32 * DT,
             from.x,
             from.y,
             from.z,
             spot.x,
             spot.y,
-            spot.z
+            spot.z,
+            far,
+            match fades {
+                None => "seen the whole way".to_string(),
+                Some((o, i)) => format!(
+                    "fading out over {o:.1} m and in over {i:.1} m (direct {out:.1} m from it, {back:.1} m to it)"
+                ),
+            }
         );
         // (for the page to draw it: the floor under where it was, its old body's parts and its new
-        // one's, which way and its times)
+        // one's, the ground between, the fades and its times)
         let objs = self.troopers.list[t].objs.clone();
         self.event(
             "robot_zap",
@@ -1514,8 +1612,10 @@ impl Game {
                 "to": [spot.x, spot.y, spot.z],
                 "foot": foot,
                 "objs": objs,
-                "old": if puddle { old_objs } else { Vec::new() },
-                "mode": if puddle { "puddle" } else { "beam" },
+                "old": old_objs,
+                "mode": if direct { "puddle" } else { "fade" },
+                "ground": ground,
+                "fade": fades.map(|(o, i)| [o, i]),
                 "sink": ZAP_SINK,
                 "run": run,
                 "rise": ZAP_RISE,
@@ -1537,7 +1637,11 @@ impl Game {
             return;
         }
         // (in a zap's transfer: it minds nothing until made again)
-        if self.troopers.list[t].brain.as_deref().is_some_and(|b| tick < b.zap_busy) {
+        if self.troopers.list[t]
+            .brain
+            .as_deref()
+            .is_some_and(|b| tick < b.zap_busy)
+        {
             let tr = &mut self.troopers.list[t];
             tr.route.clear();
             tr.next = 0;
@@ -2670,7 +2774,8 @@ impl Game {
             "doom" => self.doom(id, "the base's demo"),
             // (a zap up onto a ledge, the factory's loading dock 1.2 m high: first the base robot
             // nearest the first player brought to the yard before the dock, out of the picture;
-            // 5 s on, zapped as a stuck one would be toward the dock's top, by the stream)
+            // 5 s on, zapped as a stuck one would be toward the dock's top, the puddle fading out and
+            // in)
             "zapledge" => {
                 let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
                 let near = (0..self.troopers.list.len())
@@ -2685,9 +2790,17 @@ impl Game {
                         let below = Vec3::new(80.0, 0.0, 184.0);
                         let below = below.with_y(self.floor_at(below.x, below.z, 1.0));
                         if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
-                            br.duty = Duty::Guard { at: below, facing: 0.0 };
+                            br.duty = Duty::Guard {
+                                at: below,
+                                facing: 0.0,
+                            };
                         }
-                        self.zap_trooper(t, below, below + Vec3::Z * 5.0, "the base's demo, out of the picture");
+                        self.zap_trooper(
+                            t,
+                            below,
+                            below + Vec3::Z * 5.0,
+                            "the base's demo, out of the picture",
+                        );
                         self.base.demo_stage = 1;
                         self.base.demo_done = false;
                         self.base.demo_join = Some(self.tick - ((secs - 5.0).max(0.0) / DT) as u64);
@@ -2696,16 +2809,66 @@ impl Game {
                         let toward = Vec3::new(80.0, 1.2, 195.0);
                         if let Some(spot) = self.zap_place(t, at, toward, false) {
                             if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
-                                br.duty = Duty::Guard { at: spot, facing: 0.0 };
+                                br.duty = Duty::Guard {
+                                    at: spot,
+                                    facing: 0.0,
+                                };
                             }
                             self.zap_trooper(t, spot, toward, "the base's demo");
                         }
                     }
                 }
             }
+            // (a zap across a wall: the base robot nearest the first player brought to the street
+            // outside the north yard's south wall, out of the picture; 5 s on, zapped straight to
+            // the yard just inside it, 6 m, the puddle fading out on the street and in in the yard.
+            // Made so for the picture: in play a place must be in sight from its chest, so a wall
+            // crossed is under about 1.2 m)
+            "zapwall" => {
+                let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                let near = (0..self.troopers.list.len())
+                    .filter(|&t| self.troopers.list[t].brain.is_some())
+                    .min_by(|&a, &b| {
+                        let pa = self.body_at(self.troopers.list[a].body.parts[h::PELVIS]);
+                        let pb = self.body_at(self.troopers.list[b].body.parts[h::PELVIS]);
+                        pa.distance(me).total_cmp(&pb.distance(me))
+                    });
+                let wall = crate::city::base::YARD[1];
+                let ground = |g: &Self, x: f32, z: f32| Vec3::new(x, g.floor_at(x, z, 1.0), z);
+                if let Some(t) = near {
+                    if self.base.demo_stage == 0 {
+                        let out = ground(self, 90.0, wall - 3.5);
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.duty = Duty::Guard {
+                                at: out,
+                                facing: 0.0,
+                            };
+                        }
+                        self.zap_trooper(
+                            t,
+                            out,
+                            out + Vec3::Z * 5.0,
+                            "the base's demo, out of the picture",
+                        );
+                        self.base.demo_stage = 1;
+                        self.base.demo_done = false;
+                        self.base.demo_join = Some(self.tick - ((secs - 5.0).max(0.0) / DT) as u64);
+                    } else {
+                        let inside = ground(self, 90.0, wall + 2.5);
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.duty = Duty::Guard {
+                                at: inside,
+                                facing: 0.0,
+                            };
+                        }
+                        self.zap_trooper(t, inside, inside + Vec3::Z * 5.0, "the base's demo");
+                    }
+                }
+            }
             // (the base robot nearest the first player zapped as a stuck one would be, toward a
-            // point 30 m past it from the player: as far as it may, up to 15 m)
-            "zapfar" => {
+            // point 30 m past it from the player: as far as it may, up to 15 m; `zapnear`, 5 m, as a
+            // close one is seen the whole way)
+            "zapfar" | "zapnear" => {
                 let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
                 let near = (0..self.troopers.list.len())
                     .filter(|&t| self.troopers.list[t].brain.is_some())
@@ -2717,7 +2880,7 @@ impl Game {
                 if let Some(t) = near {
                     let at = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
                     let side = Vec3::new(-(at - me).z, 0.0, (at - me).x).normalize_or(Vec3::X);
-                    let toward = at + side * 30.0;
+                    let toward = at + side * if what == "zapfar" { 30.0 } else { 5.0 };
                     if let Some(spot) = self.zap_place(t, at, toward, false) {
                         self.zap_trooper(t, spot, toward, "the base's demo");
                     }
@@ -2741,7 +2904,9 @@ impl Game {
                     println!("play: the base's demo: robot {t} shoved over");
                 }
             }
-            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapfar or zapledge"),
+            _ => eprintln!(
+                "play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapnear, zapfar, zapwall or zapledge"
+            ),
         }
     }
 }
