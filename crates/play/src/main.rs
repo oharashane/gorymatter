@@ -5526,7 +5526,16 @@ impl Game {
                 || bar
                 || frame
                 || skid
-            {
+                // (a police bike's rider panels: its robot is drawn astride, D-191's addition)
+                || t.body.is_some_and(|b| {
+                    built.panels.iter().any(|p| {
+                        p.body == b
+                            && file
+                                .panels
+                                .iter()
+                                .any(|q| q.id == p.id && q.colour == police::RIDER_UNSEEN)
+                    })
+                }) {
                 json!({"hidden": true})
             } else if ebike_teal {
                 // (in a paint of its own if it has one, D-156)
@@ -6182,6 +6191,12 @@ impl Game {
                 // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
                 // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
                 // rider is the bike's own panels)
+                // (held across a police bike: draped over it, struggling as they press E, D-191's
+                // addition)
+                Mode::Thrown { .. } if self.police_carried(k) => {
+                    self.players[k].stride.last = None;
+                    self.carried_body(&kit.spec, &stand, k)
+                }
                 Mode::Thrown { obj, body, .. } => {
                     self.players[k].stride.last = None;
                     let hidden = self.objs.get(obj).is_some_and(|o| {
@@ -7139,6 +7154,8 @@ impl Game {
         self.break_demo();
         self.tipped();
         self.pose_puppets();
+        // (the police robots at their controls, D-191's addition)
+        self.police_pose();
         self.pose_arms();
         if self.tick % 6 == 0 {
             for slot in 0..self.vehs.len() {

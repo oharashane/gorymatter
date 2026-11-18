@@ -89,12 +89,6 @@ fn the_robots_drive_about_town() {
     }
     println!("POLICE ABOUT robots drawn {black}");
     for (i, u) in g.police.units.iter().enumerate() {
-        // (a bike's robot is thrown off at a kerb now and then, and the unit is made again later:
-        // the cars must keep going; each bike must get somewhere)
-        if u.kind == Kind::Bike {
-            assert!(u.driven > 150.0, "bike {i} drove {:.0} m", u.driven);
-            continue;
-        }
         assert!(u.gone.is_none(), "unit {i} lost its vehicle");
         assert!(u.driven > 200.0, "unit {i} drove {:.0} m", u.driven);
         assert_eq!(u.job, Job::Business);
@@ -109,9 +103,46 @@ fn the_robots_drive_about_town() {
         } else {
             assert!(g.vehs[slots[i]].built.ridden(), "bike {i} lost its rider");
         }
+        // (its robot drawn at its controls in its own body, D-191's addition)
+        assert_eq!(u.shown.len(), h::PART_COUNT, "unit {i}'s robot drawn");
     }
     // (nobody wanted: nobody chased)
     assert!(g.base.wanted.is_empty());
+}
+
+/// The bikes alone, longer (`BIKE_SECS`, 240 unless given; `BIKES` of them, 4): how often each goes
+/// down (stood up again), is walked back, or loses its robot.
+#[test]
+#[ignore = "a measure: cargo test -p play --release bikes_measured -- --ignored --nocapture"]
+fn bikes_measured() {
+    let secs: f32 = std::env::var("BIKE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(240.0);
+    let n: usize = std::env::var("BIKES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4);
+    let mut g = town(1, 0, n);
+    for _ in 0..(secs / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+    }
+    let (mut ups, mut backs, mut lost, mut driven) = (0, 0, 0, 0.0);
+    for (i, u) in g.police.units.iter().enumerate() {
+        println!(
+            "POLICE BIKES unit {i}: drove {:.0} m, {} places reached, down {} walked back {}, gone {:?}",
+            u.driven, u.reached, u.bike_ups, u.bike_backs, u.gone
+        );
+        ups += u.bike_ups;
+        backs += u.bike_backs;
+        lost += u.gone.is_some() as u32;
+        driven += u.driven;
+    }
+    println!(
+        "POLICE BIKES {n} bikes {secs:.0} s: {:.1} km ridden, down {ups}, walked back {backs}, robots thrown off {lost}",
+        driven / 1000.0
+    );
 }
 
 /// Through or round (D-173's rule): a police car at 15 m/s with a player standing in its way goes
@@ -320,13 +351,55 @@ fn a_bike_takes_you_and_you_struggle_free() {
         g.police_carried(0)
     );
     assert!(g.police_carried(0));
-    // E ten times, two a second-ish
+    // drawn (the owner, 2026-11-18: "we should always see the real player"): their own body over
+    // the bike, its hips on it, and its robot astride it in its own body
+    let foot_in_bike = |g: &Game| -> Option<Vec3> {
+        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis)?;
+        let posed = g.players[0].stride.pose.as_ref()?;
+        Some(r.inverse() * (posed[h::SHIN_L].0 - c))
+    };
+    let hips = g.players[0].stride.pose.as_ref().map(|p| p[h::PELVIS].0);
+    let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+    let carry = c + r * crate::police::CARRY_AT;
+    let off = hips.map_or(f32::MAX, |p| p.distance(carry));
+    let shown = g.police.units[0].shown.len();
+    let rest: Vec<Vec3> = (0..10)
+        .filter_map(|_| {
+            g.step();
+            foot_in_bike(&g)
+        })
+        .collect();
+    println!(
+        "POLICE GRAB: drawn {}, its hips {off:.2} m from where it is held, its robot drawn in {shown} parts",
+        hips.is_some()
+    );
+    assert!(off < 0.4, "the held body is drawn on the bike");
+    assert_eq!(
+        shown,
+        h::PART_COUNT,
+        "its robot drawn astride in its own body"
+    );
+    // E ten times, two a second-ish: seen struggling, the legs kicking
+    let mut kicking = Vec::new();
     for _ in 0..crate::police::STRUGGLE_N {
         g.players[0].input.act += 1;
         for _ in 0..6 {
             g.step();
+            if let Some(f) = foot_in_bike(&g) {
+                kicking.push(f);
+            }
         }
     }
+    let spread = |v: &[Vec3]| -> f32 {
+        let m = v.iter().copied().sum::<Vec3>() / v.len().max(1) as f32;
+        v.iter().map(|p| p.distance(m)).fold(0.0, f32::max)
+    };
+    let (still, kicked) = (
+        spread(&rest),
+        spread(&kicking[..kicking.len().saturating_sub(6)]),
+    );
+    println!("POLICE GRAB: the left shin moved {still:.2} m held still, {kicked:.2} m struggling");
+    assert!(kicked > still + 0.1, "seen struggling");
     let freed = !g.police_carried(0);
     let body_v = match g.players[0].mode {
         Mode::Thrown { body, .. } => g
@@ -447,6 +520,10 @@ fn gate_fight_measured() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(8);
+    let secs: f32 = std::env::var("GATE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(60.0);
     for run in 0..3 {
         let mut g = town(1, 0, 0);
         let b = g.city.base.clone().unwrap();
@@ -469,11 +546,88 @@ fn gate_fight_measured() {
             zs.push(g.zombies.len() - 1);
         }
         let mut died = None;
-        for i in 0..(60.0 / DT) as usize {
+        let mut was_up = vec![true; zs.len()];
+        let (mut falls, mut by_robot) = (0, 0);
+        for i in 0..(secs / DT) as usize {
             g.players[0].input = Input::default();
             g.step();
+            // (each zombie's falls, and whether a robot was within reach of it as it went down)
+            for (n, &z) in zs.iter().enumerate() {
+                if z >= g.zombies.len() || !g.zombie_alive(z) {
+                    continue;
+                }
+                let head = g.zombie_head(z);
+                let up = head.y > 0.9;
+                if was_up[n] && !up {
+                    falls += 1;
+                    let pel = g.body_at(g.zombies[z].body.parts[h::PELVIS]);
+                    let robot = g
+                        .troopers
+                        .list
+                        .iter()
+                        .map(|t| {
+                            g.body_at(t.body.parts[h::PELVIS])
+                                .with_y(0.0)
+                                .distance(pel.with_y(0.0))
+                        })
+                        .fold(f32::MAX, f32::min);
+                    let other = zs
+                        .iter()
+                        .filter(|&&o| o != z && o < g.zombies.len() && g.zombie_alive(o))
+                        .map(|&o| {
+                            g.body_at(g.zombies[o].body.parts[h::PELVIS])
+                                .with_y(0.0)
+                                .distance(pel.with_y(0.0))
+                        })
+                        .fold(f32::MAX, f32::min);
+                    let me = g
+                        .base_player_at(0)
+                        .map_or(f32::MAX, |f| f.with_y(0.0).distance(pel.with_y(0.0)));
+                    if robot < 1.0 {
+                        by_robot += 1;
+                    }
+                    println!(
+                        "POLICE GATE run {run} at {:.1} s: zombie {n} down, a robot {robot:.2} m off, another zombie {other:.2} m, the player {me:.2} m",
+                        i as f32 * DT
+                    );
+                }
+                was_up[n] = up;
+            }
             if died.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
                 died = Some(i as f32 * DT);
+            }
+            if (i + 1) % (10.0 / DT) as usize == 0 {
+                let alive = zs
+                    .iter()
+                    .filter(|&&z| z < g.zombies.len() && g.zombie_alive(z))
+                    .count();
+                let guards: Vec<String> = (0..g.troopers.list.len())
+                    .filter(|&t| {
+                        matches!(
+                            g.troopers.list[t].brain.as_deref().map(|b| b.duty),
+                            Some(crate::base::Duty::Guard { at, .. }) if at.distance(gate) < 12.0
+                        )
+                    })
+                    .map(|t| {
+                        let tr = &g.troopers.list[t];
+                        format!("{:?}/{:?}", tr.life, tr.brain.as_deref().map(|b| b.task))
+                    })
+                    .collect();
+                let standing = zs
+                    .iter()
+                    .filter(|&&z| {
+                        z < g.zombies.len() && g.zombie_alive(z) && g.zombie_head(z).y > 1.0
+                    })
+                    .count();
+                println!(
+                    "POLICE GATE run {run} at {:.0} s: {alive} going ({standing} standing), swings {} short {} heads {} parts {} trodden {}, guards {guards:?}",
+                    (i + 1) as f32 * DT,
+                    g.base.zombie_swings,
+                    g.base.zombie_short,
+                    g.base.zombie_heads,
+                    g.base.zombie_parts,
+                    g.base.trodden
+                );
             }
         }
         let alive = zs
@@ -487,8 +641,8 @@ fn gate_fight_measured() {
             .filter(|t| t.life == Life::Up)
             .count();
         println!(
-            "POLICE GATE run {run}: {n} zombies, {alive} still going at 60 s, heads off {}, blows at the player's body {}, met by a blow at a zombie {}, the player died {died:?}, robots up {up}",
-            g.base.zombie_heads, g.base.blows, g.base.collateral
+            "POLICE GATE run {run}: {n} zombies, trodden {}, {falls} falls ({by_robot} with a robot within 1 m), {alive} still going at {secs:.0} s, heads off {}, blows at the player's body {}, met by a blow at a zombie {}, the player died {died:?}, robots up {up}",
+            g.base.trodden, g.base.zombie_heads, g.base.blows, g.base.collateral
         );
     }
 }

@@ -190,7 +190,7 @@ pub(crate) fn sit(model: &str) -> Sit {
 
 /// D-27's seated pose (`seated`) for a sitting `s`: the thighs level whatever the lean, the
 /// knees as `s` bends them.
-fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
+pub(crate) fn seated_as(stand: &[f32], s: Sit) -> Vec<f32> {
     use lab::motion::{slot, unspan};
     let mut pose = seated(stand);
     let mut set = |part: usize, axis: usize, radians: f32| {

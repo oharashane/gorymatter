@@ -75,14 +75,17 @@ pub(crate) const CORNER: [(f32, f32); 2] = [(35.0, 6.0), (12.0, 9.0)];
 /// A bike's: slower into corners, which it must lean into (taken at a car's 6 m/s and opened up
 /// out of them, the first bikes fell at the corner's end, 47 degrees over).
 pub(crate) const BIKE_CRUISE: f32 = 10.0;
-pub(crate) const BIKE_CORNER: [(f32, f32); 2] = [(35.0, 4.0), (12.0, 6.5)];
+/// (D-191: 3.5 into the sharp ones, from 4: at the corner at (126, 116) three bikes in 240 s came in
+/// at 5.9 m/s, ran 6 m wide at their most lean and met the block's wall at x 111, their robots
+/// thrown off)
+pub(crate) const BIKE_CORNER: [(f32, f32); 2] = [(35.0, 3.5), (12.0, 6.5)];
 /// Leaning past this (rad), a bike's robot holds its throttle under `BIKE_LEAN_GAS`.
 const BIKE_LEAN_EASE: f32 = 0.2;
 const BIKE_LEAN_GAS: f32 = 0.0;
 /// Over past this (rad) and faster than `BIKE_TURN_FAST` (m/s), it brakes a little: the whole of
 /// a turn at 12 m/s needs more lean than it has, and it ran wide into the kerb and was thrown.
 const BIKE_LEAN_SLOW: f32 = 0.3;
-const BIKE_TURN_FAST: f32 = 6.5;
+const BIKE_TURN_FAST: f32 = 5.0;
 /// Over past this (rad), a bike's robot brakes no harder than this.
 const BIKE_LEAN_BRAKE: f32 = 0.25;
 const BIKE_BRAKE_LEANING: f32 = 0.2;
@@ -151,6 +154,8 @@ pub(crate) const ON_FOOT_NEAR: f32 = 10.0;
 pub(crate) const GRAB_REACH: f32 = 1.5;
 pub(crate) const GRAB_REL: f32 = 9.0;
 const PASS_BESIDE: f32 = 0.9;
+/// The room (m) a bike looks for beside them to pass on that side.
+const BESIDE_ROOM: f32 = 2.0;
 /// Held across a bike or in a police car's seat: E pressed this many times within this long (s)
 /// breaks free.
 pub(crate) const STRUGGLE_N: usize = 10;
@@ -178,6 +183,11 @@ const TRANSPORT_CORNER: [(f32, f32); 2] = [(35.0, 4.5), (12.0, 7.0)];
 const DROP_IN: f32 = 12.0;
 /// and the drop, this far (m) out from the first cell's front into the yard.
 const DROP_OUT: f32 = 6.0;
+/// Held still this long (s) within this of the drop (m), it lets its prisoner out where it is.
+const DROP_HELD: f32 = 2.0;
+/// Its wheel in the yard: this share of its lock a radian off the way to the drop.
+const YARD_STEER: f32 = 2.0;
+const DROP_NEAR: f32 = 12.0;
 /// Termination: the most cabs and city trucks taken over for one target, and how far off (m).
 pub(crate) const HIJACKS: usize = 2;
 pub(crate) const HIJACK_FAR: f32 = 250.0;
@@ -285,6 +295,10 @@ pub(crate) struct Unit {
     /// Times its bike was stood up again after a fall, and walked back from where it was stuck.
     pub(crate) bike_ups: u32,
     pub(crate) bike_backs: u32,
+    /// Its robot drawn at its controls (`police_pose`): the base robots' own body's objects, posed.
+    pub(crate) shown: Vec<usize>,
+    /// Straight at its target and held still with the gas on since the tick.
+    pushing_since: Option<u64>,
 }
 
 /// What the robots' traffic keeps.
@@ -373,13 +387,158 @@ fn wrap(mut a: f32) -> f32 {
 /// Its rider panels black and its head gunmetal: a black robot on a police bike.
 fn robot_rider(file: &mut VehicleFile) {
     for p in file.panels.iter_mut() {
-        match p.id.as_str() {
-            "rider" | "rider_legs" => p.colour = "black".into(),
-            "rider_head" => p.colour = "steel".into(),
-            _ => {}
+        if matches!(p.id.as_str(), "rider" | "rider_legs" | "rider_head") {
+            p.colour = RIDER_UNSEEN.into();
         }
     }
 }
+
+/// A police bike's rider panels' colour: never drawn, the robot's own body drawn astride over them
+/// (`police_pose`; the owner, 2026-11-18: "we should always see the real player, and what the
+/// player is doing").
+pub(crate) const RIDER_UNSEEN: &str = "unseen";
+
+/// A robot astride a police motorbike posed `bike` (its chassis's centre and turn): `seated`'s pose
+/// with the thighs forward round the tank, the knees bent back to the pegs and the trunk leaned to
+/// the bars, its hips over the saddle; the robot's own skeleton (`spec`). The numbers are the
+/// motorbike's rider's in D-192's `astride` (branch riders), not yet in this one.
+fn robot_astride(spec: &h::Spec, stand: &[f32], bike: (Vec3, Quat)) -> Vec<(Vec3, Quat)> {
+    let (c, r) = bike;
+    let mut pose = seated(stand);
+    for (thigh, shin, out) in [
+        (h::THIGH_L, h::SHIN_L, 1.0f32),
+        (h::THIGH_R, h::SHIN_R, -1.0),
+    ] {
+        set_joint(&mut pose, thigh, 0, ASTRIDE_THIGH);
+        set_joint(&mut pose, thigh, 2, out * ASTRIDE_SPREAD);
+        set_joint(&mut pose, shin, 0, ASTRIDE_KNEE);
+    }
+    set_joint(&mut pose, h::ABDOMEN, 0, ASTRIDE_LEAN * 0.6);
+    set_joint(&mut pose, h::CHEST, 0, ASTRIDE_LEAN * 0.4);
+    let root = c + r * ASTRIDE_HIPS - r * spec.parts[h::PELVIS].centre;
+    puppet_pose(spec, root, r, &pose, false)
+}
+/// A robot at a car's wheel seated `seat` (`seats::seated_body`'s sitting for a `model`), its
+/// elbows in: its shoulders are wider than a player's, and the seated pose's arms put its hand
+/// through the door.
+fn robot_seated(
+    spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+) -> Vec<(Vec3, Quat)> {
+    let (c, r) = seat;
+    let s = seats::sit(model);
+    let mut pose = seats::seated_as(stand, s);
+    set_joint(&mut pose, h::UPPER_ARM_L, 2, ROBOT_ELBOWS_IN);
+    set_joint(&mut pose, h::UPPER_ARM_R, 2, -ROBOT_ELBOWS_IN);
+    let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
+    let facing = r * Quat::from_rotation_x(-s.recline);
+    puppet_pose(spec, hips, facing, &pose, false)
+}
+const ROBOT_ELBOWS_IN: f32 = 0.15;
+const ASTRIDE_HIPS: Vec3 = Vec3::new(0.0, 0.40, -0.18);
+const ASTRIDE_THIGH: f32 = -1.15;
+const ASTRIDE_SPREAD: f32 = 0.22;
+const ASTRIDE_KNEE: f32 = -1.9;
+const ASTRIDE_LEAN: f32 = 0.7;
+
+/// A joint axis of `pose` set to `radians`, within its bounds.
+fn set_joint(pose: &mut [f32], part: usize, axis: usize, radians: f32) {
+    use lab::motion::{slot, unspan};
+    let (at, kind) = slot(part);
+    let bounds = match kind {
+        h::JointKind::Hinge { min, max, .. } => (min, max),
+        h::JointKind::Free { bounds } => bounds[axis],
+    };
+    if let Some(v) = pose.get_mut(at + axis) {
+        *v = unspan(radians.clamp(bounds.0, bounds.1), bounds);
+    }
+}
+
+/// A player held across a police bike posed `bike` (D-191's addition, the owner's rule of
+/// 2026-11-18): their own body face down over the bike behind its robot, the hips on top, the
+/// trunk and arms hanging down its left side and the legs its right (`DRAPE` below the level each);
+/// struggling (E pressed within `STRUGGLE_SHOW` s), the legs kick, the arms flail and the trunk
+/// heaves up, at `t` s.
+fn draped_body(
+    spec: &h::Spec,
+    stand: &[f32],
+    bike: (Vec3, Quat),
+    struggling: bool,
+    t: f32,
+) -> Vec<(Vec3, Quat)> {
+    let (c, r) = bike;
+    let mut pose = stand.to_vec();
+    let w = if struggling { 1.0 } else { 0.0 };
+    for (n, (thigh, shin)) in [(h::THIGH_L, h::SHIN_L), (h::THIGH_R, h::SHIN_R)]
+        .into_iter()
+        .enumerate()
+    {
+        let ph = t * KICK_RATE + n as f32 * std::f32::consts::PI;
+        set_joint(&mut pose, thigh, 0, -2.0 * DRAPE + w * 0.35 * ph.sin());
+        set_joint(
+            &mut pose,
+            shin,
+            0,
+            -0.35 - w * 0.6 * (0.5 + 0.5 * (ph * 1.3).sin()),
+        );
+    }
+    let ph = t * KICK_RATE * 0.8;
+    set_joint(
+        &mut pose,
+        h::UPPER_ARM_L,
+        1,
+        -0.2 - w * 0.9 * (0.5 + 0.5 * ph.sin()),
+    );
+    set_joint(
+        &mut pose,
+        h::UPPER_ARM_R,
+        1,
+        0.2 + w * 0.9 * (0.5 + 0.5 * (ph + 1.7).sin()),
+    );
+    set_joint(
+        &mut pose,
+        h::FOREARM_L,
+        0,
+        -0.3 - w * 0.7 * (0.5 + 0.5 * (ph * 1.4).sin()),
+    );
+    set_joint(
+        &mut pose,
+        h::FOREARM_R,
+        0,
+        -0.3 - w * 0.7 * (0.5 + 0.5 * (ph * 1.4 + 1.0).sin()),
+    );
+    set_joint(
+        &mut pose,
+        h::ABDOMEN,
+        0,
+        -w * 0.35 * (0.5 + 0.5 * (ph * 1.1).sin()),
+    );
+    // (its frame: up its trunk down the bike's left at `DRAPE` below level, its face to the road)
+    let side = r * Vec3::X;
+    let up = r * Vec3::Y;
+    let trunk = (side * DRAPE.cos() - up * DRAPE.sin()).normalize();
+    let face = (-side * DRAPE.sin() - up * DRAPE.cos()).normalize();
+    let across = trunk.cross(face).normalize();
+    let turn = Quat::from_mat3(&glam::Mat3::from_cols(across, trunk, face));
+    let mut posed = puppet_pose(spec, c, turn, &pose, false);
+    if posed.len() <= h::PELVIS {
+        return posed;
+    }
+    // (its hips over the saddle behind the robot)
+    let hips = c + r * (CARRY_AT + Vec3::Y * 0.12);
+    let off = hips - posed[h::PELVIS].0;
+    for p in &mut posed {
+        p.0 += off;
+    }
+    posed
+}
+/// How far below level its trunk and its legs hang either side (rad), how fast a struggle kicks
+/// (rad/s), and how long after an E press it is seen struggling (s).
+const DRAPE: f32 = 0.7;
+const KICK_RATE: f32 = 14.0;
+pub(crate) const STRUGGLE_SHOW: f32 = 0.45;
 
 /// The police bikes' paint.
 pub(crate) const BIKE_PAINT: &str = "#202020";
@@ -441,6 +600,8 @@ impl Game {
                 brakes: 0,
                 bike_ups: 0,
                 bike_backs: 0,
+                shown: Vec::new(),
+                pushing_since: None,
             });
             let (at, heading) = self.police_start(n, false);
             self.make_unit(n, at, heading)?;
@@ -734,6 +895,123 @@ impl Game {
         }
     }
 
+    /// After the step, each unit's robot drawn at its controls (D-191's addition; the owner,
+    /// 2026-11-18: "we should always see the real player, and what the player is doing (steering,
+    /// looking around, holding whatever in their hands, etc)"): the base robots' own body (D-183's
+    /// trooper meshes, no physics of their own), seated at a car's wheel as a driver is
+    /// (`seats::seated_body`) or astride a bike (`robot_astride`), made as it takes the controls
+    /// and gone as it leaves them.
+    pub(crate) fn police_pose(&mut self) {
+        if !self.police.made {
+            return;
+        }
+        let Ok(spec) = self.trooper_spec(crate::trooper::Kind::Trooper) else {
+            return;
+        };
+        let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+        for u in 0..self.police.units.len() {
+            let un = &self.police.units[u];
+            let slot = un.slot.filter(|&s| s < self.vehs.len());
+            let posed = match (un.gone, slot, un.kind) {
+                (None, Some(s), Kind::Car) if un.robot.is_some() => self
+                    .seat_place(s, None)
+                    .map(|cr| robot_seated(&spec, &stand, cr, self.vehs[s].model)),
+                (None, Some(s), Kind::Bike)
+                    if un.job != Job::Out
+                        && self.vehs[s].driver.is_none()
+                        && self.vehs[s].built.ridden() =>
+                {
+                    pose(&self.world, self.vehs[s].built.chassis)
+                        .map(|cr| robot_astride(&spec, &stand, cr))
+                }
+                _ => None,
+            };
+            match posed {
+                Some(posed) => {
+                    if self.police.units[u].shown.is_empty() {
+                        let objs = self.posed_robot_objs(&spec);
+                        self.police.units[u].shown = objs;
+                    }
+                    for (&o, p) in self.police.units[u].shown.iter().zip(posed) {
+                        if let Some(ob) = self.objs.get_mut(o) {
+                            ob.fixed = Some(p);
+                        }
+                    }
+                }
+                None => {
+                    for o in std::mem::take(&mut self.police.units[u].shown) {
+                        self.remove_obj(o);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The objects of a robot drawn posed (`police_pose`): each part of the base robots' skeleton
+    /// (`spec`) in its own mesh and metal, its eyes dark, no body.
+    fn posed_robot_objs(&mut self, spec: &h::Spec) -> Vec<usize> {
+        let eyes: Vec<[f32; 3]> = crate::trooper::eye_points(spec)
+            .iter()
+            .map(|e| e.to_array())
+            .collect();
+        let mut objs = Vec::with_capacity(spec.parts.len());
+        for i in 0..spec.parts.len() {
+            let mut colour = json!({"p": spec.parts[i].colour, "part": h::PARTS[i].name, "robot": "police", "kind": "trooper"});
+            if i == h::HEAD && !eyes.is_empty() {
+                colour["eyes"] = json!(eyes);
+                colour["lit"] = json!(false);
+            }
+            let vis = match self.zrec.mesh_index(spec, i) {
+                Some(m) => Vis {
+                    kind: "mesh",
+                    dims: [m as f32, 0.0, 0.0],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour,
+                },
+                None => Vis {
+                    kind: "box",
+                    dims: [0.05, 0.05, 0.05],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: {
+                        let mut c = colour;
+                        c["p"] = json!(6);
+                        c
+                    },
+                },
+            };
+            let o = self.add_obj(None, None, vec![vis]);
+            self.objs[o].mat = "metal";
+            objs.push(o);
+        }
+        objs
+    }
+
+    /// Player `k` held across a police bike drawn as their own body draped over it, struggling
+    /// while they press E (`draped_body`); none if not so held.
+    pub(crate) fn carried_body(
+        &self,
+        spec: &h::Spec,
+        stand: &[f32],
+        k: usize,
+    ) -> Option<Vec<(Vec3, Quat)>> {
+        let id = self.players.get(k)?.id;
+        let un = self
+            .police
+            .units
+            .iter()
+            .find(|u| u.carry.as_ref().is_some_and(|c| c.who == id))?;
+        let slot = un.slot?;
+        let cr = pose(&self.world, self.vehs.get(slot)?.built.chassis)?;
+        let tick = self.tick;
+        let struggling = un
+            .presses
+            .last()
+            .is_some_and(|&p| (tick.saturating_sub(p)) as f32 * DT < STRUGGLE_SHOW);
+        Some(draped_body(spec, stand, cr, struggling, tick as f32 * DT))
+    }
+
     /// Unit `u`'s robot out on foot (pulled out), if it is still about.
     pub(crate) fn police_trooper(&self, u: usize) -> Option<usize> {
         self.troopers.list.iter().position(|t| {
@@ -752,6 +1030,9 @@ impl Game {
             self.robots.list.remove(i);
         }
         self.police.units[u].gone = Some(tick);
+        for o in std::mem::take(&mut self.police.units[u].shown) {
+            self.remove_obj(o);
+        }
         println!("play: robots' traffic {u}: its vehicle {why}");
     }
 
@@ -784,6 +1065,15 @@ impl Game {
         {
             let lean = self.vehs[slot].built.lean(&self.world).0;
             if lean.abs() > 0.9 {
+                if self.police.units[u].down_since.is_none() {
+                    let p = self.body_at(self.vehs[slot].built.chassis);
+                    println!(
+                        "play: robots' traffic {u}: its bike down at ({:.1}, {:.1}) at {:.1} s, {speed:.1} m/s",
+                        p.x,
+                        p.z,
+                        tick as f32 * DT
+                    );
+                }
                 let since = *self.police.units[u].down_since.get_or_insert(tick);
                 if (tick - since) as f32 * DT > BIKE_DOWN && self.police.units[u].carry.is_none() {
                     self.police.units[u].down_since = None;
@@ -804,7 +1094,31 @@ impl Game {
             && !self.vehs[slot].built.ridden()
             && self.vehs[slot].built.rider.is_some()
         {
-            self.unit_lost(u, "its robot thrown off");
+            let p = self.body_at(self.vehs[slot].built.chassis);
+            let lean = self.vehs[slot].built.lean(&self.world).0;
+            println!(
+                "play: robots' traffic {u}: its bike's robot thrown off at ({:.1}, {:.1}), {speed:.1} m/s, leaning {lean:.2}, {:?}",
+                p.x, p.z, self.police.units[u].job
+            );
+            // (it comes off as itself, D-191's addition: the robot on foot where it fell, moving as
+            // its rider's panels were, back to its bike to ride on; drawn as its body, not panels)
+            let vel = self.vehs[slot]
+                .built
+                .panels
+                .iter()
+                .find(|p| p.id == "rider")
+                .and_then(|p| self.world.body(p.body).ok())
+                .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
+            match self.police_out(u, Task::Back, 0.0) {
+                Some(t) => {
+                    for b in self.troopers.list[t].body.parts.clone() {
+                        if let Ok(mut body) = self.world.body_mut(b) {
+                            body.set_linear_velocity(vel.into());
+                        }
+                    }
+                }
+                None => self.unit_lost(u, "its robot thrown off"),
+            }
             return;
         }
         if !self.vehs[slot].ign.running()
@@ -994,6 +1308,17 @@ impl Game {
             // a corner at 7 m/s, ran it wide into a lamp's post; about its business it drives as a
             // car does)
             c.f = c.f.min(ELECTRIC_GAS);
+        }
+        // (its robot's pedals and wheel move it without a contact: woken if it slept at rest, D-168;
+        // on a server a police bike made before anyone came stood asleep where it was made, its
+        // gas on, through a whole chase)
+        if (c.f != 0.0 || c.s != 0.0)
+            && self
+                .world
+                .body(self.vehs[slot].built.chassis)
+                .is_ok_and(|b| !b.is_active())
+        {
+            self.wake_whole(slot);
         }
         if self.tick % 30 == 0 && std::env::var_os("POLICE_TRACE").is_some() {
             let v = &self.vehs[slot];
@@ -1265,7 +1590,11 @@ impl Game {
             .map_or(40.0, |r| r.max_lean)
             .to_radians();
         let leaning = (lean / most).clamp(-BIKE_LEAN_MOST, BIKE_LEAN_MOST);
-        let feet = (1.0 - (speed - 1.5) / 2.0).clamp(0.0, 1.0);
+        // (its feet as the bike's own rider has them down, D-85's `feet_down`: blended from 1.5 to
+        // 3.5 m/s here while the bike took the wish as a lean from 2 m/s, the bars at 1.8 m/s were
+        // read as a lean and it fell, 11 times in 240 s among four bikes, each at 1.7 to 2.0 m/s
+        // in a corner)
+        let feet = vehicle::feet_down(speed);
         leaning * (1.0 - feet) + s * feet
     }
 
@@ -1846,8 +2175,23 @@ impl Game {
             let bike_foot = kind == Kind::Bike && mode == Mode::Walk;
             self.pursue(slot, at, tvel, tmass, own, rank, doomed, bike_foot)
         };
-        // (meaning to bail out, it comes down to a speed it can jump out at as it closes)
+        // (straight at them and held still with the gas on, against a parked bus or a wall: backed
+        // off and turned, as about its business, D-191's addition; a bike rode into a school bus
+        // and stood there the rest of the chase)
         let mut c = c;
+        if dist <= DIRECT && seen && c.f > 0.2 && speed < 0.5 {
+            let since = *self.police.units[u].pushing_since.get_or_insert(tick);
+            if (tick - since) as f32 * DT > STUCK_BACK {
+                self.police.units[u].pushing_since = None;
+                self.police_back_off(u, slot);
+                // (and by the roads a while, round what held it)
+                self.police.units[u].planned_to = Some(at);
+                self.police.units[u].driver.set(Goal::To(at));
+            }
+        } else if speed > 1.0 {
+            self.police.units[u].pushing_since = None;
+        }
+        // (meaning to bail out, it comes down to a speed it can jump out at as it closes)
         if kind == Kind::Car
             && self.police.units[u].may_bail
             && seen
@@ -1916,8 +2260,15 @@ impl Game {
             _ => {}
         }
         if beside {
-            // (its right side at them: they pass at the arm that takes them)
-            aim += left * PASS_BESIDE;
+            // (its side at them: they pass at the arm that takes them; on their side with room, as
+            // the side toward a wall took a bike up the pavement into a lamp's post)
+            let up = Vec3::Y * 0.8;
+            let side = if self.clear_line(at + up, at + left * BESIDE_ROOM + up) {
+                left
+            } else {
+                -left
+            };
+            aim += side * PASS_BESIDE;
         }
         let rear = p - fwd * (base / 2.0 - w.offset);
         let to = (aim - rear).with_y(0.0);
@@ -2280,14 +2631,22 @@ impl Game {
                 un.driver.cruise = TRANSPORT_CRUISE;
                 un.driver.top = TRANSPORT_CRUISE;
                 un.driver.corner = TRANSPORT_CORNER;
-                un.driver.corner = CORNER;
                 un.driver.set(Goal::To(mouth));
             }
             let c = self.road_command(u, slot);
             self.unit_command(u, slot, c);
             return;
         }
-        if to_drop > 2.0 {
+        // (held short of the drop in the yard, against the cells' block or a wall, it stops there:
+        // its nose against the cell block 4 m short, the gas on, it stood 175 s)
+        let held = in_yard && to_drop < DROP_NEAR && speed < 0.3 && {
+            let since = *self.police.units[u].still_since.get_or_insert(tick);
+            (tick - since) as f32 * DT > DROP_HELD
+        };
+        if !(in_yard && speed < 0.3) {
+            self.police.units[u].still_since = None;
+        }
+        if to_drop > 2.0 && !held {
             // in through the gate, then across the yard to the drop, slowly
             if in_yard {
                 self.police.units[u].planned_to = Some(drop);
@@ -2295,6 +2654,14 @@ impl Game {
             let to = if in_yard { drop } else { inside };
             let own = self.veh_mass(slot);
             let mut c = self.pursue(slot, to, Vec3::ZERO, 1.0e6, own, 0, false, false);
+            // (turned straight to it, as hard as it needs at a walk: pursuit's arc through the drop
+            // from the gate ran 30 m round the yard and into the cell block's far end, 20 m off)
+            if in_yard && let Some((_, rot)) = pose(&self.world, self.vehs[slot].built.chassis) {
+                let fwd = (rot * Vec3::Z).with_y(0.0).normalize_or_zero();
+                let d = (to - p).with_y(0.0);
+                let alpha = wrap(d.x.atan2(d.z) - fwd.x.atan2(fwd.z));
+                c.s = -(alpha * YARD_STEER).clamp(-1.0, 1.0);
+            }
             let want = (to_drop * 0.5).clamp(1.5, 5.0);
             c.f = if speed > want { -0.5 } else { c.f.min(0.4) };
             self.unit_command(u, slot, c);
@@ -2729,7 +3096,17 @@ impl Game {
                 self.provoke(id, "the police's demo", at);
                 println!("play: the police's demo: player {id} wanted on foot ({what})");
             }
-            "doom" => self.doom(id, "the police's demo"),
+            "doom" => {
+                // (stood on the street 40 m ahead of the first cab, for the camera)
+                let cab = self.cabs.cabs.iter().find_map(|c| c.slot);
+                if let Some(slot) = cab
+                    && let Some((p, q)) = pose(&self.world, self.vehs[slot].built.chassis)
+                {
+                    let f = (q * Vec3::Z).with_y(0.0).normalize_or_zero();
+                    stand(self, p + f * 40.0);
+                }
+                self.doom(id, "the police's demo");
+            }
             "gate" => {
                 let Some(b) = self.city.base.clone() else {
                     return;

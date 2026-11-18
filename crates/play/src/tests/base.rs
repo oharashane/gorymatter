@@ -102,7 +102,11 @@ fn the_base_is_made_and_its_robots_stand() {
     }
     assert!(g.base.leader.is_some());
     let robots = g.troopers.list.len();
-    assert_eq!(robots, b.posts.len() + b.rounds.len());
+    // (and the main gate's outer two, D-191)
+    assert_eq!(
+        robots,
+        b.posts.len() + b.rounds.len() + crate::base::gate_flanks(&b).len()
+    );
     for _ in 0..(10.0 / DT) as usize {
         g.step();
     }

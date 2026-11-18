@@ -256,7 +256,10 @@ fn limb_part(i: usize) -> bool {
 
 impl Game {
     /// A type's body, loaded once, its meshes in the table.
-    fn trooper_spec(&mut self, kind: Kind) -> Result<Arc<h::Spec>, Box<dyn std::error::Error>> {
+    pub(crate) fn trooper_spec(
+        &mut self,
+        kind: Kind,
+    ) -> Result<Arc<h::Spec>, Box<dyn std::error::Error>> {
         if let Some((_, s)) = self.troopers.specs.iter().find(|(k, _)| *k == kind) {
             return Ok(s.clone());
         }

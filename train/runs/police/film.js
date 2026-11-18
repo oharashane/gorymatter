@@ -18,6 +18,8 @@ const num = (v) => (v ? v.split(',').map(Number) : null);
 const CAM = num(process.env.CAM), CAM2 = num(process.env.CAM2), FOLLOW = num(process.env.FOLLOW);
 const FOLLOW_ID = process.env.FOLLOW_ID ? Number(process.env.FOLLOW_ID) : null, NOSHOT = process.env.NOSHOT === '1';
 const FOLLOW_VEH = process.env.FOLLOW_VEH ? Number(process.env.FOLLOW_VEH) : null, VEH_OFF = num(process.env.VEH_OFF) || [0, 4.5, -11];
+// VEH_AT="dx,dy,dz": where in the followed vehicle's frame the camera looks (4 m ahead of it, 0.8 up, unless given)
+const VEH_AT = num(process.env.VEH_AT) || [0, 0.8, 4];
 let going = null;
 const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { const [t, w] = a.split(':'); return { t: Number(t), w, done: false }; });
 (async () => {
@@ -68,7 +70,7 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
       if (done) going = null;
     }
     if (NOSHOT) { await sleep(40); continue; }
-    await page.evaluate(([cam, cam2, follow, k, fid, fveh, voff]) => {
+    await page.evaluate(([cam, cam2, follow, k, fid, fveh, voff, vat]) => {
       const P = window.__play;
       if (fveh != null) {
         const v = P.vehicles()[fveh];
@@ -78,7 +80,7 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
         // (its heading only: the camera level behind it whatever it does)
         const fx = 2 * (qx * qz + qw * qy), fz = 1 - 2 * (qx * qx + qy * qy), n = Math.hypot(fx, fz) || 1;
         const ax = fx / n, az = fz / n, lx = az, lz = -ax;
-        P.cam([x + lx * voff[0] + ax * voff[2], y + voff[1], z + lz * voff[0] + az * voff[2], x + ax * 4, y + 0.8, z + az * 4]);
+        P.cam([x + lx * voff[0] + ax * voff[2], y + voff[1], z + lz * voff[0] + az * voff[2], x + lx * vat[0] + ax * vat[2], y + vat[1], z + lz * vat[0] + az * vat[2]]);
       } else if (follow) {
         const me = fid == null ? P.me() : P.players().find((q) => q.id === fid);
         if (!me) return;
@@ -88,7 +90,7 @@ const ACTS = (process.env.ACTS || '').split(';').filter(Boolean).map((a) => { co
         const c = cam2 ? cam.map((v, i) => v + (cam2[i] - v) * k) : cam;
         P.cam(c);
       }
-    }, [CAM, CAM2, FOLLOW, Math.min(1, s / DUR), FOLLOW_ID, FOLLOW_VEH, VEH_OFF]);
+    }, [CAM, CAM2, FOLLOW, Math.min(1, s / DUR), FOLLOW_ID, FOLLOW_VEH, VEH_OFF, VEH_AT]);
     await page.screenshot({ path: path.join(out, `f${String(n).padStart(4, '0')}.png`) });
     fs.appendFileSync(path.join(out, 'times.txt'), `${n} ${s.toFixed(3)}\n`);
     n++;

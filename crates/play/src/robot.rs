@@ -1182,7 +1182,9 @@ impl Game {
             }
             match r.mount {
                 Mount::Seat { slot, chassis } => {
-                    if self.world.body(chassis).is_err() {
+                    // (a black robot at a police car's wheel is drawn as its own body, seated,
+                    // `police_pose`, D-191's addition)
+                    if self.world.body(chassis).is_err() || matches!(r.role, Role::Police) {
                         continue;
                     }
                     rows.extend(r.id.to_le_bytes());
