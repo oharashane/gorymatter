@@ -215,11 +215,27 @@ pub(crate) fn seated_body(
     seat: (Vec3, Quat),
     model: &str,
 ) -> Vec<(Vec3, Quat)> {
+    seated_looking(kit_spec, stand, seat, model, (0.0, 0.0))
+}
+
+/// `seated_body` with the head turned to `look` (yaw left and pitch up against the car's nose,
+/// rad; D-192).
+pub(crate) fn seated_looking(
+    kit_spec: &h::Spec,
+    stand: &[f32],
+    seat: (Vec3, Quat),
+    model: &str,
+    look: (f32, f32),
+) -> Vec<(Vec3, Quat)> {
     let (c, r) = seat;
     let s = sit(model);
     let hips = c + r * Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead);
     let facing = r * Quat::from_rotation_x(-s.recline);
-    puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false)
+    let mut posed = puppet_pose(kit_spec, hips, facing, &seated_as(stand, s), false);
+    if look != (0.0, 0.0) {
+        crate::astride::look_head(&mut posed, r, look.0, look.1);
+    }
+    posed
 }
 
 /// What a ray of the tools of someone in a car meets: everything but `own`, the car's bodies

@@ -124,6 +124,8 @@ Then the owner allowed less of the wheel: "if you want to move the steering whee
 
 Whoever sits at the wheel holds it: "At a wheel both hands hold its rim at ten and two and turn with it" [D-104], where they once stuck out of the car ("the hands reach out past the doors' glass at the sides" [D-81]). "Riding shotgun with nothing in hand, they rest on the thighs" [D-104].
 
+The owner, later: we "should always see the real player, and what the player is doing (steering, looking around, holding whatever in their hands, etc) as general rule" [D-192]. The bikes had still shown "the old box shaped driver" [D-192]: now "the player's own body is drawn astride" [D-192] the motorbike and the e-bike, over the rider's panels that keep the bike up. "Both hands hold the grips" [D-192] and turn with the bars, and it leans as the bike leans. Of the first pictures the owner said the body "should come up (legs bent) when riding/moving" [D-192]: the feet are down at a stop and "up on the pegs or pedals under way" [D-192], and the e-bike's rider pedals while W is held. Thrown off, the body is drawn curled. Everywhere the body is drawn, "the head turns where the player looks" [D-192], and the helicopter's pilot holds its stick.
+
 ## How they drive
 
 The owner's rule for every car: "W is the gas, S the brake; gears by hand, neutral revs" [D-42], so reverse is a gear you shift into ([[controls]]). And off the gas: "A paddle pressed with W held now grinds" [D-85], and now it "drops the gearbox into neutral, where it stays until a paddle off the gas" [D-93]. Handling was set as cars are set up: "a turn ends in the front running wide, as cars are set up" [D-26]. The beam jeeps were made to "hold their line at speed" [D-60]. And "and all cars need headlights." [D-64]
@@ -141,4 +143,4 @@ The owner: "you shouldn't be able to start from 2nd gear and above. maybe 2nd in
 
 {{vehicles}}
 
-{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104 D-109 D-112 D-115 D-117 D-118 D-119 D-128 D-131 D-132 D-133 D-134 D-141 D-145 D-153 D-154 D-158 D-163 D-165 D-166 D-168 D-170 D-171 D-178}}
+{{decisions D-14 D-25 D-26 D-27 D-30 D-31 D-32 D-39 D-40 D-41 D-42 D-45 D-46 D-49 D-52 D-53 D-60 D-64 D-74 D-81 D-85 D-93 D-96 D-97 D-101 D-104 D-109 D-112 D-115 D-117 D-118 D-119 D-128 D-131 D-132 D-133 D-134 D-141 D-145 D-153 D-154 D-158 D-163 D-165 D-166 D-168 D-170 D-171 D-178 D-192}}

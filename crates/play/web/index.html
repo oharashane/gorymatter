@@ -10632,8 +10632,9 @@ function dropHeld(id) {
 // wand hanging from the belt at the front of the left hip, its crystal down, in their colour. The
 // places come from the body's own meshes (the pelvis's slice at the belt, the chest's back), each
 // part's frame facing +z with its left at +x. Seated (driving, riding) the long gun is not drawn:
-// it would pass through the seat's back. Your own pelvis and chest are not drawn for you, so
-// neither is what you wear.
+// it would pass through the seat's back (astride a bike it is: `ASTRIDE`, D-192). Your own pelvis
+// and chest are not drawn for you, so neither is what you wear.
+const ASTRIDE = new Set(['motorbike', 'ebike']);
 const wornMesh = {}, wornOf = new Map(), wornAt = { done: false }, wnA = new T.Vector3(), wnQ = new T.Quaternion(), wnP = new T.Vector3();
 function wornPlaces() {
   if (wornAt.done || wornMesh.pelvis == null || wornMesh.chest == null) return wornAt.done;
@@ -10703,8 +10704,10 @@ function drawWorn(ps) {
     const lit = (frameN + q.id) % 3 === 0;
     if (w.g && gun === 3) placeWorn(w.g, pelvis, wornAt.hip.at, wornAt.hip.q, q.id, lit);
     else if (w.g) {
-      // (its middle along its length at the back's middle; seated, not drawn)
-      if (q.mode !== 0) w.g.g.visible = false;
+      // (its middle along its length at the back's middle; seated, not drawn; astride a bike, with
+      // no seat's back behind them, drawn, D-192)
+      const astride = q.mode === 1 && ASTRIDE.has((vehicles[q.veh] || {}).model);
+      if (q.mode !== 0 && !astride) w.g.g.visible = false;
       else {
         const b = heldBuilt[gun].geo; if (!b.boundingBox) b.computeBoundingBox();
         const zm = (b.boundingBox.min.z + b.boundingBox.max.z) / 2;
