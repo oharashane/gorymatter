@@ -1119,10 +1119,35 @@ async function phase(pages, track, who) {
       const bikeAt = bikeSlot === null ? null : await A.ev((s) => { const P = window.__play, c = P.drawnPose(P.vehicles()[s].chassis); return c ? c.slice(0, 3) : null; }, bikeSlot);
       let on = null;
       if (bikeAt) {
-        const spot = [bikeAt[0] + 1.2, bikeAt[1], bikeAt[2]];
-        await walkToPoint(A, spot, 0.6, 30);
-        const gap = await stepTo(A, spot, 0.4);
-        note(`bike: A ${f2(gap)} m from the spot beside the motorbike, mode ${await A.mode()}`);
+        // (the bike's side with the most room: each way out from it square to its length or 45
+        // degrees off that, the one whose point 5 m out is furthest from every other vehicle; A comes
+        // to that point first, then in to 1.2 m from the bike. Straight at a spot beside it, A once
+        // came from the south and stopped against the jeep parked 6 m in front of it, 6.45 m short)
+        const way = await A.ev(([s, at]) => {
+          const P = window.__play, vs = P.vehicles(), c = P.drawnPose(vs[s].chassis);
+          const [x, y, z, w] = c.slice(3);
+          const nose = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)];
+          const yaw = Math.atan2(nose[0], nose[2]);
+          const others = [];
+          vs.forEach((v, i) => { if (i === s || !v) return; const o = P.drawnPose(v.chassis); if (o && Math.hypot(o[0] - at[0], o[2] - at[2]) < 20) others.push(o); });
+          let best = null;
+          for (const a of [Math.PI / 2, Math.PI / 4, 3 * Math.PI / 4, -Math.PI / 2, -Math.PI / 4, -3 * Math.PI / 4]) {
+            const d = [Math.sin(yaw + a), Math.cos(yaw + a)];
+            const out = [at[0] + d[0] * 5, at[2] + d[1] * 5];
+            const room = Math.min(99, ...others.map((o) => Math.hypot(o[0] - out[0], o[2] - out[1])));
+            if (!best || room > best.room) best = { room, d, out };
+          }
+          return best;
+        }, [bikeSlot, bikeAt]);
+        const spot = [bikeAt[0] + way.d[0] * 1.2, bikeAt[1], bikeAt[2] + way.d[1] * 1.2];
+        const out = [way.out[0], bikeAt[1], way.out[1]];
+        let gap = Infinity;
+        for (let tries = 0; tries < 2 && gap > 0.6; tries++) {
+          await walkToPoint(A, out, 0.8, 30);
+          await walkToPoint(A, spot, 0.6, 10);
+          gap = await stepTo(A, spot, 0.4);
+        }
+        note(`bike: A ${f2(gap)} m from the spot beside the motorbike (the side with ${f2(way.room)} m to the nearest other vehicle 5 m out), mode ${await A.mode()}`);
         const w0 = Date.now(), t0 = serverNow();
         A.useSeen = [];
         while (on === null && serverNow() - t0 < 6 && Date.now() - w0 < 90000) {
