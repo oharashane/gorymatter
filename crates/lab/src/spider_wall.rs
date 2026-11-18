@@ -66,6 +66,45 @@ const DECK_PAY: f32 = 1.0;
 const POSE_PAY: f32 = 0.3;
 const POSE_K: f32 = 40.0;
 const FALL: f32 = 1.0;
+/// The second night's pay (D-187's second addition, `LAB_CLIMB_PAY=sustain`; the owner on the first
+/// pick filmed in the town, 2026-11-17: "that video of the spider climbing looks like a failure to
+/// me! it started strong, fell and crumbled on the ground"): the whole body's height held up the
+/// face (the lower of its two parts' middles, `body_low`, from standing to the wall's top, as far
+/// as its feet stuck to the face hold it) paid `SUSTAIN_PAY` a decision; `CRUMPLE` charged a
+/// decision while that lower part is under `CRUMPLE_LOW` m (sagged onto the floor, propped and
+/// rearing at the wall's foot); once it has had its whole body `OFF_FROM` m up, coming `OFF_DROP` m
+/// below the most it held with no more than one foot on the face is falling off: `FALL_OFF`
+/// charged and the episode over. Its episodes `SUSTAIN_SECS` long.
+const SUSTAIN_PAY: f32 = 1.0;
+const CRUMPLE: f32 = 0.5;
+const CRUMPLE_LOW: f32 = 0.45;
+const OFF_FROM: f32 = 1.2;
+const OFF_DROP: f32 = 1.0;
+const FALL_OFF: f32 = 5.0;
+const SUSTAIN_SECS: f32 = 25.0;
+/// The honest measure (D-187's second addition): the whole body up is its lower part's middle at
+/// least `HIGH_UP` m over the floor; down at the end, under `DOWN_AT` m.
+pub const HIGH_UP: f32 = 1.5;
+pub const DOWN_AT: f32 = 1.0;
+
+/// The lower of the spider's two parts' middles (its cephalothorax's and its abdomen's), m over
+/// y = 0: how high its whole body is. Rearing at a wall's foot lifts the front alone and counts
+/// for little; lying on the face counts it all.
+pub fn body_low(world: &PhysicsWorld, spider: &Spider) -> f32 {
+    let y = |b: BodyId| world.body(b).map_or(0.0, |b| b.position().y as f32);
+    y(spider.torso).min(y(spider.abdomen))
+}
+
+/// The most of `trace` (a height a second) held for `secs` whole seconds running.
+pub fn held_for(trace: &[f32], secs: usize) -> f32 {
+    if trace.len() < secs || secs == 0 {
+        return 0.0;
+    }
+    trace
+        .windows(secs)
+        .map(|w| w.iter().copied().fold(f32::INFINITY, f32::min))
+        .fold(0.0, f32::max)
+}
 
 /// What the hand-written climb is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -225,6 +264,14 @@ pub struct WallEnv {
     pub deck_at: Option<f32>,
     pub up_at: Option<f32>,
     pub fell: bool,
+    /// The honest measure: its whole body's height (`body_low`) each second, the seconds it was
+    /// `HIGH_UP` m or more, the most of it so far; the second night's pay (`sustain`), and whether
+    /// it fell off the face (that pay's end).
+    pub trace: Vec<f32>,
+    pub high_secs: f32,
+    low_most: f32,
+    sustain: bool,
+    pub fell_off: bool,
 }
 
 impl WallEnv {
@@ -280,6 +327,11 @@ impl WallEnv {
             deck_at: None,
             up_at: None,
             fell: false,
+            trace: Vec::new(),
+            high_secs: 0.0,
+            low_most: 0.0,
+            sustain: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "sustain"),
+            fell_off: false,
         };
         e.start();
         e
@@ -328,6 +380,10 @@ impl WallEnv {
         self.deck_at = None;
         self.up_at = None;
         self.fell = false;
+        self.trace.clear();
+        self.high_secs = 0.0;
+        self.low_most = 0.0;
+        self.fell_off = false;
         // (it settles a moment on its feet first, told to stand)
         self.settling = true;
         for _ in 0..30 {
@@ -648,6 +704,20 @@ impl WallEnv {
             / sp::JOINTS as f32)
             .sqrt();
         let pose = (-POSE_K * err * err).exp();
+        // (the whole body's height, for the honest measure and the second night's pay)
+        let low = body_low(&self.world, &self.spider);
+        if low >= HIGH_UP {
+            self.high_secs += dt;
+        }
+        while (self.trace.len() as f32) < secs.floor() {
+            self.trace.push(low);
+        }
+        self.low_most = self.low_most.max(low);
+        let on_face_feet = self.climb.stuck_on(Vec3::NEG_Z);
+        let fell_off = self.sustain
+            && self.low_most >= OFF_FROM
+            && low < self.low_most - OFF_DROP
+            && on_face_feet <= 1;
         let n = act.len().max(1) as f32;
         let effort = act.iter().map(|a| a * a).sum::<f32>() / n;
         let jerk = act
@@ -670,6 +740,19 @@ impl WallEnv {
             reward -= FALL;
             self.fell = true;
         }
+        if self.sustain {
+            // (the second night's: the whole body held up the face, never sagged or fallen off)
+            let face = (on_face_feet as f32 / 4.0).min(1.0);
+            let up = ((low - rest) / (top - rest)).clamp(0.0, 1.0) * face;
+            reward += SUSTAIN_PAY * up;
+            if low < CRUMPLE_LOW {
+                reward -= CRUMPLE;
+            }
+            if fell_off {
+                reward -= FALL_OFF;
+                self.fell_off = true;
+            }
+        }
         // (what it came to, for a measure)
         self.most = self.most.max(h - rest);
         if self.on_at.is_none() && self.on_face() {
@@ -682,7 +765,12 @@ impl WallEnv {
             self.deck_at = Some(secs);
         }
         self.last = act;
-        let done = fallen || secs >= EPISODE_SECS;
+        let long = if self.sustain {
+            SUSTAIN_SECS
+        } else {
+            EPISODE_SECS
+        };
+        let done = fallen || fell_off || secs >= long;
         Step {
             obs: self.observe(),
             reward: if reward.is_finite() { reward } else { -1.0 },
@@ -692,7 +780,7 @@ impl WallEnv {
 }
 
 /// What one episode of the climb came to (`measure`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Climbed {
     pub wall: Wall,
     pub on_at: Option<f32>,
@@ -701,6 +789,13 @@ pub struct Climbed {
     pub most: f32,
     pub fell: bool,
     pub ret: f32,
+    /// The honest measure: its whole body's height (`body_low`) each second, the seconds it was
+    /// `HIGH_UP` m or more, whether it was under `DOWN_AT` m at the end, whether it fell off the
+    /// face (the second night's pay only).
+    pub trace: Vec<f32>,
+    pub high_secs: f32,
+    pub down: bool,
+    pub fell_off: bool,
 }
 
 /// `n` episodes of the climb from seeds `seed..`, driven by `policy` (a correction on the reference)
@@ -754,6 +849,10 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
                 most: e.most,
                 fell: e.fell,
                 ret,
+                down: body_low(&e.world, &e.spider) < DOWN_AT,
+                trace: e.trace.clone(),
+                high_secs: e.high_secs,
+                fell_off: e.fell_off,
             }
         })
         .collect()

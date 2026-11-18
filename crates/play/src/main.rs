@@ -11306,6 +11306,7 @@ mod tests {
     mod bus;
     mod busroll;
     mod cabs;
+    mod climbship;
     mod collide;
     mod comeback;
     mod corner;

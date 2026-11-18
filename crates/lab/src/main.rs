@@ -205,6 +205,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         if c.fell { ", fell" } else { "" },
                         c.ret
                     );
+                    println!(
+                        "    its whole body (the lower part's middle) each second: {}; {:.1} s at {} m or more{}, the most held 3 s {:.2} m, {} at the end",
+                        c.trace
+                            .iter()
+                            .map(|h| format!("{h:.1}"))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        c.high_secs,
+                        lab::spider_wall::HIGH_UP,
+                        if c.fell_off {
+                            ", fell off the face"
+                        } else {
+                            ""
+                        },
+                        lab::spider_wall::held_for(&c.trace, 3),
+                        if c.down { "down" } else { "up" }
+                    );
                 }
                 let on: Vec<f32> = runs.iter().filter_map(|c| c.on_at).collect();
                 let up = runs.iter().filter(|c| c.up_at.is_some()).count();
@@ -213,10 +230,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let fell = runs.iter().filter(|c| c.fell).count();
                 let most = runs.iter().map(|c| c.most).sum::<f32>() / runs.len().max(1) as f32;
                 let ret = runs.iter().map(|c| c.ret).sum::<f32>() / runs.len().max(1) as f32;
+                let nn = runs.len().max(1) as f32;
+                let high = runs.iter().map(|c| c.high_secs).sum::<f32>() / nn;
+                let high_any = runs.iter().filter(|c| c.high_secs > 0.0).count();
+                let held = runs
+                    .iter()
+                    .map(|c| lab::spider_wall::held_for(&c.trace, 3))
+                    .sum::<f32>()
+                    / nn;
+                let held_up = runs
+                    .iter()
+                    .filter(|c| {
+                        lab::spider_wall::held_for(&c.trace, 3) >= lab::spider_wall::HIGH_UP
+                    })
+                    .count();
+                let down = runs.iter().filter(|c| c.down).count();
                 println!(
-                    "spider-climb, {n} episodes: on the face in {} (mean {:.1} s), up 1.5 m in {up}, onto the deck in {deck} of {decks}, fell in {fell}, rose {most:.2} m on average; mean return {ret:.1}",
+                    "spider-climb, {n} episodes: on the face in {} (mean {:.1} s), up 1.5 m in {up}, onto the deck in {deck} of {decks}, fell in {fell}, rose {most:.2} m on average; mean return {ret:.1}; the whole body {} m up {high:.1} s on average (in {high_any}), held 3 s at {} m or more in {held_up} (the most held 3 s {held:.2} m on average), down at the end in {down}",
                     on.len(),
-                    on.iter().sum::<f32>() / on.len().max(1) as f32
+                    on.iter().sum::<f32>() / on.len().max(1) as f32,
+                    lab::spider_wall::HIGH_UP,
+                    lab::spider_wall::HIGH_UP
                 );
                 Ok(())
             }
