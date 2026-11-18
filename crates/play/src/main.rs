@@ -18256,8 +18256,11 @@ mod tests {
     }
 
     /// D-49, the owner: "blowing the engine should kill you and anyone around you". A sedan
-    /// revved in neutral until its engine blows, someone in a v4 jeep parked beside it,
-    /// someone standing by its nose and someone 20 m off: the first three die.
+    /// whose engine blows, someone in a v4 jeep parked beside it, someone standing by its nose and
+    /// someone 20 m off: the first three die. (Until D-188's fourth addition it was revved in
+    /// neutral until it blew; on its red line an engine now overheats and catches instead, so it
+    /// blows the way an engine still can: D-47's fuse, lit as two gears dropped from its red line
+    /// light it (`over_rev`), burning down `OVER_FOR` s with its driver at the wheel.)
     #[test]
     fn a_blown_engine_kills_whoever_is_near() {
         let mut g = Game::new(1987, &repo_root()).expect("a game");
@@ -18310,9 +18313,8 @@ mod tests {
             Mode::Drive { veh } => veh,
             _ => panic!("not driving"),
         };
-        g.players[0].input.downs += 1;
-        g.step();
-        g.players[0].input.f = 1.0;
+        // (the fuse lit where it stands, as two gears down from the red line lights it)
+        g.vehs[slot].strain = FUSE;
         let mut blew = None;
         for t in 0..600 {
             g.step();
@@ -18325,7 +18327,7 @@ mod tests {
             .map(|k| matches!(g.players[k].mode, Mode::Dead { .. }))
             .collect();
         println!(
-            "BLOWN ENGINE: blew {blew:?} s after W in neutral; dead (driver, in the jeep beside, by its nose, 20 m off) {dead:?}"
+            "BLOWN ENGINE: blew {blew:?} s after its fuse was lit; dead (driver, in the jeep beside, by its nose, 20 m off) {dead:?}"
         );
         assert!(blew.is_some(), "it never blew");
         assert_eq!(dead, [true, true, true, false]);
