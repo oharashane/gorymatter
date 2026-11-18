@@ -1635,7 +1635,7 @@ HEADLIGHTS.lowrider = [[0.78, 0.31, 2.66], [-0.78, 0.31, 2.66]]; // (the lowride
 HEADLIGHTS.roadster = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the roadster's, in the slits of its blade, D-145)
 HEADLIGHTS.roadcop = [[0.62, 0.1, 2.18], [-0.62, 0.1, 2.18]]; // (the police roadster's, the roadster's, D-145's addition)
 // (the police cyber truck's, the cyber truck's, D-191)
-for (const M of [EYE, HEADLIGHTS]) if (M.cyber) M.cybercop = M.cyber;
+EYE.cybercop = EYE.cyber; HEADLIGHTS.cybercop = HEADLIGHTS.cyber;
 HEADLIGHTS.limo = [[0.47, 0.42, 2.34], [-0.47, 0.42, 2.34]]; // (the stretch limo's slit of lamps over its grille, D-155)
 HEADLIGHTS.cab = [[0.6, 0.13, 2.1], [-0.6, 0.13, 2.1]]; // (the cybercab's lamp bar's ends, D-148)
 HEADLIGHTS.trash = [[0.6, 0.72, 3.52], [-0.6, 0.72, 3.52]]; // (the trash truck's, its nose the dump truck's, D-143)

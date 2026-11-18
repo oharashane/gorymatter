@@ -151,10 +151,12 @@ breaks = 400000
 colour = "steel"
 
 # --- the light bar, on the roof's back slope behind its peak (welded to the body, which is one
-# piece: there is no roof panel)
+# piece: there is no roof panel), behind the driver's head: at 0.2 m along it stood 0.1 m into the
+# head (play's sightlines test); at -0.3 the roof is 1.65 m up (the peak's 1.79 at 0.55 down to
+# 1.22 at the tail)
 [[panel]]
 id = "lightbar"
-at = [0, 1.78, 0.2]
+at = [0, 1.70, -0.3]
 size = [1.3, 0.1, 0.3]
 mass = 6
 breaks = 2500
