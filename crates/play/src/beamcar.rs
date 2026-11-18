@@ -47,8 +47,10 @@ pub(crate) struct BeamCar {
     /// shift, out of gear until a paddle off the gas (D-93).
     pub want: i32,
     pub missed: Option<i32>,
-    /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47).
+    /// Its fuse (D-47): `FUSE` and more once a gear dropped far past its red line has lit it.
     pub strain: f32,
+    /// Its engine's heat (D-188's fourth addition, `overheat`).
+    pub heat: crate::overheat::Heat,
     /// Its engine: off, running, stalled or on its starter (D-96).
     pub ign: crate::ignition::Ignition,
     /// Cleared away as a wreck (D-130's addition): out of the world, parked at `PARKED`, not
@@ -294,6 +296,7 @@ impl Game {
             want: 1,
             missed: None,
             strain: 0.0,
+            heat: crate::overheat::Heat::default(),
             // (parked in first with its engine off and its brakes on, D-96)
             ign: crate::ignition::Ignition::parked(),
             gone: false,
@@ -333,6 +336,7 @@ impl Game {
         self.beams[car].ign = crate::ignition::Ignition::parked();
         self.beams[car].missed = None;
         self.beams[car].strain = 0.0;
+        self.beams[car].heat = crate::overheat::Heat::default();
         self.beams[car].steer = 0.0;
         // (its jump to the bay is not a crash)
         self.beams[car].last_vel = self.beams[car].body.velocity();
@@ -410,6 +414,7 @@ impl Game {
         c.ign = crate::ignition::Ignition::parked();
         c.missed = None;
         c.strain = 0.0;
+        c.heat = crate::overheat::Heat::default();
         c.steer = 0.0;
         c.last_vel = Vec3::ZERO;
         c.gone = true;
@@ -969,10 +974,14 @@ impl Game {
                 steer: -c.steer,
                 reverse,
             });
-            // on its red line too long (D-49): its needle, or its speed over the ground
-            // through the gear (pulling away in first its driven wheels spin past the red
-            // line and back, tick by tick; the road between)
+            // worked near its red line it heats (D-188's fourth addition, `overheat`: in place of
+            // D-49's seven seconds there): by the pedal and its needle or its speed over the
+            // ground through the gear, whichever is more (pulling away in first its driven wheels
+            // spin past the red line and back, tick by tick); far past it (D-47) a fuse is lit.
+            // (No robot drives a beam car: with nobody at it nothing is pressed.)
             let road = (gear != 0).then(|| c.body.road_rpm(gear));
+            c.heat.load += crate::overheat::load(f.max(0.0), rpm.max(road.unwrap_or(0.0)), redline)
+                * crate::DT;
             let blown =
                 k.is_some() && strained(&mut c.strain, rpm.max(road.unwrap_or(0.0)), road, redline);
             // dragged below its stall revs by the wheels, in a gear whose clutch holds, it

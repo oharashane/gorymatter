@@ -654,6 +654,23 @@ impl Game {
         }
     }
 
+    /// The heat of car `car`'s engine for its dash (D-188's fourth addition, `overheat::byte`): a
+    /// petrol engine's, an electric motor's (fire3), each its share of the way to failing.
+    pub(crate) fn car_heat(&self, car: Car) -> u8 {
+        let share = match car {
+            Car::Jolt(slot) => {
+                let v = &self.vehs[slot];
+                if v.file.engine.electric {
+                    crate::overheat::share_of(v.battery.motor, crate::battery::MOTOR_FAILS)
+                } else {
+                    v.heat.share()
+                }
+            }
+            Car::Beam(c) => self.beams[c].heat.share(),
+        };
+        crate::overheat::byte(share)
+    }
+
     /// Each tick after the world's step: a beam car's passenger seat posed on its seat's point;
     /// a Jolt car's passenger thrown when the seat's weld carries more than a driver's holds
     /// (`SEAT_BREAKS`, `SEAT_TWIST`, as `check_seat`); anyone whose car is gone, out.
@@ -867,9 +884,9 @@ pub(crate) mod tests {
     }
 
     /// A player's record in the snapshot: id 2, mode 1, vehicle 2, eye 2, feet, yaw and speed
-    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, the hands 4
-    /// (D-104: pitch, act, phase; D-106: lean).
-    const RECORD: usize = 42;
+    /// 20, tool 1, held 2, grabbed 1, rpm 2, gear 1, steer 1, room 2, battery 1, heat 1 (D-188's
+    /// fourth addition), the hands 4 (D-104: pitch, act, phase; D-106: lean).
+    const RECORD: usize = 43;
 
     /// D-82: E looking at the passenger side of the sedan someone drives seats you (D-115); the
     /// snapshot says who is in which seat; you ride with it; its driver getting out leaves you

@@ -33,7 +33,7 @@ Every gun holds the same. The owner: "we need something that at least shows how 
 
 ## Things that blow up
 
-"Barrels and car engines blow up" [D-30]: "a barrel at its 6th pistol round" [D-30], a car shot in the nose or rammed near its top speed. "A blast (9 m for a barrel, 11 for a car) kills those within 0.45 of its reach" [D-30], throws those further and takes zombies apart. An engine held on the red line blows the same way ([[vehicles]]).
+"Barrels and car engines blow up" [D-30]: "a barrel at its 6th pistol round" [D-30], a car shot in the nose or rammed near its top speed. "A blast (9 m for a barrel, 11 for a car) kills those within 0.45 of its reach" [D-30], throws those further and takes zombies apart. An engine held on the red line no longer blows: it overheats and its engine bay catches, with no blast [D-188] ([[vehicles]]).
 
 ## One wand
 

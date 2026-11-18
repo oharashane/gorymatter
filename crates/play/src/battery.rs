@@ -147,13 +147,15 @@ impl Battery {
     /// all times by how much hotter than the air they are. Alike in every electric: held at a
     /// share `p` of the pedal it would settle `p² / MOTOR_AT` of the way from the air to
     /// `MOTOR_FAILS`, so under about 93% of the pedal it never gets there; `MOTOR_SECS` the time it
-    /// takes to come most of the way.
+    /// takes to come most of the way up, `overheat::COOL_SECS` back down (D-188's fourth addition).
     pub(crate) fn motor_warm(&mut self, secs: f32) {
         let share = (self.load / secs.max(1e-3)).clamp(0.0, 1.0);
         self.load = 0.0;
         let air = crate::fire::AMBIENT;
         let settle = air + share / MOTOR_AT * (MOTOR_FAILS - air);
-        self.motor += (settle - self.motor) * (secs / MOTOR_SECS).min(1.0);
+        // (heating most of the way in `MOTOR_SECS`, cooling in `overheat::COOL_SECS`: D-188's
+        // fourth addition, "cool off slowly")
+        self.motor = crate::overheat::toward(self.motor, settle, secs, MOTOR_SECS);
         self.motor = self.motor.max(air);
         self.motor_most = self.motor_most.max(self.motor);
     }
@@ -228,9 +230,12 @@ pub(crate) const MOTOR_SECS: f32 = 10.0;
 pub(crate) const MOTOR_REARM: f32 = 20.0;
 /// A robot at the wheel (the race's, a cab's, D-154's) never overheats its car (fire4: "robots
 /// are perfect"): from `ROBOT_EASE_FROM` it holds the pedal to the share that would settle the motor
-/// at `ROBOT_HOLD`, under the warning, eased in on the way there. Players get no such help.
-pub(crate) const ROBOT_EASE_FROM: f32 = 160.0;
-pub(crate) const ROBOT_HOLD: f32 = 168.0;
+/// at `ROBOT_HOLD`, under the warning, eased in on the way there. Players get no such help. (160 and
+/// 168 °C until D-188's fourth addition slowed the cooling: held at 168 °C the motor no longer fell
+/// back between corners, the robot raced its second lap on a held-back pedal, and the roadster went
+/// into a wall at 180 km/h; from 150 to 160 °C it finished its three laps.)
+pub(crate) const ROBOT_EASE_FROM: f32 = 150.0;
+pub(crate) const ROBOT_HOLD: f32 = 160.0;
 
 /// The pedal a robot at the wheel gives for `forward` (`ROBOT_EASE_FROM`, fire4).
 pub(crate) fn robot_eases(b: &Battery, forward: f32) -> f32 {

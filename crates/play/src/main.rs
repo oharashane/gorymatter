@@ -65,6 +65,7 @@ mod map;
 mod monster;
 mod mounted;
 mod net;
+mod overheat;
 mod paint;
 mod pickup;
 mod plow;
@@ -442,19 +443,6 @@ pub(crate) const OVER_REV: f32 = 1.5;
 pub(crate) const OVER_FOR: f32 = 3.0;
 /// A strain at or over this is the lit fuse; it blows a whole unit later.
 pub(crate) const FUSE: f32 = 2.0;
-/// On its red line (from where the limiter starts easing the gas, `LIMITER_BAND` under it)
-/// or past it for `RED_FOR` seconds all told, an engine blows, in gear or out of it (D-49; the
-/// owner, 2026-11-02: "i'd rather it just be after a certain time, few seconds", then "more
-/// like 7 seconds", "neutral should be 7 too, i just mean neutral should reach red line faster
-/// because there is no gear", which it does). Under it, the time runs back out in
-/// `STRAIN_COOL` seconds.
-pub(crate) const RED_FOR: f32 = 7.0;
-pub(crate) const STRAIN_COOL: f32 = 4.0;
-/// In gear, the time runs only while the road also turns the engine within this share of
-/// its redline: pulling away at full gas the needle sits on the limiter from well below it,
-/// the tyres spinning and Jolt's clutch slipping (a sedan's from 17 km/h in first, the road
-/// reaching 90% of the redline at 42).
-pub(crate) const RED_ROAD: f32 = 0.9;
 const STEER_FADE: f32 = 25.0;
 /// The engine's drag with the throttle shut, at its top rpm, as a share of its most torque
 /// (in proportion below that).
@@ -829,12 +817,11 @@ fn shift_by_hand(
     (paddle(want, gear, ups, downs, top, lowest, fits), false)
 }
 
-/// One tick of an engine's strain (D-49) against its `redline`: `needle` the revs its dial
-/// shows, `road` the revs its speed turns the engine at through its gear (`None` out of
-/// gear). On its red line (and in gear the road near it, `RED_ROAD`) it fills in `RED_FOR`
-/// seconds; otherwise it empties in `STRAIN_COOL`. At `OVER_REV` (where Jolt holds it) it lights
-/// a fuse (`FUSE`) that burns down in `OVER_FOR` whatever the revs. Whether it blows: full, or
-/// the fuse burnt.
+/// One tick of an engine's fuse (D-47) against its `redline`: `needle` the revs its dial shows,
+/// `road` the revs its speed turns the engine at through its gear (`None` out of gear). At
+/// `OVER_REV` (where Jolt holds it) it lights a fuse (`FUSE`) that burns down in `OVER_FOR` whatever
+/// the revs. Whether it blows: the fuse burnt. (Its time on the red line, D-49, blew it too until
+/// D-188's fourth addition; the red line now heats it, `overheat`.)
 fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> bool {
     if *strain >= FUSE {
         *strain += DT / OVER_FOR;
@@ -842,16 +829,8 @@ fn strained(strain: &mut f32, needle: f32, road: Option<f32>, redline: f32) -> b
     }
     if needle.max(road.unwrap_or(0.0)) >= redline * (OVER_REV - 0.01) {
         *strain = FUSE;
-        return false;
     }
-    let on = needle >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
-        && road.is_none_or(|r| r >= redline * RED_ROAD);
-    if on {
-        *strain += DT / settings::now(settings::K::RedFor);
-    } else {
-        *strain = (*strain - DT / STRAIN_COOL).max(0.0);
-    }
-    *strain >= 1.0
+    false
 }
 
 /// Where a body is, or the origin.
@@ -963,10 +942,12 @@ struct Veh {
     wheels0: Vec<(Vec3, Vec3)>,
     bent: [f32; 4],
     engine: f32,
-    /// How near its engine is to blowing from turning past its redline, 0 to 1 (D-47), and
-    /// the revs it reads, rpm (the engine's own, or what the road forces past them).
+    /// Its fuse (D-47): `FUSE` and more once a gear dropped far past its red line has lit it, else
+    /// 0; and the revs it reads, rpm (the engine's own, or what the road forces past them).
     strain: f32,
     revs: f32,
+    /// A petrol engine's heat (D-188's fourth addition, `overheat`).
+    heat: overheat::Heat,
     /// A police car's light bar flashing (D-29: L while driving it; dark once torn off).
     siren: bool,
     /// Rounds taken in its nose, its speed over the last `RAM_TICKS`, and whether it has blown
@@ -4042,6 +4023,10 @@ impl Game {
             {
                 v.engine = 0.0;
             }
+            // (overheated, it runs no more, D-188's fourth addition)
+            if v.heat.failed {
+                v.engine = 0.0;
+            }
         }
         let Ride::Car(id) = v.built.vehicle else {
             return;
@@ -5695,6 +5680,7 @@ impl Game {
             engine: 1.0,
             strain: 0.0,
             revs: 0.0,
+            heat: overheat::Heat::default(),
             shots: 0,
             speeds: VecDeque::new(),
             burning: false,
@@ -9430,9 +9416,18 @@ impl Game {
                 drag.map(|d| c.engine_torque(-d, DT))
             }),
         };
-        // on its red line too long, or far past it (D-47, D-49; the owner: "maybe if you red
-        // line for too long, it explodes"), it blows (with nobody in it, a lit fuse burns down
-        // in `burn_fuses`)
+        // (a robot at the wheel eases off before its engine overheats, D-188's fourth addition, as
+        // fire4 had it for electrics; a player is given no such help)
+        let gas = if k.is_none() {
+            overheat::robot_eases(&v.heat, gas)
+        } else {
+            gas
+        };
+        // worked near its red line it heats (D-188's fourth addition: in place of D-49's seven
+        // seconds there and the blast, `overheat`), by the pedal and what it turns at
+        v.heat.load += overheat::load(gas, rpm, redline) * DT;
+        // far past its red line (D-47) it blows: a gear dropped there lights a fuse (with nobody
+        // in it, a lit fuse burns down in `burn_fuses`)
         if k.is_some() && strained(&mut v.strain, rpm, (v.gear != 0).then_some(road), redline) {
             println!("play: a {}'s engine blew, over-revved", v.model);
             let fuse = v.strain >= FUSE;
@@ -10123,6 +10118,14 @@ impl Game {
                     self.vehs[veh].battery.byte()
                 }
                 Mode::Ride { car } => self.car_battery(car),
+                _ => 255,
+            });
+            // the heat of the engine it drives or rides in (D-188's fourth addition: hundredths of
+            // the way to failing, `overheat::byte`), for its gauge; else 255
+            out.push(match p.mode {
+                Mode::Drive { veh } => self.car_heat(seats::Car::Jolt(veh)),
+                Mode::Beam { car } => self.car_heat(seats::Car::Beam(car)),
+                Mode::Ride { car } => self.car_heat(car),
                 _ => 255,
             });
             // the hands (D-104): the look's pitch, what they are doing and how far through it
@@ -17746,7 +17749,12 @@ mod tests {
         wheel: f32,
         gear: i32,
         strain: f32,
+        /// blown up (D-30; not an engine burnt out after it overheated)
         blown: bool,
+        /// its engine's heat, the share of the way to failing, and whether it failed (D-188's
+        /// fourth addition)
+        hot: f32,
+        failed: bool,
         heading: f32,
         slip: f32,
     }
@@ -17816,7 +17824,9 @@ mod tests {
                     wheel: b.body.rpm_in(b.body.gear),
                     gear: b.body.gear,
                     strain: b.strain,
-                    blown: b.body.blown,
+                    blown: b.body.blown && !b.heat.failed,
+                    hot: b.heat.share(),
+                    failed: b.heat.failed,
                     heading,
                     slip,
                 }
@@ -17872,7 +17882,9 @@ mod tests {
                         / std::f32::consts::TAU,
                     gear: v.gear,
                     strain: v.strain,
-                    blown: v.burning,
+                    blown: v.burning && !v.heat.failed,
+                    hot: v.heat.share(),
+                    failed: v.heat.failed,
                     heading,
                     slip,
                 }
@@ -17947,11 +17959,16 @@ mod tests {
         d.road > 0.9 * redline || *limited >= LIMITED_FOR
     }
 
-    /// Whether the strain's time runs (`strained`), as a `Dash` reads it.
+    /// Whether it is on its red line, as a `Dash` reads it: its needle in the limiter's band, and in
+    /// gear the road too within `RED_ROAD` of it (as D-49's strain had it, whose time ran there).
     fn on_red_line(d: &Dash, redline: f32) -> bool {
         d.rpm.max(d.road) >= redline * (1.0 - gmat::vehicle::LIMITER_BAND)
             && (d.gear == 0 || d.road >= redline * RED_ROAD)
     }
+
+    /// In gear, D-49's time on the red line ran only while the road also turned the engine within
+    /// this share of it (pulling away at full gas the needle sits on the limiter from well below).
+    const RED_ROAD: f32 = 0.9;
 
     fn redline_of(g: &Game, model: &str) -> f32 {
         g.beams
@@ -18089,7 +18106,8 @@ mod tests {
         }
         println!("MONEY {model}: (rpm, road rpm, wheel rpm, km/h, strain) each 0.25 s {trace:?}");
         // W held: in neutral, and in first from a standstill; from the press, when it first
-        // reached the red line and when it blew
+        // reached the red line, when it smoked and when it failed (D-188's fourth addition: its heat,
+        // in place of D-49's blast), and whether it blew up
         let held = |neutral: bool| {
             let (mut g, read) = in_a(model);
             if neutral {
@@ -18097,26 +18115,31 @@ mod tests {
                 g.step();
             }
             g.players[0].input.f = 1.0;
-            let (mut red_at, mut blew_at, mut most) = (None, None, 0.0f32);
-            for t in 1..=1500 {
+            let (mut red_at, mut smoke_at, mut blew_at, mut most) = (None, None, None, 0.0f32);
+            let mut blew = false;
+            for t in 1..=3600 {
                 g.step();
                 let d = read(&g);
                 most = most.max(d.rpm);
                 if red_at.is_none() && on_red_line(&d, redline) {
                     red_at = Some(t as f32 * DT);
                 }
-                if d.blown {
+                if smoke_at.is_none() && d.hot >= overheat::SMOKE_FROM {
+                    smoke_at = Some(t as f32 * DT);
+                }
+                blew |= d.blown;
+                if d.failed {
                     blew_at = Some(t as f32 * DT);
                     break;
                 }
             }
-            (red_at, blew_at, most)
+            (red_at, blew_at, most, smoke_at, blew)
         };
-        let (n_red, n_blew, n_most) = held(true);
-        let (f_red, f_blew, f_most) = held(false);
+        let (n_red, n_blew, n_most, n_smoke, n_boom) = held(true);
+        let (f_red, f_blew, f_most, f_smoke, f_boom) = held(false);
         let on = |red: Option<f32>, blew: Option<f32>| blew.zip(red).map(|(b, r)| b - r);
         println!(
-            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From the red line ({:.0} road rpm, {:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. After 1 s on it ({:.0} road rpm, {:.0} km/h, strain {:.2}), one down: {:.1} s on the red line, strain at most {one_most:.2}, blew {one_blew:?} s; two down at once: blew {money:?} s. W in neutral: on the red line at {n_red:?} s (most {n_most:.0} rpm), blew {n_blew:?} s, {:?} s on; in first: on the red line at {f_red:?} s (most {f_most:.0} rpm), blew {f_blew:?} s, {:?} s on",
+            "OVER-REV {model} (redline {redline:.0}): in {from} at {:.0} rpm, {:.1} km/h. Coasting 1 s: {:.1} km/h. Down to {to}: in {} at once, {:.0} rpm (most {most:.0}), 1 s on {:.1} km/h, strain each 0.5 s {strains:?}, blew {blew_at:?} s. From the red line ({:.0} road rpm, {:.0} km/h), down: most {most95:.0} rpm, strain at most {strain95:.2}, blew {high:?} s; up again 0.25 s later: strain at most {peak:.2}, {:.2} 4.75 s on, blown {}. After 1 s on it ({:.0} road rpm, {:.0} km/h, strain {:.2}), one down: {:.1} s on the red line, strain at most {one_most:.2}, blew {one_blew:?} s; two down at once: blew {money:?} s. W in neutral: on the red line at {n_red:?} s (most {n_most:.0} rpm), smoked {n_smoke:?} s, overheated {n_blew:?} s, {:?} s on, blew up {n_boom}; in first: on the red line at {f_red:?} s (most {f_most:.0} rpm), smoked {f_smoke:?} s, overheated {f_blew:?} s, {:?} s on, blew up {f_boom}",
             d0.road,
             d0.speed * 3.6,
             coast.speed * 3.6,
@@ -18140,27 +18163,28 @@ mod tests {
             after_1s.is_some_and(|s| s < coast.speed),
             "down a gear it slows more than coasting"
         );
+        // (D-49's strain on the red line is gone, D-188's fourth addition: a gear down off the gas
+        // heats nothing, and only the fuse far past it is left)
         assert!(
-            high.is_none() && strain95 > 0.1,
-            "a gear down from near the redline strains it, and it brakes back under in time"
+            high.is_none() && most95 > redline,
+            "a gear down from near the redline turns it past it, and it brakes back under in time"
         );
+        assert!(!saved.blown, "up again, nothing blows");
         assert!(
-            !saved.blown && peak > 0.0 && saved.strain < peak,
-            "up again, the strain eases"
-        );
-        assert!(
-            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < RED_FOR),
+            money.is_some_and(|t| t > OVER_FOR - 0.1 && t < 7.0),
             "two gears down from the red line blows it in a few seconds, not at once"
         );
-        let near = |on: Option<f32>, secs: f32| on.is_some_and(|t| (t - secs).abs() < 0.75);
+        // (the owner, D-188's fourth addition: "similar over heating based on red lining", about
+        // 30 s, smoking first, and no blast)
+        let about = |on: Option<f32>| on.is_some_and(|t| t > 20.0 && t < 40.0);
         assert!(
-            near(on(n_red, n_blew), RED_FOR),
-            "W held in neutral blows it in {RED_FOR} s on the red line"
+            about(on(n_red, n_blew)) && n_smoke.zip(n_blew).is_some_and(|(s, b)| s < b) && !n_boom,
+            "W held in neutral overheats it in about 30 s on the red line, smoking first, no blast"
         );
         // (a beam car's driven wheels spin past the red line and back in first, tick by tick)
         assert!(
-            on(f_red, f_blew).is_some_and(|t| t > RED_FOR - 0.5 && t < RED_FOR * 1.4),
-            "W held in first blows it in about {RED_FOR} s on the red line"
+            about(on(f_red, f_blew)) && f_smoke.zip(f_blew).is_some_and(|(s, b)| s < b) && !f_boom,
+            "W held in first overheats it in about 30 s on the red line, smoking first, no blast"
         );
     }
 
@@ -18350,8 +18374,8 @@ mod tests {
         }
     }
 
-    /// The strain (D-49): on the red line, in gear or out, it blows in `RED_FOR` s; just under
-    /// it never; at `OVER_REV` in `OVER_FOR` s; it empties in `STRAIN_COOL`.
+    /// The fuse (D-47): on the red line or past it nothing (D-49's time there gone, D-188's fourth
+    /// addition); at `OVER_REV` it blows in `OVER_FOR` s, whatever the revs after.
     #[test]
     fn strain_fills_and_empties() {
         let red = 5500.0;
@@ -18359,31 +18383,23 @@ mod tests {
             let mut s = 0.0;
             (1..=6000).find(|_| strained(&mut s, rpm, (!neutral).then_some(rpm), red))
         };
+        assert_eq!(ticks_to_blow(red, false), None, "on the red line in gear");
+        assert_eq!(ticks_to_blow(red * 1.2, false), None, "past it");
+        assert_eq!(ticks_to_blow(red, true), None, "on it in neutral");
         let near = |ticks: Option<u32>, secs: f32| {
             ticks.is_some_and(|t| (t as f32 * DT - secs).abs() < 2.0 * DT)
         };
-        assert!(near(ticks_to_blow(red, false), RED_FOR), "in gear");
-        assert!(
-            near(ticks_to_blow(red * 1.2, false), RED_FOR),
-            "past it, the same time"
-        );
-        assert!(near(ticks_to_blow(red, true), RED_FOR), "in neutral");
-        assert_eq!(ticks_to_blow(red * 0.96, true), None, "under the red line");
         assert!(
             near(ticks_to_blow(red * OVER_REV, false), OVER_FOR),
             "at OVER_REV, in OVER_FOR"
         );
         let mut s = 0.0;
+        strained(&mut s, red * OVER_REV, Some(red * OVER_REV), red);
+        let blew = (1..=6000).find(|_| strained(&mut s, red * 0.5, Some(red * 0.5), red));
         assert!(
-            (0..6000).all(|_| !strained(&mut s, red, Some(red * 0.85), red)),
-            "on the limiter pulling away, the road still well under it"
+            near(blew.map(|t| t + 1), OVER_FOR),
+            "lit, it burns down whatever the revs"
         );
-        let mut s = 0.99;
-        let cool = (1..=6000).find(|_| {
-            strained(&mut s, red * 0.9, Some(red * 0.9), red);
-            s == 0.0
-        });
-        assert!(cool.is_some_and(|t| (t as f32 * DT - 0.99 * STRAIN_COOL).abs() < 2.0 * DT));
     }
 
     #[test]
