@@ -311,8 +311,8 @@ const LIES: f32 = 600.0;
 /// zap to a near by spot back to upright posture, even different elevation"): a robot fallen and
 /// lying `ZAP_DOWN` s, or trying to walk most of `STUCK_SECS` s and making less than `STUCK_GO` m of
 /// way, zaps to a standing place within `ZAP_REACH` m (a kerb's top or a ledge among them, up to
-/// `ZAP_UP` m over or under it, one it can see from where it is), the nearest such place toward where
-/// it was going; at most once in `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one
+/// `ZAP_UP` m over or under it; one out of its sight only toward where it was going, `ZAP_GAIN`),
+/// the nearest such place toward where it was going; at most once in `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one
 /// missing a limb lies as before). The owner, 2026-11-17: "the teleport zap should zap from the
 /// source to the destination, simulating the transfer of energy, star trek effects / and 50ft
 /// travel, and only once every five seconds": so 15 m and 5 s, and the page draws the transfer
@@ -364,6 +364,14 @@ pub(crate) const ZAP_GAP: f32 = 5.0;
 /// `ZAP_APART` (m).
 const ZAP_SETTLE: f32 = 0.6;
 const ZAP_APART: f32 = 1.2;
+/// A place out of its sight (the owner, 2026-11-17: "i like the idea of zapping anywhere, even out
+/// of sight"), only to get on toward where it was going (`zap_onward`): `ZAP_GAIN` m nearer it at
+/// least; within `ZAP_LEVEL` m of its own height or the goal's ground; open at a chest's height for
+/// `ZAP_OPEN` m at least one way of `ZAP_LOOKS` round it.
+const ZAP_GAIN: f32 = 2.0;
+const ZAP_LEVEL: f32 = 0.5;
+const ZAP_OPEN: f32 = 4.0;
+const ZAP_LOOKS: usize = 16;
 /// After someone to kill it walks at this pace (m/s asked, D-189's addition: march's walk at 1.6 goes
 /// 0.75 m/s against 0.66 at its own 1.2; the run fell from 1.6; at 2.0, 0.81 m/s, it held 20 m
 /// but a third of robots walking the yard's legs and 90 m straight fell within two minutes, at 1.6
@@ -1382,7 +1390,7 @@ impl Game {
     /// to where it lies first (then toward `toward`), so the zap is short and no faster than walking;
     /// stuck, the nearest to `toward` first, to get past what stopped it. Ground or a top within `ZAP_UP` over or under its feet, head room over it and
     /// nothing within its body's width round it (rays across at a shin's and a chest's height).
-    fn zap_place(&self, t: usize, at: Vec3, toward: Vec3, fallen: bool) -> Option<Vec3> {
+    pub(crate) fn zap_place(&self, t: usize, at: Vec3, toward: Vec3, fallen: bool) -> Option<Vec3> {
         let own = &self.troopers.list[t].body.parts;
         let feet = self.floor_at(at.x, at.z, at.y + 0.5);
         let filter = QueryFilter::new().exclude_bodies(own);
@@ -1401,6 +1409,8 @@ impl Game {
             }
         }
         let goal = toward.with_y(0.0);
+        let goal_now = at.with_y(0.0).distance(goal);
+        let goal_floor = self.floor_at(toward.x, toward.z, toward.y.max(feet) + 0.5);
         spots.sort_by(|(rp, p), (rq, q)| {
             let by = p.distance(goal).total_cmp(&q.distance(goal));
             if fallen { rp.cmp(rq).then(by) } else { by }
@@ -1421,9 +1431,12 @@ impl Game {
                 continue;
             }
             let base = Vec3::new(p.x, top, p.z);
-            // (a place it can see from where it is: no zap through a wall)
+            // (out of its sight, through a wall or round a corner, only to get on toward where it
+            // was going: see `ZAP_GAIN`)
             let chest = Vec3::new(at.x, feet + 1.2, at.z);
-            if hits(chest, base + Vec3::Y * 1.2 - chest) {
+            if hits(chest, base + Vec3::Y * 1.2 - chest)
+                && !self.zap_onward(base, feet, toward, goal_now, goal_floor)
+            {
                 continue;
             }
             // (head room, and not inside anything: a ray up from just over the top meets nothing)
@@ -1441,6 +1454,52 @@ impl Game {
             }
         }
         None
+    }
+
+    /// Whether a place out of a robot's sight, `top` (its feet there) for one standing at `feet`
+    /// high, gets it on toward `toward` (`goal_now` m from it now, its ground `goal_floor` high):
+    /// `ZAP_GAIN` m nearer it, on its own level or the goal's (not up on a roof or down in a hole
+    /// it cannot leave), not in a cell, and not shut in (at a chest's height, `ZAP_OPEN` m round
+    /// it open at least one way in `ZAP_LOOKS`) unless the goal is in there with it (the ground
+    /// from it to the goal direct, `zap_ground`).
+    pub(crate) fn zap_onward(
+        &self,
+        top: Vec3,
+        feet: f32,
+        toward: Vec3,
+        goal_now: f32,
+        goal_floor: f32,
+    ) -> bool {
+        if top.with_y(0.0).distance(toward.with_y(0.0)) > goal_now - ZAP_GAIN {
+            return false;
+        }
+        if (top.y - feet).abs() > ZAP_LEVEL && (top.y - goal_floor).abs() > ZAP_LEVEL {
+            return false;
+        }
+        if self
+            .city
+            .base
+            .as_ref()
+            .is_some_and(|b| b.cell_at(top).is_some())
+        {
+            return false;
+        }
+        let goal = toward.with_y(goal_floor);
+        let to_goal = top.with_y(0.0).distance(goal.with_y(0.0));
+        if to_goal <= ZAP_REACH && self.zap_ground(top, goal, &[]).0 >= to_goal - 1e-3 {
+            return true;
+        }
+        let layers = [oxijolt::ObjectLayer::NON_MOVING];
+        let filter = QueryFilter::new().object_layers(&layers);
+        let chest = top + Vec3::Y * 1.2;
+        (0..ZAP_LOOKS).any(|k| {
+            let a = k as f32 * std::f32::consts::TAU / ZAP_LOOKS as f32;
+            let ray = oxijolt::RayCast::new(
+                v3(chest),
+                (Vec3::new(a.sin(), 0.0, a.cos()) * ZAP_OPEN).into(),
+            );
+            self.world.cast_ray(&ray, &filter).ok().flatten().is_none()
+        })
     }
 
     /// The ground from `a` (its height `a.y`) toward `b` over the level, looked at every
@@ -1585,8 +1644,26 @@ impl Game {
             self.troopers.list[t].mood = Mood::Calm;
             self.set_trooper_mood(t, Mood::Berserk);
         }
+        // (for the measures: whether it saw where it went, and where that is)
+        let seen = {
+            let chest = Vec3::new(from.x, foot + 1.2, from.z);
+            let ray = oxijolt::RayCast::new(v3(chest), (spot + Vec3::Y * 1.2 - chest).into());
+            let mut skip = self.troopers.list[t].body.parts.clone();
+            skip.extend(old.body.parts.iter().copied());
+            self.world
+                .cast_ray(&ray, &QueryFilter::new().exclude_bodies(&skip))
+                .ok()
+                .flatten()
+                .is_none()
+        };
+        let place = match self.city.base.as_ref() {
+            Some(b) if b.cell_at(spot).is_some() => "in a cell",
+            Some(b) if b.in_tower(spot) => "in the tower",
+            Some(b) if b.inside(spot) => "in the yards",
+            _ => "outside the base",
+        };
         println!(
-            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {:.1} m, {}",
+            "play: the base: robot {t} zapped ({why}) at {:.1} s from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {:.1} m, {}, {} {place}, {:.1} m up",
             tick as f32 * DT,
             from.x,
             from.y,
@@ -1600,7 +1677,9 @@ impl Game {
                 Some((o, i)) => format!(
                     "fading out over {o:.1} m and in over {i:.1} m (direct {out:.1} m from it, {back:.1} m to it)"
                 ),
-            }
+            },
+            if seen { "in sight" } else { "out of sight" },
+            spot.y - foot
         );
         // (for the page to draw it: the floor under where it was, its old body's parts and its new
         // one's, the ground between, the fades and its times)

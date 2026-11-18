@@ -243,7 +243,12 @@ fn robot_blows_measured() {
         }
         let alive = z < g.zombies.len() && g.zombie_alive(z);
         let up = g.troopers.list.get(t).is_some_and(|tr| tr.life == Life::Up);
-        let zaps = g.troopers.list.get(t).and_then(|tr| tr.brain.as_deref()).map_or(0, |b| b.zaps);
+        let zaps = g
+            .troopers
+            .list
+            .get(t)
+            .and_then(|tr| tr.brain.as_deref())
+            .map_or(0, |b| b.zaps);
         println!("ROBOT BLOW {k} zaps: {zaps}");
         println!(
             "ROBOT BLOW {k} (zombie {dx:.1}, {dz:.1} m off): {blows} blows, parts off {}, heads {}, first at {}, fist fastest {fastest:.1} m/s, hardest jolt near it {hardest:.1} m/s, zombie alive {alive}, robot up {up} (fell at {fell:?})",
@@ -264,13 +269,20 @@ fn termination_measured() {
             let mut g = floor(1);
             g.base.no_run = !run;
             // (`TERM_X`: the player that far to the side, to see how much one place decides)
-            let dx: f32 = std::env::var("TERM_X").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            let dx: f32 = std::env::var("TERM_X")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
             put(&mut g, 0, AT + Vec3::new(dx, 0.0, off));
             let ts: Vec<usize> = (0..robots)
                 .map(|r| {
                     guard(
                         &mut g,
-                        AT + Vec3::new(r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0, 0.0, 0.0),
+                        AT + Vec3::new(
+                            r as f32 * 1.5 - 1.5 * (robots as f32 - 1.0) / 2.0,
+                            0.0,
+                            0.0,
+                        ),
                         0.0,
                     )
                 })
@@ -297,7 +309,11 @@ fn termination_measured() {
                 .sum();
             println!(
                 "TERMINATION {} {robots} robot(s), standing still {off:.0} m off: dead at {}, blows {}, robots down at the end {fallen}, zaps {zaps}",
-                if run { "termination's pace" } else { "own pace" },
+                if run {
+                    "termination's pace"
+                } else {
+                    "own pace"
+                },
                 died.map_or("never (60 s)".into(), |s| format!("{s:.1} s")),
                 g.base.blows
             );
@@ -319,8 +335,12 @@ fn zombies_pressing_measured() {
         for z in 0..5 {
             let a = (z as f32 - 2.0) * 0.35 + k as f32 * 0.1;
             let r = 8.0 + z as f32;
-            g.spawn_zombie_of(0, AT + Vec3::new(r * a.sin(), 0.0, r * a.cos()), std::f32::consts::PI)
-                .expect("a zombie");
+            g.spawn_zombie_of(
+                0,
+                AT + Vec3::new(r * a.sin(), 0.0, r * a.cos()),
+                std::f32::consts::PI,
+            )
+            .expect("a zombie");
         }
         let (mut downs, mut was_up, mut died) = (0, true, None);
         for i in 0..(60.0 / DT) as usize {
@@ -658,9 +678,23 @@ fn base_walks_measured() {
             br.walk, br.duty, fell[t], br.zaps, tr.life
         );
     }
-    let zaps: u32 = g.troopers.list.iter().filter_map(|t| t.brain.as_deref()).map(|b| b.zaps).sum();
-    let up = g.troopers.list.iter().filter(|t| t.life == Life::Up).count();
-    println!("BASE WALKS: {zaps} zaps in 120 s among {} robots, {up} up at the end", g.troopers.list.len());
+    let zaps: u32 = g
+        .troopers
+        .list
+        .iter()
+        .filter_map(|t| t.brain.as_deref())
+        .map(|b| b.zaps)
+        .sum();
+    let up = g
+        .troopers
+        .list
+        .iter()
+        .filter(|t| t.life == Life::Up)
+        .count();
+    println!(
+        "BASE WALKS: {zaps} zaps in 120 s among {} robots, {up} up at the end",
+        g.troopers.list.len()
+    );
     println!(
         "BASE WALKS: {} of {} fell in 120 s; zombies' heads off {}, parts {}",
         fell.iter().filter(|f| f.is_some()).count(),
@@ -769,7 +803,11 @@ fn robot_paces_measured() {
                 "ROBOT PACE {} at {pace:.1} m/s asked: {}, went {went:.1} m{}",
                 style.name,
                 fell.map_or("up".into(), |s| format!("fell at {s:.1} s")),
-                at20.map_or(String::new(), |s| format!(", 20 m in {s:.1} s ({:.2} m/s, {:.1} mph)", 20.0 / s, 20.0 / s * 2.237))
+                at20.map_or(String::new(), |s| format!(
+                    ", 20 m in {s:.1} s ({:.2} m/s, {:.1} mph)",
+                    20.0 / s,
+                    20.0 / s * 2.237
+                ))
             );
         }
     }
@@ -837,7 +875,12 @@ fn a_stopped_robot_zaps_up_onto_a_ledge() {
     let mut zapped = None;
     for i in 0..(40.0 / DT) as usize {
         g.step();
-        if zapped.is_none() && g.troopers.list[t].brain.as_deref().is_some_and(|b| b.zaps > 0) {
+        if zapped.is_none()
+            && g.troopers.list[t]
+                .brain
+                .as_deref()
+                .is_some_and(|b| b.zaps > 0)
+        {
             zapped = Some(i as f32 * DT);
         }
     }
@@ -876,7 +919,11 @@ fn yard_walks_measured() {
         (0..6)
             .map(|k| {
                 // (15 m apart, headed up or down the floor and a little across, never crossing)
-                let a = if k % 2 == 0 { 0.0 } else { std::f32::consts::PI } + (k / 2) as f32 * 0.12;
+                let a = if k % 2 == 0 {
+                    0.0
+                } else {
+                    std::f32::consts::PI
+                } + (k / 2) as f32 * 0.12;
                 let c = Vec3::new(115.0 + (k as f32 - 2.5) * 15.0, 0.0, 150.0);
                 (c, c + Vec3::new(a.sin(), 0.0, a.cos()) * 90.0)
             })
@@ -886,7 +933,11 @@ fn yard_walks_measured() {
     };
     // (`YARD_FAR=1`: the same legs on the far floor, one flat body, to tell the paving from the walk)
     let far = std::env::var_os("YARD_FAR").is_some() || std::env::var_os("YARD_LONG").is_some();
-    let shift = if far { AT - Vec3::new(115.0, 0.0, 150.0) } else { Vec3::ZERO };
+    let shift = if far {
+        AT - Vec3::new(115.0, 0.0, 150.0)
+    } else {
+        Vec3::ZERO
+    };
     // (each robot alone in a game of its own: some legs cross, and robots met there)
     let all_legs = legs;
     // (`YARD_PACE`: the second pace other than termination's)
@@ -895,80 +946,88 @@ fn yard_walks_measured() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(crate::base::terminate_pace());
     for pace in [None, Some(fast)] {
-      let mut downs = 0;
-      for (n, leg) in all_legs.iter().enumerate() {
-        let legs = [*leg];
-        let mut g = if far {
-            floor(0)
-        } else {
-            let mut g = Game::new(1987, &repo_root()).expect("a game");
-            crate::tests::smart::clear(&mut g);
-            g.step();
-            g
-        };
-        let ts: Vec<usize> = legs
-            .iter()
-            .map(|&(a, b)| (a + shift, b + shift))
-            .map(|(a, b)| {
-                let a = a.with_y(g.floor_at(a.x, a.z, 3.0));
-                let d = b - a;
-                let t = g.spawn_trooper(a, d.x.atan2(d.z), Style::MARCH).expect("a robot");
-                let tr = &mut g.troopers.list[t];
-                tr.route = vec![b.with_y(0.0), a.with_y(0.0)];
-                tr.next = 0;
-                tr.lap = true;
-                tr.pace = pace;
-                t
-            })
-            .collect();
-        let mut fell: Vec<Option<(f32, Vec3)>> = vec![None; ts.len()];
-        let mut went = vec![0.0f32; ts.len()];
-        let mut last: Vec<Vec3> = ts.iter().map(|&t| pelvis(&g, t)).collect();
-        for i in 0..(120.0 / DT) as usize {
-            g.step();
-            for (k, &t) in ts.iter().enumerate() {
-                if fell[k].is_some() {
-                    continue;
-                }
-                let p = pelvis(&g, t);
-                if std::env::var("YARD_TRACE").ok().and_then(|v| v.parse::<usize>().ok()) == Some(n)
-                    && i % 6 == 0
-                {
-                    let tr = &g.troopers.list[t];
-                    let s = lab::humanoid::State::read(&g.world, &tr.body);
-                    println!(
-                        "TRACE {:5.1} {:?} cmd {:.2} head {:.2} pelvis-yaw {:.2} feet {:.2} at {:.1},{:.1} v {:.2} up {:.2} next {}",
-                        i as f32 * DT,
-                        tr.walker.mode,
-                        tr.cmd.speed,
-                        tr.cmd.heading,
-                        lab::march::yaw_of(s.rot[lab::humanoid::PELVIS]),
-                        tr.walker.feet_facing(),
-                        p.x - shift.x,
-                        p.z - shift.z,
-                        s.com_velocity().with_y(0.0).length(),
-                        s.upright(),
-                        tr.next
-                    );
-                }
-                went[k] += p.with_y(0.0).distance(last[k].with_y(0.0));
-                last[k] = p;
-                if g.troopers.list[t].life != Life::Up {
-                    fell[k] = Some((i as f32 * DT, p));
+        let mut downs = 0;
+        for (n, leg) in all_legs.iter().enumerate() {
+            let legs = [*leg];
+            let mut g = if far {
+                floor(0)
+            } else {
+                let mut g = Game::new(1987, &repo_root()).expect("a game");
+                crate::tests::smart::clear(&mut g);
+                g.step();
+                g
+            };
+            let ts: Vec<usize> = legs
+                .iter()
+                .map(|&(a, b)| (a + shift, b + shift))
+                .map(|(a, b)| {
+                    let a = a.with_y(g.floor_at(a.x, a.z, 3.0));
+                    let d = b - a;
+                    let t = g
+                        .spawn_trooper(a, d.x.atan2(d.z), Style::MARCH)
+                        .expect("a robot");
+                    let tr = &mut g.troopers.list[t];
+                    tr.route = vec![b.with_y(0.0), a.with_y(0.0)];
+                    tr.next = 0;
+                    tr.lap = true;
+                    tr.pace = pace;
+                    t
+                })
+                .collect();
+            let mut fell: Vec<Option<(f32, Vec3)>> = vec![None; ts.len()];
+            let mut went = vec![0.0f32; ts.len()];
+            let mut last: Vec<Vec3> = ts.iter().map(|&t| pelvis(&g, t)).collect();
+            for i in 0..(120.0 / DT) as usize {
+                g.step();
+                for (k, &t) in ts.iter().enumerate() {
+                    if fell[k].is_some() {
+                        continue;
+                    }
+                    let p = pelvis(&g, t);
+                    if std::env::var("YARD_TRACE")
+                        .ok()
+                        .and_then(|v| v.parse::<usize>().ok())
+                        == Some(n)
+                        && i % 6 == 0
+                    {
+                        let tr = &g.troopers.list[t];
+                        let s = lab::humanoid::State::read(&g.world, &tr.body);
+                        println!(
+                            "TRACE {:5.1} {:?} cmd {:.2} head {:.2} pelvis-yaw {:.2} feet {:.2} at {:.1},{:.1} v {:.2} up {:.2} next {}",
+                            i as f32 * DT,
+                            tr.walker.mode,
+                            tr.cmd.speed,
+                            tr.cmd.heading,
+                            lab::march::yaw_of(s.rot[lab::humanoid::PELVIS]),
+                            tr.walker.feet_facing(),
+                            p.x - shift.x,
+                            p.z - shift.z,
+                            s.com_velocity().with_y(0.0).length(),
+                            s.upright(),
+                            tr.next
+                        );
+                    }
+                    went[k] += p.with_y(0.0).distance(last[k].with_y(0.0));
+                    last[k] = p;
+                    if g.troopers.list[t].life != Life::Up {
+                        fell[k] = Some((i as f32 * DT, p));
+                    }
                 }
             }
+            downs += fell.iter().filter(|f| f.is_some()).count();
+            for (_, f) in fell.iter().enumerate() {
+                let k = n;
+                println!(
+                    "YARD WALK {} leg {k}: {}, walked {:.0} m",
+                    pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
+                    f.map_or("up 120 s".into(), |(s, p)| format!(
+                        "fell at {s:.1} s at ({:.1}, {:.1})",
+                        p.x, p.z
+                    )),
+                    went[0]
+                );
+            }
         }
-        downs += fell.iter().filter(|f| f.is_some()).count();
-        for (_, f) in fell.iter().enumerate() {
-            let k = n;
-            println!(
-                "YARD WALK {} leg {k}: {}, walked {:.0} m",
-                pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
-                f.map_or("up 120 s".into(), |(s, p)| format!("fell at {s:.1} s at ({:.1}, {:.1})", p.x, p.z)),
-                went[0]
-            );
-        }
-      }
         println!(
             "YARD WALKS {}: {downs} of {} fell in 120 s, each alone",
             pace.map_or("own pace".into(), |p| format!("pace {p:.1}")),
@@ -1026,7 +1085,10 @@ fn posts_walked_measured() {
             }
         }
         let b = g.troopers.list[t].brain.as_deref().unwrap();
-        println!("POSTS WALKED {k}: down {downs} times, zapped {} times in 120 s", b.zaps);
+        println!(
+            "POSTS WALKED {k}: down {downs} times, zapped {} times in 120 s",
+            b.zaps
+        );
     }
 }
 
@@ -1048,7 +1110,9 @@ fn yard_chase_measured() {
         g.players[0].input = Input::default();
         g.step();
         let me = feet(&g, 0);
-        if let Some(t) = std::env::var("CHASE_TRACE").ok().and_then(|v| v.parse::<usize>().ok())
+        if let Some(t) = std::env::var("CHASE_TRACE")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
             && i % 6 == 0
         {
             let tr = &g.troopers.list[t];
@@ -1099,6 +1163,145 @@ fn yard_chase_measured() {
             }
         }
     }
-    let zaps: u32 = g.troopers.list.iter().filter_map(|t| t.brain.as_deref()).map(|b| b.zaps).sum();
-    println!("YARD CHASE: {falls} falls, {zaps} zaps in 60 s, the player dead {}", matches!(g.players[0].mode, Mode::Dead { .. }));
+    let zaps: u32 = g
+        .troopers
+        .list
+        .iter()
+        .filter_map(|t| t.brain.as_deref())
+        .map(|b| b.zaps)
+        .sum();
+    println!(
+        "YARD CHASE: {falls} falls, {zaps} zaps in 60 s, the player dead {}",
+        matches!(g.players[0].mode, Mode::Dead { .. })
+    );
+}
+
+/// A static box for the zap's tests: its middle and half sides.
+fn zap_box(g: &mut Game, mid: Vec3, half: Vec3) {
+    g.world
+        .create_body(
+            &oxijolt::Shape::new_box(half.into()).expect("a box"),
+            &oxijolt::BodySettings::new_static()
+                .position(v3(mid))
+                .friction(0.8),
+        )
+        .expect("the box");
+}
+
+/// D-189's addition (zap3; the owner: "i like the idea of zapping anywhere, even out of sight"): a
+/// guard stopped against a wall 3 m high with its post behind it finds its place past the wall,
+/// out of its sight; with its post on its own side, a place on its own side.
+#[test]
+fn a_stopped_robot_zaps_through_a_wall_toward_its_post() {
+    let mut g = floor(1);
+    put(&mut g, 0, AT + Vec3::new(20.0, 0.0, 0.0));
+    zap_box(
+        &mut g,
+        AT + Vec3::new(0.0, 1.5, 2.5),
+        Vec3::new(6.0, 1.5, 0.2),
+    );
+    let t = guard(&mut g, AT + Vec3::Z * 1.7, 0.0);
+    let at = pelvis(&g, t);
+    let past = g.zap_place(t, at, AT + Vec3::Z * 7.0, false);
+    let back = g.zap_place(t, at, AT - Vec3::Z * 7.0, false);
+    println!(
+        "ROBOT ZAP THROUGH A WALL: post behind the wall, to {past:?}; post on its side, to {back:?}"
+    );
+    assert!(
+        past.is_some_and(|p| p.z > AT.z + 2.7),
+        "through the wall toward its post"
+    );
+    assert!(
+        back.is_some_and(|p| p.z < AT.z + 2.3),
+        "its own side, its post there"
+    );
+}
+
+/// D-189's addition (zap3): a place out of a robot's sight only when it gets it on toward its
+/// goal: not shut in a pen (unless the goal is in there), not up on a roof (unless the goal is up
+/// there), not in a cell, and nearer the goal by `ZAP_GAIN`.
+#[test]
+fn a_zap_out_of_sight_only_gets_it_on() {
+    let mut g = floor(0);
+    // (a pen, 3 m square inside, walls 3 m high, no roof)
+    let pen = AT + Vec3::new(10.0, 0.0, 0.0);
+    for (d, half) in [
+        (Vec3::new(1.7, 1.5, 0.0), Vec3::new(0.2, 1.5, 1.9)),
+        (Vec3::new(-1.7, 1.5, 0.0), Vec3::new(0.2, 1.5, 1.9)),
+        (Vec3::new(0.0, 1.5, 1.7), Vec3::new(1.9, 1.5, 0.2)),
+        (Vec3::new(0.0, 1.5, -1.7), Vec3::new(1.9, 1.5, 0.2)),
+    ] {
+        zap_box(&mut g, pen + d, half);
+    }
+    // (a roof 2 m up, 4 m square)
+    let roof = AT + Vec3::new(-10.0, 0.0, 0.0);
+    zap_box(&mut g, roof + Vec3::Y, Vec3::new(2.0, 1.0, 2.0));
+    for _ in 0..5 {
+        g.step();
+    }
+    let open = AT + Vec3::new(0.0, 0.0, -10.0);
+    let cell = {
+        let r = g.city.base.as_ref().expect("the base").cells[0].inside;
+        Vec3::new((r[0] + r[2]) / 2.0, 0.0, (r[1] + r[3]) / 2.0)
+    };
+    let cases = [
+        (
+            "shut in a pen, the goal beyond",
+            pen,
+            pen + Vec3::Z * 12.0,
+            20.0,
+            0.0,
+            false,
+        ),
+        (
+            "in a pen with the goal",
+            pen,
+            pen + Vec3::X * 0.5,
+            20.0,
+            0.0,
+            true,
+        ),
+        (
+            "up on a roof, the goal down beyond",
+            roof + Vec3::Y * 2.0,
+            roof + Vec3::Z * 10.0,
+            20.0,
+            0.0,
+            false,
+        ),
+        (
+            "up on a roof with the goal",
+            roof + Vec3::Y * 2.0,
+            roof + Vec3::new(0.5, 2.0, 0.0),
+            20.0,
+            2.0,
+            true,
+        ),
+        (
+            "open ground toward the goal",
+            open,
+            open - Vec3::Z * 10.0,
+            20.0,
+            0.0,
+            true,
+        ),
+        (
+            "open ground, too little nearer",
+            open,
+            open - Vec3::Z * 10.0,
+            11.0,
+            0.0,
+            false,
+        ),
+        ("in a cell", cell, cell + Vec3::X * 0.5, 100.0, 0.0, false),
+    ];
+    let mut wrong = Vec::new();
+    for (name, top, toward, now, floor_y, want) in cases {
+        let got = g.zap_onward(top, 0.0, toward, now, floor_y);
+        println!("ZAP ONWARD {name}: {got}");
+        if got != want {
+            wrong.push(name);
+        }
+    }
+    assert!(wrong.is_empty(), "wrong: {wrong:?}");
 }
