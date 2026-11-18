@@ -27,8 +27,9 @@ fn sun_in(snap: &[u8]) -> f32 {
     u16::from_le_bytes([snap[o], snap[o + 1]]) as f32 / 10.0
 }
 
-/// A player's row in the snapshot, bytes (as the page decodes it).
-const PLAYER_ROW: usize = 2 + 1 + 2 + 2 + 20 + 1 + 2 + 1 + 2 + 1 + 1 + 2 + 1 + 4;
+/// A player's row in the snapshot, bytes (as the page decodes it; the engine's heat, a byte after the
+/// battery's, since D-188's fourth addition).
+const PLAYER_ROW: usize = 2 + 1 + 2 + 2 + 20 + 1 + 2 + 1 + 2 + 1 + 1 + 2 + 1 + 1 + 4;
 
 /// The `sun` values of every sky message sent since `rx` was last drained.
 fn skies(rx: &Receiver<Out>) -> Vec<f64> {
