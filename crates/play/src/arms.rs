@@ -746,6 +746,19 @@ const HANDS_TURN: f32 = 1.0;
 pub(crate) fn bars_of(model: &str) -> Option<(Vec3, f32, f32)> {
     Some(match model {
         "tuktuk" => (v(0.0, 0.7, 0.86), 0.31, 0.44),
+        // (the bikes' `bars` panels, their grips 5 cm in from the ends, D-192: the page turns them
+        // as the tuk tuk's)
+        "motorbike" => (v(0.0, 0.42, 0.55), 0.30, 0.44),
+        "ebike" => (v(0.0, 0.7, 0.36), 0.25, 0.44),
+        _ => return None,
+    })
+}
+
+/// The helicopter's cyclic stick's grip in its frame (the page's `DASH.heli.stick`, its grip 3 cm
+/// over it, D-134), which the pilot's right hand holds (D-192).
+pub(crate) fn stick_of(model: &str) -> Option<Vec3> {
+    Some(match model {
+        "heli" => v(0.28, 0.45, 0.66),
         _ => return None,
     })
 }
@@ -1050,10 +1063,22 @@ impl Game {
                 Mode::Drive { .. } if sent.act & 15 == ENTER => {}
                 Mode::Drive { veh } => {
                     let v = &self.vehs[veh];
-                    if let (Some(hands), Some(cp)) = (
-                        on_wheel(v.model, v.steer),
-                        pose(&self.world, v.built.chassis),
-                    ) {
+                    // (a bike's bars where its rider's hands have them, as the page turns them)
+                    let steer = v.built.rider.as_ref().map_or(v.steer, |r| r.bars());
+                    if let (Some(at), Some(cp)) =
+                        (stick_of(v.model), pose(&self.world, v.built.chassis))
+                    {
+                        // (the helicopter's cyclic in the right hand, the left on the thigh, D-192)
+                        set.push((
+                            1,
+                            b.arm(1, chest, cp.0 + cp.1 * at, cp.1 * Vec3::X, pole(1)),
+                        ));
+                        let (c, r) = posed[h::THIGH_L];
+                        let at = c + r * Vec3::new(0.0, -0.1, 0.06) + Vec3::Y * 0.1;
+                        set.push((0, b.arm(0, chest, at, -Vec3::Y, pole(0))));
+                    } else if let (Some(hands), Some(cp)) =
+                        (on_wheel(v.model, steer), pose(&self.world, v.built.chassis))
+                    {
                         for (side, (at, palm)) in hands.into_iter().enumerate() {
                             set.push((
                                 side,

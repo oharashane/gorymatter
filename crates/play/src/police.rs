@@ -398,26 +398,6 @@ fn robot_rider(file: &mut VehicleFile) {
 /// player is doing").
 pub(crate) const RIDER_UNSEEN: &str = "unseen";
 
-/// A robot astride a police motorbike posed `bike` (its chassis's centre and turn): `seated`'s pose
-/// with the thighs forward round the tank, the knees bent back to the pegs and the trunk leaned to
-/// the bars, its hips over the saddle; the robot's own skeleton (`spec`). The numbers are the
-/// motorbike's rider's in D-192's `astride` (branch riders), not yet in this one.
-fn robot_astride(spec: &h::Spec, stand: &[f32], bike: (Vec3, Quat)) -> Vec<(Vec3, Quat)> {
-    let (c, r) = bike;
-    let mut pose = seated(stand);
-    for (thigh, shin, out) in [
-        (h::THIGH_L, h::SHIN_L, 1.0f32),
-        (h::THIGH_R, h::SHIN_R, -1.0),
-    ] {
-        set_joint(&mut pose, thigh, 0, ASTRIDE_THIGH);
-        set_joint(&mut pose, thigh, 2, out * ASTRIDE_SPREAD);
-        set_joint(&mut pose, shin, 0, ASTRIDE_KNEE);
-    }
-    set_joint(&mut pose, h::ABDOMEN, 0, ASTRIDE_LEAN * 0.6);
-    set_joint(&mut pose, h::CHEST, 0, ASTRIDE_LEAN * 0.4);
-    let root = c + r * ASTRIDE_HIPS - r * spec.parts[h::PELVIS].centre;
-    puppet_pose(spec, root, r, &pose, false)
-}
 /// A robot at a car's wheel seated `seat` (`seats::seated_body`'s sitting for a `model`), its
 /// elbows in: its shoulders are wider than a player's, and the seated pose's arms put its hand
 /// through the door.
@@ -437,11 +417,6 @@ fn robot_seated(
     puppet_pose(spec, hips, facing, &pose, false)
 }
 const ROBOT_ELBOWS_IN: f32 = 0.15;
-const ASTRIDE_HIPS: Vec3 = Vec3::new(0.0, 0.40, -0.18);
-const ASTRIDE_THIGH: f32 = -1.15;
-const ASTRIDE_SPREAD: f32 = 0.22;
-const ASTRIDE_KNEE: f32 = -1.9;
-const ASTRIDE_LEAN: f32 = 0.7;
 
 /// A joint axis of `pose` set to `radians`, within its bounds.
 fn set_joint(pose: &mut [f32], part: usize, axis: usize, radians: f32) {
@@ -899,7 +874,7 @@ impl Game {
     /// 2026-11-18: "we should always see the real player, and what the player is doing (steering,
     /// looking around, holding whatever in their hands, etc)"): the base robots' own body (D-183's
     /// trooper meshes, no physics of their own), seated at a car's wheel as a driver is
-    /// (`seats::seated_body`) or astride a bike (`robot_astride`), made as it takes the controls
+    /// (`seats::seated_body`) or astride a bike (D-192's `astride::astride_body`), made as it takes the controls
     /// and gone as it leaves them.
     pub(crate) fn police_pose(&mut self) {
         if !self.police.made {
@@ -921,8 +896,15 @@ impl Game {
                         && self.vehs[s].driver.is_none()
                         && self.vehs[s].built.ridden() =>
                 {
-                    pose(&self.world, self.vehs[s].built.chassis)
-                        .map(|cr| robot_astride(&spec, &stand, cr))
+                    // (astride as a player is, D-192's `astride_body`: its feet down as the bike's
+                    // own feet come down, looking ahead)
+                    let v = &self.vehs[s];
+                    self.world.body(v.built.chassis).ok().and_then(|b| {
+                        let cr = (Vec3::from(b.position()), Quat::from(b.rotation()));
+                        let ahead = Vec3::from(b.linear_velocity()).dot(cr.1 * Vec3::Z);
+                        let feet = vehicle::feet_down(ahead);
+                        crate::astride::astride_body(&spec, &stand, cr, v.model, feet, (0.0, 0.0))
+                    })
                 }
                 _ => None,
             };
@@ -1113,7 +1095,7 @@ impl Game {
                 Some(t) => {
                     for b in self.troopers.list[t].body.parts.clone() {
                         if let Ok(mut body) = self.world.body_mut(b) {
-                            body.set_linear_velocity(vel.into());
+                            let _ = body.set_linear_velocity(vel.into());
                         }
                     }
                 }

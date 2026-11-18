@@ -266,12 +266,13 @@ impl Game {
             }
     }
 
-    /// Whether a car's engine works: not blown or wrecked (D-25, D-30, D-49).
+    /// Whether a car's engine works: not blown, wrecked or overheated (D-25, D-30, D-49; D-188's
+    /// fourth addition).
     fn engine_works(&self, car: Car) -> bool {
         match car {
             Car::Jolt(slot) => {
                 let v = &self.vehs[slot];
-                v.engine > 0.0 && !v.burning
+                v.engine > 0.0 && !v.burning && !v.heat.failed
             }
             Car::Beam(c) => self.beams[c].body.engine() > 0.0,
         }

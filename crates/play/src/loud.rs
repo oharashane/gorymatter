@@ -7,8 +7,9 @@
 //! `fire` (a fire's crackle) and `ignite` (the fire spell's whoosh) were made by the same script on
 //! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap, stretched over its transfer since) the same way (D-189's additions),
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
-//! addition) the same way on 2026-11-17, and the police's seven, `police_*`, on 2026-11-17 (D-191),
-//! the rest left as made.
+//! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
+//! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
+//! `police_*`, on 2026-11-17 (D-191), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -52,6 +53,9 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("engine:red", 0.1328, 4.0, 1.3),
     ("engine:stall", 0.2381, 4.0, 1.2),
     ("engine:start", 0.0737, 4.0, 1.2),
+    ("engine_fire", 0.2534, 4.0, 1.2),
+    ("engine_hot:0", 0.0190, 4.0, 1.2),
+    ("engine_hot:1", 0.0867, 4.0, 1.2),
     ("erase_ball", 0.6746, 4.0, 1.2),
     ("erase_blast", 0.8140, 4.0, 1.2),
     ("erase_ready", 0.0670, 4.0, 1.2),

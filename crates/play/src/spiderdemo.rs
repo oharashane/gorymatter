@@ -25,6 +25,11 @@
 //!   puts it, the one whose roof its climbing did not tear off before the deliberate pull: after its
 //!   wait at the car it goes for the roof on purpose (`rip`).
 //!
+//! - `climbtown` (D-187's second addition): by day, the spider set down on open ground 3.2 m in
+//!   front of a plain building wall in the town (`wall::town_walls`, the nearest the town's middle;
+//!   `PLAY_CLIMB_WALL=k` the k-th), half a second later it climbs onto it the learned way
+//!   (`wall::Learn`) and on up.
+//!
 //! Each prints `spider demo:` lines with where things are, for the film's camera.
 
 use super::*;
@@ -42,6 +47,8 @@ pub(crate) struct SpiderDemo {
     /// told on a wall or under the deck once it has settled there a second, its feet stuck.
     aim: Option<Vec3>,
     go: Option<Vec3>,
+    /// `climbtown`: the face's way out, the climb begun half a second in.
+    wall_n: Option<Vec3>,
 }
 
 /// A static box drawn as the town's concrete: its middle and half sizes.
@@ -84,6 +91,7 @@ impl Game {
                 "sedan" => 7,
                 "climb" => 8,
                 "pull" => 9,
+                "climbtown" => 10,
                 _ => return None,
             };
             let secs = it
@@ -156,6 +164,12 @@ impl Game {
                 self.spiders[0].told = Some((Vec3::Y, 0.5));
             }
         }
+        if let (10, Some(n)) = (d.scene, d.wall_n) {
+            if (t - 0.5).abs() < DT / 2.0 && !self.spiders.is_empty() {
+                self.learn_begin(0, n);
+                println!("spider demo: it sets out for the wall");
+            }
+        }
         if d.scene == 5 {
             if let (Some(id), Some(slot)) = (d.driver, d.slot) {
                 if let Some(k) = self.players.iter().position(|p| p.id == id) {
@@ -224,6 +238,10 @@ impl Game {
         }
         if (5..=8).contains(&scene) {
             self.spider_demo_d187(scene);
+            return;
+        }
+        if scene == 10 {
+            self.spider_demo_climbtown();
             return;
         }
         let Some(tr) = self.city.track.as_ref() else {
@@ -540,6 +558,34 @@ impl Game {
                 );
             }
         }
+    }
+
+    /// `climbtown` (D-187's second addition): the spider in front of a building's wall, by day.
+    fn spider_demo_climbtown(&mut self) {
+        let walls = crate::wall::town_walls(self, Vec3::ZERO, 3.2, 7.0);
+        let k = std::env::var("PLAY_CLIMB_WALL")
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        println!("spider demo: {} plain walls found", walls.len());
+        let Some(&(at, n)) = walls.get(k.min(walls.len().saturating_sub(1))) else {
+            println!("spider demo: no wall");
+            return;
+        };
+        if self.spiders.is_empty() && self.spawn_spider(at, 0.0).is_err() {
+            return;
+        }
+        self.flip_sun(0);
+        let look = -n.with_y(0.0).normalize_or_zero();
+        let yaw = look.x.atan2(look.z);
+        self.place_spider(0, at, yaw, true);
+        self.spiders[0].told = Some((look, 0.0));
+        self.spider_demo.wall_n = Some(n);
+        let p = self.spiders[0].spider.torso_state(&self.world).0;
+        println!(
+            "spider demo: climbtown: spider at ({:.2}, {:.2}, {:.2}), looking ({:.3}, {:.3}), the wall's face 3.2 m ahead",
+            p.x, p.y, p.z, look.x, look.z
+        );
     }
 
     /// `carfar`'s driver: in and launched half a second on, then driven as in the measure.

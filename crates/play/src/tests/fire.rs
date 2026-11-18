@@ -2,7 +2,9 @@
 //! a crate stack spreading and burning out (on the far floor and in a spiders' alley), a shop's
 //! goods, a zombie that keeps coming while it burns and dies, a spider that flees and dies, a player
 //! who dies or rolls it out, a blown-up car's petrol, what the spell refuses, a town left alone
-//! that never catches, and the cost: the step, the fire's own rounds and the bytes a player is sent.
+//! that never catches, and the cost: the step, the fire's own rounds and the bytes a player is sent;
+//! a petrol engine on its red line smoking and catching, and an engine let off in time cooling
+//! (D-188's fourth addition).
 
 use super::*;
 use crate::fire::{self, Fuel, Key, VehPart};
@@ -1650,4 +1652,247 @@ fn a_player_never_starts_again_beside_a_fire() {
         caught.is_none() && alive,
         "set alight again where they started"
     );
+}
+
+/// D-188's fourth addition: a petrol car in neutral, W held, sitting on its red line on the far
+/// floor; when its strain is first heard, when it first smokes, when it catches and what it is then.
+struct Redlined {
+    strain: Option<f32>,
+    smoke: Option<f32>,
+    caught: Option<f32>,
+    /// `engine_fire` events, `blown` events, its engine working after, its driver at the wheel and
+    /// alive after, its speed after (m/s), its needle's most (rpm) and its red line.
+    whumps: u32,
+    blasts: u32,
+    works: bool,
+    driver_alive: bool,
+    speed: f32,
+    most_rpm: f32,
+    redline: f32,
+}
+
+fn redlined(model: &'static str, secs: f32) -> (Game, usize, Redlined) {
+    let (mut g, slot) = crate::battery::tests::on_a_long_floor_in(model);
+    g.players[0].input.downs += 1;
+    g.step();
+    assert_eq!(g.vehs[slot].gear, 0, "{model} in neutral");
+    g.players[0].input.f = 1.0;
+    let redline = g.vehs[slot].file.engine.rpm[1];
+    let mut r = Redlined {
+        strain: None,
+        smoke: None,
+        caught: None,
+        whumps: 0,
+        blasts: 0,
+        works: true,
+        driver_alive: true,
+        speed: 0.0,
+        most_rpm: 0.0,
+        redline,
+    };
+    let mut t = 0.0f32;
+    while t < secs && r.caught.is_none() {
+        g.step();
+        t += DT;
+        r.most_rpm = r.most_rpm.max(g.vehs[slot].revs);
+        for e in g.events.drain(..) {
+            match e["k"].as_str() {
+                Some("engine_hot") => {
+                    r.strain.get_or_insert(t);
+                    if e["h"].as_f64().unwrap_or(0.0) >= crate::overheat::SMOKE_FROM as f64 {
+                        r.smoke.get_or_insert(t);
+                    }
+                }
+                Some("engine_fire") => r.whumps += 1,
+                Some("blown") => r.blasts += 1,
+                _ => {}
+            }
+        }
+        if entry(&g, Key::Veh(slot, VehPart::Engine)).is_some_and(|e| e.burning()) {
+            r.caught = Some(t);
+        }
+    }
+    // a second on, still at the wheel with W held
+    for _ in 0..60 {
+        g.step();
+        for e in g.events.drain(..) {
+            if e["k"] == "blown" {
+                r.blasts += 1;
+            }
+        }
+    }
+    r.works = g.vehs[slot].ign.running() && g.vehs[slot].engine > 0.0;
+    r.driver_alive = matches!(g.players[0].mode, Mode::Drive { veh } if veh == slot);
+    r.speed = g
+        .world
+        .body(g.vehs[slot].built.chassis)
+        .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
+    (g, slot, r)
+}
+
+/// D-188's fourth addition (the owner: "ice engine cars, we had explode off you redline for too
+/// long, i think it needs a similar fire effect instead of explosion / similar over heating based on
+/// red lining. and it should get smoke as it gets hot instead of sparks"): held on its red line in
+/// neutral each petrol car strains, smokes and catches in its engine bay in about 30 s, its engine
+/// dead, no blast, its driver still at the wheel (`FIRE_ICE_MODELS` picks models).
+#[test]
+fn a_petrol_engine_on_its_red_line_smokes_then_catches() {
+    let models = std::env::var("FIRE_ICE_MODELS").unwrap_or("sedan,police,hatch,motorbike".into());
+    for model in models.split(',') {
+        let model: &'static str = Box::leak(model.to_string().into_boxed_str());
+        let (_, _, r) = redlined(model, 90.0);
+        let f = |t: Option<f32>| t.map_or("never".into(), |t| format!("at {t:.1} s"));
+        println!(
+            "FIRE {model} in neutral, W held (its needle at most {:.0} of its red line {:.0}): strain heard {}, smoking {}, its engine bay caught {} ({} whump); blasts {}; a second on its engine works {}, its driver at the wheel {}, moving {:.2} m/s",
+            r.most_rpm,
+            r.redline,
+            f(r.strain),
+            f(r.smoke),
+            f(r.caught),
+            r.whumps,
+            r.blasts,
+            r.works,
+            r.driver_alive,
+            r.speed
+        );
+        assert!(
+            r.caught.is_some_and(|t| t > 20.0 && t < 40.0),
+            "{model}: caught {:?}",
+            r.caught
+        );
+        assert!(
+            r.strain < r.smoke && r.smoke < r.caught && r.strain.is_some(),
+            "{model}: the strain, then the smoke, then the fire"
+        );
+        assert_eq!(r.whumps, 1, "{model}: one whump");
+        assert_eq!(r.blasts, 0, "{model}: no blast");
+        assert!(!r.works, "{model}: its engine dead");
+        assert!(r.driver_alive, "{model}: its driver alive at the wheel");
+    }
+}
+
+/// The heat's share of vehicle `slot`'s engine (a petrol engine's, or an electric's motor).
+fn heat_share(g: &Game, slot: usize) -> f32 {
+    let v = &g.vehs[slot];
+    if v.file.engine.electric {
+        crate::overheat::share_of(v.battery.motor, crate::battery::MOTOR_FAILS)
+    } else {
+        v.heat.share()
+    }
+}
+
+/// D-188's fourth addition (the owner: "both ice and electric cars should be able to cool off slowly
+/// if you lay off the throttle"): W held until the warning (a petrol engine's first smoke, an
+/// electric's sparks), or later, until `late` of the way to failing, then let go: the most it
+/// reached, how long until it is under the warning again (the smoke stops, the sparks re-arm) and
+/// until the gauge is quiet (half way), and that it never catches; then W again once it is quiet,
+/// how long to failing.
+#[test]
+fn lifting_off_saves_an_overheating_engine() {
+    for model in ["sedan", "cyber"] {
+        let electric = model == "cyber";
+        for late in [None, Some(0.99f32)] {
+            let (mut g, slot) = crate::battery::tests::on_a_long_floor_in(model);
+            if !electric {
+                g.players[0].input.downs += 1;
+                g.step();
+            }
+            g.players[0].input.f = 1.0;
+            let warned = |g: &Game| {
+                if electric {
+                    g.vehs[slot].battery.warned
+                } else {
+                    heat_share(g, slot) >= crate::overheat::SMOKE_FROM
+                }
+            };
+            let mut t = 0.0f32;
+            let mut warn_at = None;
+            while t < 120.0 {
+                if electric {
+                    crate::battery::tests::step(&mut g, slot);
+                } else {
+                    g.step();
+                }
+                g.events.clear();
+                t += DT;
+                if warn_at.is_none() && warned(&g) {
+                    warn_at = Some(t);
+                }
+                let go = match late {
+                    None => warn_at.is_some(),
+                    Some(s) => heat_share(&g, slot) >= s,
+                };
+                if go {
+                    break;
+                }
+            }
+            let lift_at = t;
+            let lift_share = heat_share(&g, slot);
+            g.players[0].input.f = 0.0;
+            // under the warning: a petrol engine's smoke, an electric's re-arming
+            let under = |g: &Game| {
+                if electric {
+                    g.vehs[slot].battery.motor
+                        < crate::battery::MOTOR_WARN - crate::battery::MOTOR_REARM
+                } else {
+                    heat_share(g, slot) < crate::overheat::SMOKE_FROM
+                }
+            };
+            let (mut most, mut under_at, mut quiet_at, mut caught) =
+                (lift_share, None, None, false);
+            let mut t2 = 0.0f32;
+            while t2 < 120.0 && quiet_at.is_none() {
+                if electric {
+                    crate::battery::tests::step(&mut g, slot);
+                } else {
+                    g.step();
+                }
+                g.events.clear();
+                t2 += DT;
+                most = most.max(heat_share(&g, slot));
+                if under_at.is_none() && under(&g) {
+                    under_at = Some(t2);
+                }
+                if quiet_at.is_none() && heat_share(&g, slot) < 0.5 {
+                    quiet_at = Some(t2);
+                }
+                let lit = if electric {
+                    entry(&g, Key::Veh(slot, VehPart::Motor)).is_some_and(|e| e.burning())
+                } else {
+                    g.vehs[slot].heat.failed
+                };
+                caught |= lit;
+            }
+            // W again, from quiet
+            g.players[0].input.f = 1.0;
+            let mut again = None;
+            let mut t3 = 0.0f32;
+            while t3 < 120.0 && again.is_none() {
+                if electric {
+                    crate::battery::tests::step(&mut g, slot);
+                } else {
+                    g.step();
+                }
+                g.events.clear();
+                t3 += DT;
+                if heat_share(&g, slot) >= 1.0 {
+                    again = Some(t3);
+                }
+            }
+            let f = |t: Option<f32>| t.map_or("never".into(), |t| format!("{t:.1} s"));
+            println!(
+                "FIRE {model}: W held, the warning at {}; let go at {lift_at:.1} s at {lift_share:.2} of the way to failing; at most {most:.2} after; under the warning again {} later, the gauge quiet (under half way) {} later; caught {caught}; W again from there: failing {} later",
+                f(warn_at),
+                f(under_at),
+                f(quiet_at),
+                f(again)
+            );
+            assert!(!caught, "{model}: let go in time, it is saved");
+            assert!(
+                most <= lift_share + 0.005,
+                "{model}: off the gas it heats no more"
+            );
+            assert!(quiet_at.is_some(), "{model}: it cools");
+        }
+    }
 }

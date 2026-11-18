@@ -97,15 +97,36 @@ fn the_racing_line_keeps_inside_the_track_and_bends_less_than_its_middle() {
 thread_local! {
     /// The robot's motor at its hottest in the last `robot_laps_with` (°C, fire4).
     static LAST_MOTOR: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// A petrol car's engine at its hottest in the last `robot_laps_with` (its share of the way to
+    /// failing, D-188's fourth addition).
+    static LAST_ENGINE: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 
 /// fire4: a robot never overheats its car (the coordinator: "robots are perfect"; the owner's
 /// motor overheats at 95% of the pedal in about 30 s): racing hard three laps from the grid, its
-/// battery kept full, the roadster's and the cyber truck's motors stay under the warning.
+/// battery kept full, the roadster's and the cyber truck's motors stay under the warning; and the
+/// sedan's engine (D-188's fourth addition) under its smoke.
 #[test]
 fn a_robot_never_overheats_its_car() {
-    for model in ["roadster", "cyber"] {
+    for model in ["roadster", "cyber", "sedan"] {
         let (ticks, _, _, _, _, upright) = robot_laps(model, Level::Hard, 3, true);
+        if model == "sedan" {
+            let most = LAST_ENGINE.with(|m| m.get());
+            println!(
+                "RIVAL hard {model}: laps {:?} s, its engine at most {most:.2} of the way to failing (the smoke from {:.2})",
+                ticks
+                    .iter()
+                    .map(|t| (*t as f32 * DT * 100.0).round() / 100.0)
+                    .collect::<Vec<_>>(),
+                crate::overheat::SMOKE_FROM
+            );
+            assert!(upright && ticks.len() >= 3, "{model} did not finish");
+            assert!(
+                most < crate::overheat::SMOKE_FROM,
+                "{model}'s engine at {most}"
+            );
+            continue;
+        }
         let most = LAST_MOTOR.with(|m| m.get());
         println!(
             "RIVAL hard {model}: laps {:?} s, its motor at most {most:.0} °C (the warning {:.0} °C)",
@@ -206,12 +227,22 @@ fn robot_laps_with(
         }
         if g.tilt(seats::Car::Jolt(slot)) > 60.0 {
             upright = false;
+            println!(
+                "RIVAL {model}: tipped over {:.1} s in, {seen} laps done, its motor at {:.0} °C",
+                g.tick as f32 * DT,
+                g.vehs[slot].battery.motor
+            );
             break;
         }
     }
     // (the robot's motor at its hottest, fire4: a robot never overheats its car)
     let most = g.vehs[slot].battery.motor_most;
     LAST_MOTOR.with(|m| m.set(most));
+    let engine = crate::overheat::share_of(g.vehs[slot].heat.most, crate::overheat::ENGINE_FAILS);
+    LAST_ENGINE.with(|m| m.set(engine));
+    if !g.vehs[slot].file.engine.electric {
+        println!("RIVAL {model}: its engine at most {engine:.2} of the way to failing");
+    }
     if g.vehs[slot].file.engine.electric {
         println!("RIVAL {model}: its motor at most {most:.0} °C");
     }

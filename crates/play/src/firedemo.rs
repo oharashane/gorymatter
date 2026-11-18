@@ -17,6 +17,11 @@
 //!   down until its motor warns with a burst of sparks and catches (fire3; its wheels spinning
 //!   against the wall: the motor at full current); `PLAY_FIRE_DEMO_BATTERY` sets the world's `battery` (kWh) first.
 //!
+//! - `petrol` (D-188's fourth addition): the sedan with the player at its wheel in neutral, its
+//!   nose to a wall, W held down: on its red line it strains, smokes, thin then thick and dark, and
+//!   catches in its engine bay. `PLAY_FIRE_DEMO_LIFT=share` lets W go for good once the engine is
+//!   that share of the way to failing (it is saved, and cools); `PLAY_FIRE_DEMO_MODEL` another car.
+//!
 //! - `wind` (fire2): the player on the bridge's east ramp, set alight, running down it (the film
 //!   presses W twice and holds it, as the page's run is).
 //!
@@ -38,6 +43,8 @@ pub(crate) struct FireDemo {
     /// The player's pedal held down (`cyber`), and the player followed (`wind`).
     floor_it: bool,
     follow: bool,
+    /// W let go for good (`petrol` with `PLAY_FIRE_DEMO_LIFT`).
+    lifted: bool,
 }
 
 impl Game {
@@ -65,7 +72,25 @@ impl Game {
                         .fire
                         .get(Key::Veh(s, fire::VehPart::Motor))
                         .is_some_and(|e| e.burning())
+                    || self.vehs[s].heat.failed
             });
+            // (`PLAY_FIRE_DEMO_LIFT`: off the gas for good once that hot)
+            if let (Some(s), Some(lift)) = (
+                self.fire_demo.slot,
+                std::env::var("PLAY_FIRE_DEMO_LIFT")
+                    .ok()
+                    .and_then(|s| s.parse::<f32>().ok()),
+            ) {
+                if !self.fire_demo.lifted && self.vehs[s].heat.share() >= lift {
+                    self.fire_demo.lifted = true;
+                    println!(
+                        "play: the fire demo: W let go at {:.0} °C, {:.2} of the way to failing",
+                        self.vehs[s].heat.temp,
+                        self.vehs[s].heat.share()
+                    );
+                }
+            }
+            let burning = burning || self.fire_demo.lifted;
             // (only while at its wheel: started again on foot, the player is let be)
             let at_wheel = matches!(self.players[0].mode, Mode::Drive { .. });
             if at_wheel {
@@ -104,12 +129,22 @@ impl Game {
             if let Some(p) = at {
                 if let Some(s) = self.fire_demo.slot {
                     let b = self.vehs[s].battery;
-                    println!(
-                        "play: the fire demo: motor {:.0} °C, pack {:.0} °C, charge {:.0}%",
-                        b.motor,
-                        b.heat,
-                        b.charge * 100.0
-                    );
+                    if self.vehs[s].file.engine.electric {
+                        println!(
+                            "play: the fire demo: motor {:.0} °C, pack {:.0} °C, charge {:.0}%",
+                            b.motor,
+                            b.heat,
+                            b.charge * 100.0
+                        );
+                    } else {
+                        let h = self.vehs[s].heat;
+                        println!(
+                            "play: the fire demo: engine {:.0} °C, {:.2} of the way, {:.0} rpm",
+                            h.temp,
+                            h.share(),
+                            self.vehs[s].revs
+                        );
+                    }
                 }
                 let burning = self.fire.burning();
                 let heat: f32 = self
@@ -374,8 +409,18 @@ impl Game {
                     sedan_at.z
                 );
             }
-            "cyber" => {
-                // the cyber truck nose to the first wall 8 to 60 m off along a street, a metre off it
+            "cyber" | "petrol" => {
+                // the cyber truck (or a petrol car) nose to the first wall 8 to 60 m off along a
+                // street, a metre off it
+                let model: &'static str = if scene == "cyber" {
+                    "cyber"
+                } else {
+                    match std::env::var("PLAY_FIRE_DEMO_MODEL").as_deref() {
+                        Ok("police") => "police",
+                        Ok("hatch") => "hatch",
+                        _ => "sedan",
+                    }
+                };
                 if let Some(kwh) = std::env::var("PLAY_FIRE_DEMO_BATTERY")
                     .ok()
                     .and_then(|s| s.parse::<f32>().ok())
@@ -387,14 +432,14 @@ impl Game {
                 }
                 let at = self.player_at(k).ok_or("no player")?;
                 let (w, d) = self.wall_round(at).ok_or("no wall in reach")?;
-                let file = vehicle::load(&self.root.join(vehicle::model_path("cyber")))
+                let file = vehicle::load(&self.root.join(vehicle::model_path(model)))
                     .map_err(|e| e.join("; "))?;
                 // (its nose a metre short of the wall: W takes it there)
                 let p = at + w * (d - 4.0);
                 let p = p.with_y(self.floor_at(p.x, p.z, p.y + 2.0));
                 let slot = self.vehs.len();
                 let slot = self.spawn_vehicle(
-                    "cyber",
+                    model,
                     file,
                     (slot + 1) as u32,
                     p,
@@ -407,16 +452,16 @@ impl Game {
                 let nose = pose(&self.world, self.vehs[slot].built.chassis)
                     .map_or(Vec3::Z, |(_, q)| q * Vec3::Z);
                 println!(
-                    "play: the fire demo: the cyber's nose ({:.2}, {:.2}), the wall's way ({:.2}, {:.2})",
+                    "play: the fire demo: the {model}'s nose ({:.2}, {:.2}), the wall's way ({:.2}, {:.2})",
                     nose.x, nose.z, w.x, w.z
                 );
                 let slot = if nose.dot(w) < 0.0 {
                     self.despawn_vehicle(slot);
-                    let file = vehicle::load(&self.root.join(vehicle::model_path("cyber")))
+                    let file = vehicle::load(&self.root.join(vehicle::model_path(model)))
                         .map_err(|e| e.join("; "))?;
                     let s = self.vehs.len();
                     self.spawn_vehicle(
-                        "cyber",
+                        model,
                         file,
                         (s + 1) as u32,
                         p,
@@ -430,10 +475,15 @@ impl Game {
                 // (in, its motor on, as E and E again would have it)
                 self.enter_vehicle(k, slot)?;
                 self.vehs[slot].ign.run = ignition::Run::On;
+                // (a petrol car in neutral: W revs it where it stands, D-188's fourth addition)
+                if !self.vehs[slot].file.engine.electric {
+                    self.vehs[slot].gear = 0;
+                    self.vehs[slot].want = 0;
+                }
                 self.fire_demo.slot = Some(slot);
                 self.fire_demo.floor_it = true;
                 println!(
-                    "play: the fire demo: cyber: a cyber at ({:.2}, {:.2}, {:.2}) player at ({:.2}, {:.2}, {:.2}) its nose to a wall {:.1} m off",
+                    "play: the fire demo: {scene}: a {model} at ({:.2}, {:.2}, {:.2}) player at ({:.2}, {:.2}, {:.2}) its nose to a wall {:.1} m off",
                     p.x, p.y, p.z, at.x, at.y, at.z, d
                 );
             }
@@ -468,7 +518,11 @@ impl Game {
                     start.x, start.y, start.z
                 );
             }
-            _ => return Err("scene: alley, zombie, car, crash, rearend, cyber or wind".into()),
+            _ => {
+                return Err(
+                    "scene: alley, zombie, car, crash, rearend, cyber, petrol or wind".into(),
+                );
+            }
         }
         Ok(())
     }

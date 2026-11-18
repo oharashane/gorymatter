@@ -7,7 +7,7 @@ const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out, log] = process.argv;
 const SCENE = process.env.SCENE || 'squeeze';
-const SECS = Number(process.env.SECS || { bite: 14, eyes: 16, sedan: 45, climb: 24, carfar: 30, pull: 42 }[SCENE]);
+const SECS = Number(process.env.SECS || { bite: 14, eyes: 16, sedan: 45, climb: 24, carfar: 30, pull: 42, climbtown: 30 }[SCENE]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(out, { recursive: true });
 const num = (s) => s.split(',').map(Number);
@@ -24,7 +24,7 @@ const num = (s) => s.split(',').map(Number);
   console.log('baked');
   let first = null;
   for (let i = 0; i < 1500 && !first; i++) {
-    first = fs.readFileSync(log, "utf8").match(/spider demo: (bite|eyes|sedan|climb|carfar|pull): .*spider at .*/);
+    first = fs.readFileSync(log, "utf8").match(/spider demo: (bite|eyes|sedan|climb|carfar|pull|climbtown): .*spider at .*/);
     if (!first) await sleep(100);
   }
   if (!first) throw new Error('no spider demo');
@@ -43,6 +43,14 @@ const num = (s) => s.split(',').map(Number);
     const w = first[0].match(/looking \(([-\d.]+), ([-\d.]+)\)/);
     const look = [Number(w[1]), 0, Number(w[2])];
     off = [look[0] * 11 + look[2] * 4, 3, look[2] * 11 - look[0] * 4];
+  }
+  if (SCENE === 'climbtown') {
+    // (behind it and off to its side, looking at the wall it climbs)
+    const w = first[0].match(/looking \(([-\d.]+), ([-\d.]+)\)/);
+    const look = [Number(w[1]), 0, Number(w[2])];
+    const side = [look[2], 0, -look[0]];
+    off = [-look[0] * 4 + side[0] * 8, 1.2, -look[2] * 4 + side[2] * 8];
+    await sleep(1000);
   }
   if (process.env.OFF) off = num(process.env.OFF);
   const cam = target.slice();

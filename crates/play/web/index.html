@@ -250,7 +250,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
-   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (up or down a level, a stream of light carries it)."]]},
+   ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
   {"title": "The robots on the roads", "rows": [
    ["", "Black robots drive police cars (now and then a police roadster or a police cyber truck) and black motorbikes round the town on their own business. They watch nobody and stop for nobody: in their way you may be run over."],
    ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out and drives you to a cell. A robot on a bike can grab you as it rides past and carry you off across it."],
@@ -2887,10 +2887,13 @@ function onSnapshot(buf) {
     const room = [dv.getUint8(o) / 255, dv.getUint8(o + 1) / 255]; o += 2;
     // (an electric motor's battery, D-74: percent, 128 more while a post fills it; 255 none)
     const batt = dv.getUint8(o); o += 1;
+    // (the heat of the engine it drives or rides in, D-188's fourth addition: hundredths of the way
+    // to failing; 255 none)
+    const heat = dv.getUint8(o); o += 1;
     // the hands (D-104): the look's pitch, what they do (`ARM3`'s acts, 16 down the sights, 32
     // the sword away) and how far through it
     const pitch = dv.getInt8(o) / 127 * ARM3.PITCH_MOST, act = dv.getUint8(o + 1), phase = dv.getUint8(o + 2) / 255, lean = dv.getInt8(o + 3) / 127; o += 4;
-    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, pitch, act, phase, lean });
+    players.push({ id, mode, veh, eye, feet: [f[0], f[1], f[2]], yaw: f[3], kmh: f[4], tool, held, grabbed, rpm, gear, steer, room, batt: batt === 255 ? null : { level: (batt & 127) / 100, filling: batt >= 128 }, heat: heat === 255 ? null : heat / 100, pitch, act, phase, lean });
   }
   // the sun switch's sun (D-125): seconds left, in tenths; 0 none
   if (o + 2 <= dv.byteLength) { sunLeft = dv.getUint16(o, true) / 10; o += 2; }
@@ -3250,13 +3253,17 @@ function register(src) {
   voiceList.push(src); voicePeak = Math.max(voicePeak, voiceList.length);
   src.addEventListener('ended', () => { const i = voiceList.indexOf(src); if (i >= 0) voiceList.splice(i, 1); });
 }
-function noise(out, t0, dur, type, freq, q, gain, sweepTo) {
+// (`swell`: rising to its loudest at its end and stopping there, where a sound otherwise starts loud
+// and dies away)
+function noise(out, t0, dur, type, freq, q, gain, sweepTo, swell) {
   if (!Number.isFinite(gain + freq + dur) || !admit(gain)) return;
   const src = ac.createBufferSource(); src.buffer = noiseBuf; register(src);
   src.playbackRate.value = 0.8 + Math.random() * 0.4;
   const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t0 + dur);
-  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0);
+  const top = swell ? t0 + Math.max(dur / 2, dur - 0.03) : t0 + Math.min(0.02, dur / 4);
+  g.gain.exponentialRampToValueAtTime(gain, top); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(f); f.connect(g); g.connect(out);
   src.start(t0, Math.random() * 1.5); src.stop(t0 + dur + 0.05);
 }
@@ -3455,19 +3462,24 @@ const SOUNDS = {
   police_free: (out, t) => { noise(out, t, 0.12, 'highpass', 1200, 0.8, 0.55); noise(out, t + 0.1, 0.25, 'lowpass', 300, 1, 0.6); },
   police_bail: (out, t) => { noise(out, t, 0.08, 'lowpass', 800, 1, 0.5); noise(out, t + 0.05, 0.6, 'bandpass', 600, 0.7, 0.35); },
   police_hijack: (out, t) => { for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 0.05, 'square', 1800 - i * 300 + Math.random() * 200, 900, 0.07); },
-  // a base robot zapping to a spot near by (D-189's additions): a crack as it goes, the whine and
-  // the hum falling over the transfer (`ZAP_MS`), a softer crack as it is made again
-  // (by the puddle, over its whole length: a liquid burble as it sinks and as it rises, a hiss
-  // running with the puddle)
+  // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
+  // it goes, the whine and the hum falling, a liquid burble and a low falling tone as it sinks, a
+  // hiss running with the puddle, a burble and a rising tone as it rises, a softer crack as it is
+  // made again. Fading (the server's `fade`), the sound fades with the puddle: the whine, the hum
+  // and the hiss die away as it fades out, and the hiss swells back as it fades in
   robot_zap: (out, t, e) => {
-    const d = e && e.dur > 0 ? e.dur : ZAP_MS / 1000;
-    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, d, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, d, 'square', 220, 90, 0.08);
-    noise(out, t + 0.05, d - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
-    if (e && e.mode === 'puddle') {
-      noise(out, t + 0.05, e.sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, e.sink, 'sine', 160, 60, 0.08);
-      noise(out, t + e.sink, e.run, 'bandpass', 2000, 1.5, 0.1, 5000);
-      noise(out, t + e.sink + e.run, e.rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + e.sink + e.run, e.rise, 'sine', 60, 180, 0.08);
+    const d = e && e.dur > 0 ? e.dur : 1.4, sink = e && e.sink > 0 ? e.sink : 0.5, run = e && e.run > 0 ? e.run : 0.3, rise = e && e.rise > 0 ? e.rise : 0.6;
+    const fade = e && Array.isArray(e.at) && Array.isArray(e.to) ? zapFadeTimes({ ...e, run }) : null;
+    const hum = fade ? Math.max(0.2, sink + fade[0]) : d;
+    noise(out, t, 0.08, 'highpass', 2500, 0.9, 0.9); tone(out, t, hum, 'sawtooth', 1800, 300, 0.12); tone(out, t + 0.02, hum, 'square', 220, 90, 0.08);
+    noise(out, t + 0.05, hum - 0.1, 'bandpass', 3500, 2, 0.08, 900); noise(out, t + d - 0.08, 0.08, 'highpass', 2200, 0.9, 0.5);
+    noise(out, t + 0.05, sink, 'lowpass', 500, 4, 0.12, 180); tone(out, t + 0.05, sink, 'sine', 160, 60, 0.08);
+    if (!fade) noise(out, t + sink, run, 'bandpass', 2000, 1.5, 0.1, 5000);
+    else {
+      if (fade[0] > 0.02) noise(out, t + sink, fade[0], 'bandpass', 2000, 1.5, 0.1, 3500);
+      if (run - fade[1] > 0.02) noise(out, t + sink + fade[1], run - fade[1], 'bandpass', 3500, 1.5, 0.1, 5000, true);
     }
+    noise(out, t + sink + run, rise, 'lowpass', 180, 4, 0.12, 600); tone(out, t + sink + run, rise, 'sine', 60, 180, 0.08);
   },
   robot_blink: (out, t, e) => { for (let i = 0; i < 5; i++) tone(out, t + i * 0.045, 0.09, 'sine', e.out ? 900 + i * 260 : 2000 - i * 260, e.out ? 1500 + i * 260 : 1300 - i * 200, 0.08); },
   robot_healed: (out, t) => { tone(out, t, 0.12, 'sine', 1320, 1320, 0.07); tone(out, t + 0.1, 0.18, 'sine', 1760, 1760, 0.07); },
@@ -3508,6 +3520,19 @@ const SOUNDS = {
   tank_tore: (out, t) => { noise(out, t, 0.12, 'bandpass', 900, 1.2, 0.6); tone(out, t, 0.2, 'sawtooth', 180, 60, 0.15); noise(out, t + 0.08, 1.2, 'lowpass', 500, 0.7, 0.3, 200); },
   cells_vent: (out, t) => { noise(out, t, 1.2, 'highpass', 2500, 0.7, 0.35, 6000); for (let i = 0; i < 6; i++) noise(out, t + Math.random() * 1.0, 0.02, 'bandpass', 1500 + Math.random() * 2000, 2, 0.6); },
   burnt: (out, t) => { noise(out, t, 0.9, 'highpass', 4000, 0.7, 0.12, 1500); tone(out, t, 0.4, 'sine', 90, 50, 0.08); },
+  // (D-188's fourth addition: a petrol engine overheating, each half second by how near failing
+  // (`h`, from 0.7): a rising strain, a groan and its rods' knock, and from 0.8 the steam's hiss;
+  // one dead and smoking only hisses. Its bay catching: a heavy whump and the roar taking hold)
+  engine_hot: (out, t, e) => {
+    const h = Math.min(1, Math.max(0.7, +e.h || 0.7)), k = (h - 0.7) / 0.3, s = Math.max(0, (h - 0.8) / 0.2);
+    if (!e.dead) {
+      const f = 62 + 70 * k;
+      tone(out, t, 0.55, 'sawtooth', f, f * 1.06, 0.03 + 0.07 * k);
+      for (let i = 0; i < 2 + Math.round(4 * k); i++) noise(out, t + i * (0.5 / (2 + 4 * k)), 0.03, 'bandpass', 700 + 500 * k, 3, 0.04 + 0.1 * k);
+    }
+    if (h >= 0.8) noise(out, t, 0.62, 'highpass', 3200, 0.7, 0.04 + 0.12 * s, 5200);
+  },
+  engine_fire: (out, t) => { noise(out, t, 0.9, 'lowpass', 170, 0.8, 0.55); tone(out, t, 0.6, 'sine', 75, 32, 0.35); noise(out, t + 0.06, 0.8, 'bandpass', 600, 0.8, 0.16, 1500); noise(out, t + 0.3, 0.6, 'highpass', 2500, 1, 0.05); },
   // a cybercab told where to go (D-148): a soft chime, two notes up; a car handed back to itself
   // or taken over: one note up or down
   // a cybercab hailed (D-148's third addition): two quick chirps from it, as a car answers its key
@@ -5892,6 +5917,10 @@ function onEvent(e) {
   // (a pack's cells venting as it catches, as a fire's catching looks; a tank tearing: its petrol in dark drops, fire4)
   if (e.k === 'cells_vent') { burst(sparks, e.at, 50, 3.0, [0, 1.0, 0], 1, [1, 0.7, 0.3], 0.7, 2, { size: 0.05, drag: 1.0 }); flare(e.at, 0xffa040); }
   if (e.k === 'tank_tore') burst(gore, e.at, 18, 1.5, [0, -0.2, 0], 0.8, [0.18, 0.15, 0.1], 0.8, 9.8, { size: 0.06, drag: 0.8 });
+  // (an engine overheating, D-188's fourth addition: it smokes from its bay until told no more;
+  // its bay catching flares under the bonnet)
+  if (e.k === 'engine_hot') hotEngines.set(e.o != null ? e.o : 'at' + e.at.map((x) => Math.round(x)).join(), { o: e.o, l: e.l, at: e.at, h: +e.h || 0, t: performance.now() });
+  if (e.k === 'engine_fire') { burst(sparks, e.at, 46, 2.6, [0, 1.0, 0], 0.9, [1, 0.5, 0.12], 0.7, -0.6, { size: 0.06, drag: 1.2 }); burst(gore, e.at, 20, 1.0, [0, 1, 0], 0.6, [0.07, 0.065, 0.06], 3, -0.7, { size: 0.4, drag: 1.1 }); flare(e.at, 0xff7a20); }
   if (e.k === 'ignite') { burst(sparks, e.at, 40, 2.4, [0, 0.8, 0], 1, [1, 0.55, 0.15], 0.6, -0.8, { size: 0.05, drag: 1.2 }); flare(e.at, 0xff8030); if (Array.isArray(e.from)) { const a = e.from, b = e.at, n = 24; for (let i = 0; i <= n; i++) { const t = i / n; burst(sparks, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 2, 0.4, null, 1, [1, 0.5 + 0.3 * t, 0.15], 0.2 + 0.35 * t, 0, { size: 0.035 }); } } }
   if (e.k === 'fire_out') { firesOut.add(e.obj); burst(gore, [e.at[0], e.at[1] + 0.5, e.at[2]], 25, 1, [0, 1, 0], 0.6, [0.12, 0.12, 0.12], 2, -0.4, { size: 0.15, drag: 1.4 }); }
   if (e.k === 'cover') shutSource(e.source, e.shut);
@@ -6247,6 +6276,15 @@ const SPEED_DIAL = [256, 124], SPEED_IGN = [452, 212, 16];
 // middle and size, the bolt's middle
 const EB_DIGITS = [110, 214], EB_DIGIT_Y = 108, EB_BATT_AT = [390, 92], EB_BATT = [150, 64], EB_BOLT = [390, 190];
 const IGN_RUN = [0.1, 0.38, 0.14], IGN_STOPPED = [0.42, 0.07, 0.05], IGN_OFF = [0.07, 0.065, 0.06];
+// The engine's heat (D-188's fourth addition; the owner on a gauge on the screen: "hm no it should
+// still be on the car dashboard, and look like a dash gauge"): a small temperature dial in the foot
+// of the speedometer, its needle from C (cold) to H (failing), red over its last fifth (from where it
+// smokes), and a warning lamp beside it lit red from 0.95 of the way (blinking). In a cluster's
+// pixels: its middle below the speedometer's (a share of its radius), its radius, its sweep (rad from
+// straight up each way), the lamp's place from the speedometer's middle and its lens.
+const TEMP_DOWN = 0.62, TEMP_PX = 27, TEMP_A = 1.05, TEMP_RED = 0.8, TEMP_LAMP = [52, 72, 13], TEMP_WARN = 0.95;
+const TEMP_LIT = [1, 0.12, 0.06], TEMP_DARK = [0.09, 0.05, 0.045];
+const tempAngle = (h) => -TEMP_A + 2 * TEMP_A * clamp(h, 0, 1);
 const DASH_FACES = { sedan: 0, police: 0, jeep: 1, jeep2: 2, jeep3: 3, jeep4: 3, dually: 4, cyber: 5, motorbike: 6, muscle: 7, trackcar: 8, wagon: 0, hatch: 9, mini: 10, tuktuk: 11, semi: 12, bus: 13, saloon: 16, rally: 17, pickup: 14, van: 15, monster: 19 };
 DASH_FACES.ebike = 23; // (the atlas's last cell, D-119)
 DASH_FACES.heli = 29; // (the helicopter's: its airspeed and its engine's revs, D-134; a cell of its own, D-153, as the sedan's showed the helicopter's dials)
@@ -6285,8 +6323,30 @@ const dashAtlas = (() => {
       g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
       if (major && Math.round(v / d.step) % every === 0) { const [tx, ty] = at(v, r - 40); g.fillStyle = '#f4ead8'; g.font = `bold 25px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.round(v / d.scale)), tx, ty); }
     }
-    g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * 0.5);
+    g.fillStyle = '#c9bca4'; g.font = `bold 17px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.label, cx, cy + r * (d.labelAt || 0.5));
     g.fillStyle = '#18181b'; g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill();
+  };
+  // the engine's temperature in the foot of the speedometer whose middle is `sp` (D-188's fourth
+  // addition): its arc from C to H, the red over its last fifth, and the warning lamp's bezel
+  const tempDial = (x0, y0, sp) => {
+    const cx = x0 + sp[0], cy = y0 + sp[1] + DIAL_PX * TEMP_DOWN, r = TEMP_PX;
+    const at = (h, rr) => { const a = tempAngle(h); return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)]; };
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(cx, cy, r + 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, r + 4, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = AMBER; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r - 2, tempAngle(0) - Math.PI / 2, tempAngle(TEMP_RED) - Math.PI / 2); g.stroke();
+    g.strokeStyle = RED; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, r - 3, tempAngle(TEMP_RED) - Math.PI / 2, tempAngle(1) - Math.PI / 2); g.stroke();
+    for (const h of [0, 0.5, 1]) { const [ax, ay] = at(h, r), [bx, by] = at(h, r - 8); g.strokeStyle = h === 1 ? RED : AMBER; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+    g.font = `bold 13px ${face}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    { const [tx, ty] = at(0, r + 11); g.fillStyle = '#9fc4ff'; g.fillText('C', tx - 4, ty + 6); }
+    { const [tx, ty] = at(1, r + 11); g.fillStyle = RED; g.fillText('H', tx + 4, ty + 6); }
+    // (a thermometer in the water, small, under its middle)
+    g.strokeStyle = '#8c826f'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy + 4); g.lineTo(cx, cy + 15); g.stroke();
+    g.fillStyle = '#8c826f'; g.beginPath(); g.arc(cx, cy + 17, 3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(cx - 7, cy + 22); g.quadraticCurveTo(cx - 3.5, cy + 19, cx, cy + 22); g.quadraticCurveTo(cx + 3.5, cy + 25, cx + 7, cy + 22); g.stroke();
+    // the warning lamp's bezel (its lens drawn over it)
+    const lx = x0 + sp[0] + TEMP_LAMP[0], ly = y0 + sp[1] + TEMP_LAMP[1];
+    g.fillStyle = '#050506'; g.beginPath(); g.arc(lx, ly, TEMP_LAMP[2] * 0.85, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3a3a42'; g.lineWidth = 3; g.beginPath(); g.arc(lx, ly, TEMP_LAMP[2] * 0.85, 0, Math.PI * 2); g.stroke();
   };
   const cluster = (p, model, over) => {
     const x0 = (p % 4) * CELL_W, y0 = Math.floor(p / 4) * CELL_H, bike = model === 'motorbike', ev = over ? over.ev : !!(DASH[model] && DASH[model].ev), air = !!(DASH[model] && DASH[model].air);
@@ -6295,13 +6355,14 @@ const dashAtlas = (() => {
     g.strokeStyle = '#2c2c31'; g.lineWidth = 6; g.strokeRect(x0 + 3, y0 + 3, CELL_W - 6, CELL_H - 6);
     const red = over ? over.red : RED_RPM[model] || 6000, top = over ? over.red * 14 / 12 : rpmTop(model);
     const tach = bike ? { top, step: 2000, minor: 1000, scale: 1000, red, label: '×1000 r/min' } : { top, step: 1000, minor: 500, scale: 1000, red, label: '×1000 r/min' };
-    const mph = bike ? { top: over ? over.top : 180, step: 30, minor: 10, scale: 1, label: 'MPH' } : { top: over ? over.top : MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH' };
+    const mph = bike ? { top: over ? over.top : 180, step: 30, minor: 10, scale: 1, label: 'MPH', labelAt: 0.27 } : { top: over ? over.top : MPH_TOP[model] || 120, step: 20, minor: 10, scale: 1, label: 'MPH', labelAt: 0.27 };
     // the rev counter on the left and the speed on the right, as the dash in front of you had
     // them (the bike's the other way, as its bars had them); the cyber truck's battery for revs
     const only = !!(DASH[model] && DASH[model].speed);
     if (only) dial(x0, y0, SPEED_DIAL, mph);
     else if (bike) { dial(x0, y0, DIAL_L, mph); dial(x0, y0, DIAL_R, tach); }
     else { if (!ev) dial(x0, y0, DIAL_L, tach); dial(x0, y0, DIAL_R, mph); }
+    tempDial(x0, y0, only ? SPEED_DIAL : bike ? DIAL_L : DIAL_R);
     if (ev) {
       // a phone's battery (D-74): its outline and nub; the fill and the bolt are drawn over it
       // (raised over the air's gauge where it has one, D-145)
@@ -6426,6 +6487,14 @@ function dashKit(model, over) {
   if (only) needle(SPEED_DIAL, 'spd');
   else if (bike) { needle(DIAL_L, 'spd'); needle(DIAL_R, 'rpm'); }
   else { needle(DIAL_R, 'spd'); if (!ev) needle(DIAL_L, 'rpm'); }
+  // the engine's temperature (D-188's fourth addition): its needle ('heat') and its warning lamp
+  {
+    const sp = only ? SPEED_DIAL : bike ? DIAL_L : DIAL_R, [nx, ny] = px(sp[0], sp[1] + DIAL_PX * TEMP_DOWN), len = TEMP_PX * 0.9 * s;
+    pieces.push({ mesh: 'b', c: DASH_NEEDLE, lit: true, chain: [...pre, mul(base, TV(nx, ny, 0.004)), 'heat', mul(TV(0, len / 2, 0), SV(Math.max(0.0022, W * 0.008), len, 0.002))] });
+    pieces.push({ mesh: 'b', c: DASH_DARK, chain: [...pre, mul(base, TV(nx, ny, 0.006), SV(W * 0.02, W * 0.02, 0.004))] });
+    const [lx, ly] = px(sp[0] + TEMP_LAMP[0], sp[1] + TEMP_LAMP[1]), sz = TEMP_LAMP[2] * s;
+    pieces.push({ mesh: 'b', c: TEMP_DARK, hot: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] });
+  }
   // the ignition's lamp (D-96)
   { const ign = only ? SPEED_IGN : IGN, [lx, ly] = px(ign[0], ign[1]), sz = ign[2] * s; pieces.push({ mesh: 'b', c: IGN_OFF, lamp: true, chain: [...pre, mul(base, TV(lx, ly, 0.003), SV(sz, sz, 0.002))] }); }
   if (ev) {
@@ -6526,7 +6595,7 @@ function dashFaceOf(v) {
 // Which vehicles have a dash and where each one's pieces are in the meshes: laid out again when
 // the vehicles change.
 let dashKey = '', dashCars = [];
-const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4(), fans: m4() };
+const dashTurns = { wheel: m4(), bars: m4(), spd: m4(), rpm: m4(), fill: m4(), bolt: m4(), assist: m4(), air: m4(), fans: m4(), heat: m4() };
 const dashT = new T.Matrix4(), dashV = new T.Matrix4(), dashQ = new T.Quaternion(), dashP = new T.Vector3(), dashOne = new T.Vector3(1, 1, 1), dashZero = new T.Matrix4().makeScale(0, 0, 0);
 // (the vehicles within `DASH_NEAR` of the camera, the nearest first, as many as the meshes hold: the
 // world has more vehicles with a dash than the meshes hold, and taken in the world's order the
@@ -6559,7 +6628,7 @@ function dashLayout() {
   for (const i of take) {
     const v = vehicles[i], face = faces.get(i), kit = face.kit, slots = kit.map((p) => n[p.mesh]++), old = was.get(v);
     // (a dash kept through a new layout keeps its needles where they were)
-    dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
+    dashCars.push({ i, v, face, kit, slots, spd: old ? old.spd : 0, rpm: old ? old.rpm : 0, heat: old ? old.heat : tempAngle(0), steer: old ? old.steer : 0, gear: '', lit: null, mph: 0, revs: 0, run: -1 });
   }
   dashF.count = n.f; dashB.count = n.b; dashR.count = n.r;
   const uv = dashF.geometry.getAttribute('iUv');
@@ -6591,6 +6660,10 @@ function updateDashes(ps, dt) {
     car.spd += (dialAngle(mph, face.top) - car.spd) * ease;
     car.rpm += (dialAngle(revs, face.red * 14 / 12) - car.rpm) * ease;
     car.steer += ((q ? q.steer || 0 : 0) - car.steer) * ease;
+    // (its engine's heat from whoever is in it, D-188's fourth addition; cold with nobody aboard)
+    const heat = q && q.heat != null ? q.heat : 0;
+    car.heat += (tempAngle(heat) - car.heat) * ease;
+    const hot = heat >= TEMP_WARN && performance.now() % 600 < 380;
     // (an electric motor's window shows D or R and nothing else, D-167: it has no neutral; D-96
     // had given the cyber truck one)
     const gear = !q ? '' : q.gear < 0 ? 'R' : face.ev ? 'D' : q.gear === 0 ? 'N' : String(Math.min(q.gear, 18));
@@ -6601,6 +6674,7 @@ function updateDashes(ps, dt) {
     turns.bars.makeRotationAxis(BARS_AXIS, -car.steer * Math.PI / 6);
     turns.spd.makeRotationZ(-car.spd);
     turns.rpm.makeRotationZ(-car.rpm);
+    turns.heat.makeRotationZ(-car.heat);
     // (a sliver always shows while there is anything left)
     // (flat, it does not start, and the gauge blinks a dim red sliver once a second, D-96: the
     // owner, "for the dead cyber truck, let's give the battery meter a red blink")
@@ -6614,8 +6688,9 @@ function updateDashes(ps, dt) {
     // (the e-bike's bolt while its motor gives, its record's revs being the motor's watts, D-119)
     if (q && model === 'ebike' && (q.rpm || 0) > 30) turns.assist.identity(); else turns.assist.makeScale(0, 0, 0);
     const mphNow = Math.round(mph), digits = !q ? '' : String(Math.min(mphNow, 99));
-    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run || car.flat !== flat;
+    const relit = car.lit !== lit || (batt ? (batt.level < BATT_LOW) : null) !== car.low || car.run !== run || car.flat !== flat || car.hot !== hot;
     car.flat = flat;
+    car.hot = hot;
     car.low = batt ? batt.level < BATT_LOW : null;
     car.run = run;
     for (let k = 0; k < kit.length; k++) {
@@ -6635,8 +6710,9 @@ function updateDashes(ps, dt) {
         let c = p.mesh === 'f' ? [1, 1, 1] : p.mesh === 'r' ? DASH_RUBBER : p.c;
         if (p.fill && car.low) c = flat ? [0.62, 0.12, 0.09] : [1, 0.23, 0.19];
         if (p.lamp) c = run === 1 ? IGN_RUN : run === 0 ? IGN_OFF : IGN_STOPPED;
+        if (p.hot) c = hot ? TEMP_LIT : TEMP_DARK;
         // (dark when nobody is in it: the faces and the needles barely there)
-        const k2 = lit || p.lamp ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
+        const k2 = lit || p.lamp || p.hot ? 1 : p.mesh === 'f' ? 0.1 : p.lit || p.fill ? 0.25 : 1;
         mesh.instanceColor.array.set([c[0] * k2, c[1] * k2, c[2] * k2], slot * 3);
       }
     }
@@ -9175,7 +9251,25 @@ function fireAt(f, out) {
 }
 const fireHeat = (lv) => 25 * Math.pow(2, (lv - 1) / 2);
 let fireSpent = 0, fireFrames = 0;
+// The engines overheating (D-188's fourth addition): each told by an `engine_hot` every half second
+// smokes from its bay for a little longer than that, on its car as it moves: from 0.8 of the way to
+// failing, thin pale steam at first, thick and dark nearing it.
+const hotEngines = new Map(), HOT_FOR = 700, hotP = new T.Vector3();
+function updateEngineSmoke(dt) {
+  const now = performance.now(), cam = camera.position;
+  for (const [key, h] of hotEngines) {
+    if (now - h.t > HOT_FOR) { hotEngines.delete(key); continue; }
+    if (h.h < 0.8) continue;
+    const o = h.o != null ? objs.get(h.o) : null;
+    if (o && o.group.visible && h.l) { o.group.updateMatrixWorld(); hotP.set(h.l[0], h.l[1], h.l[2]).applyMatrix4(o.group.matrixWorld); } else hotP.set(h.at[0], h.at[1], h.at[2]);
+    if (hotP.distanceTo(cam) > 120) continue;
+    const k = Math.min(1, (h.h - 0.8) / 0.2), rate = 12 + 40 * k;
+    const c = 0.72 - 0.64 * k, n = Math.floor(rate * dt + Math.random());
+    for (let i = 0; i < n; i++) burst(gore, [hotP.x + (Math.random() - 0.5) * 0.5, hotP.y, hotP.z + (Math.random() - 0.5) * 0.5], 1, 0.6 + 0.5 * k, [0, 1, 0], 0.35, [c, c, c + 0.03 * (1 - k)], 1.4 + 2.2 * k, -0.7, { size: 0.26 + 0.36 * k, drag: 1.2 });
+  }
+}
 function updateFire(dt) {
+  updateEngineSmoke(dt);
   if (!flameMesh) return;
   const t0 = performance.now();
   updateFireNow(dt);
@@ -10173,25 +10267,24 @@ function drawRings(now) {
   }
 }
 // A base robot's zap (D-189's additions; the owner: "the teleport zap should zap from the source to
-// the destination, simulating the transfer of energy"), over `ZAP_MS`: where it stood, a column of
-// motes rising off where its body was, the body gone; a stream of light from there to where it
-// lands, jagged and flickering, with packets of motes running along it from the one end to the
-// other; there, motes drawn in from round it into its shape, and its new body (`e.objs`) hidden
-// until they gather, then flickering in. A flash at each end, as before.
-const ZAP_MS = 700;
+// the destination, simulating the transfer of energy"), always by the puddle (the owner: "a robot
+// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground, then
+// the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the robot";
+// then "it should always use the puddle process but the puddle should fade as it moves, and so
+// essentially also disappears and reappears fades back in as it arrives to the destination"): a pool
+// of dark bright metal with a live blue rim grows at its feet as its old body (`e.old`) sinks into
+// it; the pool runs over the ground (`e.ground`, its heights along the way) to where it lands, drawn
+// long the way it goes, a wake of sparks behind it; there it pools again and the new body rises out
+// of it while it shrinks. Close and direct (the server's `mode` "puddle") it is seen the whole way;
+// else ("fade") it fades out over the first `e.fade[0]` m and back in over the last `e.fade[1]` m,
+// unseen between, so a step or a wall crossed is never seen. Times from the server (`sink`, `run`,
+// `rise`). A flash of sparks as it goes.
 const zaps = [];
 const ZAP_COL = [0.62, 0.86, 1], ZAP_WHITE = [1, 1, 1];
 function zapMote(p, v, c, life, size, drag) {
   if (sparks.live.length >= MAXP) return;
   sparks.live.push({ p, v, c: c.slice(), life, age: 0, grav: 0, size, stain: false, drag, fl: -1e9, vh: null, reach: 0, o: null });
 }
-// The puddle (the owner: "a robot disappearing by sinking down into an electric puddle, the puddle
-// shooting over on the ground, then the robot rising out of the puddle, as if the puddle was liquid
-// metal, reforming into the robot"), when it lands at about the height it stood at (the server's
-// `mode`): a pool of dark bright metal with a live blue rim grows at its feet as its old body
-// (`e.old`) sinks into it; the pool runs over the ground to where it lands, drawn long the way it
-// goes, a wake of sparks behind it; there it pools again and the new body rises out of it while it
-// shrinks. Times from the server (`sink`, `run`, `rise`).
 const PUDDLE_GEO = new T.CircleGeometry(1, 28), PUDDLE_RIM = new T.RingGeometry(0.86, 1, 28);
 const PUDDLE_DEEP = 2.0;
 function puddleMeshes() {
@@ -10201,85 +10294,73 @@ function puddleMeshes() {
   g.frustumCulled = false; g.visible = false; scene.add(g);
   return g;
 }
+// the running pool's share of the way at a share `k` of its time: easing off and easing in
+const zapEase = (k) => k * k * (3 - 2 * k);
+// the share of its time at which it has gone a share `u` of the way
+function zapWhen(u) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (zapEase(m) < u) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+// a zap's fades (m from each end) checked, or null if it is seen the whole way
+function zapFades(e, d) {
+  if (!Array.isArray(e.fade) || !(d > 1e-3)) return null;
+  const o = Math.min(d / 2, Math.max(0.05, +e.fade[0] || 0)), i = Math.min(d / 2, Math.max(0.05, +e.fade[1] || 0));
+  return [o, i];
+}
+// when the running pool has faded out and when it starts to fade in (s from the run's start)
+function zapFadeTimes(e) {
+  const d = Math.hypot(e.to[0] - e.at[0], e.to[2] - e.at[2]), f = zapFades(e, d);
+  return f ? [zapWhen(f[0] / d) * e.run, zapWhen((d - f[1]) / d) * e.run] : null;
+}
+// how much of the running pool is seen, gone `s` m of its way
+function zapSeen(z, s) {
+  if (!z.fade) return 1;
+  const [o, i] = z.fade;
+  if (s < o) return 1 - s / o;
+  if (s > z.d - i) return Math.min(1, (s - (z.d - i)) / i);
+  return 0;
+}
+// the ground's height gone `s` m of the way (the server's `ground`, evenly along it)
+function zapGround(z, s) {
+  const g = z.ground, u = z.d > 1e-3 ? Math.min(1, Math.max(0, s / z.d)) : 1;
+  if (!g || g.length < 2) return z.a.y + (z.b.y - z.a.y) * u;
+  const f = u * (g.length - 1), k = Math.min(g.length - 2, Math.floor(f));
+  return g[k] + (g[k + 1] - g[k]) * (f - k);
+}
 function zapStart(e) {
   const foot = Number.isFinite(e.foot) ? e.foot : e.at[1] - 0.9;
   const a = new T.Vector3(e.at[0], foot, e.at[2]), b = new T.Vector3(e.to[0], e.to[1], e.to[2]);
-  if (e.mode === 'puddle') {
-    zaps.push({ puddle: true, a, b, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, g: puddleMeshes() });
-    burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
-    return;
-  }
-  const pts = new Float32Array(16 * 3), g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(pts, 3));
-  const mk = (col, op) => { const l = new T.Line(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })); l.frustumCulled = false; l.renderOrder = 5; scene.add(l); return l; };
-  zaps.push({ a, b, t: performance.now(), objs: e.objs || [], g, lines: [mk(0xd8f4ff, 1), mk(0x5fb8ff, 0.6)], seed: Math.random() * 100 });
-  for (const p of [a, b]) burst(sparks, [p.x, p.y + 1.0, p.z], 50, 2.6, [0, 0.6, 0], 1, ZAP_COL, 0.45, -0.4, { size: 0.035, drag: 1.4 });
+  const d = Math.hypot(b.x - a.x, b.z - a.z);
+  const ground = Array.isArray(e.ground) && e.ground.every(Number.isFinite) ? e.ground : null;
+  zaps.push({ a, b, d, t: performance.now(), objs: e.objs || [], old: e.old || [], sink: e.sink * 1000, run: e.run * 1000, rise: e.rise * 1000, ground, fade: zapFades(e, d), g: puddleMeshes() });
+  burst(sparks, [a.x, a.y + 0.1, a.z], 30, 1.6, [0, 1, 0], 1, ZAP_COL, 0.4, 0, { size: 0.03, drag: 1.4 });
 }
 const zapP = new T.Vector3(), zapQ = new T.Vector3();
 function drawZaps(now) {
-  for (let i = zaps.length - 1; i >= 0; i--) {
-    if (zaps[i].puddle) { if (drawPuddle(zaps[i], now)) zaps.splice(i, 1); continue; }
-    const z = zaps[i], f = (now - z.t) / ZAP_MS;
-    if (f >= 1.25) { for (const l of z.lines) { scene.remove(l); l.material.dispose(); } z.g.dispose(); zaps.splice(i, 1); continue; }
-    const d = z.a.distanceTo(z.b), lift = 0.12 * d + 0.2;
-    // (the stream's path: chest to chest, arched a little, jagged anew each frame)
-    const along = (u, out) => out.set(z.a.x + (z.b.x - z.a.x) * u, z.a.y + 1.15 + (z.b.y - z.a.y) * u + Math.sin(Math.PI * u) * lift, z.a.z + (z.b.z - z.a.z) * u);
-    const live = f > 0.08 && f < 0.9, pts = z.g.attributes.position.array;
-    for (let k = 0; k < 16; k++) {
-      const u = k / 15; along(u, zapP);
-      const j = (k === 0 || k === 15) ? 0 : (0.06 + 0.025 * Math.sqrt(d)) * Math.sin(Math.PI * u);
-      pts[k * 3] = zapP.x + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 1] = zapP.y + (Math.random() - 0.5) * 2 * j; pts[k * 3 + 2] = zapP.z + (Math.random() - 0.5) * 2 * j;
-    }
-    z.g.attributes.position.needsUpdate = true;
-    const glow = live ? Math.sin(Math.PI * (f - 0.08) / 0.82) * (0.7 + 0.3 * Math.random()) : 0;
-    z.lines[0].material.opacity = glow; z.lines[1].material.opacity = glow * 0.6;
-    for (const l of z.lines) l.visible = glow > 0.02;
-    // (where it stood: motes rising off its shape, the first half)
-    if (f < 0.5) for (let n = 0; n < 7; n++) {
-      const r = 0.12 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2;
-      zapMote(new T.Vector3(z.a.x + Math.cos(q) * r, z.a.y + 0.1 + 1.8 * Math.random(), z.a.z + Math.sin(q) * r), new T.Vector3(0, 0.6 + Math.random(), 0), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.5);
-    }
-    // (the stream itself thick with motes: a line is one pixel wide however near)
-    if (glow > 0.05) for (let n = 0; n < 14 + Math.min(30, d * 2); n++) {
-      along(Math.random(), zapP);
-      const j = 0.05;
-      zapMote(new T.Vector3(zapP.x + (Math.random() - 0.5) * j, zapP.y + (Math.random() - 0.5) * j, zapP.z + (Math.random() - 0.5) * j), new T.Vector3(0, 0, 0), Math.random() < 0.5 ? ZAP_WHITE : ZAP_COL, 0.07, 0.05 * glow + 0.015, 0);
-    }
-    // (packets of motes running along the stream, from the one end to the other)
-    if (live) for (let n = 0; n < 3; n++) {
-      const u = Math.min(1, Math.max(0, (f - 0.1) / 0.7 + (Math.random() - 0.5) * 0.25));
-      along(u, zapP); along(Math.min(1, u + 0.02), zapQ);
-      zapMote(zapP.clone(), zapQ.sub(zapP).normalize().multiplyScalar(2 + d * 1.2), ZAP_WHITE, 0.18, 0.035, 0.5);
-    }
-    // (where it lands: motes drawn in from round its shape, the second half)
-    if (f > 0.4 && f < 0.95) for (let n = 0; n < 7; n++) {
-      const r = 0.55 + 0.25 * Math.random(), q = Math.random() * Math.PI * 2, y = z.b.y + 0.1 + 1.8 * Math.random();
-      zapMote(new T.Vector3(z.b.x + Math.cos(q) * r, y, z.b.z + Math.sin(q) * r), new T.Vector3(-Math.cos(q) * r * 3, 0, -Math.sin(q) * r * 3), Math.random() < 0.3 ? ZAP_WHITE : ZAP_COL, 0.28, 0.03, 0.2);
-    }
-    // (its new body hidden until the motes gather, then flickering in)
-    const show = f >= 1 || (f > 0.6 && Math.floor((now - z.t) / 45) % 2 === 0);
-    if (f < 1.05) for (const id of z.objs) { const o = objs.get(id); if (o && !show) o.group.visible = false; }
-  }
+  for (let i = zaps.length - 1; i >= 0; i--) if (drawPuddle(zaps[i], now)) zaps.splice(i, 1);
 }
-// one puddle zap this frame; true once done
+// one zap's puddle this frame; true once done
 function drawPuddle(z, now) {
   const ms = now - z.t, s1 = z.sink, s2 = z.sink + z.run, s3 = s2 + z.rise;
   if (ms >= s3 + 150) { scene.remove(z.g); z.g.children.forEach((m) => m.material.dispose()); return true; }
   const g = z.g, pool = g.children[0], rim = g.children[1];
-  g.visible = true;
   const wob = 1 + 0.06 * Math.sin(ms * 0.031) + 0.04 * Math.sin(ms * 0.057);
-  let r, at, stretch = 1, yaw = 0;
-  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = dir.length(); if (d > 1e-3) dir.multiplyScalar(1 / d);
+  let r, at, stretch = 1, yaw = 0, seen = 1;
+  const dir = zapP.copy(z.b).sub(z.a); dir.y = 0; const d = z.d; if (d > 1e-3) dir.multiplyScalar(1 / d);
   if (ms < s1) {
     // (sinking: the pool grows round its feet, its old body going down into it)
     const k = ms / s1; r = 0.15 + 0.5 * Math.sqrt(k); at = z.a;
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.position.y -= PUDDLE_DEEP * k * k; }
   } else if (ms < s2) {
-    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks)
-    const k = (ms - s1) / z.run, e = k * k * (3 - 2 * k);
-    at = zapQ.copy(z.a).lerp(z.b, e); r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
+    // (running: the pool streaks over the ground, long the way it goes, a wake of sparks; fading
+    // out as it leaves and in as it arrives unless close and direct)
+    const k = (ms - s1) / z.run, e = zapEase(k), s = e * d;
+    seen = zapSeen(z, s);
+    at = zapQ.copy(z.a).lerp(z.b, e); at.y = zapGround(z, s);
+    r = 0.42; stretch = 1.6 + Math.min(1.4, d * 0.1); yaw = Math.atan2(dir.x, dir.z);
     for (const id of z.old) { const o = objs.get(id); if (o) o.group.visible = false; }
-    for (let n = 0; n < 4; n++) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
+    for (let n = 0; n < 4; n++) if (Math.random() < seen) zapMote(new T.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + 0.03, at.z + (Math.random() - 0.5) * 0.5), new T.Vector3((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.6), Math.random() < 0.4 ? ZAP_WHITE : ZAP_COL, 0.35, 0.03, 1.2);
   } else {
     // (rising: the new body coming up out of the pool as it shrinks into it)
     const k = Math.min(1, (ms - s2) / z.rise); r = 0.65 * (1 - k) + 0.02; at = z.b;
@@ -10287,13 +10368,16 @@ function drawPuddle(z, now) {
   }
   // (the new body unseen until it rises)
   if (ms < s2) for (const id of z.objs) { const o = objs.get(id); if (o) o.group.visible = false; }
+  g.visible = seen > 0.01;
   g.position.set(at.x, at.y + 0.012, at.z);
   g.rotation.set(-Math.PI / 2, 0, yaw);
   g.scale.set(r * wob, r * stretch / wob, 1);
   pool.material.color.setHSL(0.58, 0.12, 0.5 + 0.12 * Math.sin(ms * 0.02));
-  rim.material.opacity = 0.6 + 0.4 * Math.random();
-  // (live sparks round its rim, all the while)
+  pool.material.opacity = 0.95 * seen;
+  rim.material.opacity = (0.6 + 0.4 * Math.random()) * seen;
+  // (live sparks round its rim, all the while it is seen)
   if (ms < s3) for (let n = 0; n < 3; n++) {
+    if (Math.random() >= seen) continue;
     const q = Math.random() * Math.PI * 2, rr = r * (0.9 + 0.2 * Math.random());
     zapMote(new T.Vector3(at.x + Math.cos(q) * rr, at.y + 0.04, at.z + Math.sin(q) * rr), new T.Vector3(0, 0.3 + Math.random() * 0.5, 0), ZAP_COL, 0.25, 0.025, 1);
   }
@@ -10689,8 +10773,9 @@ function dropHeld(id) {
 // wand hanging from the belt at the front of the left hip, its crystal down, in their colour. The
 // places come from the body's own meshes (the pelvis's slice at the belt, the chest's back), each
 // part's frame facing +z with its left at +x. Seated (driving, riding) the long gun is not drawn:
-// it would pass through the seat's back. Your own pelvis and chest are not drawn for you, so
-// neither is what you wear.
+// it would pass through the seat's back (astride a bike it is: `ASTRIDE`, D-192). Your own pelvis
+// and chest are not drawn for you, so neither is what you wear.
+const ASTRIDE = new Set(['motorbike', 'ebike']);
 const wornMesh = {}, wornOf = new Map(), wornAt = { done: false }, wnA = new T.Vector3(), wnQ = new T.Quaternion(), wnP = new T.Vector3();
 function wornPlaces() {
   if (wornAt.done || wornMesh.pelvis == null || wornMesh.chest == null) return wornAt.done;
@@ -10760,8 +10845,10 @@ function drawWorn(ps) {
     const lit = (frameN + q.id) % 3 === 0;
     if (w.g && gun === 3) placeWorn(w.g, pelvis, wornAt.hip.at, wornAt.hip.q, q.id, lit);
     else if (w.g) {
-      // (its middle along its length at the back's middle; seated, not drawn)
-      if (q.mode !== 0) w.g.g.visible = false;
+      // (its middle along its length at the back's middle; seated, not drawn; astride a bike, with
+      // no seat's back behind them, drawn, D-192)
+      const astride = q.mode === 1 && ASTRIDE.has((vehicles[q.veh] || {}).model);
+      if (q.mode !== 0 && !astride) w.g.g.visible = false;
       else {
         const b = heldBuilt[gun].geo; if (!b.boundingBox) b.computeBoundingBox();
         const zm = (b.boundingBox.min.z + b.boundingBox.max.z) / 2;

@@ -390,6 +390,13 @@ impl Game {
                 (reach_of_level(l * (n / 4.0).sqrt(), r, fo), "crash")
             }
             "fans" if more["on"].as_bool() == Some(true) => (reach_key("fans"), "engine"),
+            // (an overheating engine's strain and steam, each 0.5 s, by how near failing, D-188's
+            // fourth addition)
+            "engine_hot" => {
+                let k =
+                    (f("h") - crate::overheat::STRAIN_FROM) / (1.0 - crate::overheat::STRAIN_FROM);
+                (reach_mix("engine_hot:0", "engine_hot:1", k), "engine")
+            }
             // (a tyre's skid, every 0.1 s while it slides, by how hard: the page's loop)
             "skid" => (reach_mix("skid:0", "skid:1", f("s")), "knock"),
             // (an engine blowing: no sound of its own on the page, the blast that follows it its

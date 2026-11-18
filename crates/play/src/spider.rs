@@ -264,7 +264,7 @@ pub(crate) struct Hunter {
     pub(crate) walker: Walker,
     /// gmgof's walk in progress (for a walker that tracks it), and whether the world has stepped
     /// since it was last set (it advances then).
-    gait: lab::spider_gait::Gait,
+    pub(crate) gait: lab::spider_gait::Gait,
     stepped: bool,
     /// Every body of it, and where it sits against the cephalothorax standing at rest (to stand
     /// it up again).
@@ -329,6 +329,13 @@ pub(crate) struct Hunter {
     pub(crate) mount: Option<crate::wall::Mount>,
     pub(crate) mounted: u32,
     pub(crate) mount_failed: u32,
+    /// Climbing onto a wall the learned way (D-187's second addition, `wall::Learn`).
+    pub(crate) learn: Option<crate::wall::Learn>,
+    /// Not to set out on a learned climb again before this tick (after one ended).
+    pub(crate) learn_after: u64,
+    /// How many learned climbs it set out on, and how many of them got it up onto the top.
+    pub(crate) learn_tries: u32,
+    pub(crate) learn_tops: u32,
 }
 
 /// After a poise its walk takes its legs back from the poise's angles over this long (s, D-187):
@@ -721,6 +728,10 @@ impl Game {
             mount: None,
             mounted: 0,
             mount_failed: 0,
+            learn: None,
+            learn_after: 0,
+            learn_tries: 0,
+            learn_tops: 0,
             foot_probe: Shape::new_sphere(build.tibia.1 + STICK_GAP)?,
         });
         Ok(())
@@ -988,6 +999,19 @@ impl Game {
             let ground = self.floor_at(pos.x, pos.z, pos.y);
             self.squeeze_spider(i, pos, ground);
             self.stick_feet(i);
+            // (someone up out of its reach: it climbs to them the learned way, D-187's second
+            // addition; climbing onto a wall so: its own decisions)
+            if self.den.tune.climb_up
+                && self.spiders[i].told.is_none()
+                && self.spiders[i].rage.car.is_none()
+            {
+                let p = after[i].map(|k| prey[k]);
+                self.learn_brain(i, pos, ground, p);
+            }
+            if self.spiders[i].learn.is_some() {
+                self.learn_tick(i, ground);
+                continue;
+            }
             if self.spiders[i].wait > 0 {
                 self.spiders[i].wait -= 1;
                 self.walk_spider(i);
@@ -1176,7 +1200,7 @@ impl Game {
     }
 
     /// The walk's angles `q` with what is left of the last poise's (D-187), that share easing out.
-    fn unpoised(s: &mut Hunter, mut q: [f32; sp::JOINTS]) -> [f32; sp::JOINTS] {
+    pub(crate) fn unpoised(s: &mut Hunter, mut q: [f32; sp::JOINTS]) -> [f32; sp::JOINTS] {
         if let Some((from, k)) = s.unpoise {
             for j in 0..sp::JOINTS {
                 q[j] += (from[j] - q[j]) * k;
@@ -1433,6 +1457,7 @@ impl Game {
         }
         s.unpoise = None;
         s.mount = None;
+        s.learn = None;
     }
 
     /// Every body of spider `i` put in its standing pose about `at` (on the ground there),
@@ -1472,6 +1497,7 @@ impl Game {
         }
         s.unpoise = None;
         s.mount = None;
+        s.learn = None;
     }
 
     /// After the step: a player on foot (or in an open vehicle, D-86) its cephalothorax touches,
@@ -1846,6 +1872,7 @@ impl Game {
         // (no longer poised or berserk: its eyes calm again, D-187)
         s.poise = None;
         s.mount = None;
+        s.learn = None;
         s.unpoise = None;
         s.climb.held = None;
         if s.rage.car.take().is_some() {

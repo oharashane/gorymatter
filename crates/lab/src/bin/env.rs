@@ -53,7 +53,8 @@ impl Which {
     fn act_len(self) -> usize {
         match self {
             Which::Human(_) => lab::learn::ACT_LEN,
-            Which::Spider | Which::SpiderClimb => lab::spider::ACT_LEN,
+            Which::Spider => lab::spider::ACT_LEN,
+            Which::SpiderClimb => lab::spider_wall::act_len(),
             Which::Trooper => lab::learn::ACT_LEN,
         }
     }
