@@ -148,6 +148,10 @@ pub(crate) struct Tune {
     /// How long it is at a car with the roof still on before it pulls the roof off on purpose (s,
     /// `rip::PULL_AFTER`; a scene or a test that starts there sets 0).
     pub(crate) pull_after: f32,
+    /// After someone up out of its reach on foot (on a ledge, a roof, a car), it climbs the face
+    /// between them the learned way (D-187's second addition, `wall::Learn`); off: it hunts as
+    /// before, from the ground.
+    pub(crate) climb_up: bool,
 }
 
 impl Default for Tune {
@@ -167,6 +171,9 @@ impl Default for Tune {
             rip: true,
             poised: true,
             pull_after: crate::rip::PULL_AFTER,
+            // (off: the first night's pick crumpled at the wall's foot in the town, D-187's second
+            // addition; `PLAY_SPIDER_CLIMB_UP=1` on)
+            climb_up: std::env::var("PLAY_SPIDER_CLIMB_UP").is_ok_and(|v| v.trim() == "1"),
         }
     }
 }
