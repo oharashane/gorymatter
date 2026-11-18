@@ -77,12 +77,11 @@ fn players_ride_astride_the_bikes() {
         // at a stop, the feet down
         let (pelvis, head, feet0, off0) = astride_numbers(&g, slot);
         // under way at 20 km/h, then a turn asked for: the bars turned
-        // (the left foot's lowest and highest in the bike's frame over a second: pedalling, on the
-        // e-bike)
+        // (the left foot's lowest and highest in the bike's frame over a second: held still)
         let mut stroke = (f32::INFINITY, f32::NEG_INFINITY);
         for i in 0..(6.0 / DT) as u32 {
             let v = crate::tests::ebike::state(&g, slot).0;
-            // (the e-bike's W held a little at its speed: its rider pedals)
+            // (W held a little at its speed: on the e-bike nothing pedals, D-192)
             let least = if model == "ebike" { 0.05 } else { 0.0 };
             let f = ((20.0 - v) * 0.3).clamp(least, 1.0);
             let s = if i as f32 * DT > 5.5 { 0.6 } else { 0.0 };
@@ -99,17 +98,38 @@ fn players_ride_astride_the_bikes() {
             "ASTRIDE {model}: the left foot over a second under way, before the turn, {:.2} to {:.2} m up in its frame",
             stroke.0, stroke.1
         );
-        if model == "ebike" {
-            assert!(stroke.1 - stroke.0 > 0.08, "{model}: no pedalling");
-        } else {
-            assert!(
-                stroke.1 - stroke.0 < 0.05,
-                "{model}: the feet still on the pegs"
-            );
-        }
+        // (still on the pegs, or on the e-bike's frame: no pedalling, it has no pedals)
+        assert!(
+            stroke.1 - stroke.0 < 0.05,
+            "{model}: the feet moved {:.2} m",
+            stroke.1 - stroke.0
+        );
         let kmh = crate::tests::ebike::state(&g, slot).0;
         let bars = g.vehs[slot].built.rider.as_ref().map_or(0.0, |r| r.bars());
         let (_, _, feet1, off1) = astride_numbers(&g, slot);
+        {
+            let posed = g.players[0].stride.pose.clone().expect("posed");
+            let (cp, cr) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
+            let l = |part: usize| cr.inverse() * (posed[part].0 - cp);
+            let (fl, fr) = (l(h::FOOT_L), l(h::FOOT_R));
+            println!(
+                "ASTRIDE {model}: under way the feet's middles in its frame at {:.2} {:.2} {:.2} and {:.2} {:.2} {:.2}",
+                fl.x, fl.y, fl.z, fr.x, fr.y, fr.z
+            );
+            // (the e-bike's feet still beside its frame's bottom bracket, where pedals would be:
+            // `ebike::dress`, 0.0, -0.06, -0.09, its beam 0.06 wide)
+            if model == "ebike" {
+                for f in [fl, fr] {
+                    assert!(
+                        f.x.abs() > 0.06
+                            && f.x.abs() < 0.2
+                            && (f.y + 0.06).abs() < 0.08
+                            && (f.z + 0.09).abs() < 0.08,
+                        "{model}: a foot at {f:?}, the bottom bracket at 0.0, -0.06, -0.09"
+                    );
+                }
+            }
+        }
         let ridden = g.vehs[slot].built.ridden();
         println!(
             "ASTRIDE {model}: in its frame (x left, y up, z nose) stopped: pelvis {:.2} {:.2} {:.2}, head {:.2} {:.2} {:.2}, the feet's middles {:.2} and {:.2} m over the floor; the hands {:.3} and {:.3} m from the grips. At {kmh:.0} km/h, the bars at {bars:+.2}: the feet {:.2} and {:.2} m up, the hands {:.3} and {:.3} m off; still on {ridden}",

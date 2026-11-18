@@ -7,7 +7,7 @@
 //! - **On a bike** (`astride_body`): the motorbike's and the e-bike's rider is still the three panels
 //!   welded on (D-14, D-30: their mass keeps the bike up and a crash throws them off as one), but
 //!   nobody sees them now: the player's own body is drawn astride, posed from the bike's frame
-//!   (`Astride`): the hips on the saddle, the knees round the tank or down to the pedals, the trunk
+//!   (`Astride`): the hips on the saddle, the knees round the tank or down to the frame, the trunk
 //!   leaned to the bars, both hands on the grips turning with them (`arms::bars_of`), leaning as the
 //!   bike leans, the feet put down as the bike's own feet come down (`vehicle::feet_down`, D-85).
 //!   Thrown, the panels tumble and the body is drawn curled on them, as a body thrown from a car is.
@@ -100,7 +100,9 @@ pub(crate) struct Astride {
 /// The bikes' riders (`vehicles/motorbike.toml`, `vehicles/ebike.toml`): the hips 12 cm over the
 /// saddle's top (as a seat's are, `seats::seated_body`), behind the motorbike's tank, the feet back on
 /// its pegs and the trunk leaned to its low bars; the e-bike's rider upright on its high saddle, the
-/// feet down to its pedals, and at a stop forward off it, standing over its step-through frame.
+/// feet resting still either side of the low end of its frame (it has no pedals: the owner, "no
+/// pedaling because there are no pedals"), and at a stop forward off the saddle, standing over its
+/// step-through frame.
 pub(crate) fn astride(model: &str) -> Option<Astride> {
     Some(match model {
         "motorbike" => Astride {
@@ -118,7 +120,7 @@ pub(crate) fn astride(model: &str) -> Option<Astride> {
             hips: Vec3::new(0.0, 0.67, -0.28),
             thigh: -1.05,
             spread: 0.06,
-            knee: -1.25,
+            knee: -1.45,
             lean: 0.3,
             down_thigh: -0.15,
             down_spread: 0.25,
@@ -129,20 +131,12 @@ pub(crate) fn astride(model: &str) -> Option<Astride> {
     })
 }
 
-/// Pedalling (D-192): how far a thigh swings either way of its sitting (rad), how much more a knee
-/// bends at the top of the stroke than at the bottom, and the crank's turns a second for a metre a
-/// second along (a city bike's gearing: about 75 turns a minute at 20 km/h), at most `PEDAL_MOST`.
-pub(crate) const PEDAL_THIGH: f32 = 0.28;
-pub(crate) const PEDAL_KNEE: f32 = 0.55;
-pub(crate) const PEDAL_RATE: f32 = 0.22;
-pub(crate) const PEDAL_MOST: f32 = 1.6;
 /// The feet come up and go down over about this long (s): eased toward the bike's own feet
 /// (`vehicle::feet_down`) at this time constant.
 pub(crate) const FEET_EASE: f32 = 0.15;
 
 /// A body astride a `model` bike posed `bike` (its chassis's centre and turn): its parts' poses,
-/// the feet down by `feet` (0 up on the pegs or pedals, 1 down at a stop), pedalling at the crank's
-/// `pedal` phase (rad) if it pedals, the head turned to `look`
+/// the feet down by `feet` (0 up on the pegs or its frame, 1 down at a stop), the head turned to `look`
 /// (yaw left and pitch up against the bike's nose). The arms reach the bars after (`arms`).
 pub(crate) fn astride_body(
     spec: &h::Spec,
@@ -150,7 +144,6 @@ pub(crate) fn astride_body(
     bike: (Vec3, Quat),
     model: &str,
     feet: f32,
-    pedal: Option<f32>,
     look: (f32, f32),
 ) -> Option<Vec<(Vec3, Quat)>> {
     let a = astride(model)?;
@@ -158,26 +151,13 @@ pub(crate) fn astride_body(
     let f = feet.clamp(0.0, 1.0);
     let mix = |up: f32, down: f32| up + (down - up) * f;
     let mut pose = seated(stand);
-    for (thigh, shin, out, half) in [
-        (h::THIGH_L, h::SHIN_L, 1.0f32, 0.0f32),
-        (h::THIGH_R, h::SHIN_R, -1.0, std::f32::consts::PI),
+    for (thigh, shin, out) in [
+        (h::THIGH_L, h::SHIN_L, 1.0f32),
+        (h::THIGH_R, h::SHIN_R, -1.0),
     ] {
-        // (pedalling: each foot round the crank, half a turn from the other, the knee most bent at
-        // the top of the stroke; none with the feet down)
-        let (lift, bend) = match pedal {
-            Some(phase) => {
-                let p = phase + half;
-                let k = 1.0 - f;
-                (
-                    PEDAL_THIGH * p.sin() * k,
-                    PEDAL_KNEE * (0.5 + 0.5 * p.sin()) * k,
-                )
-            }
-            None => (0.0, 0.0),
-        };
-        set(&mut pose, thigh, 0, mix(a.thigh, a.down_thigh) - lift);
+        set(&mut pose, thigh, 0, mix(a.thigh, a.down_thigh));
         set(&mut pose, thigh, 2, out * mix(a.spread, a.down_spread));
-        set(&mut pose, shin, 0, mix(a.knee, a.down_knee) - bend);
+        set(&mut pose, shin, 0, mix(a.knee, a.down_knee));
     }
     // (the lean to the bars from the waist, the abdomen most)
     set(&mut pose, h::ABDOMEN, 0, a.lean * 0.6);

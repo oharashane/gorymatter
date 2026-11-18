@@ -1217,10 +1217,8 @@ struct Stride {
     phase: f32,
     last: Option<Vec3>,
     pose: Option<Vec<(Vec3, Quat)>>,
-    /// Astride a bike (D-192): how far the feet are down (0 up, 1 down at a stop), eased, and the
-    /// crank's phase pedalling the e-bike (rad).
+    /// Astride a bike (D-192): how far the feet are down (0 up, 1 down at a stop), eased.
     feet: f32,
-    crank: f32,
 }
 
 /// The players' body and its motion, loaded once: the LibreQuake Ranger (BSD-3), the walk
@@ -6159,7 +6157,6 @@ impl Game {
                 }
                 Mode::Drive { veh } => {
                     let look = (p.input.look[0], p.input.look[1]);
-                    let gas = p.input.f;
                     self.players[k].stride.last = None;
                     let v = self.vehs.get(veh);
                     match (v, v.and_then(|v| v.seat.as_ref())) {
@@ -6178,20 +6175,8 @@ impl Game {
                                 let st = &mut self.players[k].stride;
                                 let want = vehicle::feet_down(ahead);
                                 st.feet += (want - st.feet) * (DT / astride::FEET_EASE).min(1.0);
-                                // (the e-bike pedalled while W is held and it goes, D-119's
-                                // pedal assist)
-                                let pedal =
-                                    (model == "ebike" && gas > 0.0 && ahead > 0.3).then(|| {
-                                        let rate =
-                                            (ahead * astride::PEDAL_RATE).min(astride::PEDAL_MOST);
-                                        st.crank = (st.crank + rate * std::f32::consts::TAU * DT)
-                                            .rem_euclid(std::f32::consts::TAU);
-                                        st.crank
-                                    });
                                 let feet = st.feet;
-                                astride::astride_body(
-                                    &kit.spec, &stand, cr, model, feet, pedal, look,
-                                )
+                                astride::astride_body(&kit.spec, &stand, cr, model, feet, look)
                             })
                         }
                         // (sitting as the car is built for, `seats::sit`)
