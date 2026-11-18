@@ -37,7 +37,9 @@ use super::*;
 use crate::city::base::Door as DoorSpec;
 use crate::trooper::{Life, Mood};
 use lab::march::{self, Style};
-use oxijolt::{ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState};
+use oxijolt::{
+    ConstraintId, HingeConstraint, HingeConstraintSettings, MotorSettings, MotorState, RagdollId,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How often a robot of the base thinks (ticks).
@@ -248,8 +250,12 @@ pub(crate) struct Brain {
     pub(crate) no_place: bool,
     track: Option<(u64, Vec3)>,
     walking: u32,
-    /// How many times it has zapped, for the tests.
+    /// How many times it has zapped, for the tests; until when it is in a zap's transfer.
     pub(crate) zaps: u32,
+    pub(crate) zap_busy: u64,
+    /// When and where it last zapped from fallen (a second fall soon after, near by, zaps as a
+    /// stuck one: see `ZAP_AGAIN`).
+    fell_zap: Option<(u64, Vec3)>,
     /// Its walk's name, for the one made in its place.
     pub(crate) walk: &'static str,
 }
@@ -321,21 +327,62 @@ const LIES: f32 = 600.0;
 /// lying `ZAP_DOWN` s, or trying to walk most of `STUCK_SECS` s and making less than `STUCK_GO` m of
 /// way, zaps to a standing place within `ZAP_REACH` m (a kerb's top or a ledge among them, up to
 /// `ZAP_UP` m over or under it, one it can see from where it is), the nearest such place toward where
-/// it was going; at most once in
-/// `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one missing a limb lies as before).
+/// it was going; at most once in `ZAP_GAP` s, so it never flickers. Only a whole robot zaps (one
+/// missing a limb lies as before). The owner, 2026-11-17: "the teleport zap should zap from the
+/// source to the destination, simulating the transfer of energy, star trek effects / and 50ft
+/// travel, and only once every five seconds": so 15 m and 5 s, and the page draws the transfer
+/// (`robot_zap`).
 const ZAP_DOWN: f32 = 2.0;
 const STUCK_SECS: f32 = 4.0;
 const STUCK_GO: f32 = 0.3;
-const ZAP_REACH: f32 = 4.0;
+const ZAP_REACH: f32 = 15.0;
+/// The rings it looks for a place on, nearest first (m); round each, a place every `ZAP_STEP` m at
+/// most (16 at least).
+const ZAP_RINGS: [f32; 7] = [1.5, 2.5, 4.0, 6.0, 9.0, 12.0, ZAP_REACH];
+const ZAP_STEP: f32 = 1.5;
+/// How it goes (the owner, 2026-11-17: "the zap should follow the ground, i'm envisioning a robot
+/// disappearing by sinking down into an electric puddle, the puddle shooting over on the ground,
+/// then the robot rising out of the puddle, as if the puddle was liquid metal, reforming into the
+/// robot. however as cool as that sounds, that wouldn't work if the elevation changes, and in that
+/// case a direct line would be better than following surfaces"): landing within `ZAP_FLAT` m of
+/// the height it stood at, by the puddle: it sinks `ZAP_SINK` s, the puddle runs over the ground at
+/// `ZAP_RUN` m/s (`ZAP_RUN_MIN` s at least), it rises `ZAP_RISE` s; else by the stream of light,
+/// `ZAP_BEAM` s. Its old body lies there while it sinks; it stands still, minding nothing, until
+/// it has risen (and `ZAP_SETTLE` after).
+const ZAP_FLAT: f32 = 0.3;
+const ZAP_SINK: f32 = 0.5;
+const ZAP_RUN: f32 = 18.0;
+const ZAP_RUN_MIN: f32 = 0.25;
+const ZAP_RISE: f32 = 0.6;
+const ZAP_BEAM: f32 = 0.7;
+/// Fallen again within `ZAP_AGAIN` s and `ZAP_AGAIN_NEAR` m of where it last zapped from fallen
+/// (falling against a ledge it cannot step up, zapping the shortest way to just short of it,
+/// walking into it and falling again), it zaps as a stuck one does: to the place nearest where it
+/// was going, up to `ZAP_REACH`.
+const ZAP_AGAIN: f32 = 15.0;
+const ZAP_AGAIN_NEAR: f32 = 2.0;
 const ZAP_UP: f32 = 2.5;
-pub(crate) const ZAP_GAP: f32 = 8.0;
+pub(crate) const ZAP_GAP: f32 = 5.0;
 /// After a zap it stands this long before it walks (s), and lands no nearer another robot than
 /// `ZAP_APART` (m).
 const ZAP_SETTLE: f32 = 0.6;
 const ZAP_APART: f32 = 1.2;
-/// After someone to kill it walks at this pace (m/s asked; march's walk at 2.0 holds on the flat and
-/// goes 0.81 m/s against 0.66 at its own 1.2, D-189's addition; the run fell from 1.6).
-pub(crate) const TERMINATE_PACE: f32 = 2.0;
+/// After someone to kill it walks at this pace (m/s asked, D-189's addition: march's walk at 1.6 goes
+/// 0.75 m/s against 0.66 at its own 1.2; the run fell from 1.6; at 2.0, 0.81 m/s, it held 20 m
+/// but a third of robots walking the yard's legs and 90 m straight fell within two minutes, at 1.6
+/// none).
+pub(crate) const TERMINATE_PACE: f32 = 1.6;
+
+/// The pace after someone to kill: `TERMINATE_PACE`, or `PLAY_TERMINATE_PACE` for a measure.
+pub(crate) fn terminate_pace() -> f32 {
+    static ONCE: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *ONCE.get_or_init(|| {
+        std::env::var("PLAY_TERMINATE_PACE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(TERMINATE_PACE)
+    })
+}
 
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
@@ -360,6 +407,8 @@ impl Brain {
             track: None,
             walking: 0,
             zaps: 0,
+            zap_busy: 0,
+            fell_zap: None,
         }
     }
 
@@ -433,6 +482,8 @@ pub(crate) struct BaseState {
     /// For pictures: when the first player joined, and whether the demo has been done.
     pub(crate) demo_join: Option<u64>,
     pub(crate) demo_done: bool,
+    /// A demo of two steps: the step it is at.
+    pub(crate) demo_stage: u32,
     /// The cells' doors in order, then the tower's.
     pub(crate) doors: Vec<BaseDoor>,
     /// The motorbikes' vehicle slots.
@@ -460,6 +511,8 @@ pub(crate) struct BaseState {
     pub(crate) collateral: u32,
     /// Robots after someone to kill walk at their walk's own pace (a measure's switch).
     pub(crate) no_run: bool,
+    /// Old bodies a zap left sinking into its puddle: when each goes, its ragdoll, its objects.
+    pub(crate) sinking: Vec<(u64, RagdollId, Vec<usize>)>,
 }
 
 impl BaseState {
@@ -1035,6 +1088,16 @@ impl Game {
         }
         let tick = self.tick;
         self.tend_base_doors();
+        // ---- old bodies sunk into a zap's puddle: gone
+        let (due, keep): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.base.sinking).into_iter().partition(|s| s.0 <= tick);
+        self.base.sinking = keep;
+        for (_, id, objs) in due {
+            let _ = self.world.remove_ragdoll(id);
+            for o in objs {
+                self.remove_obj(o);
+            }
+        }
         // ---- the players: dead or gone, provocations by what they do, holds, the jail
         let ids: Vec<u32> = self.players.iter().map(|p| p.id).collect();
         let tracked: Vec<u32> = self
@@ -1299,9 +1362,26 @@ impl Game {
         }
         .unwrap_or_else(|| self.duty_home(t, base));
         let fallen = life != Life::Up;
-        match self.zap_place(t, pelvis, toward, fallen) {
+        let again = fallen
+            && self.troopers.list[t].brain.as_deref().and_then(|b| b.fell_zap).is_some_and(
+                |(at, p)| {
+                    ((tick - at) as f32) * DT < ZAP_AGAIN
+                        && p.with_y(0.0).distance(pelvis.with_y(0.0)) < ZAP_AGAIN_NEAR
+                },
+            );
+        if fallen && let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            b.fell_zap = Some((tick, pelvis));
+        }
+        match self.zap_place(t, pelvis, toward, fallen && !again) {
             Some(spot) => {
-                self.zap_trooper(t, spot, toward, if fallen { "fallen" } else { "stuck" });
+                let why = if again {
+                    "fallen again near by, as if stuck"
+                } else if fallen {
+                    "fallen"
+                } else {
+                    "stuck"
+                };
+                self.zap_trooper(t, spot, toward, why);
                 true
             }
             None => {
@@ -1327,9 +1407,10 @@ impl Game {
             self.world.cast_ray(&ray, &filter).ok().flatten().is_some()
         };
         let mut spots = Vec::new();
-        for (ring, r) in [1.5f32, 2.5, ZAP_REACH].into_iter().enumerate() {
-            for k in 0..16 {
-                let a = k as f32 * std::f32::consts::TAU / 16.0;
+        for (ring, r) in ZAP_RINGS.into_iter().enumerate() {
+            let n = ((std::f32::consts::TAU * r / ZAP_STEP).ceil() as usize).max(16);
+            for k in 0..n {
+                let a = k as f32 * std::f32::consts::TAU / n as f32;
                 let x = at.x + r * a.sin();
                 let z = at.z + r * a.cos();
                 spots.push((ring, Vec3::new(x, 0.0, z)));
@@ -1404,14 +1485,20 @@ impl Game {
         } else {
             Style::named(style_name).unwrap_or(Style::MARCH)
         };
+        // (by the puddle on the level, by the stream up or down: see `ZAP_FLAT`)
+        let foot = self.floor_at(from.x, from.z, from.y + 0.5);
+        let far = (spot - from).with_y(0.0).length();
+        let puddle = (spot.y - foot).abs() <= ZAP_FLAT;
+        let run = (far / ZAP_RUN).max(ZAP_RUN_MIN);
+        let dur = if puddle { ZAP_SINK + run + ZAP_RISE } else { ZAP_BEAM };
         let Ok(nt) = self.spawn_trooper_with(spot, yaw, style, kind, ARMS) else {
             return;
         };
         let mut fresh = self.troopers.list.remove(nt);
         fresh.walker.set_tune(tune);
-        // (it stands a moment on the spot before it walks on: from a standstill straight into a
-        // stride it fell)
-        fresh.start_at = fresh.start_at.max(tick + (ZAP_SETTLE / DT) as u64);
+        // (it stands still until it is made again, and a moment after before it walks on: from a
+        // standstill straight into a stride it fell)
+        fresh.start_at = fresh.start_at.max(tick + ((dur + ZAP_SETTLE) / DT) as u64);
         fresh.pace = pace;
         fresh.mood = self.troopers.list[t].mood;
         let mut old = std::mem::replace(&mut self.troopers.list[t], fresh);
@@ -1422,14 +1509,24 @@ impl Game {
             b.strike = None;
             b.fist_was = None;
             b.zaps += 1;
+            b.zap_busy = tick + (dur / DT) as u64;
             if let Some(who) = b.holding.take() {
                 self.robot_lets_go(who);
             }
             self.troopers.list[t].brain = Some(b);
         }
-        let _ = self.world.remove_ragdoll(old.body.id);
-        for o in old.objs.drain(..) {
-            self.remove_obj(o);
+        // (by the puddle, its old body lies there while it sinks into it; by the stream it goes at
+        // once)
+        let old_objs = old.objs.clone();
+        if puddle {
+            self.base
+                .sinking
+                .push((tick + (ZAP_SINK / DT) as u64, old.body.id, std::mem::take(&mut old.objs)));
+        } else {
+            let _ = self.world.remove_ragdoll(old.body.id);
+            for o in old.objs.drain(..) {
+                self.remove_obj(o);
+            }
         }
         if self.troopers.list[t].mood == Mood::Berserk {
             // (its eyes as they were: the head's object is new)
@@ -1446,7 +1543,24 @@ impl Game {
             spot.y,
             spot.z
         );
-        self.event("robot_zap", from, json!({"to": [spot.x, spot.y, spot.z]}));
+        // (for the page to draw it: the floor under where it was, its old body's parts and its new
+        // one's, which way and its times)
+        let objs = self.troopers.list[t].objs.clone();
+        self.event(
+            "robot_zap",
+            from,
+            json!({
+                "to": [spot.x, spot.y, spot.z],
+                "foot": foot,
+                "objs": objs,
+                "old": if puddle { old_objs } else { Vec::new() },
+                "mode": if puddle { "puddle" } else { "beam" },
+                "sink": ZAP_SINK,
+                "run": run,
+                "rise": ZAP_RISE,
+                "dur": dur,
+            }),
+        );
     }
 
     /// Robot `t`'s mind this tick (see the module's note).
@@ -1459,6 +1573,13 @@ impl Game {
         let here = pelvis.with_y(0.0);
         // fallen or stuck: a zap to a standing place near by (D-189's addition)
         if self.zap_check(t, base) {
+            return;
+        }
+        // (in a zap's transfer: it minds nothing until made again)
+        if self.troopers.list[t].brain.as_deref().is_some_and(|b| tick < b.zap_busy) {
+            let tr = &mut self.troopers.list[t];
+            tr.route.clear();
+            tr.next = 0;
             return;
         }
         if life != Life::Up {
@@ -2591,7 +2712,7 @@ impl Game {
                 self.set_trooper_mood(t, mood);
             }
             // (after someone to kill, its fastest walk that holds, D-189's addition)
-            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(TERMINATE_PACE);
+            let pace = (mood == Mood::Berserk && !self.base.no_run).then_some(terminate_pace());
             self.troopers.list[t].pace = pace;
         }
     }
@@ -2664,6 +2785,61 @@ impl Game {
                 self.jail(0, 0, &b);
             }
             "doom" => self.doom(id, "the base's demo"),
+            // (a zap up onto a ledge, the factory's loading dock 1.2 m high: first the base robot
+            // nearest the first player brought to the yard before the dock, out of the picture;
+            // 5 s on, zapped as a stuck one would be toward the dock's top, by the stream)
+            "zapledge" => {
+                let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                let near = (0..self.troopers.list.len())
+                    .filter(|&t| self.troopers.list[t].brain.is_some())
+                    .min_by(|&a, &b| {
+                        let pa = self.body_at(self.troopers.list[a].body.parts[h::PELVIS]);
+                        let pb = self.body_at(self.troopers.list[b].body.parts[h::PELVIS]);
+                        pa.distance(me).total_cmp(&pb.distance(me))
+                    });
+                if let Some(t) = near {
+                    if self.base.demo_stage == 0 {
+                        let below = Vec3::new(80.0, 0.0, 184.0);
+                        let below = below.with_y(self.floor_at(below.x, below.z, 1.0));
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.duty = Duty::Guard { at: below, facing: 0.0 };
+                        }
+                        self.zap_trooper(t, below, below + Vec3::Z * 5.0, "the base's demo, out of the picture");
+                        self.base.demo_stage = 1;
+                        self.base.demo_done = false;
+                        self.base.demo_join = Some(self.tick - ((secs - 5.0).max(0.0) / DT) as u64);
+                    } else {
+                        let at = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+                        let toward = Vec3::new(80.0, 1.2, 195.0);
+                        if let Some(spot) = self.zap_place(t, at, toward, false) {
+                            if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                                br.duty = Duty::Guard { at: spot, facing: 0.0 };
+                            }
+                            self.zap_trooper(t, spot, toward, "the base's demo");
+                        }
+                    }
+                }
+            }
+            // (the base robot nearest the first player zapped as a stuck one would be, toward a
+            // point 30 m past it from the player: as far as it may, up to 15 m)
+            "zapfar" => {
+                let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+                let near = (0..self.troopers.list.len())
+                    .filter(|&t| self.troopers.list[t].brain.is_some())
+                    .min_by(|&a, &b| {
+                        let pa = self.body_at(self.troopers.list[a].body.parts[h::PELVIS]);
+                        let pb = self.body_at(self.troopers.list[b].body.parts[h::PELVIS]);
+                        pa.distance(me).total_cmp(&pb.distance(me))
+                    });
+                if let Some(t) = near {
+                    let at = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+                    let side = Vec3::new(-(at - me).z, 0.0, (at - me).x).normalize_or(Vec3::X);
+                    let toward = at + side * 30.0;
+                    if let Some(spot) = self.zap_place(t, at, toward, false) {
+                        self.zap_trooper(t, spot, toward, "the base's demo");
+                    }
+                }
+            }
             // (the base robot nearest the first player shoved over at its chest: it lies, then zaps)
             "zap" => {
                 let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
@@ -2682,7 +2858,7 @@ impl Game {
                     println!("play: the base's demo: robot {t} shoved over");
                 }
             }
-            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout, doom or zap"),
+            _ => eprintln!("play: PLAY_BASE_DEMO is zombie, caught, breakout, doom, zap, zapfar or zapledge"),
         }
     }
 }

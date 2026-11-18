@@ -5,8 +5,10 @@
 //! where its loudness depends on what the event says, or a loop the page plays. Made again when a
 //! page sound changes; play's `every_page_sound_has_a_loudness` says when one has none. The rows
 //! `fire` (a fire's crackle) and `ignite` (the fire spell's whoosh) were made by the same script on
-//! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap) the same way (D-189's addition),
-//! and the police's seven, `police_*`, on 2026-11-17 (D-191), the rest left as made.
+//! 2026-11-16 and added (D-188), and `robot_zap` (a base robot's zap, stretched over its transfer since) the same way (D-189's additions),
+//! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
+//! addition) the same way on 2026-11-17, and the police's seven, `police_*`, on 2026-11-17 (D-191),
+//! the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -20,10 +22,13 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("blade:1", 0.0584, 4.0, 1.2),
     ("bolt", 0.1847, 4.0, 1.2),
     ("boom", 0.7777, 4.0, 1.2),
+    ("burnt", 0.0692, 4.0, 1.2),
     ("burst", 0.3733, 4.0, 1.2),
     ("cabhail", 0.0330, 4.0, 1.2),
     ("cabpick", 0.0470, 4.0, 1.2),
     ("car_back", 0.0420, 4.0, 1.2),
+    ("catch", 0.0224, 4.0, 1.2),
+    ("cells_vent", 0.1632, 4.0, 1.2),
     ("chomp", 0.3054, 4.0, 1.2),
     ("connect-mode", 0.0422, 4.0, 1.2),
     ("connect-start", 0.0450, 4.0, 1.2),
@@ -87,6 +92,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("linked", 0.0850, 4.0, 1.2),
     ("load", 0.0089, 4.0, 1.2),
     ("loaded", 0.1750, 4.0, 1.2),
+    ("motor_sparks", 0.1176, 4.0, 1.2),
     ("overheat", 0.1586, 4.0, 1.2),
     ("pane:0", 0.1925, 4.0, 1.2),
     ("pane:1", 0.2639, 4.0, 1.2),
@@ -126,7 +132,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("robot_hit", 0.0979, 4.0, 1.2),
     ("robot_honk", 0.0830, 4.0, 1.2),
     ("robot_pulled", 0.0384, 4.0, 1.2),
-    ("robot_zap", 0.3095, 4.0, 1.2),
+    ("robot_zap", 0.3093, 4.0, 1.2),
     ("search", 0.0998, 4.0, 1.2),
     ("sever", 0.0454, 4.0, 1.2),
     ("shift", 0.0698, 4.0, 1.2),
@@ -152,6 +158,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("sword_douse", 0.0320, 4.0, 1.2),
     ("sword_drop", 0.0350, 4.0, 1.2),
     ("sword_throw", 0.0560, 4.0, 1.2),
+    ("tank_tore", 0.0776, 4.0, 1.2),
     ("tear:glass", 0.3102, 4.0, 1.2),
     ("tear:metal", 0.0825, 4.0, 1.2),
     ("throw:beam", 0.1076, 4.0, 1.2),

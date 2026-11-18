@@ -823,6 +823,11 @@ impl Walker {
         spot
     }
 
+    /// The way its feet face, between the two (rad): what it counts itself turned to.
+    pub fn feet_facing(&self) -> f32 {
+        self.feet_yaw[0] + 0.5 * angle_diff(self.feet_yaw[1], self.feet_yaw[0])
+    }
+
     /// The swinging ankle's place on its way at swing share `x` (0 at lift, 1 at touchdown).
     fn swing_at(&self, x: f32) -> Vec3 {
         let st = &self.style;
