@@ -8,6 +8,7 @@
 //! the physics: a client sends its keys and where it looks, and draws what the server sends.
 
 mod arms;
+mod astride;
 mod autodrive;
 mod base;
 mod bats;
@@ -1197,6 +1198,8 @@ struct Stride {
     phase: f32,
     last: Option<Vec3>,
     pose: Option<Vec<(Vec3, Quat)>>,
+    /// Astride a bike (D-192): how far the feet are down (0 up, 1 down at a stop), eased.
+    feet: f32,
 }
 
 /// The players' body and its motion, loaded once: the LibreQuake Ranger (BSD-3), the walk
@@ -5482,6 +5485,13 @@ impl Game {
                 });
             // (the monster truck's frame is drawn as its tubes, D-132)
             let frame = model == "monster" && t.body == Some(built.chassis);
+            // (a bike's rider's panels: the player's own body is drawn astride over them, D-192)
+            let rider_panel = file.rider.as_ref().is_some_and(|r| {
+                built
+                    .panels
+                    .iter()
+                    .any(|p| Some(p.body) == t.body && r.panels.contains(&p.id))
+            });
             // (the helicopter's wheels are Jolt's alone, never drawn: its skids are, D-134; a
             // tracked machine's road wheels are inside its tracks' guards, D-142)
             let skid = (model == heli::MODEL || file.tracked().is_some()) && t.body.is_none();
@@ -5499,6 +5509,7 @@ impl Game {
                 || bar
                 || frame
                 || skid
+                || rider_panel
             {
                 json!({"hidden": true})
             } else if ebike_teal {
@@ -6044,8 +6055,8 @@ impl Game {
     /// Every player's body posed for this tick (D-27): on foot from the walk, its phase
     /// carried on by the ground you cover (a stride that lengthens with speed, so the feet do
     /// not slide), standing still when you do, its swing grown toward a run, a stride's leap
-    /// in the air; seated on the driver's seat in a car; not drawn on the bike (its rider is
-    /// the bike's own), thrown or dead.
+    /// in the air; seated on the driver's seat in a car; astride a bike, over its rider's hidden
+    /// panels (D-192); curled thrown; not drawn dead.
     fn pose_puppets(&mut self) {
         let Some(kit) = self.pkit.as_ref() else {
             return;
@@ -6101,6 +6112,11 @@ impl Game {
                     // (its lowest part at the capsule's foot, on the ground or in the air)
                     let at = feet - fwd * 0.08;
                     let mut posed = puppet_pose(&kit.spec, at, facing, &action, true);
+                    // (the head nods to where they look, D-192: the body faces the look's way)
+                    let pitch = self.players[k].input.pitch;
+                    if pitch != 0.0 {
+                        astride::look_head(&mut posed, facing, 0.0, pitch);
+                    }
                     // leaning out: the body above the hips tipped and shifted that way
                     let lean = self.players[k].lean;
                     if lean != 0.0 && posed.len() > h::FOREARM_R {
@@ -6126,36 +6142,61 @@ impl Game {
                     Some(posed)
                 }
                 Mode::Drive { veh } => {
+                    let look = (p.input.look[0], p.input.look[1]);
                     self.players[k].stride.last = None;
-                    match self.vehs.get(veh).and_then(|v| v.seat.as_ref()) {
+                    let v = self.vehs.get(veh);
+                    match (v, v.and_then(|v| v.seat.as_ref())) {
+                        // (astride a bike, its rider's panels hidden under the body, D-192; the
+                        // owner: "should come up (legs bent) when riding/moving")
+                        (Some(v), _)
+                            if v.built.rider.is_some() && astride::astride(v.model).is_some() =>
+                        {
+                            let model = v.model;
+                            let at = self.world.body(v.built.chassis).ok().map(|b| {
+                                let cr = (Vec3::from(b.position()), Quat::from(b.rotation()));
+                                let ahead = Vec3::from(b.linear_velocity()).dot(cr.1 * Vec3::Z);
+                                (cr, ahead)
+                            });
+                            at.and_then(|(cr, ahead)| {
+                                let st = &mut self.players[k].stride;
+                                let want = vehicle::feet_down(ahead);
+                                st.feet += (want - st.feet) * (DT / astride::FEET_EASE).min(1.0);
+                                let feet = st.feet;
+                                astride::astride_body(&kit.spec, &stand, cr, model, feet, look)
+                            })
+                        }
                         // (sitting as the car is built for, `seats::sit`)
-                        Some(seat) => pose(&self.world, seat.body).map(|cr| {
-                            seats::seated_body(&kit.spec, &stand, cr, self.vehs[veh].model)
-                        }),
-                        None => None,
+                        (Some(v), Some(seat)) => pose(&self.world, seat.body)
+                            .map(|cr| seats::seated_looking(&kit.spec, &stand, cr, v.model, look)),
+                        _ => None,
                     }
                 }
                 Mode::Beam { car } => {
+                    let look = (p.input.look[0], p.input.look[1]);
                     self.players[k].stride.last = None;
                     let cr = self.beam_seat(car);
-                    Some(seats::seated_body(
+                    Some(seats::seated_looking(
                         &kit.spec,
                         &stand,
                         cr,
                         self.beams[car].model,
+                        look,
                     ))
                 }
-                // (riding shotgun, D-82: seated as a driver is, in the other seat)
+                // (riding shotgun, D-82: seated as a driver is, in the other seat; the head where
+                // they look, against the car's nose, D-192)
                 Mode::Ride { .. } => {
+                    let (yaw, pitch) = (p.input.yaw, p.input.pitch);
                     self.players[k].stride.last = None;
                     let model = self.riding(k).map(|car| self.car_model(car));
-                    self.rider_seat(k)
-                        .zip(model)
-                        .map(|(cr, m)| seats::seated_body(&kit.spec, &stand, cr, m))
+                    self.rider_seat(k).zip(model).map(|(cr, m)| {
+                        let look = (astride::yaw_in(cr.1, yaw), pitch);
+                        seats::seated_looking(&kit.spec, &stand, cr, m, look)
+                    })
                 }
                 // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
                 // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
-                // rider is the bike's own panels)
+                // rider's panels hidden under it too, D-192)
                 Mode::Thrown { obj, body, .. } => {
                     self.players[k].stride.last = None;
                     let hidden = self.objs.get(obj).is_some_and(|o| {
@@ -9888,6 +9929,9 @@ impl Game {
             still: 0.0,
             t: 0.0,
         };
+        // (tumbling, drawn curled on the panels as a bail is, D-192)
+        self.players[k].thrown_from = None;
+        self.players[k].bailed = true;
         self.vehs[slot].driver = None;
     }
 
@@ -11356,6 +11400,7 @@ mod tests {
     mod prowl;
     mod race;
     mod rearview;
+    mod riders;
     mod risers;
     mod rival;
     mod roadkill;
@@ -18889,7 +18934,8 @@ mod tests {
         g.enter_running(0, bike).expect("on");
         g.players[0].mode = Mode::Drive { veh: bike };
         g.step();
-        assert!(g.players[0].stride.pose.is_none(), "not drawn on the bike");
+        // (astride it, D-192: the old boxes were drawn here before)
+        assert!(g.players[0].stride.pose.is_some(), "drawn on the bike");
         g.exit_vehicle(0);
         g.step();
         g.kill(0, Cause::Other).expect("dead");

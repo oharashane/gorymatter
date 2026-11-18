@@ -1099,6 +1099,82 @@ async function phase(pages, track, who) {
       const removed = D.messages.filter((m) => m.t === 'objs' && m.at >= left).flatMap((m) => m.remove || []);
       check('leave: D (a raw socket) is told B left', gone.D !== undefined && ids.every((x) => x === null || removed.includes(x)), `B out of the names and the snapshot ${gone.D !== undefined ? ms(gone.D) : 'never'} after; ${ids.filter((x) => x !== null && removed.includes(x)).length} of B's ${ids.filter((x) => x !== null).length} body parts looked at removed`);
     }
+    // ---- A on the motorbike by the start, C looking on (from the dealership): A is drawn as their own body astride it,
+    // never as the old boxes (D-192: "we should always see the real player")
+    {
+      // (the motorbike nearest the start, on C's page; in the bike's frame, x its left, y up, z its
+      // nose: its saddle's hips and its grips, `astride.rs` and `arms::bars_of`)
+      const bikeSlot = await A.ev((start) => {
+        const P = window.__play;
+        let best = null;
+        P.vehicles().forEach((v, i) => {
+          if (!v || v.model !== 'motorbike') return;
+          const c = P.drawnPose(v.chassis);
+          if (!c) return;
+          const d = Math.hypot(c[0] - start[0], c[2] - start[2]);
+          if (!best || d < best.d) best = { i, d };
+        });
+        return best ? best.i : null;
+      }, D.welcome.city.start);
+      const bikeAt = bikeSlot === null ? null : await A.ev((s) => { const P = window.__play, c = P.drawnPose(P.vehicles()[s].chassis); return c ? c.slice(0, 3) : null; }, bikeSlot);
+      let on = null;
+      if (bikeAt) {
+        const spot = [bikeAt[0] + 1.2, bikeAt[1], bikeAt[2]];
+        await walkToPoint(A, spot, 0.6, 30);
+        const gap = await stepTo(A, spot, 0.4);
+        note(`bike: A ${f2(gap)} m from the spot beside the motorbike, mode ${await A.mode()}`);
+        const w0 = Date.now(), t0 = serverNow();
+        A.useSeen = [];
+        while (on === null && serverNow() - t0 < 6 && Date.now() - w0 < 90000) {
+          await A.ev((s) => { const P = window.__play, c = P.drawnPose(P.vehicles()[s].chassis); if (c) P.lookAt([c[0], c[1] + 0.3, c[2]]); }, bikeSlot);
+          await waitServer(0.15);
+          const u = await A.ev(() => window.__play.eUse());
+          A.useSeen.push(JSON.stringify(u));
+          if (u && u.k === 'handle' && u.veh === bikeSlot) {
+            await A.ev(() => window.__play.press('KeyE'));
+            if (await until(1.5, async () => (await A.mode()) === 1)) on = Date.now() - w0;
+          }
+        }
+      }
+      check('bike: A gets on the motorbike by the start', on !== null, on !== null ? `on in ${ms(on)}` : `not on (bike ${bikeSlot} at ${JSON.stringify(bikeAt)}; E offered ${offered(A)})`);
+      if (on !== null) {
+        await waitServer(1.0);
+        // what C draws of A and of the bike, in the bike's frame
+        const seen = await C.ev(([s, who]) => {
+          const P = window.__play, v = P.vehicles()[s], c = v && P.drawnPose(v.chassis);
+          if (!c) return null;
+          const [x, y, z, w] = c.slice(3);
+          const local = (p) => {
+            const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], q = [-x, -y, -z, w];
+            const ix = q[3] * d[0] + q[1] * d[2] - q[2] * d[1], iy = q[3] * d[1] + q[2] * d[0] - q[0] * d[2], iz = q[3] * d[2] + q[0] * d[1] - q[1] * d[0], iw = -q[0] * d[0] - q[1] * d[1] - q[2] * d[2];
+            return [ix * q[3] + iw * -q[0] + iy * -q[2] - iz * -q[1], iy * q[3] + iw * -q[1] + iz * -q[0] - ix * -q[2], iz * q[3] + iw * -q[2] + ix * -q[1] - iy * -q[0]];
+          };
+          const parts = {};
+          for (const n of ['pelvis', 'head', 'forearm_l', 'forearm_r', 'shin_l', 'shin_r']) { const p = P.part(who, n); parts[n] = p ? local(p).map((u) => +u.toFixed(2)) : null; }
+          // (the bike's objects over its saddle, where the old rider's torso and head boxes were: each
+          // drawn with nothing now)
+          const over = [];
+          for (const id of v.body || []) {
+            const p = P.drawnPose(id);
+            if (!p) continue;
+            const l = local(p);
+            if (l[1] > 0.45 && Math.abs(l[2]) < 0.4 && Math.abs(l[0]) < 0.3) over.push({ id, at: l.map((u) => +u.toFixed(2)), colours: (P.objColours(id) || []).length });
+          }
+          return { parts, over, me: (P.players().find((q) => q.id === who) || {}).mode };
+        }, [bikeSlot, A.id]);
+        const pts = seen ? seen.parts : {};
+        const near = (p, q, r) => !!p && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < r;
+        const body = !!seen && seen.me === 1 && near(pts.pelvis, [0, 0.4, -0.18], 0.3) && !!pts.head && pts.head[1] > pts.pelvis[1] + 0.35
+          && near(pts.forearm_l, [0.3, 0.42, 0.55], 0.45) && near(pts.forearm_r, [-0.3, 0.42, 0.55], 0.45) && !!pts.shin_l && !!pts.shin_r;
+        const boxes = !!seen && seen.over.length >= 2 && seen.over.every((o) => o.colours === 0);
+        check('bike: C draws A astride the motorbike as their body, not a box', body && boxes,
+          seen ? `A's parts in the bike's frame (x left, y up, z nose): ${JSON.stringify(pts)}; the bike's objects over its saddle ${JSON.stringify(seen.over)} (colours drawn)` : 'the bike not drawn');
+        const cAt = await C.ev((who) => window.__play.part(who, 'pelvis'), A.id);
+        if (cAt) await C.shot('bike-c-sees-a-ride.png', [cAt[0] + 2.2, cAt[1] + 0.6, cAt[2] + 2.2, cAt[0], cAt[1] + 0.1, cAt[2]]);
+        await A.ev(() => window.__play.quit());
+        await waitServer(0.8);
+      }
+    }
     // ---- the horde, last (the players' checks are done): zombies climb out across the town, and
     // A, C and D get and draw their bodies alike, under the load of a crowd of ragdolls. The rest of
     // the check runs with none (`CALM`); here the server is told, by its settings file read again,
