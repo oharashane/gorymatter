@@ -82,6 +82,15 @@ const OFF_FROM: f32 = 1.2;
 const OFF_DROP: f32 = 1.0;
 const FALL_OFF: f32 = 5.0;
 const SUSTAIN_SECS: f32 = 25.0;
+/// The front pair's pay (`LAB_CLIMB_PAY=front`: the sustain pay and this; the owner, 2026-11-17:
+/// "1.5 times the spider weight is too much per leg, 0.8 is better, it should be incentivized to
+/// use two front legs to pull itself up"): each front foot stuck to the face over its
+/// cephalothorax's middle paid `FRONT_HIGH` a decision, and `FRONT_PULL` times the whole body's
+/// climb (m/s) while it is; a front foot taking a new hold on the face higher than its last paid
+/// `REPLANT` a metre of the height gained (at most a metre).
+const FRONT_HIGH: f32 = 0.15;
+const FRONT_PULL: f32 = 1.0;
+const REPLANT: f32 = 1.0;
 /// The honest measure (D-187's second addition): the whole body up is its lower part's middle at
 /// least `HIGH_UP` m over the floor; down at the end, under `DOWN_AT` m.
 pub const HIGH_UP: f32 = 1.5;
@@ -101,6 +110,39 @@ pub fn lie_up() -> Option<f32> {
             .and_then(|v| v.trim().parse::<f32>().ok())
             .filter(|s| *s > 0.0)
     })
+}
+
+/// A policy that also chooses which feet hold (D-187's second addition, `LAB_CLIMB_CHOOSE=1`; the
+/// owner, 2026-11-17: "would it help if the spider feet were stickier? i really like the idea of
+/// some voluntary attachment the spider can turn on and off at will per leg to pull itself up"):
+/// `sp::LEGS` more outputs, one a foot, over `CHOOSE_ON` it holds (stuck wherever it touches
+/// something), under minus that it lets go, between them as the hand-written climb says.
+pub const CHOOSE_ON: f32 = 0.33;
+pub fn choose() -> bool {
+    std::env::var("LAB_CLIMB_CHOOSE").is_ok_and(|v| v.trim() == "1")
+}
+
+/// The climb's decision's width: the hinges' corrections, and with `choose` each foot's choice.
+pub fn act_len() -> usize {
+    sp::ACT_LEN + if choose() { sp::LEGS } else { 0 }
+}
+
+/// The sticky feet's numbers for the climb (`LAB_CLIMB_STICK`, `LAB_CLIMB_SHEAR`: shares of its
+/// weight a stuck foot is pulled into its surface by and held against sliding with; D-182's 0.8 and
+/// 0.6 unless given). Physical either way: the pull and the hold are forces at the foot, and the
+/// same pulled back on what it holds where that moves.
+pub fn stick_knobs() -> StickKnobs {
+    let get = |k: &str, d: f32| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .unwrap_or(d)
+    };
+    StickKnobs {
+        stick: get("LAB_CLIMB_STICK", sc::STICK),
+        shear: get("LAB_CLIMB_SHEAR", sc::SHEAR),
+        ..StickKnobs::default()
+    }
 }
 
 /// The lower of the spider's two parts' middles (its cephalothorax's and its abdomen's), m over
@@ -287,9 +329,18 @@ pub struct WallEnv {
     pub high_secs: f32,
     low_most: f32,
     sustain: bool,
+    front: bool,
+    /// The whole body's height when last paid, and each front foot's hold on the face (its
+    /// height) now and the last it had.
+    low_was: f32,
+    front_now: [Option<f32>; 2],
+    front_last: [Option<f32>; 2],
     pub fell_off: bool,
     /// Ticks running it has been on the face while the mount lies it on (`lie_up`).
     lie_on: u64,
+    /// Whether its decisions choose which feet hold (`choose`), and its sticky feet's numbers.
+    pub choosing: bool,
+    knobs: StickKnobs,
 }
 
 impl WallEnv {
@@ -348,9 +399,16 @@ impl WallEnv {
             trace: Vec::new(),
             high_secs: 0.0,
             low_most: 0.0,
-            sustain: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "sustain"),
+            sustain: std::env::var("LAB_CLIMB_PAY")
+                .is_ok_and(|v| v.trim() == "sustain" || v.trim() == "front"),
+            front: std::env::var("LAB_CLIMB_PAY").is_ok_and(|v| v.trim() == "front"),
+            low_was: 0.0,
+            front_now: [None; 2],
+            front_last: [None; 2],
             fell_off: false,
             lie_on: 0,
+            choosing: choose(),
+            knobs: stick_knobs(),
         };
         e.start();
         e
@@ -404,6 +462,8 @@ impl WallEnv {
         self.low_most = 0.0;
         self.fell_off = false;
         self.lie_on = 0;
+        self.front_now = [None; 2];
+        self.front_last = [None; 2];
         // (it settles a moment on its feet first, told to stand)
         self.settling = true;
         for _ in 0..30 {
@@ -414,6 +474,7 @@ impl WallEnv {
         self.since = self.tick;
         let (pos, _, _, _) = self.spider.torso_state(&self.world);
         self.height = pos.y;
+        self.low_was = body_low(&self.world, &self.spider);
     }
 
     pub fn reset(&mut self, seed: u64) -> Vec<f32> {
@@ -528,6 +589,19 @@ impl WallEnv {
         let by_touch = self.pressed > 0 && self.tick < self.pressed + (PRESS_HOLD / DT) as u64;
         self.gait
             .squeeze(if on_wall || by_touch { 1.0 } else { 0.0 }, 0.0);
+        // (each foot's own choice, where it makes one)
+        self.climb.choose = (self.choosing && share > 0.0).then(|| {
+            std::array::from_fn(|leg| {
+                let a = act.get(sp::ACT_LEN + leg).copied().unwrap_or(0.0);
+                if a > CHOOSE_ON {
+                    Some(true)
+                } else if a < -CHOOSE_ON {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+        });
         sc::stick_feet(
             &mut self.world,
             &self.spider,
@@ -536,7 +610,7 @@ impl WallEnv {
             false,
             &self.probe,
             &mut self.climb,
-            &StickKnobs::default(),
+            &self.knobs,
         );
         let found = sc::face_ahead(&self.world, &self.spider, &self.climb, 4.0);
         if found.is_some() {
@@ -756,9 +830,11 @@ impl WallEnv {
             && self.low_most >= OFF_FROM
             && low < self.low_most - OFF_DROP
             && on_face_feet <= 1;
-        let n = act.len().max(1) as f32;
-        let effort = act.iter().map(|a| a * a).sum::<f32>() / n;
-        let jerk = act
+        // (effort and jerk on the hinges' corrections: a foot's choice costs nothing)
+        let hinges = &act[..act.len().min(sp::ACT_LEN)];
+        let n = hinges.len().max(1) as f32;
+        let effort = hinges.iter().map(|a| a * a).sum::<f32>() / n;
+        let jerk = hinges
             .iter()
             .zip(&self.last)
             .map(|(a, b)| (a - b) * (a - b))
@@ -791,6 +867,28 @@ impl WallEnv {
                 self.fell_off = true;
             }
         }
+        if self.front {
+            // (the front pair stuck high on the face pulling it up, and re-planted higher)
+            let rise = ((low - self.low_was) / dt).clamp(0.0, 1.0);
+            for (k, leg) in [0usize, 4].into_iter().enumerate() {
+                let hold = self.climb.feet[leg]
+                    .filter(|f| f.1.dot(Vec3::NEG_Z) > 0.8)
+                    .map(|f| f.0.y);
+                if let Some(h) = hold {
+                    if h > pos.y {
+                        reward += FRONT_HIGH + FRONT_PULL * rise;
+                    }
+                    if self.front_now[k].is_none() {
+                        if let Some(was) = self.front_last[k] {
+                            reward += REPLANT * (h - was).clamp(0.0, 1.0);
+                        }
+                        self.front_last[k] = Some(h);
+                    }
+                }
+                self.front_now[k] = hold;
+            }
+        }
+        self.low_was = low;
         // (what it came to, for a measure)
         self.most = self.most.max(h - rest);
         if self.on_at.is_none() && self.on_face() {
@@ -802,7 +900,7 @@ impl WallEnv {
         if self.deck_at.is_none() && deck > 0.0 {
             self.deck_at = Some(secs);
         }
-        self.last = act;
+        self.last = act[..act.len().min(sp::ACT_LEN)].to_vec();
         let long = if self.sustain {
             SUSTAIN_SECS
         } else {
@@ -847,12 +945,14 @@ pub fn measure(policy: Option<&Policy>, seed: u64, n: usize, trace: bool) -> Vec
                 None => (Mode::Targets, 0.0, 2),
             };
             let mut e = WallEnv::with(seed + k, repeat, mode, share);
+            // (a policy that chooses its feet is measured choosing them)
+            e.choosing = policy.is_some_and(|p| p.act_len > sp::ACT_LEN);
             let mut obs = e.observe();
             let mut ret = 0.0;
             loop {
                 let act = match policy {
                     Some(p) => p.act(&obs),
-                    None => vec![0.0; sp::ACT_LEN],
+                    None => vec![0.0; sp::ACT_LEN + if e.choosing { sp::LEGS } else { 0 }],
                 };
                 let s = e.step(&act);
                 ret += s.reward;

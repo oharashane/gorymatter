@@ -175,7 +175,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     None
                 } else {
                     let p = policy::Policy::load(std::path::Path::new(what))?;
-                    if p.act_len != lab::spider::ACT_LEN || p.obs_len != lab::spider_wall::OBS_LEN {
+                    if (p.act_len != lab::spider::ACT_LEN
+                        && p.act_len != lab::spider::ACT_LEN + lab::spider::LEGS)
+                        || p.obs_len != lab::spider_wall::OBS_LEN
+                    {
                         return Err(format!(
                             "{what}: {} in, {} out: not a climbing spider's ({} in, {} out)",
                             p.obs_len,
