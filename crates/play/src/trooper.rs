@@ -192,6 +192,8 @@ pub(crate) struct Trooper {
     pub(crate) brain: Option<Box<crate::base::Brain>>,
     /// The pace it walks its route at, if not its walk's own (m/s).
     pub(crate) pace: Option<f32>,
+    /// Its last ticks for the census, its jolts, when it was made, its balance's state (D-197).
+    pub(crate) watch: crate::balance::Watch,
 }
 
 /// The robots, their body and what is left of the wrecked.
@@ -209,6 +211,9 @@ pub(crate) struct Troopers {
     /// Limbs torn off, for the tests and the log.
     pub(crate) limbs_lost: u32,
     demo_done: bool,
+    /// The falls census (D-197, for the measures): each robot's last ticks watched, and its falls.
+    pub(crate) census: bool,
+    pub(crate) falls: Vec<crate::balance::Fall>,
 }
 
 /// The robots' body file: `PLAY_ROBOT_BODY`, else the trooper.
@@ -389,6 +394,10 @@ impl Game {
             kind,
             brain: None,
             pace: None,
+            watch: crate::balance::Watch {
+                born: self.tick,
+                ..Default::default()
+            },
         });
         Ok(n)
     }
@@ -427,6 +436,9 @@ impl Game {
     /// its motors.
     pub(crate) fn troopers_tick(&mut self) {
         let tick = self.tick;
+        self.balance_watch();
+        self.balance_car_demo();
+        let mut fell = Vec::new();
         for t in 0..self.troopers.list.len() {
             // (a base robot resting: its body asleep, no walk, D-189)
             if self.troopers.list[t]
@@ -509,6 +521,7 @@ impl Game {
                     tr.cmd.speed = speed;
                     if s.upright() < DOWN_UPRIGHT {
                         tr.life = Life::Down(tick);
+                        fell.push(t);
                         println!("play: robot {t} is down");
                         let _ = self
                             .world
@@ -523,6 +536,8 @@ impl Game {
                         b.pose_arms(tick, &s, &mut desired);
                     }
                     let _ = lab::control::drive(&mut self.world, &tr.body, &s, &desired);
+                    // (the self-balancing assist, D-197)
+                    self.balance_assist(t, &s, &desired);
                 }
                 Life::Down(since) => {
                     // (the get-up does not stand it yet, D-183: it lies, still, unless
@@ -562,6 +577,20 @@ impl Game {
                 }
             }
         }
+        // (the census: why each one fell, D-197)
+        if self.troopers.census {
+            for t in fell {
+                let f = self.fall_of(t);
+                println!(
+                    "play: robot {t} fell at {:.1} s ({}): {} [{}]",
+                    tick as f32 * DT,
+                    f.duty,
+                    f.cause,
+                    f.detail
+                );
+                self.troopers.falls.push(f);
+            }
+        }
     }
 
     /// After the step: each robot's parts' jolts this tick; a limb jolted past `LIMB_OFF` comes
@@ -581,6 +610,8 @@ impl Game {
                         .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()))
                 })
                 .collect();
+            tr.watch.jolt = 0.0;
+            tr.watch.limb = 0.0;
             if tr.last.len() == now.len() {
                 for i in 0..now.len() {
                     if tr.body.spec.parts[i].cut {
@@ -589,6 +620,11 @@ impl Game {
                     // (what the step did to it, less what gravity did)
                     let jolt = (now[i] - tr.last[i] - Vec3::new(0.0, -9.81 * DT, 0.0)).length();
                     tr.peak[i] = tr.peak[i].max(jolt);
+                    if limb_part(i) {
+                        tr.watch.limb = tr.watch.limb.max(jolt);
+                    } else {
+                        tr.watch.jolt = tr.watch.jolt.max(jolt);
+                    }
                     if i == h::HEAD && jolt > HEAD_KILL {
                         wreck.push((t, jolt));
                     } else if limb_part(i) && jolt > LIMB_OFF {
@@ -813,7 +849,7 @@ impl Game {
     /// before it on the lower side to 4 m past it (no parked car, no post: rays at knee and chest
     /// height, a robot's width apart). The edge's foot on the lower side, the way from the lower
     /// side up, and the lower ground's height.
-    fn kerb_near(&self, from: Vec3, most: f32) -> Option<(Vec3, Vec3, f32)> {
+    pub(crate) fn kerb_near(&self, from: Vec3, most: f32) -> Option<(Vec3, Vec3, f32)> {
         let clear = |foot: Vec3, up: Vec3, low: f32| -> bool {
             let side = Vec3::new(up.z, 0.0, -up.x);
             let start = foot - up * 5.0;
@@ -938,6 +974,8 @@ impl Game {
                     let tr = &mut self.troopers.list[t];
                     tr.route = vec![foot + up * 4.0, foot - up * 4.0];
                     tr.start_at = self.tick + wait;
+                    // (`PLAY_ROBOT_LAP=1`: up and down again and again, D-197's films)
+                    tr.lap = std::env::var_os("PLAY_ROBOT_LAP").is_some();
                     println!(
                         "play: robot {t} ({}) at {:.1}, {:.1}, its pelvis object {}",
                         st.name,
@@ -993,6 +1031,26 @@ impl Game {
                     tr.route = vec![end, end + kerb_dir * 0.7];
                     tr.start_at = self.tick + wait;
                     tr.spot_turn = 0.35;
+                    // (`PLAY_ROBOT_ZIGZAG=1`, D-197's films: round and round a zigzag of quarter
+                    // turns 2.5 m apart short of the step, turning as it walks)
+                    if std::env::var_os("PLAY_ROBOT_ZIGZAG").is_some() {
+                        let side = kerb_dir;
+                        tr.route = [
+                            (0.0, 2.5),
+                            (2.5, 2.5),
+                            (2.5, 5.0),
+                            (0.0, 5.0),
+                            (0.0, 2.5),
+                            (-2.5, 2.5),
+                            (-2.5, 0.0),
+                            (0.0, 0.0),
+                        ]
+                        .iter()
+                        .map(|&(x, z)| start + side * x + along * (z - 2.0))
+                        .collect();
+                        tr.lap = true;
+                        tr.spot_turn = 1.2;
+                    }
                     // (`PLAY_ROBOT_KNOCK=S`: shoved over forward S s after it sets off, for the
                     // get-up's pictures with `PLAY_ROBOT_RISE=1`)
                     tr.knock_at = std::env::var("PLAY_ROBOT_KNOCK")

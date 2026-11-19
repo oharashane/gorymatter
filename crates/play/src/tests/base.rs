@@ -1390,9 +1390,10 @@ fn jailbreak_measured() {
     for how in ["pull", "blast", "friend blast", "friend pull"] {
         let (gave, tore, latch, hinge, g) = jailbreak(how);
         println!(
-            "JAILBREAK {how}: latch gave {gave:?} (its most {latch:.0} N·m), hinge tore {tore:?} (its most {:.0} N, {:.0} N·m), the door {:?} degrees open",
+            "JAILBREAK {how}: latch gave {gave:?} (its most {latch:.0} N·m), hinge tore {tore:?} (its most {:.0} N, {:.0} N·m, bent {:.0} N·m·s), the door {:?} degrees open",
             hinge.0,
             hinge.1,
+            g.base.doors[0].bend,
             g.base_door_angle(0)
         );
     }
@@ -1449,4 +1450,197 @@ fn a_cell_door_is_torn_off_or_blasted_open_with_the_wand() {
         gave.is_some() && open > 45.0,
         "a friend's taps from outside blast it open"
     );
+}
+
+/// Cell `c`'s window's bars still in it (either weld holding).
+fn bars_in(g: &Game, c: usize) -> Vec<usize> {
+    (0..g.base.bars.len())
+        .filter(|&i| g.base.bars[i].cell == c && g.base.bars[i].welds.iter().any(Option::is_some))
+        .collect()
+}
+
+/// A window break (D-194's addition, Q209): player 0 jailed in cell 0 with the wand back; `how`:
+/// "pull" (the wand's grab on each bar left in turn, walking back 0.6 s), "blast" (the wand's tap
+/// at the nearest bar every 0.4 s), "friend pull" (player 1 outside the wall doing the same as
+/// "pull"), or "hands" (both hands on a bar, pulling back 4 s). How many bars came out, when the
+/// third did, the most a weld carried.
+fn window_break(how: &str, secs: f32) -> (usize, Option<f32>, f32, Game) {
+    let mut g = town(2);
+    in_cell(&mut g, 0, 0);
+    let b = g.city.base.clone().unwrap();
+    g.jail(0, 0, &b);
+    let w = b.cells[0].window;
+    let inside = Vec3::new(w.x + 1.0, 0.0, w.z);
+    put(&mut g, 0, inside);
+    let k = if how.starts_with("friend") { 1 } else { 0 };
+    if k == 1 {
+        put(
+            &mut g,
+            1,
+            Vec3::new(w.x - b.cells[0].window_deep - 1.0, 0.0, w.z),
+        );
+    }
+    if how != "hands" {
+        g.give_wand(k, Tool::Beam);
+    }
+    for _ in 0..30 {
+        g.step();
+    }
+    let before = bars_in(&g, 0).len();
+    let mut third = None;
+    let mut phase = 0usize;
+    for i in 0..(secs / DT) as usize {
+        let s = i as f32 * DT;
+        let left = bars_in(&g, 0);
+        if before - left.len() >= 3 && third.is_none() {
+            third = Some(s);
+        }
+        let Some(&bar) = left.first() else {
+            g.step();
+            continue;
+        };
+        let at = g.body_at(g.base.bars[bar].body) + Vec3::Y * 0.3;
+        let p = &mut g.players[k].input;
+        p.f = 0.0;
+        match how {
+            "blast" => {
+                p.grab = i % 24 == 0;
+                look_at(&mut g, k, at);
+            }
+            "hands" => {
+                g.players[k].slot = 1;
+                let p = &mut g.players[k].input;
+                p.slot = 1;
+                p.grab = s > 0.2;
+                p.rgrab = s > 0.2;
+                if s < 0.2 {
+                    look_at(&mut g, k, at);
+                } else {
+                    g.players[k].input.f = if s > 0.6 { -1.0 } else { 0.0 };
+                }
+            }
+            _ => {
+                // a 1.8 s round: aim and take hold, walk back 0.6 s (a cell is 5.4 m deep), let go
+                // and step in again
+                let t = s - phase as f32 * 1.8;
+                if t >= 1.8 {
+                    phase += 1;
+                }
+                // (let go standing still, so what it holds is not flung)
+                p.grab = t > 0.15 && t < 1.2;
+                if t < 0.15 {
+                    look_at(&mut g, k, at);
+                }
+                g.players[k].input.f = if t > 0.4 && t < 1.0 {
+                    -1.0
+                } else if (1.2..1.75).contains(&t) {
+                    1.0
+                } else {
+                    0.0
+                };
+            }
+        }
+        g.step();
+    }
+    let out = before - bars_in(&g, 0).len();
+    let peak = g
+        .base
+        .bars
+        .iter()
+        .filter(|b| b.cell == 0)
+        .map(|b| b.peak)
+        .fold(0.0f32, f32::max);
+    (out, third, peak, g)
+}
+
+/// What breaking a cell's window takes (D-194's addition, a measure).
+#[test]
+#[ignore = "a measure: cargo test -p play --release window_bars_measured -- --ignored --nocapture"]
+fn window_bars_measured() {
+    for how in ["pull", "blast", "friend pull", "hands"] {
+        let (out, third, peak, g) = window_break(how, 12.0);
+        let bend = g
+            .base
+            .bars
+            .iter()
+            .filter(|b| b.cell == 0)
+            .flat_map(|b| b.bend)
+            .fold(0.0f32, f32::max);
+        let raw = g
+            .base
+            .bars
+            .iter()
+            .filter(|b| b.cell == 0)
+            .map(|b| b.raw_peak)
+            .fold(0.0f32, f32::max);
+        println!(
+            "WINDOW {how}: {out} of {} bars out, the third at {third:?} s; a weld's most {peak:.0} N (gives past {:.0}), bent at most {bend:.0} N·s (gives past {:.0}), in one tick at most {raw:.0} N",
+            crate::base::WINDOW_BARS,
+            crate::base::BAR_HOLDS,
+            crate::base::BAR_BEND
+        );
+    }
+}
+
+/// D-194's addition, the owner (Q209): "yes let's add barred windows". Jailed with the wand back,
+/// its grab pulls three of the window's four bars out; through the gap and out of the base, they
+/// are targeted for termination (D-189: out of a cell). Both hands on a bar do not pull it out.
+#[test]
+fn a_cell_window_s_bars_come_out_and_you_climb_through() {
+    let (out, third, _, mut g) = window_break("pull", 12.0);
+    println!("WINDOW pull: {out} bars out, the third at {third:?} s");
+    assert!(out >= 3, "the wand pulls the bars out");
+    let b = g.city.base.clone().unwrap();
+    let w = b.cells[0].window;
+    let id = g.players[0].id;
+    let goal = Vec3::new(w.x - b.cells[0].window_deep - 1.2, 0.0, w.z);
+    g.players[0].input = Input::default();
+    // (through the gap: the side the bars left)
+    let gap = {
+        let left: Vec<f32> = bars_in(&g, 0)
+            .iter()
+            .map(|&i| g.body_at(g.base.bars[i].body).z - w.z)
+            .collect();
+        if left.iter().any(|&z| z < 0.0) {
+            0.12
+        } else if left.is_empty() {
+            0.0
+        } else {
+            -0.12
+        }
+    };
+    let mut target = Vec3::new(w.x + 0.6, 0.0, w.z + gap);
+    for n in 0..(8.0 / DT) as usize {
+        let f = feet(&g, 0);
+        if (f - target).with_y(0.0).length() < 0.3 && n > 0 {
+            target = goal.with_z(w.z + gap);
+        }
+        let d = target - f;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.f = if d.with_y(0.0).length() > 0.25 {
+            1.0
+        } else {
+            0.0
+        };
+        g.step();
+    }
+    let f = feet(&g, 0);
+    for bar in g.base.bars.iter().filter(|b| b.cell == 0) {
+        let (c, r) = pose(&g.world, bar.body).unwrap();
+        println!("WINDOW bar at {c:.2}, up {:.2}", (r * Vec3::Y).y);
+    }
+    println!(
+        "WINDOW out: at ({:.2}, {:.2}, {:.2}), in a cell {:?}, outside the wall {}, targeted {}",
+        f.x,
+        f.y,
+        f.z,
+        b.cell_at(f),
+        f.x < w.x - b.cells[0].window_deep,
+        g.base.doomed.contains(&id)
+    );
+    assert!(f.x < w.x - b.cells[0].window_deep, "out through the window");
+    assert!(g.base.doomed.contains(&id), "escaped: termination");
+    let (out, _, peak, _) = window_break("hands", 5.0);
+    println!("WINDOW hands: {out} bars out (a weld's most {peak:.0} N)");
+    assert_eq!(out, 0, "hands do not pull a bar out");
 }

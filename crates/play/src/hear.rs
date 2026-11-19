@@ -352,6 +352,15 @@ impl Game {
                     "glass",
                 )
             }
+            // (prying your way out of a wreck, D-196: the glass's own is the pane's)
+            "pry" => match more["what"].as_str() {
+                Some("glass") => return None,
+                Some("seam") => (reach_key("pry:seam"), "crash"),
+                Some("groan") => (reach_key("pry:groan"), "crash"),
+                Some("latch") => (reach_key("pry:latch"), "knock"),
+                Some("hinge") => (reach_key("pry:hinge"), "crash"),
+                _ => (reach_key("pry:dent"), "knock"),
+            },
             "cut" if more["part"].as_str() == Some("head") => (reach_key("cut:head"), "gore"),
             "cut" => (reach_key("cut:limb"), "gore"),
             "gave" if more["lights"].as_array().is_some_and(|l| !l.is_empty()) => {

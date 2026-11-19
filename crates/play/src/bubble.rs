@@ -29,6 +29,7 @@
 
 use super::*;
 use oxijolt::{Activation, AllowedDofs};
+use std::collections::BTreeMap;
 
 /// The bubble's radius (m), and narrowed to pass a cell's doorway (1.15 m wide): a capsule of this
 /// radius standing as tall as the sphere, inside it, so narrowing never pushes into anything.
@@ -72,6 +73,20 @@ pub(crate) const KNOCK: f32 = 150.0;
 pub(crate) const LOSE: f32 = 150.0;
 /// What may be coming at it is looked for this far round it (m).
 const HIT_LOOK: f32 = 3.0;
+/// Escaping after a rescue (the owner: "if you really try resist or escape, termination mode
+/// should be triggered"): a player let out of a bubble anywhere but a cell who then goes more than
+/// `ESCAPE_FROM` m from where they stood free, while still wanted, is targeted for termination;
+/// standing about there they are only caught again. Watched for `ESCAPE_SECS` s.
+pub(crate) const ESCAPE_FROM: f32 = 4.0;
+const ESCAPE_SECS: f32 = 30.0;
+/// A tug of war (the owner, 2026-11-18, Q210: "yes let's look into battling wands"): a friend's
+/// gravity wand holding a bubble pulls with its strength times what is left of `WAND_FIELD` (m)
+/// from their eye to it; against it the robot's field holds with `FIELD_TUG` N times what is
+/// left of `FIELD_REACH` (m) between the bubble and where its robot would have it. Dragged
+/// `FIELD_REACH` from there, the robot has lost it. Measured in `tests::bubble::tug_measured`.
+pub(crate) const WAND_FIELD: f32 = 12.0;
+pub(crate) const FIELD_TUG: f32 = 12_000.0;
+pub(crate) const FIELD_REACH: f32 = 4.0;
 /// It fades over this (s) as it lets go.
 pub(crate) const FADE: f32 = 0.8;
 /// With nobody holding it this long (s), it lets go where it is.
@@ -102,6 +117,9 @@ pub(crate) struct Bubble {
     pub(crate) aim: Option<Vec3>,
     pub(crate) stage: u8,
     pub(crate) squeezed: bool,
+    /// Let go anywhere but in a cell (a friend's hit, its robot wrecked or its car taken, ...):
+    /// what they do then may be escaping (D-194's addition).
+    pub(crate) rescued: bool,
     /// Its radius now (growing from `R0` as it forms).
     pub(crate) radius: f32,
     pub(crate) down: bool,
@@ -113,6 +131,10 @@ pub(crate) struct Bubble {
     pub(crate) lag_most: f32,
     pub(crate) fastest: f32,
     pub(crate) goal: Option<Vec3>,
+    /// The player whose wand holds it, and the tick it last did (a tug of war); the farthest it
+    /// was dragged from where its robot would have it in one (m), for the tests.
+    pub(crate) tug: Option<(u32, u64)>,
+    pub(crate) tug_most: f32,
     /// What moved near it and its robot before the step (the body, its velocity, its mass, and
     /// whether it was near the robot rather than the bubble), for what hit them; the hardest hit
     /// each took (N·s given up), for the tests.
@@ -131,8 +153,14 @@ pub(crate) struct Bubbles {
     pub(crate) made: u32,
     pub(crate) released: u32,
     pub(crate) log: Vec<(u64, u32, String)>,
-    /// For pictures (`PLAY_BUBBLE_DEMO`): the step it is at.
+    /// For pictures (`PLAY_BUBBLE_DEMO`): the step it is at, and since when.
     pub(crate) demo: u8,
+    pub(crate) demo_since: u64,
+    pub(crate) demo_aim: Vec3,
+    pub(crate) demo_look: [f32; 2],
+    /// Players let out of a bubble by a rescue, not jailed: where they stood free, and when
+    /// (D-194's addition: getting away from there is escaping).
+    pub(crate) freed: BTreeMap<u32, (Vec3, u64)>,
 }
 
 /// Who holds a bubble this tick.
@@ -315,6 +343,7 @@ impl Game {
             aim: None,
             stage: 0,
             squeezed: false,
+            rescued: false,
             radius: R0,
             down: false,
             fading: None,
@@ -322,6 +351,8 @@ impl Game {
             lag_most: 0.0,
             fastest: 0.0,
             goal: None,
+            tug: None,
+            tug_most: 0.0,
             near: Vec::new(),
             p_before: (Vec3::ZERO, Vec3::ZERO),
             hit_most: 0.0,
@@ -444,6 +475,7 @@ impl Game {
     /// toward there; faded ones let their player go; one nobody holds a while lets go.
     pub(crate) fn bubble_tick(&mut self) {
         let tick = self.tick;
+        self.freed_tick();
         let mut i = 0;
         while i < self.bubbles.list.len() {
             let (who, body) = (self.bubbles.list[i].who, self.bubbles.list[i].body);
@@ -530,7 +562,33 @@ impl Game {
             let want_y = floor + float + half;
             let flat = (lead + (goal - pos).with_y(0.0) * GAIN).clamp_length_max(FASTEST);
             let want = flat.with_y(((want_y - pos.y) * RISE_GAIN).clamp(-3.0, 3.0));
-            let impulse = ((want - vel) * PLAYER_MASS).clamp_length_max(FORCE * DT);
+            // (in a tug of war its field holds harder, the less the farther it is dragged)
+            let b = &mut self.bubbles.list[i];
+            let tugged = b.tug.is_some_and(|(_, t)| tick.saturating_sub(t) <= 2);
+            let dragged = (goal.with_y(want_y) - pos).length();
+            let by = b.tug.map_or(0, |t| t.0);
+            let most = if tugged && holder.is_some() {
+                b.tug_most = b.tug_most.max(dragged);
+                FIELD_TUG * (1.0 - dragged / FIELD_REACH).max(0.0)
+            } else {
+                FORCE
+            };
+            let impulse = ((want - vel) * PLAYER_MASS).clamp_length_max(most * DT);
+            if tugged && holder.is_some() && dragged >= FIELD_REACH && !fading {
+                match holder {
+                    Some(Holder::Robot(t)) => {
+                        if let Some(br) = self.troopers.list[t].brain.as_deref_mut() {
+                            br.holding = None;
+                        }
+                    }
+                    Some(Holder::Unit(u)) => self.police.units[u].custody = None,
+                    None => {}
+                }
+                self.bubble_release(
+                    who,
+                    &format!("pulled out of its robot's field by player {by}'s wand"),
+                );
+            }
             if let Ok(mut bm) = self.world.body_mut(body) {
                 bm.activate();
                 let _ = bm.add_impulse(impulse.into());
@@ -755,6 +813,8 @@ impl Game {
         }
         self.bubbles.list[i].fading = Some(tick);
         self.bubbles.list[i].down = true;
+        // (let go anywhere but in a cell: what they do next may be escaping)
+        self.bubbles.list[i].rescued = why != "jailed";
         let (obj, body) = (self.bubbles.list[i].obj, self.bubbles.list[i].body);
         let at = self.body_at(body);
         self.bubbles.released += 1;
@@ -785,6 +845,43 @@ impl Game {
         p.stride.last = None;
         let tick = self.tick;
         self.bubbles.note(tick, b.who, "on their feet again");
+        if b.rescued && !self.base.jailed.contains_key(&b.who) {
+            self.bubbles.freed.insert(b.who, (feet, tick));
+        }
+    }
+
+    /// Each player freed by a rescue: caught again, jailed or gone, forgotten; more than
+    /// `ESCAPE_FROM` from where they stood free while still wanted, escaping: termination.
+    pub(crate) fn freed_tick(&mut self) {
+        let tick = self.tick;
+        let ids: Vec<u32> = self.bubbles.freed.keys().copied().collect();
+        for id in ids {
+            let (at, since) = self.bubbles.freed[&id];
+            let k = self.players.iter().position(|p| p.id == id);
+            let done = k.is_none()
+                || self.bubble_of(id).is_some()
+                || self.base.jailed.contains_key(&id)
+                || self.base.doomed.contains(&id)
+                || !self.base.wanted.contains_key(&id)
+                || (tick - since) as f32 * DT > ESCAPE_SECS;
+            if done {
+                self.bubbles.freed.remove(&id);
+                continue;
+            }
+            let Some(now) = k.and_then(|k| self.base_player_at(k)) else {
+                continue;
+            };
+            let gone = (now - at).with_y(0.0).length();
+            if gone > ESCAPE_FROM {
+                self.bubbles.freed.remove(&id);
+                self.bubbles.note(
+                    tick,
+                    id,
+                    format!("escaping: {gone:.1} m from where the bubble let them go"),
+                );
+                self.doom(id, "escaped after a rescue");
+            }
+        }
     }
 
     /// Player `k` in a bubble, drawn: as they were frozen, at its middle, the head turned where they
@@ -958,7 +1055,19 @@ impl Game {
         let Ok(what) = std::env::var("PLAY_BUBBLE_DEMO") else {
             return;
         };
-        if self.bubbles.demo >= 2 || self.players.len() < 2 {
+        if self.players.len() < 2 {
+            return;
+        }
+        if what == "tug" || what == "tugfar" {
+            self.tug_demo(what == "tugfar");
+            return;
+        }
+        // (escape: the rescue, then the freed player walking off, D-194's addition)
+        if what == "escape" && self.bubbles.demo >= 2 {
+            self.escape_demo();
+            return;
+        }
+        if self.bubbles.demo >= 2 {
             return;
         }
         let secs: f32 = std::env::var("PLAY_BUBBLE_AT")
@@ -982,6 +1091,11 @@ impl Game {
                 .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()))
                 * 0.3;
         let target = if what == "knock" { bubble } else { chest };
+        let what = if what == "escape" {
+            "rescue".to_string()
+        } else {
+            what
+        };
         if self.bubbles.demo == 0 && since >= secs - 1.0 {
             // the friend brought near, looking at it, the wand in hand
             // (the robot's far side from the bubble for the robot; the bubble's far side for it)
@@ -1051,6 +1165,128 @@ impl Game {
                 "play: the bubble's demo: the friend's crate flung at the {}",
                 if what == "knock" { "bubble" } else { "robot" }
             );
+        }
+    }
+
+    /// For pictures (`PLAY_BUBBLE_DEMO=escape`): once the crate has freed the first player, they
+    /// walk off away from the robot (their page's keys set over by the server's, the demo's way)
+    /// until they are targeted, and 3 s more.
+    fn escape_demo(&mut self) {
+        let id = self.players[0].id;
+        if self.players[0].mode != Mode::Walk {
+            return;
+        }
+        let doomed = self.base.doomed.contains(&id);
+        if self.bubbles.demo == 2 && self.bubbles.freed.contains_key(&id) {
+            self.bubbles.demo = 3;
+            println!("play: the bubble's demo: freed, walking off");
+        }
+        if self.bubbles.demo == 3 && doomed {
+            self.bubbles.demo = 4;
+            self.bubbles.demo_since = self.tick;
+        }
+        let walking = self.bubbles.demo == 3
+            || (self.bubbles.demo == 4
+                && ((self.tick - self.bubbles.demo_since) as f32 * DT) < 3.0);
+        if walking {
+            let me = self.base_player_at(0).unwrap_or(Vec3::ZERO);
+            let robot = self
+                .troopers
+                .list
+                .iter()
+                .map(|t| self.body_at(t.body.parts[h::PELVIS]))
+                .min_by(|a, b| a.distance(me).total_cmp(&b.distance(me)))
+                .unwrap_or(me + Vec3::X);
+            let away = (me - robot).with_y(0.0).normalize_or(Vec3::Z);
+            let p = &mut self.players[0].input;
+            p.yaw = (-away.x).atan2(-away.z);
+            p.f = 1.0;
+        } else if self.bubbles.demo == 4 {
+            self.players[0].input.f = 0.0;
+        }
+    }
+
+    /// For pictures (`PLAY_BUBBLE_DEMO=tug|tugfar`, with `PLAY_BASE_DEMO=caught`): `PLAY_BUBBLE_AT`
+    /// s after the first player is in a robot's bubble, the second (the friend) is brought 3.5 m
+    /// (tug) or 9 m (tugfar) from it on its far side from the robot, the wand in hand; a second on
+    /// they take hold of it with the wand and walk back from it 4 s (their keys set by the server,
+    /// the demo's way), then let go.
+    fn tug_demo(&mut self, far: bool) {
+        let secs: f32 = std::env::var("PLAY_BUBBLE_AT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(6.0);
+        let id = self.players[0].id;
+        let tick = self.tick;
+        if self.bubbles.demo == 0 {
+            let Some(i) = self.bubble_of(id) else {
+                return;
+            };
+            let Some(Holder::Robot(t)) = self.bubble_holder(id) else {
+                return;
+            };
+            if ((tick - self.bubbles.list[i].since) as f32 * DT) < secs {
+                return;
+            }
+            let at = self.body_at(self.bubbles.list[i].body);
+            let robot = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
+            let away = (at - robot).with_y(0.0).normalize_or(Vec3::X);
+            let me = at.with_y(0.0) + away * if far { 9.0 } else { 3.5 };
+            let feet = me.with_y(self.floor_at(me.x, me.z, 2.0));
+            if let Some(c) = self.players[1].character
+                && let Ok(mut ch) = self.world.character_mut(c)
+            {
+                let _ = ch.set_position(v3(feet + Vec3::Y * 0.05));
+            }
+            self.give_wand(1, crate::Tool::Beam);
+            self.players[1].slot = 3;
+            self.bubbles.demo_aim = at;
+            self.bubbles.demo = 1;
+            self.bubbles.demo_since = tick;
+            println!(
+                "play: the bubble's demo: the friend brought {} m off with the wand",
+                if far { 9 } else { 3 }
+            );
+            return;
+        }
+        if self.bubbles.demo >= 3 {
+            return;
+        }
+        let s = (tick - self.bubbles.demo_since) as f32 * DT;
+        // (looking where the bubble was as they took hold, all along: the wand holds it there)
+        if s < 1.0
+            && let Some(at) = self.bubble_at(id)
+        {
+            self.bubbles.demo_aim = at;
+        }
+        let aim = self.bubbles.demo_aim;
+        let Some(feet) = self.base_player_at(1) else {
+            return;
+        };
+        let p = &mut self.players[1];
+        p.slot = 3;
+        p.input.slot = 3;
+        if s < 1.0 {
+            let d = aim - (feet + Vec3::Y * (HEIGHT - 0.18));
+            p.input.yaw = (-d.x).atan2(-d.z);
+            p.input.pitch = d.y.atan2(d.with_y(0.0).length());
+        }
+        // (the yaw and pitch kept as at the hold after: the page's own are set over)
+        if s >= 1.0 && self.bubbles.demo == 1 {
+            let d = aim - (feet + Vec3::Y * (HEIGHT - 0.18));
+            self.bubbles.demo_look = [(-d.x).atan2(-d.z), d.y.atan2(d.with_y(0.0).length())];
+            self.bubbles.demo = 2;
+        }
+        let p = &mut self.players[1];
+        if self.bubbles.demo == 2 {
+            p.input.yaw = self.bubbles.demo_look[0];
+            p.input.pitch = self.bubbles.demo_look[1];
+        }
+        p.input.grab = s > 1.0 && s < 6.0;
+        p.input.f = if s > 1.6 && s < 6.0 { -1.0 } else { 0.0 };
+        if s >= 6.0 {
+            self.bubbles.demo = 3;
+            println!("play: the bubble's demo: the friend lets go");
         }
     }
 }

@@ -10,9 +10,10 @@
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
 //! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
-//! `bubble_pop`, the `bubble` hum's loop) and `door_torn` the same way on 2026-11-18 (the police's grab,
+//! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
-//! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, the rest left as made.
+//! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
+//! way that day (D-196), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -20,6 +21,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("bat_dies", 0.0256, 4.0, 1.2),
     ("bats:1", 0.0529, 4.0, 1.2),
     ("bats:10", 0.1917, 4.0, 1.2),
+    ("bar_torn", 0.0890, 4.0, 1.2),
     ("beam", 0.0367, 4.0, 1.2),
     ("bike_lift", 0.0210, 4.0, 1.2),
     ("bite", 0.0824, 4.0, 1.2),
@@ -43,6 +45,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("crash:0", 0.1652, 4.0, 1.2),
     ("crash:0.5", 0.4546, 4.0, 1.2),
     ("crash:1", 0.7337, 4.0, 1.2),
+    ("crawl", 0.0110, 4.0, 1.2),
     ("crunch:0", 0.0277, 4.0, 1.2),
     ("crunch:1", 0.1170, 4.0, 1.2),
     ("crush", 0.4820, 4.0, 1.2),
@@ -118,6 +121,12 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("pop_down", 0.0410, 4.0, 1.2),
     ("pop_up", 0.0360, 4.0, 1.2),
     ("post_down", 0.2170, 4.0, 1.2),
+    ("pry:dent", 0.2321, 4.0, 1.2),
+    ("pry:groan", 0.0732, 4.0, 1.2),
+    ("pry:hinge", 0.1198, 4.0, 1.2),
+    ("pry:latch", 0.1494, 4.0, 1.2),
+    ("pry:seam", 0.0613, 4.0, 1.2),
+    ("pry_strain", 0.0374, 4.0, 1.2),
     ("pulled_out", 0.1503, 4.0, 1.2),
     ("pulse", 0.2300, 4.0, 1.2),
     ("pulse_hit", 0.2900, 4.0, 1.2),

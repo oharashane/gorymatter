@@ -138,7 +138,7 @@ const LATCHES: f32 = 0.02;
 /// A cell's door torn off its hinge (D-194's jailbreak; the owner, 2026-11-18: "i think the player
 /// can blast or bend the cell door or window bars out with it"): its hinge gives once what holds
 /// the leaf on it, averaged over `LATCH_TICKS`, passes `HINGE_FORCE` N pulling it off its pins or
-/// `HINGE_TORQUE` N·m wrenching it (the leaf's own weight is about 590 N and 340 N·m; both hands
+/// `HINGE_TORQUE` N·m wrenching it across its axis (the leaf's own weight is about 590 N and 340 N·m; both hands
 /// pulling it gave at most 1,512 N and 569 N·m, the wand's grab pulling it 2,092 to 3,039 N·m,
 /// `tests::base::jailbreak_measured`). Hung again, shut and latched, `MEND` s after, once nobody stands in its doorway.
 pub(crate) const HINGE_FORCE: f32 = 6000.0;
@@ -146,7 +146,40 @@ pub(crate) const HINGE_TORQUE: f32 = 1500.0;
 /// Blasts bend it: whatever of a wrench past `HINGE_YIELD` N·m (averaged so) adds to its bend, and
 /// past `BEND_MOST` N·m·s of bend it tears (a few of the wand's taps on it from inside).
 pub(crate) const HINGE_YIELD: f32 = 600.0;
+/// A jolt on its stop (the leaf struck outward from inside, in one tick) past this (N·m) bends it
+/// too, by what passes it; walking into it or leaning on it never comes near.
+pub(crate) const STOP_YIELD: f32 = 3000.0;
 pub(crate) const BEND_MOST: f32 = 150.0;
+/// A cell window's bars (D-194's addition): `WINDOW_BARS` steel bars across it, each 3 cm square
+/// (13 kg), welded into the wall at its sill and its head. A weld gives once what it carries,
+/// averaged over `LATCH_TICKS`, passes `BAR_HOLDS` N (a pull), or once blows have bent it past
+/// `BAR_BEND` N·s (whatever of a tick's load passes `BAR_YIELD` N: a blast's jolt, never a pull
+/// by hand): its bar hangs from the other, bent out; both gone, it falls. Three of the four out
+/// leaves room to step through. Set again `MEND` s after one went, once nobody is at the window.
+pub(crate) const WINDOW_BARS: usize = 4;
+pub(crate) const BAR_HOLDS: f32 = 16000.0;
+pub(crate) const BAR_YIELD: f32 = 20000.0;
+pub(crate) const BAR_BEND: f32 = 150.0;
+const BAR_KG: f32 = 13.0;
+const BAR_HALF: f32 = 0.015;
+/// A window's bars as hung (in the window's frame: across it from its middle, m).
+const BAR_AT: [f32; WINDOW_BARS] = [-0.3, -0.1, 0.1, 0.3];
+
+/// A bar of a cell's window: its body and object, its two welds (sill, head) and what each has
+/// carried lately and been bent by.
+pub(crate) struct WindowBar {
+    pub(crate) cell: usize,
+    pub(crate) body: BodyId,
+    pub(crate) obj: usize,
+    pub(crate) welds: [Option<ConstraintId<FixedConstraint>>; 2],
+    load: [VecDeque<f32>; 2],
+    pub(crate) bend: [f32; 2],
+    /// The most each weld carried, averaged (N), and in one tick, for the tests.
+    pub(crate) peak: f32,
+    pub(crate) raw_peak: f32,
+    anchor: BodyId,
+}
+
 /// The doors' collision groups (a leaf never meets its hinge post).
 const GROUP: u32 = 0x7fff_0400;
 
@@ -449,6 +482,11 @@ pub(crate) fn gate_flanks(b: &city::base::Base) -> Vec<(Vec3, f32)> {
     ]
 }
 
+/// Fighting the robot taking you (D-194's addition; the owner: "if you really try resist or escape,
+/// termination mode should be triggered"): `FIGHT_HITS` blows landed on a robot that is after you
+/// within `FIGHT_SECS` s target you for termination. One may be a slip; two is a fight.
+pub(crate) const FIGHT_HITS: usize = 2;
+pub(crate) const FIGHT_SECS: f32 = 10.0;
 /// A wreck this soon after a player hit it is theirs (s).
 const BLAME: f32 = 10.0;
 
@@ -550,6 +588,9 @@ pub(crate) struct BaseState {
     pub(crate) demo_stage: u32,
     /// The cells' doors in order, then the tower's.
     pub(crate) doors: Vec<BaseDoor>,
+    /// The cells' windows' bars (D-194's addition), and when each cell's last went.
+    pub(crate) bars: Vec<WindowBar>,
+    pub(crate) bars_gone: BTreeMap<usize, u64>,
     /// The motorbikes' vehicle slots.
     pub(crate) bikes: Vec<usize>,
     /// The Trump robot at the top of the tower (D-154's robot's index).
@@ -564,6 +605,9 @@ pub(crate) struct BaseState {
     pub(crate) driving: BTreeMap<u32, usize>,
     /// Running from the robot that holds them: since when (by id).
     pub(crate) running: BTreeMap<u32, u64>,
+    /// Each player's landed blows on a robot that was after them, lately (ticks): fighting the
+    /// robot taking them (D-194's addition).
+    pub(crate) fights: BTreeMap<u32, Vec<u64>>,
     /// What happened, for the tests and the log: (tick, player id, what).
     pub(crate) log: Vec<(u64, u32, String)>,
     /// Zombies' parts the robots' blows took off (heads among them), and blows that met a player.
@@ -638,6 +682,10 @@ impl Game {
             self.hang_base_door(i, c.door.clone(), true)?;
         }
         self.hang_base_door(b.cells.len(), b.tower_door.clone(), false)?;
+        // each cell's window's bars (D-194's addition)
+        for c in 0..b.cells.len() {
+            self.set_window_bars(c, &b)?;
+        }
         // the motorbikes at the gate, black
         for &(at, heading) in &b.bikes {
             let mut file = vehicle::load(&self.root.join(vehicle::model_path("motorbike")))
@@ -815,6 +863,186 @@ impl Game {
         Ok(())
     }
 
+    // ------------------------------------------------------------ the windows' bars
+    /// Cell `c`'s window's bars set in it (D-194's addition): each a dynamic steel bar welded at
+    /// its sill and its head to a static anchor in the wall.
+    fn set_window_bars(
+        &mut self,
+        c: usize,
+        b: &city::base::Base,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(cell) = b.cells.get(c) else {
+            return Ok(());
+        };
+        let [y0, y1] = city::base::WINDOW_Y;
+        let high = y1 - y0;
+        // (in the wall's middle, across its thickness)
+        let mid = cell.window + Vec3::new(-cell.window_deep / 2.0, y0 + high / 2.0, 0.0);
+        // (the anchor a thin static body in the wall over the window's head, out of its opening)
+        let anchor = self.world.create_body(
+            &Shape::new_box(Vec3::new(0.05, 0.05, city::base::WINDOW_W / 2.0).into())?,
+            &BodySettings::new_static()
+                .position(v3(mid + Vec3::Y * (high / 2.0 + 0.15)))
+                .collision_group(oxijolt::CollisionGroup::new(
+                    &oxijolt::GroupFilterTableBuilder::new(1)?.build(),
+                    GROUP + 64 + c as u32,
+                    0,
+                )?),
+        )?;
+        let table = oxijolt::GroupFilterTableBuilder::new(1)?.build();
+        for &dz in &BAR_AT {
+            let at = mid + Vec3::Z * dz;
+            let body = self.world.create_body(
+                &Shape::new_box(Vec3::new(BAR_HALF, high / 2.0 - 0.005, BAR_HALF).into())?,
+                &BodySettings::new_dynamic()
+                    .position(v3(at))
+                    .mass(BAR_KG)
+                    .friction(0.5)
+                    .collision_group(oxijolt::CollisionGroup::new(
+                        &table,
+                        GROUP + 64 + c as u32,
+                        0,
+                    )?),
+            )?;
+            let mut welds = [None, None];
+            for (e, w) in welds.iter_mut().enumerate() {
+                let end = at + Vec3::Y * if e == 0 { -high / 2.0 } else { high / 2.0 };
+                *w = self
+                    .world
+                    .create_constraint(
+                        anchor,
+                        body,
+                        &FixedConstraintSettings::new(v3(end), Vec3::X.into(), Vec3::Y.into()),
+                    )
+                    .ok();
+            }
+            let obj = self.add_obj(
+                Some(body),
+                None,
+                vec![Vis {
+                    kind: "box",
+                    dims: [BAR_HALF, high / 2.0 - 0.005, BAR_HALF],
+                    at: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    colour: json!({"s": "basetrim"}),
+                }],
+            );
+            self.objs[obj].mat = "metal";
+            self.base.bars.push(WindowBar {
+                cell: c,
+                body,
+                obj,
+                welds,
+                load: [VecDeque::new(), VecDeque::new()],
+                bend: [0.0, 0.0],
+                peak: 0.0,
+                raw_peak: 0.0,
+                anchor,
+            });
+        }
+        Ok(())
+    }
+
+    /// The windows' bars each tick: each weld's load, a weld past its strength or bent past its
+    /// bend gone (its bar swinging from the other, bent out; both gone, free); a cell's bars set
+    /// again `MEND` s after one went, once nobody stands at its window.
+    fn tend_window_bars(&mut self) {
+        let tick = self.tick;
+        let mut gave = Vec::new();
+        for (i, bar) in self.base.bars.iter_mut().enumerate() {
+            for e in 0..2 {
+                let Some(w) = bar.welds[e] else {
+                    continue;
+                };
+                let Ok(c) = self.world.constraint(w) else {
+                    continue;
+                };
+                let f = (Vec3::from(c.total_lambda_position()).length()
+                    + Vec3::from(c.total_lambda_rotation()).length() / 0.1)
+                    / DT;
+                bar.load[e].push_back(f);
+                if bar.load[e].len() > LATCH_TICKS {
+                    bar.load[e].pop_front();
+                }
+                bar.raw_peak = bar.raw_peak.max(f);
+                bar.bend[e] += (f - BAR_YIELD).max(0.0) * DT;
+                let mean = bar.load[e].iter().sum::<f32>() / bar.load[e].len() as f32;
+                if bar.load[e].len() == LATCH_TICKS {
+                    bar.peak = bar.peak.max(mean);
+                }
+                if mean > BAR_HOLDS || bar.bend[e] > BAR_BEND {
+                    gave.push((i, e, mean, bar.bend[e]));
+                }
+            }
+        }
+        for (i, e, mean, bend) in gave {
+            let Some(w) = self.base.bars[i].welds[e].take() else {
+                continue;
+            };
+            let _ = self.world.remove_constraint(w);
+            let (body, obj, cell) = (
+                self.base.bars[i].body,
+                self.base.bars[i].obj,
+                self.base.bars[i].cell,
+            );
+            if let Ok(mut b) = self.world.body_mut(body) {
+                b.activate();
+            }
+            let free = self.base.bars[i].welds.iter().all(Option::is_none);
+            self.base.bars_gone.entry(cell).or_insert(tick);
+            let at = self.body_at(body);
+            println!(
+                "play: cell {cell}'s window: a bar's {} weld gave ({mean:.0} N, bent {bend:.0} N·s){}",
+                if e == 0 { "sill" } else { "head" },
+                if free { ", the bar out" } else { "" }
+            );
+            self.event(
+                "bar_torn",
+                at,
+                json!({"cell": cell, "obj": obj, "free": free}),
+            );
+        }
+        // set again once a while has passed and nobody is at the window
+        let mend: Vec<usize> = self
+            .base
+            .bars_gone
+            .iter()
+            .filter(|&(_, &t)| (tick - t) as f32 * DT > MEND)
+            .map(|(&c, _)| c)
+            .collect();
+        for c in mend {
+            let Some(b) = self.city.base.clone() else {
+                return;
+            };
+            let w = b.cells[c].window;
+            let near = (0..self.players.len())
+                .filter_map(|k| self.base_player_at(k))
+                .any(|p| p.with_y(0.0).distance(w.with_y(0.0)) < 2.0);
+            if near {
+                continue;
+            }
+            let mut k = 0;
+            while k < self.base.bars.len() {
+                if self.base.bars[k].cell == c {
+                    let bar = self.base.bars.remove(k);
+                    for w in bar.welds.into_iter().flatten() {
+                        let _ = self.world.remove_constraint(w);
+                    }
+                    self.remove_obj(bar.obj);
+                    let _ = self.world.remove_body(bar.anchor);
+                } else {
+                    k += 1;
+                }
+            }
+            self.base.bars_gone.remove(&c);
+            if let Err(e) = self.set_window_bars(c, &b) {
+                eprintln!("play: cell {c}'s window's bars: {e}");
+            } else {
+                println!("play: cell {c}'s window's bars set again");
+            }
+        }
+    }
+
     // ------------------------------------------------------------ the doors
     /// Door `i` swung open (its latch lifted) or shut.
     pub(crate) fn set_base_door(&mut self, i: usize, open: bool) {
@@ -899,17 +1127,18 @@ impl Game {
             };
             let angle = c.current_angle();
             // its hinge: torn off when what holds the leaf on it passes its strength (D-194)
-            // (wrenching: across its axis, and about it against its stop, the leaf pressed out past
-            // shut)
+            // (wrenching: across its axis; and a jolt about it against its stop, the leaf struck out
+            // past shut, bends it: a blast from inside; leaning on it does not)
             let [r0, r1] = c.total_lambda_rotation();
             let stop = if angle < LATCH / 2.0 {
-                c.total_lambda_rotation_limits()
+                c.total_lambda_rotation_limits().abs() / DT
             } else {
                 0.0
             };
+            d.bend += (stop - STOP_YIELD).max(0.0) * DT;
             let load = (
                 Vec3::from(c.total_lambda_position()).length() / DT,
-                (r0 * r0 + r1 * r1 + stop * stop).sqrt() / DT,
+                (r0 * r0 + r1 * r1).sqrt() / DT,
             );
             d.hinge_load.push_back(load);
             if d.hinge_load.len() > LATCH_TICKS {
@@ -1102,8 +1331,24 @@ impl Game {
             return;
         };
         b.last_hit = Some((by, tick));
+        // (it was after them: fighting it off, D-194's addition)
+        let after_them = matches!(b.task, Task::Chase { who } | Task::Fetch { who, .. } | Task::Load { who } | Task::Escort { who, .. } if who == by);
         let at = self.body_at(at);
         self.provoke(by, why, at);
+        if after_them {
+            let n = {
+                let list = self.base.fights.entry(by).or_default();
+                list.push(tick);
+                list.retain(|&t| (tick - t) as f32 * DT <= FIGHT_SECS);
+                list.len()
+            };
+            self.base
+                .note(tick, by, format!("struck the robot after them ({n})"));
+            if n >= FIGHT_HITS {
+                self.base.fights.remove(&by);
+                self.doom(by, "fought the robot taking them");
+            }
+        }
     }
 
     /// Player `id` no longer held by any robot (`why`): its bubble lets them go (D-194).
@@ -1237,6 +1482,7 @@ impl Game {
         }
         let tick = self.tick;
         self.tend_base_doors();
+        self.tend_window_bars();
         // ---- old bodies sunk into a zap's puddle: gone
         let (due, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.base.sinking)
             .into_iter()
@@ -1463,15 +1709,20 @@ impl Game {
     /// upright. Whether it zapped.
     fn zap_check(&mut self, t: usize, base: &city::base::Base) -> bool {
         let tick = self.tick;
-        let (life, pelvis, walking, whole) = {
+        let (life, pelvis, walking, whole, goal) = {
             let tr = &self.troopers.list[t];
             (
                 tr.life,
                 self.body_at(tr.body.parts[h::PELVIS]),
-                tr.cmd.speed > 0.0 && tr.next < tr.route.len(),
+                // (turning on the spot toward its way is trying too, D-197: held up by its balance
+                // it no longer falls against a ledge, but turns and walks along it)
+                tr.next < tr.route.len() && (tr.cmd.speed > 0.0 || tr.spot_turning),
                 !tr.body.spec.parts.iter().any(|p| p.cut),
+                tr.route.get(tr.next).copied(),
             )
         };
+        let was = self.troopers.list[t].watch.goal;
+        let mut watch_goal = None;
         let Some(b) = self.troopers.list[t].brain.as_deref_mut() else {
             return false;
         };
@@ -1494,20 +1745,33 @@ impl Game {
                     None => {
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         false
                     }
                     Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
                         let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
-                        let stuck =
-                            tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        // (or no nearer the same point of its way, D-197)
+                        let flat = |v: Vec3| v.with_y(0.0);
+                        let nearer = match (was, goal) {
+                            (Some(g0), Some(g)) if flat(g0).distance(flat(g)) < 1.0 => {
+                                flat(from).distance(flat(g0)) - flat(pelvis).distance(flat(g0))
+                            }
+                            _ => f32::MAX,
+                        };
+                        let stuck = tried
+                            && (flat(pelvis).distance(flat(from)) < STUCK_GO || nearer < STUCK_GO);
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         stuck
                     }
                     _ => false,
                 }
             }
         };
+        if let Some(g) = watch_goal {
+            self.troopers.list[t].watch.goal = g;
+        }
         if !due {
             return false;
         }
