@@ -807,11 +807,12 @@ fn a_help_point_by_the_track_sends_you_to_the_pits() {
 
 /// The hospital (D-136's addition; the owner: "inside the hospital we're need some doors that go
 /// up to the helipad, and one room should contain a button to go to the race pit (for when ppl
-/// die midrace)"): E on the lift's door at the first corridor's end takes you up onto the roof by
-/// the helipad, E on its roof house's door back down; a player walks from the lobby through the
-/// middle room's doorway to its button, and E on it sets them down in the pits.
+/// die midrace)"): a player walks from the first corridor up the stairwell's four flights to the
+/// roof by the helipad and back down (D-193's round two, where a lift's door took you up in a tick);
+/// a player walks from the lobby through the middle room's doorway to its button, and E on it sends
+/// them to the pits.
 #[test]
-fn the_hospitals_lift_and_its_button_to_the_pits() {
+fn the_hospitals_stairs_and_its_button_to_the_pits() {
     let (mut g, id) = game();
     let k = g.players.iter().position(|q| q.id == id).unwrap();
     let p = g.city.pits.clone().unwrap();
@@ -831,23 +832,18 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
         // (zapped there by the robots' zap, D-193: waited out)
         g.settle_transits();
     };
-    put_from(&mut g, k, h.lift_to[1].x, h.lift_to[1].z, 2.0);
+    // up the stairs from the corridor to the roof, walked (D-193's round two: a lift took you up in
+    // a tick), and down again
+    // (`walk_marks` steers by the marks' places on the ground)
+    let way: Vec<Vec3> = h.stairs.iter().map(|p| p.with_y(0.0)).collect();
+    put_from(&mut g, k, way[0].x, way[0].z, 2.0);
     settle(&mut g);
-    g.look_at(k, h.lift[0]);
-    assert_eq!(
-        g.usable(k),
-        Some(usable::Use::Lift(0)),
-        "the corridor's door"
-    );
-    g.use_it(k, usable::Use::Lift(0));
+    let (up_marks, highest, _, up) = walk_marks(&mut g, k, &way, f32::MAX, 30.0);
     settle(&mut g);
-    let up = feet(&g);
     let pad = [h.pad[0], h.pad[2]];
-    g.look_at(k, h.lift[1]);
-    assert_eq!(g.usable(k), Some(usable::Use::Lift(1)), "the roof's door");
-    g.use_it(k, usable::Use::Lift(1));
+    let back: Vec<Vec3> = way.iter().rev().copied().collect();
+    let (down_marks, _, _, down) = walk_marks(&mut g, k, &back, f32::MAX, 30.0);
     settle(&mut g);
-    let down = feet(&g);
     // the lobby to the button
     put_from(&mut g, k, h.lobby[2] - 0.6, h.doors[2] - 1.1, 2.0);
     let button = h.pits_button;
@@ -864,7 +860,8 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
     g.settle_transits();
     let sent = feet(&g);
     println!(
-        "HOSPITAL: up the lift to ({:.1}, {:.2}, {:.1}), {:.1} m from the pad's middle; down to ({:.1}, {:.2}, {:.1}); walked {m} of {} marks to the button, at ({:.1}, {:.1}), E would use {u:?}; sent to ({:.1}, {:.2}, {:.1})",
+        "HOSPITAL: up the stairs, {up_marks} of {} turns, to ({:.1}, {:.2}, {:.1}) (the highest {highest:.2}), {:.1} m from the pad's middle; down, {down_marks} turns, to ({:.1}, {:.2}, {:.1}); walked {m} of {} marks to the button, at ({:.1}, {:.1}), E would use {u:?}; sent to ({:.1}, {:.2}, {:.1})",
+        way.len(),
         up.x,
         up.y,
         up.z,
@@ -879,8 +876,11 @@ fn the_hospitals_lift_and_its_button_to_the_pits() {
         sent.y,
         sent.z
     );
+    assert_eq!(up_marks, way.len(), "up every flight");
     assert!((up.y - h.pad[1]).abs() < 0.5, "not on the roof");
-    assert!(down.y < 1.0 && (down.x - h.lift_to[1].x).abs() < 1.0);
+    assert_eq!(down_marks, way.len(), "down every flight");
+    assert!(down.y < 1.0 && (down - way[0]).with_y(0.0).length() < 1.0);
+    assert!((highest - h.pad[1]).abs() < 0.5);
     assert_eq!(m, marks.len(), "never got into the room");
     assert_eq!(u, Some(usable::Use::HospitalPits));
     let g0 = p.ground;

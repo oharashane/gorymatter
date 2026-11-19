@@ -46,12 +46,25 @@ const CORRIDORS: [[f32; 2]; 2] = [[10.0, 12.0], [20.0, 22.0]];
 const ROWS: [f32; 3] = [0.8, 1.7, 2.6];
 const PITCH: f32 = 0.9;
 const PER_ROW: i32 = 7;
-/// The lift to the roof's helipad (D-136's addition; the owner: "inside the hospital we're need
-/// some doors that go up to the helipad"): its door at the first corridor's end, and its house on
-/// the roof's south-west corner (x0, z0, x1, z1, and its height), its door in its north face to
-/// the pad. E on either door takes you to the other (`play::race`).
-/// (On the roof's south-west corner, clear of the pad.)
-const LIFT_HOUSE: [f32; 5] = [18.2, 1.6, 20.7, 4.0, 2.6];
+/// The stairs to the roof's helipad (D-193's round two, in place of D-136's lift that took you up in
+/// a tick; the owner: "q198 yes a real lift (with doors and buttons), or stair well"): a stairwell in
+/// the room south of the first corridor, its shaft (x0, z0, x1, z1) from the ground floor up through
+/// the floors above to the roof, reached from the corridor by a short passage (its x0, x1 and its
+/// top); four flights, two up each side of a wall down its middle (`STAIR_SPINE`, its z0 and z1),
+/// turning on landings at its two ends (`STAIR_LANDING`, each end's depth along x), 14, 14, 14 and
+/// 13 risers of `STAIR_RISE` m (55 of them up the 9.95 m from the floor to the roof); and a house
+/// over the shaft on the roof (x0, z0, x1, z1, its height), its door in its north face to the roof
+/// beside the pad (its x0, x1, its top).
+const STAIR_SHAFT: [f32; 4] = [34.2, 6.0, BACK - WALL, 8.7];
+const STAIR_PASSAGE: [f32; 3] = [39.35, 40.35, 2.3];
+const STAIR_SPINE: [f32; 2] = [7.3, 7.4];
+const STAIR_LANDING: f32 = 1.2;
+const STAIR_RISERS: [usize; 4] = [14, 14, 14, 13];
+const STAIR_RISE: f32 = (ROOF - STAND) / 55.0;
+const STAIR_HOUSE: [f32; 5] = [34.0, 5.8, BACK, 8.9, 2.6];
+const STAIR_DOOR: [f32; 3] = [39.4, 40.4, 2.2];
+/// A tread's and a landing's thickness (m).
+const TREAD: f32 = 0.3;
 /// The helipad painted on the roof (D-140's addition; it stood on a helideck over the roof, which
 /// the owner did not like: "not sure i like the oversized table on top of the hospital"): its
 /// middle on the roof and half its side.
@@ -87,10 +100,10 @@ pub struct Hospital {
     /// out of; the bay and the doors, where a car driven up heals those in it (D-86).
     pub apron: [f32; 4],
     pub bay: [f32; 4],
-    /// The lift's two doors' middles (the corridor's, the roof's), and where each takes you: the
-    /// first's to the roof before the house's door, the second's to the corridor before its door.
-    pub lift: [Vec3; 2],
-    pub lift_to: [Vec3; 2],
+    /// The way up the stairs to the roof, a walker's feet at each turn: from the corridor before the
+    /// stairwell's passage, up the four flights, to the roof outside the stair house's door (D-193's
+    /// round two); down is the same backwards.
+    pub stairs: Vec<Vec3>,
     /// The button to the pits on the middle room's back wall: its middle.
     pub pits_button: Vec3,
     /// The helipad's middle, painted on its roof (D-140's addition), where a landing heals.
@@ -335,8 +348,16 @@ impl Gen {
 
         // ---- the floors above: solid over the ceiling, a teal band at the ceiling's line, a
         // band between the two floors, a parapet; rows of windows, a few lit
-        self.bx(fx, CEIL, z0, bx, CEIL + 0.3, z1, "ceiling", 3.0);
-        self.bx(fx, CEIL + 0.3, z0, bx, ROOF, z1, wall, 3.0);
+        // (round the stairwell's shaft, up through them to the roof, D-193)
+        {
+            let [sx0, sz0, sx1, sz1] = STAIR_SHAFT;
+            for (y0, y1, m) in [(CEIL, CEIL + 0.3, "ceiling"), (CEIL + 0.3, ROOF, wall)] {
+                self.bx(fx, y0, z0, sx0, y1, z1, m, 3.0);
+                self.bx(sx0, y0, z0, bx, y1, sz0, m, 3.0);
+                self.bx(sx0, y0, sz1, bx, y1, z1, m, 3.0);
+                self.bx(sx1, y0, sz0, bx, y1, sz1, m, 3.0);
+            }
+        }
         let band = |g: &mut Gen, y0: f32, y1: f32, out: f32, s: &str| {
             g.bx(fx - out, y0, z0 - out, bx + out, y1, z0, s, 3.0);
             g.bx(fx - out, y0, z1, bx + out, y1, z1 + out, s, 3.0);
@@ -633,6 +654,17 @@ impl Gen {
             [CORRIDORS[1][1], iz1],
         ];
         for (i, r) in rooms.into_iter().enumerate() {
+            if i == 0 {
+                // (the south one round the stairwell's shaft and the passage to it, D-193)
+                let [sx0, sz0, sx1, sz1] = STAIR_SHAFT;
+                let [px0, px1, ptop] = STAIR_PASSAGE;
+                self.bx(LOBBY_BACK, STAND, r[0], sx0, CEIL, r[1], wall, 3.0);
+                self.bx(sx0, STAND, r[0], sx1, CEIL, sz0, wall, 3.0);
+                self.bx(sx0, STAND, sz1, px0, CEIL, r[1], wall, 3.0);
+                self.bx(px1, STAND, sz1, sx1, CEIL, r[1], wall, 3.0);
+                self.bx(px0, ptop, sz1, px1, CEIL, r[1], wall, 3.0);
+                continue;
+            }
             if i != 1 {
                 self.bx(LOBBY_BACK, STAND, r[0], ix1, CEIL, r[1], wall, 3.0);
                 continue;
@@ -767,63 +799,7 @@ impl Gen {
             );
             da.total_cmp(&db)
         });
-        // the lift: "ROOF" over the first corridor's end door, and its house on the roof with a
-        // door to the pad
-        let low = (CORRIDORS[0][0] + CORRIDORS[0][1]) / 2.0;
-        self.c.signs.push(Sign {
-            x: ix1 - 0.02,
-            y: 2.5,
-            z: low,
-            nx: -1.0,
-            nz: 0.0,
-            w: 1.0,
-            h: 0.3,
-            text: "ROOF".into(),
-            color: "#d8ffe8".into(),
-            state: "lit".into(),
-            ch: STEADY,
-            sub: String::new(),
-            screen: None,
-        });
-        let [hx0, hz0, hx1, hz1, hh] = LIFT_HOUSE;
-        let top = ROOF;
-        self.bx(hx0, top, hz0, hx1, top + hh, hz1, wall, 3.0);
-        let hm = (hx0 + hx1) / 2.0;
-        self.bx(
-            hm - 0.6,
-            top,
-            hz1,
-            hm + 0.6,
-            top + 2.2,
-            hz1 + 0.06,
-            "signboard",
-            3.0,
-        );
-        self.bx(
-            hm + 0.3,
-            top + 1.0,
-            hz1 + 0.06,
-            hm + 0.45,
-            top + 1.12,
-            hz1 + 0.1,
-            "steel",
-            3.0,
-        );
-        self.e_quad(
-            STEADY,
-            [hm, top + hh - 0.15, hz1 + 0.015],
-            [0.5, 0.0, 0.0],
-            [0.0, 0.06, 0.0],
-            "#d8ffe8",
-        );
-        let lift = [
-            Vec3::new(ix1 - 0.07, 1.1, low),
-            Vec3::new(hm, top + 1.1, hz1 + 0.07),
-        ];
-        let lift_to = [
-            Vec3::new(hm, top, hz1 + 1.0),
-            Vec3::new(ix1 - 1.1, STAND, low),
-        ];
+        let stairs = self.stairwell(wall);
         // moved as a whole to the north district (D-140), and what is kept of it with it
         let [mx, mz] = MOVED;
         let by = Vec3::new(mx, 0.0, mz);
@@ -838,11 +814,141 @@ impl Gen {
             spawns: spawns.into_iter().map(mv).collect(),
             apron: mr([HOSPITAL[0] + 0.5, 9.0, fx, 23.0]),
             bay: mr([HOSPITAL[0] + 1.7, 18.4, fx - 0.8, 21.3]),
-            lift: lift.map(|p| p + by),
-            lift_to: lift_to.map(|p| p + by),
+            stairs: stairs.into_iter().map(|p| p + by).collect(),
             pits_button: pits_button + by,
             pad: mv([PAD_AT[0], ROOF, PAD_AT[1]]),
         });
+    }
+}
+
+impl Gen {
+    /// The stairwell to the roof (D-193's round two, `STAIR_SHAFT`): its flights, landings and middle
+    /// wall, lights under the landings, "ROOF" over its passage from the corridor, a rail where the
+    /// top landing looks down the shaft, and its house on the roof. The way up it, a walker's feet at
+    /// each turn (as built, before the hospital is moved).
+    fn stairwell(&mut self, wall: &'static str) -> Vec<Vec3> {
+        let [sx0, sz0, sx1, sz1] = STAIR_SHAFT;
+        let [px0, px1, _] = STAIR_PASSAGE;
+        let [w0, w1] = STAIR_SPINE;
+        let (front, back) = (sx0 + STAIR_LANDING, sx1 - STAIR_LANDING);
+        // the floor at its foot and along the passage
+        self.flat(sx0, sz0, sx1, sz1, LINO, "concrete", 3.0);
+        self.flat(px0, sz1, px1, CORRIDORS[0][0], LINO, "lino", 1.5);
+        // the flights: up from the back on the north side, from the front on the south, and again
+        let mut h = STAND;
+        let mut tops = Vec::new();
+        for (f, &n) in STAIR_RISERS.iter().enumerate() {
+            let north = f % 2 == 0;
+            let (za, zb) = if north { (w1, sz1) } else { (sz0, w0) };
+            let (from, to) = if north { (back, front) } else { (front, back) };
+            let d = (to - from) / (n - 1) as f32;
+            for i in 1..n {
+                let top = h + i as f32 * STAIR_RISE;
+                let (xa, xb) = (from + (i - 1) as f32 * d, from + i as f32 * d);
+                self.bx(
+                    xa.min(xb),
+                    top - TREAD,
+                    za,
+                    xa.max(xb),
+                    top,
+                    zb,
+                    "concrete",
+                    3.0,
+                );
+            }
+            h += n as f32 * STAIR_RISE;
+            // (the landing it arrives on, the whole shaft's width: at the roof's height the top one)
+            let (lx0, lx1) = if north { (sx0, front) } else { (back, sx1) };
+            self.bx(lx0, h - TREAD, sz0, lx1, h, sz1, "concrete", 3.0);
+            // (a light under it)
+            if h < ROOF - 0.5 {
+                self.strip(
+                    (lx0 + lx1) / 2.0,
+                    h - TREAD,
+                    (sz0 + sz1) / 2.0,
+                    false,
+                    1.4,
+                    "#eef6ff",
+                    STEADY,
+                );
+            }
+            tops.push(h);
+        }
+        // the wall down the middle between the flights, up past the roof as the top's rail
+        self.bx(front, STAND, w0, back, ROOF + 1.0, w1, wall, 3.0);
+        // the rail where the top landing looks down over the north flights
+        self.bx(back - 0.1, ROOF, w1, back, ROOF + 1.0, sz1, "steel", 3.0);
+        // "ROOF" over the passage from the corridor
+        self.c.signs.push(Sign {
+            x: (px0 + px1) / 2.0,
+            y: STAIR_PASSAGE[2] + 0.35,
+            z: CORRIDORS[0][0] + 0.02,
+            nx: 0.0,
+            nz: 1.0,
+            w: 1.0,
+            h: 0.3,
+            text: "ROOF".into(),
+            color: "#d8ffe8".into(),
+            state: "lit".into(),
+            ch: STEADY,
+            sub: String::new(),
+            screen: None,
+        });
+        // the house over it on the roof, its doorway in its north face to the roof beside the pad
+        let [hx0, hz0, hx1, hz1, hh] = STAIR_HOUSE;
+        let [dx0, dx1, dtop] = STAIR_DOOR;
+        let t = 0.2;
+        let top = ROOF + hh;
+        self.bx(hx0, ROOF, hz0, hx0 + t, top, hz1, wall, 3.0);
+        self.bx(hx0, ROOF, hz0, hx1, top, hz0 + t, wall, 3.0);
+        self.bx(
+            hx1 - (hx1 - sx1),
+            ROOF,
+            hz0 + t,
+            hx1,
+            top,
+            hz1 - t,
+            wall,
+            3.0,
+        );
+        self.bx(hx0 + t, ROOF, hz1 - t, dx0, top, hz1, wall, 3.0);
+        self.bx(dx1, ROOF, hz1 - t, hx1, top, hz1, wall, 3.0);
+        self.bx(dx0, ROOF + dtop, hz1 - t, dx1, top, hz1, wall, 3.0);
+        self.bx(hx0, top, hz0, hx1, top + 0.2, hz1, "concrete", 3.0);
+        self.strip(
+            (hx0 + hx1) / 2.0,
+            top,
+            (sz0 + sz1) / 2.0,
+            true,
+            2.0,
+            "#eef6ff",
+            STEADY,
+        );
+        self.e_quad(
+            STEADY,
+            [(dx0 + dx1) / 2.0, ROOF + dtop + 0.2, hz1 + 0.015],
+            [0.4, 0.0, 0.0],
+            [0.0, 0.06, 0.0],
+            "#d8ffe8",
+        );
+        // the way up, a walker's feet at each turn
+        let (zn, zs) = ((w1 + sz1) / 2.0, (sz0 + w0) / 2.0);
+        let (xb, xf) = ((back + sx1) / 2.0, (sx0 + front) / 2.0);
+        let xp = (px0 + px1) / 2.0;
+        vec![
+            Vec3::new(xp, STAND, CORRIDORS[0][0] + 0.9),
+            Vec3::new(xp, STAND, sz1 + 0.5),
+            Vec3::new(xb, STAND, zn),
+            Vec3::new(xf, tops[0], zn),
+            Vec3::new(xf, tops[0], zs),
+            Vec3::new(xb, tops[1], zs),
+            Vec3::new(xb, tops[1], zn),
+            Vec3::new(xf, tops[2], zn),
+            Vec3::new(xf, tops[2], zs),
+            Vec3::new(xb, tops[3], zs),
+            Vec3::new((dx0 + dx1) / 2.0, ROOF, (sz1 + hz1) / 2.0),
+            Vec3::new((dx0 + dx1) / 2.0, ROOF, hz1 + 1.2),
+        ]
     }
 }
 
