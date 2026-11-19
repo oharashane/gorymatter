@@ -2,7 +2,7 @@
 // makes for an event (its `SOUNDS`, keyed by the event's kind, with the variants whose loudness
 // depends on what the event says), the footsteps and the thud of a fall, and the loops the page
 // plays for what goes on (another car's engine, a tyre's skid, a police siren, the sword lit, the
-// gravity wand's beam held, a fire's crackle). Each is made offline as the page makes it (`__envelope`'s way: the
+// gravity wand's beam held, a fire's crackle, a robot's bubble's hum). Each is made offline as the page makes it (`__envelope`'s way: the
 // page's own functions into an OfflineAudioContext, no compressor), `RUNS` times (its noise is
 // random), and its loudness is the mean of each run's loudest 5 ms (RMS). With it go the page's own
 // fall-off for it (a panner: inverse, its ref distance and rolloff).
@@ -179,7 +179,17 @@ const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));
       const src = ac.createBufferSource(); src.buffer = b; src.loop = true; src.start(0, Math.random() * 2);
       const g = gain(ac, 0.22); src.connect(g); g.connect(out);
     };
+    // a robot's bubble's hum (`startLoops`' bubble, D-194), at 0.05
+    const bubble = (ac, nb, out) => {
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 300; f.Q.value = 0.9;
+      const g = gain(ac, 0.05);
+      const o2 = osc(ac, 'sawtooth', 181), w = osc(ac, 'sine', 6), wd = gain(ac, 9); w.connect(wd); wd.connect(o2.frequency);
+      osc(ac, 'square', 120).connect(f); o2.connect(f);
+      const nf = ac.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 4200; const ng = gain(ac, 0.35);
+      loopNoise(ac, nb).connect(nf); nf.connect(ng); ng.connect(g); f.connect(g); g.connect(out);
+    };
     const list = [
+      ['bubble', bubble, 4, 1.2],
       ['fire', fire, 3, 1.4],
       ['engine:idle', engine('sedan', IDLE_RPM.sedan || 800), 4, 1.3],
       ['engine:red', engine('sedan', ENGINES.sedan.red), 4, 1.3],

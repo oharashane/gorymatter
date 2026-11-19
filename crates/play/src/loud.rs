@@ -9,7 +9,9 @@
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
-//! `police_*`, on 2026-11-17 (D-191), the rest left as made.
+//! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
+//! `bubble_pop`, the `bubble` hum's loop) and `door_torn` the same way on 2026-11-18 (the police's grab,
+//! struggle and freeing gone with the bubble), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -23,6 +25,9 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("blade:1", 0.0584, 4.0, 1.2),
     ("bolt", 0.1847, 4.0, 1.2),
     ("boom", 0.7777, 4.0, 1.2),
+    ("bubble", 0.0417, 4.0, 1.2),
+    ("bubble_pop", 0.1932, 4.0, 1.2),
+    ("bubble_squeeze", 0.0259, 4.0, 1.2),
     ("burnt", 0.0692, 4.0, 1.2),
     ("burst", 0.3733, 4.0, 1.2),
     ("cabhail", 0.0330, 4.0, 1.2),
@@ -43,6 +48,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("cut:limb", 0.2098, 4.0, 1.2),
     ("door_open", 0.0819, 4.0, 1.2),
     ("door_shut", 0.1927, 4.0, 1.2),
+    ("door_torn", 0.1181, 4.0, 1.2),
     ("dry", 0.0339, 4.0, 1.2),
     ("dump:1", 0.0792, 4.0, 1.2),
     ("dump:4", 0.1548, 4.0, 1.2),
@@ -104,11 +110,8 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("plate_up", 0.0330, 4.0, 1.2),
     ("police_bail", 0.0529, 4.0, 1.2),
     ("police_chase", 0.0410, 4.0, 1.2),
-    ("police_free", 0.2147, 4.0, 1.2),
-    ("police_grab", 0.1985, 4.0, 1.2),
     ("police_hijack", 0.0410, 4.0, 1.2),
     ("police_out", 0.0738, 4.0, 1.2),
-    ("police_struggle", 0.0390, 4.0, 1.2),
     ("pop", 0.1882, 4.0, 1.2),
     ("pop_down", 0.0410, 4.0, 1.2),
     ("pop_up", 0.0360, 4.0, 1.2),
@@ -131,6 +134,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("ring", 0.1752, 4.0, 1.2),
     ("rise", 0.1408, 4.0, 1.2),
     ("robot_blink", 0.0480, 4.0, 1.2),
+    ("robot_bubble", 0.2683, 4.0, 1.2),
     ("robot_fritz", 0.0700, 4.0, 1.2),
     ("robot_healed", 0.0450, 4.0, 1.2),
     ("robot_hit", 0.0979, 4.0, 1.2),

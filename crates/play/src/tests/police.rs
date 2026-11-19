@@ -1,6 +1,6 @@
 //! The robots' traffic and what they answer (D-191): police cars and bikes about their business,
-//! through or round, a robot pulled out, caught in a car and jailed, taken across a bike and
-//! struggling free, a bail-out, termination's cabs, a gate fight with a player in it, the cost.
+//! through or round, a robot pulled out, caught in a car and jailed, bubbled and towed by a bike
+//! (D-194), a bail-out, termination's cabs, a gate fight with a player in it, the cost.
 //! The measures are ignored and print (`POLICE ...`); the tests assert.
 
 use super::*;
@@ -224,8 +224,8 @@ fn a_robot_pulled_out_of_its_car_brings_the_robots() {
     assert_eq!(g.police.units[1].job, Job::Chase { who: id });
 }
 
-/// Wanted and stopped in a car: a police car comes, its robot gets out, pulls them out, seats them
-/// in its car, drives them to the base and takes them to a cell.
+/// Wanted and stopped in a car: a police car comes, its robot gets out, pulls them out, makes its
+/// bubble round them, walks it to its car, tows it to the base and floats it into a cell (D-194).
 #[test]
 #[ignore = "a measure (minutes): cargo test -p play --release caught_in_a_car -- --ignored --nocapture"]
 fn caught_in_a_car_and_jailed() {
@@ -282,6 +282,7 @@ fn caught_in_a_car_and_jailed() {
                 Mode::Drive { .. } => "drive",
                 Mode::Ride { .. } => "ride",
                 Mode::Thrown { .. } => "thrown",
+                Mode::Bubble { .. } => "bubble",
                 Mode::Dead { .. } => "dead",
                 Mode::Beam { .. } => "beam",
             },
@@ -300,18 +301,20 @@ fn caught_in_a_car_and_jailed() {
         println!("POLICE CAUGHT {t:.1} s: {s}");
     }
     println!(
-        "POLICE CAUGHT: jailed {:?}, arrests {}, seated {}",
+        "POLICE CAUGHT: jailed {:?}, arrests {}, bubbles in tow {}",
         g.base.jailed.get(&id),
         g.police.arrests,
-        g.police.seated
+        g.police.towed
     );
     assert!(g.base.jailed.contains_key(&id));
 }
 
-/// Wanted on foot on a street: a police bike rides by and takes them across it; ten presses of E
-/// and they come off at its speed, a thrown body that gets up.
+/// Wanted on foot on a street: a police bike rides by and makes its bubble round them (D-194; it
+/// took them across the bike before, D-191, and ten presses of E broke free: the owner, 2026-11-18,
+/// "pressing e or running is useless"); it tows the bubble behind it at its pace, upright, the
+/// bubble keeping up; E pressed and the run held the whole time free nobody.
 #[test]
-fn a_bike_takes_you_and_you_struggle_free() {
+fn a_police_bike_bubbles_you_and_tows_you() {
     let mut g = town(1, 0, 1);
     let slot = g.police.units[0].slot.unwrap();
     let (p, q) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
@@ -335,94 +338,51 @@ fn a_bike_takes_you_and_you_struggle_free() {
             .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length())
     };
     println!(
-        "POLICE GRAB: taken at {took:?} s, the bike at {:.1} m/s, mode thrown {}",
+        "POLICE GRAB: in its bubble at {took:?} s, the bike at {:.1} m/s, in a bubble {}",
         speed(&g),
-        matches!(g.players[0].mode, Mode::Thrown { .. })
+        g.in_bubble(0)
     );
-    assert!(took.is_some(), "never taken");
-    // ridden 3 s, still held and upright
-    for _ in 0..(3.0 / DT) as usize {
+    assert!(took.is_some(), "never caught");
+    assert!(g.in_bubble(0));
+    // towed 15 s, struggling the whole way: E four times a second, the run and W held
+    let p0 = g.body_at(g.vehs[slot].built.chassis);
+    let (mut lag, mut fastest, mut lowest_up) = (0.0f32, 0.0f32, 1.0f32);
+    for i in 0..(15.0 / DT) as usize {
+        let pl = &mut g.players[0];
+        if i % 15 == 0 {
+            pl.input.act = pl.acts + 1;
+        }
+        pl.input.f = 1.0;
+        pl.input.run = true;
         g.step();
+        assert!(
+            g.in_bubble(0),
+            "still in its bubble at {:.1} s",
+            i as f32 * DT
+        );
+        if i as f32 * DT > 2.0 {
+            lag = lag.max(g.bubble_lag(id));
+        }
+        fastest = fastest.max(speed(&g));
+        let up = pose(&g.world, g.vehs[slot].built.chassis).map_or(0.0, |(_, r)| (r * Vec3::Y).y);
+        lowest_up = lowest_up.min(up);
     }
-    let up = pose(&g.world, g.vehs[slot].built.chassis).map_or(0.0, |(_, r)| (r * Vec3::Y).y);
-    let v = speed(&g);
-    println!(
-        "POLICE GRAB: 3 s on, the bike at {v:.1} m/s, upright {up:.2}, held {}",
-        g.police_carried(0)
-    );
-    assert!(g.police_carried(0));
-    // drawn (the owner, 2026-11-18: "we should always see the real player"): their own body over
-    // the bike, its hips on it, and its robot astride it in its own body
-    let foot_in_bike = |g: &Game| -> Option<Vec3> {
-        let (c, r) = pose(&g.world, g.vehs[slot].built.chassis)?;
-        let posed = g.players[0].stride.pose.as_ref()?;
-        Some(r.inverse() * (posed[h::SHIN_L].0 - c))
-    };
-    let hips = g.players[0].stride.pose.as_ref().map(|p| p[h::PELVIS].0);
-    let (c, r) = pose(&g.world, g.vehs[slot].built.chassis).unwrap();
-    let carry = c + r * crate::police::CARRY_AT;
-    let off = hips.map_or(f32::MAX, |p| p.distance(carry));
+    let went = (g.body_at(g.vehs[slot].built.chassis) - p0)
+        .with_y(0.0)
+        .length();
     let shown = g.police.units[0].shown.len();
-    let rest: Vec<Vec3> = (0..10)
-        .filter_map(|_| {
-            g.step();
-            foot_in_bike(&g)
-        })
-        .collect();
     println!(
-        "POLICE GRAB: drawn {}, its hips {off:.2} m from where it is held, its robot drawn in {shown} parts",
-        hips.is_some()
+        "POLICE GRAB: 15 s in tow, the bike went {went:.1} m, at most {fastest:.1} m/s ({:.0} mph), upright at least {lowest_up:.2}, the bubble lagging at most {lag:.2} m, its robot drawn in {shown} parts",
+        mph(fastest)
     );
-    assert!(off < 0.4, "the held body is drawn on the bike");
+    assert!(went > 40.0, "towed on");
+    assert!(lowest_up > 0.5, "the bike stayed up");
+    assert!(lag < crate::bubble::BRAKE, "the bubble kept up");
     assert_eq!(
         shown,
         h::PART_COUNT,
         "its robot drawn astride in its own body"
     );
-    // E ten times, two a second-ish: seen struggling, the legs kicking
-    let mut kicking = Vec::new();
-    for _ in 0..crate::police::STRUGGLE_N {
-        g.players[0].input.act += 1;
-        for _ in 0..6 {
-            g.step();
-            if let Some(f) = foot_in_bike(&g) {
-                kicking.push(f);
-            }
-        }
-    }
-    let spread = |v: &[Vec3]| -> f32 {
-        let m = v.iter().copied().sum::<Vec3>() / v.len().max(1) as f32;
-        v.iter().map(|p| p.distance(m)).fold(0.0, f32::max)
-    };
-    let (still, kicked) = (
-        spread(&rest),
-        spread(&kicking[..kicking.len().saturating_sub(6)]),
-    );
-    println!("POLICE GRAB: the left shin moved {still:.2} m held still, {kicked:.2} m struggling");
-    assert!(kicked > still + 0.1, "seen struggling");
-    let freed = !g.police_carried(0);
-    let body_v = match g.players[0].mode {
-        Mode::Thrown { body, .. } => g
-            .world
-            .body(body)
-            .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length()),
-        _ => 0.0,
-    };
-    println!("POLICE GRAB: freed {freed}, their body at {body_v:.1} m/s");
-    assert!(freed);
-    let mut stood = None;
-    for i in 0..(10.0 / DT) as usize {
-        g.step();
-        if g.players[0].mode == Mode::Walk {
-            stood = Some(i as f32 * DT);
-            break;
-        }
-    }
-    println!(
-        "POLICE GRAB: on their feet {stood:?} s after, dead {}",
-        matches!(g.players[0].mode, Mode::Dead { .. })
-    );
-    assert!(stood.is_some() || matches!(g.players[0].mode, Mode::Dead { .. }));
 }
 
 /// Wanted on foot in the road ahead of a police car that bails: its robot out at speed, the car

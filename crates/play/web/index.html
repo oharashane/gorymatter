@@ -246,15 +246,15 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "The robots' base", "rows": [
    ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
    ["", "Four guards hold the main gate against the zombies: their fists take heads, and one on the ground is stood on. You are not their target, but a blow at a zombie beside you lands on you all the same."],
-   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
+   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that reaches you freezes you in an electric bubble and takes it to a cell: in it E, running and your tools do nothing. A friend can free you: a crate or a car flung hard at the robot makes it lose the bubble, or a hard hit on the bubble knocks you out of it."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
+   ["the wand", "on a cell's door: its grab pulling tears it off its hinge, a few taps bend it off; a friend's tap from outside blasts its latch open"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
    ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
   {"title": "The robots on the roads", "rows": [
    ["", "Black robots drive police cars (now and then a police roadster or a police cyber truck) and black motorbikes round the town on their own business. They watch nobody and stop for nobody: in their way you may be run over."],
-   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out and drives you to a cell. A robot on a bike can grab you as it rides past and carry you off across it."],
-   ["E", "held across a robot's bike or in its car: mash E to struggle free (you fall and roll at its speed)"],
+   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out, freezes you in its electric bubble and tows it behind its car to a cell. A robot on a bike can bubble you as it rides past and tow you off."],
    ["", "A robot may jump out of its car and let the car run at you. Targeted, they also take over the cybercabs and city trucks to run you down."]]}
  ],
  [
@@ -2236,12 +2236,81 @@ function batsFrame() {
   if (P.dirty) { for (const m of [P.body, P.head, P.ears, P.wings, P.eyes]) m.instanceMatrix.needsUpdate = true; P.dirty = false; }
   if (P.dirtyC) { for (const m of [P.body, P.head, P.ears, P.wings]) m.instanceColor.needsUpdate = true; P.dirtyC = false; }
 }
+// The robots' electric bubbles (D-194), by object: a shell (a sphere, scaled as it grows from the
+// player's size and narrowed to an upright egg at a doorway) with a brighter rim layer, and a few
+// jagged arcs over its surface made again a dozen times a second; faded out as it lets go.
+const fieldBubbles = new Map();
+const BUBBLE_GEO = new T.SphereGeometry(1, 28, 18);
+const bubbleNews = new Map(); // (an event come before its object: kept a moment)
+function makeFieldBubble(group, p) {
+  const r = p.d[0];
+  const inner = new T.Mesh(BUBBLE_GEO, new T.MeshBasicMaterial({ color: 0x8fc8ff, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide }));
+  const rim = new T.Mesh(BUBBLE_GEO, new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide,
+    uniforms: { k: { value: 1 }, col: { value: new T.Color(0xbfe4ff) } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float k; uniform vec3 col; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(col * (0.15 + 1.4 * f) * k, 1.0); }',
+  }));
+  const shell = new T.Group(); shell.add(inner, rim); shell.scale.setScalar(r);
+  const arcGeo = new T.BufferGeometry(); arcGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(6 * 9 * 2 * 3), 3));
+  const arcs = new T.LineSegments(arcGeo, new T.LineBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+  for (const m of [inner, rim, arcs]) m.frustumCulled = false;
+  group.add(shell, arcs);
+  const B = { id: -1, r, sr: p.c.sr || r * 0.4, eye: p.c.eye != null ? p.c.eye : 0.3, shell, inner, rim, arcs, born: performance.now(), grow: 0, r0: r, squeeze: 0, squeezeTo: 0, fade: 0, fadeFrom: 0, fadeDur: 0, arcT: 0 };
+  return B;
+}
+function fieldBubbleEvent(e) {
+  const B = fieldBubbles.get(e.obj);
+  if (!B) { bubbleNews.set(e.obj, { e, t: performance.now() }); return; }
+  const now = performance.now();
+  if (e.k === 'robot_bubble') { B.born = now; B.grow = (e.grow || 0.6) * 1000; B.r0 = e.r0 || B.r * 0.4; }
+  if (e.k === 'bubble_squeeze') B.squeezeTo = e.narrow ? 1 : 0;
+  if (e.k === 'bubble_pop') { B.fadeFrom = now; B.fadeDur = (e.dur || 0.8) * 1000; }
+  const o = objs.get(e.obj); if (o) wake(o);
+}
+function drawFieldBubbles(now, dt) {
+  for (const [id, B] of fieldBubbles) {
+    const o = objs.get(id);
+    if (!o) { fieldBubbles.delete(id); continue; }
+    const news = bubbleNews.get(id); if (news) { bubbleNews.delete(id); if (now - news.t < 2000) fieldBubbleEvent(news.e); }
+    wake(o); // (drawn afresh each frame, D-166)
+    const g = B.grow > 0 ? Math.min(1, (now - B.born) / B.grow) : 1;
+    const r = B.r0 + (B.r - B.r0) * g;
+    B.squeeze += (B.squeezeTo - B.squeeze) * Math.min(1, dt * 4);
+    const side = r + (B.sr - r) * B.squeeze, tall = r;
+    B.fade = B.fadeDur > 0 ? Math.min(1, (now - B.fadeFrom) / B.fadeDur) : 0;
+    const k = 1 - B.fade, flick = 0.85 + 0.15 * Math.sin(now * 0.031 + id) * Math.sin(now * 0.017);
+    B.shell.scale.set(side, tall, side);
+    B.inner.material.opacity = 0.12 * k;
+    B.rim.material.uniforms.k.value = k * flick;
+    B.arcs.material.opacity = 0.9 * k * (B.fade > 0 ? (Math.random() < 0.5 ? 1 : 0.2) : 1);
+    // the arcs: six, each nine jagged steps over the surface, made again a dozen times a second
+    B.arcT -= dt;
+    if (B.arcT <= 0) {
+      B.arcT = 0.08;
+      const a = B.arcs.geometry.attributes.position.array; let n = 0;
+      for (let j = 0; j < 6; j++) {
+        let th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        const dth = (Math.random() - 0.5) * 0.9, dph = (Math.random() - 0.5) * 0.6;
+        let px = 0, py = 0, pz = 0;
+        for (let i = 0; i <= 9; i++) {
+          const rr = 1.01 + (Math.random() - 0.5) * 0.04;
+          const x = Math.sin(ph) * Math.cos(th) * side * rr, y = Math.cos(ph) * tall * rr, z = Math.sin(ph) * Math.sin(th) * side * rr;
+          if (i > 0) { a[n++] = px; a[n++] = py; a[n++] = pz; a[n++] = x; a[n++] = y; a[n++] = z; }
+          px = x; py = y; pz = z;
+          th += dth + (Math.random() - 0.5) * 0.35; ph += dph + (Math.random() - 0.5) * 0.25;
+        }
+      }
+      B.arcs.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
-  let rotorDisc = null, tailSpin = null;
+  let rotorDisc = null, tailSpin = null, fxBubble = null;
   const glows = [], boards = [], halosOf = [];
   const eyeStrips = [], eyeHalos = [];
   let flap = null;
@@ -2250,6 +2319,9 @@ function addObj(o) {
     // flies, folded while it hangs, spread and still once dead
     if (p.k === 'bat') { flap = makeBat(group, p); continue; }
     const albedo = colourOf(p.c);
+    // a robot's electric bubble (D-194): a pale blue-white shell, brighter at its rim, crackling
+    // arcs over it; drawn each frame by `drawFieldBubbles` (its growth, its narrowing, its fade)
+    if (p.c && p.c.fx === 'bubble') { fxBubble = makeFieldBubble(group, p); continue; }
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
       if (p.c.fx === 'blade') {
@@ -2613,9 +2685,10 @@ function addObj(o) {
   // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin && !fxBubble;
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap, eyeStrips, eyeHalos });
   if (flap) batObjs.add(objs.get(o.id)); // (the bats, for their eyes each frame, D-181)
+  if (fxBubble) { fxBubble.id = o.id; objs.get(o.id).bubbleEye = fxBubble.eye; fieldBubbles.set(o.id, fxBubble); }
   if (eyeStrips.length && berserkObjs.has(o.id)) eyesHot(objs.get(o.id), true); // (made again while berserk, D-187)
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
@@ -3453,14 +3526,28 @@ const SOUNDS = {
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
   // the police (D-191): a robot's car or bike after someone (the siren's yelp), a robot out of its
-  // car (a heavy door's clunk), taking someone across its bike (a metal clamp and a grunt of air),
-  // their struggle (a scuffle on metal), breaking free (a wrench and a thump), a robot bailing out
-  // (a door flung open and a rush of air), a cab or truck taken over (a glitching beep)
+  // car (a heavy door's clunk), a robot bailing out (a door flung open and a rush of air), a cab or
+  // truck taken over (a glitching beep)
   police_chase: (out, t) => { for (let i = 0; i < 3; i++) tone(out, t + i * 0.18, 0.17, 'sawtooth', 700, 1500, 0.09); },
   police_out: (out, t) => { noise(out, t, 0.09, 'lowpass', 700, 1, 0.45); tone(out, t, 0.12, 'square', 110, 70, 0.1); },
-  police_grab: (out, t) => { noise(out, t, 0.06, 'highpass', 1800, 1, 0.6); tone(out, t, 0.14, 'square', 260, 120, 0.12); noise(out, t + 0.05, 0.2, 'lowpass', 500, 1, 0.4); },
-  police_struggle: (out, t) => { noise(out, t, 0.08, 'bandpass', 900, 1.5, 0.35); tone(out, t + 0.02, 0.06, 'square', 180 + Math.random() * 80, 120, 0.06); },
-  police_free: (out, t) => { noise(out, t, 0.12, 'highpass', 1200, 0.8, 0.55); noise(out, t + 0.1, 0.25, 'lowpass', 300, 1, 0.6); },
+  // a robot's electric bubble (D-194): made round someone (a crack, a crackle of arcs and the
+  // field's hum rising as it grows), narrowed to pass a doorway (a falling zip), let go (a crackle,
+  // the hum falling away as it fades)
+  robot_bubble: (out, t, e) => {
+    const g = e && e.grow > 0 ? e.grow : 0.6;
+    noise(out, t, 0.07, 'highpass', 2600, 0.9, 0.8);
+    for (let i = 0; i < 7; i++) noise(out, t + 0.04 + Math.random() * (g + 0.3), 0.025, 'highpass', 3000 + Math.random() * 3000, 1, 0.3);
+    tone(out, t, g + 0.4, 'sawtooth', 70, 140, 0.07); tone(out, t + 0.02, g + 0.4, 'square', 240, 480, 0.04);
+  },
+  // a cell's door torn off its hinge (D-194's jailbreak): the pins shrieking out, the leaf's clang
+  door_torn: (out, t) => { tone(out, t, 0.45, 'sawtooth', 1500, 320, 0.16); noise(out, t, 0.4, 'bandpass', 2200, 3, 0.7, 800); noise(out, t + 0.4, 0.15, 'lowpass', 500, 1, 0.8); clank(out, t + 0.42, 0.6, 380); clank(out, t + 0.6, 0.45, 520); },
+  bubble_squeeze: (out, t) => { tone(out, t, 0.4, 'sawtooth', 900, 260, 0.05); noise(out, t, 0.35, 'bandpass', 2400, 2, 0.12, 900); },
+  bubble_pop: (out, t, e) => {
+    const d = e && e.dur > 0 ? e.dur : 0.8;
+    for (let i = 0; i < 9; i++) noise(out, t + Math.random() * d, 0.03, 'highpass', 2500 + Math.random() * 3500, 1, 0.35);
+    tone(out, t, d, 'sawtooth', 140, 45, 0.07); tone(out, t, d, 'square', 480, 160, 0.035);
+    noise(out, t + d - 0.05, 0.12, 'highpass', 2000, 0.9, 0.5);
+  },
   police_bail: (out, t) => { noise(out, t, 0.08, 'lowpass', 800, 1, 0.5); noise(out, t + 0.05, 0.6, 'bandpass', 600, 0.7, 0.35); },
   police_hijack: (out, t) => { for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 0.05, 'square', 1800 - i * 300 + Math.random() * 200, 900, 0.07); },
   // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
@@ -4000,7 +4087,19 @@ function startLoops() {
   const pmp2 = ac.createOscillator(); pmp2.type = 'square'; pmp2.frequency.value = 80;
   const pmp2G = ac.createGain(); pmp2G.gain.value = 0.35;
   pmp1.connect(pmpF); pmp2.connect(pmp2G); pmp2G.connect(pmpF); pmpF.connect(pmpG); pmpG.connect(pmpP); pmpP.connect(master); pmp1.start(); pmp2.start();
-  loops = { jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
+  // a robot's bubble near you (D-194): the field's hum, two low tones and a fizz of crackle, placed
+  // where the nearest one is (`updateSound`)
+  const bubF = ac.createBiquadFilter(); bubF.type = 'bandpass'; bubF.frequency.value = 300; bubF.Q.value = 0.9;
+  const bubG = ac.createGain(); bubG.gain.value = 0;
+  const bubP = ac.createPanner(); bubP.panningModel = 'equalpower'; bubP.distanceModel = 'inverse'; bubP.refDistance = 4; bubP.maxDistance = 120; bubP.rolloffFactor = 1.2;
+  const bubO1 = ac.createOscillator(); bubO1.type = 'square'; bubO1.frequency.value = 120;
+  const bubO2 = ac.createOscillator(); bubO2.type = 'sawtooth'; bubO2.frequency.value = 181;
+  const bubW = ac.createOscillator(); bubW.frequency.value = 6; const bubWD = ac.createGain(); bubWD.gain.value = 9; bubW.connect(bubWD); bubWD.connect(bubO2.frequency);
+  const bubN = ac.createBufferSource(); bubN.buffer = noiseBuf; bubN.loop = true;
+  const bubNF = ac.createBiquadFilter(); bubNF.type = 'highpass'; bubNF.frequency.value = 4200; const bubNG = ac.createGain(); bubNG.gain.value = 0.35;
+  bubO1.connect(bubF); bubO2.connect(bubF); bubN.connect(bubNF); bubNF.connect(bubNG); bubNG.connect(bubG); bubF.connect(bubG); bubG.connect(bubP); bubP.connect(master);
+  bubO1.start(); bubO2.start(); bubW.start(); bubN.start(0, Math.random());
+  loops = { bubble: { g: bubG, p: bubP }, jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
     other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
     siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
@@ -4534,6 +4633,18 @@ function updateSound(me, dt) {
     }
     if (best) { loops.siren.p.positionX.setTargetAtTime(best.x, t, 0.05); loops.siren.p.positionY.setTargetAtTime(best.y + 1, t, 0.05); loops.siren.p.positionZ.setTargetAtTime(best.z, t, 0.05); }
     set(loops.siren.g, best ? 0.09 : 0);
+  }
+  // the nearest robot's bubble hums (D-194)
+  {
+    let best = null, bd = 1e9;
+    for (const B of fieldBubbles.values()) {
+      const o = objs.get(B.id);
+      if (!o || !o.group.visible) continue;
+      const d = o.group.position.distanceTo(camera.position);
+      if (d < bd) { bd = d; best = { at: o.group.position, k: 1 - B.fade }; }
+    }
+    if (best) { loops.bubble.p.positionX.setTargetAtTime(best.at.x, t, 0.05); loops.bubble.p.positionY.setTargetAtTime(best.at.y, t, 0.05); loops.bubble.p.positionZ.setTargetAtTime(best.at.z, t, 0.05); }
+    set(loops.bubble.g, best ? 0.05 * Math.max(0, best.k) : 0);
   }
   // tyres: a loop that has heard nothing for a fifth of a second fades and is free again
   const nowMs = performance.now();
@@ -5872,6 +5983,8 @@ function onEvent(e) {
   if (e.k === 'say') say(e.text, e.at, e.robot);
   // a base robot's zap (D-189's additions): drawn as a transfer (`zapStart`, `drawZaps`)
   if (e.k === 'robot_zap' && e.to) zapStart(e);
+  // a robot's bubble (D-194): made (it grows), narrowed or rounded at a doorway, fading as it lets go
+  if (e.k === 'robot_bubble' || e.k === 'bubble_squeeze' || e.k === 'bubble_pop') fieldBubbleEvent(e);
   if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
@@ -12244,7 +12357,9 @@ function render(dt) {
       easeEntry(me);
       { const r = rumbles.get(me.veh); if (r) rumbleMove(r, camera.position, camera.quaternion); }
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
-      camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
+      // (in a robot's bubble, at the frozen head's height in it, D-194)
+      const eo = objs.get(me.eye);
+      camera.position.set(tmpP.x, tmpP.y + (eo && eo.bubbleEye != null ? eo.bubbleEye : 0.3), tmpP.z);
       camera.quaternion.setFromEuler(tmpE.set(pitch, yaw, 0, 'YXZ'));
     } else if (me.mode === 3 && poseAt(me.eye, tmpP, tmpQ)) {
       // dead: the camera rises from where you were and circles your body
@@ -12281,6 +12396,7 @@ function render(dt) {
   updateSearch(); // (and the searchlight, D-138)
   updateSound(me, dt);
   updateBubbles();
+  drawFieldBubbles(performance.now(), dt);
   updateParticles(dt);
   updateGore(dt);
   updateBooms(dt);

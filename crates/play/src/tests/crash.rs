@@ -63,6 +63,7 @@ fn mode_word(m: Mode) -> &'static str {
     match m {
         Mode::Drive { .. } | Mode::Ride { .. } | Mode::Beam { .. } => "seat",
         Mode::Thrown { .. } => "thrown",
+        Mode::Bubble { .. } => "bubble",
         Mode::Walk => "walk",
         Mode::Dead { .. } => "dead",
     }
@@ -83,7 +84,7 @@ pub(super) fn body_of(g: &Game, k: usize) -> Option<(Vec3, Vec3)> {
             let id = g.players[k].id;
             at(g.riders.iter().find(|r| r.id == id)?.seat.as_ref()?.body)
         }
-        Mode::Thrown { body, .. } => at(body),
+        Mode::Thrown { body, .. } | Mode::Bubble { body, .. } => at(body),
         // (a body left in its seat is drawn where its seat body is, its parts posed, D-171)
         Mode::Dead { obj, .. } => {
             // (left in the car: where its seat body is; a ragdoll: its head)
