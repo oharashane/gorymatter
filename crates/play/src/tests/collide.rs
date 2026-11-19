@@ -346,6 +346,8 @@ fn spawn_nobody_inside_anyone_joining_or_getting_out() {
     }
     g.players[0].input.quits += 1;
     g.step();
+    // (out along a path walked to its end, D-193; a bail at speed has none)
+    g.settle_transits();
     let driver_out = g.players[0].mode == Mode::Walk;
     // (looking toward their door, D-115)
     let f = cr * Vec3::Z;
@@ -399,6 +401,8 @@ fn bail(kmh: f32, pass: bool) -> (bool, bool, f32, f32) {
     g.players[0].input.f = 0.0;
     g.players[0].input.quits += 1;
     g.step();
+    // (out along a path walked to its end, D-193; a bail at speed has none)
+    g.settle_transits();
     // (where their body is and how wide it is: on foot their feet and the capsule's radius; bailed
     // out at speed since D-171, the body they tumble as and its half width)
     let body = |g: &Game| match g.players[0].mode {

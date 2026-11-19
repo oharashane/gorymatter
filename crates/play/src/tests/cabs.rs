@@ -297,6 +297,8 @@ fn until(g: &mut Game, most: f32, done: impl Fn(&Game) -> bool) -> f32 {
 fn press_e(g: &mut Game, k: usize) {
     g.players[k].input.act += 1;
     g.step();
+    // (a way in or out along a path walked to its end, D-193)
+    g.settle_transits();
 }
 
 /// The owner: "self driving tesla cybercabs that can take you places on command (menu) (no

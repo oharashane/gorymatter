@@ -658,7 +658,10 @@ fn feet_in(g: &Game, slot: usize, k: usize) -> Vec3 {
 /// E pressed by player `k`, then `ticks` steps.
 fn press_e(g: &mut Game, k: usize, ticks: u32) {
     g.players[k].input.act += 1;
-    for _ in 0..ticks {
+    g.step();
+    // (a way in or out along a path walked to its end, D-193)
+    g.settle_transits();
+    for _ in 1..ticks {
         g.step();
     }
 }
