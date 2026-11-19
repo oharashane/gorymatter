@@ -9,7 +9,8 @@
 //! and `burnt`, `catch`, `cells_vent`, `motor_sparks` and `tank_tore` (fire's own, D-188's third
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
-//! `police_*`, on 2026-11-17 (D-191), the rest left as made.
+//! `police_*`, on 2026-11-17 (D-191), and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`,
+//! on 2026-11-18 (D-196), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -36,6 +37,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("crash:0", 0.1652, 4.0, 1.2),
     ("crash:0.5", 0.4546, 4.0, 1.2),
     ("crash:1", 0.7337, 4.0, 1.2),
+    ("crawl", 0.0110, 4.0, 1.2),
     ("crunch:0", 0.0277, 4.0, 1.2),
     ("crunch:1", 0.1170, 4.0, 1.2),
     ("crush", 0.4820, 4.0, 1.2),
@@ -113,6 +115,12 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("pop_down", 0.0410, 4.0, 1.2),
     ("pop_up", 0.0360, 4.0, 1.2),
     ("post_down", 0.2170, 4.0, 1.2),
+    ("pry:dent", 0.2321, 4.0, 1.2),
+    ("pry:groan", 0.0732, 4.0, 1.2),
+    ("pry:hinge", 0.1198, 4.0, 1.2),
+    ("pry:latch", 0.1494, 4.0, 1.2),
+    ("pry:seam", 0.0613, 4.0, 1.2),
+    ("pry_strain", 0.0374, 4.0, 1.2),
     ("pulled_out", 0.1503, 4.0, 1.2),
     ("pulse", 0.2300, 4.0, 1.2),
     ("pulse_hit", 0.2900, 4.0, 1.2),

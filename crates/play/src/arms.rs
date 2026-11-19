@@ -895,6 +895,10 @@ impl Game {
                 Some((eye, aim_turn(yaw, sent.pitch(), -LEAN_ROLL * lean)))
             }
             Mode::Ride { .. } => Some((self.hand_eye(k)?, aim_turn(yaw, sent.pitch(), 0.0))),
+            // (stuck at the wheel of a wreck: free in the seat, as riding, D-196)
+            Mode::Drive { .. } if self.is_stuck(k) => {
+                Some((self.hand_eye(k)?, aim_turn(yaw, sent.pitch(), 0.0)))
+            }
             _ => None,
         }
     }
@@ -967,13 +971,15 @@ impl Game {
                 continue;
             };
             let (code, sent) = self.hands_now(k);
+            // (stuck at the wheel of a wreck, the arms are free as riding, D-196)
+            let free = self.is_stuck(k);
             let p = &self.players[k];
             let chest = posed[h::CHEST];
             let mut set = Vec::new();
             // the elbows down and out (the body's left is its +x)
             let pole = |side: usize| chest.1 * v(if side == 0 { 0.6 } else { -0.6 }, -1.0, -0.3);
             match p.mode {
-                Mode::Walk | Mode::Ride { .. } => {
+                m if matches!(m, Mode::Walk | Mode::Ride { .. }) || free => {
                     // (from the eye as the view has it, D-106: what you hold is where your own view
                     // holds it)
                     let Some((eye, look)) = self.view_of(k, sent) else {
@@ -1050,7 +1056,7 @@ impl Game {
                             let palm = look * v(0.5, 0.2, -1.0).normalize();
                             set.push((0, b.arm(0, chest, to_world(GRAB_LEFT), palm, pole(0))));
                         }
-                    } else if matches!(p.mode, Mode::Ride { .. }) {
+                    } else if matches!(p.mode, Mode::Ride { .. }) || free {
                         // riding with nothing in hand: the hands on the thighs
                         for (side, thigh) in [(0usize, h::THIGH_L), (1, h::THIGH_R)] {
                             let (c, r) = posed[thigh];

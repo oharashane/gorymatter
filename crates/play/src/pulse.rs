@@ -143,6 +143,12 @@ impl Game {
             return false;
         };
         let struck = at + ahead * h.fraction;
+        // (a panel of the car its maker is stuck in: a blow on it, D-196)
+        if let Some(k) = k
+            && self.pry_tap(k, h.body, struck, dir)
+        {
+            return true;
+        }
         let what = if self.zombie_of(h.body).is_some() {
             "zombie"
         } else {

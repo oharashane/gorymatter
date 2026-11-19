@@ -56,6 +56,10 @@ const VARIANTS = [
   // an engine overheating, by how near failing (D-188's fourth addition: the strain from 0.7, the
   // steam's hiss with it at 1)
   ['engine_hot:0', 'engine_hot', { h: 0.7 }], ['engine_hot:1', 'engine_hot', { h: 1 }],
+  // prying your way out of a wreck (D-196): a tap's dent, the roof's seam torn, its groan as it folds
+  // (its rate from 0.1 to 0.6 rad/s: at its hardest), a jammed latch's pop, a door's hinges giving
+  ['pry:dent', 'pry', { what: 'dent' }], ['pry:seam', 'pry', { what: 'seam' }], ['pry:groan', 'pry', { what: 'groan', rate: 0.6 }],
+  ['pry:latch', 'pry', { what: 'latch' }], ['pry:hinge', 'pry', { what: 'hinge' }],
   // footsteps as another's (`g` 0.8) at a run's loudness (k 1: the page's `stepLoud` scales them,
   // all of their parts alike), on the asphalt and on the sidewalk; the thud of a fall
   ['step:soft', 'step', { k: 1, g: 0.8, hard: false }], ['step:hard', 'step', { k: 1, g: 0.8, hard: true }],

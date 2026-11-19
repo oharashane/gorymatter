@@ -2079,7 +2079,16 @@ pub struct Latched {
     limits: [f32; 2],
     bends: f32,
     opens: f32,
+    /// Bent in its frame (D-196): a door's latch that has carried `JAM_SHARE` of its rating and
+    /// held. It no longer lets go by hand (`open_latch`); force or blows still spring it.
+    jammed: bool,
 }
+
+/// A door's latch that carries this share of its rating, averaged over its window as its rating
+/// is judged, and holds, is bent in its frame: jammed (D-196). Measured on the sedan rolled: a
+/// gentle roll onto its side and back loaded its latches 16% and 35%; flips onto its roof 62% to
+/// 93%.
+pub const JAM_SHARE: f32 = 0.6;
 
 impl<C> Hold<C> {
     /// Averages `now` (N) in over `window` ticks; whether it has passed its rating.
@@ -2361,6 +2370,10 @@ impl PanelBody {
     /// Its latch let go by hand (D-172, a car's door opened by E): as `unlatch`, the latch kept
     /// (`shut`) to be latched again where it is swung shut. Whether it was latched.
     pub fn open_latch(&mut self, world: &mut PhysicsWorld) -> bool {
+        // (jammed, it does not let go by hand, D-196)
+        if self.jammed() {
+            return false;
+        }
         let kept = self.latch.clone();
         if !self.unlatch(world) {
             return false;
@@ -2406,6 +2419,62 @@ impl PanelBody {
             }
         }
         true
+    }
+
+    /// Whether its latch is jammed (D-196).
+    pub fn jammed(&self) -> bool {
+        self.latch.as_ref().is_some_and(|l| l.jammed)
+    }
+
+    /// Its latch jammed (D-196; for tests and pictures: a crash jams one by its load).
+    pub fn jam(&mut self) {
+        if let Some(l) = self.latch.as_mut() {
+            l.jammed = true;
+        }
+    }
+
+    /// A welded panel's weld made a latch of `breaks` N (its torque counted at `reach` m) on a
+    /// hinge that waits for it (D-196: a roof pried at, its seam torn along the edges nearer the
+    /// pull and holding along the far one): a line through `at` along `axis` (both in the frame of
+    /// what holds it), turning `limits` radians either way under more than `bends` N·m. When the
+    /// latch gives, the hinge takes the panel as a door's takes it. Whether it was welded so.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hinge_waiting(
+        &mut self,
+        at: Vec3,
+        axis: Vec3,
+        limits: [f32; 2],
+        bends: f32,
+        breaks: f32,
+        reach: f32,
+    ) -> bool {
+        if self.latch.is_some() || !matches!(self.weld, Some(Mount::Weld(_))) {
+            return false;
+        }
+        self.latch = Some(Latched {
+            breaks,
+            reach: reach.max(0.1),
+            recent: std::collections::VecDeque::new(),
+            base: self.base,
+            at,
+            axis: axis.normalize_or(Vec3::X),
+            limits,
+            bends,
+            opens: 0.0,
+            jammed: false,
+        });
+        self.recent.clear();
+        true
+    }
+
+    /// Its latch's load as `break_welds` judges it (N: the force over the weld window, its torque
+    /// counted at the panel's far edge) and its rating, while it is latched (D-196).
+    pub fn latch_load(&self) -> Option<(f32, f32)> {
+        let l = self.latch.as_ref()?;
+        Some((
+            l.recent.iter().sum::<f32>() / self.window.max(1) as f32,
+            l.breaks,
+        ))
     }
 
     /// The angle its hinge stands at (rad, 0 as it was built), while it hangs on one.
@@ -3259,6 +3328,7 @@ pub fn spawn(
                     limits: [h.limits[0].to_radians(), h.limits[1].to_radians()],
                     bends: h.bends,
                     opens: h.opens,
+                    jammed: false,
                 })
             }
             _ => None,
@@ -4238,7 +4308,12 @@ impl Built {
                 if l.recent.len() > p.window {
                     l.recent.pop_front();
                 }
-                if l.recent.iter().sum::<f32>() / p.window as f32 > l.breaks {
+                let load = l.recent.iter().sum::<f32>() / p.window as f32;
+                // (a door's latch loaded near its rating and holding is bent in its frame, D-196)
+                if load > JAM_SHARE * l.breaks && load <= l.breaks && p.id.starts_with("door") {
+                    l.jammed = true;
+                }
+                if load > l.breaks {
                     p.unlatch(world);
                     torn.push((format!("{}:latch", p.id), format!("{:.1} kN", now / 1000.0)));
                     if p.weld.is_none() {

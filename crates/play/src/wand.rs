@@ -113,6 +113,10 @@ impl Game {
         if !moves(hit.body) {
             return Aimed::World(hit, at);
         }
+        // (a panel of the car you are stuck in, held by itself, D-196)
+        if self.reaches(k, hit.body).is_some() {
+            return Aimed::Thing(hit.body, at, hit.distance);
+        }
         let whole = self
             .vehs
             .iter()
@@ -270,6 +274,8 @@ impl Game {
                     Some((car, seat)) => self.pull_out_of_seat(car, seat, Some(id)).unwrap_or(body),
                     None => body,
                 };
+                // (your own roof pried at from inside, D-196)
+                self.pry_took(k, body, at);
                 self.hold_at(k, body, at, d);
                 if let Some((_, rot)) = pose(&self.world, body) {
                     self.players[k].turn = view(yaw, pitch).inverse() * rot;
@@ -321,7 +327,8 @@ impl Game {
         let mut rows: Vec<(u32, u8, u8, Vec3)> = Vec::new();
         for (k, p) in self.players.iter().enumerate() {
             if p.wand != Some(crate::Tool::Beam)
-                || !matches!(p.mode, crate::Mode::Walk | crate::Mode::Ride { .. })
+                || !(matches!(p.mode, crate::Mode::Walk | crate::Mode::Ride { .. })
+                    || self.pry.stuck.iter().any(|s| s.id == p.id))
                 || (p.slot == 1 && p.gun.is_some())
             {
                 continue;
@@ -374,6 +381,36 @@ impl Game {
         // (turned with your view as well, the trucks on their sides righted only from their
         // undersides looking up; held at the point alone, from their roofs' sides looking up
         // and reeled out and from their undersides reeled in too: D-79)
+        // (a panel of the car you are stuck in is pulled at its point, turned only by what holds
+        // it, its own mass servoed, D-196)
+        if self.reaches(k, held).is_some()
+            && let Ok(b) = self.world.body(held)
+        {
+            let (vel, spin) = (
+                Vec3::from(b.linear_velocity()),
+                Vec3::from(b.angular_velocity()),
+            );
+            let point = pos + rot * pinch;
+            let own = b.mass().unwrap_or(10.0);
+            let v_point = vel + spin.cross(point - pos);
+            let want = ((target - point) * BEAM_GAIN).clamp_length_max(BEAM_FASTEST);
+            let impulse = ((want - v_point) * own + Vec3::Y * GRAVITY * own * DT)
+                .clamp_length_max(force * DT);
+            if let Ok(mut bm) = self.world.body_mut(held) {
+                bm.activate();
+                let _ = bm.add_impulse_at_point(impulse.into(), v3(point));
+            }
+            self.pry.pulls.push((held, point, impulse / DT));
+            // (pulled from inside, the pull's other end is on you, in your seat: on the car, at your
+            // eye, so the car is not lifted by its own roof)
+            if let Some(chassis) = self.pry_chassis(k)
+                && let Ok(mut c) = self.world.body_mut(chassis)
+            {
+                c.activate();
+                let _ = c.add_impulse_at_point((-impulse).into(), v3(eye));
+            }
+            return;
+        }
         if mass > BEAM_MOST {
             self.hold_heavy(k, held, target);
             return;

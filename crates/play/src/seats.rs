@@ -581,6 +581,10 @@ impl Game {
 
     /// Where player `k`'s tools act from: on foot, over your feet; riding, your eyes on the seat.
     pub(crate) fn hand_eye(&self, k: usize) -> Option<Vec3> {
+        // (stuck at the wheel, your eyes on the seat, D-196)
+        if let Some(eye) = self.pry_eye(k) {
+            return Some(eye);
+        }
         if let Some(car) = self.riding(k) {
             let (c, r) = self.rider_seat(k)?;
             return Some(c + r * eye_on_seat(self.car_model(car)));
@@ -592,6 +596,10 @@ impl Game {
     /// The bodies of the Jolt car player `k` rides in: its chassis, the panels still on it, and
     /// the seats in it (the driver's and the passengers'). None on foot or in a beam car.
     pub(crate) fn own_bodies(&self, k: usize) -> Vec<BodyId> {
+        // (stuck in it, its glass, doors and roof are yours to pry at, D-196)
+        if let Some(own) = self.pry_own(k) {
+            return own;
+        }
         let Some(Car::Jolt(slot)) = self.riding(k) else {
             return Vec::new();
         };

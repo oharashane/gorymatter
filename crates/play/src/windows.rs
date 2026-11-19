@@ -1343,7 +1343,7 @@ impl Game {
 
     /// A blow on car `slot`'s window `glass` at `at`, `speed` m/s: it cracks, or breaks; the
     /// cyber truck's sparks.
-    fn blow(&mut self, slot: usize, glass: Glass, at: Vec3, speed: f32, by: BodyId) {
+    pub(crate) fn blow(&mut self, slot: usize, glass: Glass, at: Vec3, speed: f32, by: BodyId) {
         let most = self.settings.n(settings::K::PaneBlows).max(1);
         let (blows, broke) = match glass {
             Glass::Hull(_) => {
