@@ -529,7 +529,9 @@ impl Game {
                 Some((at + rot * Vec3::Y * 1.2, Some(dir)))
             }
             Mode::Beam { car } => Some((self.beams.get(car)?.body.frame().0, None)),
-            Mode::Thrown { body, .. } => Some((pose(&self.world, body)?.0, Some(yaw_pitch()))),
+            Mode::Thrown { body, .. } | Mode::Bubble { body, .. } => {
+                Some((pose(&self.world, body)?.0, Some(yaw_pitch())))
+            }
             // dead, the view circles their body
             Mode::Dead { obj, .. } => {
                 let b = self.objs.get(obj).filter(|o| o.alive)?.body?;

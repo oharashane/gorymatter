@@ -817,12 +817,21 @@ impl Game {
                         RELOAD
                     };
                     q = left(p.reload_at, spec.reload);
-                } else if g.kind == guns::Kind::Shotgun && p.arms.shot_at != 0 {
-                    let age = tick.saturating_sub(p.arms.shot_at) as f32 * DT;
-                    if age < KICK_SECS {
-                        act = KICK;
-                        q = age / KICK_SECS;
-                    }
+                } else if g.kind == guns::Kind::Shotgun
+                    && p.arms.shot_at != 0
+                    && (tick.saturating_sub(p.arms.shot_at) as f32 * DT) < KICK_SECS
+                {
+                    act = KICK;
+                    q = tick.saturating_sub(p.arms.shot_at) as f32 * DT / KICK_SECS;
+                } else if p.arms.undo_at > tick {
+                    // (a reload let go of, D-195: the same act run back to its start)
+                    act = if g.kind == guns::Kind::Shotgun {
+                        LOAD
+                    } else {
+                        RELOAD
+                    };
+                    q = p.arms.undo_q * (p.arms.undo_at - tick) as f32
+                        / p.arms.undo_len.max(1) as f32;
                 }
                 if p.input.aim {
                     act |= SIGHTS;

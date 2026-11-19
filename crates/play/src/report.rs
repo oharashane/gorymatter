@@ -470,6 +470,7 @@ impl Game {
                     Mode::Drive { .. } | Mode::Beam { .. } => "driving",
                     Mode::Ride { .. } => "riding shotgun",
                     Mode::Thrown { .. } => "thrown",
+                    Mode::Bubble { .. } => "in a robot's bubble",
                     Mode::Dead { .. } => "dead",
                 };
                 json!([p.name, mode, r(at)])

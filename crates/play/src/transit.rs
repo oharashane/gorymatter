@@ -525,7 +525,7 @@ impl Game {
                 mode == Mode::Walk
                     && self.players[k].character.is_some()
                     && self.players[k].grabber.is_none()
-                    && self.players[k].robot_hold.is_none()
+                    && !self.in_bubble(k)
                     && same
                     && self.seat_free(Car::Jolt(slot), seat)
             }

@@ -243,9 +243,9 @@ async function hold(pg, item) {
       await sleep(250); await alpha.evaluate((p) => window.__play.look(p), p0); await sleep(250);
     };
     if (carried.includes('shotgun')) await film('shotgun', async () => { await fireOnce(); await sleep(300); await alpha.evaluate(() => window.__play.reload()); }, 7, 'pump');
-    if (carried.includes('pistol')) await film('pistol', async () => { await fireOnce(); await sleep(300); await alpha.evaluate(() => window.__play.reload()); }, 15, 'reload');
+    if (carried.includes('pistol')) await film('pistol', async () => { await fireOnce(); await sleep(300); await alpha.evaluate(() => window.__play.reload(2000)); }, 15, 'reload');
     if (carried.includes('rifle')) await film('rifle', async () => { await fireOnce(); await sleep(300); await alpha.evaluate(() => window.__play.reload()); }, 8, 'bolt');
-    if (carried.includes('shotgun')) await film('shotgun', async () => { await alpha.evaluate(() => window.__play.reload()); }, 8, 'load');
+    if (carried.includes('shotgun')) await film('shotgun', async () => { await alpha.evaluate(() => window.__play.reload(1500)); }, 8, 'load');
     if (await hold(alpha, 'sword')) {
       await faceUp(); await alpha.evaluate(() => window.__play.grab(true)); await sleep(900); await camAt(2.8);
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; await alpha.evaluate((s) => { window.__swingHold = s; }, [1.1 * Math.cos(a), 1.1 * Math.sin(a)]); await sleep(300); await shot(bravo, `tp-swing-${i}`); }

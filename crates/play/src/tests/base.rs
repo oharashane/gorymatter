@@ -372,7 +372,8 @@ fn zombies_pressing_measured() {
 }
 
 /// Player 0 standing still in the north yard near the cells, a pistol and the wand in hand,
-/// provoked: when a robot took hold of them, when they were jailed, and what was taken.
+/// provoked: when a robot caught them in its bubble (D-194), when they were jailed, and what was
+/// taken.
 fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
     put(g, 0, Vec3::new(74.0, 0.0, 153.0));
     g.give_wand(0, Tool::Beam);
@@ -400,11 +401,12 @@ fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
                     pelvis(g, t).z,
                     tr.life,
                     feet(g, 0),
-                    g.players[0].robot_hold
+                    g.in_bubble(0)
                 );
             }
         }
-        if held.is_none() && g.players[0].robot_hold.is_some() {
+        // (taken: in a robot's bubble, D-194)
+        if held.is_none() && g.in_bubble(0) {
             held = Some(s);
         }
         if g.base.jailed.contains_key(&id) {
@@ -416,8 +418,9 @@ fn caught(g: &mut Game) -> (Option<f32>, Option<f32>) {
 }
 
 /// D-189, the owner: "They take you to a cell on base"; "Jail: guns are taken; the wand is taken
-/// but left on a table within reach of the cell". Provoked standing still near the cells: taken
-/// hold of, thrown into a cell, its door latched on them, the pistol gone, the wand on the table.
+/// but left on a table within reach of the cell". Provoked standing still near the cells: caught in
+/// a robot's bubble (D-194; it took hold of them and threw them in before), floated into a cell,
+/// its door latched on them, the pistol gone, the wand on the table.
 #[test]
 fn provoked_and_caught_you_are_jailed() {
     let mut g = town(1);
@@ -438,7 +441,7 @@ fn provoked_and_caught_you_are_jailed() {
     for (t, w, what) in &g.base.log {
         println!("BASE LOG {:.1} s: player {w}: {what}", *t as f32 * DT);
     }
-    assert!(held.is_some(), "a robot took hold of them");
+    assert!(held.is_some(), "a robot caught them in its bubble");
     assert!(jailed.is_some(), "jailed");
     let c = cell.unwrap();
     assert!(g.base.doors[c].latched, "the cell's door latched");
@@ -513,10 +516,17 @@ fn a_cells_door_holds_and_can_be_forced() {
             }
         }
         let peak = g.base.doors[0].peak;
+        let (hf, hm) = g.base.doors[0].hinge_peak;
         println!(
-            "CELL DOOR {how}: forced {}, its latch's most {peak:.0} N·m (gives past {:.0})",
+            "CELL DOOR {how}: forced {}, its latch's most {peak:.0} N·m (gives past {:.0}); its hinge's most {hf:.0} N, {hm:.0} N·m, bent {:.1}, torn {}",
             gave.map_or("no".into(), |s| format!("at {s:.2} s")),
-            crate::base::LATCH_HOLDS
+            crate::base::LATCH_HOLDS,
+            g.base.doors[0].bend,
+            g.base.doors[0].torn.is_some()
+        );
+        assert!(
+            g.base.doors[0].torn.is_none(),
+            "hands never tear it off (D-194)"
         );
         rows.push((how, gave));
     }
@@ -1308,4 +1318,135 @@ fn a_zap_out_of_sight_only_gets_it_on() {
         }
     }
     assert!(wrong.is_empty(), "wrong: {wrong:?}");
+}
+
+/// Player `k` looks at `at` from their eye.
+fn look_at(g: &mut Game, k: usize, at: Vec3) {
+    let eye = feet(g, k) + Vec3::Y * (HEIGHT - 0.18);
+    let d = at - eye;
+    g.players[k].input.yaw = (-d.x).atan2(-d.z);
+    g.players[k].input.pitch = d.y.atan2(d.with_y(0.0).length());
+}
+
+/// The cell's door's leaf, its middle.
+fn leaf(g: &Game, c: usize) -> Vec3 {
+    g.body_at(g.base.doors[c].body)
+}
+
+/// A jailbreak (D-194): player 0 in cell 0, its door latched, the wand back in hand; `how`:
+/// "pull" (the wand's grab on the leaf, walking back from it 4 s), "blast" (the wand's tap at the
+/// leaf every 0.4 s, 12 times), "friend blast" (player 1 outside before its door doing the same) or
+/// "friend pull" (player 1 outside, the grab and walking back). Whether its latch gave, its hinge
+/// tore, its latch's and hinge's most, and whether player 0 walked out after.
+fn jailbreak(how: &str) -> (Option<f32>, Option<f32>, f32, (f32, f32), Game) {
+    let mut g = town(2);
+    in_cell(&mut g, 0, 0);
+    let b = g.city.base.clone().unwrap();
+    // (jailed there: its wand back in hand, as taken off the table, D-189)
+    g.jail(0, 0, &b);
+    let k = if how.starts_with("friend") { 1 } else { 0 };
+    if k == 1 {
+        put(&mut g, 1, b.cells[0].front + Vec3::X * 1.0);
+        for _ in 0..30 {
+            g.step();
+        }
+    }
+    g.give_wand(k, Tool::Beam);
+    let (mut gave, mut tore) = (None, None);
+    let secs = if how.ends_with("blast") { 5.2 } else { 5.0 };
+    for i in 0..(secs / DT) as usize {
+        let s = i as f32 * DT;
+        let at = leaf(&g, 0);
+        let p = &mut g.players[k].input;
+        p.f = 0.0;
+        if how.ends_with("blast") {
+            // a tap: down one tick, up the next, every 0.4 s
+            p.grab = i % 24 == 0;
+            look_at(&mut g, k, at);
+        } else {
+            p.grab = s > 0.2;
+            if s < 0.2 {
+                look_at(&mut g, k, at);
+            }
+            g.players[k].input.f = if s > 1.0 { -1.0 } else { 0.0 };
+        }
+        g.step();
+        if gave.is_none() && g.base.doors[0].given.is_some() {
+            gave = Some(s);
+        }
+        if tore.is_none() && g.base.doors[0].torn.is_some() {
+            tore = Some(s);
+        }
+    }
+    let d = &g.base.doors[0];
+    (gave, tore, d.peak, d.hinge_peak, g)
+}
+
+/// What a jailbreak's ways put on a cell's door (D-194, a measure): its latch's most (N·m), its
+/// hinge's most pull (N) and wrench (N·m), and when each gave.
+#[test]
+#[ignore = "a measure: cargo test -p play --release jailbreak_measured -- --ignored --nocapture"]
+fn jailbreak_measured() {
+    for how in ["pull", "blast", "friend blast", "friend pull"] {
+        let (gave, tore, latch, hinge, g) = jailbreak(how);
+        println!(
+            "JAILBREAK {how}: latch gave {gave:?} (its most {latch:.0} N·m), hinge tore {tore:?} (its most {:.0} N, {:.0} N·m), the door {:?} degrees open",
+            hinge.0,
+            hinge.1,
+            g.base_door_angle(0)
+        );
+    }
+}
+
+/// D-194's jailbreak, the owner (2026-11-18): "i think the player can blast or bend the cell door or
+/// window bars out with it"; "or even breaking you out of jail". From inside, the wand's grab pulling
+/// on the door tears it off its hinge; the wand's taps on it from inside bend it off in a few; a
+/// friend's taps on it from outside force its latch and it swings in. Walked out after the first,
+/// they are targeted for termination (D-189).
+#[test]
+fn a_cell_door_is_torn_off_or_blasted_open_with_the_wand() {
+    let (_, tore, _, (hf, hm), mut g) = jailbreak("pull");
+    println!("JAILBREAK pull: torn at {tore:?} s ({hf:.0} N, {hm:.0} N·m at most)");
+    assert!(tore.is_some(), "the wand's pull tears the door off");
+    // out through the doorway
+    let b = g.city.base.clone().unwrap();
+    let out = b.cells[0].front + Vec3::X * 1.5;
+    let id = g.players[0].id;
+    g.players[0].input = Input::default();
+    for _ in 0..(6.0 / DT) as usize {
+        let f = feet(&g, 0);
+        let d = out - f;
+        g.players[0].input.yaw = (-d.x).atan2(-d.z);
+        g.players[0].input.f = if d.with_y(0.0).length() > 0.4 {
+            1.0
+        } else {
+            0.0
+        };
+        g.step();
+    }
+    let f = feet(&g, 0);
+    println!(
+        "JAILBREAK out: at ({:.1}, {:.1}), in a cell {:?}, doomed {}",
+        f.x,
+        f.z,
+        b.cell_at(f),
+        g.base.doomed.contains(&id)
+    );
+    assert!(b.cell_at(f).is_none(), "walked out");
+    assert!(
+        g.base.doomed.contains(&id),
+        "targeted for termination (D-189)"
+    );
+    let (_, tore, _, _, _) = jailbreak("blast");
+    println!("JAILBREAK blast: torn at {tore:?} s");
+    assert!(tore.is_some(), "the wand's taps bend it off");
+    let (gave, _, latch, _, g) = jailbreak("friend blast");
+    let open = g.base_door_angle(0).unwrap_or(0.0);
+    println!(
+        "JAILBREAK friend blast: forced at {gave:?} s ({latch:.0} N·m), {open:.0} degrees open"
+    );
+    assert!(
+        gave.is_some() && open > 45.0,
+        "a friend's taps from outside blast it open"
+    );
 }
