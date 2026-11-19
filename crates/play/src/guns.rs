@@ -250,7 +250,24 @@ pub(crate) struct Arms {
     pub(crate) loading: bool,
     /// When the shotgun last fired (its kick in the hands, `arms::KICK`).
     pub(crate) shot_at: u64,
+    /// R (D-195): the tick its last press was seen, and whether that press may still start a
+    /// reload once it has been held `HOLD_TICKS` (one reload a press).
+    pub(crate) r_from: u64,
+    pub(crate) r_open: bool,
+    /// A reload let go of part way, undone in the hands for everyone to see: the act's phase when
+    /// it was let go, the tick the undoing ends and how long it takes (`UNDO_SHARE` of the way it
+    /// had come).
+    pub(crate) undo_q: f32,
+    pub(crate) undo_at: u64,
+    pub(crate) undo_len: u64,
 }
+
+/// R held this long before a reload starts (D-195, 0.2 s): a shorter press is a tap, which works
+/// the bolt or the pump and never starts a reload.
+pub(crate) const HOLD_TICKS: u64 = 12;
+/// A reload let go of goes back the way it came at twice its speed: the magazine back in, the shell
+/// back out of the port (`Arms::undo_at`).
+pub(crate) const UNDO_SHARE: f32 = 0.5;
 
 /// Your pace with what is in hand: walking, running, down the sights (m/s). `foot` is the
 /// world's walking and running pace (D-75); a gun's own paces go with it, in step (the pistol
@@ -487,34 +504,62 @@ impl Game {
         let state = |g: &Gun| json!({"by": id, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": mag});
         // (room for more: seven in all, D-91, the live round in a chamber worked by hand counted)
         let room = |g: &Gun| mag.saturating_sub(g.mag + u32::from(manual && g.ready));
-        if input.reloads != p.reloads {
-            p.reloads = input.reloads;
-            if manual {
-                if p.arms.loading {
-                    // (R again: the shell in hand goes in, and no more)
-                    p.arms.loading = false;
-                } else if p.arms.pump_at == 0 && p.reload_at == 0 {
-                    if !gun.ready && gun.mag > 0 {
-                        p.arms.pump_at = tick + spec.cycle;
-                        events.push((work, json!({"by": id, "hull": gun.spent})));
-                        gun.spent = false;
-                    } else if gun.spent {
-                        p.arms.pump_at = tick + spec.cycle;
-                        events.push((work, json!({"by": id, "hull": true})));
-                        gun.spent = false;
-                    } else if room(&gun) > 0 && (endless || gun.spare > 0) {
-                        p.reload_at = tick + spec.reload;
-                        if shotgun {
-                            p.arms.loading = true;
-                            events.push(("load", json!({"by": id})));
-                        } else {
-                            events.push(("reload", json!({"by": id, "kind": spec.name})));
-                        }
-                    }
+        // R (D-195, the owner: "holding R key to fully reload the cartridge (holding the key until
+        // the process is complete, otherwise operation cancels). tapping R still works for rifle
+        // and shotgun to trigger the bolt action and pump the next shell into place"). A press
+        // works the bolt or the pump if the chamber needs it (a tap does no more); held
+        // `HOLD_TICKS`, with the action idle, a reload starts, one a press: the magazine changed
+        // (the pistol, the rifle, its bolt run home at the end) or shells fed into the shotgun's
+        // tube one at a time until it is full. Let go before it is done and it is cancelled: the
+        // magazine as it was, the shell in hand not in, the shells already in staying.
+        let pressed = input.reloads != p.reloads;
+        p.reloads = input.reloads;
+        let down = input.rh || pressed;
+        // (let go, or let go and pressed again between two inputs: the reload under way stops)
+        // (a reload that ends this tick is done, not let go)
+        if p.reload_at != 0 && tick < p.reload_at && (!down || pressed) {
+            let len = spec.reload.max(1);
+            let q = 1.0 - p.reload_at.saturating_sub(tick) as f32 / len as f32;
+            p.reload_at = 0;
+            p.arms.loading = false;
+            let back = ((q * len as f32 * UNDO_SHARE).round() as u64).max(1);
+            p.arms.undo_q = q;
+            p.arms.undo_at = tick + back;
+            p.arms.undo_len = back;
+            events.push((
+                "unreload",
+                json!({"by": id, "kind": spec.name, "q": q, "back": back as f32 * DT}),
+            ));
+        }
+        if pressed {
+            p.arms.r_from = tick;
+            p.arms.r_open = true;
+            if manual && p.arms.pump_at == 0 && p.reload_at == 0 {
+                // (the tap: the case or hull out and the next round in, as R did before)
+                if (!gun.ready && gun.mag > 0) || gun.spent {
+                    p.arms.pump_at = tick + spec.cycle;
+                    events.push((work, json!({"by": id, "hull": gun.spent})));
+                    gun.spent = false;
                 }
-            } else if room(&gun) > 0 && p.reload_at == 0 && (endless || gun.spare > 0) {
+            }
+        }
+        if !down {
+            p.arms.r_open = false;
+        } else if p.arms.r_open
+            && p.reload_at == 0
+            && p.arms.pump_at == 0
+            && tick >= p.arms.r_from + HOLD_TICKS
+        {
+            p.arms.r_open = false;
+            if room(&gun) > 0 && (endless || gun.spare > 0) {
                 p.reload_at = tick + spec.reload;
-                events.push(("reload", json!({"by": id, "kind": spec.name})));
+                p.arms.undo_at = 0;
+                if shotgun {
+                    p.arms.loading = true;
+                    events.push(("load", json!({"by": id})));
+                } else {
+                    events.push(("reload", json!({"by": id, "kind": spec.name})));
+                }
             }
         }
         if p.arms.pump_at != 0 && tick >= p.arms.pump_at {
@@ -534,7 +579,8 @@ impl Game {
                 }
                 // (the shell in, then the next one started: the page tells them apart by order)
                 events.push(("loaded", state(&gun)));
-                if p.arms.loading && room(&gun) > 0 && (endless || gun.spare > 0) {
+                // (R still held: the next one, D-195)
+                if p.arms.loading && down && room(&gun) > 0 && (endless || gun.spare > 0) {
                     p.reload_at = tick + spec.reload;
                     events.push(("load", json!({"by": id})));
                 } else {
@@ -559,10 +605,17 @@ impl Game {
         let mut shoot = false;
         if input.clicks != p.clicks {
             p.clicks = input.clicks;
-            // (a click while shells go in stops the loading; the one in hand is not in)
+            // (a click while shells go in stops the loading; the one in hand is not in, and the
+            // gun comes back to fire)
             if shotgun && p.reload_at != 0 {
+                let q = 1.0 - p.reload_at.saturating_sub(tick) as f32 / spec.reload.max(1) as f32;
                 p.reload_at = 0;
                 p.arms.loading = false;
+                p.arms.r_open = false;
+                events.push((
+                    "unreload",
+                    json!({"by": id, "kind": spec.name, "q": q, "back": 0.0}),
+                ));
             }
             // (the rifle fires only down its scope, D-106: "there should be no rifle firing from
             // the hip, no point"; a click from the hip does nothing)
@@ -2228,16 +2281,26 @@ pub(crate) mod tests {
                 g.step();
                 ticks += 1;
             }
-            // (the shotgun: a shell into its tube, from R to in)
+            // (the shotgun: a shell into its tube, R held (D-195), from the shell started to in)
             let mut shell = 0;
             if kind == Kind::Shotgun {
                 g.players[0].input.reloads += 1;
+                g.players[0].input.rh = true;
+                g.events.clear();
                 g.step();
+                let mut held = 0;
+                while count(&g, "load") == 0 && held < 200 {
+                    g.events.clear();
+                    g.step();
+                    held += 1;
+                }
                 while !g.events.iter().any(|e| e["k"] == "loaded") && shell < 200 {
                     g.events.clear();
                     g.step();
                     shell += 1;
                 }
+                g.players[0].input.rh = false;
+                assert_eq!(held, HOLD_TICKS as usize, "R held before the shell starts");
             }
             eprintln!(
                 "ACTION {}: a click before it is worked: {dry} dry; R worked it in {:.2} s{}",
@@ -2251,6 +2314,278 @@ pub(crate) mod tests {
             );
             assert!(dry == 1 && worked && ticks == kind.spec().cycle as usize);
             assert!(kind != Kind::Shotgun || shell == SHOTGUN.reload as usize);
+        }
+    }
+
+    /// The gun in hand set to `mag` in its magazine or tube, its chamber live (a case in it none),
+    /// rounds not endless (D-195's tests count the spares too).
+    fn loaded_with(kind: Kind, mag: u32) -> Game {
+        let mut g = at_the_line(&[kind]);
+        g.settings
+            .set_for_test(crate::settings::K::EndlessAmmo, 0.0);
+        if let Some(gun) = g.players[0].gun.as_mut() {
+            gun.mag = mag;
+            gun.ready = true;
+            gun.spent = false;
+        }
+        for _ in 0..5 {
+            g.step();
+        }
+        g
+    }
+
+    /// R pressed (and held, `hold`) this tick.
+    fn press_r(g: &mut Game, hold: bool) {
+        g.players[0].input.reloads += 1;
+        g.players[0].input.rh = hold;
+    }
+
+    fn gun_now(g: &Game) -> (u32, u32, bool, bool) {
+        let gun = g.players[0].gun.expect("a gun");
+        (gun.mag, gun.spare, gun.ready, gun.spent)
+    }
+
+    /// D-195: R held until the reload is done fills each gun: the pistol's and the rifle's
+    /// magazines changed, the shotgun's shells fed one at a time until it holds seven. How long
+    /// from the press, and when the reload started (after `HOLD_TICKS` held).
+    #[test]
+    fn holding_r_to_the_end_reloads() {
+        for (kind, mag) in [(Kind::Pistol, 2), (Kind::Rifle, 1), (Kind::Shotgun, 1)] {
+            let mut g = loaded_with(kind, mag);
+            let before = g.players[0].gun.expect("a gun").rounds();
+            let spare = g.players[0].gun.expect("a gun").spare;
+            press_r(&mut g, true);
+            let (mut started, mut ticks, mut shells) = (None, 0u64, 0);
+            loop {
+                g.events.clear();
+                g.step();
+                ticks += 1;
+                if started.is_none() && count(&g, "reload") + count(&g, "load") > 0 {
+                    started = Some(ticks);
+                }
+                shells += count(&g, "loaded");
+                let p = &g.players[0];
+                let gun = p.gun.expect("a gun");
+                let idle = p.reload_at == 0 && p.arms.pump_at == 0 && !p.arms.loading;
+                if (idle && gun.rounds() == 7) || ticks > 600 {
+                    break;
+                }
+            }
+            g.players[0].input.rh = false;
+            let gun = g.players[0].gun.expect("a gun");
+            // (counted from the tick the press was read)
+            let (start, ticks) = (started.unwrap_or(1) - 1, ticks - 1);
+            eprintln!(
+                "HELD {}: {before} in it; R held, the reload started {:.2} s after the press, \
+                 full ({} in all, {} in the magazine or tube, chambered {}) {:.2} s after it; \
+                 shells fed one at a time {shells}; spares {spare} to {}",
+                kind.spec().name,
+                start as f32 * DT,
+                gun.rounds(),
+                gun.mag,
+                gun.ready && kind.spec().cycle > 0,
+                ticks as f32 * DT,
+                gun.spare
+            );
+            assert_eq!(gun.rounds(), 7, "{}", kind.spec().name);
+            assert_eq!(start, HOLD_TICKS, "{}", kind.spec().name);
+            // (the pistol's rounds are without end, D-24: it spends no spares)
+            let spent = if kind.spec().endless { 0 } else { 7 - before };
+            assert_eq!(spare - gun.spare, spent);
+            let want = if kind == Kind::Shotgun {
+                HOLD_TICKS + (7 - before) as u64 * SHOTGUN.reload
+            } else {
+                HOLD_TICKS + kind.spec().reload
+            };
+            assert_eq!(ticks, want, "{}", kind.spec().name);
+        }
+    }
+
+    /// D-195: let go of R half way through a magazine change and it is cancelled, the gun as it
+    /// was (its magazine, its spares, its chamber), nothing gained, and others see the hands go
+    /// back the way they came (the act run back to its start); held again from nothing, it starts
+    /// again from the beginning.
+    #[test]
+    fn letting_go_of_r_at_half_cancels_the_reload() {
+        for (kind, mag) in [(Kind::Pistol, 2), (Kind::Rifle, 3)] {
+            let mut g = loaded_with(kind, mag);
+            let before = gun_now(&g);
+            press_r(&mut g, true);
+            let mut ticks = 0;
+            while g.players[0].reload_at == 0 && ticks < 100 {
+                g.step();
+                ticks += 1;
+            }
+            let half = kind.spec().reload / 2;
+            for _ in 0..half {
+                g.step();
+            }
+            let (_, held) = g.hands_now(0);
+            g.players[0].input.rh = false;
+            g.events.clear();
+            g.step();
+            let cancelled = g
+                .events
+                .iter()
+                .find(|e| e["k"] == "unreload")
+                .map(|e| e["q"].as_f64().unwrap_or(0.0));
+            let after_let_go = gun_now(&g);
+            // (the hands going back: the phase each tick until they rest)
+            let mut phases = vec![g.hands_now(0).1];
+            let mut back = 0;
+            while phases.last().is_some_and(|s| s.act & 15 == arms::RELOAD) && back < 200 {
+                g.events.clear();
+                g.step();
+                back += 1;
+                phases.push(g.hands_now(0).1);
+            }
+            let falling = phases
+                .windows(2)
+                .all(|w| w[1].act & 15 != arms::RELOAD || w[1].phase <= w[0].phase);
+            // (left alone 5 s more: nothing comes of it)
+            let mut more = 0;
+            for _ in 0..300 {
+                g.events.clear();
+                g.step();
+                more += count(&g, "reload") + count(&g, "reloaded");
+            }
+            let later = gun_now(&g);
+            eprintln!(
+                "LET GO {}: {:?} (magazine, spares, chambered, a case in it) before; R held, let go \
+                 {:.2} s into the {:.2} s change (phase {} of 255 in the hands, the server's {:?}): \
+                 {:?} after, the hands back at rest in {:.2} s, the phase falling each tick {falling}; \
+                 {more} reloads in the 5 s after, {:?} then",
+                kind.spec().name,
+                before,
+                half as f32 * DT,
+                kind.spec().reload as f32 * DT,
+                held.phase,
+                cancelled,
+                after_let_go,
+                back as f32 * DT,
+                later
+            );
+            assert!(held.act & 15 == arms::RELOAD);
+            assert!(cancelled.is_some_and(|q| (q - 0.5).abs() < 0.02));
+            assert_eq!(before, after_let_go);
+            assert_eq!(before, later);
+            assert!(falling && more == 0);
+            assert_eq!(back as f32, (half as f32 * UNDO_SHARE).round());
+            // held again from nothing: the whole change, then full
+            press_r(&mut g, true);
+            for _ in 0..HOLD_TICKS + kind.spec().reload + 1 {
+                g.step();
+            }
+            g.players[0].input.rh = false;
+            assert_eq!(g.players[0].gun.expect("a gun").rounds(), 7);
+        }
+    }
+
+    /// D-195: holding R feeds the shotgun shells one at a time; let go part way through the
+    /// fourth and the three already in stay, the one in hand is not loaded.
+    #[test]
+    fn the_shotgun_fed_shell_by_shell_and_let_go() {
+        let mut g = loaded_with(Kind::Shotgun, 0);
+        let before = gun_now(&g);
+        press_r(&mut g, true);
+        let mut at = Vec::new();
+        let mut ticks = 0;
+        while at.len() < 3 && ticks < 400 {
+            g.events.clear();
+            g.step();
+            ticks += 1;
+            if count(&g, "loaded") > 0 {
+                at.push((ticks - 1, g.players[0].gun.expect("a gun").mag));
+            }
+        }
+        for _ in 0..SHOTGUN.reload / 2 {
+            g.step();
+        }
+        g.players[0].input.rh = false;
+        g.events.clear();
+        g.step();
+        let cancelled = count(&g, "unreload");
+        let after = gun_now(&g);
+        let mut more = 0;
+        for _ in 0..200 {
+            g.events.clear();
+            g.step();
+            more += count(&g, "loaded") + count(&g, "load");
+        }
+        let later = gun_now(&g);
+        eprintln!(
+            "SHELLS: {before:?} (tube, spares, chambered, hull) before; R held: in at {:?} (ticks from \
+             the press read, in the tube); let go half through the fourth: {cancelled} cancelled, {after:?} after, \
+             {more} more shells in 3.3 s, {later:?} then",
+            at
+        );
+        assert_eq!(
+            at.iter().map(|a| a.1).collect::<Vec<_>>(),
+            vec![1, 2, 3],
+            "one at a time"
+        );
+        // (from the tick the press was read)
+        assert_eq!(at[0].0, HOLD_TICKS + SHOTGUN.reload);
+        assert!(at.windows(2).all(|w| w[1].0 - w[0].0 == SHOTGUN.reload));
+        assert_eq!(cancelled, 1);
+        assert_eq!(after, (3, before.1 - 3, true, false));
+        assert_eq!((more, later), (0, after));
+    }
+
+    /// D-195: a tap of R (a press let go 83 ms later) still works the rifle's bolt and the
+    /// shotgun's pump after a shot, and never starts a reload: not on those, nor on any gun with
+    /// its chamber live and room in it, the pistol's included.
+    #[test]
+    fn a_tap_works_the_action_and_starts_no_reload() {
+        fn tap(g: &mut Game) -> Vec<String> {
+            press_r(g, true);
+            let mut seen = Vec::new();
+            for t in 0..300 {
+                if t == 5 {
+                    g.players[0].input.rh = false;
+                }
+                g.events.clear();
+                g.step();
+                for e in &g.events {
+                    if let Some(k) = e["k"].as_str()
+                        && [
+                            "reload", "load", "loaded", "reloaded", "bolt", "pump", "unreload",
+                        ]
+                        .contains(&k)
+                    {
+                        seen.push(k.to_string());
+                    }
+                }
+            }
+            seen
+        }
+        for kind in [Kind::Rifle, Kind::Shotgun] {
+            let mut g = loaded_with(kind, 4);
+            g.players[0].input.aim = true;
+            let ahead = feet(&g) + Vec3::new(20.0, 1.6, 0.0);
+            shoot_at(&mut g, ahead);
+            let shot = gun_now(&g);
+            let seen = tap(&mut g);
+            let after = gun_now(&g);
+            eprintln!(
+                "TAP {} after a shot: {shot:?} (magazine, spares, chambered, a case in it), \
+                 then {seen:?}, {after:?}",
+                kind.spec().name
+            );
+            let word = if kind == Kind::Rifle { "bolt" } else { "pump" };
+            assert_eq!(seen, vec![word.to_string()]);
+            assert_eq!(after, (3, shot.1, true, false));
+        }
+        for kind in Kind::ALL {
+            let mut g = loaded_with(kind, 3);
+            let before = gun_now(&g);
+            let seen = tap(&mut g);
+            let after = gun_now(&g);
+            eprintln!(
+                "TAP {} with room and its chamber live: {before:?}, then {seen:?}, {after:?}",
+                kind.spec().name
+            );
+            assert!(seen.is_empty() && before == after);
         }
     }
 
@@ -2503,7 +2838,8 @@ pub(crate) mod tests {
             }
             shots
         }
-        // (R whenever the gun is idle, until it is full and ready: presses, seconds from the first)
+        // (R pressed and held whenever the gun is idle, let go once the press has done all it
+        // will (D-195), until it is full and ready: presses, seconds from the first)
         fn fill(g: &mut Game) -> (u32, f32) {
             let mut presses = 0;
             let mut ticks = 0u64;
@@ -2515,13 +2851,19 @@ pub(crate) mod tests {
                 if idle && gun.rounds() == g.settings.mag(gun.kind) && (gun.ready || !manual) {
                     break;
                 }
-                if idle {
+                let held = p.input.rh;
+                let open = p.arms.r_open;
+                if idle && !held {
                     g.players[0].input.reloads += 1;
+                    g.players[0].input.rh = true;
                     presses += 1;
+                } else if idle && held && !open {
+                    g.players[0].input.rh = false;
                 }
                 g.step();
                 ticks += 1;
             }
+            g.players[0].input.rh = false;
             (presses, ticks as f32 * DT)
         }
         for kind in Kind::ALL {
