@@ -587,33 +587,90 @@ fn a_roll_that_jams_both_doors_keeps_its_roof() {
     assert!(g.is_stuck(0));
 }
 
-/// D-196 (the owner: "hopefully you have a wand already with you, not given one"; "maybe after a
-/// while a car like that should catch fire and end you"): stuck without a wand, none is given; a
-/// minute on (`STUCK_FIRE`) the wreck's engine bay catches; how long the fire takes to end them.
-#[test]
-fn stuck_without_a_wand_the_wreck_catches_fire() {
-    let (mut g, slot) = stuck_with("sedan", false);
-    assert!(
-        !g.players[0].has_wand && g.players[0].wand.is_none(),
-        "no wand is given"
-    );
-    let secs = crate::pryout::STUCK_FIRE;
-    let (mut caught, mut died) = (None, None);
-    for t in 0..((secs + 60.0) / DT) as u64 {
+/// The ticks from a wreck's driver getting stuck to its engine bay alight, and to their death (or none
+/// within `secs`), its engine first smoking at the third.
+fn burn_times(g: &mut Game, slot: usize, secs: f32) -> (Option<f32>, Option<f32>, Option<f32>) {
+    let (mut caught, mut died, mut smoked) = (None, None, None);
+    for t in 0..(secs / DT) as u64 {
         g.step();
+        let now = t as f32 * DT;
+        if smoked.is_none() && g.vehs[slot].heat.smoked.is_some() {
+            smoked = Some(now);
+        }
         if caught.is_none() && g.engine_alight(slot) {
-            caught = Some(t as f32 * DT);
+            caught = Some(now);
         }
         if died.is_none() && matches!(g.players[0].mode, Mode::Dead { .. }) {
-            died = Some(t as f32 * DT);
+            died = Some(now);
             break;
         }
     }
-    println!(
-        "no wand: the wreck caught fire {caught:?} s after stuck, its driver dead at {died:?} s"
+    (smoked, caught, died)
+}
+
+/// D-196 (the owner: "a wreck (bad enough to trap you in) catches fire after a minute"): stuck, with a
+/// wand or without, the wreck smokes from 48 s and catches at a minute; how long the fire takes to end
+/// its driver. No wand is given.
+#[test]
+fn a_wreck_that_traps_you_burns_at_a_minute() {
+    let secs = crate::pryout::STUCK_FIRE;
+    for wand in [false, true] {
+        let (mut g, slot) = stuck_with("sedan", wand);
+        assert_eq!(g.players[0].has_wand, wand, "no wand is given");
+        let (smoked, caught, died) = burn_times(&mut g, slot, secs + 60.0);
+        println!(
+            "burns (wand {wand}): smoke at {smoked:?} s, alight at {caught:?} s, its driver dead at {died:?} s"
+        );
+        let c = caught.expect("the wreck catches fire");
+        assert!((c - secs).abs() < 1.0, "it catches a minute on ({c:.2} s)");
+        assert!(smoked.is_some_and(|s| s < c - 5.0), "it smokes first");
+    }
+}
+
+/// D-196 (the owner: "you should be able to use your fists to punch crack and eventually break the
+/// glass on windows and attempt to get out that way"): stuck without a wand, jabs of both hands
+/// taken in turn as fast as they come at the driver's side window crack it and break it at
+/// `FIST_HITS`; Q crawls out; out, the clock stops: the wreck does not catch at the minute.
+#[test]
+fn fists_break_the_glass_and_you_crawl_out() {
+    let (mut g, slot) = stuck_with("sedan", false);
+    g.players[0].slot = 1;
+    let w = panel(&g, slot, "windscreen_fl");
+    let from = g.tick;
+    let mut jabs = 0;
+    let mut t = 0u64;
+    while g.vehs[slot].built.panels[w].weld.is_some() && t < 60 * 60 {
+        if t % 11 == 0 {
+            let at = on_panel(&g, slot, w, Vec3::new(0.0, 0.0, 0.0));
+            look_at(&mut g, slot, at);
+            if (t / 11) % 2 == 0 {
+                g.players[0].input.clicks += 1;
+            } else {
+                g.players[0].input.rclicks += 1;
+            }
+        }
+        g.step();
+        t += 1;
+        jabs = g.pry.fists.values().copied().max().unwrap_or(0);
+    }
+    let broke = (g.tick - from) as f32 * DT;
+    println!("fists: the window broke after {jabs} jabs, {broke:.1} s of jabbing");
+    assert!(
+        g.vehs[slot].built.panels[w].weld.is_none(),
+        "the window breaks"
     );
-    let c = caught.expect("the wreck catches fire");
-    assert!((c - secs).abs() < 1.0, "it catches a minute on ({c:.2} s)");
+    let (out, took) = q_and_out(&mut g, slot);
+    println!("fists: out through the window {took} ticks after Q");
+    assert!(out, "crawled out through the window");
+    let since = (g.tick - from) as f32 * DT;
+    for _ in 0..((crate::pryout::STUCK_FIRE + 10.0 - since).max(0.0) / DT) as u64 {
+        g.step();
+    }
+    println!(
+        "fists: 10 s past the minute the engine alight {}",
+        g.engine_alight(slot)
+    );
+    assert!(!g.engine_alight(slot), "out, the clock stops");
 }
 
 /// D-196: the pause screen's Respawn kills you where you are, a death by "other", and you start again
@@ -683,4 +740,35 @@ fn stuck_you_are_free_in_the_seat() {
     );
     assert!(off.iter().any(|&d| d > 0.3), "a hand off the wheel");
     assert!((turned - ahead) > 0.3, "the trunk turns toward the look");
+}
+
+/// D-196 round two: jabs at the window over you in the rolled sedan (on its side), as the picture
+/// does them: how many land on the glass.
+#[test]
+#[ignore = "a measure: cargo test -p play --release pryout_fists_rolled -- --ignored --nocapture"]
+fn pryout_fists_rolled() {
+    let (mut g, slot) = rolled("sedan", 4.0, 2.8, 0.0);
+    assert!(g.try_to_get_out(0));
+    g.players[0].slot = 1;
+    let w = panel(&g, slot, "windscreen_fl");
+    for t in 0..(6 * 60) {
+        if t % 11 == 0 {
+            let at = on_panel(&g, slot, w, Vec3::ZERO);
+            look_at(&mut g, slot, at);
+            if (t / 11) % 2 == 0 {
+                g.players[0].input.clicks += 1;
+            } else {
+                g.players[0].input.rclicks += 1;
+            }
+        }
+        g.step();
+    }
+    let eye = g.hand_eye(0).unwrap();
+    let at = on_panel(&g, slot, w, Vec3::ZERO);
+    println!(
+        "fists rolled: jabs on the glass {:?}, the window on {}, eye {eye:.2?} window {at:.2?} ({:.2} m)",
+        g.pry.fists.values().collect::<Vec<_>>(),
+        g.vehs[slot].built.panels[w].weld.is_some(),
+        eye.distance(at)
+    );
 }

@@ -326,7 +326,7 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "The speed, the revs, the gear and the engine's lamp are on the dash."],
    ["", "Getting in, the keys that vehicle has beyond these, its kits' too, are listed low at the left for a few seconds; this help shows them at its top while you drive."],
    ["", "In reverse, a car's or a truck's camera shows what is behind you at the top of the screen; the pause screen's rear camera button turns it off."],
-   ["", "Stuck in a wreck (no door opens far enough: against the ground or a wall, or jammed by the crash): you are off the wheel and free in your seat. With your wand, tap the windscreen out, tap a door off its hinges, or hold the left button on the roof and pull it back; then E or Q crawls you out. Without one, a stuck wreck catches fire after a minute."]]},
+   ["", "Stuck in a wreck (no door opens far enough: against the ground or a wall, or jammed by the crash): you are off the wheel and free in your seat. With your wand, tap the windscreen out, tap a door off its hinges, or hold the left button on the roof and pull it back; with your bare hands (1), jab a window until it breaks; then E or Q crawls you out. A wreck that traps you smokes, then catches fire at a minute."]]},
   {"title": "Electric cars", "rows": [
    ["R, left click", "drive"],
    ["C, right click", "reverse, taken once it is nearly stopped"],
@@ -6149,7 +6149,7 @@ function onEvent(e) {
   if (e.k === 'pane') {
     const o = objs.get(e.id);
     if (o) { (o.cracks || (o.cracks = [])).push(e.hit); crackGlass(o, o.cracks, e.n); }
-    burst(sparks, e.at, 6 + 3 * e.n, 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 });
+    burst(sparks, e.at, 6 + 3 * Math.min(e.n, 5), 1.5, null, 1, [0.8, 0.9, 0.95], 0.5, 9.8, { size: 0.02 }); // (a fist's sixty jabs no worse than a zombie's five, D-196)
   }
   if (e.k === 'knock') burst(sparks, e.at, 16, 3, e.n, 0.8, SPARK, 0.3, 6, { size: 0.028 });
   // a screen's rows changed, or its glass shot out (D-126): dark, in a shower of glass
