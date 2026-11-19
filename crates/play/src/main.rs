@@ -558,9 +558,13 @@ struct Input {
     /// 2 the wand's sword, 3 its gravity beam, 4 to 7 the wand's powers to come. 0: no change.
     #[serde(default)]
     slot: u8,
-    /// Reloads asked for (R).
+    /// Presses of R so far, and R held now (D-195: held to the end, a reload; let go early, it is
+    /// cancelled; a tap works the rifle's bolt or the shotgun's pump). The presses are counted so
+    /// a tap shorter than the page's input gap is not lost.
     #[serde(default)]
     reloads: u32,
+    #[serde(default)]
+    rh: bool,
     /// Stows asked for (G, the middle button): the gravity wand puts what it holds away.
     #[serde(default)]
     stows: u32,
@@ -11876,8 +11880,10 @@ mod tests {
         }
         let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
         let dry = g.events.iter().filter(|e| e["k"] == "dry").count();
+        // (R held to the end, D-195)
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        g.players[0].input.rh = true;
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         let gun = g.players[0].gun.expect("the pistol");
@@ -11893,7 +11899,7 @@ mod tests {
             ..Gun::pistol()
         });
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         assert_eq!(g.players[0].gun.expect("the pistol").mag, MAG);

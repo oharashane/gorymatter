@@ -578,14 +578,15 @@ fs.mkdirSync(outDir, { recursive: true });
       await scoped(name, false);
       const dry = await page.evaluate((t) => window.__got.filter((g) => g.t > t && g.e.k === 'dry').length, t);
       console.log(`ROUNDS ${name}: an eighth click, ${dry} dry`);
-      // R until it is full again (each press when the gun is idle)
+      // R until it is full again (each press when the gun is idle, held until it is done, D-195)
       for (let i = 0; i < 6 && (await page.evaluate(() => { const g = window.__play.gunState(); return g.rounds < g.cap || (g.tool !== 3 && !g.ready); })); i++) {
-        const t = await page.evaluate(() => { window.__play.reload(); return performance.now(); });
+        const t = await page.evaluate(() => { window.__play.holdR(true); return performance.now(); });
         for (let w = 0; w < 160; w++) {
           await sleep(50);
           const done = await page.evaluate((t) => window.__got.some((g) => g.t > t && g.e.by === window.__play.me().id && ['reloaded', 'pumped'].includes(g.e.k)) || window.__got.some((g) => g.t > t && g.e.k === 'loaded' && g.e.by === window.__play.me().id && g.e.mag + (g.e.ready ? 1 : 0) >= g.e.cap), t);
           if (done) break;
         }
+        await page.evaluate(() => window.__play.holdR(false));
         await sleep(300);
       }
       console.log(`ROUNDS ${name}: reloaded, ${JSON.stringify(await page.evaluate(() => window.__play.gunState()))}`);
