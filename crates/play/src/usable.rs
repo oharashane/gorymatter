@@ -312,6 +312,10 @@ impl Game {
 
     /// What E would do for player `k` now (none: nothing).
     pub(crate) fn usable(&self, k: usize) -> Option<Use> {
+        // (nothing while getting in or out, D-193)
+        if self.players.get(k)?.transit.is_some() {
+            return None;
+        }
         match self.players.get(k)?.mode {
             Mode::Walk => self.usable_on_foot(k),
             Mode::Thrown { .. } | Mode::Dead { .. } => None,
@@ -328,6 +332,10 @@ impl Game {
                 if self.on_line(slot) {
                     return self.tell(id, "It's still on the line.");
                 }
+                // (walked to the doorway and squeezed into the seat, D-193)
+                if self.begin_in(k, slot, None, door, self.seat_door(slot, door)) {
+                    return;
+                }
                 // (eased into the seat, the door swung shut after, D-172)
                 let from = self.entry_from(k, Car::Jolt(slot));
                 if let Err(e) = self.enter_vehicle(k, slot) {
@@ -342,6 +350,12 @@ impl Game {
             }
             Use::Beam { car, .. } => self.enter_beam(k, car),
             Use::Shotgun { car, n } => {
+                if let Car::Jolt(slot) = car {
+                    let door = self.seat_door(slot, Some(n));
+                    if self.begin_in(k, slot, Some(n), Some(n), door) {
+                        return;
+                    }
+                }
                 let from = self.entry_from(k, car);
                 if let Err(e) = self.ride_shotgun_in(k, car, n) {
                     eprintln!("play: riding shotgun: {e}");
@@ -399,6 +413,10 @@ impl Game {
                     _ => None,
                 };
                 if !self.cab_let_out(k) {
+                    // (below the bail's speed, out along a path, D-193)
+                    if !self.bails_now(k) && self.begin_out(k) {
+                        return;
+                    }
                     if u == Use::Out {
                         self.quit_vehicle(k);
                     } else if !self.bail(k) {
@@ -1525,6 +1543,8 @@ impl Game {
         self.players[k].input.act += 1;
         self.step();
         self.players[k].input.yaw = yaw;
+        // (out along a path walked to its end, D-193)
+        self.settle_transits();
     }
 }
 

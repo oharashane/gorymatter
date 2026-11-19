@@ -1226,7 +1226,8 @@ impl Game {
         if !self.seat_free(Car::Jolt(slot), seat) || self.vehs[slot].burning {
             return false;
         }
-        // (the thrown seat body goes; they sit in the seat as getting in does)
+        // (the thrown seat body goes; they sit in the seat as getting in does, from how they lay, D-193)
+        let lay = self.players[k].stride.pose.clone();
         self.remove_obj(obj);
         self.players[k].thrown_from = None;
         self.players[k].bailed = false;
@@ -1236,6 +1237,9 @@ impl Game {
             Some(n) => self.ride_shotgun_in(k, Car::Jolt(slot), n).is_ok(),
         };
         if ok {
+            if let Some(lay) = lay {
+                self.begin_sit_up(k, slot, seat, lay);
+            }
             println!(
                 "play: player {} sat up in the {} again",
                 self.players[k].id, self.vehs[slot].model

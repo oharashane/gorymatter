@@ -876,6 +876,10 @@ fn bailing_out_at_speed_tumbles_on() {
     g.step();
     g.players[0].input.quits += 1;
     g.step();
+    // (out by the door along a path, D-193: not tumbled)
+    let tumbled = matches!(g.players[0].mode, Mode::Thrown { .. });
+    g.settle_transits();
+    assert!(!tumbled, "not tumbled out at a walk");
     println!("CRASH out at 2 m/s: {:?}", mode_word(g.players[0].mode));
     assert!(g.players[0].mode == Mode::Walk);
 }
