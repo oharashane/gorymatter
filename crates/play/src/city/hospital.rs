@@ -874,10 +874,12 @@ impl Gen {
             }
             tops.push(h);
         }
-        // the wall down the middle between the flights, up past the roof as the top's rail
-        self.bx(front, STAND, w0, back, ROOF + 1.0, w1, wall, 3.0);
-        // the rail where the top landing looks down over the north flights
-        self.bx(back - 0.1, ROOF, w1, back, ROOF + 1.0, sz1, "steel", 3.0);
+        // the wall down the middle between the flights, up past the roof as the top's rail (over the
+        // roof short of the rail's end, so no two faces lie in one place)
+        self.bx(front, STAND, w0, back, ROOF, w1, wall, 3.0);
+        self.bx(front, ROOF, w0, back - 0.1, ROOF + 1.0, w1, wall, 3.0);
+        // the rail where the top landing looks down over the north flights, across the wall's end
+        self.bx(back - 0.1, ROOF, w0, back, ROOF + 1.0, sz1, "steel", 3.0);
         // "ROOF" over the passage from the corridor
         self.c.signs.push(Sign {
             x: (px0 + px1) / 2.0,
@@ -899,8 +901,9 @@ impl Gen {
         let [dx0, dx1, dtop] = STAIR_DOOR;
         let t = 0.2;
         let top = ROOF + hh;
+        // (each corner one wall's: the south wall from the west wall's inside face)
         self.bx(hx0, ROOF, hz0, hx0 + t, top, hz1, wall, 3.0);
-        self.bx(hx0, ROOF, hz0, hx1, top, hz0 + t, wall, 3.0);
+        self.bx(hx0 + t, ROOF, hz0, hx1, top, hz0 + t, wall, 3.0);
         self.bx(
             hx1 - (hx1 - sx1),
             ROOF,
