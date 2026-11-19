@@ -27,7 +27,7 @@ const NECK_NOD: f32 = 0.6;
 const CHEST_TURN: f32 = 0.35;
 
 /// A joint axis of `pose` set to `radians`, within its bounds.
-fn set(pose: &mut [f32], part: usize, axis: usize, radians: f32) {
+pub(crate) fn set(pose: &mut [f32], part: usize, axis: usize, radians: f32) {
     let (at, kind) = slot(part);
     let bounds = match kind {
         h::JointKind::Hinge { min, max, .. } => (min, max),
@@ -146,8 +146,22 @@ pub(crate) fn astride_body(
     feet: f32,
     look: (f32, f32),
 ) -> Option<Vec<(Vec3, Quat)>> {
-    let a = astride(model)?;
     let (c, r) = bike;
+    let (root, pose) = astride_key(spec, stand, model, feet)?;
+    let mut posed = puppet_pose(spec, c + r * root, r, &pose, false);
+    look_head(&mut posed, r, look.0, look.1);
+    Some(posed)
+}
+
+/// A body astride a `model` bike in the bike's own frame, the feet down by `feet`: its root (as
+/// `puppet_pose` takes it, turned as the bike is) and its joints (D-193's mounting ends here).
+pub(crate) fn astride_key(
+    spec: &h::Spec,
+    stand: &[f32],
+    model: &str,
+    feet: f32,
+) -> Option<(Vec3, Vec<f32>)> {
+    let a = astride(model)?;
     let f = feet.clamp(0.0, 1.0);
     let mix = |up: f32, down: f32| up + (down - up) * f;
     let mut pose = seated(stand);
@@ -163,10 +177,8 @@ pub(crate) fn astride_body(
     set(&mut pose, h::ABDOMEN, 0, a.lean * 0.6);
     set(&mut pose, h::CHEST, 0, a.lean * 0.4);
     // (`hips` is where the pelvis's middle goes: the root under it by the body's own place of it)
-    let root = c + r * (a.hips + a.down_hips * f) - r * spec.parts[h::PELVIS].centre;
-    let mut posed = puppet_pose(spec, root, r, &pose, false);
-    look_head(&mut posed, r, look.0, look.1);
-    Some(posed)
+    let root = a.hips + a.down_hips * f - spec.parts[h::PELVIS].centre;
+    Some((root, pose))
 }
 
 /// A look's yaw against the nose of a vehicle turned `car`: the way `yaw` (the game's, 0 down -z,

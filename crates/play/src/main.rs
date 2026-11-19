@@ -117,6 +117,7 @@ mod throw;
 mod tidy;
 mod tow;
 mod track;
+mod transit;
 mod trash;
 mod trooper;
 mod usable;
@@ -559,9 +560,13 @@ struct Input {
     /// 2 the wand's sword, 3 its gravity beam, 4 to 7 the wand's powers to come. 0: no change.
     #[serde(default)]
     slot: u8,
-    /// Reloads asked for (R).
+    /// Presses of R so far, and R held now (D-195: held to the end, a reload; let go early, it is
+    /// cancelled; a tap works the rifle's bolt or the shotgun's pump). The presses are counted so
+    /// a tap shorter than the page's input gap is not lost.
     #[serde(default)]
     reloads: u32,
+    #[serde(default)]
+    rh: bool,
     /// Stows asked for (G, the middle button): the gravity wand puts what it holds away.
     #[serde(default)]
     stows: u32,
@@ -1195,6 +1200,8 @@ struct Player {
     bare: hands::Bare,
     /// Getting into a seat by E (D-172, `doors`): brought from where you stood into it.
     entry: Option<doors::Entry>,
+    /// Getting in or out along a path (D-193, `transit`).
+    transit: Option<transit::Transit>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1533,6 +1540,12 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// Players get in and out along a path, not at once (D-193).
+    transit_on: bool,
+    /// For pictures (`PLAY_TRANSIT_DEMO`): the tick someone was first in, and whether it is set up.
+    transit_demo_from: Option<u64>,
+    transit_demo_done: bool,
+    transit_demo_moved: usize,
     /// Bodies of no account made last at the first step, 1 g boxes 5 cm across asleep far from
     /// everything: D-160's probe that bodies made elsewhere change no scene (`PLAY_PROBE_BOXES`,
     /// or a test's own number).
@@ -2403,6 +2416,10 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            transit_on: true,
+            transit_demo_from: None,
+            transit_demo_done: false,
+            transit_demo_moved: 0,
             extra_bodies: std::env::var("PLAY_PROBE_BOXES")
                 .ok()
                 .and_then(|s| s.parse().ok())
@@ -6241,6 +6258,13 @@ impl Game {
             };
             self.players[k].stride.pose = pose;
         }
+        // (getting in or out along a path, D-193)
+        for k in 0..self.players.len() {
+            if let Some(posed) = self.transit_pose(k) {
+                self.players[k].stride.pose = Some(posed);
+                self.players[k].stride.last = None;
+            }
+        }
         // (getting into a seat by E: brought from how they stood into it, D-172)
         for k in 0..self.players.len() {
             if self.players[k].entry.is_none() {
@@ -6400,6 +6424,7 @@ impl Game {
             fell: VecDeque::new(),
             bare: hands::Bare::default(),
             entry: None,
+            transit: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6808,6 +6833,8 @@ impl Game {
         self.bubble_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, D-193's ways in and out)
+        self.transit_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
@@ -6826,6 +6853,14 @@ impl Game {
         self.punch_pushes();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
+            // (getting in or out, D-193: nothing but the look until it is done; E and Q let pass)
+            if self.players[k].transit.is_some() {
+                self.players[k].acts = input.act;
+                self.players[k].quits = input.quits;
+                if self.transit_tick(k) {
+                    continue;
+                }
+            }
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
                 self.act(k);
@@ -6839,6 +6874,10 @@ impl Game {
                     Mode::Drive { veh } => Some(veh),
                     _ => None,
                 };
+                // (below the bail's speed, out along a path, D-193)
+                if was.is_some() && !self.bails_now(k) && self.begin_out(k) {
+                    continue;
+                }
                 self.quit_vehicle(k);
                 if let Some(slot) = was.filter(|_| self.players[k].mode == Mode::Walk) {
                     self.door_on_the_way_out(k, slot);
@@ -9798,6 +9837,11 @@ impl Game {
 
     /// Out of the vehicle, on your feet beside it (its left, Jolt's +X).
     fn exit_vehicle(&mut self, k: usize) {
+        self.exit_vehicle_at(k, None);
+    }
+
+    /// Out of the vehicle, on your feet at `feet` (where a path out stood you, D-193), or beside it.
+    fn exit_vehicle_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
@@ -9835,7 +9879,7 @@ impl Game {
         // (an electric left rolling with its motor running rolls on in the way it was left in,
         // D-167)
         self.left_rolling(slot);
-        let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
+        let feet = feet.or(beside).unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
@@ -9986,6 +10030,10 @@ impl Game {
             self.players[k].mode = Mode::Walk;
             return;
         };
+        // (getting up along a path, D-193: `transit` stands them up at its end)
+        if self.players[k].transit.is_some() {
+            return;
+        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
@@ -10003,6 +10051,15 @@ impl Game {
         if self.back_in_seat(k) {
             return;
         }
+        // (up from where the body lies along a path, a kneel on the way, D-193)
+        if self.begin_get_up(k, body, at) {
+            return;
+        }
+        self.stand_up_thrown(k, obj, at.with_y(at.y.max(0.3) - 0.3));
+    }
+
+    /// Thrown player `k` on their feet at `feet` (their thrown body `obj` gone).
+    pub(crate) fn stand_up_thrown(&mut self, k: usize, obj: usize, feet: Vec3) {
         self.players[k].thrown_from = None;
         self.players[k].bailed = false;
         // The bike's rider is three panels; the rest go with the one the camera rode.
@@ -10012,7 +10069,7 @@ impl Game {
             }
         }
         self.remove_obj(obj);
-        self.players[k].character = self.make_character(at.with_y(at.y.max(0.3) - 0.3));
+        self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
         self.players[k].aboard = None;
@@ -11466,6 +11523,7 @@ mod tests {
     mod track;
     mod trackbend;
     mod trackspec;
+    mod transit;
     pub(crate) mod trash;
     mod troopers;
     mod trucks2;
@@ -11881,8 +11939,10 @@ mod tests {
         }
         let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
         let dry = g.events.iter().filter(|e| e["k"] == "dry").count();
+        // (R held to the end, D-195)
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        g.players[0].input.rh = true;
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         let gun = g.players[0].gun.expect("the pistol");
@@ -11898,7 +11958,7 @@ mod tests {
             ..Gun::pistol()
         });
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         assert_eq!(g.players[0].gun.expect("the pistol").mag, MAG);

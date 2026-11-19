@@ -238,6 +238,17 @@ pub(crate) fn seated_looking(
     posed
 }
 
+/// A body seated in a `model`'s seat, in the seat body's frame: its root, its turn and its joints, as
+/// `seated_looking` poses it looking ahead (D-193's getting in ends here).
+pub(crate) fn seated_key(stand: &[f32], model: &str) -> (Vec3, Quat, Vec<f32>) {
+    let s = sit(model);
+    (
+        Vec3::new(0.0, 0.12 - DRIVER_HALF[1] - s.drop, s.ahead),
+        Quat::from_rotation_x(-s.recline),
+        seated_as(stand, s),
+    )
+}
+
 /// What a ray of the tools of someone in a car meets: everything but `own`, the car's bodies
 /// (`Game::own_bodies`; none on foot).
 pub(crate) fn tool_filter(own: &[BodyId]) -> QueryFilter<'_> {
@@ -495,6 +506,12 @@ impl Game {
 
     /// Player `k` out of the passenger seat, on their feet on its side (the car's right).
     pub(crate) fn leave_shotgun(&mut self, k: usize) {
+        self.leave_shotgun_at(k, None);
+    }
+
+    /// Player `k` out of the passenger seat, on their feet at `feet` (where a path out stood them,
+    /// D-193), or on its side.
+    pub(crate) fn leave_shotgun_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Some(car) = self.riding(k) else {
             return;
         };
@@ -508,12 +525,13 @@ impl Game {
             Car::Jolt(slot) => self.exit_side(slot, side * self.exit_out(slot, OUT_SIDE)),
             Car::Beam(_) => -OUT_SIDE,
         };
-        let beside = self
-            .car_pose(car)
-            .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
-            .or(self.rider_seat(k).map(|s| s.0))
-            .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2))
-            .unwrap_or(Vec3::from(self.city.spawn));
+        let beside = feet.unwrap_or_else(|| {
+            self.car_pose(car)
+                .map(|(p, r)| p + r * Vec3::new(out, 0.0, 0.0))
+                .or(self.rider_seat(k).map(|s| s.0))
+                .map(|b| b.with_y(self.floor_at(b.x, b.z, b.y + 1.5) + 0.2))
+                .unwrap_or(Vec3::from(self.city.spawn))
+        });
         if let Some(r) = self.riders.iter().position(|r| r.id == id) {
             self.drop_seat(r);
         }
@@ -804,6 +822,8 @@ pub(crate) mod tests {
     pub(crate) fn press_e(g: &mut Game, k: usize) {
         g.players[k].input.act += 1;
         g.step();
+        // (a way in or out along a path walked to its end, D-193)
+        g.settle_transits();
     }
 
     /// E pressed by player `k` to get in where they look: a shut door there opened by it first

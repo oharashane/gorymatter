@@ -11,7 +11,8 @@
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
 //! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
-//! struggle and freeing gone with the bubble), the rest left as made.
+//! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
+//! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
@@ -142,13 +143,16 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("robot_honk", 0.0830, 4.0, 1.2),
     ("robot_pulled", 0.0384, 4.0, 1.2),
     ("robot_zap", 0.3093, 4.0, 1.2),
+    ("saddle_creak", 0.0160, 4.0, 1.2),
     ("search", 0.0998, 4.0, 1.2),
+    ("seat_squeak", 0.0251, 4.0, 1.2),
     ("sever", 0.0454, 4.0, 1.2),
     ("shift", 0.0698, 4.0, 1.2),
     ("shock", 0.2516, 4.0, 1.2),
     ("shot:pistol", 0.6157, 4.0, 1.2),
     ("shot:rifle", 1.0247, 4.0, 1.2),
     ("shot:shotgun", 0.9787, 4.0, 1.2),
+    ("shuffle", 0.0132, 4.0, 1.2),
     ("siren", 0.0938, 8.0, 1.0),
     ("skid:0", 0.0098, 5.0, 1.2),
     ("skid:1", 0.0884, 5.0, 1.2),
@@ -156,6 +160,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("snap", 0.2248, 4.0, 1.2),
     ("snarl", 0.0497, 4.0, 1.2),
     ("splat", 0.7178, 4.0, 1.2),
+    ("squeeze_fail", 0.1435, 4.0, 1.2),
     ("squelch", 0.0633, 4.0, 1.2),
     ("step:hard", 0.0176, 4.0, 1.2),
     ("step:soft", 0.0175, 4.0, 1.2),
