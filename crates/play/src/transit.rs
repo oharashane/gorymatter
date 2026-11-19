@@ -791,7 +791,8 @@ impl Game {
             "shut_in",
             at,
             json!({"by": id, "veh": why.slot, "tried": why.tried.len()}),
-        );
+        ); // (stuck: off the wheel, your wand out if you carry one, to pry your way out, D-196)
+        self.make_stuck(k, why.slot, why.seat);
     }
 
     /// The move begins: in, the player is put in the seat (or on the bike) and their path made from

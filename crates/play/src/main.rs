@@ -74,6 +74,7 @@ mod plow;
 mod poise;
 mod police;
 mod prowl;
+mod pryout;
 mod pulse;
 mod puncture;
 mod pvp;
@@ -613,6 +614,9 @@ struct Input {
     /// Presses of Q in a vehicle you drive: out, its engine left as it is (D-96).
     #[serde(default)]
     quits: u32,
+    /// Presses of the pause screen's Respawn: you die where you are and start again (D-196).
+    #[serde(default)]
+    respawns: u32,
     /// Where you look in the vehicle you drive, against its nose (yaw left positive, pitch up
     /// positive, rad): E with the engine off looking at your door gets you out (D-96).
     #[serde(default)]
@@ -1050,6 +1054,8 @@ struct Player {
     acts: u32,
     /// Q presses seen (D-96).
     quits: u32,
+    /// Respawn presses seen (D-196).
+    respawns: u32,
     jumps: u32,
     mode: Mode,
     character: Option<CharacterId>,
@@ -1607,6 +1613,8 @@ struct Game {
     collide: collide::Collide,
     /// The car doors opened by hand (D-172).
     doors: doors::Doors,
+    /// Who is stuck in a wrecked car, and what they pry at (D-196).
+    pry: pryout::Pry,
     /// The black robots (D-183).
     troopers: trooper::Troopers,
     /// The robots' base: its doors, bikes, the wanted, the jailed and the doomed (D-189).
@@ -2467,6 +2475,7 @@ impl Game {
             solids: solid::Solids::default(),
             collide: collide::Collide::made(),
             doors: doors::Doors::default(),
+            pry: pryout::Pry::default(),
             troopers: trooper::Troopers::default(),
             base: base::BaseState {
                 on: !cfg!(test),
@@ -6180,6 +6189,7 @@ impl Game {
                 }
                 Mode::Drive { veh } => {
                     let look = (p.input.look[0], p.input.look[1]);
+                    let id = p.id;
                     self.players[k].stride.last = None;
                     let v = self.vehs.get(veh);
                     match (v, v.and_then(|v| v.seat.as_ref())) {
@@ -6203,6 +6213,20 @@ impl Game {
                             })
                         }
                         // (sitting as the car is built for, `seats::sit`)
+                        // (stuck in a wreck, free in the seat, off the wheel, D-196)
+                        (Some(v), Some(seat)) if self.pry.stuck.iter().any(|s| s.id == id) => {
+                            pose(&self.world, seat.body).map(|cr| {
+                                let mut posed = seats::seated_looking(
+                                    &kit.spec,
+                                    &stand,
+                                    cr,
+                                    v.model,
+                                    (0.0, 0.0),
+                                );
+                                pryout::free_in_seat(&mut posed, cr.1, look);
+                                posed
+                            })
+                        }
                         (Some(v), Some(seat)) => pose(&self.world, seat.body)
                             .map(|cr| seats::seated_looking(&kit.spec, &stand, cr, v.model, look)),
                         _ => None,
@@ -6265,6 +6289,8 @@ impl Game {
                 self.players[k].stride.last = None;
             }
         }
+        // (crawling out of a wreck, D-196)
+        self.crawl_poses();
         // (getting into a seat by E: brought from how they stood into it, D-172)
         for k in 0..self.players.len() {
             if self.players[k].entry.is_none() {
@@ -6343,6 +6369,7 @@ impl Game {
             input: Input::default(),
             acts: 0,
             quits: 0,
+            respawns: 0,
             jumps: 0,
             mode: Mode::Walk,
             character,
@@ -6843,6 +6870,8 @@ impl Game {
         self.webs_demo();
         // (fire's pictures, D-188)
         self.fire_demo();
+        // (prying your way out's pictures, D-196)
+        self.pry_demo();
         // (the webs catch what touches them and pull on what they hold, D-184)
         self.webs_tick();
         #[cfg(test)]
@@ -6860,6 +6889,12 @@ impl Game {
                 if self.transit_tick(k) {
                     continue;
                 }
+            }
+            // (the pause screen's Respawn, D-196)
+            self.respawn_asked(k);
+            // (stuck in a wrecked car, E and Q are the ways out, D-196)
+            if self.is_stuck(k) {
+                self.pry_keys(k);
             }
             if input.act != self.players[k].acts {
                 self.players[k].acts = input.act;
@@ -6886,7 +6921,9 @@ impl Game {
             // (the wand's line and its hold are a walker's: in a car, thrown or dead they let
             // go, D-50, D-62)
             // (riding shotgun your tools are in your hands, D-82)
-            if !matches!(self.players[k].mode, Mode::Walk | Mode::Ride { .. }) {
+            // (stuck at the wheel, the wand is in your hands, D-196)
+            if !matches!(self.players[k].mode, Mode::Walk | Mode::Ride { .. }) && !self.is_stuck(k)
+            {
                 self.players[k].line = None;
                 self.players[k].held = None;
                 self.players[k].grab_was = self.players[k].input.grab;
@@ -6974,6 +7011,8 @@ impl Game {
         self.lowrider_tick();
         // (the roadsters' motors' torque split and their thrusters, D-145)
         self.roadster_tick();
+        // (the stuck, the roofs folding, the crawls out, D-196)
+        self.pry_tick();
         // (the car doors opened by hand: swung, let hang, shut and latched again, D-172)
         self.doors_tick();
         for v in self.vehs.iter_mut() {
@@ -9077,6 +9116,10 @@ impl Game {
     }
 
     fn drive(&mut self, k: usize, slot: usize) {
+        // (stuck in a wreck: the wheel let go of, the wand in hand, D-196)
+        if self.pry_drive(k, slot) {
+            return;
+        }
         // (a vehicle driving itself with you in its seat, D-148: its own driver's inputs, until
         // you touch its controls)
         if self.seated_auto(k, slot) {
@@ -11497,6 +11540,7 @@ mod tests {
     mod police;
     mod print;
     mod prowl;
+    mod pryout;
     mod race;
     mod rearview;
     mod riders;
