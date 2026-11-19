@@ -472,6 +472,74 @@ pub fn topple_front() -> f32 {
     })
 }
 
+/// Get-ups from a drop (D-186's addition: a zombie the gravity wand held limp by its chest and let
+/// go lands square on its side, as it hung): the share of the get-up episodes that start from a
+/// real fall (`topple_share`) that are dropped instead of shoved (`LAB_DROP`, 0 to 1; none by
+/// default): standing, the motors off, lifted `drop_heights` clear (1.0 to 1.4 m), drifting up to
+/// 0.4 m/s any way and turning up to 0.5 rad/s about the upright, let fall and left to come to
+/// rest. With `LAB_DROP_LIE` (back, front or side) and `LAB_DROP_LIES` (the three get-ups'
+/// starting lies, eighteen numbers, back's six then front's then side's, as `gmat`'s
+/// `starting_lie` reads them), dropped again, up to eight times, until it lies as a brain would
+/// hand that get-up (the nearest of the three starting lies the side's, else face down the
+/// front, else the back).
+pub fn drop_share() -> f32 {
+    static S: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        std::env::var("LAB_DROP")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0.0)
+    })
+}
+
+/// How high a drop starts (`LAB_DROP_HEIGHTS=LOW,HIGH`, m clear; 1.0 to 1.4 when unset), as its
+/// lowest and its span.
+pub fn drop_heights() -> (f32, f32) {
+    static S: std::sync::OnceLock<(f32, f32)> = std::sync::OnceLock::new();
+    *S.get_or_init(|| range_knob("LAB_DROP_HEIGHTS").unwrap_or((1.0, 0.4)))
+}
+
+/// The way a drop must lie (`LAB_DROP_LIE`: 0 back, 1 front, 2 side) and the three starting lies
+/// it is judged by (`LAB_DROP_LIES`), when both are given.
+pub fn drop_lie() -> Option<(usize, [[f32; 6]; 3])> {
+    static S: std::sync::OnceLock<Option<(usize, [[f32; 6]; 3])>> = std::sync::OnceLock::new();
+    *S.get_or_init(|| {
+        let want = match std::env::var("LAB_DROP_LIE").ok()?.trim() {
+            "back" => 0,
+            "front" => 1,
+            "side" => 2,
+            _ => return None,
+        };
+        let v: Vec<f32> = std::env::var("LAB_DROP_LIES")
+            .ok()?
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
+        if v.len() != 18 {
+            return None;
+        }
+        let mut lies = [[0.0; 6]; 3];
+        for (k, x) in v.into_iter().enumerate() {
+            lies[k / 6][k % 6] = x;
+        }
+        Some((want, lies))
+    })
+}
+
+/// Which way a body lies as a brain with a side get-up judges it (`gmat::brain::Brain::lie`):
+/// 0 back, 1 front, 2 side.
+pub fn lie_kind(state: &State, lies: &[[f32; 6]; 3]) -> usize {
+    let now = state.lie();
+    let far = |l: &[f32; 6]| -> f32 { l.iter().zip(now).map(|(a, b)| (a - b).powi(2)).sum() };
+    if far(&lies[2]) < far(&lies[0]).min(far(&lies[1])) {
+        2
+    } else if (state.rot[h::CHEST] * Vec3::Z).y < 0.0 {
+        1
+    } else {
+        0
+    }
+}
+
 /// Get-ups from across an edge (D-116's addition): the share of get-up episodes (`LAB_EDGE`, 0 to
 /// 1; none by default) that start with the body fallen across the edge of a step `edge_heights`
 /// high, 6 m across and 10 m deep, as a zombie falls that walks into a step it does not step up:
@@ -1033,9 +1101,17 @@ impl Env {
             } else {
                 Vec3::new(a.cos(), 0.0, a.sin())
             };
-            env.shove((way + Vec3::new(0.0, 0.2, 0.0)) * n);
-            for _ in 0..TOPPLE_TICKS {
-                let _ = env.world.step(DT).expect("a step");
+            let dropped = task == Task::GetUp
+                && env.edge.is_none()
+                && drop_share() > 0.0
+                && env.next_f32() < drop_share();
+            if dropped {
+                env.drop_until_it_lies();
+            } else {
+                env.shove((way + Vec3::new(0.0, 0.2, 0.0)) * n);
+                for _ in 0..TOPPLE_TICKS {
+                    let _ = env.world.step(DT).expect("a step");
+                }
             }
             if let Some(secs) = clip.filter(|_| task == Task::GetUp).and_then(Clip::seconds) {
                 env.episode_ticks = EPISODE_TICKS.max(((secs + GETUP_AFTER) / DT).ceil() as u32);
@@ -1043,6 +1119,54 @@ impl Env {
         }
         env.start_z = env.pelvis().z;
         env
+    }
+
+    /// A drop (`drop_share`): the body as it stands now, its motors off, lifted clear and let
+    /// fall, left to come to rest; with `drop_lie`, again from the same stand until it lies the
+    /// way asked (eight tries at most, the last kept however it lies).
+    fn drop_until_it_lies(&mut self) {
+        let stand: Vec<(BodyId, RVec3, Quat)> = self
+            .body
+            .parts
+            .iter()
+            .filter_map(|&id| {
+                let b = self.world.body(id).ok()?;
+                Some((id, b.position(), b.rotation().into()))
+            })
+            .collect();
+        if let Ok(mut r) = self.world.ragdoll_mut(self.body.id) {
+            r.stop_motors();
+        }
+        for _ in 0..8 {
+            let (low, span) = drop_heights();
+            let lift = low + self.next_f32() * span;
+            let a = self.next_f32() * std::f32::consts::TAU;
+            let drift = Vec3::new(a.cos(), 0.0, a.sin()) * (self.next_f32() * 0.4);
+            let spin = (self.next_f32() - 0.5) * 1.0;
+            let centre = Vec3::from(stand[0].1);
+            for &(id, p, q) in &stand {
+                let p = Vec3::from(p);
+                let v = drift + Vec3::Y.cross(p - centre) * spin;
+                if let Ok(mut b) = self.world.body_mut(id) {
+                    let _ = b.set_position_and_rotation(
+                        RVec3::new(p.x, p.y + lift, p.z),
+                        q.into(),
+                        Activation::Activate,
+                    );
+                    let _ = b.set_linear_velocity(v.into());
+                    let _ = b.set_angular_velocity(oxijolt::Vec3::new(0.0, spin, 0.0));
+                }
+            }
+            for _ in 0..TOPPLE_TICKS {
+                let _ = self.world.step(DT).expect("a step");
+            }
+            let Some((want, lies)) = drop_lie() else {
+                return;
+            };
+            if lie_kind(&State::read(&self.world, &self.body), &lies) == want {
+                return;
+            }
+        }
     }
 
     /// For a share of episodes, another policy drives first (`handover_policies`), walking

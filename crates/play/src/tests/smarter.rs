@@ -272,7 +272,7 @@ fn smart2_intercept() {
     let paces: Vec<f32> = list("SMART2_PACES", "4.5,8");
     let offs: Vec<f32> = list("SMART2_OFFS", "4,8,12");
     let zig: f32 = list("SMART2_ZIG", "0")[0];
-    let walks = ["walk-16_15-kerb", "walk-104_02-r100-kerb"];
+    let walks = ["walk-16_15-kerb", "walk-104_02-r100-slope"];
     let mut jobs = Vec::new();
     for n in &names {
         for &pace in &paces {
@@ -405,7 +405,7 @@ fn pack(
     let side = Vec3::new(-out.z, 0.0, out.x);
     let walks = [
         "walk-16_15-kerb",
-        "walk-104_02-r100-kerb",
+        "walk-104_02-r100-slope",
         "walk-16_15-kerb",
     ];
     let mut zs = Vec::new();

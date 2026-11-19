@@ -31,7 +31,12 @@ idle = "idle-city-zombie-fl"
 # episodes on slopes, 60% with kerbs; slope-16_15's end). In the town walking up to you (mix_measured,
 # 18 runs): level, 0 falls (3), took hold at 27.0 s (29.4); on 1 m hills 3 falls (3), 29.6 s (29.6).
 # The lab: a slope and a kerb 16 of 20 (13), a kerb 14 (14). walk-16_15-kerb's file stays.
-walk = "walk-16_15-slope"
+# (2026-11-19, D-186's second addition) not shipped: its step-up hand-over is worse (up a 0.3, 0.4 or
+# 0.5 m step from 13 places each, stepup_hand_over_measured: 27 of 39 got up and 15 falls, against
+# 36 and 4 for -kerb; the step-up was trained taking over from -kerb's stride), and in the town that
+# day (mix_measured, 18 runs) on 1 m hills it fell 9 times against -kerb's 0 (level: 0 against 3).
+# walk-16_15-slope's file stays.
+walk = "walk-16_15-kerb"
 # (2026-11-03, D-55) more walks, dealt in turn: each joins only taking hold at the town's kerb
 # at least half as often as walk-16_15-kerb (10 of 16 that day), on its feet from the floor in
 # 15 or more of 20, under 16 walking shoves no more than half as many falls again (16 then),
@@ -53,6 +58,10 @@ walk = "walk-16_15-slope"
 # snapshot 21,000). In the town: level 6 falls (15), down 7% of the time (23%); on 1 m hills 0 falls
 # (6), 0% (14%); walking 0.94 m/s (1.11-1.15). The lab: a slope and a kerb 20 of 20 (10), a kerb 16
 # (10). walk-104_02-r100-kerb's file stays.
+# (2026-11-19, D-186's second addition) shipped alone: in the town that day (mix_measured, 18 runs)
+# on 1 m hills 0 falls against -kerb's 18, on the level 0 against 15; up a step from 13 places at
+# each of 0.3, 0.4 and 0.5 m (stepup_hand_over_measured) 24 of 39 got up with 15 falls, against 15
+# and 28.
 walks = ["walk-104_02-r100-slope"]
 # (2026-11-04, D-92) run-city-zombie-s150-kerb: run-city-zombie-kerb taken up its speed ladder,
 # its clip at 1.25 of its rate (2.41 m/s) an hour on two cores, then at 1.5 (2.89 m/s) an hour,
