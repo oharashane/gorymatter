@@ -1709,15 +1709,20 @@ impl Game {
     /// upright. Whether it zapped.
     fn zap_check(&mut self, t: usize, base: &city::base::Base) -> bool {
         let tick = self.tick;
-        let (life, pelvis, walking, whole) = {
+        let (life, pelvis, walking, whole, goal) = {
             let tr = &self.troopers.list[t];
             (
                 tr.life,
                 self.body_at(tr.body.parts[h::PELVIS]),
-                tr.cmd.speed > 0.0 && tr.next < tr.route.len(),
+                // (turning on the spot toward its way is trying too, D-197: held up by its balance
+                // it no longer falls against a ledge, but turns and walks along it)
+                tr.next < tr.route.len() && (tr.cmd.speed > 0.0 || tr.spot_turning),
                 !tr.body.spec.parts.iter().any(|p| p.cut),
+                tr.route.get(tr.next).copied(),
             )
         };
+        let was = self.troopers.list[t].watch.goal;
+        let mut watch_goal = None;
         let Some(b) = self.troopers.list[t].brain.as_deref_mut() else {
             return false;
         };
@@ -1740,20 +1745,33 @@ impl Game {
                     None => {
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         false
                     }
                     Some((at, from)) if ((tick - at) as f32) * DT >= STUCK_SECS => {
                         let tried = b.walking as f32 * DT >= 0.8 * STUCK_SECS;
-                        let stuck =
-                            tried && pelvis.with_y(0.0).distance(from.with_y(0.0)) < STUCK_GO;
+                        // (or no nearer the same point of its way, D-197)
+                        let flat = |v: Vec3| v.with_y(0.0);
+                        let nearer = match (was, goal) {
+                            (Some(g0), Some(g)) if flat(g0).distance(flat(g)) < 1.0 => {
+                                flat(from).distance(flat(g0)) - flat(pelvis).distance(flat(g0))
+                            }
+                            _ => f32::MAX,
+                        };
+                        let stuck = tried
+                            && (flat(pelvis).distance(flat(from)) < STUCK_GO || nearer < STUCK_GO);
                         b.track = Some((tick, pelvis));
                         b.walking = 0;
+                        watch_goal = Some(goal);
                         stuck
                     }
                     _ => false,
                 }
             }
         };
+        if let Some(g) = watch_goal {
+            self.troopers.list[t].watch.goal = g;
+        }
         if !due {
             return false;
         }

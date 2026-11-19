@@ -10,6 +10,7 @@
 mod arms;
 mod astride;
 mod autodrive;
+mod balance;
 mod base;
 mod bats;
 mod battery;
@@ -11486,6 +11487,7 @@ mod tests {
         }
     }
 
+    mod balance;
     mod base;
     mod bats;
     mod beamfix;
