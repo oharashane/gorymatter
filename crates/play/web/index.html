@@ -246,10 +246,10 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "The robots' base", "rows": [
    ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
    ["", "Four guards hold the main gate against the zombies: their fists take heads, and one on the ground is stood on. You are not their target, but a blow at a zombie beside you lands on you all the same."],
-   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that reaches you freezes you in an electric bubble and takes it to a cell: in it E, running and your tools do nothing. A friend can free you: a crate or a car flung hard at the robot makes it lose the bubble, or a hard hit on the bubble knocks you out of it."],
+   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that reaches you freezes you in an electric bubble and takes it to a cell: in it E, running and your tools do nothing. A friend can free you: a crate or a car flung hard at the robot makes it lose the bubble, a hard hit on the bubble knocks you out of it, or their wand's grab on the bubble from near pulls it out of the robot's field (from far the robot wins). Freed, stand still and you are only caught again: run off, and you are targeted. Hit the robot coming for you twice and you are targeted too."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
-   ["the wand", "on a cell's door: its grab pulling tears it off its hinge, a few taps bend it off; a friend's tap from outside blasts its latch open"],
+   ["the wand", "on a cell's door: its grab pulling tears it off its hinge, a few taps bend it off; a friend's tap from outside blasts its latch open. On the barred window at the cell's back: its grab pulls the bars out, three out and you can step through"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
    ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
   {"title": "The robots on the roads", "rows": [
@@ -2253,9 +2253,13 @@ function makeFieldBubble(group, p) {
   const shell = new T.Group(); shell.add(inner, rim); shell.scale.setScalar(r);
   const arcGeo = new T.BufferGeometry(); arcGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(6 * 9 * 2 * 3), 3));
   const arcs = new T.LineSegments(arcGeo, new T.LineBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+  // (a tug of war's arcs, from a wand's tip to it: drawn in the world, not in its group)
+  const tugGeo = new T.BufferGeometry(); tugGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * 12 * 2 * 3), 3));
+  const tug = new T.LineSegments(tugGeo, new T.LineBasicMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false }));
+  tug.frustumCulled = false; tug.visible = false; scene.add(tug);
   for (const m of [inner, rim, arcs]) m.frustumCulled = false;
   group.add(shell, arcs);
-  const B = { id: -1, r, sr: p.c.sr || r * 0.4, eye: p.c.eye != null ? p.c.eye : 0.3, shell, inner, rim, arcs, born: performance.now(), grow: 0, r0: r, squeeze: 0, squeezeTo: 0, fade: 0, fadeFrom: 0, fadeDur: 0, arcT: 0 };
+  const B = { tug, tugFrom: null, tugT: -1e9, id: -1, r, sr: p.c.sr || r * 0.4, eye: p.c.eye != null ? p.c.eye : 0.3, shell, inner, rim, arcs, born: performance.now(), grow: 0, r0: r, squeeze: 0, squeezeTo: 0, fade: 0, fadeFrom: 0, fadeDur: 0, arcT: 0 };
   return B;
 }
 function fieldBubbleEvent(e) {
@@ -2270,7 +2274,7 @@ function fieldBubbleEvent(e) {
 function drawFieldBubbles(now, dt) {
   for (const [id, B] of fieldBubbles) {
     const o = objs.get(id);
-    if (!o) { fieldBubbles.delete(id); continue; }
+    if (!o) { scene.remove(B.tug); B.tug.geometry.dispose(); fieldBubbles.delete(id); continue; }
     const news = bubbleNews.get(id); if (news) { bubbleNews.delete(id); if (now - news.t < 2000) fieldBubbleEvent(news.e); }
     wake(o); // (drawn afresh each frame, D-166)
     const g = B.grow > 0 ? Math.min(1, (now - B.born) / B.grow) : 1;
@@ -2301,6 +2305,27 @@ function drawFieldBubbles(now, dt) {
         }
       }
       B.arcs.geometry.attributes.position.needsUpdate = true;
+    }
+    // a tug of war: three jagged arcs stretched from the wand's tip to its near side, made again
+    // each frame, flickering
+    const tugging = B.tugFrom && now - B.tugT < 200 && B.fade < 1;
+    B.tug.visible = tugging;
+    if (tugging) {
+      const c = o.group.position, f = B.tugFrom, a = B.tug.geometry.attributes.position.array;
+      const d = tmpV.subVectors(f, c), len = d.length();
+      const end = c.clone().addScaledVector(d, len > 0 ? side / len : 0);
+      let n = 0;
+      for (let j = 0; j < 3; j++) {
+        let px = f.x, py = f.y, pz = f.z;
+        for (let i = 1; i <= 12; i++) {
+          const k = i / 12, w = Math.sin(Math.PI * k) * 0.35;
+          const x = f.x + (end.x - f.x) * k + (Math.random() - 0.5) * w, y = f.y + (end.y - f.y) * k + (Math.random() - 0.5) * w, z = f.z + (end.z - f.z) * k + (Math.random() - 0.5) * w;
+          a[n++] = px; a[n++] = py; a[n++] = pz; a[n++] = x; a[n++] = y; a[n++] = z;
+          px = x; py = y; pz = z;
+        }
+      }
+      B.tug.geometry.attributes.position.needsUpdate = true;
+      B.tug.material.opacity = 0.6 + 0.4 * Math.random();
     }
   }
 }
@@ -3540,6 +3565,8 @@ const SOUNDS = {
   },
   // a cell's door torn off its hinge (D-194's jailbreak): the pins shrieking out, the leaf's clang
   door_torn: (out, t) => { tone(out, t, 0.45, 'sawtooth', 1500, 320, 0.16); noise(out, t, 0.4, 'bandpass', 2200, 3, 0.7, 800); noise(out, t + 0.4, 0.15, 'lowpass', 500, 1, 0.8); clank(out, t + 0.42, 0.6, 380); clank(out, t + 0.6, 0.45, 520); },
+  // a window's bar wrenched out of the wall (D-194's addition): a grinding screech, a ringing clank
+  bar_torn: (out, t) => { tone(out, t, 0.3, 'sawtooth', 1900, 700, 0.12); noise(out, t, 0.25, 'bandpass', 3000, 3, 0.5, 1200); clank(out, t + 0.25, 0.5, 900); },
   bubble_squeeze: (out, t) => { tone(out, t, 0.4, 'sawtooth', 900, 260, 0.05); noise(out, t, 0.35, 'bandpass', 2400, 2, 0.12, 900); },
   bubble_pop: (out, t, e) => {
     const d = e && e.dur > 0 ? e.dur : 0.8;
@@ -10548,11 +10575,15 @@ function wandEvent(e) {
 const wandHand = new T.Vector3();
 let lastSwish = 0;
 function drawWandFx(me, now) {
+  // (your own wand on a robot's bubble: the arcs from just before your eyes, D-194)
+  if (me && me.mode === 0) { const B = fieldBubbles.get(me.held); if (B) { B.tugFrom = camera.localToWorld(new T.Vector3(0.18, -0.22, -0.6)); B.tugT = now; } }
   for (const q of playersAt()) {
     if (q.id === you || q.mode !== 0 || Number.isNaN(q.feet[0])) { if (q.id !== you) { const g = eraseGlows.get(q.id); if (g) g.visible = false; } continue; }
     // (their wand's tip as drawn in their hand, D-104; else beside them where a wand is held)
     if (!heldTipAt(q.id, wandHand)) wandHand.set(q.feet[0] + Math.cos(q.yaw) * 0.25, q.feet[1] + 1.25, q.feet[2] - Math.sin(q.yaw) * 0.25);
     if ((q.wandWhat & 3) && q.wandAt) drawBeam(q.id, wandHand, q.wandAt, (q.wandWhat & 2) !== 0, now);
+    // (their wand holding a robot's bubble: a tug of war, arcs stretched between them, D-194)
+    { const B = fieldBubbles.get(q.held); if (B) { B.tugFrom = wandHand.clone(); B.tugT = now; } }
     showErase(eraseGlow(q.id), wandHand, q.wandWhat & 4 ? q.wandCharge : 0, now);
   }
   hideBeams(now); drawBones(now); drawRings(now); drawZaps(now);

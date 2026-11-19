@@ -10,7 +10,7 @@
 //! addition) the same way on 2026-11-17, and `engine_fire`, `engine_hot:0` and `engine_hot:1` (an
 //! engine overheating, D-188's fourth addition) the same way later that day, and the police's seven,
 //! `police_*`, on 2026-11-17 (D-191), and the robots' bubble's (D-194: `robot_bubble`, `bubble_squeeze`,
-//! `bubble_pop`, the `bubble` hum's loop) and `door_torn` the same way on 2026-11-18 (the police's grab,
+//! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), the rest left as made.
 
 /// (key, loudness, ref m, rolloff)
@@ -19,6 +19,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("bat_dies", 0.0256, 4.0, 1.2),
     ("bats:1", 0.0529, 4.0, 1.2),
     ("bats:10", 0.1917, 4.0, 1.2),
+    ("bar_torn", 0.0890, 4.0, 1.2),
     ("beam", 0.0367, 4.0, 1.2),
     ("bite", 0.0824, 4.0, 1.2),
     ("blade:0", 0.0187, 4.0, 1.2),

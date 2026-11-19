@@ -583,3 +583,216 @@ fn rescue_hits_measured() {
         );
     }
 }
+
+/// A tug of war (D-194's addition, Q210): the rescue's scene with the friend standing `from` m
+/// from the bubble on its far side from the robot, the wand's grab on it, then walking back from it
+/// `secs` s. Whether the robot lost it, when, the farthest it was dragged from where its robot
+/// would have it, and the farthest the friend was from it.
+fn tug(from: f32, secs: f32) -> (Option<f32>, f32, f32) {
+    let (mut g, t) = rescue_scene();
+    let id = g.players[0].id;
+    let at = middle(&g, 0).unwrap();
+    let robot = g.body_at(g.troopers.list[t].body.parts[h::PELVIS]);
+    let away = (at - robot).with_y(0.0).normalize();
+    put(&mut g, 1, at + away * from);
+    g.give_wand(1, Tool::Beam);
+    for _ in 0..30 {
+        g.step();
+    }
+    let m = middle(&g, 0).unwrap();
+    look_at(&mut g, 1, m);
+    g.players[1].input.grab = false;
+    g.step();
+    g.players[1].input.grab = true;
+    for _ in 0..30 {
+        g.step();
+    }
+    let held = g
+        .bubble_of(id)
+        .is_some_and(|i| g.players[1].held == Some(g.bubbles.list[i].body));
+    assert!(held, "the wand holds the bubble");
+    let (mut lost, mut far) = (None, 0.0f32);
+    for n in 0..(secs / DT) as usize {
+        g.players[1].input.f = -1.0;
+        g.step();
+        if let (Some(m), Some(f)) = (middle(&g, 0), g.base_player_at(1)) {
+            far = far.max((m - f).with_y(0.0).length());
+        }
+        if lost.is_none()
+            && g.bubble_of(id)
+                .is_none_or(|i| g.bubbles.list[i].fading.is_some())
+        {
+            lost = Some(n as f32 * DT);
+        }
+    }
+    let dragged = g
+        .bubble_of(id)
+        .map_or(f32::NAN, |i| g.bubbles.list[i].tug_most);
+    for (t, w, what) in &g.bubbles.log {
+        println!("TUG LOG {:.1} s: player {w}: {what}", *t as f32 * DT);
+    }
+    (lost, dragged, far)
+}
+
+/// What a tug of war comes to (D-194's addition, a measure): the friend's wand on the bubble from
+/// 3 to 10 m, walking back 5 s.
+#[test]
+#[ignore = "a measure: cargo test -p play --release tug_measured -- --ignored --nocapture"]
+fn tug_measured() {
+    for from in [3.0f32, 5.0, 6.0, 7.0, 8.0, 10.0] {
+        let (lost, dragged, far) = tug(from, 5.0);
+        println!(
+            "TUG from {from} m: the robot lost it {lost:?} s in; dragged at most {dragged:.2} m; the friend at most {far:.1} m from it"
+        );
+    }
+}
+
+/// D-194's addition, the owner (Q210): "yes let's look into battling wands". A friend's wand on
+/// a robot's bubble from near, walking back with it, wins it: the robot's field gives; from far
+/// it does not, the field holding it until the wand lets go.
+#[test]
+fn a_friend_s_wand_wins_a_tug_near_and_loses_it_far() {
+    let (near, _, _) = tug(4.0, 5.0);
+    let (far, dragged, _) = tug(9.0, 5.0);
+    println!(
+        "TUG: from 4 m the robot lost it {near:?} s in; from 9 m {far:?} (dragged at most {dragged:.2} m)"
+    );
+    assert!(near.is_some(), "near, the wand wins");
+    assert!(far.is_none(), "far, the robot keeps it");
+}
+
+/// D-194's addition, the owner (Q211): "if you really try resist or escape, termination mode
+/// should be triggered". In the base, caught; a friend's crate makes the robot lose the bubble:
+/// standing there, they are caught again and never targeted; walking off, targeted once they are
+/// `ESCAPE_FROM` from where they stood free.
+#[test]
+fn escaping_after_a_rescue_brings_termination() {
+    for walk in [false, true] {
+        let mut g = crate::tests::base::town(2);
+        put(&mut g, 0, Vec3::new(74.0, 0.0, 153.0));
+        put(&mut g, 1, Vec3::new(100.0, 0.0, 190.0));
+        for _ in 0..30 {
+            g.step();
+        }
+        let id = g.players[0].id;
+        let me = g.base_player_at(0).unwrap();
+        g.provoke(id, "a test", me);
+        // caught, held 5 s
+        let mut held_for = 0;
+        for _ in 0..(60.0 / DT) as usize {
+            g.players[0].input = Input::default();
+            g.step();
+            if matches!(g.bubble_holder(id), Some(crate::bubble::Holder::Robot(_))) {
+                held_for += 1;
+            }
+            if held_for as f32 * DT > 5.0 {
+                break;
+            }
+        }
+        let Some(crate::bubble::Holder::Robot(t)) = g.bubble_holder(id) else {
+            panic!("never caught");
+        };
+        // the friend 5 m off the robot, away from the bubble, flings a crate at its chest
+        let chest = g.body_at(g.troopers.list[t].body.parts[h::CHEST]);
+        let b = middle(&g, 0).unwrap();
+        let away = (chest - b).with_y(0.0).normalize();
+        put(&mut g, 1, chest + away * 5.0);
+        fling_crate_at(&mut g, chest, 1.5);
+        let freed = g.players[0].mode == Mode::Walk;
+        let start = g.base_player_at(0);
+        let (mut doomed_at, mut caught_again) = (None, false);
+        for n in 0..(12.0 / DT) as usize {
+            let s = n as f32 * DT;
+            g.players[0].input = Input::default();
+            if walk && g.players[0].mode == Mode::Walk {
+                g.players[0].input.yaw = std::f32::consts::FRAC_PI_2 * 3.0;
+                g.players[0].input.f = 1.0;
+            }
+            g.step();
+            if doomed_at.is_none() && g.base.doomed.contains(&id) {
+                doomed_at = Some((s, g.base_player_at(0)));
+            }
+            caught_again |= g.in_bubble(0);
+        }
+        for (t, w, what) in &g.bubbles.log {
+            println!("ESCAPE LOG {:.1} s: player {w}: {what}", *t as f32 * DT);
+        }
+        let went = match (start, doomed_at.and_then(|d| d.1)) {
+            (Some(a), Some(b)) => (b - a).with_y(0.0).length(),
+            _ => f32::NAN,
+        };
+        println!(
+            "ESCAPE {}: freed {freed}, targeted {:?} s on ({went:.1} m from where freed), caught again {caught_again}",
+            if walk { "walking off" } else { "standing" },
+            doomed_at.map(|d| d.0)
+        );
+        assert!(freed, "the crate freed them");
+        if walk {
+            assert!(doomed_at.is_some(), "walking off is escaping: termination");
+        } else {
+            assert!(doomed_at.is_none(), "standing there is not escaping");
+            assert!(caught_again, "standing there, caught again");
+        }
+    }
+}
+
+/// D-194's addition (Q211): fighting the robot taking you. Wanted on the far side of the base's
+/// yard, a robot coming for them: one round into it is a slip (wanted, not targeted); a second
+/// within 10 s is a fight: targeted for termination.
+#[test]
+fn fighting_the_robot_taking_you_brings_termination() {
+    let mut g = crate::tests::base::town(1);
+    put(&mut g, 0, Vec3::new(74.0, 0.0, 153.0));
+    g.players[0].gun = Some(crate::guns::Gun::full(crate::guns::Kind::Pistol));
+    g.players[0].slot = 1;
+    for _ in 0..30 {
+        g.step();
+    }
+    let id = g.players[0].id;
+    let me = g.base_player_at(0).unwrap();
+    g.provoke(id, "a test", me);
+    let mut hits = Vec::new();
+    for _ in 0..(40.0 / DT) as usize {
+        g.players[0].input = Input::default();
+        g.step();
+        // the nearest robot after them, within 7 m: shot at its chest, twice, 2 s apart
+        let t =
+            (0..g.troopers.list.len()).find(|&t| {
+                g.troopers.list[t].brain.as_deref().is_some_and(
+                    |b| matches!(b.task, crate::base::Task::Chase { who } if who == id),
+                ) && (g.body_at(g.troopers.list[t].body.parts[h::PELVIS]) - me)
+                    .with_y(0.0)
+                    .length()
+                    < 7.0
+            });
+        if let Some(t) = t
+            && hits.len() < 2
+            && hits
+                .last()
+                .is_none_or(|&s: &u64| g.tick - s > (2.0 / DT) as u64)
+        {
+            let n = g.base.fights.get(&id).map_or(0, |v| v.len());
+            let chest = g.body_at(g.troopers.list[t].body.parts[h::CHEST]);
+            crate::guns::tests::shoot_at(&mut g, chest);
+            if g.base.fights.get(&id).map_or(0, |v| v.len()) > n || g.base.doomed.contains(&id) {
+                hits.push(g.tick);
+                println!(
+                    "FIGHT: a round into the robot after them ({} landed), targeted {}",
+                    hits.len(),
+                    g.base.doomed.contains(&id)
+                );
+                if hits.len() == 1 {
+                    assert!(!g.base.doomed.contains(&id), "one round is a slip");
+                }
+            }
+        }
+        if g.base.doomed.contains(&id) || g.in_bubble(0) {
+            break;
+        }
+    }
+    for (t, w, what) in &g.base.log {
+        println!("FIGHT LOG {:.1} s: player {w}: {what}", *t as f32 * DT);
+    }
+    assert_eq!(hits.len(), 2, "two rounds landed before it took them");
+    assert!(g.base.doomed.contains(&id), "a fight: termination");
+}

@@ -362,7 +362,29 @@ impl Game {
             self.players[k].rigid = false;
             return;
         };
-        let (reach, force) = (self.settings.get(K::BeamReach), self.settings.beam_force());
+        let (reach, mut force) = (self.settings.get(K::BeamReach), self.settings.beam_force());
+        // (a robot's bubble: the wand pulls against its robot's field, the weaker the farther it
+        // is from your eye, and lets go past `WAND_FIELD`, D-194's addition)
+        if let Some(i) = self.bubbles.list.iter().position(|b| b.body == held) {
+            let k_far = 1.0 - (pos - eye).length() / crate::bubble::WAND_FIELD;
+            if k_far <= 0.0 {
+                self.let_go(k);
+                return;
+            }
+            force *= k_far;
+            let (id, tick) = (self.players[k].id, self.tick);
+            let fresh = self.bubbles.list[i]
+                .tug
+                .is_none_or(|(_, t)| tick.saturating_sub(t) > 2);
+            self.bubbles.list[i].tug = Some((id, tick));
+            if fresh {
+                let who = self.bubbles.list[i].who;
+                println!(
+                    "play: bubble: player {who}: player {id}'s wand takes hold of it from {:.1} m",
+                    (pos - eye).length()
+                );
+            }
+        }
         let p = &mut self.players[k];
         p.hold = (p.hold + std::mem::take(&mut p.input.reel) * crate::BEAM_REEL)
             .clamp(crate::BEAM_NEAR, reach);
