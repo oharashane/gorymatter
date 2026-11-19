@@ -10,6 +10,10 @@ const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || '/home/shane/Desktop/cs16-web/web/node_modules/playwright');
 const [, , port, out, scene] = process.argv;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// the hospital's stairwell's turns on the ground, up from the first corridor to the roof (the game's
+// `Hospital::stairs`, moved by its `MOVED`, with each flight's foot between, and each turn's height:
+// a turn counts as reached only at its own height, as one landing is over another)
+const STAIRS = [[27.85, 160.9, 0.15], [27.85, 159.2, 0.15], [27.9, 158.05, 0.15], [27.0, 158.05, 0.15], [22.8, 158.05, 2.68], [22.8, 156.65, 2.68], [23.7, 156.65, 2.68], [27.9, 156.65, 5.22], [27.9, 158.05, 5.22], [27.0, 158.05, 5.22], [22.8, 158.05, 7.75], [22.8, 156.65, 7.75], [23.7, 156.65, 7.75], [27.9, 156.65, 10.1], [27.9, 158.8, 10.1], [27.9, 160.1, 10.1]];
 (async () => {
   const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
   const open = async (name) => {
@@ -28,6 +32,57 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const me = () => PA(() => { const m = window.__play.me(); return m && { id: m.id, feet: m.feet, mode: m.mode, act: m.act & 15, phase: +(m.aim ? m.aim.phase : m.phase).toFixed(2) }; });
   // (the demo's vehicle, made two seconds after the first join)
   await sleep(4000);
+  if (scene === 'stairs') {
+    // (the hospital's stairwell, D-193's round two: A walks from the first corridor up its four
+    // flights to the roof and back down, the page's own keys steering by each turn's place as play's
+    // `the_hospitals_stairs_and_its_button_to_the_pits` does; O watches from inside the shaft by its
+    // front landings, then from the roof by the stair house's door)
+    const way = STAIRS;
+    const dirs = {};
+    for (const who of ['a', 'o']) { const d = path.join(out, 'stairs', who); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'times.txt'), ''); dirs[who] = { d, n: 0 }; }
+    const t0 = Date.now();
+    const shot = async () => { const t = ((Date.now() - t0) / 1000).toFixed(3); for (const [who, page] of [['a', A], ['o', O]]) { const x = dirs[who]; await page.screenshot({ path: path.join(x.d, `f${String(x.n).padStart(4, '0')}.png`) }); fs.appendFileSync(path.join(x.d, 'times.txt'), `${x.n} ${t}\n`); x.n++; } };
+    const inside = async () => PO(() => window.__play.cam([22.75, 6.0, 156.95, 27.6, 2.4, 157.7]));
+    const roof = async () => PO(() => window.__play.cam([24.0, 12.6, 163.5, 27.9, 10.6, 158.8]));
+    // (steered in the page every frame, as play's walk_marks steers every tick; filmed meanwhile)
+    const walk = async (marks) => {
+      await PA((marks) => {
+        window.__walkDone = false;
+        let m = 0;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+        const step = () => {
+          const me = window.__play.me();
+          if (me && m < marks.length) {
+            const [x, z, y] = marks[m], dx = x - me.feet[0], dz = z - me.feet[2];
+            if (Math.hypot(dx, dz) < 0.5 && Math.abs(y - me.feet[1]) < 0.7) m++;
+            else window.__play.setView(Math.atan2(-dx, -dz), -0.1);
+          }
+          if (m >= marks.length) { window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); window.__walkDone = true; return; }
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }, marks);
+      const end = Date.now() + 40000;
+      while (Date.now() < end) {
+        const m = await me();
+        if (m && (m.feet[1] > 8.5) !== onRoof) { onRoof = m.feet[1] > 8.5; if (onRoof) await roof(); else await inside(); }
+        await shot();
+        if (dirs.a.n % 15 === 0) console.log(`stairs: frame ${dirs.a.n} ${JSON.stringify(m && m.feet.map((u) => +u.toFixed(2)))} view ${JSON.stringify(await PA(() => window.__play.view().map((u) => +u.toFixed(2))))}`);
+        if (await PA(() => window.__walkDone)) break;
+      }
+      await PA(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })));
+    };
+    let onRoof = false;
+    await inside();
+    for (let i = 0; i < 4; i++) await shot();
+    await walk(way);
+    console.log(`stairs: up, at ${JSON.stringify(await me())}`);
+    for (let i = 0; i < 6; i++) await shot();
+    await walk(way.slice().reverse());
+    console.log(`stairs: down, at ${JSON.stringify(await me())}, ${dirs.a.n} frames`);
+    await browser.close();
+    return;
+  }
   if (scene === 'zap') {
     // (the zap ten seconds after the first join: O watches from 6 m off, both ends in sight)
     const at = (await me()).feet;

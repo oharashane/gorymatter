@@ -32,7 +32,7 @@
 //!   number in `slot`) is got into over its side and out the same way, as a car without doors.
 //! - **A bike lying on its side** (the owner's q199) is lifted upright by hand first (`Stage::Lift`: a
 //!   torque toward upright, at most `LIFT_TORQUE`), then the leg goes over.
-//! - **Sent far off** (the pits' help point, the hospital's button and lift, the clear switch, the robot
+//! - **Sent far off** (the pits' help point, the hospital's button, the clear switch, the robot
 //!   race from on foot; the owner's q197) by the robots' zap (`Way::Zap`, `zap_player`): sunk into a
 //!   puddle, the puddle run over the ground, risen out of it there.
 //! - **Meanwhile** nothing but the look does anything (E, Q, the keys and the buttons are let pass); the
@@ -1892,6 +1892,10 @@ impl Game {
         let Ok(what) = std::env::var("PLAY_TRANSIT_DEMO") else {
             return;
         };
+        // (`stairs`: nothing to set up, the page walks the hospital's stairwell)
+        if what == "stairs" {
+            return;
+        }
         // (whoever joins after the first stood well off, out of the pictures: the watcher)
         while self.transit_demo_done && self.transit_demo_moved + 1 < self.players.len() {
             self.transit_demo_moved += 1;

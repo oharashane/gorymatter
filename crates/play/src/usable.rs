@@ -104,9 +104,6 @@ pub(crate) enum Use {
     Rival,
     /// A help point on the race track's side of the sound wall (D-136's addition): to the pits.
     Help(usize),
-    /// The hospital's lift (D-136's addition): its corridor's door (0) up to the roof, its roof
-    /// house's (1) down.
-    Lift(usize),
     /// The hospital's button to the race track's pits (D-136's addition).
     HospitalPits,
     /// The car lot's bay `i`'s painted square: a fresh one in it.
@@ -398,7 +395,6 @@ impl Game {
             Use::Help(_) | Use::HospitalPits => {
                 self.send_to_pits(k);
             }
-            Use::Lift(i) => self.ride_lift(k, i),
             Use::Spot(i) => self.bay_spot(k, i),
             Use::Garage => self.garage_door(k),
             Use::Gate(i, _) => self.gate_use(k, i),
@@ -1143,8 +1139,8 @@ impl Game {
         {
             self.see(s, form, Owner::Body(body), Use::Rival, pick);
         }
-        // (the help points by the race track's wall by their boxes, the hospital's lift doors and
-        // its button to the pits, D-136's addition)
+        // (the help points by the race track's wall by their boxes and the hospital's button to the
+        // pits, D-136's addition)
         if self.city.track.is_some() {
             let [w, h, d] = city::HELP_BOX;
             for (i, &(b, n)) in self.city.help.iter().enumerate() {
@@ -1170,25 +1166,7 @@ impl Game {
             self.see(s, m.button_form(), Owner::Body(m.body), Use::Vend, pick);
         }
         if let Some(hp) = &self.city.hospital {
-            for (i, &door) in hp.lift.iter().enumerate() {
-                if door.distance(s.eye) > USE_REACH + 1.5 {
-                    continue;
-                }
-                // (the corridor's door faces -x, the roof house's +z)
-                let half = if i == 0 {
-                    Vec3::new(0.08, 1.05, 0.6)
-                } else {
-                    Vec3::new(0.6, 1.05, 0.08)
-                };
-                let mid = door.with_y(door.y - 0.05);
-                self.see(
-                    s,
-                    Form::Block(mid, Quat::IDENTITY, half),
-                    Owner::Ground,
-                    Use::Lift(i),
-                    pick,
-                );
-            }
+            // (its lift's doors are gone: the stairs go up to the roof, D-193's round two)
             let b = hp.pits_button;
             if b.distance(s.eye) <= USE_REACH + 1.0 {
                 let half = Vec3::new(0.06, 0.25, 0.22);
@@ -1406,10 +1384,6 @@ impl Game {
                 Value::Null,
                 |(b, _)| json!({"k": "switch", "at": [b.x, b.y, b.z]}),
             ),
-            Use::Lift(i) => self.city.hospital.as_ref().map_or(Value::Null, |h| {
-                let b = h.lift[i.min(1)];
-                json!({"k": "door", "at": [b.x, b.y, b.z]})
-            }),
             Use::HospitalPits => self.city.hospital.as_ref().map_or(Value::Null, |h| {
                 let b = h.pits_button;
                 json!({"k": "switch", "at": [b.x, b.y, b.z]})
@@ -2239,8 +2213,6 @@ mod tests {
             Use::RaceMore,
             Use::Rival,
             Use::Help(0),
-            Use::Lift(0),
-            Use::Lift(1),
             Use::HospitalPits,
             Use::Vend,
             Use::Out,
