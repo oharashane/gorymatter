@@ -28,6 +28,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const me = () => PA(() => { const m = window.__play.me(); return m && { id: m.id, feet: m.feet, mode: m.mode, act: m.act & 15, phase: +(m.aim ? m.aim.phase : m.phase).toFixed(2) }; });
   // (the demo's vehicle, made two seconds after the first join)
   await sleep(4000);
+  if (scene === 'zap') {
+    // (the zap ten seconds after the first join: O watches from 6 m off, both ends in sight)
+    const at = (await me()).feet;
+    await PO((a) => window.__play.cam([a[0] + 4, a[1] + 2.6, a[2] + 4.5, a[0] + 4, a[1] + 0.4, a[2] - 3]), at);
+    const dirs = {};
+    for (const who of ['a', 'o']) { const d = path.join(out, 'zap', who); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'times.txt'), ''); dirs[who] = { d, n: 0 }; }
+    const t0 = Date.now();
+    let seen = false, after = 0;
+    while (Date.now() - t0 < 14000) {
+      const m = await me();
+      if (m && m.act === 13) seen = true;
+      if (seen && m && m.act !== 13 && !after) after = Date.now();
+      if (after && Date.now() - after > 1500) break;
+      const t = ((Date.now() - t0) / 1000).toFixed(3);
+      for (const [who, page] of [['a', A], ['o', O]]) { const x = dirs[who]; await page.screenshot({ path: path.join(x.d, `f${String(x.n).padStart(4, '0')}.png`) }); fs.appendFileSync(path.join(x.d, 'times.txt'), `${x.n} ${t}\n`); x.n++; }
+    }
+    console.log(`zap: seen ${seen}, ${dirs.a.n} frames: ${JSON.stringify(await me())}`);
+    await browser.close();
+    return;
+  }
   const model = scene === 'bike' ? 'motorbike' : 'sedan';
   const vehOf = (P) => P((m) => {
     const p = window.__play, me = p.players().find((q) => q.id === p.you()) || p.players()[0];

@@ -40,6 +40,16 @@ pub(crate) const IN_TICKS: u64 = 72;
 pub(crate) const OUT_TICKS: u64 = 72;
 /// Onto a bike, and off it (ticks: 0.9 s).
 pub(crate) const BIKE_TICKS: u64 = 54;
+/// A player's zap (D-189's numbers for a robot's, its run shortened for the long ways a player is
+/// sent): sinking, the run at `ZAP_RUN` m/s between its least and most, rising (s); how deep the body
+/// goes into the puddle (m, the page's `PUDDLE_DEEP`); how far from each end the puddle fades (m).
+const ZAP_SINK: f32 = 0.5;
+const ZAP_RUN: f32 = 18.0;
+const ZAP_RUN_LEAST: f32 = 0.25;
+const ZAP_RUN_MOST: f32 = 1.0;
+const ZAP_RISE: f32 = 0.6;
+const ZAP_DEEP: f32 = 2.0;
+const ZAP_FADE: f32 = 2.5;
 /// Back up in the seat from how the body lay in the car (ticks: 0.6 s).
 pub(crate) const SIT_UP_TICKS: u64 = 36;
 /// Up off the ground after a throw (ticks: 1.1 s): onto the knees by `KNEEL_AT` of it, then up.
@@ -89,6 +99,10 @@ pub(crate) enum Way {
     GetUp,
     /// Back up in the seat after being thrown about in the car (D-171's `back_in_seat`).
     SitUp,
+    /// Sent far off (the pits' help point, the hospital's button, the race's clear switch, the robot
+    /// race from on foot) by the robots' zap (D-189's puddle; the owner's q197): sunk into an
+    /// electric puddle where they stand, the puddle run over the ground, risen out of it there.
+    Zap,
 }
 
 /// Where in the move.
@@ -131,7 +145,7 @@ pub(crate) struct Transit {
     pub(crate) way: Way,
     pub(crate) slot: usize,
     /// The vehicle's chassis when it began (a slot made again is another vehicle).
-    pub(crate) chassis: BodyId,
+    pub(crate) chassis: Option<BodyId>,
     /// The seat: none the driver's, else the passenger seat's number.
     pub(crate) seat: Option<usize>,
     /// The door (its panel's index), if the way is by one.
@@ -154,6 +168,10 @@ pub(crate) struct Transit {
     pub(crate) from_parts: Vec<(Vec3, Quat)>,
     /// Getting in: the tick the door was pushed wide by hand at the doorway, if it was.
     pub(crate) pushed: Option<u64>,
+    /// A zap: the share of its time the sinking ends at and the share the run ends at; and the car to
+    /// be got into at its end (its slot and its driver's door), for the robot race from on foot.
+    pub(crate) zap: Option<(f32, f32)>,
+    pub(crate) then_in: Option<(usize, Option<usize>)>,
 }
 
 /// smoothstep, 0 to 1.
@@ -333,7 +351,7 @@ impl Game {
         p.transit = Some(Transit {
             way: if bike { Way::BikeOn } else { Way::CarIn },
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door,
             side,
@@ -345,6 +363,8 @@ impl Game {
             tried: Vec::new(),
             from_parts: Vec::new(),
             pushed: None,
+            zap: None,
+            then_in: None,
         });
         true
     }
@@ -440,7 +460,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: if bike { Way::BikeOff } else { Way::CarOut },
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door,
             side,
@@ -452,6 +472,8 @@ impl Game {
             tried: Vec::new(),
             from_parts: Vec::new(),
             pushed: None,
+            zap: None,
+            then_in: None,
         });
         if matches!(stage, Stage::Move { .. }) && !self.start_move(k) {
             self.players[k].transit = None;
@@ -496,7 +518,7 @@ impl Game {
         let same = self
             .vehs
             .get(slot)
-            .is_some_and(|v| v.built.chassis == chassis);
+            .is_some_and(|v| Some(v.built.chassis) == chassis);
         let mode = self.players[k].mode;
         let placed = match stage {
             Stage::Approach { .. } => {
@@ -508,8 +530,9 @@ impl Game {
                     && self.seat_free(Car::Jolt(slot), seat)
             }
             _ if way == Way::GetUp => {
-                matches!(mode, Mode::Thrown { body, .. } if body == chassis)
+                matches!(mode, Mode::Thrown { body, .. } if Some(body) == chassis)
             }
+            _ if way == Way::Zap => mode == Mode::Walk && self.players[k].character.is_some(),
             _ => match (seat, mode) {
                 (None, Mode::Drive { veh }) => veh == slot && same,
                 (Some(_), Mode::Ride { car }) => car == Car::Jolt(slot) && same,
@@ -544,12 +567,24 @@ impl Game {
                     return true;
                 };
                 let pace = self.door_pace(t);
+                let was = q;
                 let q = (q + pace / t.ticks as f32).min(1.0);
+                // (a zap: at the end of the sinking, the body is where the puddle will rise)
+                if let (Way::Zap, Some((s1, _))) = (way, t.zap)
+                    && was < s1
+                    && q >= s1
+                {
+                    let to = t.spot;
+                    self.zap_across(k, to);
+                }
+                let Some(t) = self.players[k].transit.as_ref() else {
+                    return true;
+                };
                 let squeak = !t.squeaked
                     && match way {
                         Way::CarIn | Way::BikeOn => q >= 0.45,
                         Way::CarOut | Way::BikeOff => q > 0.0,
-                        Way::GetUp | Way::SitUp => false,
+                        Way::GetUp | Way::SitUp | Way::Zap => false,
                     };
                 if let Some(t) = self.players[k].transit.as_mut() {
                     t.stage = Stage::Move { q };
@@ -857,7 +892,7 @@ impl Game {
             };
             self.players[k].entry = None;
             if let Some(t) = self.players[k].transit.as_mut() {
-                t.chassis = chassis;
+                t.chassis = Some(chassis);
                 t.path = path;
                 t.stage = Stage::Move { q: 0.0 };
                 t.from_parts = walked
@@ -1168,6 +1203,16 @@ impl Game {
                 }
             }
             Way::SitUp => {}
+            Way::Zap => {
+                if let Some((slot, door)) = t.then_in {
+                    // (into the car beside them: its door opened, and in by its doorway)
+                    if let Some(i) = door {
+                        let id = self.players[k].id;
+                        self.open_door(slot, i, Some(id));
+                    }
+                    self.begin_in(k, slot, None, None, door);
+                }
+            }
             Way::CarOut | Way::BikeOff => {
                 let feet = self.spot_now(&t).map(|f| f + Vec3::Y * 0.004);
                 let face = pose(&self.world, self.vehs[t.slot].built.chassis)
@@ -1212,6 +1257,114 @@ impl Game {
         }
     }
 
+    /// Player `k` on their feet sent to `feet` far off by the robots' zap (the owner's q197: "keep the
+    /// teleport, but give it the robot zap effect. like the robots programmed these long range zaps
+    /// that you are able to use"): they sink into a puddle where they stand, the puddle runs over the
+    /// ground (fading out as it leaves and in as it arrives, as a robot's far zap does), and they rise
+    /// out of it there. With ways along a path off, put there at once.
+    pub(crate) fn zap_player(&mut self, k: usize, feet: Vec3) {
+        self.zap_player_then(k, feet, None);
+    }
+
+    /// `zap_player`, and then into car `then_in` (its slot and its driver's door) by its doorway.
+    pub(crate) fn zap_player_then(
+        &mut self,
+        k: usize,
+        feet: Vec3,
+        then_in: Option<(usize, Option<usize>)>,
+    ) {
+        let Some(from) = self.feet_of(k) else {
+            return;
+        };
+        if !self.transits() || self.players[k].mode != Mode::Walk {
+            self.zap_across(k, feet);
+            if let Some((slot, door)) = then_in {
+                self.begin_in(k, slot, None, None, door);
+            }
+            return;
+        }
+        let far = (feet - from).with_y(0.0).length();
+        let run = (far / ZAP_RUN).clamp(ZAP_RUN_LEAST, ZAP_RUN_MOST);
+        let dur = ZAP_SINK + run + ZAP_RISE;
+        let foot = self.floor_at(from.x, from.z, from.y + 0.5);
+        // (the ground's heights along the way for the page to lay the puddle on, every half metre or
+        // so, at most 32)
+        let pts = ((far / 0.5).ceil() as usize).clamp(1, 32);
+        let ground: Vec<f32> = (0..=pts)
+            .map(|i| {
+                let p = from.lerp(feet, i as f32 / pts as f32);
+                self.floor_at(p.x, p.z, p.y.max(feet.y) + 1.0)
+            })
+            .collect();
+        let fade = ZAP_FADE.min(0.45 * far).max(0.3_f32.min(0.45 * far));
+        let id = self.players[k].id;
+        let p = &mut self.players[k];
+        p.held = None;
+        p.line = None;
+        p.lean = 0.0;
+        p.entry = None;
+        p.vel = Vec3::ZERO;
+        p.transit = Some(Transit {
+            way: Way::Zap,
+            slot: usize::MAX,
+            chassis: None,
+            seat: None,
+            door: None,
+            side: 1.0,
+            spot: feet,
+            stage: Stage::Move { q: 0.0 },
+            path: Vec::new(),
+            ticks: ((dur / DT).round() as u64).max(1),
+            squeaked: true,
+            tried: Vec::new(),
+            from_parts: Vec::new(),
+            pushed: None,
+            zap: Some((ZAP_SINK / dur, (ZAP_SINK + run) / dur)),
+            then_in,
+        });
+        println!(
+            "play: player {id} zapped from ({:.1}, {:.1}, {:.1}) to ({:.1}, {:.1}, {:.1}), {far:.1} m",
+            from.x, from.y, from.z, feet.x, feet.y, feet.z
+        );
+        // (the page draws the puddle as a robot's far zap and plays its sound; the body's sinking and
+        // rising are posed here, `transit_pose`)
+        self.event(
+            "robot_zap",
+            from,
+            json!({
+                "to": [feet.x, feet.y, feet.z],
+                "foot": foot,
+                "objs": [],
+                "old": [],
+                "mode": "fade",
+                "ground": ground,
+                "fade": [fade, fade],
+                "sink": ZAP_SINK,
+                "run": run,
+                "rise": ZAP_RISE,
+                "dur": dur,
+                "by": id,
+            }),
+        );
+    }
+
+    /// Player `k`'s body put at `feet` (the nearest place clear of everyone round it), still.
+    fn zap_across(&mut self, k: usize, feet: Vec3) {
+        let Some(cid) = self.players[k].character else {
+            return;
+        };
+        let spot = self.clear_feet(feet, Some(cid));
+        if let Ok(mut c) = self.world.character_mut(cid) {
+            let _ = c.set_position(v3(spot));
+        }
+        let p = &mut self.players[k];
+        p.vel = Vec3::ZERO;
+        p.ride_vel = Vec3::ZERO;
+        p.aboard = None;
+        p.floor = None;
+        p.stride.last = None;
+    }
+
     /// Player `k`, just put back in seat `seat` of car `slot` after being thrown about in it (D-171),
     /// brought up into it from how their body lay (`lay`, each part in the world), not at once.
     pub(crate) fn begin_sit_up(
@@ -1247,7 +1400,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: Way::SitUp,
             slot,
-            chassis,
+            chassis: Some(chassis),
             seat,
             door: None,
             side: 1.0,
@@ -1262,6 +1415,8 @@ impl Game {
                 .map(|&(c, r)| (inv * (c - cp), inv * r))
                 .collect(),
             pushed: None,
+            zap: None,
+            then_in: None,
         });
     }
 
@@ -1301,7 +1456,7 @@ impl Game {
         self.players[k].transit = Some(Transit {
             way: Way::GetUp,
             slot: usize::MAX,
-            chassis: body,
+            chassis: Some(body),
             seat: None,
             door: None,
             side: 1.0,
@@ -1313,6 +1468,8 @@ impl Game {
             tried: Vec::new(),
             from_parts: lay,
             pushed: None,
+            zap: None,
+            then_in: None,
         });
         self.event("shuffle", feet, json!({"by": id}));
         true
@@ -1326,6 +1483,26 @@ impl Game {
             return None;
         };
         let spec = &self.pkit.as_ref()?.spec;
+        // (a zap: standing where they are, sunk into the puddle, under the ground while it runs, risen
+        // out of it)
+        if let (Way::Zap, Some((s1, s2))) = (t.way, t.zap) {
+            let feet = self.feet_of(k)?;
+            let yaw = self.players[k].input.yaw;
+            let facing = Quat::from_rotation_y(yaw + std::f32::consts::PI);
+            let fwd = Vec3::new(-yaw.sin(), 0.0, -yaw.cos());
+            let stand = lab::motion::Clip::Stand.pose(0.0, 0.0);
+            let down = if q < s1 {
+                ZAP_DEEP * (q / s1).powi(2)
+            } else if q < s2 {
+                ZAP_DEEP
+            } else {
+                ZAP_DEEP * (1.0 - (q - s2) / (1.0 - s2).max(1e-3)).powi(2)
+            };
+            let root = Vec3::from(
+                lab::learn::grounded(spec, feet - fwd * 0.08, facing, &stand).root_offset,
+            ) - Vec3::Y * down;
+            return Some(puppet_pose(spec, root, facing, &stand, false));
+        }
         // (up off the ground: from how the body lay to the knees part by part, then up, in the world)
         if t.way == Way::GetUp {
             let first = t.path.first()?;
@@ -1403,10 +1580,25 @@ impl Game {
                 }
             }
         }
-        if self.transit_demo_done || self.players.is_empty() {
+        if self.players.is_empty() {
             return;
         }
         let first = *self.transit_demo_from.get_or_insert(self.tick);
+        // (`zap`: ten seconds in, the first player zapped 10 m off, as the pits' help point does)
+        if what == "zap" {
+            if self.tick == first + 600
+                && let Some(at) = self.feet_of(0)
+            {
+                let to = at + Vec3::new(8.0, 0.0, -6.0);
+                let to = to.with_y(self.floor_at(to.x, to.z, to.y + 2.0));
+                self.zap_player(0, to);
+            }
+            self.transit_demo_done = true;
+            return;
+        }
+        if self.transit_demo_done {
+            return;
+        }
         if self.tick < first + 120 {
             return;
         }

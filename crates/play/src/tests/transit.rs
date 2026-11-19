@@ -640,3 +640,64 @@ fn a_thrown_body_gets_up_along_a_path() {
         "kneeling: {knelt:?}"
     );
 }
+
+/// D-193, the owner's q197: sent far off (the pits' help point, the hospital's button, the clear
+/// switch, the robot race from on foot) by the robots' zap: the body sinks into a puddle where it
+/// stands, is gone under the ground while the puddle runs, and rises out of it there; the page is
+/// told as for a robot's far zap.
+#[test]
+fn players_are_sent_far_off_by_the_robots_zap() {
+    let mut g = floor(1);
+    stand_at(&mut g, 0, AT.with_y(0.05), 0.0);
+    steps(&mut g, 20);
+    let from = feet(&g, 0);
+    let stood = g.players[0].stride.pose.clone().unwrap()[h::PELVIS].0.y;
+    let to = AT + Vec3::new(40.0, 0.0, -30.0);
+    g.events.clear();
+    g.zap_player(0, to);
+    let told = g
+        .events
+        .iter()
+        .find(|e| e["k"] == "robot_zap")
+        .map(|e| (e["mode"].clone(), e["run"].as_f64().unwrap_or(0.0)));
+    let (s1, s2, ticks) = {
+        let t = g.players[0].transit.as_ref().expect("zapping");
+        let (a, b) = t.zap.unwrap();
+        (a, b, t.ticks)
+    };
+    let mut sunk = (f32::MAX, Vec3::NAN);
+    let mut under = f32::MIN;
+    let mut n = 0;
+    while g.players[0].transit.is_some() && n < 300 {
+        let q = match g.players[0].transit.as_ref().map(|t| t.stage) {
+            Some(Stage::Move { q }) => q,
+            _ => 0.0,
+        };
+        g.step();
+        n += 1;
+        let y = g.players[0]
+            .stride
+            .pose
+            .as_ref()
+            .map_or(f32::NAN, |p| p[h::PELVIS].0.y);
+        if q < s1 * 0.95 {
+            sunk = (sunk.0.min(y), feet(&g, 0));
+        } else if q > s1 * 1.05 && q < s2 * 0.95 {
+            under = under.max(y);
+        }
+    }
+    steps(&mut g, 3);
+    let arrived = feet(&g, 0);
+    let up = g.players[0].stride.pose.clone().unwrap()[h::PELVIS].0.y;
+    println!(
+        "ZAP 50 m: the page told {told:?}; {n} ticks (planned {ticks}); sinking, the pelvis down to {:.2} m from {stood:.2} with the feet {:.2} m from where they stood; while the puddle ran it was at most {under:.2} m; arrived {:.2} m from the spot, the pelvis {up:.2} m",
+        sunk.0,
+        (sunk.1 - from).with_y(0.0).length(),
+        (arrived - to).with_y(0.0).length()
+    );
+    assert!(told.is_some_and(|(m, _)| m == "fade"), "the page is told");
+    assert!(sunk.0 < stood - 0.5 && (sunk.1 - from).with_y(0.0).length() < 0.05);
+    assert!(under < -0.5, "under the ground while it runs: {under:.2}");
+    assert!((arrived - to).with_y(0.0).length() < 0.3);
+    assert!((up - stood).abs() < 0.05 && g.players[0].mode == Mode::Walk);
+}

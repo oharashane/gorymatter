@@ -3,7 +3,8 @@
 # page's player started on open ground (START), the vehicle beside them (`PLAY_TRANSIT_DEMO`), filmed
 # by film.js first person and from a second player's view and made MP4s by train/runs/carguns/mp4.sh:
 # train/runs/transitions/{carin,carout,bikeon,bikeoff}-{a,o}.mp4 (a: the player's own eye; o: the
-# watcher's, close beside the vehicle).
+# watcher's, close beside the vehicle); and `zap` (round two): zap-{a,o}.mp4, the first player sent
+# 10 m off by the robots' zap (the owner's q197).
 #   bash train/runs/transitions/scenes.sh [PORT [car|bike ...]]
 cd "$(dirname "$0")/../../.."
 OUT=train/runs/transitions
@@ -18,7 +19,7 @@ for s in $SCENES; do
   node $OUT/film.js $PORT $OUT $s
   kill $pid; wait $pid 2>/dev/null
   grep -E "transit demo|squeeze|could not|joined" $OUT/$s-server.log | head -10
-  case $s in car) parts="carin carout" ;; bike) parts="bikeon bikeoff" ;; esac
+  case $s in car) parts="carin carout" ;; bike) parts="bikeon bikeoff" ;; zap) parts="zap" ;; esac
   for p in $parts; do
     for w in a o; do sh train/runs/carguns/mp4.sh $OUT/$p/$w $OUT/$p-$w.mp4; done
   done
