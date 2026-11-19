@@ -228,16 +228,22 @@ impl Game {
         }
         let u = d / len;
         let mut best: Option<(usize, usize, f32)> = None;
-        for slot in 0..self.vehs.len() {
-            if Some(slot) == skip || !self.has_tyres(slot) {
+        // (the cars with tyres and where they are, once a tick while rounds fly, D-198)
+        let cached = self.flight.cars();
+        let all: Vec<(usize, Vec3, f32)>;
+        let cars = match cached {
+            Some(c) => c,
+            None => {
+                all = self.cars_with_tyres();
+                &all
+            }
+        };
+        for &(slot, cp, reach) in cars {
+            if Some(slot) == skip {
                 continue;
             }
             let v = &self.vehs[slot];
-            let Some((cp, _)) = pose(&self.world, v.built.chassis) else {
-                continue;
-            };
             // (a quick look first: the car nowhere near the line, none of its wheels)
-            let reach = (v.bounds.1 - v.bounds.0).length() * 0.5 + 1.5;
             let along = (cp - o).dot(u).clamp(0.0, len);
             if (o + u * along).distance(cp) > reach {
                 continue;
@@ -254,6 +260,18 @@ impl Game {
             }
         }
         best
+    }
+
+    /// Every vehicle with tyres: its slot, its chassis's place, and how far from it a tyre may be.
+    pub(crate) fn cars_with_tyres(&self) -> Vec<(usize, Vec3, f32)> {
+        (0..self.vehs.len())
+            .filter(|&slot| self.has_tyres(slot))
+            .filter_map(|slot| {
+                let v = &self.vehs[slot];
+                let (cp, _) = pose(&self.world, v.built.chassis)?;
+                Some((slot, cp, (v.bounds.1 - v.bounds.0).length() * 0.5 + 1.5))
+            })
+            .collect()
     }
 
     /// Whether `at` is in or on vehicle `slot`'s wheel `i`'s tyre (m of slack).

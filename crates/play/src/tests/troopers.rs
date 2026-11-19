@@ -117,7 +117,7 @@ fn rounds_spark_off_a_robot_and_push_it() {
             let chest = part(&g, t, h::CHEST);
             g.events.clear();
             crate::guns::tests::shoot_at(&mut g, chest);
-            sparks += g.events.iter().filter(|e| e["k"] == "ricochet").count();
+            sparks += crate::flight::tests::sparks_in(&g.events);
             for _ in 0..15 {
                 g.step();
                 if g.troopers.list.is_empty() {

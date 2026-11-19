@@ -44,6 +44,7 @@ mod falls;
 mod fastcars;
 mod fire;
 mod firedemo;
+mod flight;
 mod footing;
 mod gore;
 mod grapple;
@@ -1538,6 +1539,8 @@ struct Game {
     kit_demo_slot: Option<usize>,
     /// The mounted guns of the bolt-on kits (D-163, `mounted`).
     mounteds: Vec<mounted::Mounted>,
+    /// Rounds in flight (D-198).
+    flight: flight::Flight,
     /// The players in a turret's seat last tick, by id (their pages are told when it changes).
     gunners: Vec<u32>,
     kit_demo_wreck: Option<usize>,
@@ -2420,6 +2423,7 @@ impl Game {
             kit_forced: HashMap::new(),
             kit_demo_slot: None,
             mounteds: Vec::new(),
+            flight: flight::Flight::default(),
             gunners: Vec::new(),
             kit_demo_wreck: None,
             kit_demo_grab: false,
@@ -7103,6 +7107,8 @@ impl Game {
         self.troopers_tick();
         // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
         self.bubble_tick();
+        // (the rounds in flight, D-198: those fired this tick on their first segment)
+        self.rounds_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();

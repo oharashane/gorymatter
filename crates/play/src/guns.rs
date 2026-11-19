@@ -85,6 +85,16 @@ pub(crate) struct Spec {
     /// Lying about: its box's half sizes (its length along z, its muzzle toward -z) and mass.
     pub(crate) lies: [f32; 3],
     pub(crate) mass: f32,
+    /// Rounds that fly (D-198): the muzzle speed (m/s, real ones: the owner's Q204), and the
+    /// distance its sights are zeroed at (m): the round, launched a little over the line of the
+    /// sights, falls back through it there.
+    pub(crate) speed: f32,
+    pub(crate) zero: f32,
+    /// The view's kick from the recoil (D-198): the bore's height over what the gun turns about
+    /// (the grip's web for the pistol, the shoulder's pocket for the long guns, m) and what turns
+    /// with it (the gun and the arms holding it about there, kg·m²).
+    pub(crate) lever: f32,
+    pub(crate) hold: f32,
 }
 
 pub(crate) const PISTOL: Spec = Spec {
@@ -108,6 +118,10 @@ pub(crate) const PISTOL: Spec = Spec {
     aim: AIM_PACE,
     lies: [0.02, 0.07, 0.11],
     mass: 1.0,
+    speed: 360.0,
+    zero: 25.0,
+    lever: 0.035,
+    hold: 1.6,
 };
 
 /// Heavier rounds that reach further; a heavier gun: no running with it. A bolt action (D-70):
@@ -133,6 +147,10 @@ pub(crate) const RIFLE: Spec = Spec {
     aim: 1.3,
     lies: [0.035, 0.09, 0.56],
     mass: 4.5,
+    speed: 850.0,
+    zero: 100.0,
+    lever: 0.02,
+    hold: 1.2,
 };
 
 /// Twelve pellets a shell in a cone; pumped by hand, a heavy 0.55 s shuck, back and forward;
@@ -159,6 +177,10 @@ pub(crate) const SHOTGUN: Spec = Spec {
     aim: AIM_PACE,
     lies: [0.035, 0.08, 0.52],
     mass: 3.6,
+    speed: 400.0,
+    zero: 25.0,
+    lever: 0.025,
+    hold: 1.3,
 };
 
 /// What a shell gives you (m/s): standing, you slide back 0.8 m or so (the ground's friction,
@@ -354,7 +376,14 @@ impl Game {
             let Some(eye) = self.hand_eye(k) else {
                 continue;
             };
-            let ray = pointing(&p.input) * RIFLE.reach;
+            let look = pointing(&p.input);
+            // (rounds that fly: its dot where the round would strike, along its arc, D-198)
+            if self.flying() {
+                let (hit, at) = self.laser_arc(k, eye, look);
+                rows.push((p.id, hit, at));
+                continue;
+            }
+            let ray = look * RIFLE.reach;
             let (hit, s) = self.laser_reach(k, eye, ray);
             rows.push((p.id, hit, eye + ray * s));
         }
@@ -370,6 +399,33 @@ impl Game {
         let n = out.len() as u16;
         out.extend(n.to_le_bytes());
         out
+    }
+
+    /// Where a rifle round from player `k`'s `eye` along `look` would stop flying (D-198): its
+    /// arc tick by tick as `flight` flies it (its zero's lift, gravity), each tick's chord as
+    /// `laser_reach` goes (a longer chord strays from the round's: where the line meets the ground
+    /// at a graze, a few millimetres up or down are decimetres along); whether anything stopped
+    /// it, and where.
+    pub(crate) fn laser_arc(&self, k: usize, eye: Vec3, look: Vec3) -> (bool, Vec3) {
+        let v0 = crate::flight::launched(look, RIFLE.speed, RIFLE.zero) * RIFLE.speed;
+        let g = Vec3::NEG_Y * crate::flight::ROUND_G;
+        let dt = DT;
+        let (mut at, mut vel, mut gone) = (eye, v0, 0.0f32);
+        while gone < RIFLE.reach {
+            let mut seg = vel * dt + g * (0.5 * dt * dt);
+            let left = RIFLE.reach - gone;
+            if seg.length() > left {
+                seg *= left / seg.length();
+            }
+            let (hit, s) = self.laser_reach(k, at, seg);
+            if hit {
+                return (true, at + seg * s);
+            }
+            gone += seg.length();
+            at += seg;
+            vel += g * dt;
+        }
+        (false, at)
     }
 
     /// The share of `ray` a round from player `k`'s `eye` would go before it stopped (wounds'
@@ -426,7 +482,12 @@ impl Game {
         match p.gun {
             Some(g) => {
                 let cap = self.settings.mag(g.kind);
-                json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": cap, "carried": carried, "carry": carry})
+                let mut e = json!({"by": p.id, "kind": g.kind.spec().name, "mag": g.mag, "spare": g.spare, "ready": g.ready, "cap": cap, "carried": carried, "carry": carry});
+                // (rounds that fly: the view's kick from the recoil, D-198)
+                if self.flying() {
+                    e["kick"] = json!(crate::flight::kick(g.kind.spec()));
+                }
+                e
             }
             None => {
                 json!({"by": p.id, "kind": Value::Null, "carried": carried, "carry": carry})
@@ -668,6 +729,34 @@ impl Game {
         let (right, up) = across(look);
         // (counted for the lane you stand on at the range, D-70)
         self.tally_start(k, eye);
+        // rounds that fly (D-198): launched along where each pellet points, flown from the next
+        // step on (`flight::rounds_tick`, this same tick)
+        if self.flying() {
+            let mut dirs = Vec::with_capacity(spec.pellets as usize);
+            for _ in 0..spec.pellets {
+                dirs.push(if spec.cone > 0.0 {
+                    let r = spec.cone * ((self.draw() + 1.0) / 2.0).sqrt();
+                    let a = (self.draw() + 1.0) * std::f32::consts::PI;
+                    (look + right * (r * a.cos()) + up * (r * a.sin())).normalize()
+                } else {
+                    look
+                });
+            }
+            let skip = self.own_bodies(k);
+            let (s, vels) = self.launch(Some(k), eye, &dirs, gun.kind, skip, None);
+            let r = |v: Vec3| vec![v.x, v.y, v.z];
+            let cap = self.settings.mag(gun.kind);
+            let vs: Vec<Value> = vels.iter().map(|v| Value::from(r(*v))).collect();
+            let news = json!({"by": id, "kind": spec.name, "s": s, "o": r(eye), "v": vs, "mag": gun.mag, "spare": gun.spare, "ready": gun.ready, "cap": cap});
+            self.event("shot", eye + look * 0.4, news);
+            self.tally(Some(id), "shots", 1.0);
+            // the kick: what leaves the gun, its rounds and their gases, pushes you back (the
+            // shotgun the owner's more); on foot only, a seat holds you
+            if matches!(self.players[k].mode, Mode::Walk) {
+                self.players[k].vel -= look * crate::flight::recoil_speed(spec);
+            }
+            return;
+        }
         let mut ends = Vec::with_capacity(spec.pellets as usize);
         let mut hits = Vec::new();
         // (rounds that met a player first, D-77; and whether any holed a range's paper)
@@ -693,7 +782,7 @@ impl Game {
                     on_players.push((j, at, dir, zone));
                     continue;
                 }
-                wounds::End::Thing(b, f) => (Some(b), eye + dir * spec.reach * f),
+                wounds::End::Thing(b, f, _) => (Some(b), eye + dir * spec.reach * f),
                 wounds::End::Nothing => (None, eye + dir * spec.reach),
                 // (a robot: sparks, smoke, bits off it, D-154)
                 wounds::End::Robot(i, f, at, head) => {
@@ -765,24 +854,39 @@ impl Game {
     /// head off, a limb off, or all of it apart: the module's note); everything that moves is
     /// pushed by each round where it struck.
     pub(crate) fn round_hits(&mut self, hits: &[(BodyId, Vec3, Vec3)], by: u32, kind: Kind) {
+        let push = kind.spec().push;
+        let hits: Vec<(BodyId, Vec3, Vec3, f32)> =
+            hits.iter().map(|&(b, at, d)| (b, at, d, push)).collect();
+        self.round_hits_with(&hits, by, kind, &mut crate::flight::Carry::default());
+    }
+
+    /// `round_hits` with what each round carried (N·s: a round that glanced carries less, D-198)
+    /// and what the shot's rounds did before (`carry`: a shot's rounds landing over two ticks).
+    pub(crate) fn round_hits_with(
+        &mut self,
+        hits: &[(BodyId, Vec3, Vec3, f32)],
+        by: u32,
+        kind: Kind,
+        carry: &mut crate::flight::Carry,
+    ) {
         let spec = kind.spec();
         // (a wreck's or one of the dead's clock starts again, D-130)
-        for &(body, _, _) in hits {
+        for &(body, _, _, _) in hits {
             self.tidy.hit(body);
         }
         // (a black robot shot: it lets go of whoever it holds, and is provoked, D-189)
         let robots: Vec<usize> = hits
             .iter()
-            .filter_map(|&(body, _, _)| self.trooper_of(body).map(|r| r.0))
+            .filter_map(|&(body, _, _, _)| self.trooper_of(body).map(|r| r.0))
             .collect();
         if let Some(&t) = robots.first() {
             self.robot_struck_by(t, by, "shot a robot");
         }
-        let mut seen: Vec<BodyId> = Vec::new();
+        let seen = &mut carry.seen;
         let mut burst: Vec<BodyId> = Vec::new();
-        let mut struck: Vec<(usize, Vec<(usize, Vec3, Vec3)>)> = Vec::new();
+        let mut struck: Vec<(usize, Vec<(usize, Vec3, Vec3, f32)>)> = Vec::new();
         let mut sparks: Vec<Vec3> = Vec::new();
-        for &(body, at, dir) in hits {
+        for &(body, at, dir, push) in hits {
             if burst.contains(&body) {
                 continue;
             }
@@ -836,8 +940,8 @@ impl Game {
                     continue;
                 }
                 match struck.iter_mut().find(|s| s.0 == z) {
-                    Some(s) => s.1.push((part, at, dir)),
-                    None => struck.push((z, vec![(part, at, dir)])),
+                    Some(s) => s.1.push((part, at, dir, push)),
+                    None => struck.push((z, vec![(part, at, dir, push)])),
                 }
                 continue;
             }
@@ -847,8 +951,8 @@ impl Game {
             }
             // a dead player's body: it bleeds, and loses what its rounds add up to (D-88)
             if let Some((c, part)) = self.corpse_part(body) {
-                self.knock(body, at, dir * spec.push);
-                if self.wears_off(body, part, spec.push) {
+                self.knock(body, at, dir * push);
+                if self.wears_off(body, part, push) {
                     self.corpse_loses(c, part, at, dir, Some(by));
                 } else {
                     self.flesh_strike(at, dir, Some(by));
@@ -857,7 +961,7 @@ impl Game {
             }
             // (a piece of one, or anything else of flesh: blood, not sparks)
             if self.is_flesh(body) {
-                self.knock(body, at, dir * spec.push);
+                self.knock(body, at, dir * push);
                 if first {
                     self.flesh_strike(at, dir, Some(by));
                 }
@@ -866,7 +970,7 @@ impl Game {
             if first {
                 // (the billboard's glass is shot out, D-126)
                 if self.screen_shot(body, at, by) {
-                    self.knock(body, at, dir * spec.push);
+                    self.knock(body, at, dir * push);
                     continue;
                 }
                 // (a car's glass breaks to pieces, D-101)
@@ -891,7 +995,11 @@ impl Game {
             if let Some(i) = self.plate_of(body) {
                 self.tally_steel(i, at, first);
             }
-            self.knock(body, at, dir * spec.push);
+            self.knock(body, at, dir * push);
+        }
+        // (a flown round's end sends its own sparks and sound, its `impact`, D-198)
+        if self.flight.landing {
+            sparks.clear();
         }
         if let Some((&first, more)) = sparks.split_first() {
             let more: Vec<Value> = more
@@ -906,7 +1014,7 @@ impl Game {
         }
         for (z, parts) in struck {
             let was = self.zombie_alive(z);
-            self.zombie_struck(z, &parts, by, spec);
+            self.zombie_struck(z, &parts, by, spec, &mut carry.zombies);
             self.tally_zombie(z, was, "zombies_gun", Some(by));
         }
     }
@@ -931,16 +1039,29 @@ impl Game {
         }
     }
 
-    /// What one shot's rounds (`parts`: the part each struck, where, along what) do to zombie
-    /// `z`, by the momentum they bring together.
-    fn zombie_struck(&mut self, z: usize, parts: &[(usize, Vec3, Vec3)], by: u32, spec: &Spec) {
+    /// What one shot's rounds (`parts`: the part each struck, where, along what, what it carried)
+    /// do to zombie `z`, by the momentum they bring together; `before`, what the shot's rounds
+    /// brought each zombie on earlier ticks (by its pelvis: the momentum, the parts struck), so a
+    /// shell's pellets landing over two ticks count as one shot (D-198).
+    fn zombie_struck(
+        &mut self,
+        z: usize,
+        parts: &[(usize, Vec3, Vec3, f32)],
+        by: u32,
+        spec: &Spec,
+        before: &mut Vec<(BodyId, f32, Vec<usize>)>,
+    ) {
         if self.zombies[z].gibbed {
             return;
         }
+        let pelvis = self.zombies[z].body.parts[h::PELVIS];
+        let prior = before.iter().position(|b| b.0 == pelvis);
+        let (was, earlier) =
+            prior.map_or((0.0, Vec::new()), |i| (before[i].1, before[i].2.clone()));
         // (D-84, the owner: "blade or bullet to the head: instant death / chest or legs or arms:
         // nothing, just knock back"; limbs still come off: a rifle round's, or the shotgun's
         // close up, which tears off every limb its pellets strike, `GIB_MOMENTUM` and over)
-        let total = parts.len() as f32 * spec.push;
+        let total = was + parts.iter().map(|q| q.3).sum::<f32>();
         let tear = total >= GIB_MOMENTUM;
         if tear {
             println!(
@@ -950,17 +1071,16 @@ impl Game {
             );
         }
         // by part, what each took
-        let mut by_part: Vec<(usize, usize, Vec3, Vec3)> = Vec::new();
-        for &(part, at, dir) in parts {
+        let mut by_part: Vec<(usize, f32, Vec3, Vec3)> = Vec::new();
+        for &(part, at, dir, push) in parts {
             match by_part.iter_mut().find(|q| q.0 == part) {
-                Some(q) => q.1 += 1,
-                None => by_part.push((part, 1, at, dir)),
+                Some(q) => q.1 += push,
+                None => by_part.push((part, push, at, dir)),
             }
         }
         let mut off = Vec::new();
         let mut struck = false;
-        for &(part, n, at, dir) in &by_part {
-            let m = n as f32 * spec.push;
+        for &(part, m, at, dir) in &by_part {
             // (what the part has taken adds up, D-88)
             let b = self.zombies[z].body.parts[part];
             if self.wears_off(b, part, m) || (limb(part) && tear) {
@@ -974,9 +1094,23 @@ impl Game {
                 struck = true;
                 self.flesh_strike(at, dir, Some(by));
             }
-            for &(p, at, dir) in parts.iter().filter(|q| q.0 == part) {
+            for &(p, at, dir, push) in parts.iter().filter(|q| q.0 == part) {
                 let body = self.zombies[z].body.parts[p];
-                self.knock(body, at, dir * spec.push);
+                self.knock(body, at, dir * push);
+            }
+        }
+        // (torn now by the shot's rounds together: the limbs its earlier rounds struck come off
+        // too)
+        if tear && was < GIB_MOMENTUM {
+            for &part in &earlier {
+                if limb(part) && !off.contains(&part) && !self.zombies[z].body.spec.parts[part].cut
+                {
+                    let b = self.zombies[z].body.parts[part];
+                    let at = self.body_at(b);
+                    let e = self.cut_news(&self.zombies[z].body, part, at, Vec3::NEG_Z, Some(by));
+                    self.event("cut", at, e);
+                    off.push(part);
+                }
             }
         }
         // (the head first, then the limbs from the trunk out: a thigh takes its shin with it)
@@ -994,11 +1128,21 @@ impl Game {
                 eprintln!("play: a {} shot: {e}", spec.name);
             }
         }
+        // (what this shot has brought it so far, by its pelvis now: a cut makes its body anew)
+        if z < self.zombies.len() {
+            let now = self.zombies[z].body.parts[h::PELVIS];
+            let mut struck_parts = earlier;
+            struck_parts.extend(parts.iter().map(|q| q.0));
+            match prior {
+                Some(i) => before[i] = (now, total, struck_parts),
+                None => before.push((now, total, struck_parts)),
+            }
+        }
     }
 
     /// The paper targets at the range a round from `eye` to `to` passes through, holed (each
     /// hole's ring counted for its lane, D-70).
-    fn paper_holes(&mut self, eye: Vec3, to: Vec3) -> bool {
+    pub(crate) fn paper_holes(&mut self, eye: Vec3, to: Vec3) -> bool {
         let d = to - eye;
         if d.x.abs() < 1e-6 {
             return false;
@@ -1506,6 +1650,8 @@ pub(crate) mod tests {
         i.aimed = Some([yaw, pitch]);
         i.clicks += 1;
         g.step();
+        // (a round that flies: until it is down, D-198)
+        g.land_rounds(60);
     }
 
     fn count(g: &Game, k: &str) -> usize {
@@ -1643,9 +1789,18 @@ pub(crate) mod tests {
                 g.events.clear();
                 shoot_at(&mut g, aim);
                 let shot = g.events.iter().find(|e| e["k"] == "shot").expect("a shot");
-                let tos: Vec<Vec3> = shot["tos"]
-                    .as_array()
-                    .expect("pellets")
+                // (where the pellets ended: the instant shot's `tos`, or a flown one's impacts,
+                // D-198)
+                let ends: Vec<Value> = if shot.get("tos").is_some() {
+                    shot["tos"].as_array().expect("pellets").clone()
+                } else {
+                    g.events
+                        .iter()
+                        .filter(|e| e["k"] == "impact")
+                        .flat_map(|e| e["ends"].as_array().cloned().unwrap_or_default())
+                        .collect()
+                };
+                let tos: Vec<Vec3> = ends
                     .iter()
                     .map(|t| {
                         Vec3::new(
@@ -2180,6 +2335,8 @@ pub(crate) mod tests {
             .expect("a gong");
         let at = pose(&g.world, g.range.plates[gong].body).expect("a gong").0;
         shoot_at(&mut g, at);
+        // (a round that flies is there a few ticks on, D-198)
+        g.land_rounds(60);
         let c = &g.range.counts[lane2];
         assert_eq!((c.shots, c.hits, c.steel), (1, 1, 1));
     }
@@ -2249,7 +2406,15 @@ pub(crate) mod tests {
             .world
             .body(g.range.plates[i].body)
             .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
-        shoot_at(&mut g, at + Vec3::new(0.0, 0.5, 0.0) + v * DT);
+        // (a round that flies is led by where the mover will be when it gets there, D-198)
+        let eye = g.hand_eye(0).expect("an eye");
+        let lead = if g.flying() {
+            eye.distance(at) / PISTOL.speed
+        } else {
+            0.0
+        };
+        shoot_at(&mut g, at + Vec3::new(0.0, 0.5, 0.0) + v * (DT + lead));
+        g.land_rounds(60);
         let c = &g.range.counts[lane];
         eprintln!("MOVER struck: {} shots, {} hits", c.shots, c.hits);
         assert_eq!((c.shots, c.hits), (1, 1));
@@ -2617,8 +2782,19 @@ pub(crate) mod tests {
             let (hit, laser) = (snap[o + 3] == 1, Vec3::new(f(o + 4), f(o + 8), f(o + 12)));
             g.events.clear();
             shoot_at(&mut g, at);
-            let shot = g.events.iter().find(|e| e["k"] == "shot").expect("a shot");
-            let t = &shot["to"];
+            // (a round that flies: where it ended, a few ticks on, D-198)
+            g.land_rounds(60);
+            let shot = g
+                .events
+                .iter()
+                .find(|e| e["k"] == "shot")
+                .expect("a shot")
+                .clone();
+            let end = g.events.iter().find(|e| e["k"] == "impact").cloned();
+            let t = match &end {
+                Some(e) => &e["ends"][0],
+                None => &shot["to"],
+            };
             let to = Vec3::new(
                 t[0].as_f64().unwrap() as f32,
                 t[1].as_f64().unwrap() as f32,

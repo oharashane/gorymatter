@@ -64,6 +64,8 @@ const VARIANTS = [
   // all of their parts alike), on the asphalt and on the sidewalk; the thud of a fall
   ['step:soft', 'step', { k: 1, g: 0.8, hard: false }], ['step:hard', 'step', { k: 1, g: 0.8, hard: true }],
   ['thud:0', 'thud', { k: 0.39 }], ['thud:1', 'thud', { k: 1 }],
+  // a flown round's end by what it met (D-198; flesh and glass are heard by their own events)
+  ...['steel', 'metal', 'concrete', 'asphalt', 'wood', 'earth', 'soft'].map((m) => [`impact:${m}`, 'impact', { m }]),
 ];
 // SOUNDS' names whose only key is a variant above
 const BY_VARIANT = new Set(VARIANTS.map((v) => v[1]));

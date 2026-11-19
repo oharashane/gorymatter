@@ -231,8 +231,8 @@ pub(crate) fn segment_worst(body: &[Piece], p: Vec3, q: Vec3) -> Option<(f32, Ve
 pub(crate) enum End {
     /// A player: who, the share of the reach, where, the zone.
     Player(usize, f32, Vec3, Zone),
-    /// Something of the world, at this share.
-    Thing(BodyId, f32),
+    /// Something of the world, at this share, the face's outward normal there.
+    Thing(BodyId, f32, Vec3),
     /// Nothing within reach.
     Nothing,
     /// A robot (D-154): which, the share of the reach, where, and whether at its head.
@@ -471,17 +471,33 @@ impl Game {
         eye: Vec3,
         ray: Vec3,
     ) -> End {
+        self.round_way(k, &mut skip, eye, ray)
+    }
+
+    /// `round_path_by` keeping what it passes in `skip`: the car it is fired from and, after glass
+    /// it broke, the car behind the glass (a round in flight goes on from there next tick, D-198).
+    pub(crate) fn round_way(
+        &mut self,
+        k: Option<usize>,
+        skip: &mut Vec<BodyId>,
+        eye: Vec3,
+        ray: Vec3,
+    ) -> End {
         // (not the tyres of the car it is fired from, which `skip` passes: the one you sit in, a
         // mounted gun's, D-165)
         let seated = (0..self.vehs.len()).find(|&s| skip.contains(&self.vehs[s].built.chassis));
-        skip.extend(self.sitters());
+        let mut all = skip.clone();
+        match self.flight.sitters() {
+            Some(s) => all.extend_from_slice(s),
+            None => all.extend(self.sitters()),
+        }
         let mut from = 0.0f32;
         for _ in 0..4 {
             let start = eye + ray * from;
             let cast = oxijolt::RayCast::new(v3(start), (ray * (1.0 - from)).into());
             let hit = self
                 .world
-                .cast_ray(&cast, &seats::tool_filter(&skip))
+                .cast_ray(&cast, &seats::tool_filter(&all))
                 .ok()
                 .flatten();
             let met = hit.map_or(1.0, |h| from + (1.0 - from) * h.fraction);
@@ -516,15 +532,18 @@ impl Game {
                 return End::Nothing;
             };
             let Some((slot, i)) = self.glass_of(h.body) else {
-                return End::Thing(h.body, upto);
+                return End::Thing(h.body, upto, Vec3::from(h.normal));
             };
             // the glass breaks (to pieces, D-101), and the round goes on into the car
             let at = eye + ray * upto;
             let by = k.map(|k| self.players[k].id);
             self.shatter(slot, i, at, json!({"by": by}));
             let v = &self.vehs[slot];
-            skip.push(v.built.chassis);
-            skip.extend(v.built.panels.iter().map(|p| p.body));
+            let car: Vec<BodyId> = std::iter::once(v.built.chassis)
+                .chain(v.built.panels.iter().map(|p| p.body))
+                .collect();
+            all.extend(car.iter().copied());
+            skip.extend(car);
             from = upto;
         }
         End::Nothing
@@ -1129,6 +1148,8 @@ mod tests {
         i.aimed = Some([yaw, pitch]);
         i.clicks += 1;
         g.step();
+        // (a round that flies: until it is down, D-198)
+        g.land_rounds(60);
     }
 
     const ZONES: [(&str, usize); 4] = [
@@ -1914,7 +1935,7 @@ mod tests {
         }
         c.events.clear();
         shoot(&mut c, 1, target);
-        let sparks = c.events.iter().any(|e| e["k"] == "ricochet");
+        let sparks = crate::flight::tests::sparks_in(&c.events) > 0;
         let tore = c.events.iter().any(|e| e["k"] == "tear");
         let reach = c.body_of(0, Some(1)).len();
         println!(
