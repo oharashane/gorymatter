@@ -640,6 +640,17 @@ pub(crate) mod tests {
     /// zombie standing there: the rounds it took to come off (up to `most`), or none; which part
     /// the first round met, if not the one aimed at.
     fn gun_row(kind: Kind, d: f32, most: usize) -> Vec<(usize, Option<usize>, Option<usize>)> {
+        gun_row_met(kind, d, most, false)
+    }
+
+    /// As `gun_row`, with what each round met first when `every` (D-186's addition): the part
+    /// another stood in front of at any round, not only the first.
+    fn gun_row_met(
+        kind: Kind,
+        d: f32,
+        most: usize,
+        every: bool,
+    ) -> Vec<(usize, Option<usize>, Option<usize>)> {
         let mut out = Vec::new();
         for &part in &LIMBS {
             let mut g = gt::armed(Gun::full(kind), d);
@@ -651,7 +662,7 @@ pub(crate) mod tests {
                     break;
                 }
                 let at = State::read(&g.world, &g.zombies[z].body).pos[part];
-                if n == 1 {
+                if (n == 1 || every) && met.is_none() {
                     met = first_part(&g, z, at).filter(|&p| p != part);
                 }
                 gt::shoot_at(&mut g, at);
@@ -981,22 +992,26 @@ pub(crate) mod tests {
     }
 
     /// D-88: a pistol takes a forearm or a shin in one round and an upper arm or a thigh in two
-    /// (D-84: never); the rifle and the shotgun close up as before; the zombie lives.
+    /// (D-84: never); the rifle and the shotgun close up as before; the zombie lives. D-186's
+    /// addition: a limb is left out when anything stood in front of it at any round, not only the
+    /// first (the owner, 2026-11-19, Q218: "sound like flaky tests that should either be dropped or
+    /// rewritten": on the 104_02 walk trained on slopes the left forearm swings across the left
+    /// thigh at the second round, and that round took the forearm's hit).
     #[test]
     fn a_pistol_takes_limbs_now() {
-        let row = gun_row(Kind::Pistol, 6.0, 4);
+        let row = gun_row_met(Kind::Pistol, 6.0, 4, true);
         for (part, took, met) in &row {
             eprintln!(
                 "PISTOL at its {}: {}{}",
                 h::PARTS[*part].name,
                 took.map_or("not off in 4".to_string(), |n| format!("off at round {n}")),
                 met.map_or(String::new(), |m| format!(
-                    " (the first met its {})",
+                    " (a round met its {} first)",
                     h::PARTS[m].name
                 ))
             );
         }
-        // (a part another stood in front of is left out: the round met that one)
+        // (a part another stood in front of at any round is left out: the round met that one)
         let clear: Vec<_> = row.iter().filter(|r| r.2.is_none()).collect();
         assert!(clear.len() >= 6, "most limbs in the open: {row:?}");
         for (part, took, _) in clear {
@@ -1091,49 +1106,32 @@ pub(crate) mod tests {
         g
     }
 
-    /// D-88: a zombie holding you goes in with its mouth: from four places round a player
-    /// standing still, its head is nearer the spot it bites at the first bite than in D-84's bite
-    /// (pulled all the way in, no lean; the same scenes), it bites every time, and it falls no
-    /// more for it.
+    /// D-88: a zombie holding you goes in with its mouth: from four places round a player standing
+    /// still it bites every time, its head on average within `NEAR` of the spot it bites at the
+    /// first bite. D-186's addition: judged on D-88's bite alone (the owner, 2026-11-19, Q217:
+    /// "only test what we use"); before, D-84's bite (pulled all the way in, no lean) in the same
+    /// scenes was the yardstick, the head nearer than its by 0.1 m and no more than one fall more,
+    /// and on the 104_02 walk trained on slopes D-84's bite seldom bites at all.
     #[test]
     fn a_zombie_bites_with_its_mouth() {
-        let run = |lean: bool| -> Vec<Option<(f32, String, f32, f32, u32)>> {
-            [0.0f32, 0.8, -0.8, 3.1]
-                .iter()
-                .map(|&side| first_bite(0.9, side, lean))
-                .collect()
-        };
-        let (with, without) = (run(true), run(false));
-        let gaps = |v: &[Option<(f32, String, f32, f32, u32)>]| -> Vec<f32> {
-            v.iter().flatten().map(|r| r.2).collect()
-        };
-        let falls = |v: &[Option<(f32, String, f32, f32, u32)>]| -> u32 {
-            v.iter().flatten().map(|r| r.4).sum()
-        };
-        let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
-        let (gw, go) = (gaps(&with), gaps(&without));
+        // (the head's mean distance from the spot at the bite, m: D-84's bite measured 0.72 in these
+        // four scenes on D-186's day, less the 0.1 the comparison asked)
+        const NEAR: f32 = 0.6;
+        let with: Vec<Option<(f32, String, f32, f32, u32)>> = [0.0f32, 0.8, -0.8, 3.1]
+            .iter()
+            .map(|&side| first_bite(0.9, side, true))
+            .collect();
+        let gw: Vec<f32> = with.iter().flatten().map(|r| r.2).collect();
+        let falls: u32 = with.iter().flatten().map(|r| r.4).sum();
+        let mean = gw.iter().sum::<f32>() / gw.len().max(1) as f32;
         eprintln!(
-            "BITE D-88: {} of 4 bitten, the head {:.2} m from the spot at the bite on average ({gw:.2?}), falls {}; D-84: {} of 4, {:.2} m ({go:.2?}), falls {}",
+            "BITE D-88: {} of 4 bitten, the head {mean:.2} m from the spot at the bite on average ({gw:.2?}), falls up to 1.5 s after it {falls}",
             gw.len(),
-            mean(&gw),
-            falls(&with),
-            go.len(),
-            mean(&go),
-            falls(&without)
         );
         assert_eq!(gw.len(), 4, "it bit from every place");
-        assert!(!go.is_empty(), "D-84's zombie bit too");
         assert!(
-            mean(&gw) + 0.1 < mean(&go),
-            "D-88 brings the head nearer: {:.2} against {:.2} m",
-            mean(&gw),
-            mean(&go)
-        );
-        assert!(
-            falls(&with) <= falls(&without) + 1,
-            "D-88's bite fell {} times, D-84's {}",
-            falls(&with),
-            falls(&without)
+            mean < NEAR,
+            "the head {mean:.2} m from the spot, wanted under {NEAR}"
         );
     }
 
