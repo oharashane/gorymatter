@@ -374,6 +374,8 @@ impl Game {
             .any(|t| *t != gmat::vehicle::TyreState::Whole);
         v.burning
             || tyre
+            // (an axle bent, D-200: the bay straightens it; a wheel off is a tyre not whole)
+            || v.axles.bent()
             || v.shots > 0
             || flat
             || given

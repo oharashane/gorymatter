@@ -10,6 +10,7 @@
 mod arms;
 mod astride;
 mod autodrive;
+mod axle;
 mod balance;
 mod base;
 mod bats;
@@ -954,6 +955,8 @@ struct Veh {
     /// was when its wheel was last set (0 to 1), and the engine's health (1 whole, 0 dead).
     wheels0: Vec<(Vec3, Vec3)>,
     bent: [f32; 4],
+    /// Its axles: bent, and where D-25's crush put each wheel (D-200).
+    axles: axle::Axles,
     engine: f32,
     /// Its fuse (D-47): `FUSE` and more once a gear dropped far past its red line has lit it, else
     /// 0; and the revs it reads, rpm (the engine's own, or what the road forces past them).
@@ -1600,6 +1603,8 @@ struct Game {
     robots: robot::Robots,
     /// Flat tyres' glass, passes, hands and robots between ticks (D-165, `puncture`).
     punctures: puncture::Punctures,
+    /// The loose wheels and the hands fitting them (D-200).
+    wheels: axle::Wheels,
     /// The factory's assembly line, its orders and its deliveries (D-149).
     factory: factory::Factory,
     /// The crane over the factory's build bay (D-149).
@@ -2466,6 +2471,7 @@ impl Game {
             auto: std::collections::BTreeMap::new(),
             robots: robot::Robots::default(),
             punctures: puncture::Punctures::default(),
+            wheels: axle::Wheels::default(),
             factory: factory::Factory {
                 on: !cfg!(test),
                 ..factory::Factory::default()
@@ -4027,15 +4033,9 @@ impl Game {
         // (the track car's frame ends alone, D-110's 2026-11-06 addition: nothing at its corners
         // crushes, its wings come off at a knock and its engine is left as it was)
         let frame_only = v.model == "trackcar";
-        let corners: [&str; 4] = match v.model {
-            "sedan" | "police" | "muscle" | "wagon" | "hatch" | "mini" | "saloon" | "rally" => {
-                ["wing_l", "wing_r", "quarter_l", "quarter_r"]
-            }
-            "jeep" | "jeep2" => ["fender_fl", "fender_fr", "fender_rl", "fender_rr"],
-            "trackcar" => ["", "", "", ""],
-            // (the work trucks' front wings, D-118: nothing at their back corners crushes)
-            "pickup" | "van" => ["wing_l", "wing_r", "", ""],
-            _ => return,
+        // (the work trucks' front wings alone, D-118: nothing at their back corners crushes)
+        let Some(corners) = axle::crush_corners(v.model) else {
+            return;
         };
         let share = |id: &str, v: &Veh, world: &PhysicsWorld| -> (f32, f32) {
             let Some(p) = v.built.panels.iter().find(|p| p.id == id) else {
@@ -4074,9 +4074,10 @@ impl Game {
                 v.engine = 0.0;
             }
         }
-        let Ride::Car(id) = v.built.vehicle else {
+        let Ride::Car(_) = v.built.vehicle else {
             return;
         };
+        let mut moved = Vec::new();
         // a frame end bent side to side turns its axle's wheels with it, by `FRAME_TOE` of
         // the bend (D-27): the car crabs and pulls
         let frame_yaw = |id: &str, v: &Veh, world: &PhysicsWorld| {
@@ -4096,7 +4097,7 @@ impl Game {
             if w >= v.wheels0.len() {
                 continue;
             }
-            let (p0, f0) = v.wheels0[w];
+            let (p0, _) = v.wheels0[w];
             let front = p0.z > 0.0;
             let skew = yaws[if front { 0 } else { 1 }] * FRAME_TOE;
             // (the change that moves it: the corner's crush, and the frame's bend, in one; the
@@ -4114,10 +4115,14 @@ impl Game {
             let left = p0.x > 0.0;
             let back = if front { -1.0 } else { 1.0 } * WHEEL_SETBACK * metres.min(0.5);
             let toe = if left { 1.0 } else { -1.0 } * WHEEL_TOE.to_radians() * bend + skew;
-            let f = Quat::from_rotation_y(toe) * f0;
-            if let Ok(mut c) = self.world.vehicle_mut(id) {
-                let _ = c.set_wheel_geometry(w as u32, (p0 + Vec3::Z * back).into(), f.into());
+            // (with the axle's own bend on it, D-200)
+            if let Some(c) = v.axles.crush.get_mut(w) {
+                *c = (back, toe);
             }
+            moved.push(w);
+        }
+        for w in moved {
+            self.wheel_geometry(slot, w);
         }
     }
 
@@ -5715,6 +5720,7 @@ impl Game {
             Ride::Tracked(_) => Vec::new(),
         };
         let bounds = usable::file_bounds(&file);
+        let axles = axle::Axles::new(file.wheel_count());
         let veh = Veh {
             model,
             file,
@@ -5735,6 +5741,7 @@ impl Game {
             bang_cool: 0,
             wheels0,
             bent: [0.0; 4],
+            axles,
             engine: 1.0,
             strain: 0.0,
             revs: 0.0,
@@ -6812,6 +6819,7 @@ impl Game {
         self.valet_demo();
         // (flat tyres for pictures, D-165)
         self.flat_demo();
+        self.wheel_demo();
         // (for pictures, electrics at the pit stop's charging posts, D-167)
         self.pit_charge_demo();
         self.robot_shoot_demo();
@@ -7239,6 +7247,9 @@ impl Game {
         self.run_over();
         // (sharp debris under tyres, flats off their rims, hands on flats, D-165)
         self.punctures_after();
+        // (hubs jolted: an axle bent, a wheel knocked off; the hubs grinding; hands fitting wheels,
+        // D-200)
+        self.axles_after();
         self.spider_hits();
         // (a bat knocked past what its wings did dies, D-181)
         self.bats_after();
@@ -10134,6 +10145,8 @@ impl Game {
             let v = &mut self.vehs[slot];
             v.built.pose_wheels(&self.world, &mut v.rec);
         }
+        // (a bent wheel leans as drawn, D-200)
+        self.camber_wheels();
         let posed: Vec<Vec<Option<(Vec3, Quat)>>> = self
             .vehs
             .iter()
@@ -11488,6 +11501,7 @@ mod tests {
         }
     }
 
+    mod axles;
     mod balance;
     mod base;
     mod bats;

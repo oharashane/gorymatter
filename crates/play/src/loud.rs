@@ -13,11 +13,14 @@
 //! `bubble_pop`, the `bubble` hum's loop), `door_torn` and `bar_torn` the same way on 2026-11-18 (the police's grab,
 //! struggle and freeing gone with the bubble), and `saddle_creak`, `seat_squeak`, `shuffle` and
 //! `squeeze_fail` (getting in and out along a path, D-193) the same way that day, and prying out of a wreck's, `pry:*`, `pry_strain` and `crawl`, the same
-//! way that day (D-196), the rest left as made.
+//! way that day (D-196), and a wheel knocked off's, `axle_bent`, `wheel_off`, `hub_scrape:*`,
+//! `wheel_fit:*` and a loose wheel's bounce `hit:tyre:*`, the same way on 2026-11-19 (D-200), the rest
+//! left as made.
 
 /// (key, loudness, ref m, rolloff)
 pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("autodrive", 0.0400, 4.0, 1.2),
+    ("axle_bent", 0.0872, 4.0, 1.2),
     ("bat_dies", 0.0256, 4.0, 1.2),
     ("bats:1", 0.0529, 4.0, 1.2),
     ("bats:10", 0.1917, 4.0, 1.2),
@@ -96,8 +99,12 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("hit:glass:1", 0.3098, 4.0, 1.2),
     ("hit:metal:0", 0.0243, 4.0, 1.2),
     ("hit:metal:1", 0.2030, 4.0, 1.2),
+    ("hit:tyre:0", 0.0421, 4.0, 1.2),
+    ("hit:tyre:1", 0.3403, 4.0, 1.2),
     ("hit:wood:0", 0.0296, 4.0, 1.2),
     ("hit:wood:1", 0.2375, 4.0, 1.2),
+    ("hub_scrape:0", 0.0110, 4.0, 1.2),
+    ("hub_scrape:1", 0.0363, 4.0, 1.2),
     ("idle_hum", 0.0190, 4.0, 1.2),
     ("ignite", 0.0213, 4.0, 1.2),
     ("instagib", 0.6619, 4.0, 1.2),
@@ -199,4 +206,7 @@ pub(crate) const LOUD: &[(&str, f32, f32, f32)] = &[
     ("vend_buzz", 0.0470, 4.0, 1.2),
     ("wand_grab", 0.0730, 4.0, 1.2),
     ("wand_take", 0.0580, 4.0, 1.2),
+    ("wheel_fit:0", 0.0252, 4.0, 1.2),
+    ("wheel_fit:1", 0.2370, 4.0, 1.2),
+    ("wheel_off", 0.2607, 4.0, 1.2),
 ];

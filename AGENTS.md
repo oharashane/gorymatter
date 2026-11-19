@@ -912,6 +912,14 @@ Read `decisions.md` before design work. Where this file and `decisions.md` disag
   goes last, and the tests that read sections back from the end skip it. `PLAY_FLAT_DEMO=x,z,wheels[,secs[,model,heading]]`
   for pictures; `PLAY_NO_PUNCTURES=1` stops debris puncturing, for a dice comparison (the dually's plow
   street flipped with torn metal puncturing: the plow's tyres roll over the panels it tears off).
+- Bent axles and wheels knocked off (D-200, `crates/play/src/axle.rs`): each Jolt car's wheel is set
+  in Jolt only by `Game::wheel_geometry` (D-25's crush toe and setback kept in `Veh::axles.crush`,
+  the axle's own bend added), never by `set_wheel_geometry` elsewhere. A wheel off is
+  `TyreState::Off` (Jolt's wheel the hub; `has_flat` and the fixes skip it; the flats section sends
+  it as both bits) and a loose wheel a body made at run time (`Game::wheels.loose`, not in its car's
+  objects, so a rebuilt car leaves it lying). A test that reads the hubs' jolts without bending
+  anything sets `g.wheels.watch_only`; a car's first second is not read (`SETTLE`).
+  `PLAY_WHEEL_DEMO=what:x,z,heading,...` for pictures (`train/runs/wheels/scenes.sh`).
 - Parked vehicles sleep (D-168, `crates/play/src/sleep.rs`, `Game::sleep_tick` just before the
   world's step). `spawn_vehicle` makes every vehicle let sleep (`file.chassis.sleeps`), so one a
   test sets down is asleep about half a second after it settles; one that comes to rest later is
