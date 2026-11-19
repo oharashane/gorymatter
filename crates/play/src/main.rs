@@ -16,6 +16,7 @@ mod battery;
 mod beamcar;
 mod beamtools;
 mod breakables;
+mod bubble;
 mod bus;
 mod cab;
 mod cabshell;
@@ -117,6 +118,7 @@ mod throw;
 mod tidy;
 mod tow;
 mod track;
+mod transit;
 mod trash;
 mod trooper;
 mod usable;
@@ -559,9 +561,13 @@ struct Input {
     /// 2 the wand's sword, 3 its gravity beam, 4 to 7 the wand's powers to come. 0: no change.
     #[serde(default)]
     slot: u8,
-    /// Reloads asked for (R).
+    /// Presses of R so far, and R held now (D-195: held to the end, a reload; let go early, it is
+    /// cancelled; a tap works the rifle's bolt or the shotgun's pump). The presses are counted so
+    /// a tap shorter than the page's input gap is not lost.
     #[serde(default)]
     reloads: u32,
+    #[serde(default)]
+    rh: bool,
     /// Stows asked for (G, the middle button): the gravity wand puts what it holds away.
     #[serde(default)]
     stows: u32,
@@ -1026,6 +1032,12 @@ enum Mode {
     Ride {
         car: seats::Car,
     },
+    /// Caught by a robot (D-194): frozen in its electric bubble (`obj` and `body` the bubble's,
+    /// the camera riding it), carried to a cell.
+    Bubble {
+        obj: usize,
+        body: BodyId,
+    },
     /// Bitten: your body lies where it fell (`obj` its head, for the camera) and you watch,
     /// for `DEAD_FOR` s, then start again (D-19: "respawn for now").
     Dead {
@@ -1124,8 +1136,6 @@ struct Player {
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
-    /// Held by a robot of the base: where its hand holds you from (D-189).
-    robot_hold: Option<Vec3>,
     /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
     posed: bool,
     /// The siren presses seen (D-29).
@@ -1196,6 +1206,8 @@ struct Player {
     bare: hands::Bare,
     /// Getting into a seat by E (D-172, `doors`): brought from where you stood into it.
     entry: Option<doors::Entry>,
+    /// Getting in or out along a path (D-193, `transit`).
+    transit: Option<transit::Transit>,
 }
 
 /// A player's body as it is posed (D-27): where in its gait it is, where its feet were
@@ -1534,6 +1546,12 @@ struct Game {
     /// Whether the alleys' walls are made yet: at the first step, after everything a scene sets
     /// up (D-100).
     alleys_made: bool,
+    /// Players get in and out along a path, not at once (D-193).
+    transit_on: bool,
+    /// For pictures (`PLAY_TRANSIT_DEMO`): the tick someone was first in, and whether it is set up.
+    transit_demo_from: Option<u64>,
+    transit_demo_done: bool,
+    transit_demo_moved: usize,
     /// Bodies of no account made last at the first step, 1 g boxes 5 cm across asleep far from
     /// everything: D-160's probe that bodies made elsewhere change no scene (`PLAY_PROBE_BOXES`,
     /// or a test's own number).
@@ -1604,6 +1622,8 @@ struct Game {
     /// The robots' traffic: police cars and motorbikes about their business, and what they answer
     /// (D-191).
     police: police::Police,
+    /// The robots' electric bubbles round whoever they caught (D-194).
+    bubbles: bubble::Bubbles,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2404,6 +2424,10 @@ impl Game {
             kit_demo_grab: false,
             limos: Vec::new(),
             alleys_made: false,
+            transit_on: true,
+            transit_demo_from: None,
+            transit_demo_done: false,
+            transit_demo_moved: 0,
             extra_bodies: std::env::var("PLAY_PROBE_BOXES")
                 .ok()
                 .and_then(|s| s.parse().ok())
@@ -2461,6 +2485,7 @@ impl Game {
                 on: !cfg!(test),
                 ..police::Police::default()
             },
+            bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
                 ..bats::Bats::default()
@@ -6230,11 +6255,11 @@ impl Game {
                         seats::seated_looking(&kit.spec, &stand, cr, m, look)
                     })
                 }
-                // (held across a police bike: draped over it, struggling as they press E, D-191's
-                // addition)
-                Mode::Thrown { .. } if self.police_carried(k) => {
+                // (in a robot's bubble: frozen as they were, its head turned where they look,
+                // D-194)
+                Mode::Bubble { .. } => {
                     self.players[k].stride.last = None;
-                    self.carried_body(&kit.spec, &stand, k)
+                    self.bubble_body(k)
                 }
                 // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
                 // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
@@ -6256,6 +6281,13 @@ impl Game {
                 }
             };
             self.players[k].stride.pose = pose;
+        }
+        // (getting in or out along a path, D-193)
+        for k in 0..self.players.len() {
+            if let Some(posed) = self.transit_pose(k) {
+                self.players[k].stride.pose = Some(posed);
+                self.players[k].stride.last = None;
+            }
         }
         // (crawling out of a wreck, D-196)
         self.crawl_poses();
@@ -6387,7 +6419,6 @@ impl Game {
             swished: 0,
             grabbed: 0.0,
             grabber: None,
-            robot_hold: None,
             posed: false,
             use_told: Value::Null,
             sirens: 0,
@@ -6420,6 +6451,7 @@ impl Game {
             fell: VecDeque::new(),
             bare: hands::Bare::default(),
             entry: None,
+            transit: None,
         });
         println!("play: player {id} joined ({} in)", self.players.len());
         let k = self.players.len() - 1;
@@ -6824,8 +6856,12 @@ impl Game {
         self.trooper_demo();
         // (for pictures, the robots' base at work, D-189)
         self.base_demo();
+        // (for pictures, a friend's rescue from a robot's bubble, D-194)
+        self.bubble_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
+        // (for pictures, D-193's ways in and out)
+        self.transit_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
         self.bats_demo();
         // (for pictures, the spiders v2, D-182)
@@ -6846,6 +6882,14 @@ impl Game {
         self.punch_pushes();
         for k in 0..self.players.len() {
             let input = self.players[k].input;
+            // (getting in or out, D-193: nothing but the look until it is done; E and Q let pass)
+            if self.players[k].transit.is_some() {
+                self.players[k].acts = input.act;
+                self.players[k].quits = input.quits;
+                if self.transit_tick(k) {
+                    continue;
+                }
+            }
             // (the pause screen's Respawn, D-196)
             self.respawn_asked(k);
             // (stuck in a wrecked car, E and Q are the ways out, D-196)
@@ -6865,6 +6909,10 @@ impl Game {
                     Mode::Drive { veh } => Some(veh),
                     _ => None,
                 };
+                // (below the bail's speed, out along a path, D-193)
+                if was.is_some() && !self.bails_now(k) && self.begin_out(k) {
+                    continue;
+                }
                 self.quit_vehicle(k);
                 if let Some(slot) = was.filter(|_| self.players[k].mode == Mode::Walk) {
                     self.door_on_the_way_out(k, slot);
@@ -6885,7 +6933,7 @@ impl Game {
                 Mode::Drive { veh } => self.drive(k, veh),
                 Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Ride { .. } => self.ride(k),
-                Mode::Thrown { .. } => {}
+                Mode::Thrown { .. } | Mode::Bubble { .. } => {}
                 Mode::Dead { obj, t } => {
                     if t + DT >= self.settings.get(settings::K::DeadFor) {
                         self.respawn(k);
@@ -7051,12 +7099,16 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
+        self.bubble_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
+        self.bubble_after();
         let mut snapped = Vec::new();
         for (i, l) in self.links.iter_mut().enumerate() {
             if let Some(r) = l.rope.as_mut() {
@@ -7301,16 +7353,6 @@ impl Game {
                 // (not into it, D-88: walked into it, you shoved it over)
                 if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
-                }
-            }
-        }
-        // held by a robot of the base: slowed hard and drawn to its hand (D-189)
-        if let Some(r) = p.robot_hold {
-            wish *= base::HELD_PACE;
-            if let Ok(c) = self.world.character(cid) {
-                let to = (r - Vec3::from(c.position())).with_y(0.0);
-                if to.length() > base::HOLD_TO {
-                    wish += to.normalize_or_zero() * base::PULL;
                 }
             }
         }
@@ -9668,8 +9710,9 @@ impl Game {
     /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
     /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
-        // (held by a robot across its bike or in its car's seat: E is a struggle, D-191)
-        if self.police_struggle(k) {
+        // (in a robot's bubble E does nothing, D-194: the owner, "pressing e or running is
+        // useless")
+        if self.in_bubble(k) {
             return;
         }
         // (E holding the crane's controls lets go of them, D-149)
@@ -9837,6 +9880,11 @@ impl Game {
 
     /// Out of the vehicle, on your feet beside it (its left, Jolt's +X).
     fn exit_vehicle(&mut self, k: usize) {
+        self.exit_vehicle_at(k, None);
+    }
+
+    /// Out of the vehicle, on your feet at `feet` (where a path out stood you, D-193), or beside it.
+    fn exit_vehicle_at(&mut self, k: usize, feet: Option<Vec3>) {
         let Mode::Drive { veh: slot } = self.players[k].mode else {
             return;
         };
@@ -9874,7 +9922,7 @@ impl Game {
         // (an electric left rolling with its motor running rolls on in the way it was left in,
         // D-167)
         self.left_rolling(slot);
-        let feet = beside.unwrap_or(Vec3::from(self.city.spawn));
+        let feet = feet.or(beside).unwrap_or(Vec3::from(self.city.spawn));
         self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
@@ -10025,8 +10073,8 @@ impl Game {
             self.players[k].mode = Mode::Walk;
             return;
         };
-        // (held across a robot's bike: not let up while held, D-191)
-        if self.police_carried(k) {
+        // (getting up along a path, D-193: `transit` stands them up at its end)
+        if self.players[k].transit.is_some() {
             return;
         }
         let speed = Vec3::from(b.linear_velocity()).length();
@@ -10046,6 +10094,15 @@ impl Game {
         if self.back_in_seat(k) {
             return;
         }
+        // (up from where the body lies along a path, a kneel on the way, D-193)
+        if self.begin_get_up(k, body, at) {
+            return;
+        }
+        self.stand_up_thrown(k, obj, at.with_y(at.y.max(0.3) - 0.3));
+    }
+
+    /// Thrown player `k` on their feet at `feet` (their thrown body `obj` gone).
+    pub(crate) fn stand_up_thrown(&mut self, k: usize, obj: usize, feet: Vec3) {
         self.players[k].thrown_from = None;
         self.players[k].bailed = false;
         // The bike's rider is three panels; the rest go with the one the camera rode.
@@ -10055,7 +10112,7 @@ impl Game {
             }
         }
         self.remove_obj(obj);
-        self.players[k].character = self.make_character(at.with_y(at.y.max(0.3) - 0.3));
+        self.players[k].character = self.make_character(feet);
         self.players[k].vel = Vec3::ZERO;
         self.players[k].ride_vel = Vec3::ZERO;
         self.players[k].aboard = None;
@@ -10154,11 +10211,15 @@ impl Game {
                 Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
                 // (riding shotgun, D-82: the seat says who is in which)
                 Mode::Ride { car } => (4, self.car_index(car) as u16),
-                Mode::Thrown { .. } => (2, u16::MAX),
+                // (in a robot's bubble the page's eye rides it as a thrown one's rides its body,
+                // D-194)
+                Mode::Thrown { .. } | Mode::Bubble { .. } => (2, u16::MAX),
                 Mode::Dead { .. } => (3, u16::MAX),
             };
             let eye = match p.mode {
-                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } => obj as u16,
+                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } | Mode::Bubble { obj, .. } => {
+                    obj as u16
+                }
                 _ => p.eye.map_or(u16::MAX, |e| e as u16),
             };
             let feet = p
@@ -11429,6 +11490,7 @@ mod tests {
     mod bats;
     mod beamfix;
     mod breakables;
+    mod bubble;
     mod bus;
     mod busroll;
     mod cabs;
@@ -11505,6 +11567,7 @@ mod tests {
     mod track;
     mod trackbend;
     mod trackspec;
+    mod transit;
     pub(crate) mod trash;
     mod troopers;
     mod trucks2;
@@ -11920,8 +11983,10 @@ mod tests {
         }
         let shots = g.events.iter().filter(|e| e["k"] == "shot").count();
         let dry = g.events.iter().filter(|e| e["k"] == "dry").count();
+        // (R held to the end, D-195)
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        g.players[0].input.rh = true;
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         let gun = g.players[0].gun.expect("the pistol");
@@ -11937,7 +12002,7 @@ mod tests {
             ..Gun::pistol()
         });
         g.players[0].input.reloads += 1;
-        for _ in 0..RELOAD_TICKS + 2 {
+        for _ in 0..RELOAD_TICKS + guns::HOLD_TICKS + 2 {
             g.step();
         }
         assert_eq!(g.players[0].gun.expect("the pistol").mag, MAG);

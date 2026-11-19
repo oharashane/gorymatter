@@ -37,6 +37,9 @@ pub(crate) const KICK: u8 = 8;
 /// Getting into a seat by E (D-172; its phase over `doors::ENTRY_TICKS`: the page eases its view by
 /// it).
 pub(crate) const ENTER: u8 = 12;
+/// Getting out along a path (D-193; its phase the path's share: the page's eye rides the head out of
+/// the seat's view).
+pub(crate) const OUT: u8 = 13;
 /// The bare hands, each its own (D-172's addition): the act `TWO` with each hand's doing in two
 /// bits (the left's lowest, then the right's): at rest, a jab (`JAB`), a grab by its point (`GRIP`),
 /// a light thing carried (`BEAR`); the phase byte each hand's jab in sixteenths of
@@ -814,12 +817,21 @@ impl Game {
                         RELOAD
                     };
                     q = left(p.reload_at, spec.reload);
-                } else if g.kind == guns::Kind::Shotgun && p.arms.shot_at != 0 {
-                    let age = tick.saturating_sub(p.arms.shot_at) as f32 * DT;
-                    if age < KICK_SECS {
-                        act = KICK;
-                        q = age / KICK_SECS;
-                    }
+                } else if g.kind == guns::Kind::Shotgun
+                    && p.arms.shot_at != 0
+                    && (tick.saturating_sub(p.arms.shot_at) as f32 * DT) < KICK_SECS
+                {
+                    act = KICK;
+                    q = tick.saturating_sub(p.arms.shot_at) as f32 * DT / KICK_SECS;
+                } else if p.arms.undo_at > tick {
+                    // (a reload let go of, D-195: the same act run back to its start)
+                    act = if g.kind == guns::Kind::Shotgun {
+                        LOAD
+                    } else {
+                        RELOAD
+                    };
+                    q = p.arms.undo_q * (p.arms.undo_at - tick) as f32
+                        / p.arms.undo_len.max(1) as f32;
                 }
                 if p.input.aim {
                     act |= SIGHTS;
@@ -870,6 +882,16 @@ impl Game {
         if let Some(e) = self.entering(k) {
             act = ENTER;
             q = e;
+        }
+        // (getting in or out along a path, D-193: the page's eye rides the head)
+        if let Some((way, share)) = self.transit_share(k) {
+            act = match way {
+                crate::transit::Way::CarIn
+                | crate::transit::Way::BikeOn
+                | crate::transit::Way::SitUp => ENTER,
+                _ => OUT,
+            };
+            q = share;
         }
         let lean = if p.mode == Mode::Walk { p.lean } else { 0.0 };
         let mut sent = Sent::new(p.input.pitch, act, q).leaning(lean);
@@ -988,8 +1010,8 @@ impl Game {
                     };
                     let to_world = |a: Vec3| eye + look * a;
                     let kind = sent.act & 15;
-                    // (getting in: the arms come as the body does, D-172)
-                    if kind == ENTER {
+                    // (getting in: the arms come as the body does, D-172; out too, D-193)
+                    if kind == ENTER || kind == OUT {
                         out.push((k, sent, Vec::new()));
                         continue;
                     }
@@ -1065,8 +1087,10 @@ impl Game {
                         }
                     }
                 }
-                // (getting in by E: the arms come as the body does, D-172)
-                Mode::Drive { .. } if sent.act & 15 == ENTER => {}
+                // (getting in by E: the arms come as the body does, D-172; along a path they reach
+                // for the wheel or the bars at its end, and let go of them at its start, D-193)
+                Mode::Drive { .. }
+                    if matches!(sent.act & 15, ENTER | OUT) && p.transit.is_none() => {}
                 Mode::Drive { veh } => {
                     let v = &self.vehs[veh];
                     // (a bike's bars where its rider's hands have them, as the page turns them)
@@ -1126,6 +1150,25 @@ impl Game {
                     [(up, u), (fo, f)]
                 })
                 .collect();
+            // (along a path into a seat, the hands reach the wheel over its last quarter; out, they
+            // let go of it over its first, D-193)
+            let reach = match (p.mode, sent.act & 15) {
+                (Mode::Drive { .. }, ENTER) => {
+                    Some(crate::transit::ease((sent.phase() - 0.72) / 0.28))
+                }
+                (Mode::Drive { .. }, OUT) => Some(1.0 - crate::transit::ease(sent.phase() / 0.22)),
+                _ => None,
+            };
+            let parts = match reach {
+                Some(w) => parts
+                    .into_iter()
+                    .map(|(i, (c, r))| {
+                        let (pc, pr) = posed[i];
+                        (i, (pc.lerp(c, w), pr.slerp(r, w).normalize()))
+                    })
+                    .collect(),
+                None => parts,
+            };
             out.push((k, sent, parts));
         }
         let posing = !self.no_arms;
@@ -1668,7 +1711,7 @@ pub(crate) mod tests {
         assert!(page.contains(&format!("KICK: {KICK},")));
         // (the bare hands, D-172)
         assert!(page.contains(&format!(
-            "ENTER: {ENTER}, TWO: {TWO}, JAB: {JAB}, GRIP: {GRIP}, BEAR: {BEAR},"
+            "ENTER: {ENTER}, OUT: {OUT}, TWO: {TWO}, JAB: {JAB}, GRIP: {GRIP}, BEAR: {BEAR},"
         )));
         assert!(page.contains(&format!(
             "PUNCH_PEAK: {} / {},",

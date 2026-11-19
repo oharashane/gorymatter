@@ -396,8 +396,8 @@ fn door_angle(g: &Game, slot: usize, i: usize) -> f32 {
         .to_degrees()
 }
 
-/// D-172: E on the sedan's shut driver's door opens it on its hinge; E again gets you in, your body
-/// brought into the seat over half a second; the door swung shut and latched behind you; E out by it,
+/// D-172: E on the sedan's shut driver's door opens it on its hinge; E again gets you in (along a
+/// path since D-193, `tests::transit`); the door swung shut and latched behind you; E out by it,
 /// and it opens and stays open. Which cars have doors to open.
 #[test]
 fn e_opens_the_door_and_again_gets_you_in() {
@@ -448,38 +448,19 @@ fn e_opens_the_door_and_again_gets_you_in() {
         g.usable(0),
         Some(crate::usable::Use::Drive { slot: s, door: None }) if s == slot
     ));
-    let stood = g.players[0].stride.pose.as_ref().unwrap()[h::CHEST].0;
-    crate::seats::tests::press_e(&mut g, 0);
+    // (walked to the doorway and in along a path since D-193, measured in `tests::transit`: E again
+    // and the way in walked to its end)
+    let began = {
+        g.players[0].input.act += 1;
+        g.step();
+        g.players[0].transit.is_some()
+    };
+    g.settle_transits();
     assert!(
-        g.players[0].mode == Mode::Drive { veh: slot },
+        began && g.players[0].mode == Mode::Drive { veh: slot },
         "E again: in"
     );
-    let mut chest = Vec::new();
-    let mut acts = Vec::new();
-    for t in 0..=40 {
-        if [0, 8, 15, 23, 29, 40].contains(&t) {
-            chest.push(g.players[0].stride.pose.as_ref().unwrap()[h::CHEST].0);
-            acts.push(g.players[0].hands.act & 15);
-        }
-        g.step();
-    }
-    let seated = *chest.last().unwrap();
-    let way: Vec<f32> = chest
-        .iter()
-        .map(|c| 1.0 - c.distance(seated) / stood.distance(seated).max(1e-3))
-        .collect();
-    println!(
-        "ENTRY the chest from where it stood ({:.2} m from the seat): {:.2?} of the way at 0, 0.13, 0.25, \
-         0.38, 0.48, 0.67 s; the hands' act {acts:?} (12 getting in)",
-        stood.distance(seated),
-        way
-    );
-    assert!(
-        way[0] < 0.25 && way[2] > 0.3 && way[2] < 0.8,
-        "brought in over half a second: {way:?}"
-    );
-    assert_eq!(acts[0], crate::arms::ENTER);
-    assert_ne!(acts[5], crate::arms::ENTER);
+    assert_ne!(g.players[0].hands.act & 15, crate::arms::ENTER);
     // the door shut and latched behind you
     let mut shut_at = None;
     for t in 0..180 {

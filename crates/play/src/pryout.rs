@@ -7,7 +7,7 @@
 //! - **Stuck.** Getting out (E or Q at a walk or slower) opens the door on your side and then the
 //!   other; when neither opens far enough (pinned against the ground or a wall, or jammed: a door's
 //!   latch that carried `gmat::vehicle::JAM_SHARE` of its rating in a crash and held is bent in its
-//!   frame and no longer lets go by hand), `exit_blocked` makes you stuck (`make_stuck`): still in
+//!   frame and no longer lets go by hand), D-193's `exit_blocked` makes you stuck (`make_stuck`): still in
 //!   your seat, the car no longer yours to drive (no gas, no wheel, no brake), off the wheel and free
 //!   in the seat (the owner, of the films: "you should be free from the steering wheel and move
 //!   around like usual (obviously still constrained to being stuck in the car seat)"): your trunk
@@ -39,10 +39,10 @@ use gmat::vehicle::Mount;
 
 /// A door's gap you can get out by (m: its length times the sine of its angle), as the getting out
 /// has it (D-193's `GAP_LEAST`).
-pub(crate) const DOOR_GAP: f32 = 0.30;
+pub(crate) const DOOR_GAP: f32 = crate::transit::GAP_LEAST;
 /// The roof's free edge this far from where it lay (m) and you climb out over it (D-193's `GAP_FREE`,
 /// where a door's squeeze is no longer slowed).
-pub(crate) const ROOF_GAP: f32 = 0.55;
+pub(crate) const ROOF_GAP: f32 = crate::transit::GAP_FREE;
 /// The roof's fold, a plastic hinge that flows (D-196): the torque about its fold line under which it
 /// does not turn at all (N·m, its yield: the roof's weight on its edge many times over), and how much
 /// more it takes for each rad/s it folds (N·m·s, its flow: the metal's own pace). The hinge's motor
@@ -67,15 +67,6 @@ const OUT: f32 = 0.7;
 /// rad/s.
 const GROAN_EVERY: u64 = 24;
 const GROANS: f32 = 0.08;
-
-/// Why the getting out could not get player `k` out (D-193's hook): the car, the seat (none: the
-/// driver's), and each door tried with its gap (m). Transitions' own once it is merged.
-#[allow(dead_code)]
-pub(crate) struct Blocked {
-    pub(crate) slot: usize,
-    pub(crate) seat: Option<usize>,
-    pub(crate) tried: Vec<(usize, f32)>,
-}
 
 /// A way out of the car.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -145,18 +136,7 @@ pub(crate) struct Fold {
 }
 
 impl Game {
-    /// The getting out found no door to let player `k` out (D-193's hook): stuck.
-    #[allow(dead_code)] // (called by D-193's getting out once it is merged; by tests until then)
-    pub(crate) fn exit_blocked(&mut self, k: usize, why: Blocked) {
-        println!(
-            "play: player {} cannot get out of the {} (doors tried: {:?})",
-            self.players[k].id, self.vehs[why.slot].model, why.tried
-        );
-        self.make_stuck(k, why.slot, why.seat);
-    }
-
     /// Player `k` stuck in seat `seat` of car `slot`: let go of the wheel, the wand out.
-    #[allow(dead_code)] // (by `exit_blocked`)
     pub(crate) fn make_stuck(&mut self, k: usize, slot: usize, seat: Option<usize>) {
         let id = self.players[k].id;
         if self.pry.stuck.iter().any(|s| s.id == id) {
@@ -581,7 +561,7 @@ impl Game {
     pub(crate) fn way_out(&self, k: usize) -> Option<Way> {
         let s = self.stuck_of(k)?;
         let v = self.vehs.get(s.slot)?;
-        let from = self.seat_point(k)?;
+        let from = self.stuck_seat(k)?;
         let mut best: Option<(f32, Way)> = None;
         for (i, p) in v.built.panels.iter().enumerate() {
             let way = if p.id.starts_with("door") {
@@ -635,7 +615,7 @@ impl Game {
     }
 
     /// Where player `k`'s body sits (their seat body's middle).
-    fn seat_point(&self, k: usize) -> Option<Vec3> {
+    fn stuck_seat(&self, k: usize) -> Option<Vec3> {
         let s = self.stuck_of(k)?;
         match s.seat {
             None => pose(&self.world, self.vehs.get(s.slot)?.seat.as_ref()?.body).map(|p| p.0),
@@ -728,9 +708,12 @@ impl Game {
                 self.unstuck(k, s);
                 let driving = matches!(self.players[k].mode, Mode::Drive { .. });
                 if driving {
-                    self.quit_vehicle(k);
-                    if self.players[k].mode == Mode::Walk {
-                        self.door_on_the_way_out(k, slot);
+                    // (along the path out by its door, D-193)
+                    if !self.begin_out(k) {
+                        self.quit_vehicle(k);
+                        if self.players[k].mode == Mode::Walk {
+                            self.door_on_the_way_out(k, slot);
+                        }
                     }
                 } else {
                     self.leave_shotgun(k);
@@ -758,7 +741,7 @@ impl Game {
     fn crawl_for(&self, k: usize, slot: usize, i: usize, way: Way) -> Option<Crawl> {
         let (cp, cr) = pose(&self.world, self.vehs[slot].built.chassis)?;
         let inv = cr.inverse();
-        let from = self.seat_point(k)?;
+        let from = self.stuck_seat(k)?;
         let (hole, out) = self.opening(slot, i)?;
         // (on your feet clear of the car: from the opening across the ground the way it faces, or,
         // facing up or down, away from the car's middle (ahead of it if square over it), until past
@@ -816,7 +799,7 @@ impl Game {
         let slot = s.slot;
         self.unstuck(k, s);
         match self.players[k].mode {
-            Mode::Drive { .. } => self.exit_vehicle(k),
+            Mode::Drive { .. } => self.exit_vehicle_at(k, Some(c.feet)),
             Mode::Ride { .. } => self.leave_shotgun(k),
             _ => {}
         }
@@ -887,38 +870,21 @@ impl Game {
         }
     }
 
-    /// For tests until the getting out is merged (D-193): what it does on E or Q at a walk, the door
-    /// on your side opened and then the other, each waited on `transit::DOOR_WAIT`'s 36 ticks; none
-    /// with a gap of `DOOR_GAP`, stuck. Whether it made them stuck.
+    /// For tests: Q pressed at a walk, the getting out along its path (D-193) let run until it has
+    /// them out or shut in. Whether it left them stuck.
     #[cfg(test)]
     pub(crate) fn try_to_get_out(&mut self, k: usize) -> bool {
-        let (slot, seat) = match self.players[k].mode {
-            Mode::Drive { veh } => (veh, None),
-            Mode::Ride { car: Car::Jolt(s) } => (s, Some(0)),
-            _ => return false,
-        };
-        let mut tried = Vec::new();
-        let doors: Vec<usize> = (0..self.vehs[slot].built.panels.len())
-            .filter(|&i| self.vehs[slot].built.panels[i].id.starts_with("door"))
-            .collect();
-        for i in doors {
-            let p = &self.vehs[slot].built.panels[i];
-            if p.weld.is_none() {
-                return false;
-            }
-            self.open_door(slot, i, None);
-            for _ in 0..36 {
-                self.step();
-            }
-            let p = &self.vehs[slot].built.panels[i];
-            let gap = p.half.z * 2.0 * p.hinge_angle(&self.world).unwrap_or(0.0).sin().abs();
-            tried.push((i, gap));
-            if gap >= DOOR_GAP {
-                return false;
+        self.players[k].input.quits += 1;
+        for _ in 0..360 {
+            self.step();
+            if self.is_stuck(k)
+                || (self.players[k].transit.is_none()
+                    && !matches!(self.players[k].mode, Mode::Drive { .. } | Mode::Ride { .. }))
+            {
+                break;
             }
         }
-        self.exit_blocked(k, Blocked { slot, seat, tried });
-        true
+        self.is_stuck(k)
     }
 
     /// For pictures (`PLAY_PRY_DEMO`, D-196, `train/runs/pryout/scenes.sh`): two seconds after the
@@ -1002,43 +968,13 @@ impl Game {
                 self.pry.demo = Some((tick, slot, 2));
             }
             2 if tick >= from + 300 => {
-                let doors: Vec<usize> = (0..self.vehs[slot].built.panels.len())
-                    .filter(|&i| self.vehs[slot].built.panels[i].id.starts_with("door"))
-                    .collect();
-                for &i in &doors {
-                    self.open_door(slot, i, None);
+                // (E or Q as a page presses it: out along a path by its doors, D-193, which says
+                // when none lets them out)
+                if matches!(self.players[0].mode, Mode::Drive { .. }) && !self.begin_out(0) {
+                    self.quit_vehicle(0);
                 }
+                println!("play: the pry demo: getting out");
                 self.pry.demo = Some((tick, slot, 3));
-            }
-            3 if tick >= from + 40 => {
-                let mut tried = Vec::new();
-                for (i, p) in self.vehs[slot].built.panels.iter().enumerate() {
-                    if p.id.starts_with("door") {
-                        let gap = match p.weld {
-                            None => 9.0,
-                            _ => {
-                                p.half.z
-                                    * 2.0
-                                    * p.hinge_angle(&self.world).unwrap_or(0.0).sin().abs()
-                            }
-                        };
-                        tried.push((i, gap));
-                    }
-                }
-                println!("play: the pry demo: the doors tried {tried:?}");
-                if tried.iter().all(|t| t.1 < DOOR_GAP)
-                    && matches!(self.players[0].mode, Mode::Drive { .. })
-                {
-                    self.exit_blocked(
-                        0,
-                        Blocked {
-                            slot,
-                            seat: None,
-                            tried,
-                        },
-                    );
-                }
-                self.pry.demo = Some((tick, slot, 4));
             }
             _ => {}
         }

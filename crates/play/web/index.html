@@ -248,15 +248,15 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
   {"title": "The robots' base", "rows": [
    ["", "The black robots run a walled base round the factory and the shooting range. They leave you alone unless you get in their way: hit or shoot one, take a police car or one of their motorbikes by the gate, pull out a robot driver, or go into the command tower."],
    ["", "Four guards hold the main gate against the zombies: their fists take heads, and one on the ground is stood on. You are not their target, but a blow at a zombie beside you lands on you all the same."],
-   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that gets hold of you takes you to a cell: run hard or hit it to break free."],
+   ["", "Then the ones near walk after you. Out of their sight for a minute, they give up. One that reaches you freezes you in an electric bubble and takes it to a cell: in it E, running and your tools do nothing. A friend can free you: a crate or a car flung hard at the robot makes it lose the bubble, or a hard hit on the bubble knocks you out of it."],
    ["E", "on a cell's door from outside: open it (a friend's way out)"],
    ["both hands held", "on a cell's door from inside, pulling back on it: force it (it opens inward). Your wand is on the table by the first cell; your guns are gone"],
+   ["the wand", "on a cell's door: its grab pulling tears it off its hinge, a few taps bend it off; a friend's tap from outside blasts its latch open"],
    ["", "Kill a black robot or get out of a cell and you are targeted until you die: a red robot skull top right, their eyes red, and they come to kill, walking faster."],
    ["", "Knocked over or stuck, a robot zaps to a place it can stand up to 15 m away, even through a wall if that gets it on its way: it sinks into a pool of liquid metal that runs over the ground and rises out of it there (going far, or up, down or past something, the pool fades out as it goes and back in as it arrives)."]]},
   {"title": "The robots on the roads", "rows": [
    ["", "Black robots drive police cars (now and then a police roadster or a police cyber truck) and black motorbikes round the town on their own business. They watch nobody and stop for nobody: in their way you may be run over."],
-   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out and drives you to a cell. A robot on a bike can grab you as it rides past and carry you off across it."],
-   ["E", "held across a robot's bike or in its car: mash E to struggle free (you fall and roll at its speed)"],
+   ["", "Attack one (hit it, shoot it, throw something at it, ram its car), take its car or bike, or pull it out, and they come after you, siren on. Stopped in a car near one, its robot gets out, pulls you out, freezes you in its electric bubble and tows it behind its car to a cell. A robot on a bike can bubble you as it rides past and tow you off."],
    ["", "A robot may jump out of its car and let the car run at you. Targeted, they also take over the cybercabs and city trucks to run you down."]]}
  ],
  [
@@ -267,7 +267,8 @@ body { font: 19px/1.15 var(--pixel); -webkit-user-select: none; user-select: non
    ["", "With a gun:"],
    ["left", "fire"],
    ["right held", "down the sights (slow; A D lean out)"],
-   ["R", "reload (the shotgun: pump, or shells in; the rifle: work the bolt)"],
+   ["R held", "reload: hold it until it is done; let go early and it stops (the shotgun takes shells one at a time while you hold)"],
+   ["R tapped", "the rifle: work the bolt; the shotgun: pump the next shell in"],
    ["1 again", "between your gun and your hands"],
    ["", "The rounds left are seen on the gun."]]},
   {"title": "2 · The sword", "rows": [
@@ -2240,12 +2241,81 @@ function batsFrame() {
   if (P.dirty) { for (const m of [P.body, P.head, P.ears, P.wings, P.eyes]) m.instanceMatrix.needsUpdate = true; P.dirty = false; }
   if (P.dirtyC) { for (const m of [P.body, P.head, P.ears, P.wings]) m.instanceColor.needsUpdate = true; P.dirtyC = false; }
 }
+// The robots' electric bubbles (D-194), by object: a shell (a sphere, scaled as it grows from the
+// player's size and narrowed to an upright egg at a doorway) with a brighter rim layer, and a few
+// jagged arcs over its surface made again a dozen times a second; faded out as it lets go.
+const fieldBubbles = new Map();
+const BUBBLE_GEO = new T.SphereGeometry(1, 28, 18);
+const bubbleNews = new Map(); // (an event come before its object: kept a moment)
+function makeFieldBubble(group, p) {
+  const r = p.d[0];
+  const inner = new T.Mesh(BUBBLE_GEO, new T.MeshBasicMaterial({ color: 0x8fc8ff, transparent: true, opacity: 0.12, depthWrite: false, side: T.DoubleSide }));
+  const rim = new T.Mesh(BUBBLE_GEO, new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide,
+    uniforms: { k: { value: 1 }, col: { value: new T.Color(0xbfe4ff) } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float k; uniform vec3 col; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.5); gl_FragColor = vec4(col * (0.15 + 1.4 * f) * k, 1.0); }',
+  }));
+  const shell = new T.Group(); shell.add(inner, rim); shell.scale.setScalar(r);
+  const arcGeo = new T.BufferGeometry(); arcGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(6 * 9 * 2 * 3), 3));
+  const arcs = new T.LineSegments(arcGeo, new T.LineBasicMaterial({ color: 0xe8f6ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false }));
+  for (const m of [inner, rim, arcs]) m.frustumCulled = false;
+  group.add(shell, arcs);
+  const B = { id: -1, r, sr: p.c.sr || r * 0.4, eye: p.c.eye != null ? p.c.eye : 0.3, shell, inner, rim, arcs, born: performance.now(), grow: 0, r0: r, squeeze: 0, squeezeTo: 0, fade: 0, fadeFrom: 0, fadeDur: 0, arcT: 0 };
+  return B;
+}
+function fieldBubbleEvent(e) {
+  const B = fieldBubbles.get(e.obj);
+  if (!B) { bubbleNews.set(e.obj, { e, t: performance.now() }); return; }
+  const now = performance.now();
+  if (e.k === 'robot_bubble') { B.born = now; B.grow = (e.grow || 0.6) * 1000; B.r0 = e.r0 || B.r * 0.4; }
+  if (e.k === 'bubble_squeeze') B.squeezeTo = e.narrow ? 1 : 0;
+  if (e.k === 'bubble_pop') { B.fadeFrom = now; B.fadeDur = (e.dur || 0.8) * 1000; }
+  const o = objs.get(e.obj); if (o) wake(o);
+}
+function drawFieldBubbles(now, dt) {
+  for (const [id, B] of fieldBubbles) {
+    const o = objs.get(id);
+    if (!o) { fieldBubbles.delete(id); continue; }
+    const news = bubbleNews.get(id); if (news) { bubbleNews.delete(id); if (now - news.t < 2000) fieldBubbleEvent(news.e); }
+    wake(o); // (drawn afresh each frame, D-166)
+    const g = B.grow > 0 ? Math.min(1, (now - B.born) / B.grow) : 1;
+    const r = B.r0 + (B.r - B.r0) * g;
+    B.squeeze += (B.squeezeTo - B.squeeze) * Math.min(1, dt * 4);
+    const side = r + (B.sr - r) * B.squeeze, tall = r;
+    B.fade = B.fadeDur > 0 ? Math.min(1, (now - B.fadeFrom) / B.fadeDur) : 0;
+    const k = 1 - B.fade, flick = 0.85 + 0.15 * Math.sin(now * 0.031 + id) * Math.sin(now * 0.017);
+    B.shell.scale.set(side, tall, side);
+    B.inner.material.opacity = 0.12 * k;
+    B.rim.material.uniforms.k.value = k * flick;
+    B.arcs.material.opacity = 0.9 * k * (B.fade > 0 ? (Math.random() < 0.5 ? 1 : 0.2) : 1);
+    // the arcs: six, each nine jagged steps over the surface, made again a dozen times a second
+    B.arcT -= dt;
+    if (B.arcT <= 0) {
+      B.arcT = 0.08;
+      const a = B.arcs.geometry.attributes.position.array; let n = 0;
+      for (let j = 0; j < 6; j++) {
+        let th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        const dth = (Math.random() - 0.5) * 0.9, dph = (Math.random() - 0.5) * 0.6;
+        let px = 0, py = 0, pz = 0;
+        for (let i = 0; i <= 9; i++) {
+          const rr = 1.01 + (Math.random() - 0.5) * 0.04;
+          const x = Math.sin(ph) * Math.cos(th) * side * rr, y = Math.cos(ph) * tall * rr, z = Math.sin(ph) * Math.sin(th) * side * rr;
+          if (i > 0) { a[n++] = px; a[n++] = py; a[n++] = pz; a[n++] = x; a[n++] = y; a[n++] = z; }
+          px = x; py = y; pz = z;
+          th += dth + (Math.random() - 0.5) * 0.35; ph += dph + (Math.random() - 0.5) * 0.25;
+        }
+      }
+      B.arcs.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+}
 function addObj(o) {
   if (objs.has(o.id)) removeObj(o.id);
   const group = new T.Group();
   const mats = [], lamps = [], flashers = [];
   let puppet = false, post = null, fire = null, sheet = null, fxBlade = null, fxCol = null, fxBall = null, fxGlow = null, fxWho = null, looseWand = false;
-  let rotorDisc = null, tailSpin = null;
+  let rotorDisc = null, tailSpin = null, fxBubble = null;
   const glows = [], boards = [], halosOf = [];
   const eyeStrips = [], eyeHalos = [];
   let flap = null;
@@ -2254,6 +2324,9 @@ function addObj(o) {
     // flies, folded while it hangs, spread and still once dead
     if (p.k === 'bat') { flap = makeBat(group, p); continue; }
     const albedo = colourOf(p.c);
+    // a robot's electric bubble (D-194): a pale blue-white shell, brighter at its rim, crackling
+    // arcs over it; drawn each frame by `drawFieldBubbles` (its growth, its narrowing, its fade)
+    if (p.c && p.c.fx === 'bubble') { fxBubble = makeFieldBubble(group, p); continue; }
     if (p.c && p.c.fx) {
       // the sword thrown, the wand's pulse and its eraser's ball (D-95): lit, so drawn alone
       if (p.c.fx === 'blade') {
@@ -2617,9 +2690,10 @@ function addObj(o) {
   // a lamp post, a burning barrel, a police car's light bar, a sign, a thing with a halo, a beam
   // car's sheets, a player's body, a thrown blade or ball, a helicopter's rotors)
   const rests0 = o.parts.some((p) => p.c && p.c.thing) && !glows.length && !boards.length && !halosOf.length && !post && !fire && !flashers.length && !lamps.length && !sheet;
-  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin;
+  const rests = !puppet && !post && !fire && !flashers.length && !glows.length && !boards.length && !halosOf.length && !sheet && !fxBlade && !fxBall && !rotorDisc && !tailSpin && !fxBubble;
   objs.set(o.id, { group, mats, lamps, lit: new T.Color(), n: o.id, puppet, post, fire, flashers, flame, sheet, fxBlade, fxCol, fxBall, fxGlow, fxWho, glows, boards, halosOf, rotorDisc, tailSpin, looseWand, rests, rests0, still: 0, dormant: false, relit: -1, restP: new T.Vector3(NaN, NaN, NaN), restQ: new T.Quaternion(), flap, eyeStrips, eyeHalos });
   if (flap) batObjs.add(objs.get(o.id)); // (the bats, for their eyes each frame, D-181)
+  if (fxBubble) { fxBubble.id = o.id; objs.get(o.id).bubbleEye = fxBubble.eye; fieldBubbles.set(o.id, fxBubble); }
   if (eyeStrips.length && berserkObjs.has(o.id)) eyesHot(objs.get(o.id), true); // (made again while berserk, D-187)
   eNote(o.id, o.parts); // (what E could pick up, D-103)
   batchObj(objs.get(o.id)); // (drawn in batches, D-67)
@@ -3449,6 +3523,13 @@ const SOUNDS = {
   // a car's door (D-172): its latch let go and the hinge's creak; swung shut, the latch's thunk
   door_open: (out, t) => { noise(out, t, 0.03, 'highpass', 2500, 2, 0.3); clank(out, t + 0.01, 0.12, 520); noise(out, t + 0.05, 0.3, 'bandpass', 1800, 6, 0.04, 1300); },
   door_shut: (out, t) => { noise(out, t, 0.09, 'lowpass', 420, 1, 0.7); tone(out, t, 0.12, 'sine', 95, 60, 0.35); clank(out, t + 0.01, 0.1, 700); },
+  // getting in and out along a path (D-193): clothes and shoes shuffling against the sill; the seat's
+  // springs squeaking as the hips meet it (a bike's saddle a softer creak); a door too narrow to get
+  // through, a bump against it
+  shuffle: (out, t) => { for (let i = 0; i < 3; i++) noise(out, t + i * 0.22, 0.16, 'bandpass', 700 + i * 150, 0.9, 0.09, 400); noise(out, t + 0.5, 0.1, 'lowpass', 500, 1, 0.12); },
+  seat_squeak: (out, t) => { tone(out, t, 0.11, 'triangle', 980, 1250, 0.05); tone(out, t + 0.13, 0.09, 'triangle', 1150, 900, 0.04); noise(out, t, 0.2, 'lowpass', 300, 1, 0.18); },
+  saddle_creak: (out, t) => { noise(out, t, 0.18, 'bandpass', 900, 3, 0.08, 600); tone(out, t, 0.12, 'triangle', 420, 380, 0.03); },
+  squeeze_fail: (out, t) => { noise(out, t, 0.08, 'lowpass', 450, 1, 0.45); tone(out, t, 0.1, 'sine', 110, 70, 0.25); },
   shock: (out, t) => { noise(out, t, 0.06, 'highpass', 3000, 0.7, 0.8); tone(out, t, 0.35, 'square', 120, 95, 0.08); },
   smoke: (out, t) => { for (let i = 0; i < 4; i++) noise(out, t + Math.random() * 0.12, 0.02, 'highpass', 3500 + Math.random() * 3000, 1, 0.35); tone(out, t, 0.13, 'sawtooth', 110 + Math.random() * 20, 90, 0.06); },
   fried: (out, t) => { noise(out, t, 0.05, 'highpass', 2500, 0.7, 1.0); tone(out, t, 0.25, 'sine', 160, 40, 0.6); noise(out, t + 0.04, 0.9, 'highpass', 4500, 0.7, 0.25, 9000); },
@@ -3471,14 +3552,28 @@ const SOUNDS = {
   // or falling shimmer), whole again (a bright chime), and its horn (two short blasts)
   robot_hit: (out, t) => { tone(out, t, 0.09, 'square', 520, 240, 0.12); noise(out, t, 0.18, 'highpass', 4200, 1, 0.22); },
   // the police (D-191): a robot's car or bike after someone (the siren's yelp), a robot out of its
-  // car (a heavy door's clunk), taking someone across its bike (a metal clamp and a grunt of air),
-  // their struggle (a scuffle on metal), breaking free (a wrench and a thump), a robot bailing out
-  // (a door flung open and a rush of air), a cab or truck taken over (a glitching beep)
+  // car (a heavy door's clunk), a robot bailing out (a door flung open and a rush of air), a cab or
+  // truck taken over (a glitching beep)
   police_chase: (out, t) => { for (let i = 0; i < 3; i++) tone(out, t + i * 0.18, 0.17, 'sawtooth', 700, 1500, 0.09); },
   police_out: (out, t) => { noise(out, t, 0.09, 'lowpass', 700, 1, 0.45); tone(out, t, 0.12, 'square', 110, 70, 0.1); },
-  police_grab: (out, t) => { noise(out, t, 0.06, 'highpass', 1800, 1, 0.6); tone(out, t, 0.14, 'square', 260, 120, 0.12); noise(out, t + 0.05, 0.2, 'lowpass', 500, 1, 0.4); },
-  police_struggle: (out, t) => { noise(out, t, 0.08, 'bandpass', 900, 1.5, 0.35); tone(out, t + 0.02, 0.06, 'square', 180 + Math.random() * 80, 120, 0.06); },
-  police_free: (out, t) => { noise(out, t, 0.12, 'highpass', 1200, 0.8, 0.55); noise(out, t + 0.1, 0.25, 'lowpass', 300, 1, 0.6); },
+  // a robot's electric bubble (D-194): made round someone (a crack, a crackle of arcs and the
+  // field's hum rising as it grows), narrowed to pass a doorway (a falling zip), let go (a crackle,
+  // the hum falling away as it fades)
+  robot_bubble: (out, t, e) => {
+    const g = e && e.grow > 0 ? e.grow : 0.6;
+    noise(out, t, 0.07, 'highpass', 2600, 0.9, 0.8);
+    for (let i = 0; i < 7; i++) noise(out, t + 0.04 + Math.random() * (g + 0.3), 0.025, 'highpass', 3000 + Math.random() * 3000, 1, 0.3);
+    tone(out, t, g + 0.4, 'sawtooth', 70, 140, 0.07); tone(out, t + 0.02, g + 0.4, 'square', 240, 480, 0.04);
+  },
+  // a cell's door torn off its hinge (D-194's jailbreak): the pins shrieking out, the leaf's clang
+  door_torn: (out, t) => { tone(out, t, 0.45, 'sawtooth', 1500, 320, 0.16); noise(out, t, 0.4, 'bandpass', 2200, 3, 0.7, 800); noise(out, t + 0.4, 0.15, 'lowpass', 500, 1, 0.8); clank(out, t + 0.42, 0.6, 380); clank(out, t + 0.6, 0.45, 520); },
+  bubble_squeeze: (out, t) => { tone(out, t, 0.4, 'sawtooth', 900, 260, 0.05); noise(out, t, 0.35, 'bandpass', 2400, 2, 0.12, 900); },
+  bubble_pop: (out, t, e) => {
+    const d = e && e.dur > 0 ? e.dur : 0.8;
+    for (let i = 0; i < 9; i++) noise(out, t + Math.random() * d, 0.03, 'highpass', 2500 + Math.random() * 3500, 1, 0.35);
+    tone(out, t, d, 'sawtooth', 140, 45, 0.07); tone(out, t, d, 'square', 480, 160, 0.035);
+    noise(out, t + d - 0.05, 0.12, 'highpass', 2000, 0.9, 0.5);
+  },
   police_bail: (out, t) => { noise(out, t, 0.08, 'lowpass', 800, 1, 0.5); noise(out, t + 0.05, 0.6, 'bandpass', 600, 0.7, 0.35); },
   police_hijack: (out, t) => { for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 0.05, 'square', 1800 - i * 300 + Math.random() * 200, 900, 0.07); },
   // a base robot zapping to a spot near by (D-189's additions), over its whole length: a crack as
@@ -3876,7 +3971,17 @@ function reloadInto(out, t) {
   noise(out, t + 1.2, 0.04, 'bandpass', 2600, 4, 0.9);
   tone(out, t + 1.2, 0.06, 'square', 900, 600, 0.05);
 }
-function soundReload() { if (ac) reloadInto(master, ac.currentTime + 0.003); }
+function soundReload(by) { if (ac) reloadInto(gunVoice(by, master), ac.currentTime + 0.003); }
+// a reload's and a shell's sounds go through one gain a player, so letting go of R before it is
+// done stops them (D-195, the server's `unreload`)
+const gunVoices = new Map();
+function gunVoice(by, out) {
+  if (by == null || !ac) return out;
+  const g = ac.createGain(); g.connect(out); gunVoices.set(by, g);
+  setTimeout(() => { if (gunVoices.get(by) === g) gunVoices.delete(by); g.disconnect(); }, 4000);
+  return g;
+}
+function hushGun(by) { const g = gunVoices.get(by); if (!g || !ac) return; gunVoices.delete(by); g.gain.setTargetAtTime(0, ac.currentTime, 0.01); }
 function soundSwish(v) { if (ac) swishInto(master, ac.currentTime + 0.005, v); }
 // (the sword lighter and brighter than the gravity wand, D-95: "the sword wand should have a
 // lighter sound"; it was a sawtooth from 60 Hz, a low buzz)
@@ -3893,7 +3998,8 @@ function soundSwitch() { if (!ac) return; const t = ac.currentTime + 0.005; tone
 function soundSpark(out) { if (ac) noise(out || master, ac.currentTime + 0.003, 0.012 + Math.random() * 0.012, 'highpass', 5000 + Math.random() * 3000, 1, 0.025 + Math.random() * 0.03); }
 function play(kind, e) {
   if (!ac || !SOUNDS[kind]) return;
-  SOUNDS[kind](panAt(e.at), ac.currentTime + 0.01, e);
+  const out = panAt(e.at);
+  SOUNDS[kind](kind === 'reload' || kind === 'load' ? gunVoice(e.by, out) : out, ac.currentTime + 0.01, e);
 }
 // each wand's hum while it is only held (D-95): its two tones, Hz, shape, loudness. The sword
 // low-mid and soft (it was a triangle at 392 Hz, "a bit on the annoying side"), the gravity wand
@@ -4007,7 +4113,19 @@ function startLoops() {
   const pmp2 = ac.createOscillator(); pmp2.type = 'square'; pmp2.frequency.value = 80;
   const pmp2G = ac.createGain(); pmp2G.gain.value = 0.35;
   pmp1.connect(pmpF); pmp2.connect(pmp2G); pmp2G.connect(pmpF); pmpF.connect(pmpG); pmpG.connect(pmpP); pmpP.connect(master); pmp1.start(); pmp2.start();
-  loops = { jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
+  // a robot's bubble near you (D-194): the field's hum, two low tones and a fizz of crackle, placed
+  // where the nearest one is (`updateSound`)
+  const bubF = ac.createBiquadFilter(); bubF.type = 'bandpass'; bubF.frequency.value = 300; bubF.Q.value = 0.9;
+  const bubG = ac.createGain(); bubG.gain.value = 0;
+  const bubP = ac.createPanner(); bubP.panningModel = 'equalpower'; bubP.distanceModel = 'inverse'; bubP.refDistance = 4; bubP.maxDistance = 120; bubP.rolloffFactor = 1.2;
+  const bubO1 = ac.createOscillator(); bubO1.type = 'square'; bubO1.frequency.value = 120;
+  const bubO2 = ac.createOscillator(); bubO2.type = 'sawtooth'; bubO2.frequency.value = 181;
+  const bubW = ac.createOscillator(); bubW.frequency.value = 6; const bubWD = ac.createGain(); bubWD.gain.value = 9; bubW.connect(bubWD); bubWD.connect(bubO2.frequency);
+  const bubN = ac.createBufferSource(); bubN.buffer = noiseBuf; bubN.loop = true;
+  const bubNF = ac.createBiquadFilter(); bubNF.type = 'highpass'; bubNF.frequency.value = 4200; const bubNG = ac.createGain(); bubNG.gain.value = 0.35;
+  bubO1.connect(bubF); bubO2.connect(bubF); bubN.connect(bubNF); bubNF.connect(bubNG); bubNG.connect(bubG); bubF.connect(bubG); bubG.connect(bubP); bubP.connect(master);
+  bubO1.start(); bubO2.start(); bubW.start(); bubN.start(0, Math.random());
+  loops = { bubble: { g: bubG, p: bubP }, jake: { g: jakeG, o: jakeO, l: jakeL }, pump: { g: pmpG, p: pmpP, o1: pmp1, o2: pmp2, f: pmpF },
     other: { o1: oth1, o2: oth2, f: othF, g: othG, p: othP, lope: othLope, lopeD: othLopeD, clatG: othCG, clatO: othCO, clatD: othCD },
     siren: { g: sirG, p: sirP }, wind: wg, hum1: loop('sine', 110, 0.05), hum2: loop('sine', 166, 0.03), blade: loop('triangle', 220, 0.03), blade2: loop('sine', 660, 0.008), beam: loop('sine', 330, 0.05), eng1, eng2, engF, engG, lope, lopeD, clatG, clatO, clatD, whine, rushF, rushG, farIn, farPan, skids, sources: null };
 }
@@ -4541,6 +4659,18 @@ function updateSound(me, dt) {
     }
     if (best) { loops.siren.p.positionX.setTargetAtTime(best.x, t, 0.05); loops.siren.p.positionY.setTargetAtTime(best.y + 1, t, 0.05); loops.siren.p.positionZ.setTargetAtTime(best.z, t, 0.05); }
     set(loops.siren.g, best ? 0.09 : 0);
+  }
+  // the nearest robot's bubble hums (D-194)
+  {
+    let best = null, bd = 1e9;
+    for (const B of fieldBubbles.values()) {
+      const o = objs.get(B.id);
+      if (!o || !o.group.visible) continue;
+      const d = o.group.position.distanceTo(camera.position);
+      if (d < bd) { bd = d; best = { at: o.group.position, k: 1 - B.fade }; }
+    }
+    if (best) { loops.bubble.p.positionX.setTargetAtTime(best.at.x, t, 0.05); loops.bubble.p.positionY.setTargetAtTime(best.at.y, t, 0.05); loops.bubble.p.positionZ.setTargetAtTime(best.at.z, t, 0.05); }
+    set(loops.bubble.g, best ? 0.05 * Math.max(0, best.k) : 0);
   }
   // tyres: a loop that has heard nothing for a fifth of a second fades and is free again
   const nowMs = performance.now();
@@ -5863,7 +5993,10 @@ function onEvent(e) {
     pumpAt = performance.now(); reloadUntil = 0; pumpFeeds = !gunReady && gunMag > 0;
     if (e.hull) setTimeout(() => { const G = GUNS[myTool]; if (G && G.parts.port) { G.parts.port.getWorldPosition(muzzleW); const brass = e.k === 'bolt'; burst(gore, muzzleW.toArray(), 1, 2.4, tmpV.set(1, 0.9, 0.2).applyQuaternion(camera.quaternion).toArray(), 0.3, brass ? [0.78, 0.6, 0.24] : [0.55, 0.08, 0.06], 1.4, 9.8, { size: brass ? 0.02 : 0.03, drag: 0.2 }); } }, e.k === 'bolt' ? 300 : 220);
   }
-  if (e.k === 'load' && e.by === you) { loadAt = performance.now(); loadMag = gunMag; }
+  if (e.k === 'load' && e.by === you) { loadAt = performance.now(); loadMag = gunMag; loadUndo = null; }
+  // a reload let go of before it was done (D-195): its sounds stopped; your hands take the
+  // magazine back in, or the shell back out of the port, the way they came
+  if (e.k === 'unreload') { hushGun(e.by); if (e.by === you) unreloadMine(e); }
   if (e.k === 'hole') hole(e.at, e.lane);
   if (e.k === 'lane_clear') clearHoles(e.i);
   if (e.k === 'lane') drawBoard(e);
@@ -5878,6 +6011,8 @@ function onEvent(e) {
   if (e.k === 'say') say(e.text, e.at, e.robot);
   // a base robot's zap (D-189's additions): drawn as a transfer (`zapStart`, `drawZaps`)
   if (e.k === 'robot_zap' && e.to) zapStart(e);
+  // a robot's bubble (D-194): made (it grows), narrowed or rounded at a doorway, fading as it lets go
+  if (e.k === 'robot_bubble' || e.k === 'bubble_squeeze' || e.k === 'bubble_pop') fieldBubbleEvent(e);
   if (e.k === 'robot_hit' || e.k === 'robot_blink' || e.k === 'robot_healed' || e.k === 'robot_pulled' || e.k === 'robot_fritz' || e.k === 'robot_boom') robotEvent(e);
   // a lap that took its car's record (D-157), said to everyone: a bubble before your eyes that
   // stays there while you drive on, for a few seconds
@@ -5889,8 +6024,8 @@ function onEvent(e) {
   if (e.k === 'reborn' && e.by === you) { yaw = e.yaw; pitch = 0; }
   if (e.k === 'charge') onCharge(e);
   if (e.k === 'shot' && e.by === you) return; // heard at the click
-  if (e.k === 'reload' && e.by === you) { reloadFor = (GUNS[GUN_BY_NAME[e.kind]] || GUNS[3]).reload; reloadUntil = performance.now() + reloadFor; reloadPending = true; }
-  if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(); return; }
+  if (e.k === 'reload' && e.by === you) { reloadFor = (GUNS[GUN_BY_NAME[e.kind]] || GUNS[3]).reload; reloadUntil = performance.now() + reloadFor; reloadPending = true; reloadUndo = null; }
+  if ((e.k === 'dry' || e.k === 'reload') && e.by === you) { if (e.k === 'reload') soundReload(e.by); return; }
   if (e.k === 'ricochet') { burst(sparks, e.at, 18, 4, null, 1, SPARK, 0.35, 6, { size: 0.03 }); burst(gore, e.at, 10, 1.5, null, 1, DUST, 0.8, 2, { size: 0.06, drag: 1.5 }); for (const q of e.more || []) { burst(sparks, q, 6, 3, null, 1, SPARK, 0.25, 6, { size: 0.025 }); burst(gore, q, 4, 1.2, null, 1, DUST, 0.7, 2, { size: 0.05, drag: 1.5 }); } }
   play(e.k, e);
   const near = camera.position.distanceTo(tmpV.set(e.at[0], e.at[1], e.at[2]));
@@ -8512,7 +8647,7 @@ function sendInput() {
   let s = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
   if (s === 0 && meMode === 1 && mouseSteer && !freeLook) s = Math.round(steerX * 1000) / 1000;
     const sk = GUNS[myTool] ? 1 - aimK : 1, r3 = (v) => Math.round(v * 1000) / 1000;
-  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyQ'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, respawns, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
+  ws.send(JSON.stringify({ f, s, yaw: yaw + kickY, pitch: clamp(pitch + kickP, -1.45, 1.45), lean: r3(lean), run: meMode === 0 ? sprinting : shift, sneak: meMode === 0 && shift, roll: meMode === 0 && k('KeyQ'), hb: k('Space'), jump: jumps, act: acts, grab: grabbing, rgrab: rgrabbing, rclicks, beam: beamHeld && myTool === 1, throws, clicks, slot, reloads, rh: meMode !== 1 && k('KeyR'), ups, downs, stows, takes, take, reel, aim: aiming && !!GUNS[myTool], sway: [r3(swY * sk), r3(swP * sk)], charge: r3(charge), siren: sirens, aimed: clickAim, swaps, quits, autos, respawns, look: meMode === 1 ? [r3(lookYaw), r3(lookPitch)] : [0, 0], stick: meMode === 1 ? [r3(stickX), r3(stickY)] : [0, 0], work: meMode === 1 || craneOn ? workKeys() : 0, kit: meMode === 1 ? kitKeys() : 0, fire: firing && (meMode === 1 || turretOn), eh: meMode === 0 && k('KeyE'), spell: spellPick, what: spawnPick, hyd: meMode === 1 ? (k('KeyL') ? 1 : 0) | (k('KeyF') ? 2 : 0) | (k('KeyB') ? 4 : 0) | (k('KeyZ') ? 8 : 0) | (k('KeyX') ? 16 : 0) : 0 }));
   reel = 0;
 }
 setInterval(sendInput, 33);
@@ -9744,6 +9879,14 @@ const PISTOL_HIP_P = new T.Vector3(0.17, -0.152, -0.38), PISTOL_SIGHT_P = new T.
 pistol.visible = false;
 camera.add(pistol);
 let aimK = 0, kick = 0, lastShot = 0, reloadUntil = 0;
+// a reload let go of, run back from where your page had it (D-195): from, when, for how long (ms)
+let reloadUndo = null, loadUndo = null, rTapTimer = 0;
+const undoQ = (u, now) => (u && u.ms > 0 && now - u.at < u.ms ? u.from * (1 - (now - u.at) / u.ms) : 0);
+function unreloadMine(e) {
+  const now = performance.now(), ms = Math.max(0, (Number(e.back) || 0) * 1000);
+  if (e.kind === 'shotgun') { loadUndo = { from: clamp((now - loadAt) / LOAD_MS, 0, 1), at: now, ms }; loadAt = -1e9; }
+  else { reloadUndo = { from: now < reloadUntil ? clamp(1 - (reloadUntil - now) / reloadFor, 0, 1) : 0, at: now, ms }; reloadUntil = 0; reloadPending = false; }
+}
 // The kick (the owner, 2026-11-02: "the pistol should have some kick back"): each round
 // throws your view up `KICK_UP` rad (and a little either way), which eases back over a fifth of
 // a second leaving `KICK_STAYS` of it; the gun jumps back and up in the hand, its slide back.
@@ -9919,7 +10062,7 @@ const HOLD3 = { 3: [[0.17, -0.152, -0.38], [0.0158, 0.0177, 0], [0, -0.027, -0.4
 // pouch a shell comes from, up and open while the gravity wand works), both hands round a thing
 // carried, the right flung after a thrown sword; where a wand is held and its tip, along it from
 // its butt; the pitch's most as sent (each held equal to arms.rs's by a test)
-const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, ENTER: 12, TWO: 64, JAB: 1, GRIP: 2, BEAR: 3, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
+const ARM3 = { REST: 0, PUMP: 1, BOLT: 2, RELOAD: 3, LOAD: 4, THROW: 5, CARRY: 6, GRAB: 7, KICK: 8, ENTER: 12, OUT: 13, TWO: 64, JAB: 1, GRIP: 2, BEAR: 3, SHOTGUN_KICK: [0.17, 0.03, 0.7], KICK_SECS: 0.25, AIM_AT: 10, PISTOL_RELOAD: [0.1, -0.04, -0.33, 0.25, 0.4, -0.35], RIFLE_RELOAD: [0.06, -0.12, -0.27, 0.2, 0.35, -0.45], SHOTGUN_PUMP: [0.02, -0.1, -0.36, 0.3, 0.75, 0], SHOTGUN_LOAD: [0.1, -0.15, -0.36, -0.6, 0.75, -0.9], RIFLE_BOLT: [0.1, -0.15, -0.33, 0.1, 0.4, 0], REST_LEFT: [-0.2, -0.36, -0.34], POUCH: [-0.12, -0.42, -0.3], GRAB_LEFT: [-0.2, -0.17, -0.42], CARRY_AT: [0.13, -0.17, -0.42], FLING: [0.12, -0.08, -0.6], PUNCH_TO: [0.05, -0.12, -0.58], GUARD: [0.14, -0.17, -0.3], PUNCH_PEAK: 6 / 21, WAND_GRIP: 0.08, WAND_TIP: 0.27, PITCH_MOST: 1.5 };
 const poseQ = (x, y, z) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'));
 const pose6 = (a) => ({ p: new T.Vector3(a[0], a[1], a[2]), q: poseQ(a[3], a[4], a[5]) });
 const SHOTGUN_PUMP = pose6(ARM3.SHOTGUN_PUMP), SHOTGUN_LOAD = pose6(ARM3.SHOTGUN_LOAD), PISTOL_RELOAD = pose6(ARM3.PISTOL_RELOAD), RIFLE_RELOAD = pose6(ARM3.RIFLE_RELOAD), RIFLE_BOLT = pose6(ARM3.RIFLE_BOLT);
@@ -11328,14 +11471,34 @@ let myTool = 0, deadT = 0, deadA = 0;
 // the car's frame as you got in
 const walkCamP = new T.Vector3(), walkCamQ = new T.Quaternion(), entryP = new T.Vector3(), entryQ = new T.Quaternion();
 let entryFrom = null;
-// the seat's view just placed, eased from where you stood by how far in you are (the server's phase)
+// getting in or out along a path (D-193): your eyes ride your own body's head, as everyone sees it
+// move (the eye in the head's frame, held equal to the server's `transit::HEAD_EYE` by a test)
+const HEAD_EYE = new T.Vector3(0.00, -0.22, 0.08), headP = new T.Vector3(), headQ = new T.Quaternion(), headE = new T.Vector3();
+function headEye() {
+  const id = puppetPart(you, 'head');
+  if (id == null || !poseAt(id, headP, headQ)) return null;
+  return headE.copy(HEAD_EYE).applyQuaternion(headQ).add(headP);
+}
+// the seat's view just placed, eased from where you stood by how far in you are (the server's phase);
+// along a path, by the head from where you stood into the seat's view, or from the seat's view out
 function easeEntry(me) {
-  if (!entryFrom || entryFrom.veh !== me.veh || (me.act & 15) !== ARM3.ENTER) { entryFrom = null; return; }
+  const act = me.act & 15, q = me.aim ? me.aim.phase : me.phase;
+  if (act === ARM3.OUT) {
+    entryFrom = null;
+    const e = headEye();
+    if (e) camera.position.lerp(e, ss3(0, 0.15, q));
+    return;
+  }
+  if (!entryFrom || entryFrom.veh !== me.veh || act !== ARM3.ENTER) { entryFrom = null; return; }
   const v = vehicles[me.veh];
   if (!v || v.chassis == null || !poseAt(v.chassis, entryP, entryQ)) return;
-  const w = ss3(0, 1, me.aim ? me.aim.phase : me.phase);
+  const w = ss3(0, 1, q);
   const fromP = entryFrom.p.clone().applyQuaternion(entryQ).add(entryP), fromQ = entryQ.clone().multiply(entryFrom.q);
-  camera.position.lerpVectors(fromP, camera.position, w);
+  const e = headEye();
+  if (e) {
+    const along = fromP.lerp(e, ss3(0, 0.15, q));
+    camera.position.lerpVectors(along, camera.position, ss3(0.85, 1, q));
+  } else camera.position.lerpVectors(fromP, camera.position, w);
   camera.quaternion.copy(fromQ.slerp(camera.quaternion, w));
 }
 // The sword as the server holds it (D-21): lit while the left button is down (a tap: a
@@ -12037,7 +12200,8 @@ function render(dt) {
   // D-106's addition; the shotgun is pumped at the shoulder)
   const nowW = performance.now();
   const working = G && G.manual && (window.__animQ != null || nowW - pumpAt < G.cycle);
-  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || loadW > 0.5);
+  const rUndo = undoQ(reloadUndo, nowW), lUndo = undoQ(loadUndo, nowW);
+  const changing = G && (window.__reloadQ != null || window.__loadQ != null || nowW < reloadUntil || rUndo > 0 || loadW > 0.5);
   aimK += ((gunUp && aiming ? (changing || (working && G.scope) ? 0 : 1) : 0) - aimK) * (1 - Math.exp(-14 * dt));
   // through the rifle's scope (D-66): its view, the rifle out of sight behind it
   const scopeK = G && G.scope ? smooth(clamp((aimK - 0.75) / 0.2, 0, 1)) : 0;
@@ -12049,8 +12213,8 @@ function render(dt) {
     // the same place and the same sums as everyone draws it in your hands, `placeHeld`, with your
     // sway and the kick's sharp jump back and up on top)
     const kk = kick * kick;
-    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
-    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (now - loadAt) / LOAD_MS;
+    const rp0 = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : rUndo);
+    const wq = window.__animQ ?? (now - pumpAt) / G.cycle, lq = window.__loadQ ?? (lUndo > 0 ? lUndo : (now - loadAt) / LOAD_MS);
     if (G.parts.pump) loadW += ((window.__loadQ != null || (lq > 0 && lq < 1.15) ? 1 : 0) - loadW) * (1 - Math.exp(-9 * dt));
     fpExtra.p.set(-Math.sin(swY) * 0.22 * sk, Math.sin(swP) * 0.22 * sk + G.jump[1] * kk, G.jump[0] * kk);
     fpExtra.e[0] = swP * sk + (G.jump[2] - 0.2 * aimK) * kk; fpExtra.e[1] = swY * sk; fpExtra.e[2] = 0;
@@ -12064,12 +12228,13 @@ function render(dt) {
     // (a magazine changed, D-91: the gun brought up and turned, the magazine out along the grip,
     // a full one in; the rifle's bolt run home on a round at the end)
     // (held full until the server says so, a second at most: a change it never answered is forgotten)
-    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : 0);
+    // (let go of before it was done, D-195: run back to the start, the rounds as they were)
+    const rp = window.__reloadQ ?? (now < reloadUntil ? 1 - (reloadUntil - now) / reloadFor : reloadPending && now < reloadUntil + 1000 ? 1 : rUndo);
     if (G.parts.mag && rp > 0) {
       const drop = (G.magDrop || 0.15) * ss(0.12, 0.3, rp) * (1 - ss(0.55, 0.78, rp));
       if (G.parts.magAt) G.parts.mag.position.copy(G.parts.magAt); else G.parts.mag.position.set(0, 0, 0);
       G.parts.mag.translateY(-drop);
-      if (rp >= 0.42) {
+      if (rp >= 0.42 && !(rUndo > 0 && rp === rUndo)) {
         const [m, c] = afterReload(G);
         shown = m; chambered = c && (rp >= 0.92 || gunReady);
         if (G.manual && c && !gunReady && rp < 0.92) shown = m + 1;
@@ -12244,8 +12409,12 @@ function render(dt) {
       easeEntry(me);
       { const r = rumbles.get(me.veh); if (r) rumbleMove(r, camera.position, camera.quaternion); }
     } else if (me.mode === 2 && poseAt(me.eye, tmpP, tmpQ)) {
-      camera.position.set(tmpP.x, tmpP.y + 0.3, tmpP.z);
+      // (in a robot's bubble, at the frozen head's height in it, D-194)
+      const eo = objs.get(me.eye);
+      camera.position.set(tmpP.x, tmpP.y + (eo && eo.bubbleEye != null ? eo.bubbleEye : 0.3), tmpP.z);
       camera.quaternion.setFromEuler(tmpE.set(pitch, yaw, 0, 'YXZ'));
+      // (getting up along a path, D-193: the eye rides the head up off the ground)
+      if ((me.act & 15) === ARM3.OUT) { const e = headEye(); if (e) camera.position.lerp(e, ss3(0, 0.2, me.aim ? me.aim.phase : me.phase)); }
     } else if (me.mode === 3 && poseAt(me.eye, tmpP, tmpQ)) {
       // dead: the camera rises from where you were and circles your body
       deadT += dt;
@@ -12281,6 +12450,7 @@ function render(dt) {
   updateSearch(); // (and the searchlight, D-138)
   updateSound(me, dt);
   updateBubbles();
+  drawFieldBubbles(performance.now(), dt);
   updateParticles(dt);
   updateGore(dt);
   updateBooms(dt);
@@ -12433,7 +12603,7 @@ window.__audioBits = { SOUNDS, ENGINES, lopeAt, IDLE_RPM };
 window.__paperNear = () => { if (!rangeView) return null; let best = null; for (const [at] of rangeView.papers) { const d = Math.hypot(at[0] - camera.position.x, at[2] - camera.position.z); if (!best || d < best[1]) best = [at, d]; } return best && best[0]; };
 // (the tests: the working of the gun held at a point of it, for pictures; null lets it go)
 window.__animQ = null; window.__loadQ = null;
-window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: () => { reloads++; }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
+window.__play = { fires: () => ({ flames: fireFlames.size, drawn: flameMesh ? flameMesh.count : 0, chars: fireChars.size, boxes: fireBoxes.size, lit: firePool.filter((l) => l.intensity > 0).length }), fireCost: () => { const r = { ms: fireSpent / Math.max(1, fireFrames), frames: fireFrames }; fireSpent = 0; fireFrames = 0; return r; }, flats: () => [...tyreFlats], resting: (id) => { const o = objs.get(id); return o ? !!o.dormant : null; }, flatCost: () => { const r = { ms: flatSpent / Math.max(1, flatFrames), frames: flatFrames }; flatSpent = 0; flatFrames = 0; return r; }, flatMeshes: () => flatMeshes.size, flatsOff: (v) => { flatsOff = v; }, glass: () => glassPatches.size, tyreHint: () => tyreHint.style.display !== 'none' ? tyreRingK : null, unstretched, view: () => [yaw + kickY, pitch + kickP], beam: (on) => { beamHeld = on; chargeFrom = on ? performance.now() : null; }, erase: () => eraseNow(), swordAway: () => swordAway, wands: () => playersAt().map((q) => [q.id, q.wandWhat || 0, q.wandCharge || 0, q.wandAt || null]), hitAt: (y, p, far) => { camera.updateMatrixWorld(); const dir = new T.Vector3(-Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)); const r = new T.Raycaster(camera.position.clone(), dir, 0.8, far); r.camera = camera; const h = r.intersectObjects(scene.children, true).find((h) => h.object.visible && h.object.isMesh); return h ? h.point.toArray() : null; }, render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), rear: (every, far) => { if (every !== undefined) rearEvery = every; if (far !== undefined) { rearCam.far = far; rearCam.updateProjectionMatrix(); } return { on: rearOn, every: rearEvery, far: rearCam.far, off: !!gfx.rearOff }; }, rearOff: (off) => { gfx.rearOff = off; }, guns: () => ({ tool: myTool, mag: gunMag, spare: gunSpare, ready: gunReady, cap: gunCap, rounds: gunMag + (GUNS[myTool] && GUNS[myTool].manual && gunReady ? 1 : 0), carried, fov: camera.fov, scope: scopeView.visible, aimK }), swap: () => { swaps++; }, holes: () => holes.count, sight: () => { camera.updateMatrixWorld(); const G = GUNS[myTool]; if (G && G.scope) return camera.localToWorld(new T.Vector3(0, 0, -1)).toArray(); return (G && G.parts.bead ? G.parts.bead : pistolParts.dot).getWorldPosition(new T.Vector3()).toArray(); }, shopOpen: () => shopOpen, kitsOpen: () => kitsOpen, kitOrder: (o, k) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ order: o, model: k })); }, courtOpen: () => courtOpen, order: (kind, model, paint) => { shopModel = model; shopPaint = paint; order(kind); }, orderCar: (o) => { shopModel = o.model; shopPaint = o.paint || null; shopEngine = o.engine || 'stock'; shopGearing = o.gearing || 'stock'; shopSprings = o.springs || 'stock'; shopRide = o.ride || 'stock'; shopTyres = o.tyres || 'stock'; shopPower = o.power || 'stock'; shopTo = o.to || 'garage'; orderFull = true; orderCar(); }, crane: () => craneOn, bubbles: () => bubbles.length, lean: () => lean, kickNow: () => [kickP, kickY], build: () => build, newer: () => newerBuild, steer: (v) => { steerX = v; }, mouseSteer: () => mouseSteer, cam: (c) => { camOverride = c; }, fx: (e) => onEvent(e), ev: () => evCount, audio: () => (ac ? ac.state : 'none'), particles: () => sparks.live.length + gore.live.length, you: () => you, snaps: () => snaps.length, objs: () => objs.size, keys, sprinting: () => sprinting, setYaw: (v) => { yaw = v; }, yawNow: () => yaw, mode: () => meMode, moon: (t) => { moonT = t; moonPinned = true; }, sky: () => [moonT, moonRate, scene.fog.density], zombiePartsList: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh && o.group.visible).map((o) => ({ x: o.group.position.x, y: o.group.position.y, z: o.group.position.z })), slash: () => { clicks++; tapUntil = performance.now() + 250; }, blade: () => bladeExt, tool: () => pick(slot % 3 + 1), slot: (n) => pick(n), reload: (ms) => { reloads++; keys.add('KeyR'); clearTimeout(rTapTimer); rTapTimer = setTimeout(() => keys.delete('KeyR'), ms ?? 80); }, holdR: (on) => { clearTimeout(rTapTimer); if (on) { if (!keys.has('KeyR')) reloads++; keys.add('KeyR'); } else keys.delete('KeyR'); }, aim: (on) => { aiming = on; }, gun: () => ({ have: haveGun, mag: gunMag, spare: gunSpare }), wheel: (n) => { reel += n; }, zombieNear: () => { const me = playersAt().find((q) => q.id === you); let best = 1e9; for (const o of objs.values()) { if (!o.mats[0] || !o.mats[0].mesh || !o.group.visible) continue; best = Math.min(best, Math.hypot(o.group.position.x - me.feet[0], o.group.position.z - me.feet[2])); } return best; }, zombieParts: () => [...objs.values()].filter((o) => o.mats[0] && o.mats[0].mesh).length, grab: (on) => { grabbing = on; }, throw: () => { throws++; }, look: (p) => { pitch = p; }, vehicles: () => vehicles, me: () => playersAt().find((q) => q.id === you), pose: (id) => (snaps.length ? Array.from(snaps[snaps.length - 1].poses.get(id) || []) : null), press: (code) => { if (code === 'KeyF' || code === 'KeyE') acts++; if (code === 'Space') jumps++; }, stow: () => { stows++; }, objAt: (id) => { const o = objs.get(id); if (!o) return null; const q = o.group.quaternion; return [o.group.position.x, o.group.position.y, o.group.position.z, q.x, q.y, q.z, q.w]; }, objInfo: (id) => { const o = objs.get(id); return o ? JSON.stringify(o.mats.map((m) => m.c)) : null; }, aimCrate: () => { const me = playersAt().find((q) => q.id === you); let best = null; for (const o of objs.values()) { const m = o.mats[0]; if (!m || !m.c || m.c.s !== 'crate' || !o.group.visible) continue; const d = o.group.position.distanceTo(new T.Vector3(me.feet[0], me.feet[1], me.feet[2])); if (!best || d < best.d) best = { d, p: o.group.position.clone() }; } if (!best) return false; const dx = best.p.x - me.feet[0], dz = best.p.z - me.feet[2], dy = best.p.y - me.feet[1] - 1.62; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); return best.d; }, takeOut: (i) => { take = i; takes++; }, inventory: () => { toggleInventory(); return invItems; }, aiming: () => aiming, swing: () => [swY, swP], lastShot: () => lastShot, sources: () => sourceMeshes.map((g) => [g.position.x, g.position.z]), voices: () => voiceList.length, voicePeak: () => voicePeak, voiceMax: VOICE_MAX, skids: () => (loops ? loops.skids.filter((k) => k.veh !== null).length : -1), jake: () => (loops ? loops.jake.g.gain.value : -1), startAudio: () => startAudio(), camPos: () => [camera.position.x, camera.position.y, camera.position.z], players: () => playersAt(), props: () => [...objs.entries()].filter(([, o]) => o.post || o.fire || o.flashers.length).map(([id, o]) => ({ id, kind: o.post ? 'post' : o.fire ? 'barrel' : 'police', at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.post ? !deadLights.has(o.post.lights[0]) : o.fire ? !firesOut.has(id) : null })), dead: () => [...deadLights], serverT: () => (snaps.length ? snaps[snaps.length - 1].t : 0), things: () => [...objs.entries()].filter(([, o]) => o.glows.length || o.boards.length || o.halosOf.length).map(([id, o]) => ({ id, at: [o.group.position.x, o.group.position.y, o.group.position.z], up: new T.Vector3(0, 1, 0).applyQuaternion(o.group.quaternion).y, lit: o.glows.some((g) => !g.lights.length || !deadLights.has(g.lights[0])) || o.boards.some((b) => b.lit), signs: o.boards.length })) };
 // (the town's day as the page last heard it, and when it swapped the new town in, D-176)
 window.__play.town = () => townDay;
 // (for pictures and the page check: a terminal's menu opened as the server would open it, D-156)

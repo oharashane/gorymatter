@@ -203,7 +203,9 @@ impl Game {
             }
             Mode::Beam { car } => Some(self.beams.get(car)?.body.frame().0),
             Mode::Ride { car } => self.car_pose(car).map(|p| p.0),
-            Mode::Thrown { body, .. } => pose(&self.world, body).map(|p| p.0),
+            Mode::Thrown { body, .. } | Mode::Bubble { body, .. } => {
+                pose(&self.world, body).map(|p| p.0)
+            }
             Mode::Dead { .. } => None,
         }
     }

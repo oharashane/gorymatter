@@ -93,6 +93,8 @@ fn gear_of(g: &Game, car: Car) -> i32 {
 /// Player 0 into it as the game has it: on foot beside its driver's door (its left, 1.8 m
 /// from its middle), E looking at the door (D-115).
 fn in_by_the_door(g: &mut Game, car: Car) {
+    // (out of the last along a path walked to its end first, D-193)
+    g.settle_transits();
     let (p, r) = g.car_pose(car).unwrap();
     let side = p + r * Vec3::new(1.8, 0.0, 0.0);
     let cid = g.players[0].character.expect("on foot");
@@ -1085,6 +1087,8 @@ fn parked_cars_are_off_and_one_left_running_stays_running() {
     g.start_up(0);
     g.players[0].input.quits += 1;
     g.step();
+    // (out along a path walked to its end, D-193)
+    g.settle_transits();
     let left = g.players[0].mode == Mode::Walk && g.ign(car).running();
     for _ in 0..60 {
         g.step();

@@ -2177,6 +2177,7 @@ pub(crate) mod tests {
         let driver = match g.players[0].mode {
             Mode::Drive { .. } | Mode::Beam { .. } | Mode::Ride { .. } => "in",
             Mode::Thrown { .. } => "thrown",
+            Mode::Bubble { .. } => "bubble",
             Mode::Dead { .. } => "dead",
             Mode::Walk => "walking",
         };

@@ -21,12 +21,12 @@
 //! - **Provoked** (`provoke`): hit or shot, a police car taken, a robot driver pulled out, the tower
 //!   entered, a base motorbike taken. Robots within `ALERT` go after you on foot; one that sees you
 //!   within `SEE` joins. Out of every robot's sight `COOL` s, it is over.
-//! - **Caught**: a robot's fist reaching you takes hold (`Player::robot_hold`): you are slowed and
-//!   drawn to its hand. You break free as from a zombie (D-185): running away from it for
-//!   `BREAK_RUN` s, or striking it. Held, it walks you to a free cell, opens its door, throws you in
-//!   and shuts it; once it latches with you inside your guns are taken and your wand is laid on the
-//!   table before the first cell. E on a cell's door from outside opens it (a friend); from inside,
-//!   force it (its latch gives past `LATCH_HOLDS`).
+//! - **Caught**: a robot's fist reaching you makes an electric bubble round you (D-194,
+//!   `bubble.rs`): frozen in it, E and running do nothing. It walks the bubble alongside to a free
+//!   cell, opens its door, floats it in, shuts the door; once it latches with you inside your guns
+//!   are taken, your wand is laid on the table before the first cell, and the bubble fades. E on a
+//!   cell's door from outside opens it (a friend); from inside, force it (its latch gives past
+//!   `LATCH_HOLDS`).
 //! - **Termination**: killing a black robot (wrecking it) or getting out of a cell makes you a
 //!   target until you die: a robot-skull on your screen (`skull`), their eyes red, and they come to
 //!   kill with their blows.
@@ -120,29 +120,9 @@ pub(crate) const BLOW_KILLS: f32 = 5.0;
 /// capsule's surface), and only while it is within `HOLD_FROM` of them (its pelvis to their feet).
 const GRAB_REACH: f32 = 0.35;
 const HOLD_FROM: f32 = 1.6;
-/// Held, you walk at this share of your pace and are drawn toward its hand to within `HOLD_TO` m;
-/// running from it `BREAK_RUN` s breaks its hold (D-185's 0.3 s is a zombie's), and the robot holds
-/// nobody for `SHAKEN` s after.
-pub(crate) const HELD_PACE: f32 = 0.2;
-pub(crate) const HOLD_TO: f32 = 0.3;
-/// The hold is this far out from its pelvis toward whoever it holds (m): its reach.
-const HOLD_OUT: f32 = 1.05;
-const TRAIL: f32 = 1.5;
-/// At a cell, whoever it holds is drawn to this far out of the doorway (m) before the throw.
-const DOORWAY_OUT: f32 = 0.95;
-/// It stands this far to the side of the doorway (along the cells' fronts) to throw someone in.
-const BESIDE: f32 = 1.8;
-/// It throws once the door stands this far open (degrees): past it the leaf, swung in, is clear of
-/// the doorway's middle.
-const THROW_OPEN: f32 = 60.0;
-/// The share of a throw's push the robot takes back on its chest (the rest goes down its braced legs
-/// to the ground): half of it on its chest felled it.
-const THROW_BACK: f32 = 0.1;
-pub(crate) const PULL: f32 = 2.2;
-pub(crate) const BREAK_RUN: f32 = 1.0;
-const SHAKEN: f32 = 1.5;
-/// At a cell's front it throws whoever it holds in at this speed (m/s).
-const THROW_IN: f32 = 4.5;
+/// It stands this far to the side of the doorway (along the cells' fronts) to float someone in in
+/// its bubble (D-194): clear of the bubble before the doorway (1.8 m when it threw them in).
+const BESIDE: f32 = 2.4;
 /// A door: its leaf's mass (kg), how far it swings open (degrees), its motor (N·m, rad/s), and its
 /// latch: it gives past `LATCH_HOLDS` N·m held against opening, averaged over `LATCH_TICKS`; a
 /// given latch is mended `MEND` s later, its door shut.
@@ -155,6 +135,18 @@ const LATCH_TICKS: usize = 15;
 const MEND: f32 = 120.0;
 const LATCH: f32 = 0.002;
 const LATCHES: f32 = 0.02;
+/// A cell's door torn off its hinge (D-194's jailbreak; the owner, 2026-11-18: "i think the player
+/// can blast or bend the cell door or window bars out with it"): its hinge gives once what holds
+/// the leaf on it, averaged over `LATCH_TICKS`, passes `HINGE_FORCE` N pulling it off its pins or
+/// `HINGE_TORQUE` N·m wrenching it (the leaf's own weight is about 590 N and 340 N·m; both hands
+/// pulling it gave at most 1,512 N and 569 N·m, the wand's grab pulling it 2,092 to 3,039 N·m,
+/// `tests::base::jailbreak_measured`). Hung again, shut and latched, `MEND` s after, once nobody stands in its doorway.
+pub(crate) const HINGE_FORCE: f32 = 6000.0;
+pub(crate) const HINGE_TORQUE: f32 = 1500.0;
+/// Blasts bend it: whatever of a wrench past `HINGE_YIELD` N·m (averaged so) adds to its bend, and
+/// past `BEND_MOST` N·m·s of bend it tears (a few of the wand's taps on it from inside).
+pub(crate) const HINGE_YIELD: f32 = 600.0;
+pub(crate) const BEND_MOST: f32 = 150.0;
 /// The doors' collision groups (a leaf never meets its hinge post).
 const GROUP: u32 = 0x7fff_0400;
 
@@ -171,6 +163,12 @@ pub(crate) struct BaseDoor {
     carried: VecDeque<f32>,
     /// The most its latch carried, averaged so (N·m), for the tests' measures.
     pub(crate) peak: f32,
+    /// What its hinge carried lately (N pulling, N·m wrenching), the most of each averaged so,
+    /// and since when it is torn off (D-194).
+    hinge_load: VecDeque<(f32, f32)>,
+    pub(crate) hinge_peak: (f32, f32),
+    pub(crate) bend: f32,
+    pub(crate) torn: Option<u64>,
     /// A cell's (only from outside does E open it), or the tower's.
     pub(crate) cell: bool,
 }
@@ -245,9 +243,8 @@ pub(crate) struct Brain {
     pub(crate) duty: Duty,
     pub(crate) task: Task,
     pub(crate) strike: Option<Strike>,
-    /// Who it holds (a player's id).
+    /// Who it holds in its bubble (a player's id, D-194).
     pub(crate) holding: Option<u32>,
-    shaken_until: u64,
     pub(crate) resting: bool,
     /// Who last hit it and when (a wreck within `BLAME` s is theirs).
     pub(crate) last_hit: Option<(u32, u64)>,
@@ -462,7 +459,6 @@ impl Brain {
             task: Task::Duty,
             strike: None,
             holding: None,
-            shaken_until: 0,
             resting: false,
             last_hit: None,
             fist_was: None,
@@ -804,8 +800,18 @@ impl Game {
             given: None,
             carried: VecDeque::new(),
             peak: 0.0,
+            hinge_load: VecDeque::new(),
+            hinge_peak: (0.0, 0.0),
+            bend: 0.0,
+            torn: None,
             cell,
         });
+        let n = self.base.doors.len() - 1;
+        if n != i {
+            // (hung again in its place, D-194)
+            let d = self.base.doors.pop().expect("the door just hung");
+            self.base.doors[i] = d;
+        }
         Ok(())
     }
 
@@ -883,6 +889,7 @@ impl Game {
     fn tend_base_doors(&mut self) {
         let tick = self.tick;
         let mut said = Vec::new();
+        let mut torn = Vec::new();
         for (i, d) in self.base.doors.iter_mut().enumerate() {
             let Some(h) = d.hinge else {
                 continue;
@@ -891,6 +898,34 @@ impl Game {
                 continue;
             };
             let angle = c.current_angle();
+            // its hinge: torn off when what holds the leaf on it passes its strength (D-194)
+            // (wrenching: across its axis, and about it against its stop, the leaf pressed out past
+            // shut)
+            let [r0, r1] = c.total_lambda_rotation();
+            let stop = if angle < LATCH / 2.0 {
+                c.total_lambda_rotation_limits()
+            } else {
+                0.0
+            };
+            let load = (
+                Vec3::from(c.total_lambda_position()).length() / DT,
+                (r0 * r0 + r1 * r1 + stop * stop).sqrt() / DT,
+            );
+            d.hinge_load.push_back(load);
+            if d.hinge_load.len() > LATCH_TICKS {
+                d.hinge_load.pop_front();
+            }
+            if d.hinge_load.len() == LATCH_TICKS && d.cell {
+                let n = LATCH_TICKS as f32;
+                let f = d.hinge_load.iter().map(|l| l.0).sum::<f32>() / n;
+                let m = d.hinge_load.iter().map(|l| l.1).sum::<f32>() / n;
+                d.hinge_peak = (d.hinge_peak.0.max(f), d.hinge_peak.1.max(m));
+                d.bend += (m - HINGE_YIELD).max(0.0) * DT;
+                if f > HINGE_FORCE || m > HINGE_TORQUE || d.bend > BEND_MOST {
+                    torn.push((i, f, m));
+                    continue;
+                }
+            }
             let held = if d.latched && angle > LATCH / 2.0 {
                 c.total_lambda_rotation_limits().abs() / DT
             } else {
@@ -935,6 +970,49 @@ impl Game {
             println!("play: the base's door {i} was forced ({n:.0} N·m)");
             self.event("crash", at, json!({"v": 6.0}));
         }
+        for (i, f, m) in torn {
+            if let Some(h) = self.base.doors[i].hinge.take() {
+                let _ = self.world.remove_constraint(h);
+            }
+            let d = &mut self.base.doors[i];
+            d.torn = Some(tick);
+            d.latched = false;
+            d.open = true;
+            d.given = Some(tick);
+            d.hinge_load.clear();
+            let (body, obj) = (d.body, d.obj);
+            if let Ok(mut b) = self.world.body_mut(body) {
+                b.activate();
+            }
+            let at = self.body_at(body);
+            println!("play: the base's door {i} was torn off its hinge ({f:.0} N, {m:.0} N·m)");
+            self.event("door_torn", at, json!({"door": i, "obj": obj}));
+        }
+        // a torn door hung again, shut and latched, once nobody stands in its doorway
+        for i in 0..self.base.doors.len() {
+            let Some(at) = self.base.doors[i].torn else {
+                continue;
+            };
+            if ((tick - at) as f32 * DT) < MEND {
+                continue;
+            }
+            let spec = self.base.doors[i].spec.clone();
+            let mid = spec.hinge + spec.along * (spec.wide / 2.0);
+            let near = (0..self.players.len())
+                .filter_map(|k| self.base_player_at(k))
+                .any(|p| p.with_y(0.0).distance(mid.with_y(0.0)) < 1.5);
+            if near {
+                continue;
+            }
+            let old = self.base.doors[i].obj;
+            self.remove_obj(old);
+            let cell = self.base.doors[i].cell;
+            if let Err(e) = self.hang_base_door(i, spec, cell) {
+                eprintln!("play: the base's door {i} hung again: {e}");
+            } else {
+                println!("play: the base's door {i} hung again");
+            }
+        }
     }
 
     // ------------------------------------------------------------ the players
@@ -956,6 +1034,8 @@ impl Game {
                 .character
                 .and_then(|c| self.world.character(c).ok())
                 .map(|c| Vec3::from(c.position())),
+            // (in a robot's bubble: its bottom, D-194)
+            Mode::Bubble { body, .. } => pose(&self.world, body).map(|p| p.0 - Vec3::Y * bubble::R),
             Mode::Dead { .. } => None,
         }
     }
@@ -1010,8 +1090,8 @@ impl Game {
         }
     }
 
-    /// Robot `t` struck by player `by` (a round, a fist, the sword, the wand): it lets go of whoever
-    /// it holds (D-185: fighting breaks a hold), it remembers who, and they have provoked it.
+    /// Robot `t` struck by player `by` (a round, a fist, the sword, the wand): it remembers who, and
+    /// they have provoked it. Its bubble holds (D-194: a robot's bubble is not broken).
     pub(crate) fn robot_struck_by(&mut self, t: usize, by: u32, why: &str) {
         let tick = self.tick;
         let Some(tr) = self.troopers.list.get_mut(t) else {
@@ -1022,24 +1102,13 @@ impl Game {
             return;
         };
         b.last_hit = Some((by, tick));
-        if let Some(who) = b.holding.take() {
-            b.shaken_until = tick + (SHAKEN / DT) as u64;
-            if let Task::Escort { .. } = b.task {
-                b.task = Task::Chase { who };
-            }
-            self.robot_lets_go(who);
-            self.base
-                .note(tick, who, "struck the robot holding them and broke free");
-        }
         let at = self.body_at(at);
         self.provoke(by, why, at);
     }
 
-    /// Player `id` no longer held by any robot.
-    fn robot_lets_go(&mut self, id: u32) {
-        if let Some(k) = self.player_index(id) {
-            self.players[k].robot_hold = None;
-        }
+    /// Player `id` no longer held by any robot (`why`): its bubble lets them go (D-194).
+    fn robot_lets_go(&mut self, id: u32, why: &str) {
+        self.bubble_release(id, why);
         self.base.running.remove(&id);
     }
 
@@ -1059,7 +1128,7 @@ impl Game {
             .filter(|&(_, at)| (tick - at) as f32 * DT <= BLAME)
             .map(|(id, _)| id);
         if let Some(who) = holding {
-            self.robot_lets_go(who);
+            self.robot_lets_go(who, "its robot wrecked");
         }
         if let Some(id) = by {
             self.doom(id, "killed a black robot");
@@ -1101,7 +1170,7 @@ impl Game {
                 }
             }
         }
-        self.robot_lets_go(id);
+        self.robot_lets_go(id, "targeted for termination");
     }
 
     /// Player `id` is no longer wanted, nor targeted (dead, or gone).
@@ -1109,7 +1178,7 @@ impl Game {
         let had = self.base.wanted.remove(&id).is_some();
         let doomed = self.base.doomed.remove(&id);
         self.base.jailed.remove(&id);
-        self.robot_lets_go(id);
+        self.robot_lets_go(id, why);
         if doomed && let Some(k) = self.player_index(id) {
             let msg = json!({"t": "skull", "on": false});
             let _ = self.players[k].tx.send(Out::Text(msg.to_string()));
@@ -1269,7 +1338,13 @@ impl Game {
                         seen_by.push(t);
                     }
                 }
-                if !seen_by.is_empty() {
+                // (in a robot's bubble they are in its hands, seen or not, D-194)
+                if self.bubble_holder(id).is_some() {
+                    if let Some(w) = self.base.wanted.get_mut(&id) {
+                        w.seen = tick;
+                        w.at = at;
+                    }
+                } else if !seen_by.is_empty() {
                     if let Some(w) = self.base.wanted.get_mut(&id) {
                         w.seen = tick;
                         w.at = at;
@@ -1718,9 +1793,7 @@ impl Game {
             b.fist_was = None;
             b.zaps += 1;
             b.zap_busy = tick + (dur / DT) as u64;
-            if let Some(who) = b.holding.take() {
-                self.robot_lets_go(who);
-            }
+            // (whoever is in its bubble stays in it: it holds it from where it lands, D-194)
             self.troopers.list[t].brain = Some(b);
         }
         // (its old body lies there while it sinks into the puddle)
@@ -1818,12 +1891,7 @@ impl Game {
             return;
         }
         if life != Life::Up {
-            // (down, it lets go of whoever it held)
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut()
-                && let Some(who) = b.holding.take()
-            {
-                self.robot_lets_go(who);
-            }
+            // (down, its bubble held where it is till it is up, D-194)
             return;
         }
         // rest with nobody near and nothing to do
@@ -1857,7 +1925,7 @@ impl Game {
                 }
             }
         }
-        // the hold: keep drawing them to its hand, or lose them
+        // the hold: its bubble still there, its arm reaching for it
         self.hold_tick(t);
         // its blow under way: done
         {
@@ -1964,17 +2032,13 @@ impl Game {
                 } else {
                     w.at
                 };
-                let shaken = self.troopers.list[t]
-                    .brain
-                    .as_deref()
-                    .is_some_and(|b| tick < b.shaken_until);
                 let held = self.troopers.list[t]
                     .brain
                     .as_deref()
                     .and_then(|b| b.holding);
                 if held == Some(who) {
-                    // (a police robot with its car waiting takes them to it, D-191; at the base,
-                    // to a cell)
+                    // (a police robot with its car or bike waiting takes them to it, D-191, to tow
+                    // their bubble, D-194; at the base, to a cell)
                     if let Some(Duty::Police { unit }) =
                         self.troopers.list[t].brain.as_deref().map(|b| b.duty)
                         && !base.inside(pelvis)
@@ -1982,7 +2046,7 @@ impl Game {
                             .police
                             .units
                             .get(unit)
-                            .is_some_and(|u| u.gone.is_none() && u.kind == crate::police::Kind::Car)
+                            .is_some_and(|u| u.gone.is_none() && u.slot.is_some())
                     {
                         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
                             b.task = Task::Load { who };
@@ -1998,7 +2062,7 @@ impl Game {
                     return;
                 }
                 self.walk_to(t, at, STRIKE_FROM * 0.8);
-                if !shaken && self.players[k].mode == Mode::Walk {
+                if self.players[k].mode == Mode::Walk {
                     self.try_grab(t, k);
                 }
             }
@@ -2011,7 +2075,6 @@ impl Game {
                 }
             }
             Task::Load { who } => {
-                self.hold_tick(t);
                 if let Some(Duty::Police { unit }) =
                     self.troopers.list[t].brain.as_deref().map(|b| b.duty)
                 {
@@ -2109,8 +2172,13 @@ impl Game {
         self.walk_to(t, to, short);
     }
 
-    /// Robot `t` walks toward `to`, stopping `short` m before it.
+    /// Robot `t` walks toward `to`, stopping `short` m before it; with someone in its bubble that
+    /// falls behind, it waits for it, or goes back to it (D-194).
     fn walk_to(&mut self, t: usize, to: Vec3, short: f32) {
+        let (to, short) = match self.bubble_holds_back(t) {
+            Some(p) => (p, bubble::ALONGSIDE),
+            None => (to, short),
+        };
         let tr = &mut self.troopers.list[t];
         let pelvis = self.world.body(tr.body.parts[h::PELVIS]).ok();
         let here = pelvis.map_or(Vec3::ZERO, |b| Vec3::from(b.position()));
@@ -2532,20 +2600,33 @@ impl Game {
             return;
         }
         let id = self.players[k].id;
+        // (a police robot's bubble keeps off its own vehicle, which it forms beside)
+        let group = match self.troopers.list[t].brain.as_deref().map(|b| b.duty) {
+            Some(Duty::Police { unit }) => self
+                .police
+                .units
+                .get(unit)
+                .and_then(|u| u.slot)
+                .and_then(|s| self.vehs.get(s))
+                .map(|v| v.group),
+            _ => None,
+        };
+        if !self.bubble_make(k, group) {
+            return;
+        }
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = Some(id);
+            b.strike = None;
         }
-        let at = self.robot_hold_at(t, feet);
-        self.players[k].robot_hold = Some(at);
         let tick = self.tick;
-        self.base.note(tick, id, "taken hold of by a robot");
-        self.event("robot_grab", fist, json!({"player": id}));
+        self.base.note(tick, id, "caught in a robot's bubble");
+        let _ = fist;
     }
 
-    /// Robot `t`'s hold on whoever it holds this tick: their pull toward its hand set, or let go
-    /// (they ran from it `BREAK_RUN` s, or are out of reach).
+    /// Robot `t`'s hold on whoever is in its bubble this tick (D-194): gone (let go, faded), it
+    /// holds nobody. (Its arm does not reach for it: reaching out to its side as it walked, the
+    /// robot taking a bubble to the cells fell every 6 s.)
     fn hold_tick(&mut self, t: usize) {
-        let tick = self.tick;
         let Some(who) = self.troopers.list[t]
             .brain
             .as_deref()
@@ -2553,128 +2634,22 @@ impl Game {
         else {
             return;
         };
-        let Some(k) = self.player_index(who) else {
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+        let held = self
+            .bubble_of(who)
+            .is_some_and(|i| self.bubbles.list[i].fading.is_none());
+        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+            if !held {
                 b.holding = None;
             }
-            return;
-        };
-        let fist = self.robot_fist(t);
-        let feet = self.base_player_at(k);
-        let (Some(fist), Some(feet)) = (fist, feet) else {
-            self.drop_hold(t, who);
-            return;
-        };
-        // (out of its reach, its pelvis to their feet, it has lost them)
-        let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
-        let _ = fist;
-        if self.players[k].mode != Mode::Walk
-            || pelvis.with_y(0.0).distance(feet.with_y(0.0)) > TRAIL + 1.5
-        {
-            self.drop_hold(t, who);
-            return;
-        }
-        let at = self.robot_hold_at(t, feet);
-        self.players[k].robot_hold = Some(at);
-        // running from it breaks its hold (D-185's rule, its own time)
-        let p = &self.players[k];
-        let fwd = Vec3::new(-p.input.yaw.sin(), 0.0, -p.input.yaw.cos());
-        let right = Vec3::new(-fwd.z, 0.0, fwd.x);
-        let wish = (fwd * p.input.f + right * p.input.s).normalize_or_zero();
-        let away = (feet - fist).with_y(0.0).normalize_or_zero();
-        if p.input.run && wish.dot(away) > 0.3 {
-            let since = *self.base.running.entry(who).or_insert(tick);
-            if (tick - since) as f32 * DT >= BREAK_RUN {
-                self.drop_hold(t, who);
-                self.base
-                    .note(tick, who, "ran and broke free of a robot's hold");
-            }
-        } else {
-            self.base.running.remove(&who);
-        }
-    }
-
-    /// Where robot `t` holds a player at `feet` from: at its arm's length out from its pelvis toward
-    /// them (they are drawn there, so they are towed beside it, not pressed into it), and its arm
-    /// kept reaching at them.
-    fn robot_hold_at(&mut self, t: usize, feet: Vec3) -> Vec3 {
-        let tick = self.tick;
-        let (pelvis, facing) = {
-            let tr = &self.troopers.list[t];
-            let p =
-                pose(&self.world, tr.body.parts[h::PELVIS]).unwrap_or((Vec3::ZERO, Quat::IDENTITY));
-            (p.0, march::yaw_of(p.1))
-        };
-        // (toward where they stand, so they trail it as it walks off; drawn through its body to its
-        // other side they shoved it over, and its arm reaching back behind it unbalanced it: the arm
-        // reaches for them only while they are before it)
-        // (at the cell, drawn before its doorway, between it and the door, to be thrown in)
-        if let Some(Task::Escort { cell, at, .. }) =
-            self.troopers.list[t].brain.as_deref().map(|b| b.task)
-            && at > 0
-            && let Some(c) = self.city.base.as_ref().and_then(|b| b.cells.get(cell))
-        {
-            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
-            let tick = self.tick;
-            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                b.strike = Some(Strike {
-                    from: tick.saturating_sub((WIND / DT) as u64),
-                    target: spot + Vec3::Y * 1.1,
-                    aim: Aim::Reach,
-                    landed: true,
-                    fastest: 0.0,
-                    jolt: 0.0,
-                    armed: false,
-                    left: false,
-                });
-            }
-            return spot;
-        }
-        let way = (feet - pelvis).with_y(0.0).normalize_or(Vec3::Z);
-        let ahead = Vec3::new(facing.sin(), 0.0, facing.cos());
-        // (trailing it, they are kept clear of its swinging legs: at 1.05 m their capsule caught its
-        // feet and tripped it within a few steps)
-        let out = if way.dot(ahead) < 0.5 {
-            TRAIL
-        } else {
-            HOLD_OUT
-        };
-        let at = (pelvis + way * out).with_y(feet.y);
-        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-            if way.dot(ahead) < 0.5 {
+            if b.strike.is_some_and(|s| s.aim == Aim::Reach) {
                 b.strike = None;
-                return at;
-            }
-            b.strike = Some(Strike {
-                from: tick.saturating_sub((WIND / DT) as u64),
-                target: at + Vec3::Y * 1.1,
-                aim: Aim::Reach,
-                landed: true,
-                fastest: 0.0,
-                jolt: 0.0,
-                armed: false,
-                left: false,
-            });
-        }
-        at
-    }
-
-    /// Robot `t` lets go of `who`, and holds nobody a while.
-    fn drop_hold(&mut self, t: usize, who: u32) {
-        let tick = self.tick;
-        self.base.note(tick, who, format!("let go of by robot {t}"));
-        if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-            b.holding = None;
-            b.shaken_until = tick + (SHAKEN / DT) as u64;
-            if let Task::Escort { .. } = b.task {
-                b.task = Task::Chase { who };
             }
         }
-        self.robot_lets_go(who);
     }
 
-    /// Robot `t` taking `who` (held) to cell `cell`: to its front, its door opened, them thrown
-    /// in, the door shut on them.
+    /// Robot `t` taking `who` (in its bubble) to cell `cell` (D-194): beside its doorway, its door
+    /// opened, the bubble floated in and set down, the door shut on them; latched with them inside,
+    /// jailed and let go (`bubble_cell`).
     fn escort(&mut self, t: usize, who: u32, cell: usize, at: u64, base: &city::base::Base) {
         let tick = self.tick;
         let Some(c) = base.cells.get(cell) else {
@@ -2685,26 +2660,30 @@ impl Game {
             .brain
             .as_deref()
             .and_then(|b| b.holding);
-        if at == 0 {
-            if holding != Some(who) {
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Chase { who };
-                }
-                return;
+        if holding != Some(who) {
+            // (let go on the way: after them again)
+            if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
+                b.task = if self.base.jailed.contains_key(&who) {
+                    Task::Back
+                } else {
+                    Task::Chase { who }
+                };
             }
-            // (it stands to the side of the doorway, so whoever it trails is drawn to the doorway
-            // past it, not through it)
+            return;
+        }
+        if at == 0 {
+            // (it stands to the side of the doorway, clear of the bubble brought before it)
             let side = c.front + c.door.along * BESIDE;
             if pelvis.with_y(0.0).distance(side.with_y(0.0)) > 0.9 {
                 self.walk_to(t, side, 0.3);
                 return;
             }
-            // there: face the door, open it
+            // there: face the doorway, open the door
             let tr = &mut self.troopers.list[t];
             tr.route.clear();
             tr.next = 0;
-            let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, 0.0, c.front.z);
-            let to = (spot - side).with_y(0.0);
+            let door_mid = c.door.hinge + c.door.along * (c.door.wide / 2.0);
+            let to = (door_mid - side).with_y(0.0);
             tr.cmd.heading = to.x.atan2(to.z);
             if let Some(b) = tr.brain.as_deref_mut() {
                 b.task = Task::Escort {
@@ -2716,52 +2695,9 @@ impl Game {
             self.set_base_door(cell, true);
             return;
         }
-        let secs = (tick - at) as f32 * DT;
-        let open = self.base_door_angle(cell).unwrap_or(0.0);
-        let Some(k) = self.player_index(who) else {
-            return;
-        };
-        let feet = self.base_player_at(k).unwrap_or(c.front);
-        let spot = Vec3::new(c.door.hinge.x + DOORWAY_OUT, feet.y, c.front.z);
-        let lined_up = feet.with_y(0.0).distance(spot.with_y(0.0)) < 0.4;
-        if holding == Some(who) && open > THROW_OPEN && (lined_up || secs > 5.0) {
-            // thrown in, straight through the doorway toward the cell's back
-            let way = Vec3::new(-1.0, 0.0, 0.0) * (c.door.hinge.x - c.inside[0]).signum();
+        if self.bubble_cell(t, who, cell, at, base) {
             if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                b.holding = None;
-            }
-            self.robot_lets_go(who);
-            // (a shove their footing works off, as a punch's is, D-172)
-            if self.players[k].mode == Mode::Walk {
-                self.players[k].bare.knock += way * THROW_IN;
-            }
-            // (and the robot takes the throw back on its chest)
-            let chest = self.troopers.list[t].body.parts[h::CHEST];
-            let at = self.body_at(chest);
-            self.knock(chest, at, -way * THROW_IN * PLAYER_MASS * THROW_BACK);
-            self.base
-                .note(tick, who, format!("thrown into cell {cell}"));
-            return;
-        }
-        if holding.is_none() {
-            // once they are in, the door shut on them; latched with them inside, they are jailed
-            let feet = self.base_player_at(k);
-            let inside = feet.is_some_and(|f| base.cell_at(f) == Some(cell));
-            if inside && self.base.doors.get(cell).is_some_and(|d| d.open) && secs > 0.8 {
-                self.set_base_door(cell, false);
-            }
-            let latched = self.base.doors.get(cell).is_some_and(|d| d.latched);
-            if inside && latched {
-                self.jail(k, cell, base);
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Back;
-                }
-            } else if !inside && secs > 6.0 {
-                // (they got away from the door before it shut: after them again)
-                self.set_base_door(cell, false);
-                if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
-                    b.task = Task::Chase { who };
-                }
+                b.task = Task::Back;
             }
         }
     }
@@ -2769,7 +2705,7 @@ impl Game {
     /// Player `k` shut in cell `cell`: jailed, no longer wanted; their guns taken, their wand laid on
     /// the table before the first cell (the owner: "guns are taken; the wand is taken but left on a
     /// table within reach of the cell, so you can get it back").
-    fn jail(&mut self, k: usize, cell: usize, base: &city::base::Base) {
+    pub(crate) fn jail(&mut self, k: usize, cell: usize, base: &city::base::Base) {
         let id = self.players[k].id;
         let tick = self.tick;
         self.base.jailed.insert(id, cell);

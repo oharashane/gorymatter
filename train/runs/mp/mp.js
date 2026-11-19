@@ -235,7 +235,7 @@ class Player {
   // start sampling: the objects and players followed
   async start(track = [], who = []) { await this.ev(([t, w]) => { const m = window.__mp; m.frames = []; m.recv = []; m.ev = []; m.track = t; m.who = w; m.on = true; }, [track, who]); }
   async stop() { const d = await this.ev(() => { const m = window.__mp; m.on = false; const d = { frames: m.frames, recv: m.recv, ev: m.ev }; m.frames = []; m.recv = []; return d; }); return d; }
-  me() { return this.ev(() => { const q = window.__play.me(); return q ? { id: q.id, mode: q.mode, veh: q.veh, feet: q.feet, rpm: q.rpm, kmh: q.kmh } : null; }); }
+  me() { return this.ev(() => { const q = window.__play.me(); return q ? { id: q.id, mode: q.mode, veh: q.veh, feet: q.feet, rpm: q.rpm, kmh: q.kmh, act: q.act } : null; }); }
   mode() { return this.ev(() => window.__play.mode()); }
   keys(add, del = []) { return this.ev(([a, d]) => { const k = window.__play.keys; for (const x of d) k.delete(x); for (const x of a) k.add(x); }, [add, del]); }
   // the run (D-190): W tapped, then pressed again 120 ms later and held, by the page's own key
@@ -422,7 +422,11 @@ async function getIn(p, slot, side, want) {
     }
     if (u && u.k === 'handle' && u.veh === slot && u.side === side) {
       await p.ev(() => window.__play.press('KeyE'));
-      if (await until(1.5, async () => (await p.mode()) === want)) return Date.now() - w0;
+      // (walked to the doorway and in along a path, D-193: done once its act is over)
+      if (await until(2.5, async () => (await p.mode()) === want)) {
+        await until(3, async () => { const m = await p.me(); return m && (m.act & 15) !== 12; });
+        return Date.now() - w0;
+      }
     }
   }
   // (where they stood, in the car's frame (x its left, z its nose), and its speed: for the line)
@@ -468,7 +472,8 @@ async function outByDoor(p, slot) {
     P.setView(Math.atan2(-f[0], -f[2]) - 1.2, 0);
     P.press('KeyE');
   }, slot);
-  return !!(await until(2, async () => (await p.mode()) === 0));
+  // (the door opened first, then out along a path, D-193)
+  return !!(await until(4, async () => (await p.mode()) === 0));
 }
 // run toward player `id` as drawn until within `near` m, `most` s of the server's at most
 // the flat distance between players `a` and `b` in D's latest record (the server's)
@@ -948,8 +953,8 @@ async function phase(pages, track, who) {
     // ---- A gets out; B gets out and takes the wheel by the same door; B drives, A and C watch
     {
       await A.ev(() => window.__play.quit());
-      await waitServer(0.6);
-      const aOut = (await A.mode()) === 0;
+      // (the door opened first, then out along a path, D-193)
+      const aOut = !!(await until(4, async () => (await A.mode()) === 0));
       const bOut = await outByDoor(B, slot);
       await waitServer(0.5);
       const inB = bOut ? await getIn(B, slot, -1, 1) : null;
@@ -979,7 +984,9 @@ async function phase(pages, track, who) {
       const atWheel = a.frames.filter((f) => f.ps.some((q) => q[0] === B.id && q[1] === 1 && q[2] === slot)).length;
       check('drive: A has B at the wheel as D does', sa.common > 20 && sa.diff === 0 && atWheel > 0.9 * a.frames.length, `${sa.common} snapshots matched D's record of B (mode 1, the car's slot) at the tick; A drew B at its wheel in ${atWheel} of ${a.frames.length} frames`);
       await B.ev(() => window.__play.quit());
-      await waitServer(0.8);
+      // (the door opened first, then out along a path, D-193)
+      await until(4, async () => (await B.mode()) === 0);
+      await waitServer(0.3);
     }
     // ---- A shoots B in the leg, then cuts him with the sword; B dies and starts again
     {
@@ -1157,13 +1164,42 @@ async function phase(pages, track, who) {
           A.useSeen.push(JSON.stringify(u));
           if (u && u.k === 'handle' && u.veh === bikeSlot) {
             await A.ev(() => window.__play.press('KeyE'));
-            if (await until(1.5, async () => (await A.mode()) === 1)) on = Date.now() - w0;
+            if (await until(2.5, async () => (await A.mode()) === 1)) on = Date.now() - w0;
           }
         }
       }
       check('bike: A gets on the motorbike by the start', on !== null, on !== null ? `on in ${ms(on)}` : `not on (bike ${bikeSlot} at ${JSON.stringify(bikeAt)}; E offered ${offered(A)})`);
       if (on !== null) {
-        await waitServer(1.0);
+        // (C watches A swing a leg over it, D-193: A's pelvis and right shin as C draws them, in the
+        // bike's frame, every 40 ms of the server's until the move is over)
+        const path = [];
+        const t1 = serverNow();
+        while (serverNow() - t1 < 2.5) {
+          const s = await C.ev(([s, who]) => {
+            const P = window.__play, v = P.vehicles()[s], c = v && P.drawnPose(v.chassis);
+            const q = P.players().find((x) => x.id === who);
+            if (!c) return null;
+            const [x, y, z, w] = c.slice(3);
+            const local = (p) => {
+              const d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]], q = [-x, -y, -z, w];
+              const ix = q[3] * d[0] + q[1] * d[2] - q[2] * d[1], iy = q[3] * d[1] + q[2] * d[0] - q[0] * d[2], iz = q[3] * d[2] + q[0] * d[1] - q[1] * d[0], iw = -q[0] * d[0] - q[1] * d[1] - q[2] * d[2];
+              return [ix * q[3] + iw * -q[0] + iy * -q[2] - iz * -q[1], iy * q[3] + iw * -q[1] + iz * -q[0] - ix * -q[2], iz * q[3] + iw * -q[2] + ix * -q[1] - iy * -q[0]];
+            };
+            const pel = P.part(who, 'pelvis'), shin = P.part(who, 'shin_r'), shinL = P.part(who, 'shin_l');
+            return { act: q ? q.act & 15 : null, pel: pel && local(pel), shin: shin && local(shin), shinL: shinL && local(shinL) };
+          }, [bikeSlot, A.id]);
+          if (s && s.pel) path.push(s);
+          if (s && s.act !== 12 && path.some((p) => p.act === 12)) break;
+          await waitServer(0.04);
+        }
+        let jump = 0;
+        for (let i = 1; i < path.length; i++) jump = Math.max(jump, Math.hypot(...path[i].pel.map((u, j) => u - path[i - 1].pel[j])));
+        const moving = path.filter((p) => p.act === 12);
+        const side = moving.length ? Math.max(...moving.map((p) => Math.abs(p.pel[0]))) : 0;
+        const legUp = moving.length ? Math.max(...moving.map((p) => Math.max(p.shin ? p.shin[1] : 0, p.shinL ? p.shinL[1] : 0))) : 0;
+        check('bike: C sees A swing a leg over the motorbike, no jump', moving.length >= 5 && side > 0.25 && legUp > 0.2 && jump < 0.3,
+          `${moving.length} of ${path.length} samples during the move; A's pelvis out to ${f2(side)} m beside the saddle, a shin up to ${f2(legUp)} m in the bike's frame, the largest step between samples ${f2(jump)} m`);
+        await waitServer(0.5);
         // what C draws of A and of the bike, in the bike's frame
         const seen = await C.ev(([s, who]) => {
           const P = window.__play, v = P.vehicles()[s], c = v && P.drawnPose(v.chassis);
@@ -1197,7 +1233,9 @@ async function phase(pages, track, who) {
         const cAt = await C.ev((who) => window.__play.part(who, 'pelvis'), A.id);
         if (cAt) await C.shot('bike-c-sees-a-ride.png', [cAt[0] + 2.2, cAt[1] + 0.6, cAt[2] + 2.2, cAt[0], cAt[1] + 0.1, cAt[2]]);
         await A.ev(() => window.__play.quit());
-        await waitServer(0.8);
+        // (off along a path, D-193)
+        await until(3, async () => (await A.mode()) === 0);
+        await waitServer(0.3);
       }
     }
     // ---- the horde, last (the players' checks are done): zombies climb out across the town, and
