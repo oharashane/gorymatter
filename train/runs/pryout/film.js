@@ -52,6 +52,8 @@ fs.mkdirSync(out, { recursive: true });
   await note('at the wheel');
   if (scene === 'rollover') {
     await film(9000);
+    // (the getting out tries both doors along its path, D-193, before it says so)
+    for (let i = 0; i < 120 && !(await stuck()); i++) await frame();
   } else {
     for (let i = 0; i < 300; i++) { if (await stuck()) break; await sleep(50); }
   }
