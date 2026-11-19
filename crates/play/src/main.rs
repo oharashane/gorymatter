@@ -16,6 +16,7 @@ mod battery;
 mod beamcar;
 mod beamtools;
 mod breakables;
+mod bubble;
 mod bus;
 mod cab;
 mod cabshell;
@@ -1022,6 +1023,12 @@ enum Mode {
     Ride {
         car: seats::Car,
     },
+    /// Caught by a robot (D-194): frozen in its electric bubble (`obj` and `body` the bubble's,
+    /// the camera riding it), carried to a cell.
+    Bubble {
+        obj: usize,
+        body: BodyId,
+    },
     /// Bitten: your body lies where it fell (`obj` its head, for the camera) and you watch,
     /// for `DEAD_FOR` s, then start again (D-19: "respawn for now").
     Dead {
@@ -1118,8 +1125,6 @@ struct Player {
     /// Held by a zombie: how long, and where it holds you from.
     grabbed: f32,
     grabber: Option<Vec3>,
-    /// Held by a robot of the base: where its hand holds you from (D-189).
-    robot_hold: Option<Vec3>,
     /// Whether it has had a snapshot with every pose in it (D-25: the rest send what moved).
     posed: bool,
     /// The siren presses seen (D-29).
@@ -1596,6 +1601,8 @@ struct Game {
     /// The robots' traffic: police cars and motorbikes about their business, and what they answer
     /// (D-191).
     police: police::Police,
+    /// The robots' electric bubbles round whoever they caught (D-194).
+    bubbles: bubble::Bubbles,
     /// The bats (D-181).
     bats: bats::Bats,
     /// How many of the meshes the pages already here have (their welcome's, and those sent since),
@@ -2452,6 +2459,7 @@ impl Game {
                 on: !cfg!(test),
                 ..police::Police::default()
             },
+            bubbles: bubble::Bubbles::default(),
             bats: bats::Bats {
                 on: !cfg!(test),
                 ..bats::Bats::default()
@@ -6206,11 +6214,11 @@ impl Game {
                         seats::seated_looking(&kit.spec, &stand, cr, m, look)
                     })
                 }
-                // (held across a police bike: draped over it, struggling as they press E, D-191's
-                // addition)
-                Mode::Thrown { .. } if self.police_carried(k) => {
+                // (in a robot's bubble: frozen as they were, its head turned where they look,
+                // D-194)
+                Mode::Bubble { .. } => {
                     self.players[k].stride.last = None;
-                    self.carried_body(&kit.spec, &stand, k)
+                    self.bubble_body(k)
                 }
                 // (thrown from a seat, or pulled out of it, D-172: seated as they were, on the seat's
                 // body, while it is still in its seat; tumbling, curled up on it, D-171; the bike's
@@ -6360,7 +6368,6 @@ impl Game {
             swished: 0,
             grabbed: 0.0,
             grabber: None,
-            robot_hold: None,
             posed: false,
             use_told: Value::Null,
             sirens: 0,
@@ -6797,6 +6804,8 @@ impl Game {
         self.trooper_demo();
         // (for pictures, the robots' base at work, D-189)
         self.base_demo();
+        // (for pictures, a friend's rescue from a robot's bubble, D-194)
+        self.bubble_demo();
         // (for pictures, D-172's hands and doors)
         self.hands_demo();
         // (for pictures, the bats at dusk, round a lamp, out of a car, D-181)
@@ -6848,7 +6857,7 @@ impl Game {
                 Mode::Drive { veh } => self.drive(k, veh),
                 Mode::Beam { car } => self.drive_beam(k, car),
                 Mode::Ride { .. } => self.ride(k),
-                Mode::Thrown { .. } => {}
+                Mode::Thrown { .. } | Mode::Bubble { .. } => {}
                 Mode::Dead { obj, t } => {
                     if t + DT >= self.settings.get(settings::K::DeadFor) {
                         self.respawn(k);
@@ -7012,12 +7021,16 @@ impl Game {
         // (the robots' base: who is wanted, every base robot's mind, D-189)
         self.base_tick();
         self.troopers_tick();
+        // (the robots' bubbles pushed by their fields toward where their robots want them, D-194)
+        self.bubble_tick();
         // (the vehicles at rest let sleep, and the sleeping woken whole to what is near, D-168:
         // after everything that pushes or drives one this tick)
         self.sleep_tick();
         if let Err(e) = self.world.step(DT) {
             eprintln!("play: step: {e}");
         }
+        // (what hit the robots' bubbles or the robots holding them: a friend's rescue, D-194)
+        self.bubble_after();
         let mut snapped = Vec::new();
         for (i, l) in self.links.iter_mut().enumerate() {
             if let Some(r) = l.rope.as_mut() {
@@ -7262,16 +7275,6 @@ impl Game {
                 // (not into it, D-88: walked into it, you shoved it over)
                 if to.length() > gore::PULL_STANDS_OFF || self.gore.pull_all {
                     wish += to.normalize_or_zero() * 1.2;
-                }
-            }
-        }
-        // held by a robot of the base: slowed hard and drawn to its hand (D-189)
-        if let Some(r) = p.robot_hold {
-            wish *= base::HELD_PACE;
-            if let Ok(c) = self.world.character(cid) {
-                let to = (r - Vec3::from(c.position())).with_y(0.0);
-                if to.length() > base::HOLD_TO {
-                    wish += to.normalize_or_zero() * base::PULL;
                 }
             }
         }
@@ -9625,8 +9628,9 @@ impl Game {
     /// E: whatever you look at within reach, or, seated, what your look decides (D-115,
     /// `usable`); nothing in your look, nothing.
     fn act(&mut self, k: usize) {
-        // (held by a robot across its bike or in its car's seat: E is a struggle, D-191)
-        if self.police_struggle(k) {
+        // (in a robot's bubble E does nothing, D-194: the owner, "pressing e or running is
+        // useless")
+        if self.in_bubble(k) {
             return;
         }
         // (E holding the crane's controls lets go of them, D-149)
@@ -9982,10 +9986,6 @@ impl Game {
             self.players[k].mode = Mode::Walk;
             return;
         };
-        // (held across a robot's bike: not let up while held, D-191)
-        if self.police_carried(k) {
-            return;
-        }
         let speed = Vec3::from(b.linear_velocity()).length();
         let at = Vec3::from(b.position());
         let still = if speed < STILL { still + DT } else { 0.0 };
@@ -10111,11 +10111,15 @@ impl Game {
                 Mode::Beam { car } => (1, (self.vehs.len() + car) as u16),
                 // (riding shotgun, D-82: the seat says who is in which)
                 Mode::Ride { car } => (4, self.car_index(car) as u16),
-                Mode::Thrown { .. } => (2, u16::MAX),
+                // (in a robot's bubble the page's eye rides it as a thrown one's rides its body,
+                // D-194)
+                Mode::Thrown { .. } | Mode::Bubble { .. } => (2, u16::MAX),
                 Mode::Dead { .. } => (3, u16::MAX),
             };
             let eye = match p.mode {
-                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } => obj as u16,
+                Mode::Thrown { obj, .. } | Mode::Dead { obj, .. } | Mode::Bubble { obj, .. } => {
+                    obj as u16
+                }
                 _ => p.eye.map_or(u16::MAX, |e| e as u16),
             };
             let feet = p
@@ -11386,6 +11390,7 @@ mod tests {
     mod bats;
     mod beamfix;
     mod breakables;
+    mod bubble;
     mod bus;
     mod busroll;
     mod cabs;

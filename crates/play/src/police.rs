@@ -32,15 +32,15 @@
 //!   near and seen straight at them (`pursue`: pure pursuit at where they will be, the second unit
 //!   blocking ahead, the third beside; a hit taken when cheap by D-173's cost, else their speed held
 //!   beside them). A unit that sees them keeps them wanted (60 s out of sight cools it, D-189).
-//! - **Caught**: stopped in a car (`STILL_UNDER` for `STILL_FOR` s) near a police car, its robot
-//!   gets out (a trooper, D-183, `Duty::Police`), opens their door (D-172), pulls them out, takes
-//!   hold (D-189's hold), walks them to its car and seats them; it drives them to the base and walks
-//!   them to a cell (D-189's escort). On foot, a car's robot gets out after them.
+//! - **Caught** (D-194, `bubble.rs`): stopped in a car (`STILL_UNDER` for `STILL_FOR` s) near a
+//!   police car, its robot gets out (a trooper, D-183, `Duty::Police`), opens their door (D-172),
+//!   pulls them out and makes its electric bubble round them as they stand, walks it back to its car
+//!   and tows it behind to the base, slowing for it, in at the gate to the cells' front; there it
+//!   walks the bubble to a cell (D-189's cell, D-194's bubble). On foot, a car's robot gets out
+//!   after them.
 //! - **Bikes**: riding past a wanted player on foot or on a bike within `GRAB_REACH`, its robot
-//!   takes them across its bike (`carry`: a body of theirs welded on behind it, posed as a thrown
-//!   body, D-171) and rides them to the base. E mashed (`STRUGGLE_N` in `STRUGGLE_SECS` s) breaks the
-//!   weld: they fall and roll at the bike's speed. In a police car's seat the same struggle gets them
-//!   out.
+//!   makes its bubble round them (off their own bike, which falls) and tows it to the base the same
+//!   way. E and running do nothing in it.
 //! - **Bailing out**: chasing, lined up on them and fast, a car's robot may jump out (`bail`), a
 //!   trooper thrown at the car's speed; the car carries on, its gas held and its wheel where it was
 //!   (`BAIL_RUN` s), a weapon; the robot walks on after them.
@@ -156,13 +156,6 @@ pub(crate) const GRAB_REL: f32 = 9.0;
 const PASS_BESIDE: f32 = 0.9;
 /// The room (m) a bike looks for beside them to pass on that side.
 const BESIDE_ROOM: f32 = 2.0;
-/// Held across a bike or in a police car's seat: E pressed this many times within this long (s)
-/// breaks free.
-pub(crate) const STRUGGLE_N: usize = 10;
-pub(crate) const STRUGGLE_SECS: f32 = 4.0;
-/// The body held across a bike: its mass (kg), where it lies (the bike's chassis's frame).
-const CARRIED_KG: f32 = 80.0;
-pub(crate) const CARRY_AT: Vec3 = Vec3::new(0.0, 0.78, -0.62);
 /// Bailing out: within this far (m) and no nearer, at least this fast (m/s), lined up within
 /// this (rad), once in a chase at most and with this chance; the gas held this long after (s).
 pub(crate) const BAIL_NEAR: f32 = 10.0;
@@ -208,20 +201,11 @@ pub(crate) enum Job {
     Chase { who: u32 },
     /// Its robot out on foot (a trooper of `Duty::Police { unit }`).
     Out,
-    /// Taking a prisoner to the base: in its passenger seat, or held across its bike.
+    /// Taking a prisoner to the base: towing them in its bubble (D-194).
     Transport { who: u32 },
     /// Its robot jumped out at speed (since the tick): its gas held and its wheel where it was for
     /// `BAIL_RUN` s, then let go.
     Bailed { since: u64, steer: f32 },
-}
-
-/// A player held across a bike: who, the body welded on, its object, the weld.
-pub(crate) struct Carry {
-    pub(crate) who: u32,
-    pub(crate) body: BodyId,
-    pub(crate) obj: usize,
-    pub(crate) weld: Option<ConstraintId<FixedConstraint>>,
-    pub(crate) since: u64,
 }
 
 /// A cybercab or a city truck driven at a target in termination.
@@ -267,11 +251,8 @@ pub(crate) struct Unit {
     pub(crate) job: Job,
     /// Chasing by the roads: where it planned to.
     planned_to: Option<Vec3>,
-    /// The player it holds (in its seat, or across its bike), and one held across its bike.
+    /// The player in its bubble while its vehicle tows it (D-194).
     pub(crate) custody: Option<u32>,
-    pub(crate) carry: Option<Carry>,
-    /// Its prisoner's E presses (the struggle).
-    pub(crate) presses: Vec<u64>,
     /// Its target seen stopped since the tick; when it last saw its target.
     still_since: Option<u64>,
     pub(crate) seen_at: u64,
@@ -317,12 +298,11 @@ pub(crate) struct Police {
     pub(crate) thrown: Vec<(BodyId, u32, u64)>,
     /// What happened (the tick, who, what), for the tests and the log.
     pub(crate) log: Vec<(u64, u32, String)>,
-    /// Counted: caught in a car, seated, bike grabs, struggles free, bail-outs, rams on a police
-    /// vehicle, things thrown at a robot, cabs and trucks taken over.
+    /// Counted: caught in a car, bubbles taken in tow (D-194), bike grabs, bail-outs, rams on a
+    /// police vehicle, things thrown at a robot, cabs and trucks taken over.
     pub(crate) arrests: u32,
-    pub(crate) seated: u32,
+    pub(crate) towed: u32,
     pub(crate) grabs: u32,
-    pub(crate) freed: u32,
     pub(crate) bails: u32,
     pub(crate) rammed: u32,
     pub(crate) pelted: u32,
@@ -431,91 +411,7 @@ fn set_joint(pose: &mut [f32], part: usize, axis: usize, radians: f32) {
     }
 }
 
-/// A player held across a police bike posed `bike` (D-191's addition, the owner's rule of
-/// 2026-11-18): their own body face down over the bike behind its robot, the hips on top, the
-/// trunk and arms hanging down its left side and the legs its right (`DRAPE` below the level each);
-/// struggling (E pressed within `STRUGGLE_SHOW` s), the legs kick, the arms flail and the trunk
-/// heaves up, at `t` s.
-fn draped_body(
-    spec: &h::Spec,
-    stand: &[f32],
-    bike: (Vec3, Quat),
-    struggling: bool,
-    t: f32,
-) -> Vec<(Vec3, Quat)> {
-    let (c, r) = bike;
-    let mut pose = stand.to_vec();
-    let w = if struggling { 1.0 } else { 0.0 };
-    for (n, (thigh, shin)) in [(h::THIGH_L, h::SHIN_L), (h::THIGH_R, h::SHIN_R)]
-        .into_iter()
-        .enumerate()
-    {
-        let ph = t * KICK_RATE + n as f32 * std::f32::consts::PI;
-        set_joint(&mut pose, thigh, 0, -2.0 * DRAPE + w * 0.35 * ph.sin());
-        set_joint(
-            &mut pose,
-            shin,
-            0,
-            -0.35 - w * 0.6 * (0.5 + 0.5 * (ph * 1.3).sin()),
-        );
-    }
-    let ph = t * KICK_RATE * 0.8;
-    set_joint(
-        &mut pose,
-        h::UPPER_ARM_L,
-        1,
-        -0.2 - w * 0.9 * (0.5 + 0.5 * ph.sin()),
-    );
-    set_joint(
-        &mut pose,
-        h::UPPER_ARM_R,
-        1,
-        0.2 + w * 0.9 * (0.5 + 0.5 * (ph + 1.7).sin()),
-    );
-    set_joint(
-        &mut pose,
-        h::FOREARM_L,
-        0,
-        -0.3 - w * 0.7 * (0.5 + 0.5 * (ph * 1.4).sin()),
-    );
-    set_joint(
-        &mut pose,
-        h::FOREARM_R,
-        0,
-        -0.3 - w * 0.7 * (0.5 + 0.5 * (ph * 1.4 + 1.0).sin()),
-    );
-    set_joint(
-        &mut pose,
-        h::ABDOMEN,
-        0,
-        -w * 0.35 * (0.5 + 0.5 * (ph * 1.1).sin()),
-    );
-    // (its frame: up its trunk down the bike's left at `DRAPE` below level, its face to the road)
-    let side = r * Vec3::X;
-    let up = r * Vec3::Y;
-    let trunk = (side * DRAPE.cos() - up * DRAPE.sin()).normalize();
-    let face = (-side * DRAPE.sin() - up * DRAPE.cos()).normalize();
-    let across = trunk.cross(face).normalize();
-    let turn = Quat::from_mat3(&glam::Mat3::from_cols(across, trunk, face));
-    let mut posed = puppet_pose(spec, c, turn, &pose, false);
-    if posed.len() <= h::PELVIS {
-        return posed;
-    }
-    // (its hips over the saddle behind the robot)
-    let hips = c + r * (CARRY_AT + Vec3::Y * 0.12);
-    let off = hips - posed[h::PELVIS].0;
-    for p in &mut posed {
-        p.0 += off;
-    }
-    posed
-}
-/// How far below level its trunk and its legs hang either side (rad), how fast a struggle kicks
-/// (rad/s), and how long after an E press it is seen struggling (s).
-const DRAPE: f32 = 0.7;
-const KICK_RATE: f32 = 14.0;
-pub(crate) const STRUGGLE_SHOW: f32 = 0.45;
-
-/// The police bikes' paint.
+/// The police motorbikes' paint (D-191): black.
 pub(crate) const BIKE_PAINT: &str = "#202020";
 
 impl Game {
@@ -558,8 +454,6 @@ impl Game {
                 job: Job::Business,
                 planned_to: None,
                 custody: None,
-                carry: None,
-                presses: Vec::new(),
                 still_since: None,
                 seen_at: 0,
                 may_bail: false,
@@ -728,8 +622,6 @@ impl Game {
         u.dead_since = None;
         u.job = Job::Business;
         u.custody = None;
-        u.carry = None;
-        u.presses.clear();
         u.still_since = None;
         u.dropped = false;
         u.planned_to = None;
@@ -970,30 +862,6 @@ impl Game {
         objs
     }
 
-    /// Player `k` held across a police bike drawn as their own body draped over it, struggling
-    /// while they press E (`draped_body`); none if not so held.
-    pub(crate) fn carried_body(
-        &self,
-        spec: &h::Spec,
-        stand: &[f32],
-        k: usize,
-    ) -> Option<Vec<(Vec3, Quat)>> {
-        let id = self.players.get(k)?.id;
-        let un = self
-            .police
-            .units
-            .iter()
-            .find(|u| u.carry.as_ref().is_some_and(|c| c.who == id))?;
-        let slot = un.slot?;
-        let cr = pose(&self.world, self.vehs.get(slot)?.built.chassis)?;
-        let tick = self.tick;
-        let struggling = un
-            .presses
-            .last()
-            .is_some_and(|&p| (tick.saturating_sub(p)) as f32 * DT < STRUGGLE_SHOW);
-        Some(draped_body(spec, stand, cr, struggling, tick as f32 * DT))
-    }
-
     /// Unit `u`'s robot out on foot (pulled out), if it is still about.
     pub(crate) fn police_trooper(&self, u: usize) -> Option<usize> {
         self.troopers.list.iter().position(|t| {
@@ -1020,7 +888,6 @@ impl Game {
 
     /// Unit `u` this tick: its job, and its driver's inputs.
     fn unit_tick(&mut self, u: usize) {
-        let tick = self.tick;
         if self.police.units[u].gone.is_some() {
             return;
         }
@@ -1037,8 +904,8 @@ impl Game {
             .body(self.vehs[slot].built.chassis)
             .map_or(0.0, |b| Vec3::from(b.linear_velocity()).length());
         self.police.units[u].driven += speed * DT;
-        // a prisoner held across its bike: still held
-        self.carry_tick(u);
+        // its prisoner still in its bubble, or let go
+        self.custody_tick(u);
         // its bike down a while: stood up again with its robot on it; its motor dead: lost
         let tick = self.tick;
         if self.police.units[u].kind == Kind::Bike
@@ -1057,7 +924,7 @@ impl Game {
                     );
                 }
                 let since = *self.police.units[u].down_since.get_or_insert(tick);
-                if (tick - since) as f32 * DT > BIKE_DOWN && self.police.units[u].carry.is_none() {
+                if (tick - since) as f32 * DT > BIKE_DOWN {
                     self.police.units[u].down_since = None;
                     self.police.units[u].bike_ups += 1;
                     if let Err(e) = self.remount_bike(u, slot) {
@@ -1072,7 +939,6 @@ impl Game {
         // its bike's robot thrown off it by a crash (its rider's weld gone): the unit lost
         if self.police.units[u].kind == Kind::Bike
             && self.police.units[u].job != Job::Out
-            && self.police.units[u].carry.is_none()
             && !self.vehs[slot].built.ridden()
             && self.vehs[slot].built.rider.is_some()
         {
@@ -1587,10 +1453,9 @@ impl Game {
         let Some(u) = self.police.unit_of(slot) else {
             return false;
         };
-        // (whoever it held in its seat or across its bike is let go)
-        self.police.units[u].custody = None;
-        if let Some(c) = self.police.units[u].carry.take() {
-            self.carry_free(c, true);
+        // (whoever it towed in its bubble is let go: the field is its vehicle's, D-194)
+        if let Some(who) = self.police.units[u].custody.take() {
+            self.bubble_release(who, "its police vehicle taken");
         }
         let task = match by {
             Some(id) if self.base.doomed.contains(&id) => Task::Terminate { who: id },
@@ -1975,12 +1840,9 @@ impl Game {
         }
     }
 
-    /// Whether player `id` is held by the police (in a unit's seat or across its bike).
+    /// Whether player `id` is held by the police (towed in a unit's bubble).
     pub(crate) fn police_holds(&self, id: u32) -> bool {
-        self.police
-            .units
-            .iter()
-            .any(|u| u.custody == Some(id) || u.carry.as_ref().is_some_and(|c| c.who == id))
+        self.police.units.iter().any(|u| u.custody == Some(id))
     }
 
     /// Unit `u` after player `who`: its siren on, its driver at a chase's pace.
@@ -2114,7 +1976,7 @@ impl Game {
         if kind == Kind::Bike
             && !doomed
             && !self.police.chase_only
-            && self.police.units[u].carry.is_none()
+            && self.police.units[u].custody.is_none()
         {
             let on_bike = tveh.is_some_and(|v| self.vehs[v].file.kind == "bike")
                 && matches!(mode, Mode::Drive { .. });
@@ -2319,213 +2181,37 @@ impl Game {
         if (vel - tvel).length() > GRAB_REL {
             return false;
         }
-        self.police_carry(u, slot, who, k, tveh)
+        let _ = tveh;
+        self.police_bubble(u, slot, who, k)
     }
 
-    /// Player `who` (`k`) taken across unit `u`'s bike in `slot`: off their own bike if they ride one
-    /// (it falls), their body welded across behind its robot, a thrown body (D-171) posed curled
-    /// on it, that comes loose when they struggle free.
-    fn police_carry(
-        &mut self,
-        u: usize,
-        slot: usize,
-        who: u32,
-        k: usize,
-        own_bike: Option<usize>,
-    ) -> bool {
-        let Some((cp, cr)) = pose(&self.world, self.vehs[slot].built.chassis) else {
-            return false;
-        };
-        let at = cp + cr * CARRY_AT;
-        let rot = cr * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    /// Player `who` (`k`) caught by unit `u`'s bike in `slot` riding past (D-194): its bubble made
+    /// round them (off their own bike, which falls), kept off the police bike itself, which tows
+    /// it to the base.
+    fn police_bubble(&mut self, u: usize, slot: usize, who: u32, k: usize) -> bool {
         let group = self.vehs[slot].group;
-        let Ok(table) = GroupFilterTableBuilder::new(1).map(|b| b.build()) else {
+        if !self.bubble_make(k, Some(group)) {
             return false;
-        };
-        let Ok(collision) = CollisionGroup::new(&table, group, 0) else {
-            return false;
-        };
-        let Ok(shape) = Shape::new_box(Vec3::from(DRIVER_HALF).into()) else {
-            return false;
-        };
-        let vel = self
-            .world
-            .body(self.vehs[slot].built.chassis)
-            .map_or(Vec3::ZERO, |b| Vec3::from(b.linear_velocity()));
-        let Ok(body) = self.world.create_body(
-            &shape,
-            &BodySettings::new_dynamic()
-                .position(v3(at))
-                .rotation(rot.into())
-                .linear_velocity(vel.into())
-                .mass(CARRIED_KG)
-                .friction(0.6)
-                .allow_sleeping(false)
-                .collision_group(collision),
-        ) else {
-            return false;
-        };
-        // off their own bike, out of their own body
-        if let (Some(b), Mode::Drive { .. }) = (own_bike, self.players[k].mode) {
-            self.unseat(b);
-            self.vehs[b].driver = None;
         }
-        if let Some(c) = self.players[k].character.take() {
-            let _ = self.world.remove_character(c);
-        }
-        let weld = self
-            .world
-            .create_constraint(
-                self.vehs[slot].built.chassis,
-                body,
-                &FixedConstraintSettings::new(
-                    v3(at),
-                    (rot * Vec3::X).into(),
-                    (rot * Vec3::Y).into(),
-                ),
-            )
-            .ok();
-        let obj = self.add_obj(
-            Some(body),
-            None,
-            vec![Vis {
-                kind: "box",
-                dims: DRIVER_HALF,
-                at: Vec3::ZERO,
-                rot: Quat::IDENTITY,
-                // (not drawn: their body is posed on it, curled, D-171's thrown pose)
-                colour: json!({"p": 11 + (who % 6) as u8, "hidden": true}),
-            }],
-        );
-        self.objs[obj].mat = "flesh";
         let tick = self.tick;
-        let p = &mut self.players[k];
-        p.held = None;
-        p.grip = None;
-        p.line = None;
-        p.robot_hold = None;
-        p.thrown_from = None;
-        p.bailed = false;
-        p.mode = Mode::Thrown {
-            obj,
-            body,
-            still: 0.0,
-            t: 0.0,
-        };
-        p.eye = Some(obj);
         let un = &mut self.police.units[u];
-        un.carry = Some(Carry {
-            who,
-            body,
-            obj,
-            weld,
-            since: tick,
-        });
         un.custody = Some(who);
-        un.presses.clear();
         un.job = Job::Transport { who };
         un.dropped = false;
         un.planned_to = None;
         self.police.grabs += 1;
-        self.base.running.remove(&who);
         self.police
-            .note(tick, who, format!("taken across police unit {u}'s bike"));
-        self.event("police_grab", at, json!({"player": who, "unit": u}));
+            .note(tick, who, format!("caught in police unit {u}'s bubble"));
         true
     }
 
-    /// Whether player `k` is held across a police bike (their thrown body is not let up while so).
-    pub(crate) fn police_carried(&self, k: usize) -> bool {
-        let id = self.players[k].id;
-        self.police.units.iter().any(|u| {
-            u.carry
-                .as_ref()
-                .is_some_and(|c| c.who == id && c.weld.is_some())
-        })
-    }
-
-    /// Player `k` pressed E: held by the police (across a bike, or in a unit's seat), a struggle.
-    /// Whether it was one.
-    pub(crate) fn police_struggle(&mut self, k: usize) -> bool {
-        let id = self.players[k].id;
-        let tick = self.tick;
-        let Some(u) = self.police.units.iter().position(|u| u.custody == Some(id)) else {
-            return false;
-        };
-        let at = self.base_player_at(k).unwrap_or(Vec3::ZERO);
-        let n = {
-            let list = &mut self.police.units[u].presses;
-            list.push(tick);
-            list.retain(|&t| (tick - t) as f32 * DT <= STRUGGLE_SECS);
-            list.len()
-        };
-        self.event("police_struggle", at, json!({"player": id, "n": n}));
-        if n >= STRUGGLE_N {
-            self.police.freed += 1;
-            self.police
-                .note(tick, id, format!("struggled free of police unit {u}"));
-            self.police.units[u].custody = None;
-            self.police.units[u].presses.clear();
-            if let Some(c) = self.police.units[u].carry.take() {
-                self.carry_free(c, true);
-            } else if matches!(self.players[k].mode, Mode::Ride { .. }) && !self.bail(k) {
-                self.leave_shotgun(k);
-            }
-            self.event("police_free", at, json!({"player": id}));
-            // (still wanted: after them again)
-            if let Job::Transport { .. } = self.police.units[u].job {
-                self.unit_chase(u, id);
-            }
-            let me = self.base_player_at(k).unwrap_or(at);
-            self.provoke(id, "struggled free of a robot", me);
-        }
-        true
-    }
-
-    /// A carried player let go: the weld gone, their body moving on as the bike moved (`thrown`:
-    /// with a shove off its side as they wrench free, to fall and roll, D-171).
-    fn carry_free(&mut self, c: Carry, thrown: bool) {
-        if let Some(w) = c.weld {
-            let _ = self.world.remove_constraint(w);
-        }
-        if let Ok(mut b) = self.world.body_mut(c.body) {
-            b.activate();
-            if thrown {
-                let r = Quat::from(b.rotation());
-                let v = Vec3::from(b.linear_velocity());
-                b.set_linear_velocity((v + r * Vec3::Y * 1.0 + Vec3::Y * 1.0).into());
-            }
-        }
-    }
-
-    /// Unit `u`'s carried player each tick: no longer thrown on its body (gone, dead), let go.
-    fn carry_tick(&mut self, u: usize) {
-        // (held in its seat: still there, or gone, killed in a crash, out)
-        if self.police.units[u].carry.is_none()
-            && let (Some(who), Some(slot)) =
-                (self.police.units[u].custody, self.police.units[u].slot)
+    /// Unit `u`'s prisoner each tick: no longer in its bubble (let go, faded, gone), none.
+    fn custody_tick(&mut self, u: usize) {
+        if let Some(who) = self.police.units[u].custody
+            && self
+                .bubble_of(who)
+                .is_none_or(|i| self.bubbles.list[i].fading.is_some())
         {
-            let seated = self.players.iter().find(|p| p.id == who).is_some_and(|p| {
-                matches!(p.mode, Mode::Ride { car: Car::Jolt(s) } if s == slot)
-                    || matches!(p.mode, Mode::Thrown { .. })
-            });
-            if !seated {
-                self.police.units[u].custody = None;
-            }
-        }
-        let Some(c) = self.police.units[u].carry.as_ref() else {
-            return;
-        };
-        let (who, body) = (c.who, c.body);
-        let held = self
-            .players
-            .iter()
-            .find(|p| p.id == who)
-            .is_some_and(|p| matches!(p.mode, Mode::Thrown { body: b, .. } if b == body));
-        if !held {
-            if let Some(c) = self.police.units[u].carry.take() {
-                self.carry_free(c, false);
-            }
             self.police.units[u].custody = None;
         }
     }
@@ -2616,6 +2302,7 @@ impl Game {
                 un.driver.set(Goal::To(mouth));
             }
             let c = self.road_command(u, slot);
+            let c = self.bubble_pace(who, c, speed);
             self.unit_command(u, slot, c);
             return;
         }
@@ -2646,6 +2333,7 @@ impl Game {
             }
             let want = (to_drop * 0.5).clamp(1.5, 5.0);
             c.f = if speed > want { -0.5 } else { c.f.min(0.4) };
+            let c = self.bubble_pace(who, c, speed);
             self.unit_command(u, slot, c);
             return;
         }
@@ -2659,28 +2347,13 @@ impl Game {
             return;
         }
         self.police.units[u].dropped = true;
-        let Some(k) = self.players.iter().position(|q| q.id == who) else {
+        if !self.players.iter().any(|q| q.id == who) {
             return;
-        };
+        }
         let Some(t) = self.police_out(u, Task::Back, 0.0) else {
             return;
         };
-        if let Some(c) = self.police.units[u].carry.take() {
-            // (off the bike: stood up beside it)
-            if let Some(w) = c.weld {
-                let _ = self.world.remove_constraint(w);
-            }
-            let at = self.body_at(c.body);
-            self.remove_obj(c.obj);
-            let _ = self.world.remove_body(c.body);
-            let feet = Vec3::new(at.x, self.floor_at(at.x, at.z, at.y + 1.0), at.z);
-            self.players[k].character = self.make_character(feet);
-            self.players[k].mode = Mode::Walk;
-            self.players[k].eye = None;
-            self.players[k].vel = Vec3::ZERO;
-        } else if matches!(self.players[k].mode, Mode::Ride { .. }) {
-            self.leave_shotgun(k);
-        }
+        // (its robot out takes the bubble on foot, D-194)
         self.police.units[u].custody = None;
         let cell = (0..base.cells.len()).find(|&c| {
             !self.base.jailed.values().any(|&j| j == c)
@@ -2690,7 +2363,6 @@ impl Game {
                     .get(c)
                     .is_some_and(|d| d.given.is_none() && d.hinge.is_some())
         });
-        let feet = self.base_player_at(k).unwrap_or(drop);
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = Some(who);
             b.task = match cell {
@@ -2698,14 +2370,13 @@ impl Game {
                 None => Task::Chase { who },
             };
         }
-        self.players[k].robot_hold = Some(feet);
         self.police
             .note(tick, who, format!("brought to the base by police unit {u}"));
         self.police.units[u].job = Job::Out;
     }
 
     /// Robot `t` of unit `u` fetching `who` from their car `slot` (`Task::Fetch`): to their door,
-    /// opened, they pulled out (D-172), taken hold of as they stand.
+    /// opened, they pulled out (D-172), its bubble made round them as they stand (D-194).
     pub(crate) fn police_fetch(&mut self, t: usize, u: usize, who: u32, slot: usize, at: u64) {
         let tick = self.tick;
         let Some(k) = self.players.iter().position(|p| p.id == who) else {
@@ -2772,28 +2443,33 @@ impl Game {
                     self.trooper_task(t, Task::Chase { who });
                     return;
                 }
+                if !self.bubble_make(k, None) {
+                    return;
+                }
                 if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
                     b.holding = Some(who);
                     b.task = Task::Load { who };
                 }
-                self.players[k].robot_hold = Some(feet);
-                self.event("robot_grab", feet + Vec3::Y * 1.2, json!({"player": who}));
-                self.police
-                    .note(tick, who, format!("held by police unit {u}'s robot"));
+                self.police.note(
+                    tick,
+                    who,
+                    format!("caught in police unit {u}'s robot's bubble"),
+                );
             }
             Mode::Thrown { .. } => {}
             _ => self.trooper_task(t, Task::Back),
         }
     }
 
-    /// Robot `t` of unit `u` taking `who` (held) to its car (`Task::Load`): to its passenger door,
-    /// them seated there, and it back to its own door.
+    /// Robot `t` of unit `u` taking `who` (in its bubble) back to its vehicle (`Task::Load`, D-194):
+    /// walked alongside to its door, there the vehicle takes the bubble in tow and the robot gets
+    /// back in.
     pub(crate) fn police_load(&mut self, t: usize, u: usize, who: u32) {
         let tick = self.tick;
-        let Some(k) = self.players.iter().position(|p| p.id == who) else {
+        if !self.players.iter().any(|p| p.id == who) {
             self.trooper_task(t, Task::Back);
             return;
-        };
+        }
         let holding = self.troopers.list[t]
             .brain
             .as_deref()
@@ -2802,48 +2478,29 @@ impl Game {
             self.trooper_task(t, Task::Chase { who });
             return;
         }
-        let Some(slot) = self.police.units[u]
+        let Some(door) = self.police.units[u]
             .slot
             .filter(|_| self.police.units[u].gone.is_none())
+            .and_then(|_| self.police_door(u))
         else {
             // (its vehicle gone: to a cell on foot, as the base's robots take you)
             self.trooper_task(t, Task::Chase { who });
             return;
         };
-        if self.police.units[u].kind == Kind::Bike {
-            self.trooper_task(t, Task::Chase { who });
-            return;
-        }
-        let Some((cp, cr)) = pose(&self.world, self.vehs[slot].built.chassis) else {
-            return;
-        };
-        let (lo, hi) = self.vehs[slot].bounds;
-        let half = lo.x.abs().max(hi.x.abs());
-        // (put in from its own side, behind its door: led round to the far side, they were dragged
-        // against the car and its hold broke, eleven times in four minutes)
-        let eye = crate::robot::robot_eye(&self.vehs[slot]);
-        let door = cp + cr * Vec3::new(half + 1.0, 0.0, eye.z - 1.2);
         let pelvis = self.body_at(self.troopers.list[t].body.parts[h::PELVIS]);
-        let feet = self.base_player_at(k).unwrap_or(pelvis);
-        if feet.with_y(0.0).distance(door.with_y(0.0)) > 1.6
-            && pelvis.with_y(0.0).distance(door.with_y(0.0)) > 1.2
-        {
+        if pelvis.with_y(0.0).distance(door.with_y(0.0)) > BOARD * 0.8 {
             self.trooper_walk(t, door, 0.3);
             return;
         }
+        // (the vehicle's field takes the bubble; its robot gets in, `Job::Out`)
         if let Some(b) = self.troopers.list[t].brain.as_deref_mut() {
             b.holding = None;
             b.task = Task::Back;
         }
-        self.players[k].robot_hold = None;
-        self.base.running.remove(&who);
-        if self.players[k].mode == Mode::Walk && self.ride_shotgun(k, Car::Jolt(slot)).is_ok() {
-            self.police.units[u].custody = Some(who);
-            self.police.units[u].presses.clear();
-            self.police.seated += 1;
-            self.police
-                .note(tick, who, format!("seated in police unit {u}'s car"));
-        }
+        self.police.units[u].custody = Some(who);
+        self.police.towed += 1;
+        self.police
+            .note(tick, who, format!("in tow behind police unit {u}"));
     }
 
     /// Termination (D-189's doom): for each targeted player, up to `HIJACKS` cybercabs and city
